@@ -45,6 +45,8 @@ nonisolated package struct AccountSurface: Sendable {
     package let mentions: LeaseOlderMentions
     /// The outgoing items timelines render after their live end.
     package let echoes: any EchoSource
+    /// The account's outgoing repository itself, for what it counts across rooms (Sign Out's unsent sends).
+    package let outgoing: OutgoingRepository
     /// The live byte counts of the echoes' uploads: the process's transfer board, which every account's uploads report
     /// to (ES 1.3.8, DESIGN 3.12.1).
     package let uploads: any UploadProgressSource
@@ -183,7 +185,7 @@ nonisolated package struct AccountSurface: Sendable {
         return .opened(
             AccountSurface(
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
-                threads: threads, mentions: mentions, echoes: echoes, uploads: process.uploads,
+                threads: threads, mentions: mentions, echoes: echoes, outgoing: echoes, uploads: process.uploads,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, upgrades: RoomUpgradeNavigation(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands),
                 media: media,

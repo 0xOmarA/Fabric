@@ -34,7 +34,7 @@ package struct CallInviteContent: JSONCodable, Sendable, Hashable {
         var fields = try ContentFields(json)
         identity = try CallIdentity.read(from: &fields)
         offer = try fields.required("offer", as: SessionDescription.self)
-        lifetime = try fields.required("lifetime", as: Int64.self)
+        lifetime = WireNumber.milliseconds(try fields.required("lifetime", as: Int64.self))
         invitee = fields.lenient("invitee", as: UserId.self)
         streamMetadata = fields.lenient("sdp_stream_metadata", as: StreamMetadata.self)
         extensions = try fields.extensions()
@@ -153,7 +153,7 @@ package struct IceCandidate: JSONCodable, Sendable, Hashable {
         var fields = try ContentFields(json)
         candidate = try fields.required("candidate", as: String.self)
         sdpMid = fields.lenient("sdpMid", as: String.self)
-        sdpMLineIndex = fields.lenient("sdpMLineIndex", as: Int64.self)
+        sdpMLineIndex = fields.lenient("sdpMLineIndex", as: Int64.self).map(WireNumber.count)
         extensions = try fields.extensions()
     }
 
@@ -269,7 +269,7 @@ package struct CallNegotiateContent: JSONCodable, Sendable, Hashable {
         var fields = try ContentFields(json)
         identity = try CallIdentity.read(from: &fields)
         sessionDescription = try fields.required("description", as: SessionDescription.self)
-        lifetime = try fields.required("lifetime", as: Int64.self)
+        lifetime = WireNumber.milliseconds(try fields.required("lifetime", as: Int64.self))
         streamMetadata = fields.lenient("sdp_stream_metadata", as: StreamMetadata.self)
         extensions = try fields.extensions()
     }

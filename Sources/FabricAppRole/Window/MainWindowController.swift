@@ -477,6 +477,9 @@ package final class MainWindowController: NSWindowController {
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
         }
+        pane.openLink = { [weak self] link in
+            self?.openMessageLink(link)
+        }
         pane.openExternal = { [weak self] url in
             self?.openExternal(url)
         }
@@ -817,6 +820,18 @@ package final class MainWindowController: NSWindowController {
     /// can be chosen; with `account`, the tile shows that account (its server's letter, its user ID as tooltip and
     /// VoiceOver label) and the account menu checks it. Showing an account takes it all down.
     package func showStoreUnavailable(_ text: String, of account: RegisteredAccount? = nil) {
+        showStorePage(text, of: account, actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }))
+    }
+
+    /// Shows the store page for a copy of Fabric older than the Mac's data (`NewerStoreCheck`): no account, the
+    /// older-version sentence and Quit as its one button, which asks AppKit to quit (`quit`). Nothing else of the window
+    /// works: no process was opened behind it.
+    package func showNewerVersionPage(quit: @escaping () -> Void) {
+        showStorePage(AppCopy.olderVersion, of: nil, actions: .primary(StateAction(title: AppCopy.quit, perform: quit)))
+    }
+
+    /// The store page ([S31], 3.3.5) with `text` and `actions`, for `account` when one is named.
+    private func showStorePage(_ text: String, of account: RegisteredAccount?, actions: FullPageActions) {
         showStatus(text)
         departedShownAccount = nil
         storePageAccount = account?.key
@@ -835,10 +850,7 @@ package final class MainWindowController: NSWindowController {
         // The four appearances, so Increase Contrast (the system's high-contrast appearance, or the display options)
         // gives the page its high-contrast colours.
         let appearance = DesignAppearance(window?.effectiveAppearance ?? NSAppearance.currentDrawing(), contrast: shell.options.options.contrast)
-        let page = FullPageStateView.storeCannotOpen(
-            sentence: text,
-            actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }),
-            appearance: appearance)
+        let page = FullPageStateView.storeCannotOpen(sentence: text, actions: actions, appearance: appearance)
         page.frame = pane.view.bounds
         page.autoresizingMask = [.width, .height]
         pane.view.addSubview(page)
@@ -936,6 +948,35 @@ package final class MainWindowController: NSWindowController {
             return
         }
         window.endSheet(attached)
+    }
+
+    /// Opens a web link pressed in a message. A link whose text shows another address than the one it goes to
+    /// (`LinkDisclosure.destinationDiffers`), or whose address itself misleads (`misleadingAddress`: a name before an
+    /// `@`, a look-alike host), first asks, naming the real host, with Cancel the default; only Open Link opens it
+    /// (ES 1.7.4).
+    func openMessageLink(_ link: LinkTarget) {
+        let question: Confirmation
+        switch link.disclosure {
+        case .consistent:
+            open(.external(link.url))
+            return
+        case .destinationDiffers(let shown, let real):
+            question = AppCopy.mismatchedLink(shown: shown, real: real)
+        case .misleadingAddress(let real, let reads):
+            question = AppCopy.misleadingLink(real: real, reads: reads)
+        }
+        statistics.mismatchedLinksAsked += 1
+        let answer: @MainActor (PromptAnswer) -> Void = { [weak self] answer in
+            guard case .confirmed = answer else {
+                return
+            }
+            self?.open(.external(link.url))
+        }
+        guard let ui = session?.ui else {
+            Log.ui.notice("a message link was pressed with no account shown")
+            return
+        }
+        ui.confirm(question, on: window, answer: answer)
     }
 
     /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
@@ -1293,6 +1334,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var addAccountRequests = 0
     /// Sign Out… or Remove Guest Account… confirmed in Settings.
     package var departuresConfirmed = 0
+    /// What each confirmed sign-out discarded, as the send queue counted it at the press (H-2).
+    package var signOutDiscards: [UnsentSends] = []
     /// Sign Out… or Remove Guest Account… of an account the window did not list as signed in, which read the registry
     /// before asking or saying why not.
     package var departureListingReads = 0
@@ -1304,6 +1347,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var verificationSheets = 0
     /// Account-management links opened.
     package var externalLinksOpened = 0
+    /// Links whose text shows another address, asked about before opening.
+    package var mismatchedLinksAsked = 0
     /// Authentication sheets shown.
     package var authenticationSheets = 0
     /// Re-authentication sheets shown.

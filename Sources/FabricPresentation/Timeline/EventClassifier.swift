@@ -66,7 +66,7 @@ nonisolated struct EventClassifier {
         }
         let header = header(of: event)
         guard event.redaction == .none else {
-            if let target = Self.policyTarget(event.type), Self.isStateLike(event) {
+            if let target = Self.policyTarget(event.type), Self.isRoomState(event) {
                 return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, .removed))))
             }
             return Self.isMessageLike(event.type.rawValue) ? .visible(.redacted(header)) : .hidden
@@ -93,7 +93,7 @@ nonisolated struct EventClassifier {
         if VerificationEventType(wireValue: type.rawValue) != nil {
             return .hidden
         }
-        if let target = Self.policyTarget(type), Self.isStateLike(event) {
+        if let target = Self.policyTarget(type), Self.isRoomState(event) {
             let outcome: ModerationPolicyOutcome
             if case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) {
                 outcome = ModerationPolicyTile.of(target, content: document.root)
@@ -102,7 +102,7 @@ nonisolated struct EventClassifier {
             }
             return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, outcome))))
         }
-        if Self.isStateLike(event), let change = LenientState.change(of: type, envelope: event.raw) {
+        if Self.isRoomState(event), let change = LenientState.change(of: type, envelope: event.raw) {
             return .visible(.stateChange(StateChangeItem(header: header, change: change)))
         }
         guard case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) else {
@@ -118,8 +118,13 @@ nonisolated struct EventClassifier {
         }
     }
 
-    /// How decoded content shows.
+    /// How decoded content shows. Content that speaks for the room's state shows its line only on a real state event
+    /// (`isRoomState`): a message event of a state type, or a decrypted payload of one, changed nothing in the room and
+    /// shows nothing.
     private func classify(_ content: EventContent, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
+        if Self.speaksForRoomState(content), !Self.isRoomState(event) {
+            return .hidden
+        }
         switch content {
         case .message(let message):
             guard !serverNotices.ignores(message.kind) else {
@@ -439,6 +444,33 @@ nonisolated struct EventClassifier {
     /// Whether the event is a state event (its envelope has a state key).
     private static func isStateLike(_ event: SourceEvent) -> Bool {
         StateEnvelope(event.raw).stateKey != nil
+    }
+
+    /// Whether the event really is a change of the room's state: its envelope has a state key and it came in clear, so
+    /// the server applied it under the room's rules. A message event (no state key) of a state type is a message anyone
+    /// may send, and an encrypted payload is never state, whatever type it names.
+    static func isRoomState(_ event: SourceEvent) -> Bool {
+        guard case .notEncrypted = event.decryption else {
+            return false
+        }
+        return isStateLike(event)
+    }
+
+    /// Whether decoded content is drawn as a line about the room's state (a membership, a name, the encryption, …),
+    /// which only a real state event may draw (`isRoomState`).
+    static func speaksForRoomState(_ content: EventContent) -> Bool {
+        switch content {
+        case .member, .roomName, .roomTopic, .roomAvatar, .roomEncryption, .roomCreate, .joinRules, .historyVisibility, .powerLevels,
+            .pinnedEvents, .canonicalAlias, .tombstone, .roomPolicy, .policyRule, .serverACL:
+            true
+        case .message, .sticker, .callInvite, .callAnswer, .callHangup, .callReject, .pollStart, .reaction, .redaction, .callCandidates,
+            .callNegotiate, .callSelectAnswer, .callStreamMetadataChanged, .pollResponse, .pollEnd, .encrypted, .guestAccess,
+            .thirdPartyInvite, .imagePack, .spaceChild, .spaceParent, .direct, .fullyRead, .ignoredUserList, .markedUnread, .tag,
+            .pushRules, .receipt, .typing, .presence, .recentEmoji, .imagePackRooms, .invitePermissionConfig, .acceptedTerms,
+            .identityServer, .keyBackup, .secretStorageDefaultKey, .secretStorageKey, .encryptedSecret, .dummy, .roomKey,
+            .forwardedRoomKey, .roomKeyWithheld, .roomKeyRequest, .secretRequest, .secretSend, .roomKeyBundle, .verification:
+            false
+        }
     }
 }
 
