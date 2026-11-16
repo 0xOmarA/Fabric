@@ -5,6 +5,7 @@ import FabricAccount
 import FabricCore
 import FabricE2EE
 import FabricJSON
+import FabricPlatform
 import FabricProtocol
 import FabricRichText
 import FabricRuntime
@@ -21,9 +22,12 @@ import Foundation
 /// root and a test-run Keychain namespace, with the registrar off (`--no-agent-registration`) and its launch milestones
 /// in a suite report (`FABRIC_APP_REPORT`), all honoured only by suite bundles (backbone 1.4.1).
 ///
-/// The suite needs the owner at the Mac (`scripts/test.sh gui --opt-in` outside the queue): the app's windows come on
-/// screen, the bundle is signed with the owner's identity and sealing items are placed in the login keychain (deleted at
-/// teardown). It is skipped while the run asks for the built-in display (`.skippedUnderTheScreenRequest`).
+/// A launch is the acceptance runner's (`axdrive launch`, scripts/acceptance/kit.py `Row.launch`): a new instance that
+/// LaunchServices never activates and never adds to Recent Items, its windows on the built-in display, its frames from
+/// the suite bundle's timer, a stand-in person who is not there (`FABRIC_SUITE_ATTENTION=idle`, so the copy never reads
+/// the Mac's own input, lock or sleep), and its Library folders in a scratch home (`CFFIXED_USER_HOME`). Its secrets stay
+/// in the root's keychain file (`RunKeychain`) and it quits through its own quit path (`quitAwaitingExit`), never an
+/// Apple event.
 enum AppBundleRig {
     /// Assembles the suite bundle `suite` into a folder of the running test's scratch scope.
     static func assemble(suite: String) throws -> GuiAgentBundle {
@@ -43,10 +47,9 @@ enum AppBundleRig {
     }
 
     /// Launches a new instance of `bundle` through LaunchServices on `root`, opening `urls`, reporting to `report`, with
-    /// the suite settings of `environment` added, and the run's window-screen request and signpost switch passed on
-    /// (LaunchServices gives the app none of this process's environment, so its windows would open on the main display).
-    /// The app is activated only while the run does not ask for the built-in display (`WindowScreenRequest.allowsActivation`);
-    /// the suites are skipped while it does (`.skippedUnderTheScreenRequest`).
+    /// the suite settings of `environment` added and the run's signpost switch passed on (LaunchServices gives the app
+    /// none of this process's environment). Never activated, whatever the run asks: a launched copy never takes the
+    /// person's focus; its windows go on the built-in display (`launchEnvironment`).
     @MainActor
     static func open(
         _ bundle: GuiAgentBundle, root: URL, keychainRun: String, report: URL, urls: [URL] = [], arguments: [String] = [],
@@ -54,24 +57,61 @@ enum AppBundleRig {
     ) async throws -> NSRunningApplication {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        configuration.activates = WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
-        configuration.arguments = ["--no-agent-registration"] + arguments
-        configuration.environment = [
-            "FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun, "FABRIC_APP_REPORT": report.path(percentEncoded: false),
-        ].merging(LaunchForwarding.variables()) { _, forwarded in forwarded }.merging(environment) { _, added in added }
+        configuration.activates = false
+        configuration.addsToRecentItems = false
+        configuration.arguments = ["--no-agent-registration"] + quitSheetSilenced + arguments
+        configuration.environment = try launchEnvironment(root: root, keychainRun: keychainRun, report: report).merging(environment) { _, added in added }
         if urls.isEmpty {
             return try await NSWorkspace.shared.openApplication(at: bundle.app, configuration: configuration)
         }
         return try await NSWorkspace.shared.open(urls, withApplicationAt: bundle.app, configuration: configuration)
     }
 
+    /// The quit sheet's reasons about the background agent and the notification permission (PN 1.10.4), silenced for a
+    /// launched copy as "Don't ask again" silences them, through AppKit's argument defaults (`-FabricQuitSheetSilenced`,
+    /// the key `DefaultsQuitSuppression` reads): a copy runs without its own agent registration
+    /// (`--no-agent-registration`) and under an identifier that never asked for permission, so it would ask on every
+    /// quit, and nothing here may answer a sheet. The sheet itself is the acceptance rows' to check.
+    static let quitSheetSilenced = [
+        "-FabricQuitSheetSilenced",
+        "(loginItemNeedsApproval, agentNotRunning.registerFailed, agentNotRunning.noLiveAgent, agentOutdated, "
+            + "notificationsNotAuthorized.notDetermined, notificationsNotAuthorized.denied)",
+    ]
+
+    /// The settings of a launched copy, as the acceptance runner gives its copies (`Row.launch_environment`): the data root,
+    /// the keychain run, the report, the run's forwarded settings, then the built-in display, the timer's frames, the
+    /// stand-in person who is not there and a scratch home for its Library folders, whatever the run forwarded.
+    static func launchEnvironment(root: URL, keychainRun: String, report: URL) throws -> [String: String] {
+        let home = try TestScratch.newFolder(named: "copy-home")
+        return [
+            "FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": keychainRun, "FABRIC_APP_REPORT": report.path(percentEncoded: false),
+        ].merging(LaunchForwarding.variables()) { _, forwarded in forwarded }.merging([
+            WindowScreenRequest.variable: WindowScreenRequest.builtin, "FABRIC_SUITE_FRAMES": "timer", "FABRIC_SUITE_ATTENTION": "idle",
+            "CFFIXED_USER_HOME": home.path(percentEncoded: false),
+        ]) { _, fixed in fixed }
+    }
+
+    /// Asks the copy running on `root` to quit and returns once `application` has terminated. The request is the one the
+    /// agent passes on when a quit reaches it (`quitRequested`, posted on the root's signal namespace,
+    /// `DistributedProcessSignals.namespace(root:)`), which the app answers as its Quit menu item (`NSApplication.terminate`),
+    /// so the delegate and the quit sheet decide as for any quit. Never `NSRunningApplication.terminate()`: that sends the
+    /// quit Apple event without the no-consent flag, so macOS may ask the person at the Mac for Automation consent. The
+    /// copies of every other root, the channel's roles included, never see it. No deadline: an app that never quits leaves
+    /// the wait to the runner's watchdog.
+    @MainActor
+    static func quitAwaitingExit(_ application: NSRunningApplication, root: URL) async {
+        let namespace = DistributedProcessSignals.namespace(root: URL(filePath: root.path(percentEncoded: false), directoryHint: .isDirectory))
+        await awaitExit(application, after: { DistributedProcessSignals(namespace: namespace).post(.quitRequested) })
+    }
+
     /// The environment of a self-test started directly from the bundle's executable (`--self-test webrtc|media`): a
     /// scratch data root and a test-run keychain of its own, which every test copy needs or it refuses to start
-    /// (`SuiteIsolation`), the report file and `added`.
+    /// (`SuiteIsolation`), a scratch home for its Library folders, the report file and `added`.
     static func selfTestEnvironment(report: URL, adding added: [String: String] = [:]) throws -> [String: String] {
         [
             "FABRIC_DATA_ROOT": try TestScratch.newFolder(named: "selftest-root").path(percentEncoded: false),
             "FABRIC_KEYCHAIN_RUN": "selftest-\(UUID().uuidString.prefix(8).lowercased())", "FABRIC_APP_REPORT": report.path(percentEncoded: false),
+            "CFFIXED_USER_HOME": try TestScratch.newFolder(named: "selftest-home").path(percentEncoded: false),
         ].merging(added) { _, added in added }
     }
 

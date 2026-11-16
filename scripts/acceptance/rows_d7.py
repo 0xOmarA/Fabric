@@ -394,7 +394,7 @@ def shown_bodies(rows: List[Dict[str, Any]], bodies: List[str]) -> List[str]:
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
 
@@ -578,23 +578,9 @@ def quit_app(t: Row, app: kit.App) -> None:
 
 
 def leaks(t: Row, secrets_: List[str]) -> List[str]:
-    """Unified log entries since the row began, of every app process the row launched (picked by process id, never by
-    path), that contain any of `secrets_`. The secrets are matched here, never put in a `log` predicate: macOS logs
-    each `log` command line, so a predicate would write them into the very log it searches."""
-    values = [s for s in secrets_ if s]
-    pids = sorted({app.pid for app in t.apps})
-    if not pids:
-        return []
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    t.note(f"log scan: {len(entries)} unified-log entries of the app processes {pids} since the row began")
-    found: List[str] = []
-    for entry in entries:
-        message = entry.get("eventMessage", "")
-        hit = next((s for s in values if s in message), None)
-        if hit:
-            found.append(f"pid {entry.get('processID')} {entry.get('subsystem', '')}/{entry.get('category', '')}: "
-                         f"a secret of {len(hit)} chars")
-    return found
+    """Unified log entries since the row began, of every app process the row launched, that contain any of `secrets_`
+    (`kit.LeakScan`: the running app's own debug marker must come back before the search counts)."""
+    return t.leak_scan.leaks(secrets_)
 
 
 def key_forms(key: str) -> List[str]:
@@ -690,6 +676,7 @@ def d7(t: Row) -> None:
             f"events of “{before_name}” as the server holds them")
 
     # 2. Fabric signs in on an empty data folder. Neither nio device syncs again, so only the backup can give keys.
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice, keep_first_run=True)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, mac), 90)
@@ -847,7 +834,7 @@ def d7(t: Row) -> None:
 
 def open_room_by_accept(t: Row, app: kit.App, name: str) -> None:
     """Opens an invitation to `name` from the sidebar and accepts it in the window."""
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 30, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")

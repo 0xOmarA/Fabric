@@ -105,9 +105,15 @@ final class SilentAudioDevice: NSObject, RTCAudioDevice, Sendable {
         return true
     }
 
-    /// Stops playout.
+    /// Stops playout, and logs what playout pulled so far: the record a real-app check of a bundle assembled for a test
+    /// suite reads to know the received audio was decoded and was not silence (row G1), since nothing reaches a speaker.
     func stopPlayout() -> Bool {
-        state.withLock { $0.playout = .off }
+        let reading = state.withLock { state -> SilentAudioReading in
+            state.playout = .off
+            return state.reading
+        }
+        Log.voip.notice(
+            "silent audio device stopped playout: \(reading.playedFrames, privacy: .public) frames played, loudest \(reading.loudestPlayed, privacy: .public)")
         return true
     }
 

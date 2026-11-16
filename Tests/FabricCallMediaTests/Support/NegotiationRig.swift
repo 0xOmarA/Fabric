@@ -44,15 +44,15 @@ struct NegotiationRig {
     let sessions: SessionLog
 
     /// Runs `body` against a fresh peer and stack, with the screen of a share started during the call replaced by
-    /// `screen`; the caller's test needs the `.scratchDirectory` trait. Whatever call is left is hung up and the peer is
-    /// stopped, also when the body throws.
+    /// `screen` and the engine's ICE timed as `timing` says; the caller's test needs the `.scratchDirectory` trait.
+    /// Whatever call is left is hung up and the peer is stopped, also when the body throws.
     static func run<T: Sendable>(
-        screen: ScreenStandIn = .refused, _ body: @Sendable (NegotiationRig) async throws -> T
+        screen: ScreenStandIn = .refused, timing: IceTiming = .webRTCDefaults, _ body: @Sendable (NegotiationRig) async throws -> T
     ) async throws -> T {
         let peer = try LinePeer.launch(user: peerUser, folder: try TestScratch.newFolder(named: "negotiation-peer"))
         let rig: NegotiationRig
         do {
-            rig = try await make(peer: peer, screen: screen)
+            rig = try await make(peer: peer, screen: screen, timing: timing)
         } catch {
             await peer.stop()
             throw error
@@ -87,12 +87,13 @@ struct NegotiationRig {
     }
 
     /// The stack over `peer`.
-    private static func make(peer: LinePeer, screen: ScreenStandIn) async throws -> NegotiationRig {
+    private static func make(peer: LinePeer, screen: ScreenStandIn, timing: IceTiming) async throws -> NegotiationRig {
         guard let fabric = try? UserId(fabricUser), let room = try? RoomId(roomText) else {
             throw NegotiationRigFailure.malformed("rig identifiers")
         }
         let time = ManualTimeSource()
-        let engine = await WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
+        let configuration = CallMediaConfiguration(captureAccess: .neverRequest, audio: .silent, iceTiming: timing)
+        let engine = await WebRTCCallEngine(configuration: configuration, time: ManualTimeSource().timeSource)
         let sender = PeerSignalSender(peer: peer, ownUser: fabricUser)
         let registry = CallSessionRegistry(
             ownUser: fabric, engine: ScreenStandInEngine(base: engine, screen: screen), sender: sender,
