@@ -35,13 +35,15 @@ struct VerifyAsksFirstCompositionTests {
         await open.scene.settle { !open.scene.prompts.confirmations.isEmpty }
         _ = await open.scene.rest()
         let asked = open.scene.prompts.confirmations.map { ($0.message, $0.confirmTitle) }
-        let created = open.scene.transport.requests(.post, under: "/_matrix/client/").filter { "\($0)".contains("createRoom") }
+        let created = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
+        let work = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
         // Assert
         #expect(asked.map(\.0) == ["Verifying \u{2068}Alice\u{2069} starts a direct chat with them and sends a verification request."])
         #expect(asked.map(\.1) == ["Start Chat and Verify"])
-        #expect(created.isEmpty)
+        #expect(created == 0)
+        #expect(!work.contains("sync.openDM"))
     }
 
     /// A joined direct chat with Carol: Verify asks nothing.
