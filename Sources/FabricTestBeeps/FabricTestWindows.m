@@ -436,8 +436,8 @@ static IMP swapInstance(Class owner, const char *name, IMP hook) {
 
 /// With FABRIC_WINDOW_GUARD_STATS set, the guard's cost as the process exits: the checks it made and their time.
 static void writeStats(void) {
-    fprintf(stderr, "window guard: %ld checks in %.3f ms, %ld reported\n", atomic_load(&checks),
-            (double)atomic_load(&checkNanoseconds) / 1e6, atomic_load(&reported));
+    fprintf(stderr, "window guard: %ld checks in %.3f ms, %ld reported, %ld placed\n", atomic_load(&checks),
+            (double)atomic_load(&checkNanoseconds) / 1e6, atomic_load(&reported), atomic_load(&placedCount));
 }
 
 /// Installs the guard once, as the test bundle loads, after AppKit (a dependency) has loaded.
