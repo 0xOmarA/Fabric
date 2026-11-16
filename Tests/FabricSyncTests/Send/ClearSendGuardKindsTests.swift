@@ -390,7 +390,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .image: (kind, mime, name) = (.image, "image/png", "photo.png")
         case .video: (kind, mime, name) = (.video, "video/mp4", "clip.mp4")
         case .voice: (kind, mime, name) = (.audio, "audio/ogg", "voice.ogg")
-        case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .callInvite, .verificationRequest:
+        case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .stickerReply, .stickerInThread, .customEmoji, .customEmojiReply,
+            .customEmojiInThread, .location, .pollResponse, .pollEnd, .callInvite, .verificationRequest:
             (kind, mime, name) = (.file, "application/pdf", "notes.pdf")
         }
         let thumbnailState: PreparedAttachmentThumbnail =
