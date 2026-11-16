@@ -99,7 +99,7 @@ extension MatrixErrorKind {
             let soft = try members.decodeOptional(Bool.self, at: "soft_logout")
             self = .unknownToken(soft == true ? .soft : .hard)
         case "M_LIMIT_EXCEEDED":
-            let milliseconds = try members.decodeOptional(Int64.self, at: "retry_after_ms")
+            let milliseconds = try members.decodeOptional(Int64.self, at: "retry_after_ms").map(WireNumber.integer)
             self = .limitExceeded(retryAfter: Self.delay(header: retryAfterHeader, milliseconds: milliseconds))
         case "M_RESOURCE_LIMIT_EXCEEDED":
             self = .resourceLimitExceeded(ResourceLimit(members: members))

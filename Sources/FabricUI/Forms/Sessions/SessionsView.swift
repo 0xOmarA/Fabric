@@ -120,7 +120,7 @@ struct SessionsView: View {
             PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
         case (.confirmingSignOut(let devices), .listed):
             PrefsStatusLine(SessionsCopy.signOutWarning(count: devices.count))
-            PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut) { model.confirmSignOut() }])
+            PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut, reach: .others) { model.confirmSignOut() }])
                 .padding(.top, 8)
         case (.signingOut, .listed(let sessions)), (.renaming, .listed(let sessions)), (.decliningOldSessions, .listed(let sessions)):
             card(sessions).disabled(true)
@@ -200,7 +200,7 @@ struct SessionsView: View {
     @ViewBuilder private func signOut(_ session: DeviceSession) -> some View {
         switch model.signOutRoute(for: session.id) {
         case .native:
-            Button(SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.signOut)
+            Button(SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SessionsCopy.signOut)
                 .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .accountPage(let link):
             Button(SessionsCopy.pageLink(link.action)) { open(link.url) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.pageLink(link.action))

@@ -178,7 +178,7 @@ package struct OlmMessageForDevice: Sendable, Hashable {
     package init(recipientKey: String, json: JSONView) throws(JSONDecodingError) {
         var fields = try ContentFields(json)
         self.recipientKey = recipientKey
-        type = try fields.required("type", as: Int64.self)
+        type = WireNumber.integer(try fields.required("type", as: Int64.self))
         body = try fields.required("body", as: String.self)
         extensions = try fields.extensions()
     }

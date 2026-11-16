@@ -65,21 +65,22 @@ struct ReportView: View {
             switch model.state {
             case .editing:
                 button(RoomCopy.cancel) { close() }.keyboardShortcut(.cancelAction)
-                button(RoomCopy.sendButton, kind: .primary) { model.send(reason: reason) }.keyboardShortcut(.defaultAction)
+                button(RoomCopy.sendButton, kind: .primary, reach: .others) { model.send(reason: reason) }.keyboardShortcut(.defaultAction)
             case .sending, .withdrawing:
                 EmptyView()
             case .sent, .withdrawn, .tooLate:
                 button(RoomCopy.done, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
             case .waiting:
-                button(RoomCopy.reportDontSend) { model.dontSend() }
+                button(RoomCopy.reportDontSend, reach: .others) { model.dontSend() }
                 button(FormsCopy.close, kind: .primary) { close() }.keyboardShortcut(.defaultAction)
             }
         }
     }
 
-    /// One of Slack's footer buttons titled `title`.
-    private func button(_ title: String, kind: PrefsButtonKind = .standard, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(PrefsButtonStyle(kind)).fixedSize().accessibilityLabel(title)
+    /// One of Slack's footer buttons titled `title`; Send Report, which files the report with the server's
+    /// administrators, and Don't Send, which removes it, refuse the first click from another app (`reach`).
+    private func button(_ title: String, kind: PrefsButtonKind = .standard, reach: FirstClickReach = .onlyHere, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(PrefsButtonStyle(kind)).firstClick(reach).fixedSize().accessibilityLabel(title)
     }
 }
 

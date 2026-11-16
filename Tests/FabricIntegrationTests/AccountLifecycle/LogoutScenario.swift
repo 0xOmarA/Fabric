@@ -2,6 +2,7 @@ import CryptoKit
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricJSON
 import FabricNet
 import FabricStore
 import FabricSync
@@ -60,9 +61,12 @@ final class LogoutScenario: Sendable {
         get throws { try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self]) }
     }
 
-    /// Runs `body` against a fresh server, proxy and coordinator, and tears everything down.
-    static func with<Result: Sendable>(_ body: @Sendable (LogoutScenario) async throws -> Result) async throws -> Result {
-        let server = try await ScenarioServer.open(.standard)
+    /// Runs `body` against a fresh server (`homeserver` of `configuration`), proxy and coordinator, and tears everything
+    /// down.
+    static func with<Result: Sendable>(
+        homeserver: HomeserverKind = .tuwunel, configuration: ServerConfiguration = .standard, _ body: @Sendable (LogoutScenario) async throws -> Result
+    ) async throws -> Result {
+        let server = try await ScenarioServer.open(configuration, homeserver: homeserver)
         let proxy: FaultProxy
         do {
             proxy = try await server.proxy(clock: .real)
@@ -93,6 +97,52 @@ final class LogoutScenario: Sendable {
     /// file in the account's media cache.
     func signIn(_ prefix: String) async throws -> SignedInDevice {
         let user = try await server.registerUser(prefix: prefix)
+        let tokens = IssuedTokens(
+            access: AccessToken(user.accessToken), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        return try await install(user, tokens: tokens)
+    }
+
+    /// A new user signed in on a new Fabric device by a password sign-in that asked for a refresh token, as Fabric's own
+    /// password and single sign-on sign-ins do (sent straight to the server, not through Fabric's code): the store holds
+    /// the login's access and refresh tokens.
+    func signInRefreshable(_ prefix: String) async throws -> SignedInDevice {
+        let registered = try await server.registerUser(prefix: prefix)
+        let login = RawAdminRequest(
+            method: .post, path: "/_matrix/client/v3/login",
+            body: [
+                "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(registered.userID.rawValue)],
+                "password": .string(registered.password), "refresh_token": true,
+            ])
+        let root = try await HarnessHTTP(baseURL: server.serverURL).send(login).requiring(status: 200..<300, path: login.path).document().root
+        let access = try root.decode(String.self, at: "access_token")
+        let refresh = try root.decode(String.self, at: "refresh_token")
+        let user = TestAccount(
+            userID: registered.userID, deviceID: try DeviceId(try root.decode(String.self, at: "device_id")), accessToken: access,
+            password: registered.password)
+        let tokens = IssuedTokens(
+            access: AccessToken(access), refresh: .issued(RefreshToken(refresh)), lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        return try await install(user, tokens: tokens)
+    }
+
+    /// The device IDs the server lists for `device`'s user, read by another session of the user signed in with the
+    /// password straight at the server (the oracle of whether a session was ended).
+    func listedDevices(of device: SignedInDevice) async throws -> [String] {
+        let http = HarnessHTTP(baseURL: server.serverURL)
+        let login = RawAdminRequest(
+            method: .post, path: "/_matrix/client/v3/login",
+            body: [
+                "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(device.user.userID.rawValue)],
+                "password": .string(device.user.password),
+            ])
+        let token = try await http.send(login).requiring(status: 200..<300, path: login.path).document().root.decode(String.self, at: "access_token")
+        let devices = try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/v3/devices"), bearer: token)
+            .requiring(status: 200..<300, path: "/_matrix/client/v3/devices").document().root
+        return try (devices["devices"]?.elements() ?? []).map { try $0.decode(String.self, at: "device_id") }
+    }
+
+    /// Stores `user`'s device with `tokens` as login leaves it: store, binding, sealing item, credentials, `active` row,
+    /// and a file in the account's media cache.
+    private func install(_ user: TestAccount, tokens: IssuedTokens) async throws -> SignedInDevice {
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let store = StoreLocation(root: paths, account: account)
         let modules = try Self.modules
@@ -113,8 +163,6 @@ final class LogoutScenario: Sendable {
             await writer.release()
             throw LogoutScenarioError.custody
         }
-        let tokens = IssuedTokens(
-            access: AccessToken(user.accessToken), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
         _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
             try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
         }
