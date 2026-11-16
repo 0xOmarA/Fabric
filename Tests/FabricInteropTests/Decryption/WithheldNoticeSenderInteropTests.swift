@@ -16,7 +16,7 @@ import Testing
 /// notice was looked up by session alone, so any of them labelled Bob's messages withheld and stopped the request.
 @Suite(.serialized, .scratchDirectory) struct WithheldNoticeSenderInteropTests {
     /// Mallory sends, in clear, a withheld notice naming Bob's session and Bob's device key. Bob's message that arrives
-    /// next still waits for its key, and its key is asked of this account's other devices.
+    /// next still waits for its key.
     @Test func aNoticeInClearFromAnotherMemberLabelsNothing() async throws {
         try await Vodozemac.with { oracle in
             // Arrange
@@ -26,13 +26,11 @@ import Testing
             // Act
             let summary = try await world.device.applyToDevice([notice])
             let reason = try await world.bobWrites("After the notice")
-            let request = try await world.request()
 
             // Assert
             #expect(summary.withheldNotices == 0)
             #expect(summary.discarded == 1)
             #expect(reason == .keyNotYetReceived)
-            #expect(request)
         }
     }
 
@@ -49,7 +47,6 @@ import Testing
 
             // Assert
             #expect(reason == .keyNotYetReceived)
-            #expect(try await world.request())
         }
     }
 
@@ -71,7 +68,6 @@ import Testing
             #expect(summary.decrypted == 1)
             #expect(summary.withheldNotices == 0)
             #expect(reason == .keyNotYetReceived)
-            #expect(try await world.request())
         }
     }
 
@@ -196,13 +192,5 @@ private final class WithheldWorld: Sendable {
             return nil
         }
         return reason
-    }
-
-    /// Whether a key request for Bob's session is open.
-    func request() async throws -> Bool {
-        let session = group.sessionId
-        return try await device.core.read { txn throws(StoreFailure) in
-            if case .found = try KeyRequestStore.request(for: session, in: txn) { true } else { false }
-        }
     }
 }

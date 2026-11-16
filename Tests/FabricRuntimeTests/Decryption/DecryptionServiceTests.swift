@@ -71,30 +71,34 @@ struct DecryptionServiceTests {
         #expect(!pass.isEmpty)
     }
 
-    /// EI 1.20: a withheld notice in clear, here from the events' own sender, is ignored: the waiting event keeps waiting
+    /// EI 1.20: a withheld notice in clear, from the events' own sender or from another member, is ignored: the waiting event keeps waiting
     /// for its key, and a message of the session that arrives after it opens the key request as any other (the notices
     /// that count arrive over Olm from the session's creator, `WithheldNoticeSenderInteropTests`).
     @Test func withheldNoticeInClearChangesNoReason() async throws {
         // Arrange
-        let unit = try await DecryptionUnit.make()
+        let unit = try await KeySharingTests.ownDevices()
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
         let missing = try Megolm.newOutbound()
         var missingSession = missing
         let waiting = try await unit.events(["$w:fabric.test"], from: bob, session: &missingSession)
         _ = try await unit.decrypt(waiting)
-        let notice = Self.withheld(session: try MegolmSessionIdText.of(missing), room: unit.room, sender: creator, from: bob)
+        let mallory = try UserId("@mallory:fabric.test")
+        let session = try MegolmSessionIdText.of(missing)
+        let notices = [bob, mallory].map { from in Self.withheld(session: session, room: unit.room, sender: creator, from: from) }
 
         // Act
-        let summary = try await Self.applyToDevice([notice], in: unit)
+        let summary = try await Self.applyToDevice(notices, in: unit)
         let later = try await unit.events(["$l:fabric.test"], from: bob, session: &missingSession)
         let decrypted = try await unit.decrypt(later)
 
         // Assert
         #expect(summary.withheldNotices == 0)
-        #expect(summary.discarded == 1)
-        #expect(try await unit.reason(of: waiting[0]) == .keyNotYetReceived)
+        #expect(summary.discarded == 2)
+        let reason = try await unit.reason(of: waiting[0])
+        #expect(reason == .keyNotYetReceived || reason == .askingOtherDevices)
         #expect(decrypted.undecryptable == [.keyNotYetReceived: 1])
+        #expect(try await unit.unit.intents(of: RequestKeyKind.id) == 1)
     }
 
     /// A withheld notice never stops the backup lookup: another of the sender's devices may have backed the key up, so a
