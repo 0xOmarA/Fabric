@@ -161,8 +161,11 @@ struct SessionsView: View {
                 .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).frame(width: 28, height: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 if renaming == session.id {
-                    TextField(SessionsCopy.nameField, text: $newName).prefsField(focused: true).accessibilityLabel(SessionsCopy.nameField)
-                        .onSubmit { commitRename(session.id) }.onExitCommand { renaming = nil }
+                    PrefsTextField(
+                        label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $newName, submit: { commitRename(session.id) },
+                        exit: { renaming = nil }
+                    )
+                    .prefsField(focused: true)
                 } else {
                     PrefsText(session.name?.revealForDisplay() ?? SessionsCopy.unnamed, role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
                 }

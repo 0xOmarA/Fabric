@@ -67,8 +67,9 @@ package final class SetupLineLabel: NSTextField {
     }
 }
 
-/// The cell of `SetupTextInput` and `SetupLineLabel`.
-final class SetupInputCell: NSTextFieldCell {
+/// The cell of `SetupTextInput` and `SetupLineLabel`, which takes an assistive application's typing as
+/// `AccessibleTextFieldCell` does.
+final class SetupInputCell: AccessibleTextFieldCell {
     /// Draws the text, or the placeholder while there is none, on the field editor's line; while the field is being
     /// edited the field editor draws instead, as AppKit's cell leaves it to.
     override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {

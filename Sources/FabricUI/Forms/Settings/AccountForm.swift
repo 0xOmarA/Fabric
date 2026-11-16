@@ -997,10 +997,12 @@ private struct StatusFieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
-            TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
-                .frame(width: PreferencesRows.measure).padding(.top, 6)
-                .onSubmit(save)
-                .onExitCommand { draft.revert() }
+            PrefsTextField(
+                label: AccountFormCopy.status, placeholder: AccountFormCopy.statusPlaceholder, text: $draft.text, focused: $focused, submit: save,
+                exit: { draft.revert() }
+            )
+            .prefsField(focused: focused)
+            .frame(width: PreferencesRows.measure).padding(.top, 6)
                 .onChange(of: focused) { _, isFocused in
                     if !isFocused {
                         save()
