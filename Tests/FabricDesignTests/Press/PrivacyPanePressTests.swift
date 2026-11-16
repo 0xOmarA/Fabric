@@ -17,7 +17,9 @@ import Testing
 struct PrivacyPanePressTests {
     /// A recovery key "shown only now" in the encryption card's strip stays until Done (third audit SE2): pressing Back
     /// up message keys right under it starts nothing and leaves the key on screen; after Done the same press asks to
-    /// turn backup off.
+    /// turn backup off. Each window is built over the models as they stand, so what it shows is their state (hosted
+    /// SwiftUI updates on a run-loop turn the test never takes); a checkbox row's press reports false though its action
+    /// ran, so the model's state is the oracle of that press.
     @Test func aShownRecoveryKeySurvivesAPressOfTheCardUntilDone() async throws {
         // Arrange
         DrawnTextReader.enable()
@@ -29,8 +31,6 @@ struct PrivacyPanePressTests {
         let rows: (SettingsModel) -> AnyView = { settings in SettingsPaneViews.privacy(model, settings: settings, chooser: NoFiles()) }
         actions.begin(.setUpRecovery(.randomKey))
         await actions.settled()
-        // Each window is built over the models as they stand, so what it shows is their state (hosted SwiftUI updates on a
-        // run-loop turn the test never takes).
         let shown = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)
         let keyBefore = shown.shows(KeyMakingGateway.key)
 
@@ -45,7 +45,6 @@ struct PrivacyPanePressTests {
         afterPress.close()
         let afterDone = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)
         let keyAfterDone = afterDone.shows(KeyMakingGateway.key)
-        // A checkbox row's press reports false though its action ran; the model's state is the oracle.
         _ = afterDone.press(PrivacyCopy.backUpKeys)
         await actions.settled()
         let stateAfterDone = actions.state
