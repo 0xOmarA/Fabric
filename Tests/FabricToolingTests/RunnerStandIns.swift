@@ -190,13 +190,22 @@ struct RunnerStandIns {
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
         let home = scratch.appending(path: "home", directoryHint: .isDirectory)
         try [scripts, bin, home].forEach { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
-        for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt", "design-shards.txt"] {
+        for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt", "design-shards.txt", "expected-skips.txt"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
-        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py", "lib/starved-rerun.py"] {
+        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py", "lib/starved-rerun.py", "lib/gui-bundle.sh"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
+        // The gui-suite bundle step of `system`, `gui`, `all` and `cost` (scripts/lib/gui-bundle.sh): the real identity
+        // listing, and a bundle.sh that assembles nothing and leaves an empty bundle folder where it was asked to.
+        let packaging = scripts.deletingLastPathComponent().appending(path: "Packaging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: packaging, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(
+            at: Tooling.repositoryRoot.appending(path: "Packaging/Identity.plist"), to: packaging.appending(path: "Identity.plist"))
+        try writeExecutable(
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in --output) mkdir -p \"$2/Fabric.app\"; shift 2 ;; *) shift ;; esac; done\n",
+            to: scripts.appending(path: "bundle.sh"))
         let swiftLog = scratch.appending(path: "swift.log")
         let lintLog = scratch.appending(path: "lint.log")
         let environmentLog = scratch.appending(path: "environment.log")
