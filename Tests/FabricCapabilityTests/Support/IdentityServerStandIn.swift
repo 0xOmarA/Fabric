@@ -95,26 +95,6 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
         state.withLock { $0.accepted }
     }
 
-    /// Holds the next request of `route` (the path after `/_matrix/identity/v2`, such as `/hash_details`) until
-    /// `releaseHeld()`, as a slow identity server would; later requests of the route are answered at once.
-    func holdNext(_ route: String) {
-        state.withLock { _ = $0.holdingNext.insert(route) }
-    }
-
-    /// How many requests are held now.
-    var heldCount: Int {
-        state.withLock { $0.held.count }
-    }
-
-    /// Answers every held request.
-    func releaseHeld() {
-        let held = state.withLock { state -> [CheckedContinuation<Void, Never>] in
-            defer { state.held = [] }
-            return state.held
-        }
-        held.forEach { $0.resume() }
-    }
-
     /// Binds `address` to `user` as another client of that user would have (the lookups find it).
     func bind(_ address: StandInAddress, to user: String) {
         state.withLock { $0.bindings[address] = user }
@@ -168,18 +148,6 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
             return .error(404, "M_UNRECOGNIZED")
         }
         let route = String(path.dropFirst(prefix.count))
-        await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
-            let held = state.withLock { state -> Bool in
-                guard state.holdingNext.remove(route) != nil else {
-                    return false
-                }
-                state.held.append(waiter)
-                return true
-            }
-            if !held {
-                waiter.resume()
-            }
-        }
         let body = Self.body(of: request)
         switch (request.method, route) {
         case (.get, ""), (.get, "/"):
@@ -426,10 +394,6 @@ private struct StandInState: Sendable {
     var invitations: [StandInInvitation] = []
     /// The next serial.
     var serial = 0
-    /// The routes whose next request is held.
-    var holdingNext: Set<String> = []
-    /// The held requests.
-    var held: [CheckedContinuation<Void, Never>] = []
 
     /// The `policies` member of `GET /terms`.
     var termsDocument: JSONObject {

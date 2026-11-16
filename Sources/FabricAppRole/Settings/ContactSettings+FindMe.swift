@@ -10,12 +10,11 @@ internal import os
 /// sends nothing to an identity server the account has not used from this Mac.
 extension ContactSettings {
     /// Looks the listed addresses up at the chosen identity server; every address is `unknown` when the lookup cannot
-    /// run on those terms or fails, and nothing is kept while "Let people find me" is not offered. A lookup that ends
-    /// after a later one started (opening Settings, then the read-back after an unbind) is dropped, so the boxes never
-    /// show an answer older than the newest asked.
+    /// run on those terms or fails, and nothing is kept while "Let people find me" is not offered. A lookup whose answer
+    /// lands after a later one's landed (opening Settings, then the read-back after an unbind) is dropped, so the boxes
+    /// never go back to an older answer.
     package func readFindable() async {
-        findableReads += 1
-        let number = findableReads
+        let number = findableReads.begin()
         guard case .offered = findMe, case .loaded(let list) = contacts else {
             publishFindable([:])
             return
@@ -28,18 +27,18 @@ extension ContactSettings {
             publishFindable(Dictionary(addresses.map { ($0.0, .unknown) }, uniquingKeysWith: { first, _ in first }), of: number)
             return
         }
-        let found: IdentityLookupResult
+        let answer: [String: FindMeLookup]
         do throws(IdentityLookupFailure) {
-            found = try await lookup.lookUp(addresses.map(\.1), interaction: .passive, trace: TraceID.random())
+            let found = try await lookup.lookUp(addresses.map(\.1), interaction: .passive, trace: TraceID.random())
+            let user = parts.user
+            answer = Dictionary(
+                addresses.map { ($0.0, found.user(for: $0.1) == user ? FindMeLookup.found : .notFound) }, uniquingKeysWith: { first, _ in first })
         } catch {
             Log.ui.notice("the find-me lookup did not run: \(cases: error)")
-            publishFindable(Dictionary(addresses.map { ($0.0, .unknown) }, uniquingKeysWith: { first, _ in first }), of: number)
-            return
+            answer = Dictionary(addresses.map { ($0.0, .unknown) }, uniquingKeysWith: { first, _ in first })
         }
-        let user = parts.user
-        publishFindable(
-            Dictionary(addresses.map { ($0.0, found.user(for: $0.1) == user ? FindMeLookup.found : .notFound) }, uniquingKeysWith: { first, _ in first }),
-            of: number)
+        await findableRead()
+        publishFindable(answer, of: number)
     }
 
     /// The lookup address of a listed contact: an email address, or a phone number in international form.
@@ -51,10 +50,10 @@ extension ContactSettings {
         }
     }
 
-    /// Publishes `next`, the answer of lookup `number` (the newest when none is named), when it differs and no later
-    /// lookup started.
+    /// Publishes `next`, the answer of lookup `number` (none named: not a lookup's answer), when it differs and no
+    /// later lookup's answer landed first.
     private func publishFindable(_ next: [String: FindMeLookup], of number: Int? = nil) {
-        guard number.map({ $0 == findableReads }) ?? true, next != findable else {
+        guard number.map({ findableReads.admits($0) }) ?? true, next != findable else {
             return
         }
         findable = next

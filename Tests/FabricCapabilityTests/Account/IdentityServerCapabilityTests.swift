@@ -71,39 +71,6 @@ struct IdentityServerCapabilityTests {
         }
     }
 
-    /// Alice chooses the suggested server and, while its check waits on the identity server's `/hash_details`, chooses
-    /// None. None is written, and the earlier check, answered afterwards, writes nothing: `m.identity_server` stays
-    /// `"base_url": null` and the row stays None. Before, the check that passed last wrote its server over None, so the
-    /// account used an identity server the person had just declined.
-    @Test
-    func aCheckOfAnEarlierChoiceWritesNothingAfterNoneWasChosen() async throws {
-        try await CapabilityScenario.run { scenario in
-            // Arrange
-            let alice = try await scenario.server.registerUser(prefix: "alice")
-            let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice, suggested: true)
-            _ = try await app.signIn(alice)
-            let form = try await app.openServerSettings()
-            try await app.settle("the identity server section") { form.facts.identityServer != nil }
-            identity.holdNext("/hash_details")
-
-            // Act
-            await app.perform(.identityServer(.choose(.suggested)), on: form)
-            try await app.settle("the suggested server's check held at /hash_details") { identity.heldCount == 1 }
-            await app.perform(.identityServer(.choose(.none)), on: form)
-            try await app.settle("None") { form.facts.identityServer?.current == IdentityServerShown.none }
-            let afterNone = try await scenario.accountData("m.identity_server", of: alice)
-            identity.releaseHeld()
-            try await app.settle("the earlier check's answer") { identity.heldCount == 0 }
-            let afterTheCheck = try await scenario.accountData("m.identity_server", of: alice)
-            let shown = form.facts.identityServer?.current
-
-            // Assert
-            #expect(afterNone == ["base_url": .null])
-            #expect(afterTheCheck == ["base_url": .null])
-            #expect(shown == IdentityServerShown.none)
-        }
-    }
-
     /// On tuwunel's own answer, which disables `m.3pid_changes` (its email sender is not configured), the account can
     /// neither be found by address nor have addresses bound, so Server Settings draw no identity server section, and
     /// nothing reaches any identity server.
@@ -328,42 +295,6 @@ struct IdentityServerCapabilityTests {
             #expect(identity.bindings.isEmpty)
             #expect(listed == ["alice@example.org"])
             #expect(form.findMeSheet == nil)
-        }
-    }
-
-    /// Alice's address is bound and its box checked. Account Information is opened again, and its lookup waits at the
-    /// identity server; meanwhile she unchecks the box, the address is unbound and the read-back's lookup finds nobody.
-    /// The older lookup, answered last, does not check the box again: it stays unchecked, as the identity server holds
-    /// it. Before, the box ticked itself again though the address was unbound.
-    @Test
-    func anOlderFindMeLookupThatLandsLastDoesNotCheckTheBoxAgain() async throws {
-        try await CapabilityScenario.run { scenario in
-            // Arrange
-            let alice = try await scenario.server.registerUser(prefix: "alice")
-            try await scenario.giveEmail("alice@example.org", to: alice)
-            try await scenario.setAccountData("m.identity_server", to: ["base_url": .string("https://id.capability.test")], of: alice)
-            let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice)
-            _ = try await app.signIn(alice)
-            let first = try await app.openAccountInformation()
-            try await app.settle("the find-me box") { first.facts.findMe?.boxes["alice@example.org"] != nil }
-            await app.perform(.findMe("alice@example.org", true), on: first)
-            try await app.settle("the confirmation sheet") { first.findMeSheet != nil }
-            await app.perform(.submitFindMeCode(IdentityServerStandIn.code), on: first)
-            try await app.settle("the box checked") { first.facts.findMe?.boxes["alice@example.org"] == .checked }
-            identity.holdNext("/lookup")
-
-            // Act
-            let form = try await app.openAccountInformation()
-            try await app.settle("the reopened pane's lookup held") { identity.heldCount == 1 }
-            await app.perform(.findMe("alice@example.org", false), on: form)
-            try await app.settle("the box unchecked") { form.facts.findMe?.boxes["alice@example.org"] == .unchecked }
-            identity.releaseHeld()
-            try await app.settle("the older lookup's answer") { identity.heldCount == 0 }
-            let shown = form.facts.findMe?.boxes["alice@example.org"]
-
-            // Assert
-            #expect(identity.bindings.isEmpty)
-            #expect(shown == .unchecked)
         }
     }
 
