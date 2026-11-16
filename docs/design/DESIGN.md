@@ -7530,7 +7530,12 @@ Additions of CR-W14-22:
   28 pt avatar, the name in 13.5 pt Bold, the time in 12 pt `metaText`, and
   the first two lines of the text (or its kind, as [C52] quotes it). Where
   the alert takes a reason, a "Reason (Optional)" text field sits under the
-  card and is the window's first responder.
+  card and is the window's first responder. Removing or banning a person
+  (the member's Remove… and Ban…) in a conversation that is encrypted, or
+  whose encryption is not known yet, carries the line "The reason is not
+  encrypted." under the field in 12.5 pt `metaText`: the reason travels in
+  the person's membership event, which the server must read (DC 9.4's fifth
+  named exception).
 - Wording is [S30]'s catalogue. Examples: "Unsend this message for
   everyone?"; "Remove this message for everyone?" with "Everyone in this
   conversation will see that you removed it.", the reason field, Cancel and a
@@ -10400,7 +10405,9 @@ Each item's own gate, applied after the general rules:
   on the account's own messages, which use Undo Send…. Guests as Undo Send…. It opens the alert "Remove this message
   for everyone?" with the informative text "Everyone in this conversation will see that you removed it.", an
   `NSTextField` accessory with the placeholder "Reason (Optional)" (its text, trimmed, is sent as the redaction's
-  `reason`; empty sends none), and Cancel and a destructive "Remove" [S30]. The result is the removal row [C46] ("Bob
+  `reason`; empty sends none), and Cancel and a destructive "Remove" [S30]. In an encrypted room a line in 12 pt
+  `metaText` under the field reads "The reason is not encrypted. The server and everyone in the conversation can read
+  it.": a redaction is never encrypted (DC 9.4, the second named exception). The result is the removal row [C46] ("Bob
   removed a message").
 - Report… (other people's messages) opens the Report Message sheet [S30], whose contents W14.10 owns, with the event
   as its target (`ReportTarget.event`), and submits `POST /rooms/{roomId}/report/{eventId}` with the reason through
@@ -14429,7 +14436,9 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
 #### 3.18.6 Encryption
 
 - An encrypted room: one row with `checkmark.shield` at 14 pt, the label "Encryption", the value "Messages here are
-  end-to-end encrypted." and the line "Encryption can't be turned off." No control.
+  end-to-end encrypted." and the line "Encryption can't be turned off." No control. The Name row of an encrypted
+  room carries the line "A conversation's name, topic and picture are not encrypted." (12.5 pt `metaText`): state events
+  are never encrypted (DC 9.4's fourth named exception); render s18 `settings-admin`.
 - An unencrypted room: a row with `shield.slash`, the label "Encryption" and the value "Not encrypted"; for people
   whose power allows `m.room.encryption`, an action row "Turn on encryption…" with `checkmark.shield` under it. It
   asks first with [C68] 'Turn On Encryption for "Design Review"?', "Once it's on, encryption can't be turned off. Link

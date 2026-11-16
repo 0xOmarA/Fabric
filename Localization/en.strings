@@ -1443,6 +1443,12 @@
 /* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
 "moderationReasonPlaceholder" = "Reason (optional)";
 
+/* The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read. */
+"moderationReasonNotEncrypted" = "The reason is not encrypted.";
+
+/* The line under the Name row of Room Settings in an encrypted conversation: state events are never encrypted. */
+"roomSettingsStateNotEncrypted" = "A conversation's name, topic and picture are not encrypted.";
+
 /* Message menu item that reports another person's message to the server's administrators. */
 "messageMenuReport" = "Report Message…";
 
