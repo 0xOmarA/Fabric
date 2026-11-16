@@ -274,3 +274,34 @@ enum MainGapWrite: StoreStatement {
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
+
+/// Writes the facts of a room's summary the directory resolver reads: its kind and whether it is direct.
+enum RoomShapeWrite: StoreStatement {
+    /// The upsert.
+    case shape
+    /// room, `RoomKind` code, `Directness` code.
+    typealias Bindings = Parameters<RoomNid, Int64, Int64>
+    /// The SQL; the other columns take placeholder values no resolver reads.
+    var sql: StaticString {
+        """
+        INSERT INTO room_summary (room_nid, display_name, name_source, kind, directness, encryption, latest_kind, preview_state,
+          bump_commit, bump_ts, send_queue, tags, health)
+        VALUES (?1, x'00', 1, ?2, ?3, 1, 1, 1, 1, 0, 1, x'', 1)
+        ON CONFLICT (room_nid) DO UPDATE SET kind = ?2, directness = ?3
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Writes one row of a space's closure.
+enum SpaceClosureWrite: StoreStatement {
+    /// The insert.
+    case row
+    /// space, room, depth.
+    typealias Bindings = Parameters<RoomNid, RoomNid, Int64>
+    /// The SQL.
+    var sql: StaticString { "INSERT INTO space_closure (space_nid, room_nid, depth) VALUES (?, ?, ?)" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}

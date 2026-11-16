@@ -4111,6 +4111,32 @@ FabricRuntime `AccountSearches` (CR-W9-12), so the quick switcher, the search
 pane, the invite form and a profile view share the server side and the damage
 sink of 14.8.
 
+The query language's people and conversations (search spec Q10, Q11) are
+resolved over these directories by `DirectoryValueResolver`, the
+`SearchValueResolver` of `Sources/FabricSearch/Language`. `me` is the account;
+a user ID the user when any room of the store holds them, left rooms included
+(`room_member_by_user`); `@local` every person of the people directory with
+that local part on any server; a display name every person whose name equals
+it after normalisation. `#name:server` is the room with that address, `#name`
+every room with an address of that local part; a room ID the room when the
+account is in it, invited, knocked or left it; `@person` the direct
+conversations with whom the value names; a name every room of that name or
+address local part, and a space found alone stands for its joined
+conversations (`space_closure`). One answer resolves, several are ambiguous
+(the echo for programs gives `ambiguous` with them, `not_found`, `unreadable`),
+and a caller's `ConversationVisibility` (a program's access) removes every
+conversation it may not see before anything is answered, listed or offered as
+a candidate. The same type gives the window its two lists, the people after a
+person modifier and the conversations after `in:` (the panel and the results
+page's From and In popovers): word beginnings as above, ordered as R12 says (a
+name that begins with what was typed, then by use, then alphabetical), from at
+most 200 ranked directory rows; with nothing typed, the most used ones, then
+the rest alphabetically. Use comes from `SearchUseHistory` (the last ten
+openings of each item, weighed by `SearchFrecency`); until the new search store
+keeps openings, `NoSearchUse` answers that nothing was opened. A store failure
+answers `.notFound` (the protocol has no failure case), directory damage first
+reported to the sink of 14.8.
+
 ### 14.7 Back-fill for coverage
 
 For rooms the user searched whose coverage is `gapsRemain`, FabricSearch writes
