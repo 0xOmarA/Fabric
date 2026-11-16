@@ -116,7 +116,7 @@ package struct DefineFilterRequestPresence: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        limit = try json.decodeOptional(Int64.self, at: "limit")
+        limit = try json.decodeOptional(Int64.self, at: "limit").map(WireNumber.integer)
         notSenders = try json.decodeOptional([UserId].self, at: "not_senders")
         notTypes = try json.decodeOptional([String].self, at: "not_types")
         senders = try json.decodeOptional([UserId].self, at: "senders")
@@ -183,7 +183,7 @@ package struct DefineFilterRequestAccountData: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        limit = try json.decodeOptional(Int64.self, at: "limit")
+        limit = try json.decodeOptional(Int64.self, at: "limit").map(WireNumber.integer)
         notSenders = try json.decodeOptional([UserId].self, at: "not_senders")
         notTypes = try json.decodeOptional([String].self, at: "not_types")
         senders = try json.decodeOptional([UserId].self, at: "senders")
@@ -287,7 +287,7 @@ package struct DefineFilterRequestRoomEphemeral: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        limit = try json.decodeOptional(Int64.self, at: "limit")
+        limit = try json.decodeOptional(Int64.self, at: "limit").map(WireNumber.integer)
         notSenders = try json.decodeOptional([UserId].self, at: "not_senders")
         notTypes = try json.decodeOptional([String].self, at: "not_types")
         senders = try json.decodeOptional([UserId].self, at: "senders")
@@ -402,7 +402,7 @@ package struct DefineFilterRequestRoomState: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        limit = try json.decodeOptional(Int64.self, at: "limit")
+        limit = try json.decodeOptional(Int64.self, at: "limit").map(WireNumber.integer)
         notSenders = try json.decodeOptional([UserId].self, at: "not_senders")
         notTypes = try json.decodeOptional([String].self, at: "not_types")
         senders = try json.decodeOptional([UserId].self, at: "senders")
@@ -517,7 +517,7 @@ package struct DefineFilterRequestRoomTimeline: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        limit = try json.decodeOptional(Int64.self, at: "limit")
+        limit = try json.decodeOptional(Int64.self, at: "limit").map(WireNumber.integer)
         notSenders = try json.decodeOptional([UserId].self, at: "not_senders")
         notTypes = try json.decodeOptional([String].self, at: "not_types")
         senders = try json.decodeOptional([UserId].self, at: "senders")
@@ -632,7 +632,7 @@ package struct DefineFilterRequestRoomAccountData: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        limit = try json.decodeOptional(Int64.self, at: "limit")
+        limit = try json.decodeOptional(Int64.self, at: "limit").map(WireNumber.integer)
         notSenders = try json.decodeOptional([UserId].self, at: "not_senders")
         notTypes = try json.decodeOptional([String].self, at: "not_types")
         senders = try json.decodeOptional([UserId].self, at: "senders")

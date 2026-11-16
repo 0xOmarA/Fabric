@@ -3273,9 +3273,18 @@ package indirect enum RichInline: Sendable, Hashable {
   `matrix.to` permalinks (to mentions or event links), bare Matrix identifiers
   (`@user:server`, `#alias:server`, `!room:server`) by the spec grammar;
   trailing `.,:;!?` and unbalanced closing brackets and quotes trimmed; never
-  inside code. A link whose visible text is itself a URL with a different host
-  than its target gets a "destination differs" marker, and opening it confirms
-  the real target.
+  inside code. A link whose visible text is itself an address (a URL, or a
+  word that reads as a host name such as `yourbank.com`) that is not plainly its
+  target's host gets a "destination differs" marker (`LinkDisclosure`); hosts
+  are compared by `ComparableHost` after normalising case, one trailing dot,
+  Punycode (read in both forms), percent-encoding, full-width letters and a
+  leading `www.`, and a host holding a direction or invisible formatting
+  character, a mixed-script label or a slash look-alike never counts as the
+  shown one. An address that misleads whatever the text says (a name before an
+  `@`, a look-alike host) is marked too. A click, Open Link and VoiceOver's
+  press on a marked link ask first, naming the real host, with Cancel the
+  default; a link's tooltip shows the address it goes to, with direction and
+  invisible characters percent-encoded.
 - `MatrixLink.parse(_:)` is the one parser of matrix.to permalinks and
   `matrix:` URIs (CR-W14-35): it returns the target (`MentionTarget`) and,
   for a `matrix:` URI only, its `action` (`MatrixURIAction.join` or
