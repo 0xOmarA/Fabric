@@ -330,9 +330,14 @@ package final class SearchPanelChipRow: NSView {
     /// The chip the keyboard is on.
     var selected: Int? {
         didSet {
-            for (offset, chip) in chipViews.enumerated() {
-                chip.selected = offset == selected
-            }
+            showSelection()
+        }
+    }
+
+    /// Marks the chip the keyboard is on.
+    private func showSelection() {
+        for chip in chipViews {
+            chip.selected = chipViews.firstIndex { $0 === chip } == selected
         }
     }
 
@@ -787,8 +792,7 @@ package final class SearchPanelRowView: NSView {
     /// Called when the cross is clicked.
     var removePressed: () -> Void = {} {
         didSet {
-            let pressed = removePressed
-            remove.pressed = pressed
+            remove.pressed = removePressed
         }
     }
     /// Whether the row is selected.
@@ -815,8 +819,8 @@ package final class SearchPanelRowView: NSView {
         remove.image = FabricSymbol.image(SymbolUse(.xmark, 12))
         remove.isHidden = true
         remove.setAccessibilityElement(true)
-        remove.setAccessibilityRole(.button)
-        remove.setAccessibilityLabel(L10n.searchRemoveRecentSearch())
+        remove.setVoiceOverRole(.button)
+        remove.setVoiceOverLabel(L10n.searchRemoveRecentSearch())
         for view in [tile, avatar, glyph, words, trailing, time, body, remove] as [NSView] {
             addSubview(view)
         }

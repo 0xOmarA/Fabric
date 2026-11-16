@@ -348,12 +348,15 @@ nonisolated package struct SearchPreviewRequest: Sendable, Hashable {
     package let beginning: String?
     /// The most previews.
     package let limit: Int
+    /// Now, on the window's clock, which the previews' times are relative to.
+    package let now: Date
 
     /// A request of these parts.
-    package init(text: String, terms: [String], beginning: String?, limit: Int = SearchPanelRules.messageLimit) {
+    package init(text: String, terms: [String], beginning: String?, now: Date, limit: Int = SearchPanelRules.messageLimit) {
         self.text = text
         self.terms = terms
         self.beginning = beginning
+        self.now = now
         self.limit = limit
     }
 }
@@ -382,14 +385,11 @@ nonisolated package struct IndexSearchPreviews: SearchMessagePreviewing {
     private let session: any SearchQuerying
     /// What describes the hits.
     private let describer: any SearchResultsDescribing
-    /// Now.
-    private let now: @Sendable () -> Date
 
     /// Previews over `session`, described by `describer`.
-    package init(session: any SearchQuerying, describer: any SearchResultsDescribing, now: @escaping @Sendable () -> Date) {
+    package init(session: any SearchQuerying, describer: any SearchResultsDescribing) {
         self.session = session
         self.describer = describer
-        self.now = now
     }
 
     /// The newest hits of the plain terms.
@@ -403,7 +403,7 @@ nonisolated package struct IndexSearchPreviews: SearchMessagePreviewing {
             return []
         }
         let hits = Array(page.hits.prefix(request.limit))
-        let listing = await describer.listing(of: hits, sources: [:], query: text, scope: .everywhere, now: now())
+        let listing = await describer.listing(of: hits, sources: [:], query: text, scope: .everywhere, now: request.now)
         return listing.cards.map { card in
             SearchMessagePreview(
                 event: card.hit.event, room: card.hit.room, sender: card.sender, context: card.context, time: card.time, body: card.hit.text.revealForDisplay(),

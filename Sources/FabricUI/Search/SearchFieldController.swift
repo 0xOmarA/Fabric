@@ -775,31 +775,27 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         FabricColor.resolved(role, in: DesignAppearance(field.effectiveAppearance)).color
     }
 
-    /// The trailing label while the field holds text: the server when the scope is everywhere, "in #name" when it is
-    /// one conversation, in the band field's secondary ink (`BandSearchField.secondaryInk`: `railLabel`, slightly
-    /// translucent in light), Slack's light words on its aubergine field in both appearances: the field takes the
-    /// window's appearance, whose light secondary ink is dark on the band.
+    /// The trailing label while the field holds text and Find in Conversation scoped it: "in #name", in the band
+    /// field's secondary ink (`BandSearchField.secondaryInk`: `railLabel`, slightly translucent in light), Slack's light
+    /// words on its aubergine field in both appearances. A search of the whole account shows no label: Slack's field
+    /// holds only the query and the clear button, so the server's name is never drawn beside the query. The owner's
+    /// order shows none at all: the text is the query, `in:` included (S1, Q9).
     private func applyScopeLabel() {
         let text = field.stringValue
-        // The owner's order has no scope label: the text is the query, `in:` included (S1, Q9).
-        scopeLabel.isHidden = text.isEmpty || panelGeneration != .current
-        guard !scopeLabel.isHidden else {
+        guard !text.isEmpty, panelGeneration == .current, let scopeName else {
+            scopeLabel.isHidden = true
             return
         }
         let secondary = BandSearchField.secondaryInk(in: DesignAppearance(field.effectiveAppearance))
         scopeLabel.textColor = secondary
-        if let scopeName {
-            let text = L10n.searchScopedLabel(conversation: UserText(scopeName.text))
-            if scopeName.isPrivate {
-                let attributes: [NSAttributedString.Key: Any] = [
-                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: secondary,
-                ]
-                scopeLabel.attributedStringValue = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
-            } else {
-                scopeLabel.stringValue = text
-            }
+        let words = L10n.searchScopedLabel(conversation: UserText(scopeName.text))
+        if scopeName.isPrivate {
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: secondary,
+            ]
+            scopeLabel.attributedStringValue = SearchLockText.text(words, name: scopeName.name, attributes: attributes)
         } else {
-            scopeLabel.stringValue = serverName
+            scopeLabel.stringValue = words
         }
         scopeLabel.sizeToFit()
         let width = min(scopeLabel.frame.width, field.bounds.width / 2)

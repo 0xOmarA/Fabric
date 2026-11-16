@@ -185,12 +185,9 @@ package final class SearchPanelDriver {
             guard !terms.isEmpty else {
                 break
             }
-            async let conversations = directory?.conversations(matching: terms) ?? []
-            async let people = directory?.people(matching: terms) ?? []
+            let conversations = await directory?.conversations(matching: terms) ?? []
+            let people = await directory?.people(matching: terms) ?? []
             let short = reading.termCharacters <= SearchPanelRules.shortQuery
-            async let previews =
-                short
-                ? [] : feeds.previews.previews(SearchPreviewRequest(text: reading.trimmed, terms: reading.terms, beginning: reading.lastTerm?.text))
             answer.conversations = await ordered(conversations, query: terms, use: feeds.use, now: now)
             answer.people = await ordered(people, query: terms, use: feeds.use, now: now)
             if !short, let last = reading.lastTerm?.text, last.count >= 2 {
@@ -199,7 +196,9 @@ package final class SearchPanelDriver {
                     SearchPanelRules.beginsAWord(of: $0.conversation.name, with: last)
                 }
             }
-            answer.messages = await previews
+            if !short {
+                answer.messages = await feeds.previews.previews(SearchPreviewRequest(text: reading.trimmed, terms: reading.terms, beginning: reading.lastTerm?.text, now: now))
+            }
         case .missing, .prefixTooShort:
             break
         }

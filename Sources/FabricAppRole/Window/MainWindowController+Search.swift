@@ -269,17 +269,25 @@ extension MainWindowController {
         var feeds = SearchPanelFeeds()
         feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
         feeds.recents = recentSearches(of: key)
-        feeds.previews = IndexSearchPreviews(session: surface.searches.messageSession(), describer: describer, now: { Date() })
+        feeds.previews = IndexSearchPreviews(session: surface.searches.messageSession(), describer: describer)
+        feeds.now = { [clock = parts.echoClock] in
+            Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
+        }
         feeds.recentRooms = { [weak self] in
             self?.recentRooms(of: key) ?? []
         }
         feeds.open = { [weak self, weak session] in
-            guard let self, let session, let room = session.shownRoom else {
-                return nil
-            }
-            return SearchOpenConversation(self.panelConversation(of: room, in: session))
+            self?.openPanelConversation(in: session)
         }
         return feeds
+    }
+
+    /// The conversation `session` shows, as the panel's In This Conversation and ⌥⌘F write it.
+    private func openPanelConversation(in session: AccountSession?) -> SearchOpenConversation? {
+        guard let session, let room = session.shownRoom else {
+            return nil
+        }
+        return SearchOpenConversation(panelConversation(of: room, in: session))
     }
 
     /// `room` as the panel writes it: its name and mark from the list; no address is read yet, so `in:` writes the name.
