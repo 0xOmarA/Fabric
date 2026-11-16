@@ -108,6 +108,17 @@ extension OwnershipCoordinator {
         }
     }
 
+    /// Ends the waits of wipes that asked while an attempt was acquiring, when the attempt ended without a runtime: it
+    /// released the lock, so each wipe takes it as for an account this process does not own (B-7).
+    func endWipeWaits(of slot: AccountSlot) {
+        let waiters = slot.wipeWaiters
+        slot.wipeWaiters = []
+        slot.pendingYield = nil
+        for waiter in waiters {
+            waiter.resume(returning: .none)
+        }
+    }
+
     /// Hands a lease's end to the waiting wipe, if any.
     func deliver(_ end: AccountRunEnd, to slot: AccountSlot) {
         let waiters = slot.wipeWaiters

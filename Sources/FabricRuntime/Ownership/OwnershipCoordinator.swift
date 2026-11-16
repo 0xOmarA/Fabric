@@ -150,7 +150,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         }
         let request = TeardownRequest(reason: reason, lock: .release)
         guard let runtime = slot.runtime else {
-            if case .acquiring = slot.state {
+            if case .acquiring = slot.state, slot.pendingYield == nil {
                 slot.pendingYield = request
             }
             return
@@ -197,7 +197,12 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         let clocks = LoopClocks(time: environment.time)
         while !Task.isCancelled, !slot.quitting {
             let generation = slot.changed.generation
-            switch await attempt(context: context, slot: slot) {
+            let outcome = await attempt(context: context, slot: slot)
+            switch outcome {
+            case .ended: break
+            case .retry, .wait: endWipeWaits(of: slot)
+            }
+            switch outcome {
             case .retry:
                 continue
             case .wait(let wait):
