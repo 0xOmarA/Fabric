@@ -300,7 +300,7 @@ extension CommandGateway {
     }
 
     /// The row of step `id`, when one exists.
-    private func storedStep(_ id: StepID) async throws(ToolError) -> AccessStepRow? {
+    func storedStep(_ id: StepID) async throws(ToolError) -> AccessStepRow? {
         do {
             return try await steps.store.step(id)
         } catch {

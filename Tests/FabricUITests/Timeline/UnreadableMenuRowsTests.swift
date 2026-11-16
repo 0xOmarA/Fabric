@@ -41,24 +41,27 @@ struct UnreadableMenuRowsTests {
         // Arrange
         let people = [
             Self.person("bob", .unsignedDevices(1)), Self.person("bea", .unsignedDevices(2)), Self.person("carol", .noVerification),
-            Self.person("dave", .unverifiedPerson), Self.person("erin", .unreachable(1)),
+            Self.person("dave", .unverifiedPerson), Self.person("erin", .unreachable(1)), Self.person("finn", .serverUnreachable),
+            Self.person("gus", .devicesPending),
         ]
 
         // Act
-        let rows = MessageMenuReceipts.rows(of: people)
+        let rows = MessageMenuReceipts.rows(of: Array(people.prefix(5))) + MessageMenuReceipts.rows(of: Array(people.dropFirst(5)))
 
         // Assert
         #expect(
             rows.map { Self.plain($0.title) } == [
                 "bob can't read this on a device they haven't verified", "bea can't read this on 2 devices they haven't verified",
                 "carol can't read this: their app doesn't use verification", "dave can't read this: you share only with people you've verified",
-                "erin can't read this on one of their devices yet",
+                "erin can't read this on one of their devices yet", "finn can't read this yet: their server didn't answer",
+                "gus can't read this yet: Fabric is still getting their devices",
             ])
         #expect(
             rows.map(\.subtitle) == [
                 "Ask them to verify their devices. Your next messages will reach them.", "Ask them to verify their devices. Your next messages will reach them.",
                 "To share with them, choose Also people who don't verify in this conversation's details.", "Verify them to share your next messages with them.",
-                "Fabric sends the key as soon as it can reach them.",
+                "Fabric couldn't set up a secure connection to them yet, and sends the key as soon as it can.",
+                "Fabric sends the key when their server answers.", "Fabric sends the key as soon as their devices arrive.",
             ])
         #expect(rows.allSatisfy { !$0.isEnabled && $0.action == nil })
         #expect(rows.allSatisfy { ($0.accessibilityLabel() ?? "").hasSuffix($0.subtitle ?? "-") })

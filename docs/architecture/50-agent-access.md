@@ -2989,6 +2989,13 @@ newer generation). Otherwise it answers `server_unreachable` naming the server. 
    different request. Use a new client_request_id for a new request."), before anything is submitted, so a second,
    different message is never silently reported as the first one's success. Kinds that carry a `TransactionId` derive
    it from the `CommandID`.
+   **A request id names its step's operation too.** A retry's plan may differ from its first call's: after an allowed
+   first-contact or joining step the chat exists, so `message_person` plans a send with no step, and after the user
+   turns an "Ask before" option on, a call that first sent with no step now plans one. So a call with
+   `client_request_id` whose own `CommandID` names nothing joins the operation of the step its request id derives
+   (`CommandGateway.submit`, through `requestStep`), and a step plan joins the command its request id already names
+   (`requestCommand`) instead of storing a step; the same id with other arguments is `request_id_conflict` either way.
+   Without this a retry after an Allow sent the first message a second time (finding B39; `StepRetryTests`).
 2. **Origin.** `CommandOrigin.agentAccess(AgentAccessOrigin(client: ClientKey, tool: CommandTag, arguments:
    ArgumentDigest))`, where the tag is the tool's wire name, carried under the kind's existing payload version: an older
    importer's envelope decoder refuses the origin it does not know, so it leaves such a command in the inbox, its lane
