@@ -141,9 +141,9 @@ struct PresenceSettingTests {
         #expect(followed == "Back at my desk")
     }
 
-    /// "Show when I'm online" is off and the session has synced; opening Settings asks the server for the account's own
-    /// presence; while that read is in flight the person turns the box on; the read answers offline, as it must for a
-    /// hidden account. That answer is not judged "the server has presence off": the box stays, and presence is not
+    /// "Show when I'm online" is off in the store and the session has synced; opening Settings asks the server for the
+    /// account's own presence; while that read is in flight the person's "on" reaches the store (the owner imported it);
+    /// the read answers offline, as it must for a hidden account. That answer is not judged "the server has presence off": the box stays, and presence is not
     /// hidden everywhere. Before, it was judged with the choice made after it was asked. Both reads of the start (the
     /// follower's own and the one after the session's first sync) are held at the server before the box is turned on.
     @Test
@@ -158,21 +158,28 @@ struct PresenceSettingTests {
             await latch.pass()
             return .read(.merged)
         }
+        let feed = Self.feed(in: scene)
+        try await Self.owner(of: session.key, in: scene, feed: feed) { txn throws(StoreFailure) in
+            try PresenceOutbox.desire(.offline, status: .unchanged, in: &txn)
+        }
         let presence = PresenceSetting(
-            readers: try Self.readers(of: session.key, in: scene), feed: Self.feed(in: scene), commands: PresenceInbox(holding: -1), reports: reports)
-        _ = await presence.setShowOnline(false)
+            readers: try Self.readers(of: session.key, in: scene), feed: feed, commands: PresenceInbox(holding: -1), reports: reports)
         presence.startFollowing()
         await latch.untilHeld(atLeast: 2)
+        await scene.settle { presence.showOnline == .hidden }
 
         // Act
-        _ = await presence.setShowOnline(true)
+        try await Self.commit(to: presence, of: session.key, in: scene, feed: feed) { txn throws(StoreFailure) in
+            try PresenceOutbox.desire(.online, status: .unchanged, in: &txn)
+        }
         latch.open()
-        await scene.settle { latch.heldCount == 0 }
+        _ = await scene.rest()
         let judged = presence.serverPresence
+        let shown = presence.showOnline
 
         // Assert
-        #expect(presence.showOnline == .shown)
         #expect(judged != .switchedOff(.readBackOffline))
+        #expect(shown == .shown, "the box reads \(shown), the server judged \(judged)")
     }
 
     /// The store holds `offline`; the user turns presence on and off again before the owner imports either. A commit
