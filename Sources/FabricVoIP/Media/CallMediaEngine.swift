@@ -190,6 +190,10 @@ package enum CallMediaEvent: Sendable, Equatable {
     /// the shared window closed or access was revoked. The session takes it as Stop Sharing (`video_muted`, no
     /// renegotiation, CR-W14-17 (1)), so the call goes on.
     case screenShareStopped
+    /// The audio did not carry this many keypad tones the session had taken (`CallSessionRegistry.sendTone`): WebRTC
+    /// refused one, kept one too long, or the audio stopped carrying tones before they went (spec "DTMF"). They and the
+    /// tones after them were not sent, and the session tells the person (`MediaState.toneRefusals`).
+    case tonesRefused(Int)
 }
 
 /// What sharing a screen again in a call placed by sharing came to (`CallSessionRegistry.shareScreen(_:in:)`): the
