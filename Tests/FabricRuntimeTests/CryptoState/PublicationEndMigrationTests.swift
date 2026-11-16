@@ -1,0 +1,80 @@
+import FabricAccount
+import FabricCore
+import FabricE2EE
+import FabricStore
+import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// The `e2ee` module's step from version 8 to 9, which changes no table: version 9 may hold an identity operation that
+/// ended `publicationUnconfirmed` (journal code 1015, B-6), which a build that knows version 8 cannot read; and what an
+/// older build does with a store this build moved to version 9.
+@Suite(.serialized, .scratchDirectory)
+struct PublicationEndMigrationTests {
+    /// The checked-in version 8 fixture, given an ended identity operation, is migrated by the owner to version 9 and
+    /// keeps that row as it was.
+    @Test func versionEightMovesToNineAndKeepsItsJournal() async throws {
+        // Arrange
+        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .eighth)
+        let file = store.store.paths.store
+        try RawFile.execute("INSERT INTO identity_operation (operation_id, kind, step, material, keys_at_risk) VALUES (x'01', 1, 1003, x'', NULL)", on: file)
+
+        // Act
+        let writer = try await store.writer()
+        _ = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
+        await writer.release()
+        let version = try RawFile.integer("SELECT version FROM schema_module WHERE module = 'e2ee'", on: file)
+        let ended = try RawFile.integer("SELECT count(*) FROM identity_operation WHERE operation_id = x'01' AND step = 1003", on: file)
+
+        // Assert
+        #expect(version == 9)
+        #expect(E2EEModule.currentVersion == .ninth)
+        #expect(ended == 1)
+    }
+
+    /// A build whose `e2ee` module knows version 8 meets a store this build took to version 9: its owner refuses the store
+    /// (`schemaTooNew(9)`), its readers open it read-only at version 9, and the file keeps its exact bytes.
+    @Test func aBuildThatKnowsVersionEightRefusesTheStoreAndLeavesItUnchanged() async throws {
+        // Arrange
+        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .ninth)
+        let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionEightE2EEModule.self])
+        let before = try RawFile.digest(store.store.paths.store)
+
+        // Act
+        let acquisition: OwnershipFailure?
+        do {
+            _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
+            acquisition = nil
+        } catch {
+            acquisition = error
+        }
+        let opening = OpeningSummary(
+            try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
+        let after = try RawFile.digest(store.store.paths.store)
+
+        // Assert
+        #expect(acquisition == .schemaTooNew(.ninth))
+        #expect(opening == .readOnly(.ninth))
+        #expect(after == before)
+    }
+}
+
+/// The `e2ee` module as the build before the publication end declared it: version 8, with the steps to 8.
+enum VersionEightE2EEModule: SchemaModule {
+    /// `e2ee`.
+    static let id = E2EEModule.id
+    /// Version 8.
+    static let currentVersion = SchemaVersion.eighth
+    /// Every build reads it.
+    static let minReaderBuild = BuildFloor.anyBuild
+    /// Every build writes it.
+    static let minWriterBuild = BuildFloor.anyBuild
+    /// Never run here: the store exists.
+    static let creation = E2EEModule.creation
+    /// The steps to version 8.
+    static let steps = Array(E2EEModule.steps.prefix(7))
+    /// As the module requires.
+    static let requires = E2EEModule.requires
+}
