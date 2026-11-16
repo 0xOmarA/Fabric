@@ -49,13 +49,13 @@ struct SearchFileAttachedTests {
     /// the search file's commits `search`, so the checkpointer passes the search file's log alone and the store's
     /// database file and log stay as they were. Fails if the bridge were not usable on an attached schema (no such
     /// tokenizer, or no instances), if the hook reported the search file's commits as the store's (a pass of the store
-    /// would run and change its files), or if the search pass did not reach the attached file.
+    /// would run and change its files), or if the search pass did not reach the attached file. The account store is a
+    /// copy of a real one under another name, so the production opener's scratch grant may write it without the owner's
+    /// lock (it refuses `store.sqlite` itself); its schema and connection settings are the real ones.
     @Test func searchFileWorksAttachedToAnAccountStoreConnection() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
         let original = fixture.store.paths.store
-        // A copy of the real account store under another name, so the production opener's scratch grant may write it
-        // without the owner's lock (it refuses `store.sqlite` itself); same schema, same connection settings.
         let storeFile = original.deletingLastPathComponent().appending(path: "account-copy.sqlite")
         for suffix in ["", "-wal"] where FileManager.default.fileExists(atPath: original.path(percentEncoded: false) + suffix) {
             try FileManager.default.copyItem(
