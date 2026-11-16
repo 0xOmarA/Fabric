@@ -95,9 +95,9 @@ package class AccessibleSecureField: NSSecureTextField {
 /// the field is not being edited, after the text it holds. Reading stays as AppKit's: the field's text is never read
 /// out.
 ///
-/// A client's set can arrive by four routes: the cell's legacy `accessibilitySetValue(_:forAttribute:)` (measured for an
-/// AppKit form, 2026-11-15), the cell's own setters (`setAccessibilityValue(_:)`, `setAccessibilitySelectedText(_:)`),
-/// and the field's (`AccessibleSecureField`); a field hosted in SwiftUI (the Create an Account sheet) still left its form
+/// A client's set can arrive by three routes: the cell's legacy `accessibilitySetValue(_:forAttribute:)` (measured for
+/// an AppKit form, 2026-11-15; AppKit sends the cell's own `setAccessibilityValue(_:)` there too), the cell's own
+/// `setAccessibilitySelectedText(_:)`, and the field's (`AccessibleSecureField`); a field hosted in SwiftUI (the Create an Account sheet) still left its form
 /// empty on 2026-11-16, so every route is taken and each set logs its route (`ClientTextRoute`), never its text.
 package class AccessibleSecureFieldCell: NSSecureTextFieldCell {
     /// The two attributes a client types with.
@@ -121,13 +121,6 @@ package class AccessibleSecureFieldCell: NSSecureTextFieldCell {
         let name = attribute.rawValue
         if !MainActor.assumeIsolated({ takeClientText(text, as: name, by: .cellLegacy) }) {
             super.accessibilitySetValue(value, forAttribute: attribute)
-        }
-    }
-
-    /// A client's value through the cell's own setter: as the legacy set.
-    override package func setAccessibilityValue(_ accessibilityValue: Any?) {
-        if !takeClientText(accessibilityValue as? String, as: NSAccessibility.Attribute.value.rawValue, by: .cellValue) {
-            super.setAccessibilityValue(accessibilityValue)
         }
     }
 
@@ -168,8 +161,6 @@ package class AccessibleSecureFieldCell: NSSecureTextFieldCell {
 package enum ClientTextRoute: Sendable, Equatable {
     /// The cell's legacy `accessibilitySetValue(_:forAttribute:)`.
     case cellLegacy
-    /// The cell's `setAccessibilityValue(_:)`.
-    case cellValue
     /// The cell's `setAccessibilitySelectedText(_:)`.
     case cellSelectedText
     /// The field's `setAccessibilitySelectedText(_:)`.
