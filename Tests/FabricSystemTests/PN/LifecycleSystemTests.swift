@@ -431,8 +431,9 @@ struct LifecycleSystemTests {
         try await HostRig.with(named: "orphan-answer") { rig in
             // Arrange
             let (app, agent, account, room, alice, bob) = try await Self.appAndAgent(on: rig)
-            let caller = try InProcessPeer(connection: rig.server, account: bob)
-            _ = try await caller.send(CallEvents.invite(callID: "answered-call", lifetime: 90_000, partyID: "bob-party"), type: "m.call.invite", in: room)
+            _ = try await RigClient(server: rig.server, account: bob).call(
+                .put, "rooms/\(RigPath.segment(room.rawValue))/send/m.call.invite/bob-invite",
+                body: CallEvents.invite(callID: "answered-call", lifetime: 90_000, partyID: "bob-party"))
             try await rig.time.settle()
             let answer = Self.callEvent("m.call.answer", in: room, call: "answered-call", content: CallEvents.answer(callID: "answered-call", partyID: "alice-party"))
             _ = try await app.command("submit", ["account": .string(account.rawValue), "event": answer])

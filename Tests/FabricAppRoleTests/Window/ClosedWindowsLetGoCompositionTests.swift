@@ -34,7 +34,8 @@ struct ClosedWindowsLetGoCompositionTests {
     }
 
     /// First run that ended (Done) is let go with its pages: the window no longer keeps it and it keeps no pages, so the
-    /// recovery key they showed is not kept for the rest of the session.
+    /// recovery key they showed is not kept for the rest of the session (the pages' own dropping of the key is
+    /// `FirstRunRecoveryKeyLifetimeTests`).
     @Test func firstRunThatEndedIsLetGoWithItsPages() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -42,7 +43,7 @@ struct ClosedWindowsLetGoCompositionTests {
         let firstRun = FirstRunCoordinator(window: window, session: open.session)
         window.firstRun = firstRun
         firstRun.start()
-        await open.scene.settle { firstRun.controller != nil }
+        _ = await open.scene.rest()
 
         // Act
         firstRun.finished()
