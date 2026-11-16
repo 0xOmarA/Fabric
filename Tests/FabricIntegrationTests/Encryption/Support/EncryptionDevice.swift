@@ -73,8 +73,9 @@ final class EncryptionDevice: Sendable {
             try kinds.register(QueryKeysKind(device: own, sender: sender, changes: .serverChanges, answers: DeferredShareWake(creator: creator)))
             try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: store.readers))
-            try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
             try kinds.register(CompleteSharesKind(context: context, creator: creator))
+            // A repaired channel queues the late-key completion of the keys it owes, through this creator.
+            try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: creator))
             return kinds
         }
         let kinds = try register(try register(IntentKindRegistry()))
