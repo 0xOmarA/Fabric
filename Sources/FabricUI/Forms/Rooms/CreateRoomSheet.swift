@@ -489,7 +489,7 @@ package final class CreateRoomSheetController: FormSheetController {
     private static func refusesAddress(_ failure: RoomAdminFailure) -> Bool {
         switch failure {
         case .connection(.refused(.roomInUse)), .connection(.refused(.badAlias)): true
-        case .connection, .storage: false
+        case .connection, .storage, .heldNoConnection: false
         }
     }
 

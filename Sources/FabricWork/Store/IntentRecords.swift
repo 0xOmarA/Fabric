@@ -7,6 +7,13 @@ package import FabricStore
 ///
 /// Every read reports a missing row as `IntentLookup.noRow`, never as an empty value (backbone 5.5).
 package enum IntentRecords {
+    /// Whether nothing of a frozen request of `id` can have left this Mac, in a snapshot (`IntentTransmission`): its row
+    /// says `clear`. A row saying `armed` (a request on the wire now) or no row (one may have reached the server) answers
+    /// false, as `IntentControl.cancel` reads them.
+    package static func nothingLeft(_ id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        try IntentTransmission.state(of: id, in: snapshot) == .clear
+    }
+
     /// The header of an intent in a snapshot.
     package static func header(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> IntentLookup<IntentHeader>
