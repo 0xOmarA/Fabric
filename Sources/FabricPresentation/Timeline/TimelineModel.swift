@@ -1221,7 +1221,7 @@ package final class TimelineModel: Observable {
             echo.placement = MessagePlacement.of(outgoing: item.content)
             echo.withdrawal = item.withdrawal
             return echo
-        case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
+        case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification, .pollResponse, .pollEnd:
             return nil
         }
     }

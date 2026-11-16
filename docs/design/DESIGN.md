@@ -3669,8 +3669,9 @@ Metrics by the system's sidebar size (3.0):
   with no badge (owner-01, owner-02, the gallery thread capture). One line, tail-truncated.
 - Suffix, 6 pt after the name, 13 pt `listMeta`, never truncated: "left", "removed", "banned", "Leaving…"; "request
   sent" for a room the account has asked to join (own membership `knock`, which DC lists, 20-data-core
-  "Membership in the list"); and, for a direct conversation whose person's display name another direct conversation
-  in the list also shows, the person's server name ("example.net") [D22].
+  "Membership in the list"). A direct conversation whose person's display name looks like that of someone else the
+  account shares a joined room with is titled with the person's user ID after the name ("Alice (@mallory:evil.org)",
+  hostile-input A8) [D22].
 - Trailing slot, leading to trailing, 4 pt apart, ending 16 pt from the pane's trailing edge (3.4.4): typing dots
   [C29]; degraded federation (`exclamationmark.triangle` in `listMeta`, its reason as tooltip, ES C88); not delivered
   (`exclamationmark.circle.fill` in `failure`); a saved draft (`pencil` in `listMeta`, not drawn on the selected row,
@@ -4345,10 +4346,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   ID, D35) aligns its top with the name row's line box. Continuation rows: 1 pt
   above, 2 pt below, no avatar and no name.
 - Name row, one 20 pt line: the display name in 14 pt Bold `labelColor`,
-  never coloured per person; two members with the same display name are
-  told apart by a 12 pt `metaText` suffix with the user ID's server part
-  (":example.org"), the only place a message row names a server (federation
-  is weather, 3.21). Then, 6 pt after the name, the time in 12 pt `metaText`
+  never coloured per person; two members whose display names look alike
+  (DC 10.1's look-alike key: the same once invisible and directional
+  characters are removed and look-alike letters of other scripts folded,
+  "Alice", "Alice" with a zero-width space and a Cyrillic "Аlice") each show
+  their user ID after the name, "Alice (@alice:example.org)", and a name too
+  long for the line is cut before the ID, never the ID (hostile-input A8).
+  Nothing invisible or directional is ever drawn in a name. Then, 6 pt after the name, the time in 12 pt `metaText`
   with tabular figures in the locale's short time style ("9:44 AM"). Then,
   8 pt after the time, the reply context [C52] when the message is a rich
   reply. Then, 6 pt after, the badge slot (encryption marks, below). A
@@ -4820,18 +4824,26 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 
 - Look (`rich-content/037` for the card idiom; the anatomy is Fabric's):
   a card in the text column, up to 420 pt wide, radius 8, a 1 pt `hairline`
-  edge on `cardBackground`, 12 pt padding. The question in 14 pt Bold, then
+  edge on `cardBackground`, 12 pt padding. The question in 15 pt Bold
+  (`pollQuestion`, up to two lines), then
   "Choose one" or "Choose up to 3" (from `max_selections`) in 12 pt
   `metaText`, then the options as 32 pt rows 4 pt apart, radius 6: a 16 pt
   mark (a circle for one choice, a rounded square for several), the label
-  in 14 pt, then, trailing, up to three voters' 16 pt avatars and the count
+  in 15 pt (`pollOption`), then, trailing, up to three voters' 16 pt avatars and the count
   in 12 pt Semibold tabular `metaText`. Behind each row a `pollShareFill`
   bar grows from the leading edge in proportion to the option's share of
   the votes. An option the user chose has its mark filled `accent` with a
   white `checkmark` and its label Semibold. Under the options the footer in
   12 pt `metaText`: "7 votes". Content layer, never glass.
-- Voting: click an option (`m.poll.response`); click it again to remove the
-  vote; with `max_selections` above 1, options toggle independently.
+- Voting: click an option (`m.poll.response`, sent as
+  `org.matrix.msc3381.poll.response` until a room version supports
+  extensible events); click it again to remove the vote; with
+  `max_selections` above 1, options toggle independently. The vote shows at
+  once: until the server has it the mark is filled `metaText` and the footer
+  adds "Sending your vote…"; if it cannot be sent the poll keeps the vote the
+  server has and a line in the failure colour says "Your vote wasn't sent.
+  Choose an answer to try again." A first click from another app only brings
+  the window forward (`PollOptionButton`).
 - Gating (owner decision 15, [S8.5]'s rule for voting, CR-W14-20): voting is
   offered on an open poll while the account's membership is `join`, the room
   is not upgraded (no `m.room.tombstone` with a `replacement_room`), and its

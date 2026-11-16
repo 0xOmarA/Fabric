@@ -74,8 +74,8 @@ struct StatementPlanTests {
     }
 
     /// Law 11 for member names (DC 10.1): the read of a commit's member keys (`ChangedMemberQuery`) seeks
-    /// `room_state_by_commit` and the read of the members sharing a name (`MemberNameInputQuery`) seeks
-    /// `room_member_by_name` once per name, with the names as the outer loop, so neither walks the room.
+    /// `room_state_by_commit` and the read of the members sharing a look-alike key (`MemberNameInputQuery`) seeks
+    /// `room_member_by_fold` once per key, with the keys as the outer loop, so neither walks the room.
     @Test func memberNameReadsSeekTheirIndexes() throws {
         // Arrange
         let sources = try SourceStatements.shared.get()
@@ -95,7 +95,8 @@ struct StatementPlanTests {
         #expect(changedPlans.first?.first?.hasPrefix("SEARCH s USING COVERING INDEX room_state_by_commit") == true, "\(changedPlans)")
         #expect(sharingPlans.count == 1)
         #expect(sharingPlans.first?.first?.hasPrefix("SCAN n VIRTUAL TABLE") == true, "\(sharingPlans)")
-        #expect(sharingPlans.first?.dropFirst().first?.hasPrefix("SEARCH m USING COVERING INDEX room_member_by_name") == true, "\(sharingPlans)")
+        let member = sharingPlans.first?.dropFirst().first
+        #expect(member?.hasPrefix("SEARCH m USING") == true && member?.contains("INDEX room_member_by_fold (room_nid=? AND name_fold=?)") == true, "\(sharingPlans)")
     }
 
     /// Law 11 for the own-join term (DC 11.3, 11.4): every read of the user's own member events, in the term's fallback

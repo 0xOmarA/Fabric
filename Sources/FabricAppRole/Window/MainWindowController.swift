@@ -514,6 +514,9 @@ package final class MainWindowController: NSWindowController {
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
+        pane.endPoll = { [weak self] event, timeline in
+            self?.endPoll(event, in: timeline)
+        }
         pane.forward = { [weak self] event, timeline in
             self?.forwardEvent(event, in: timeline)
         }

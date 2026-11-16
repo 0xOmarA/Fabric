@@ -4698,6 +4698,66 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
     case newMessageDraftLineGroup
 
+    /// The hint under a poll's question when one answer may be chosen.
+    case pollChooseOne
+
+    /// The hint under a poll's question when several answers may be chosen; the argument is how many, at least 2.
+    case pollChooseUpTo
+
+    /// The footer of an open poll: how many people voted.
+    case pollVoteCount
+
+    /// The footer of an ended poll: how many people voted.
+    case pollEndedVoteCount
+
+    /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
+    case pollResultsWhenEnded
+
+    /// Added to a poll's footer while the user's vote has not reached the server yet.
+    case pollSendingVote
+
+    /// A line under a poll's footer when the user's newest vote could not be sent; the poll shows the vote the server has.
+    case pollVoteNotSent
+
+    /// The message menu's item and VoiceOver action on a poll that ends it for everyone.
+    case actionEndPoll
+
+    /// Title of the alert that confirms ending a poll.
+    case pollEndConfirmTitle
+
+    /// Message of the alert that confirms ending a poll.
+    case pollEndConfirmMessage
+
+    /// The confirming button of the alert that ends a poll.
+    case pollEndConfirmButton
+
+    /// The text sent with a poll's end for apps that do not show polls; other people read it.
+    case pollEndFallback
+
+    /// Said when a vote or the end of a poll could not be saved to be sent.
+    case pollNotRecorded
+
+    /// A poll's VoiceOver label after the sender and time; the argument is the question.
+    case a11yPoll
+
+    /// Part of a poll's VoiceOver label: how many answers it offers.
+    case a11yPollAnswerCount
+
+    /// Part of a poll's VoiceOver label: one answer and how many voted for it.
+    case a11yPollAnswerVotes
+
+    /// Part of a poll's VoiceOver label: what the user voted for; the argument lists the answers.
+    case a11yPollYouVoted
+
+    /// Part of a poll's VoiceOver label when the poll has ended.
+    case a11yPollEnded
+
+    /// A poll answer's VoiceOver action that votes for it; the argument is the answer.
+    case actionVoteFor
+
+    /// A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer.
+    case actionRemoveVote
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -11530,6 +11590,98 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
             ])
+        case .pollChooseOne:
+            L10nTemplate(segments: [
+                .literal("Choose one"),
+            ])
+        case .pollChooseUpTo:
+            L10nTemplate(segments: [
+                .literal("Choose up to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .pollVoteCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" votes"),
+            ])
+        case .pollEndedVoteCount:
+            L10nTemplate(segments: [
+                .literal("Poll ended · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" votes"),
+            ])
+        case .pollResultsWhenEnded:
+            L10nTemplate(segments: [
+                .literal("Results show when the poll ends"),
+            ])
+        case .pollSendingVote:
+            L10nTemplate(segments: [
+                .literal("Sending your vote…"),
+            ])
+        case .pollVoteNotSent:
+            L10nTemplate(segments: [
+                .literal("Your vote wasn't sent. Choose an answer to try again."),
+            ])
+        case .actionEndPoll:
+            L10nTemplate(segments: [
+                .literal("End Poll…"),
+            ])
+        case .pollEndConfirmTitle:
+            L10nTemplate(segments: [
+                .literal("End this poll?"),
+            ])
+        case .pollEndConfirmMessage:
+            L10nTemplate(segments: [
+                .literal("Everyone will see the final results, and no one can vote after it ends."),
+            ])
+        case .pollEndConfirmButton:
+            L10nTemplate(segments: [
+                .literal("End Poll"),
+            ])
+        case .pollEndFallback:
+            L10nTemplate(segments: [
+                .literal("The poll has ended."),
+            ])
+        case .pollNotRecorded:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save that to send. Try again."),
+            ])
+        case .a11yPoll:
+            L10nTemplate(segments: [
+                .literal("Poll, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yPollAnswerCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" options"),
+            ])
+        case .a11yPollAnswerVotes:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" votes"),
+            ])
+        case .a11yPollYouVoted:
+            L10nTemplate(segments: [
+                .literal("you voted "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yPollEnded:
+            L10nTemplate(segments: [
+                .literal("ended"),
+            ])
+        case .actionVoteFor:
+            L10nTemplate(segments: [
+                .literal("Vote for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionRemoveVote:
+            L10nTemplate(segments: [
+                .literal("Remove Vote for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         }
     }
 
@@ -11881,6 +12033,45 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" New Message"),
+                    ]))
+        case .pollVoteCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" vote"),
+                    ]))
+        case .pollEndedVoteCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Poll ended · "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" vote"),
+                    ]))
+        case .a11yPollAnswerCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" option"),
+                    ]))
+        case .a11yPollAnswerVotes:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(", "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" vote"),
                     ]))
         default:
             nil
@@ -24838,5 +25029,175 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageDraftLineGroup(names: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageDraftLineGroup, arguments: [.user(names)])
+    }
+
+    /// The hint under a poll's question when one answer may be chosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollChooseOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollChooseOne, arguments: [])
+    }
+
+    /// The hint under a poll's question when several answers may be chosen; the argument is how many, at least 2.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollChooseUpTo(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollChooseUpTo, arguments: [.integer(count)])
+    }
+
+    /// The footer of an open poll: how many people voted.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollVoteCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollVoteCount, arguments: [.integer(count)])
+    }
+
+    /// The footer of an ended poll: how many people voted.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndedVoteCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndedVoteCount, arguments: [.integer(count)])
+    }
+
+    /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollResultsWhenEnded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollResultsWhenEnded, arguments: [])
+    }
+
+    /// Added to a poll's footer while the user's vote has not reached the server yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollSendingVote(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollSendingVote, arguments: [])
+    }
+
+    /// A line under a poll's footer when the user's newest vote could not be sent; the poll shows the vote the server has.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollVoteNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollVoteNotSent, arguments: [])
+    }
+
+    /// The message menu's item and VoiceOver action on a poll that ends it for everyone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionEndPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionEndPoll, arguments: [])
+    }
+
+    /// Title of the alert that confirms ending a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndConfirmTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndConfirmTitle, arguments: [])
+    }
+
+    /// Message of the alert that confirms ending a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndConfirmMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndConfirmMessage, arguments: [])
+    }
+
+    /// The confirming button of the alert that ends a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndConfirmButton(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndConfirmButton, arguments: [])
+    }
+
+    /// The text sent with a poll's end for apps that do not show polls; other people read it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndFallback(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndFallback, arguments: [])
+    }
+
+    /// Said when a vote or the end of a poll could not be saved to be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollNotRecorded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollNotRecorded, arguments: [])
+    }
+
+    /// A poll's VoiceOver label after the sender and time; the argument is the question.
+    ///
+    /// - Parameters:
+    ///   - question: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPoll(question: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPoll, arguments: [.user(question)])
+    }
+
+    /// Part of a poll's VoiceOver label: how many answers it offers.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollAnswerCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollAnswerCount, arguments: [.integer(count)])
+    }
+
+    /// Part of a poll's VoiceOver label: one answer and how many voted for it.
+    ///
+    /// - Parameters:
+    ///   - answer: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollAnswerVotes(answer: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollAnswerVotes, arguments: [.user(answer), .integer(count)])
+    }
+
+    /// Part of a poll's VoiceOver label: what the user voted for; the argument lists the answers.
+    ///
+    /// - Parameters:
+    ///   - answers: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollYouVoted(answers: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollYouVoted, arguments: [.user(answers)])
+    }
+
+    /// Part of a poll's VoiceOver label when the poll has ended.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollEnded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollEnded, arguments: [])
+    }
+
+    /// A poll answer's VoiceOver action that votes for it; the argument is the answer.
+    ///
+    /// - Parameters:
+    ///   - answer: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionVoteFor(answer: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionVoteFor, arguments: [.user(answer)])
+    }
+
+    /// A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer.
+    ///
+    /// - Parameters:
+    ///   - answer: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionRemoveVote(answer: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionRemoveVote, arguments: [.user(answer)])
     }
 }

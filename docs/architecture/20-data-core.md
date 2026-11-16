@@ -486,12 +486,13 @@ CREATE TABLE room_member (               -- decoded index of m.room.member rows 
   membership      INTEGER NOT NULL,       -- Membership: 1 join, 2 invite, 3 knock, 4 leave, 5 ban, 6 unknown(raw kept in event)
   display_name    TEXT,                   -- present iff the content has a string displayname
   avatar_mxc      TEXT,                   -- present iff the content has a valid mxc avatar_url
-  name_fold       TEXT,                   -- locale-independent fold of display_name for search; present iff display_name
+  name_fold       TEXT,                   -- DisplayNames.key of display_name (look-alike key, 10.1); present iff it has something visible
   PRIMARY KEY (room_nid, user_nid)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX room_member_by_user ON room_member (user_nid, membership);
 CREATE INDEX room_member_by_membership ON room_member (room_nid, membership, user_id);  -- heroes in user-ID order (10.2)
-CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership);  -- members sharing a name (10.1)
+CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership);
+CREATE INDEX room_member_by_fold ON room_member (room_nid, name_fold, membership, display_name);  -- members whose names look alike (10.1)
 
 CREATE TABLE room_member_count (         -- maintained by the state writer with every room_member row (10.2)
   room_nid  INTEGER PRIMARY KEY,
@@ -746,7 +747,9 @@ CREATE TABLE outgoing (                  -- local echo and send state of room-sc
   lane_seq        INTEGER NOT NULL,       -- display order equals queue order
   kind            INTEGER NOT NULL,       -- OutgoingKind: 1 message, 2 media, 3 reaction, 4 edit, 5 redaction, 6 sticker,
                                           --   7 poll, 8 stateChange, 9 callSignal, 10 location, 11 verification
-                                          --   (an in-room verification event, never an echo row or a preview, 12.1)
+                                          --   (an in-room verification event, never an echo row or a preview, 12.1),
+                                          --   12 pollResponse, 13 pollEnd (sync 13: a vote and a poll's end, never
+                                          --   an echo row or a preview; a queued vote is the poll's own vote, 8.10)
   target_kind     INTEGER NOT NULL,       -- RelationTarget: 1 none, 2 event, 3 pendingTxn
   target_event_nid INTEGER,               -- present iff target_kind = 2
   target_txn      TEXT,                   -- present iff target_kind = 3
@@ -2638,6 +2641,22 @@ leaves out the references an ignored user sent before choosing each voter's
 latest response (9.9, CR-W12-78); the poll's own sender is never left out, so
 an end event keeps ending the poll.
 
+The fold counts by MSC3381, which the stable spec has not taken in: an end
+counts from the poll's sender or from a member whose power reaches the room's
+`redact` level and the `m.room.redaction` event level (read from the room's
+current power levels; while they are unknown only the sender's end counts), and
+the earliest valid one by `origin_server_ts` ends the poll; only responses sent
+at or before the end's `origin_server_ts` count; each voter's latest such
+response counts even when invalid; its selections are cut to `max_selections`
+(one when absent or below one) before a repeated answer counts once, and a
+response naming any answer the poll does not offer (answers past the twentieth
+included) is spoiled whole. The account's newest queued response (`outgoing`
+kind 12) is its vote while the poll is open: the counts follow it at once and
+the poll reads it as being sent, or, when its send failed, keeps the counted
+vote and says the new one was not sent. Fabric sends votes and ends in the
+unstable spelling, since no room version supports extensible events, and
+reads both.
+
 ---
 ## 9. Rooms, membership, invites, spaces, DMs
 
@@ -3142,9 +3161,12 @@ row per known room; a room whose summary computation throws gets a row with
 Its cost follows the change, never the room (Law 11, attack R1-P6). Member
 names are maintained set-based: one read of the commit's member keys through
 `room_state_by_commit` with their stored names, one read of every member
-sharing an affected name (a changed member's old or new display name, compared
-byte for byte) through `room_member_by_name`, and a write per name that
-differs; a member whose row is gone loses its name in the same pass. The
+sharing an affected key (a changed member's old or new display name's look-alike
+key, `DisplayNames.key`: invisible and directional characters removed, NFKC, then
+ICU's UTS #39 confusable skeleton, so "Alice", "Alice" with a zero-width space and a
+Cyrillic "Аlice" collide; hostile-input A8) through `room_member_by_fold`, and a
+write per name that differs; a name is stored as drawn, with nothing invisible or
+directional in it; a member whose row is gone loses its name in the same pass. The
 member facts of the display name (counts and heroes) are read only when the
 room has neither a name nor an alias (an invitation still reads them, because
 an unnamed room's avatar is its only other member's), and reading them is
@@ -3156,7 +3178,7 @@ joined or invited, and the heroes are an index-ordered read of
 asserts that one member's rename in an unnamed room costs the same projection
 steps in both rooms. A repair rebuilds the room in chunks
 (`ChunkedRoomRebuild`, 6.9): names a batch of members at a time in user order,
-each counted against its exact display name through `room_member_by_name`,
+each counted against its look-alike key through `room_member_by_fold`,
 then the row. `WriteTransaction.projectionSteps` counts the SQLite steps of a
 transaction's projection pass; `snapshotChunkProjectionWorkIsEqualInARoomTenTimesLarger`
 asserts that the same snapshot chunk costs the same in both rooms.
