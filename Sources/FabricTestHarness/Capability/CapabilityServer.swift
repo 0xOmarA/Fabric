@@ -76,7 +76,7 @@ package final class CapabilityServer: Sendable {
     /// requests, so a shared listener would never let either settle. A listener whose host has ended (the app quit) may
     /// be joined again, by the agent that goes on using the homeserver the app signed in to.
     package func join(_ host: any TimelineHost, through listener: FaultProxy) async throws(CapabilityServerFailure) {
-        try listeners.withLock { (opened: inout [OpenedListener]) throws(CapabilityServerFailure) -> Void in
+        let earlier = try listeners.withLock { (opened: inout [OpenedListener]) throws(CapabilityServerFailure) -> TimelineMember? in
             guard let index = opened.firstIndex(where: { $0.proxy.url == listener.url }) else {
                 throw .notThisServers(listener.url)
             }
@@ -84,8 +84,21 @@ package final class CapabilityServer: Sendable {
                 throw .listenerShared(listener.url, joined: joined.name, joining: host.name)
             }
             opened[index].host = host
+            return opened[index].member
         }
-        _ = await timeline.join(host, through: listener)
+        // A listener whose host ended (the app quit) is joined again as the same clock: joined as a new member's own, the
+        // timeline would move it once per member, twice as fast as every other clock.
+        let member: TimelineMember
+        if let earlier, let shared = try? await timeline.join(host, sharingListenerOf: earlier) {
+            member = shared
+        } else {
+            member = await timeline.join(host, through: listener)
+        }
+        listeners.withLock { opened in
+            if let index = opened.firstIndex(where: { $0.proxy.url == listener.url }) {
+                opened[index].member = member
+            }
+        }
     }
 
     /// Closes `listener` (one `openListener()` opened) now: every request it still handles, held, black-holed or parked,
@@ -336,6 +349,8 @@ private struct OpenedListener: Sendable {
     let proxy: FaultProxy
     /// The host that joined the timeline through it last.
     var host: (any TimelineHost)?
+    /// The timeline member that host joined as.
+    var member: TimelineMember?
     /// How it closed, once it did.
     var closed: ListenerClose?
 }
