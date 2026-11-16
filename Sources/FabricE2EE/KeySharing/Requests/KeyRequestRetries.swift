@@ -55,6 +55,8 @@ package actor KeyRequestRetries {
     private let signal = WakeSignal()
     /// Told of every tick's asks (tests).
     private let observer: (@Sendable ([MegolmSessionId]) -> Void)?
+    /// When this timer last asked; the next ask waits `KeyRequestPace.tickSpacing` from it, whatever commits come between.
+    private var lastAsk: ClockReading?
 
     /// A timer asking for `device` through `creator`'s intents under `policy`, stamping on `homeserver`, committing through
     /// `writer`, reading through `readers`, woken by `feed` and sleeping on `time`'s continuous clock; `observer` is told of
@@ -137,8 +139,13 @@ package actor KeyRequestRetries {
             return due <= now
         }
         .sorted { ($0.priority, $0.askedAt?.milliseconds ?? 0, $0.session) < ($1.priority, $1.askedAt?.milliseconds ?? 0, $1.session) }
-        let chosen = Array(due.prefix(KeyRequestPace.perTick))
+        let reading = clock.now
+        let spacingLeft: Duration? = lastAsk.map { last in reading.duration(to: last.advanced(by: KeyRequestPace.tickSpacing)) }.flatMap { $0 > .zero ? $0 : nil }
+        let chosen = spacingLeft == nil ? Array(due.prefix(KeyRequestPace.perTick)) : []
         guard !unstamped.isEmpty || !chosen.isEmpty else {
+            if let spacingLeft, !due.isEmpty {
+                return spacingLeft
+            }
             return Self.nextWait(settled, now: now)
         }
         let device = self.device
@@ -173,12 +180,15 @@ package actor KeyRequestRetries {
             Log.crypto.info("key requests due again wait: this Mac cannot ask its other devices now")
             return nil
         }
+        if !chosen.isEmpty {
+            lastAsk = reading
+        }
         if !asked.isEmpty {
             Log.crypto.info("key requests asked again: \(asked.count, privacy: .public) sessions in this tick")
             observer?(asked)
         }
         if due.count > chosen.count {
-            return KeyRequestPace.tickSpacing
+            return spacingLeft ?? KeyRequestPace.tickSpacing
         }
         let after = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(SettledRequests.read, NoBindings()) }.value
         return Self.nextWait(after, now: now)
