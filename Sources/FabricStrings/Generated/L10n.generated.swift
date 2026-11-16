@@ -1488,6 +1488,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of Room Settings' card of the conversation's addresses.
     case roomAdminAddressesTitle
 
+    /// Title of Room Settings' card holding the room directory switch.
+    case roomAdminDirectoryTitle
+
+    /// The switch that lists the conversation in its server's room directory.
+    case roomAdminDirectorySwitch
+
+    /// The line under the room directory switch, naming the account's server.
+    case roomAdminDirectoryLine
+
+    /// The button that sends a refused or failed Room Settings change again.
+    case roomAdminTryAgain
+
     /// The conversation's main published address.
     case roomAdminPublishedAddress
 
@@ -6733,6 +6745,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminAddressesTitle:
             L10nTemplate(segments: [
                 .literal("Addresses"),
+            ])
+        case .roomAdminDirectoryTitle:
+            L10nTemplate(segments: [
+                .literal("Room Directory"),
+            ])
+        case .roomAdminDirectorySwitch:
+            L10nTemplate(segments: [
+                .literal("Visible in the Room Directory"),
+            ])
+        case .roomAdminDirectoryLine:
+            L10nTemplate(segments: [
+                .literal("People on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can find this conversation in the room directory."),
+            ])
+        case .roomAdminTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
             ])
         case .roomAdminPublishedAddress:
             L10nTemplate(segments: [
@@ -15805,6 +15835,39 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminAddressesTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminAddressesTitle, arguments: [])
+    }
+
+    /// Title of Room Settings' card holding the room directory switch.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminDirectoryTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminDirectoryTitle, arguments: [])
+    }
+
+    /// The switch that lists the conversation in its server's room directory.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminDirectorySwitch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminDirectorySwitch, arguments: [])
+    }
+
+    /// The line under the room directory switch, naming the account's server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminDirectoryLine(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminDirectoryLine, arguments: [.plain(server)])
+    }
+
+    /// The button that sends a refused or failed Room Settings change again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminTryAgain, arguments: [])
     }
 
     /// The conversation's main published address.
