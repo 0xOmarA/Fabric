@@ -69,6 +69,8 @@ enum SendMessage: CommandTool {
     static let actionClass = ActionClass.converse
     /// It adds an event.
     static let effect = ToolEffect.command(.adds)
+    /// The message.
+    static let othersSee: Set<VisibleEffect> = [.sendsMessage]
     /// The account may send text, has joined, and may send `m.room.message`. Replying and posting in a thread are
     /// offered exactly where text is (ES 1.4.7 gives `reply` and `replyInThread` the rules of `sendText`), and a gate's
     /// condition must name an input field (5.6), so the text action stands for all three. The type is a fixed valid

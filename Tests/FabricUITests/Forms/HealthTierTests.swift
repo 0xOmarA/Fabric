@@ -49,10 +49,10 @@ struct HealthTierTests {
     @Test func healthLinesFollowTheRanking() {
         // Arrange
         let fullAndSuspended = Self.facts(session: .restricted(.suspended), delivery: .degraded(.storageUnavailable(.full)), offlineFor: .seconds(10))
-        let softAndLoginItem = Self.facts(session: .softLoggedOut, delivery: .degraded(.loginItemNeedsApproval), offlineFor: .seconds(10))
+        let softAndLoginItem = Self.facts(session: .softLoggedOut(.serverRequested), delivery: .degraded(.loginItemNeedsApproval), offlineFor: .seconds(10))
         let waiting = Self.facts(delivery: .degraded(.agentOutdated), offlineFor: .seconds(10))
         let locked = Self.facts(session: .restricted(.locked), delivery: .degraded(.loginItemNeedsApproval))
-        let softTwice = Self.facts(session: .softLoggedOut, delivery: .degraded(.sessionEnded))
+        let softTwice = Self.facts(session: .softLoggedOut(.serverRequested), delivery: .degraded(.sessionEnded))
 
         // Act
         let first = HealthBanner.tiers(fullAndSuspended)
@@ -65,7 +65,7 @@ struct HealthTierTests {
         // Assert
         #expect(first.card == .storage(.unavailable(.full)))
         #expect(first.lines == [.session(.restricted(.suspended)), .offline])
-        #expect(second.card == .session(.softLoggedOut))
+        #expect(second.card == .session(.softLoggedOut(.serverRequested)))
         #expect(second.lines == [.delivery(.loginItemNeedsApproval), .offline])
         #expect(third.card == nil)
         #expect(third.lines == [.offline, .delivery(.agentOutdated)])
@@ -73,7 +73,7 @@ struct HealthTierTests {
         #expect(fourth.lines == [.delivery(.loginItemNeedsApproval)])
         #expect(closed.card == .session(.restricted(.suspended)))
         #expect(closed.lines == [.offline])
-        #expect(fifth.card == .session(.softLoggedOut) && fifth.lines.isEmpty)
+        #expect(fifth.card == .session(.softLoggedOut(.serverRequested)) && fifth.lines.isEmpty)
     }
 
     /// A tier-3 fact is the card whatever tier-2 fact outranks it in PN's delivery order: a full disk, a store rollback
@@ -206,10 +206,10 @@ struct HealthTierTests {
         model.update(Self.facts(delivery: .healthy))
         model.update(Self.facts(delivery: limit))
         let afterRefusal = model.tiers.card
-        model.update(Self.facts(session: .softLoggedOut))
-        model.dismiss(.session(.softLoggedOut))
+        model.update(Self.facts(session: .softLoggedOut(.serverRequested)))
+        model.dismiss(.session(.softLoggedOut(.serverRequested)))
         model.update(Self.facts())
-        model.update(Self.facts(session: .softLoggedOut))
+        model.update(Self.facts(session: .softLoggedOut(.serverRequested)))
         let softAgain = model.tiers.card
 
         // Assert

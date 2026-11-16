@@ -1,0 +1,203 @@
+package import FabricCore
+package import FabricE2EE
+package import FabricStore
+internal import FabricSync
+internal import Observation
+internal import os
+
+/// What an encrypted conversation says about the trust of the people in it, in the composer's notice row (DESIGN 3.11.8's
+/// "Sending paused by trust policy", 3.14.6; `end_to_end_encryption.md` lines 55 to 72):
+///
+/// - people whose identity changed since the account pinned or verified it, whom the trust policy holds every send back
+///   for (C69): the row says so until the person is verified again or the change is accepted by Send Anyway, so a
+///   message never goes to a new identity without the user having been told, sent or not;
+/// - otherwise, people with a device they have not cross-signed (the spec's "non-cross-signed" device): the account's
+///   sharing policy never gives such a device the room's keys, under any setting, so it cannot read what the user sends
+///   here, and its messages are hidden behind Show Message. The row says who, and what the user can do: ask them to
+///   verify it.
+///
+/// Only the people the room's keys go to are read (joined and invited, `RoomFacts.recipients`, or the members known so far
+/// while the full list is not loaded), never the account itself
+/// (its own devices are Settings' and the health line's). A user who publishes no cross-signing identity is not named:
+/// the spec gives no way to tell which of their devices are theirs, and the sharing setting decides whether they get keys.
+/// A conversation that is not encrypted says nothing.
+nonisolated package struct ConversationTrust: Sendable, Equatable {
+    /// The people whose identity changed, those the account had verified first (`HeldSendNames`' order).
+    package let changed: [HeldPerson]
+    /// The people with devices they have not verified, in the room's member order.
+    package let unsigned: [UnsignedDevicesOwner]
+
+    /// Nothing to say.
+    package static let quiet = ConversationTrust(changed: [], unsigned: [])
+
+    /// A statement from its parts.
+    package init(changed: [HeldPerson], unsigned: [UnsignedDevicesOwner]) {
+        self.changed = changed
+        self.unsigned = unsigned
+    }
+
+    /// Whether the conversation has nothing to say.
+    package var isQuiet: Bool {
+        changed.isEmpty && unsigned.isEmpty
+    }
+}
+
+/// A person with devices they have not cross-signed.
+nonisolated package struct UnsignedDevicesOwner: Sendable, Equatable {
+    /// The person.
+    package let user: UserId
+    /// Their name in the room.
+    package let name: UserText
+    /// How many of their listed devices they have not cross-signed: at least one.
+    package let devices: Int
+
+    /// An owner from their parts.
+    package init(user: UserId, name: UserText, devices: Int) {
+        self.user = user
+        self.name = name
+        self.devices = devices
+    }
+}
+
+/// The conversation's trust statement, read again whenever trust (device lists, cross-signing, pins, verification),
+/// membership or the room's state changes, beside the timeline so the composer's row follows it without a relaunch.
+///
+/// ```swift
+/// let trust = ConversationTrustModel(room: room, own: context.own, reader: context.reader, feed: context.feed)
+/// surface.showTrust(trust.state)
+/// ```
+package final class ConversationTrustModel: Observable {
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The model's listener.
+    private let tasks: ModelTasks
+    /// The feed subscription, owned here so it leaves the feed the moment the model goes.
+    private let subscription: ChangeSubscription
+    /// The statement shown now.
+    private var stored = ConversationTrust.quiet
+    /// The read the listener repeats.
+    private let reading: ConversationTrustRead
+    /// Whether the listener runs.
+    private var listening = ReadStart.whenAsked
+
+    /// The statement of `room` for the account's device `own`, read through `reader` and woken by `feed`, from now or,
+    /// with `start` `.whenAsked`, from the first `start()` (the timeline asks once its first rows show, ES-B3).
+    package init(room: RoomId, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce) {
+        tasks = ModelTasks(census: feed.census)
+        subscription = feed.subscribe([.trust, .membership, .roomState, .summary])
+        reading = ConversationTrustRead(room: room, own: own, reader: reader)
+        if start == .atOnce {
+            self.start()
+        }
+    }
+
+    /// Starts reading, once.
+    package func start() {
+        guard listening == .whenAsked else {
+            return
+        }
+        listening = .atOnce
+        let reading = reading
+        let wakeups = subscription.wakeups
+        tasks.spawn { [weak self] in
+            self?.apply(await reading.current())
+            for await _ in wakeups {
+                _ = self?.subscription.drain()
+                self?.apply(await reading.current())
+            }
+        }
+    }
+
+    /// Called with each new statement once it is shown (the composer's trust row follows it).
+    package var changed: ((ConversationTrust) -> Void)?
+
+    /// The statement.
+    package var state: ConversationTrust {
+        registrar.access(self, keyPath: \.state)
+        return stored
+    }
+
+    /// Shows `state` when it differs.
+    private func apply(_ state: ConversationTrust) {
+        guard state != stored else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.state) {
+            stored = state
+        }
+        changed?(state)
+    }
+}
+
+/// Reads the statement in one snapshot, off the main actor.
+nonisolated package struct ConversationTrustRead: Sendable {
+    /// The room.
+    let room: RoomId
+    /// This device of the account, whose trust graph decides each device's trust.
+    let own: OwnDevice
+    /// The store's readers.
+    let reader: any SnapshotReading
+
+    /// A read of `room` for `own` through `reader`.
+    package init(room: RoomId, own: OwnDevice, reader: any SnapshotReading) {
+        self.room = room
+        self.own = own
+        self.reader = reader
+    }
+
+    /// The current statement; quiet when the store cannot be read now.
+    @concurrent package func current() async -> ConversationTrust {
+        let room = room
+        let own = own
+        do {
+            return try await reader.read { snapshot throws(StoreFailure) -> ConversationTrust in
+                try Self.statement(of: room, own: own, in: snapshot)
+            }.value
+        } catch {
+            Log.ui.error("the conversation's trust statement could not be read: \(cases: error)")
+            return .quiet
+        }
+    }
+
+    /// The statement of `room` in `snapshot`.
+    static func statement(of room: RoomId, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationTrust {
+        guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+            return .quiet
+        }
+        switch summary.encryption {
+        case .encrypted, .encryptedDowngradeWarning: break
+        case .unencrypted, .unknown: return .quiet
+        }
+        // The people the room's keys go to; before the full member list is loaded (it is loaded for the first encrypted
+        // send), the joined and invited members known so far: the row only names people, so a partial list can miss
+        // someone until it loads, never name someone wrongly.
+        let facts = RoomFacts(account: own.user)
+        let people: [UserId]
+        switch try facts.recipients(of: room, in: snapshot) {
+        case .known(let recipients):
+            people = recipients.joined + recipients.invited
+        case .unknown, .confirmedAbsent, .unavailable:
+            people = try facts.members(of: room, in: snapshot).members.filter { $0.membership == .join || $0.membership == .invite }.map(\.user)
+        }
+        let changed = try HeldSendNames.changed(among: people, account: own.user, in: snapshot).map { held throws(StoreFailure) in
+            HeldPerson(user: held.user, name: try Self.name(of: held.user, in: room, snapshot: snapshot), verified: held.verified)
+        }
+        let trust = TrustReader(device: own)
+        var unsigned: [UnsignedDevicesOwner] = []
+        for user in people where user != own.user {
+            let devices = try trust.unsignedDevices(of: user, in: snapshot)
+            if !devices.isEmpty {
+                unsigned.append(UnsignedDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: devices.count))
+            }
+        }
+        return ConversationTrust(changed: changed, unsigned: unsigned)
+    }
+
+    /// `user`'s name in `room`, their user ID when they have none.
+    static func name(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserText {
+        switch try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
+        case .named(let name): name
+        case .notNamed: UserText(user.rawValue)
+        }
+    }
+}

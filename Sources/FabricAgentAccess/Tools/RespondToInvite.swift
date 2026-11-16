@@ -12,9 +12,11 @@ internal import FabricWork
 /// conversation the store holds with no pending invitation (joined, knocked, banned, or left: an invitation the user
 /// declined in Fabric, or one its sender withdrew), each of which the grant's resolver names, is `no_pending_invite`
 /// from the gate before anything is planned, and one it does not hold, or one the grant hides, `conversation_not_found`,
-/// so a repeated call changes nothing (an idempotent `reachesState`). With
-/// the grant's "Ask before joining conversations" on, accept waits for the user's Allow in the `joining` step
-/// (`JoiningStep`); decline never asks. A refused answer leaves the room's lane, and a decline the server answers
+/// so a repeated call changes nothing (an idempotent `reachesState`).
+/// Accept waits for the user's Allow in the `joining` step (`JoiningStep`) unless the grant turned off both "Ask before
+/// answering invitations" and "Ask before joining conversations"; decline waits in the `decline_invitation` step
+/// (`DeclineInvitationStep`) unless it turned off "Ask before answering invitations". Nothing reaches the server before
+/// Allow. A refused answer leaves the room's lane, and a decline the server answers
 /// `M_NOT_FOUND` or `M_UNKNOWN`, or an acceptance it answers `M_FORBIDDEN`, dismisses the invitation locally
 /// (`AgentCommandFailures`, DC 9.2): the operation ends `failed` and the invitation leaves the user's list. An accepted
 /// invitation to a room the grant hides is answered without its ID, `hidden_by_grant: true` (4.10).
@@ -64,6 +66,10 @@ enum RespondToInvite: CommandTool {
     static let actionClass = ActionClass.membership
     /// The membership reaches `join` or `leave`.
     static let effect = ToolEffect.command(.reachesState)
+    /// An invitation accepted or declined.
+    static let othersSee: Set<VisibleEffect> = [.acceptsInvitation, .declinesInvitation]
+    /// Answering an invitation; joining.
+    static let asksAbout: Set<AskKind> = [.invitations, .joining]
     /// The account may accept or decline, as the answer asks, and is invited.
     static let gate = ToolGate<Input>.all([
         .choice(ChoiceGate(\.response, [.accept: .account(.action(.acceptInvite)), .decline: .account(.action(.declineInvite))])),
@@ -76,10 +82,15 @@ enum RespondToInvite: CommandTool {
         let room = try await account.visibleRoom(input.conversation, in: [.invited])
         switch input.response {
         case .decline:
-            return .submit(try context.drafts.prepare(MembershipCommand(room: room.id, action: .leave, answersInvitation: true), in: room))
+            let leave = try context.drafts.prepare(MembershipCommand(room: room.id, action: .leave, answersInvitation: true), in: room)
+            guard account.grant.asks.asks(.invitations) else {
+                return .submit(leave)
+            }
+            return .afterFabricStep(
+                try DeclineInvitationStep.step(room: room.id, invitedBy: try await JoiningStep.inviter(of: room.id, account: account)), leave)
         case .accept:
             let join = try context.drafts.prepare(MembershipCommand(room: room.id, action: .join(via: []), answersInvitation: true), in: room)
-            guard case .ask = account.grant.joining else {
+            guard account.grant.asks.asks(.invitations, .joining) else {
                 return .submit(join)
             }
             return .afterFabricStep(try JoiningStep.step(room: room.id, invitedBy: try await JoiningStep.inviter(of: room.id, account: account)), join)
