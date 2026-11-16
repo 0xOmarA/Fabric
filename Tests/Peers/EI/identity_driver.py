@@ -338,9 +338,12 @@ class Driver:
         for room_id, room in (backed.get("rooms") or {}).items():
             for session_id, item in (room.get("sessions") or {}).items():
                 data = item["session_data"]
-                message = vodozemac.Message.from_base64(data["ciphertext"], data["mac"], data["ephemeral"])
-                plain = json.loads(decryption.decrypt(message))
-                session = vodozemac.InboundGroupSession.import_session(vodozemac.ExportedSessionKey(plain["session_key"]))
+                try:
+                    message = vodozemac.Message.from_base64(data["ciphertext"], data["mac"], data["ephemeral"])
+                    plain = json.loads(decryption.decrypt(message))
+                    session = vodozemac.InboundGroupSession.import_session(vodozemac.ExportedSessionKey(plain["session_key"]))
+                except Exception as error:  # every refusal by vodozemac is the answer, not a fault of the driver
+                    return {"opened": False, "reason": f"session {session_id} does not open: {type(error).__name__}: {error}"}
                 if session.session_id != session_id:
                     return {"opened": False, "reason": f"session {session_id} is filed under another ID than its key's"}
                 sessions[(room_id, session_id)] = session
