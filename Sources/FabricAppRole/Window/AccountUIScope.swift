@@ -427,6 +427,16 @@ package final class AccountUIScope {
         }
     }
 
+    /// The app quits (`AppComposition.quit`, once the person chose to): the work in flight (a read before a window or
+    /// sheet shows, a change followed to the server's answer) is cancelled, its requests with it, so a request the server
+    /// never answers does not outlive the quit by the network's own deadline. What such work already recorded stays in
+    /// the account's inbox for the next owner. The scope stays live for what the quit still shows.
+    package func cancelWorkForQuit() {
+        let flying = flights.values
+        flights = [:]
+        flying.forEach { $0.cancel() }
+    }
+
     /// The app is about to quit (DESIGN.md 3.30.4; `FabricApplication`): what the account shows on or over the main window
     /// that loses nothing when it goes (the first-run pages with their wait for another device, the details sheet, an
     /// informing message, an open menu, a profile card, the composers' suggestions) is taken down, newest first, as the

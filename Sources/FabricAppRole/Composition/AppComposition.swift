@@ -322,6 +322,11 @@ package final class AppComposition {
             for session in sessions.values {
                 session.settings.stopFollowing()
             }
+            // So do the window's reads for each account (a Settings card's listing, a person's sessions, a policy
+            // server's key: every read `AccountUIScope.spawn` started), which the server may never answer.
+            for session in sessions.values {
+                session.ui.cancelWorkForQuit()
+            }
             // A verification sheet the quit closed cancelled its flow (`MainWindowController.clearForQuit`): the cancel is
             // recorded before the accounts yield, so the next owner sends it and the other device stops waiting.
             for session in sessions.values {

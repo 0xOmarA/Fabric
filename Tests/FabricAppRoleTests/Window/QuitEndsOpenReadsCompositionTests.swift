@@ -19,17 +19,28 @@ struct QuitEndsOpenReadsCompositionTests {
     /// Room 0's listing path, which the scene never answers.
     static let path = "/_matrix/client/v3/directory/list/room/!room0:fabric.test"
 
+    /// Opens Room 0's Settings tab and returns once its listing read left, how many did.
+    static func openTheListingRead(in open: OpenWindow) async throws -> Int {
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.openConversationDetails(tab: .settings)
+        await open.scene.settle { !open.scene.transport.requests(.get, Self.path).isEmpty }
+        return open.scene.transport.requests(.get, Self.path).count
+    }
+
+    /// Quits the app of `open`, which is referenced only weakly past the return.
+    static func quit(_ open: OpenWindow) async -> AppRunEnd {
+        await open.scene.quit(open.composition, run: open.run)
+    }
+
     @Test func quittingWithAnUnansweredWindowReadLeavesNothingAlive() async throws {
         // Arrange
-        let shown = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [RoomAdminCardsReleaseCompositionTests.admin]])
-        let scene = shown.scene
-        try await shown.showRoomWithRows(shown.rooms[0])
-        shown.window.openConversationDetails(tab: .settings)
-        await scene.settle { !scene.transport.requests(.get, Self.path).isEmpty }
-        let asked = scene.transport.requests(.get, Self.path).count
+        var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [RoomAdminCardsReleaseCompositionTests.admin]])
+        let scene = try #require(open).scene
+        let asked = try await Self.openTheListingRead(in: try #require(open))
 
         // Act
-        let end = await scene.quit(shown.composition, run: shown.run)
+        let end = await Self.quit(try #require(open))
+        open = nil
         let rested = await scene.rest()
         let live = scene.time.activity.snapshot?.live
 
