@@ -31,7 +31,7 @@ package enum NewDirectChatEvent: AccessEventKind {
 
     /// The invitation when it is a first contact's direct one.
     package static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        guard arrival.flags.contains(.firstContact), await InviteEvent.isInvitation(arrival, reads) else {
+        guard arrival.flags.contains(.firstContact), try await InviteEvent.isInvitation(arrival, reads) else {
             return nil
         }
         return Payload(inviter: arrival.sender, isDirect: true)

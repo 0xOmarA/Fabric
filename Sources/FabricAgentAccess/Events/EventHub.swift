@@ -388,11 +388,22 @@ package actor EventHub {
                 break
             }
             for arrival in page.arrivals {
-                position = EventPosition(epoch: position.epoch, seq: arrival.seq)
                 if let sender = arrival.sender, ignoredSenders.contains(sender) {
+                    position = EventPosition(epoch: position.epoch, seq: arrival.seq)
                     continue
                 }
-                guard let event = try? await derive(arrival, user: user), let payload = event.payload else {
+                let derived: DerivedArrival
+                do throws(ToolError) {
+                    derived = try await derive(arrival, user: user)
+                } catch {
+                    // The account's store could not be read for this arrival: the pass stops before it, so the next
+                    // change of the journal derives it again instead of passing it for good.
+                    pushPositions[account] = position
+                    return changes
+                }
+                position = EventPosition(epoch: position.epoch, seq: arrival.seq)
+                let event = derived
+                guard let payload = event.payload else {
                     continue
                 }
                 let fromMe = arrival.flags.contains(.fromMe)
