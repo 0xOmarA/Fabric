@@ -5,7 +5,7 @@ import Testing
 
 /// Every view type of the app that may act on a first click from another app is on a list, so a new one is a decision
 /// and not an accident (the lead's decision of 2026-11-13 21:44: a first click never does something other people see at
-/// once, with one exception).
+/// once, with the exceptions `FirstClick.swift` names).
 ///
 /// The test reads the class declarations under `Sources/`. A type answers `acceptsFirstMouse(for:)` as the nearest type
 /// of its chain that overrides it says (`true`, `false`, or "it decides", for an override that does more than return a
@@ -46,20 +46,20 @@ struct FirstClickInventoryTests {
         "AddReactionPill": "opens the emoji picker",
         "BandGlyphButton": "the toolbar band's back, forward and history",
         "BandSearchField": "the toolbar's search field",
-        "CallControlButton": "a call window's control, in a call the person is already in",
-        "CallFlatButton": "the exception: the incoming call's Join and Not Now",
-        "CallPressableButton": "a call window's control or device chevron, in a call the person is already in",
+        "CallControlButton": "decides by its control: the lead's exception, a live call's Mute, Camera, Share Screen, More and Leave, the incoming call's Join and Not Now and the ended window's Close take it; Call Back and any control not yet decided refuse",
+        "CallFlatButton": "decides (a CallControlButton): the incoming call's Join and Not Now, Leave, and the ended window's Close take it, its Call Back refuses",
+        "CallPressableButton": "inside a live call (the lead's exception): a device chevron, the size button, a keypad key, the docked bar's Show Call Window",
         "ComposerBarButton": "decides: the invitation bar's Accept, Decline, Ask Again and Join New Room refuse, Go To New Room takes it",
         "ComposerBoxContentView": "the message box: the click puts the caret in it",
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
         "ComposerSymbolButton": "the composer's emoji, mention and formatting toggles",
         "ComposerTextView": "the message box's text: the click puts the caret in it",
-        "ContentButton": "a notice's or state's action, as its notice offers it",
-        "ContentLinkButton": "a link inside content, opening it",
-        "DetailsCheckbox": "a details setting's checkbox",
+        "ContentButton": "a banner's or state's action that opens or reloads something here (Open Settings…, Sign In Again, Try Again on a list the person reads), a details row's Try Again on the shared conversations, a sheet's and a banner's close",
+        "ContentLinkButton": "a link that opens or copies something here: a details row's Edit, Copy link and Show More, the thread card's room name, the set-up pages' and Settings' links",
         "DetailsFindField": "the members page's find field",
         "DetailsHeaderIconButton": "the profile panel's back and close",
         "DetailsPillButton": "decides: Call and a request's Approve and Decline refuse, the other pills take it",
+        "DetailsRowView": "decides by its command: a row that opens a page, a sheet, a prompt that asks first or a conversation takes it; Join Earlier Conversation, Verify, placing a conversation in a space and any command not yet decided refuse",
         "DetailsSelectBox": "a details setting's menu, which opens",
         "DetailsSplitChevron": "a profile's call options chevron, which only opens the call menu",
         "DetailsTabButton": "the details sheet's tabs",
@@ -71,19 +71,21 @@ struct FirstClickInventoryTests {
         "FilesBarButton": "the Files tab's item bar: Save… asks where first, Forward… asks for a conversation, Show in Conversation and ⋯ only show",
         "FilesCollectionView": "the Files tab's grid, selecting a file",
         "FilesSegmentedControl": "the Files tab's switch between Photos & Videos and Documents",
-        "FormButton": "decides: Join, Join All, Ask to Join and Send Request refuse, the rest take it",
+        "FormButton": "decides per use: Join, Join All, Ask to Join, Send Request, Send Location and Save Changes by their titles, and Add People's Add and Try Again, Create Room's Create and Try Again and a prompt's confirm that others see by `refusesFirstClick`, refuse; Cancel, Back, Next, Done, Load More, Open, Edit, close and a local prompt's confirm take it",
         "FormToggle": "a form's switch",
         "HeaderGlyphButton": "the conversation header's buttons",
         "HeaderShapedButton": "decides: the header's call button and its chevron refuse, the facepile takes it and opens the members",
         "HeaderTabButton": "the conversation header's tabs",
         "HeaderTitleButton": "the conversation header's title, opening the details",
         "HeaderFirstClickButton": "the thread card's ⋮ and close",
+        "HealthLineDismissButton": "a footer line's close ✕, hiding the line for this person only",
         "HealthLineLink": "a footer line's link",
+        "HealthPlateButton": "the footer's \"N more…\", opening the card of every line",
         "HidePreviewButton": "a link preview's Hide Preview, which hides it for this person only",
-        "HoverCellButton": "the bar over a message",
+        "HoverCellButton": "decides: a quick reaction refuses; Add Reaction, Reply, Reply in Thread, Forward and More only open something and take it",
         "InlineEditorButton": "decides: an edit's Save refuses, its Cancel takes it",
         "IntroProfileButtonView": "a conversation intro's profile button",
-        "KeyStopButton": "the shell's buttons that take the keyboard",
+        "KeyStopButton": "a window button that opens, closes, shows or loads something here: the side card's and the search card's close, the search tabs, the unread mentions capsule, a gap row's load, an unsent message's Delete and fix menu, a notice's Show Message and Encryption Settings…, the Files tab's filter",
         "LinkButton": "a text link",
         "LinkPreviewCardView": "a link preview card, opening its link",
         "ListHeaderButton": "the list header's Filter and New Message",
@@ -96,6 +98,7 @@ struct FirstClickInventoryTests {
         "RailTileButton": "the rail's tiles",
         "RoomListRowView": "a conversation list row, opening it",
         "RoomListTableView": "the conversation list",
+        "RowFixButton": "decides by its act: a failed message's Review Devices…, Learn More, Contact Administrator… and Dismiss take it; Try Again, Send as File and any act not yet decided (Send Now) refuse",
         "RowLabel": "a conversation list row's label",
         "SearchOutlinedButton": "a search result's button",
         "SearchResultsTableView": "the search results",
@@ -115,11 +118,12 @@ struct FirstClickInventoryTests {
         "SetupTextInput": "a set-up page's text field",
         "ShellSplitView": "the window's split view, its dividers",
         "SidebarSectionHeaderView": "a list section's header, folding it",
-        "SlackModalButton": "a modal's buttons (Delete Message's Delete and Cancel)",
+        "SlackModalButton": "decides: Delete Message's Delete refuses, its Cancel takes it",
         "SpaceRowButton": "decides (a FormButton): the space browser's Join and Ask to Join refuse",
         "SuggestionCell": "an autocomplete suggestion, choosing it",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",
+        "UnreadMentionsCapsuleButton": "the Unread mentions capsule, scrolling the list to a mention",
     ]
 
     /// A class declaration: its name and the first name it inherits from.
@@ -213,7 +217,71 @@ struct FirstClickInventoryTests {
         // Assert
         #expect(answers.count > 150, "the scan found \(answers.count) view types")
         #expect(answers["KeyStopButton"] == .takes && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
-        #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["SpaceRowButton"] == .decides && answers["CallFlatButton"] == .takes && answers["RoomListRowView"] == .takes)
+        #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["SpaceRowButton"] == .decides && answers["RoomListRowView"] == .takes)
+        #expect(answers["CallFlatButton"] == .decides && answers["DetailsCheckbox"] == .refuses && answers["RowFixButton"] == .decides && answers["SlackModalButton"] == .decides && answers["HoverCellButton"] == .decides && answers["DetailsRowView"] == .decides)
         #expect(unlisted.isEmpty, "view types that take the first click and are not on the list: \(unlisted)")
+    }
+
+    /// The SwiftUI buttons of each file (`Button(` and `PrefsButton(` sites) and how many of them are marked as reaching
+    /// others (`.firstClick(.others)`, `reach: .others`), with what the rest do. AppKit's `NSHostingView` lets a SwiftUI
+    /// button act on the first click from another app (`FirstClickReachesOthersTests` measures it), so every button is a
+    /// decision: a new one changes its file's count and fails here until the table says why it may take that click.
+    static let swiftUIButtons: [String: (buttons: Int, refusing: Int, reason: String)] = [
+        "AccountDepartureSheet.swift": (10, 3, "Sign Out of All Devices or Deactivate, the guest's Continue and Create New refuse; Cancel, Cancel Request, OK and Done take it"),
+        "AccountForm.swift": (10, 5, "Sign Out or Remove Guest, Sign Out of All Devices, Deactivate, the password's Continue and Create Account refuse; Change Password…, Manage Account…, Try Again, Done and Cancel take it"),
+        "AddContactSheet.swift": (5, 1, "the sheet's default button (send the code, verify the address others find you by) refuses; Add Email, Add Phone, Cancel and Resend take it"),
+        "AgentActivitySheet.swift": (8, 0, "Show Activity, Remove (asks first), Clear History (asks first), Done, Show More, Try Again and the system dialog's buttons: none acts for others"),
+        "AgentStepsSection.swift": (2, 1, "the ask card's Allow, which lets a connected program take a step for the person, refuses; Don't Allow takes it"),
+        "AgentsPane.swift": (7, 1, "Allow for a connected program refuses; Don't Allow, Copy Setup, Review, Forget All (asks first) and Try Again take it"),
+        "DeviceListCard.swift": (4, 1, "a device's Sign Out refuses; Get Sign-In Code, Try Again and Rename (opens the name field) take it"),
+        "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
+        "IdentityServerSection.swift": (3, 2, "Use and Accept Terms refuse; Cancel takes it"),
+        "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
+        "LocalPanes.swift": (2, 0, "Clear Media Cache and Open Privacy Settings act on this Mac only"),
+        "LogExportView.swift": (2, 0, "Export Logs… asks where first; Done"),
+        "NotificationSettingsView.swift": (2, 0, "the delivery fix and Open Notification Settings open something on this Mac"),
+        "OwnDeviceRequestLineView.swift": (1, 0, "answers a request of the account's own device"),
+        "PreferencesControlRows.swift": (1, 0, "the generic button row: each `PrefsButton` carries its own reach"),
+        "PreferencesControls.swift": (1, 0, "the plain icon button: a sheet's and the window's close ×, a list's remove × (asks first)"),
+        "PreferencesRows.swift": (2, 0, "the status line's and the list card's buttons: each `PrefsButton` carries its own reach"),
+        "PrivacyPane.swift": (14, 7, "Block, every encryption control (Create Identity, Reset…), the repair's Confirm, Reset Without Key, the strip's Confirm and Reset Anyway refuse; Cancel, Not Now, Done and Block Someone… take it"),
+        "ProfilePhotoSheet.swift": (2, 1, "Save of the photo refuses; Cancel takes it"),
+        "ReportView.swift": (1, 1, "Send Report refuses; Cancel, Done and Try Again (back to the form) take it"),
+        "SecurityEncryptionCard.swift": (3, 1, "the card's action button (set up, reset) refuses; Export Keys… and Import Keys… ask for a file first"),
+        "SecurityInputSheetView.swift": (4, 2, "Confirm and Reset Without Key refuse; Not Now and Choose File… take it"),
+        "SessionsView.swift": (8, 2, "a session's Sign Out and the strip's Sign Out refuse; Rename, Not Now, the account page's link, Retry and Cancel take it; the unknown route's Sign Out is disabled"),
+        "SettingsPreferences.swift": (1, 0, "Try Again reads the preferences again"),
+        "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
+        "StorageSettingsView.swift": (4, 0, "Recover, Remove (asks first), Cancel and Remove in the strip act on this Mac's files only"),
+    ]
+
+    @Test func everySwiftUIButtonIsDecided() throws {
+        // Arrange
+        let sources = Self.root.appending(path: "Sources", directoryHint: .isDirectory)
+        let button = try NSRegularExpression(pattern: #"(?<![A-Za-z])(?:Prefs)?Button\("#)
+        let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }
+            .filter { $0.pathExtension == "swift" && !$0.path.contains("/Gallery/") } ?? []
+
+        // Act
+        var found: [String: (buttons: Int, refusing: Int)] = [:]
+        for file in files {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            guard lines.contains(where: { $0.range(of: #"^\s*(package |internal |public )?import SwiftUI"#, options: .regularExpression) != nil }) else {
+                continue
+            }
+            let code = lines.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            let buttons = code.map { button.numberOfMatches(in: $0, range: NSRange($0.startIndex..., in: $0)) }.reduce(0, +)
+            let refusing = code.map { $0.components(separatedBy: ".firstClick(.others)").count - 1 + $0.components(separatedBy: "reach: .others").count - 1 }.reduce(0, +)
+            if buttons > 0 || refusing > 0 {
+                found[file.lastPathComponent] = (buttons, refusing)
+            }
+        }
+        let differing = Set(found.keys).union(Self.swiftUIButtons.keys).sorted().filter { name in
+            found[name]?.buttons != Self.swiftUIButtons[name]?.buttons || found[name]?.refusing != Self.swiftUIButtons[name]?.refusing
+        }
+
+        // Assert
+        #expect(found.count > 20, "the scan found SwiftUI buttons in \(found.count) files")
+        #expect(differing.isEmpty, "SwiftUI buttons not decided: \(differing.map { "\($0): \(found[$0].map { "\($0.buttons) buttons, \($0.refusing) refusing" } ?? "none")" })")
     }
 }

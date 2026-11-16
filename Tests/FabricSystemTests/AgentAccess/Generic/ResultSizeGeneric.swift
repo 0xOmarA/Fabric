@@ -23,7 +23,7 @@ enum ResultSizeGeneric {
         try GenericCaseSlots.required()
         try await GenericWorlds.with(toolCase, world: [.longMessageRoom], test: test, file: file) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend, era: era)
+            let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
 
             // Act
             let findings = try await kit.resultSizeFindings(of: toolCase, client: client)

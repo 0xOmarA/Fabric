@@ -5,7 +5,7 @@ package import FabricUI
 internal import AppKit
 
 /// What the shown account has that could bring the key of a message this Mac cannot decrypt, which the timeline's
-/// unreadable rows name at once (`UndecryptableText`): this Mac's standing and whether the account has key storage, read
+/// unreadable rows and the Mentions list's name at once (`UndecryptableText`): this Mac's standing and whether the account has key storage, read
 /// from the account's security overview and followed as it changes. A guest has neither remedy.
 ///
 /// The overview's reads (the account's keys, key storage, verification flows, devices) are not on the launch's fixed
@@ -41,6 +41,7 @@ extension MainWindowController {
             }
         }
         timeline.undecryptableRemedies = remedies
+        mentionsList?.undecryptableRemedies = remedies
     }
 
     /// The remedies of an account whose identity reads `identity` and whose key storage reads `recovery`: this Mac can be

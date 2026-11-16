@@ -4,6 +4,7 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -33,7 +34,7 @@ struct ThreadListTests {
         // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
-            history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches())
+            history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches(), clock: ManualClock())
         let main = TimelineModel(context: context, room: Self.room, thread: .main)
         await frames.run { threads.statistics.applications == 1 && main.statistics.applications == 1 }
         guard case .loaded(let list) = threads.content else {
@@ -70,7 +71,7 @@ struct ThreadListTests {
         // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
-            history: ScriptedThreadHistory([.notOwned]), events: store.loader(server: server))
+            history: ScriptedThreadHistory([.notOwned]), events: store.loader(server: server), clock: ManualClock())
         await frames.run { threads.statistics.applications == 1 }
         let placeholder = Self.items(of: threads).first?.root
         await frames.run { if case .shown = Self.items(of: threads).first?.root { true } else { false } }
@@ -108,7 +109,7 @@ struct ThreadListTests {
         // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
-            formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches())
+            formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches(), clock: ManualClock())
         await untilChanged({ threads.fetch }, from: .fetching)
 
         // Assert
@@ -130,7 +131,7 @@ struct ThreadListTests {
         // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
-            formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches())
+            formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches(), clock: ManualClock())
         await untilChanged({ threads.fetch }, from: .fetching)
 
         // Assert
@@ -151,7 +152,7 @@ struct ThreadListTests {
         // Act
         let threads = ThreadListModel(
             room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
-            formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches())
+            formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches(), clock: ManualClock())
         await untilChanged({ threads.fetch }, from: .fetching)
 
         // Assert

@@ -1,6 +1,7 @@
 internal import FabricAccount
 internal import FabricCore
 internal import FabricMCP
+internal import FabricRuntime
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
@@ -9,7 +10,9 @@ internal import FabricWork
 /// sends (`RoomSettingsStates.nameCommand`, `sync.setState`). The name already set is `alreadyDone` with no request, so
 /// a repeated call changes nothing (an idempotent `replaces`); an invited room is refused by its membership gate and a
 /// room where the user lacks the power for `m.room.name` by its send-state gate, both before anything is planned.
-/// Power lost between the check and the send ends `failed` with the kind's `not_permitted`.
+/// Power lost between the check and the send ends `failed` with the kind's `not_permitted`. The rename waits for the
+/// user's Allow in the `rename_conversation` step (`RenameStep`), which shows the new name, unless the grant turned off
+/// "Ask before renaming conversations"; nothing reaches the server before Allow.
 enum RenameConversation: CommandTool {
     /// The conversation and its new name.
     struct Input: ToolInput {
@@ -45,13 +48,17 @@ enum RenameConversation: CommandTool {
     static let title: StaticString = "Rename Conversation"
     /// What the model reads.
     static let description: ToolDescription =
-        "Rename a conversation. Everyone in it sees the new name. You need permission in that conversation; get_conversation lists rename_conversation in available_actions when you have it. Returns an operation: state succeeded means the server accepted the new name."
+        "Rename a conversation. You need permission in that conversation; get_conversation lists rename_conversation in available_actions when you have it. Returns an operation: state succeeded means the server accepted the new name."
     /// Read and Send.
     static let scope = ScopeRule<Input>.readAndSend
     /// A room setting.
     static let actionClass = ActionClass.roomSettings
     /// The name is replaced.
     static let effect = ToolEffect.command(.replaces)
+    /// The new name.
+    static let othersSee: Set<VisibleEffect> = [.renamesConversation]
+    /// Renaming.
+    static let asksAbout: Set<AskKind> = [.renaming]
     /// The account may change room settings, has joined, and holds the power for `m.room.name`. The type is a fixed
     /// valid literal; were it refused, no room would ever hold the gate, so the tool fails closed rather than trapping.
     static var gate: ToolGate<Input> {
@@ -81,7 +88,11 @@ enum RenameConversation: CommandTool {
         } catch {
             throw ToolError(submitting: error)
         }
-        return .submit(try context.drafts.prepare(command, in: room))
+        let rename = try context.drafts.prepare(command, in: room)
+        guard account.grant.asks.asks(.renaming) else {
+            return .submit(rename)
+        }
+        return .afterFabricStep(try RenameStep.step(room: room.id), rename)
     }
 
     /// The `sync.setState` kind's success names the room and the state event the server accepted.

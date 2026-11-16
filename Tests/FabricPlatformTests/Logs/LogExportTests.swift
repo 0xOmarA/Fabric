@@ -107,7 +107,7 @@ struct LogExportTests {
     /// subsystem are matched as text, not read as predicate syntax.
     @Test func storeQueryKeepsOnlyEntriesOfExactlyTheExportersSubsystem() {
         // Arrange
-        let predicate = OSLogExporter(subsystem: "org.fabric.test'it %@").predicate
+        let predicate = OSLogExporter(subsystem: "org.fabric.test'it %@").predicate(.thisProcess)
         let candidates: [[String: String]] = [
             ["subsystem": "org.fabric.test'it %@"], ["subsystem": "org.fabric.test'it %@.agent"], ["subsystem": "org.fabric.test'it"],
             ["subsystem": "ORG.FABRIC.TEST'IT %@"], ["subsystem": ""], ["category": "org.fabric.test'it %@"],
@@ -118,6 +118,56 @@ struct LogExportTests {
 
         // Assert
         #expect(kept == [true, false, false, false, false, false])
+    }
+
+    /// An export of every process keeps the subsystem's entries of the bundle's own processes only: a test build shares
+    /// its subsystem with every test executable on the Mac, whose entries outnumbered a test copy's by a thousand to one.
+    /// An export of this process keeps every process name, since its store holds no other process.
+    @Test func everyProcessQueryKeepsOnlyTheBundlesProcesses() {
+        // Arrange
+        let exporter = OSLogExporter(subsystem: "org.fabric.test", processes: ["Fabric", "fabric-mcp"])
+        let candidates: [[String: String]] = [
+            ["subsystem": "org.fabric.test", "process": "Fabric"], ["subsystem": "org.fabric.test", "process": "fabric-mcp"],
+            ["subsystem": "org.fabric.test", "process": "swiftpm-testing-helper"], ["subsystem": "org.fabric.test", "process": "fabric"],
+            ["subsystem": "org.fabric.other", "process": "Fabric"],
+        ]
+
+        // Act
+        let every = candidates.map { exporter.predicate(.allProcesses).evaluate(with: $0) }
+        let own = candidates.map { exporter.predicate(.thisProcess).evaluate(with: $0) }
+        let defaults = OSLogExporter.bundleProcesses
+
+        // Assert
+        #expect(every == [true, true, false, false, false])
+        #expect(own == [true, true, true, true, false])
+        #expect(defaults == [ProcessInfo.processInfo.processName, "fabric-mcp"])
+    }
+
+    /// The scan replaces what it replaced before its fast path, over lines holding each shape, shapes next to each other
+    /// and near misses: a 31-character run, 14 commas, `Es` with too few characters after it.
+    @Test func scannerFastPathKeepsEveryReplacement() {
+        // Arrange
+        let token = "Ab3" + String(repeating: "x", count: 29)
+        let lines = [
+            "plain line, nothing here", "token \(token) end", "short Ab3\(String(repeating: "x", count: 28)) end",
+            "prefixed syt_abc and mat_Z9 here", "key EsTb 7HrF kgZ7 m8Np 4jLw Fv2c RbXq 9dSm YkPa Zn3T eGhu 5kBn tail",
+            "bytes [\((1...16).map(String.init).joined(separator: ", "))]", "fourteen \((1...15).map(String.init).joined(separator: ","))",
+            "Es1 only", "two \(token)/syt_q and [\((1...20).map { _ in "7" }.joined(separator: ", "))]",
+        ]
+
+        // Act
+        let redacted = lines.map(LogExportSecretScanner.redact)
+
+        // Assert
+        #expect(redacted[0] == lines[0])
+        #expect(redacted[1] == "token <redacted token> end")
+        #expect(redacted[2] == lines[2])
+        #expect(redacted[3] == "prefixed <redacted token> and <redacted token> here")
+        #expect(redacted[4] == "key <redacted recovery key> tail")
+        #expect(redacted[5] == "bytes [<redacted bytes>]")
+        #expect(redacted[6] == lines[6])
+        #expect(redacted[7] == lines[7])
+        #expect(redacted[8].contains("<redacted token>") && redacted[8].contains("<redacted bytes>") && !redacted[8].contains("syt_q"))
     }
 
     /// Every level the unified log names maps to the export's level of that name, and a level this SDK does not name
