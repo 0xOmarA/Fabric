@@ -570,6 +570,18 @@ class OwnerSampler(unittest.TestCase):
         sampler.thread = DeadThread()
         self.assertTrue(sampler.gaps())
 
+    def test_the_row_waits_for_five_readings_of_its_own_before_it_marks_a_hand_over(self) -> None:
+        sampler = self.sampler([0.5, 0.7, 1.1, 1.4, 1.6], [0.0])
+        sampler.settle(fake_row(), "without a client")
+
+    def test_a_sampler_that_stopped_reading_fails_the_wait_for_its_readings(self) -> None:
+        sampler = self.sampler([0.5, 0.7], [0.0])
+        sampler.SETTLE_BOUND = 1
+        with quick_clock(), mock.patch.object(kit.time, "monotonic", side_effect=itertools.count(0.0, 0.5)):
+            with self.assertRaises(kit.Fail) as failure:
+                sampler.settle(fake_row(), "without a client")
+        self.assertIn("fewer than 5 readings", str(failure.exception))
+
     def test_five_readings_between_each_pair_of_waits_vouch(self) -> None:
         self.assertEqual(self.sampler([float(i) for i in range(1, 20)], [0.0, 6.5, 13.0]).gaps(), [])
 
