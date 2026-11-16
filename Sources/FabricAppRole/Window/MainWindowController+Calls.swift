@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 package import FabricUI
 internal import FabricStrings
@@ -152,27 +152,33 @@ extension MainWindowController {
     }
 
     /// A call the window asked for (the header's button, Conversation › Start Voice Call or Start Video Call) ended
-    /// with `outcome`: every refusal is logged, said in the window's words where it has them (a guest is not offered
-    /// calls; another call is under way), shown by bringing the room's own call forward when it already has one, and
-    /// otherwise shown by the header, redrawn as the call rule now reads (the room stopped being one to one, its power
-    /// levels now refuse the invite).
-    private func callStartEnded(_ outcome: CallStartOutcome, in room: RoomId) {
+    /// with `outcome`: every refusal is logged and said in the window's words (a guest is not offered calls; another
+    /// call is under way; the room stopped being one to one; its power levels now refuse the invite; the call could not
+    /// start here), or shown by bringing the room's own call forward when it already has one; the header is redrawn as
+    /// the call rule now reads. A press never ends without a word (3.25.1): a VoiceOver user hears why no window came.
+    package func callStartEnded(_ outcome: CallStartOutcome, in room: RoomId) {
         switch outcome {
         case .placed:
             return
-        case .notOneToOne: Log.voip.notice("a call was asked for in a room that is not one to one")
+        case .notOneToOne:
+            Log.voip.notice("a call was asked for in a room that is not one to one")
+            session?.ui.inform(L10n.callNotOneToOne(), on: window)
         case .needsFullAccount:
             Log.voip.notice("a call was asked for by an account not offered calls")
             explainNeedsFullAccount(.placeCall)
-        case .belowInviteLevel: Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
+        case .belowInviteLevel:
+            Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
+            session?.ui.inform(L10n.callBelowInviteLevel(), on: window)
         case .refused(let refusal):
             Log.voip.notice("a call was refused: \(cases: refusal)")
             switch refusal {
             case .anotherCallActive: session?.ui.inform(L10n.callAnotherCallReason(), on: window)
             case .sessionInRoom: session?.calls.reopenWindow(preferring: room)
-            case .identifierUnavailable: break
+            case .identifierUnavailable: session?.ui.inform(L10n.callNotStarted(), on: window)
             }
-        case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(cases: failure)")
+        case .captureFailed(let failure):
+            Log.voip.notice("a call's capture failed: \(cases: failure)")
+            session?.ui.inform(L10n.callNotStarted(), on: window)
         case .accountLeft:
             Log.voip.notice("a call was not placed: its account left")
             return

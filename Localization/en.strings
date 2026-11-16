@@ -786,6 +786,15 @@
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
 
+/* Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1). */
+"callNotOneToOne" = "This conversation isn't with one other person now, so no call was placed";
+
+/* Said when a call the person asked for was not placed because the conversation's settings now refuse the user the call invite (DESIGN 3.25.1, 3.25.5). */
+"callBelowInviteLevel" = "This conversation's settings don't let you start a call";
+
+/* Said when a call the person asked for could not start on this Mac (its microphone or camera, or Fabric itself), and nothing was sent (DESIGN 3.25.1). */
+"callNotStarted" = "Couldn't start the call";
+
 /* Help text of the call window's screen share control while the share it started is being added to the call. */
 "callShareStarting" = "Starting screen sharing…";
 

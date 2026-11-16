@@ -720,6 +720,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
 
+    /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
+    case callNotOneToOne
+
+    /// Said when a call the person asked for was not placed because the conversation's settings now refuse the user the call invite (DESIGN 3.25.1, 3.25.5).
+    case callBelowInviteLevel
+
+    /// Said when a call the person asked for could not start on this Mac (its microphone or camera, or Fabric itself), and nothing was sent (DESIGN 3.25.1).
+    case callNotStarted
+
     /// Help text of the call window's screen share control while the share it started is being added to the call.
     case callShareStarting
 
@@ -5718,6 +5727,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAnotherCallReason:
             L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callNotOneToOne:
+            L10nTemplate(segments: [
+                .literal("This conversation isn't with one other person now, so no call was placed"),
+            ])
+        case .callBelowInviteLevel:
+            L10nTemplate(segments: [
+                .literal("This conversation's settings don't let you start a call"),
+            ])
+        case .callNotStarted:
+            L10nTemplate(segments: [
+                .literal("Couldn't start the call"),
             ])
         case .callShareStarting:
             L10nTemplate(segments: [
@@ -13833,6 +13854,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNotOneToOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNotOneToOne, arguments: [])
+    }
+
+    /// Said when a call the person asked for was not placed because the conversation's settings now refuse the user the call invite (DESIGN 3.25.1, 3.25.5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callBelowInviteLevel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callBelowInviteLevel, arguments: [])
+    }
+
+    /// Said when a call the person asked for could not start on this Mac (its microphone or camera, or Fabric itself), and nothing was sent (DESIGN 3.25.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNotStarted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNotStarted, arguments: [])
     }
 
     /// Help text of the call window's screen share control while the share it started is being added to the call.
