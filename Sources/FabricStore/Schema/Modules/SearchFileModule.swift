@@ -44,7 +44,7 @@ package enum SearchFileModule: SchemaModule {
         """
         CREATE TABLE search_meta (
           key   TEXT PRIMARY KEY,                -- SearchMetaKey
-          value BLOB NOT NULL
+          value ANY  NOT NULL                    -- INTEGER (sealedWrites, appliedCommit, analyzer, built) or BLOB
         ) STRICT, WITHOUT ROWID
         """,
         """
@@ -82,9 +82,23 @@ package enum SearchFileModule: SchemaModule {
     /// `cache_size = -32768` (32 MiB per connection): a beginning such as `who*` at a million messages reads about
     /// 10,000 pages, which missed the lab's 8 MiB cache (3,766 pages opened per run, 20 ms against 8.6 ms with them
     /// cached, search engine options 3.4); decrypted pages stay in memory while cached (DC 2.8.8).
-    package static let attachedSettings: [StaticString] = [
+    package static let attachedSettings: [String] = [
         "PRAGMA search.synchronous = NORMAL",
         "PRAGMA search.cache_size = -32768",
+    ]
+
+    /// What creating the search file runs, in this order, on the empty file attached as `search`, before `creation`
+    /// (DC 2.8.1). Between the page size and the journal, the file layer's attachment sets the 28 reserved bytes, a file
+    /// control and not SQL. The journal is in memory while `auto_vacuum` is set and WAL is switched on, because with the
+    /// default journal SQLite writes page 1 as a page record into `search.sqlite-journal`, which the layer refuses
+    /// (*measured* by the layer's author). `auto_vacuum = INCREMENTAL` from creation: free pages go back in bounded
+    /// chunks of `PRAGMA search.incremental_vacuum(n)`, and `VACUUM` is never run on the search file (its work database
+    /// would be the whole file in plaintext on the heap; sealed-pages review, finding 7).
+    package static let creationSettings: [String] = [
+        "PRAGMA search.page_size = 4096",
+        "PRAGMA search.journal_mode = MEMORY",
+        "PRAGMA search.auto_vacuum = INCREMENTAL",
+        "PRAGMA search.journal_mode = WAL",
     ]
 
     /// The schema name the search file is attached under.

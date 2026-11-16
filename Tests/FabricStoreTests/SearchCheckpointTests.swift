@@ -3,6 +3,7 @@ import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
 
 /// The background checkpointer and an attached search file (search engine options 4.1; DC 2.8.6, 2.8.11): the WAL hook
@@ -61,7 +62,8 @@ struct SearchCheckpointTests {
         let files = try Self.files()
         let checkpointer = BackgroundCheckpointer(
             file: files.store, kind: .registry, grant: .sharedFile, profile: .host,
-            policy: .passive(after: try CheckpointThreshold(frames: 20)), search: .attach(Self.attach(files.search)))
+            policy: .passive(after: try CheckpointThreshold(frames: 20)),
+            search: .attach(SearchCheckpointAttachment(attach: Self.attach(files.search), sealedWrites: { nil })))
         let writer = try Self.writer(files, reportingTo: checkpointer)
 
         // Act
@@ -79,6 +81,58 @@ struct SearchCheckpointTests {
             return
         }
         #expect(pass.copiedFrames > 0)
+    }
+
+    /// After each pass of the search file's log the checkpointer adds the file layer's count of sealed writes to
+    /// `search_meta.sealedWrites`, so a kill (here: the checkpointer and the writer dropped without a last report) loses
+    /// at most the writes since the last pass (DC 2.8.4, 2.8.12). The layer's count is stood in for by a counter the
+    /// writes raise. Fails if the count were stored only at a clean stop (nothing would be stored), or if a report
+    /// added the whole count again instead of what is new (the stored value would exceed every write).
+    @Test func sealedWritesAreStoredAfterEachPass() async throws {
+        // Arrange
+        let files = try Self.files()
+        let creator = try SQLiteConnection(path: files.search.path(percentEncoded: false), mode: .createIfMissing)
+        try creator.registerFabricText()
+        for statement in SearchFileModule.creation {
+            try creator.execute("\(statement)")
+        }
+        creator.close()
+        let layerCount = Mutex<UInt64>(0)
+        let checkpointer = BackgroundCheckpointer(
+            file: files.store, kind: .registry, grant: .sharedFile, profile: .host,
+            policy: .passive(after: try CheckpointThreshold(frames: 20)),
+            search: .attach(
+                SearchCheckpointAttachment(
+                    attach: Self.attach(files.search), sealedWrites: { layerCount.withLock { $0 } })))
+        let writer = try Self.writer(files, reportingTo: checkpointer)
+
+        // Act
+        for index in 0..<40 {
+            layerCount.withLock { $0 += 10 }
+            try writer.execute("INSERT INTO search.search_row (x) VALUES (randomblob(3000 + \(index)))")
+        }
+        let history = await checkpointer.settled()
+        let unreported = UInt64(7)
+        layerCount.withLock { $0 += unreported }
+        checkpointer.stop()
+        _ = await checkpointer.settled()
+        writer.close()
+        let reader = try SQLiteConnection(path: files.search.path(percentEncoded: false), mode: .readOnly)
+        let select = try reader.prepareUncached("SELECT value FROM search_meta WHERE key = 'sealedWrites'")
+        _ = try select.step()
+        let stored = select.column(at: 0)
+        reader.close()
+
+        // Assert
+        let total = layerCount.withLock { $0 }
+        #expect(history.searchPasses >= 1)
+        guard case .integer(let value) = stored else {
+            Issue.record("no stored count: \(stored)")
+            return
+        }
+        #expect(value > 0)
+        #expect(UInt64(value) <= total - unreported)
+        #expect(total - UInt64(value) <= unreported + 20 * 10)
     }
 
     /// Without the search file followed, its commits schedule nothing: not a pass of the store's file and not one of

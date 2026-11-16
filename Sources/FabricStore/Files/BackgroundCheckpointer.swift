@@ -149,6 +149,8 @@ private struct CheckpointLink: ~Copyable {
     private(set) var searchPasses = 0
     /// The result of the last pass of the search file's log.
     private(set) var lastSearchPass: PassiveCheckpointOutcome?
+    /// The layer's count already added to `search_meta.sealedWrites` by this checkpointer.
+    private var reportedSealedWrites: UInt64 = 0
 
     /// Runs one pass on `file`, opening the connection with `opener` on first use.
     mutating func pass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
@@ -156,10 +158,24 @@ private struct CheckpointLink: ~Copyable {
         lastPass = runPassive(.passive, file, opener: opener, grant: grant, search: search)
     }
 
-    /// Runs one pass of the search file's log through the same connection.
+    /// Runs one pass of the search file's log through the same connection, then adds the layer's sealed writes since
+    /// the last report to `search_meta.sealedWrites` in a transaction of its own (DC 2.8.4): a kill loses at most the
+    /// writes since the last pass. A pass that did not run reports nothing.
     mutating func searchPass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
         searchPasses += 1
         lastSearchPass = runPassive(.passiveSearch, file, opener: opener, grant: grant, search: search)
+        guard case .copied = lastSearchPass, case .attach(let attachment) = search, let connection,
+            let count = attachment.sealedWrites(), count > reportedSealedWrites
+        else {
+            return
+        }
+        do {
+            try StatementRunner.run(
+                SealedWritesStatement.add, Int64(clamping: count - reportedSealedWrites), on: connection)
+            reportedSealedWrites = count
+        } catch {
+            Log.store.error("sealed write count not stored: \(cases: error)")
+        }
     }
 
     /// Closes the connection.
@@ -177,9 +193,9 @@ private struct CheckpointLink: ~Copyable {
             return connection
         }
         let opened = try opener.open(file, as: .checkpoint(grant))
-        if case .attach(let attach) = search {
+        if case .attach(let attachment) = search {
             do {
-                try attach(opened)
+                try attachment.attach(opened)
             } catch {
                 opened.close()
                 throw StoreFailure(error)
@@ -274,9 +290,27 @@ package struct CheckpointHistory: Sendable, Equatable {
 package enum SearchCheckpoint: Sendable {
     /// No: the writer attaches no search file, or another component checkpoints it.
     case none
-    /// Yes: `attach` attaches the search file as `search` to the checkpoint connection, through the file layer, as it
-    /// does for every store connection (`SearchFileAttachment`).
-    case attach(@Sendable (SQLiteConnection) throws(SQLiteFailure) -> Void)
+    /// Yes, with the search file's attachment.
+    case attach(SearchCheckpointAttachment)
+}
+
+/// How the checkpoint connection reaches the search file, and the file layer's count of its sealed page writes.
+package struct SearchCheckpointAttachment: Sendable {
+    /// Attaches the search file as `search` to the checkpoint connection, through the file layer, as it does for every
+    /// store connection (`SearchFileAttachment`).
+    let attach: @Sendable (SQLiteConnection) throws(SQLiteFailure) -> Void
+    /// The layer's count of the file's sealed page writes since it was registered (`SealedPageVFS.work(file:)`), or
+    /// nil when it has none.
+    let sealedWrites: @Sendable () -> UInt64?
+
+    /// An attachment from its parts.
+    package init(
+        attach: @escaping @Sendable (SQLiteConnection) throws(SQLiteFailure) -> Void,
+        sealedWrites: @escaping @Sendable () -> UInt64?
+    ) {
+        self.attach = attach
+        self.sealedWrites = sealedWrites
+    }
 }
 
 /// The result of one background pass.
@@ -346,6 +380,26 @@ private enum DemandPhase {
     case scheduled
     /// The writer closed; no pass will be scheduled again.
     case stopped
+}
+
+/// Adds the file layer's sealed writes since the last report to the search file's `search_meta.sealedWrites`
+/// (DC 2.8.4), on the checkpoint connection that has the file attached.
+private enum SealedWritesStatement: StoreStatement {
+    /// Adds the bound count.
+    case add
+
+    /// The count to add.
+    typealias Bindings = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO search.search_meta (key, value) VALUES ('sealedWrites', ?1)
+        ON CONFLICT (key) DO UPDATE SET value = value + excluded.value
+        """
+    }
+    /// The search file's module.
+    var module: SchemaModuleID { .searchFile }
 }
 
 /// The row `PRAGMA wal_checkpoint` returns.
