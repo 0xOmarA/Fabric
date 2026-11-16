@@ -702,7 +702,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
-            previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale)
+            previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points))
     }
 
     /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).

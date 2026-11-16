@@ -112,7 +112,8 @@ final class FakeEngine: CallMediaEngine {
     func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
         -> SignallingPayload<SessionDescription>
     {
-        try state.withLock { state throws(CallMediaFailure) in
+        await parkIfHeld(.answer)
+        return try state.withLock { state throws(CallMediaFailure) in
             try state.consumeFailure(for: session)
             state.operations.append(.answer(session))
             return SignallingPayload(SessionDescription(type: .answer, sdp: CallContent.sdp(video: false)))
@@ -305,6 +306,8 @@ enum ParkableOperation: Sendable, Equatable {
     case prepare
     /// `makeOffer`.
     case makeOffer
+    /// `answer`.
+    case answer
     /// `addVideo`.
     case addVideo
 }

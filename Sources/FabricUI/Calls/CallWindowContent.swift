@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricProtocol
 package import FabricVoIP
 package import Foundation
 
@@ -297,10 +298,14 @@ nonisolated package enum CallStatusLine: Sendable, Equatable {
         case .inviteTimeout: CallStrings.endedNoAnswer
         case .inviteExpired: CallStrings.endedMissed
         case .answeredElsewhere, .declinedElsewhere: CallStrings.endedElsewhere
-        case .iceTimeout, .iceFailed: CallStrings.endedConnectionFailed
+        case .iceTimeout, .iceFailed, .remoteHangup(.hangup(.iceTimeout)), .remoteHangup(.hangup(.iceFailed)):
+            CallStrings.endedConnectionFailed
+        case .remoteHangup(.hangup(.userMediaFailed)): CallStrings.endedRemoteMedia
         case .remoteHangup: CallStrings.endedRemote
         case .mediaFailed: CallStrings.endedMediaFailed
         case .signallingFailed: CallStrings.endedSignalling
+        case .signallingRefused: CallStrings.endedRefused
+        case .asleep: CallStrings.endedAsleep
         }
     }
 }

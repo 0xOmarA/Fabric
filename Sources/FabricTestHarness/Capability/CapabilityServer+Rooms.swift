@@ -199,6 +199,8 @@ package struct CapabilityRoomSetup: Sendable, Equatable {
     /// Whether the people invited at creation get the creator's power (`trusted_private_chat`), so another member may
     /// change the room's settings too; a public room's preset gives them none.
     package var membersAreAdmins: Bool
+    /// Whether the invitations at creation say they open a direct chat (`is_direct`).
+    package var isDirect: Bool
     /// Whether it is encrypted from its creation (`m.room.encryption` with Megolm in `initial_state`), so the invitations
     /// it sends show it in their stripped state.
     package var encrypted: Bool
@@ -206,7 +208,8 @@ package struct CapabilityRoomSetup: Sendable, Equatable {
     /// A room named `name` of the given parts; by default unlisted, invite-only and with no one else in it.
     package init(
         name: String, topic: String? = nil, aliasLocalPart: String? = nil, listed: Bool = false, joinRule: CapabilityJoinRule = .invite,
-        invite: [UserId] = [], members: [TestAccount] = [], isSpace: Bool = false, membersAreAdmins: Bool = false, encrypted: Bool = false
+        invite: [UserId] = [], members: [TestAccount] = [], isSpace: Bool = false, membersAreAdmins: Bool = false, isDirect: Bool = false,
+        encrypted: Bool = false
     ) {
         self.name = name
         self.topic = topic
@@ -217,6 +220,7 @@ package struct CapabilityRoomSetup: Sendable, Equatable {
         self.members = members
         self.isSpace = isSpace
         self.membersAreAdmins = membersAreAdmins
+        self.isDirect = isDirect
         self.encrypted = encrypted
     }
 
@@ -238,6 +242,9 @@ package struct CapabilityRoomSetup: Sendable, Equatable {
         }
         if isSpace {
             body["creation_content"] = ["type": "m.space"]
+        }
+        if isDirect {
+            body["is_direct"] = .bool(true)
         }
         var initialState: [JSONValue] = []
         if joinRule == .knock {

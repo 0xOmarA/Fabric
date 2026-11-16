@@ -86,6 +86,7 @@ let nodes: [Node] = [
     Node(name: "WebRTC", level: 0, kind: .binary(path: ".tools/vendor/WebRTC.xcframework"), deps: []),
     Node(name: "FabricTestScratch", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricTestBeeps", level: 0, kind: .cTestSupport, deps: []),
+    Node(name: "FabricTestSearchQuality", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricCrashFile", level: 0, kind: .cLibrary, deps: []),
     Node(name: "FabricTestScratchTesting", level: 1, kind: .testSupport, deps: ["FabricTestScratch", "FabricTestBeeps"]),
     Node(name: "FabricWebRTCAudio", level: 1, kind: .headers, deps: ["WebRTC"]),
@@ -180,13 +181,14 @@ let agentForbidden: Set<String> = [
     "FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC", "FabricWebRTCAudio",
     "FabricAppRole", "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps",
     "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
+    "FabricTestSearchQuality",
 ]
 require(
     closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
     "agent role reaches app-only code")  // G3
 let testSupport: Set<String> = [
     "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps", "FabricTestTime",
-    "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
+    "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures", "FabricTestSearchQuality",
 ]
 require(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support")  // G4
 require(
@@ -334,6 +336,7 @@ let suiteTests: [Target] = [
             "FabricTestServer", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestStore", "FabricStrings", "FabricMedia",
         ],
         exclude: ["Fixtures"]),
+    testTarget("FabricSearchQualityTests", depending: ["FabricTestSearchQuality", "FabricSearch", "FabricStore", "FabricTestStore"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
     testTarget("FabricTestScratchTests", depending: scratchSupport),
     testTarget("FabricPlatformChecks", depending: ["FabricCore", "FabricPlatform"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),

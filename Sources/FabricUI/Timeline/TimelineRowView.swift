@@ -645,7 +645,7 @@ package final class TimelineRowView: NSTableRowView {
         messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textHeight + 2 * overhang)
         layoutPreviews(textBottom: TimelineRowMetrics.contentTop(of: item) + textHeight, textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
-            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box))
+            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth))
         }
         if case .gap(let gap) = item.content {
             let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
@@ -1289,6 +1289,10 @@ package struct TimelineRowConfiguration {
     package let previews: [LinkPreviewCard]
     /// The text size the cards' text follows: the transcript's.
     package let previewScale: TranscriptScale
+    /// The text column's width the row's height was measured at, when the controller measured it: a picture's tile is
+    /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width
+    /// can differ from the measured one by a scroller's).
+    package let columnWidth: CGFloat?
     /// Where actions, link activations and focus changes go: the timeline controller, held weakly. The controller owns
     /// the table, the table owns its row views (the shown ones and those waiting in AppKit's reuse queue, which keep
     /// their configuration until they are reused) and each view owns its configuration, so a strong reference here
@@ -1301,9 +1305,10 @@ package struct TimelineRowConfiguration {
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
         handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = [],
-        previewScale: TranscriptScale = .standard
+        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil
     ) {
         self.previewScale = previewScale
+        self.columnWidth = columnWidth
         self.item = item
         self.prepared = prepared
         self.textHeight = textHeight
@@ -1325,6 +1330,7 @@ package struct TimelineRowConfiguration {
         photos = base.photos
         previews = base.previews
         previewScale = base.previewScale
+        columnWidth = base.columnWidth
     }
 
     /// The configuration with other prepared lines.
