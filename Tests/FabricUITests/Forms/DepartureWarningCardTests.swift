@@ -1,6 +1,7 @@
 import AppKit
 import FabricAccount
 import FabricCore
+import FabricPlatform
 import FabricPresentation
 import FabricUI
 import SwiftUI
@@ -16,14 +17,17 @@ struct DepartureWarningCardTests {
     static let unread = "Fabric couldn't check whether your message keys are backed up. If they are not, you will lose access to your encrypted messages."
 
     /// The card carries the consent's sentence; without one the sheet shows no part of it.
-    @Test func theConsentsKeysSentenceIsDrawnAsItsCard() throws {
+    @Test func theConsentsKeysSentenceIsDrawnAsItsCard() async throws {
         // Arrange
         let withCard = DepartureConsentFacts(action: .signOutOfAllDevices, user: "@noor:example.org", offersErasure: false, keysAtRisk: Self.unread)
         let withoutCard = DepartureConsentFacts(action: .signOutOfAllDevices, user: "@noor:example.org", offersErasure: false, keysAtRisk: nil)
+        let application = try #require(AccessibilityElement(NSApplication.shared))
+        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
 
         // Act
-        let warned = try Self.texts(of: withCard)
-        let plain = try Self.texts(of: withoutCard)
+        let warned = try await Self.texts(of: withCard)
+        let plain = try await Self.texts(of: withoutCard)
 
         // Assert
         #expect(warned.contains { $0.contains(Self.unread) }, "the sheet reads \(warned)")
@@ -31,30 +35,28 @@ struct DepartureWarningCardTests {
         #expect(plain.contains { $0.contains("@noor:example.org") }, "the sheet reads \(plain)")
     }
 
-    /// Every text the hosted consent of `facts` gives an assistive tool.
-    static func texts(of facts: DepartureConsentFacts) throws -> [String] {
+    /// Every text the hosted consent of `facts` gives an assistive tool, once SwiftUI built its tree.
+    static func texts(of facts: DepartureConsentFacts) async throws -> [String] {
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
         let form = AccountFormFacts(
             account: account, server: "example.org", displayName: "Noor", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
             password: .change, signOut: true, createAccount: false, signOutAll: true, deactivate: false)
         let model = AccountFormModel(facts: form) { _ in }
         model.showDepartureSheet(.asking(facts))
-        let host = NSHostingView(rootView: AccountDepartureSheet(model: model).frame(width: 520, height: 600))
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.contentView = host
-        host.setFrameSize(CGSize(width: 520, height: 600))
-        host.layoutSubtreeIfNeeded()
+        window.contentView = NSHostingView(rootView: AccountDepartureSheet(model: model).frame(width: 520, height: 600))
+        window.layoutIfNeeded()
         defer { window.close() }
-        return read(host)
-    }
-
-    /// The labels, values and titles of `element` and every accessibility child under it.
-    static func read(_ element: Any) -> [String] {
-        guard let element = element as? any NSAccessibilityProtocol else {
+        guard await VerificationStepsAccessibilityTests.treesBuilt(in: window), let root = AccessibilityElement(window) else {
             return []
         }
-        let own = [element.accessibilityLabel(), element.accessibilityValue() as? String, element.accessibilityTitle()].compactMap { $0 }
-        return own + (element.accessibilityChildren() ?? []).flatMap { read($0) }
+        var texts: [String] = []
+        SuiteDriverCommands.walk([root], depth: 40) { node in
+            let element = node.element
+            texts += [element.title, element.label, element.value].filter { !$0.isEmpty }
+            return true
+        }
+        return texts
     }
 }
