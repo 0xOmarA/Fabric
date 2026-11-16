@@ -51,6 +51,8 @@ package actor CommandImporter {
     private let time: TimeSource
     /// The most rows one page reads.
     private let pageSize: ImportPageSize
+    /// The clock a created or reopened intent's connectivity bound starts on (`IntentWallTime`).
+    private let wallClock: IntentWallClock
     /// Notified as each `importPending()` call ends; its generation is the number of calls that ended.
     package nonisolated let passEnds = WakeSignal()
     /// What decides whether a connected program's command may still be imported; `nil` imports every one.
@@ -62,7 +64,7 @@ package actor CommandImporter {
     /// and one it cannot judge yet stays in the inbox.
     package init(
         inbox: any CommandInbox, writer: FencedWriter, handlers: CommandHandlerRegistry, time: TimeSource,
-        pageSize: ImportPageSize = .standard, context: WriteContextSource = .withoutAttention,
+        pageSize: ImportPageSize = .standard, context: WriteContextSource = .withoutAttention, wallClock: IntentWallClock? = nil,
         agentGate: (any AgentCommandGate)? = nil, account: AccountKey? = nil
     ) {
         self.agentGate = agentGate
@@ -71,6 +73,7 @@ package actor CommandImporter {
         self.writer = writer
         self.handlers = handlers
         self.time = time
+        self.wallClock = wallClock ?? .mac(of: time)
         self.pageSize = pageSize
         self.context = context
     }
@@ -238,6 +241,7 @@ package actor CommandImporter {
     ) async throws(StoreFailure) -> ImportPass {
         let handlers = handlers
         let trace = TraceID.random()
+        let wallNow = wallClock.now()
         return try await writer.write(.commandImport(trace), context: context.context(on: time)) { txn throws(StoreFailure) in
             var tombstoned = Set(try txn.query(TombstoneQuery.all, NoBindings()))
             for target in withdrawing where !tombstoned.contains(target.bytes) {
@@ -269,7 +273,7 @@ package actor CommandImporter {
                     }
                 case .readable(let row):
                     let outcome = try Self.importRow(
-                        row, tombstoned: tombstoned, blockedLanes: pass.blockedLanes, handlers: handlers, in: &txn)
+                        row, tombstoned: tombstoned, blockedLanes: pass.blockedLanes, handlers: handlers, wallNow: wallNow, in: &txn)
                     pass.record(outcome, for: row.id)
                     if case .waiting = outcome, case .serial(let lane) = row.lane {
                         pass.blockedLanes.insert(lane)
@@ -280,10 +284,11 @@ package actor CommandImporter {
         }.value
     }
 
-    /// Imports one readable row, or reports why it stays in the inbox.
+    /// Imports one readable row, or reports why it stays in the inbox; its handler runs with `wallNow` as
+    /// `IntentWallTime.now`, so a bound it creates or restarts runs from the import.
     private static func importRow(
         _ row: InboxRow, tombstoned: Set<[UInt8]>, blockedLanes: Set<String>, handlers: CommandHandlerRegistry,
-        in txn: inout WriteTransaction
+        wallNow: ServerInstant, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RowImport {
         if case .serial(let lane) = row.lane, blockedLanes.contains(lane) {
             return .waiting
@@ -316,7 +321,15 @@ package actor CommandImporter {
             return try txn.isolated(.account) { txn throws(StoreFailure) -> RowImport in
                 let end: ImportEnd
                 do throws(CommandHandlingFailure) {
-                    end = try handler.box.handle(context: context, payload: envelope.payload, version: row.payloadVersion, in: &txn)
+                    let handled = IntentWallTime.$now.withValue(wallNow) { () -> Result<ImportEnd, CommandHandlingFailure> in
+                        do throws(CommandHandlingFailure) {
+                            return .success(
+                                try handler.box.handle(context: context, payload: envelope.payload, version: row.payloadVersion, in: &txn))
+                        } catch {
+                            return .failure(error)
+                        }
+                    }
+                    end = try handled.get()
                 } catch {
                     switch error {
                     case .undecodablePayload:

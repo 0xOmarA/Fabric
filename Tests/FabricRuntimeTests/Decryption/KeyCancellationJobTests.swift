@@ -176,6 +176,7 @@ struct KeyCancellationJobTests {
         let all = sessions
         try await unit.write { txn throws(StoreFailure) in
             try identity.install([phone, mac], in: &txn)
+            try identity.markVerifiedHere(in: &txn)
             let roomNid = try txn.intern(room)
             for session in all {
                 try requests.ensure(session, room: room, roomNid: roomNid, in: &txn)

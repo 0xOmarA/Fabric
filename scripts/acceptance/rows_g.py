@@ -12,12 +12,15 @@ the conversation header's Join, which is the same action, and its ring is checke
 
 from __future__ import annotations
 
+import hashlib
+import re
+import hmac
 import secrets
 import socket
 import struct
 import threading
 import time
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 import callpeer
 import kit
@@ -36,6 +39,17 @@ def sign_in(t: Row, app: kit.App, server: kit.Server, alice: matrix.User) -> Non
 def call_room(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User) -> str:
     """Bob's one-to-one room with Alice, opened in the window."""
     return steps.open_room(t, app, alice, bob, f"Call room {secrets.token_hex(2)}")
+
+
+PLAYOUT_LINE = re.compile(r"silent audio device stopped playout: (\d+) frames played, loudest (\d+)")
+
+
+def playouts(t: Row, app: kit.App) -> List[Tuple[int, int]]:
+    """What the suite bundle's silent audio device logged each time playout stopped (SilentAudioDevice.stopPlayout):
+    frames of received audio pulled from WebRTC so far, and the loudest sample, in order. Nothing reaches a speaker in
+    a suite bundle, so this is what the app heard."""
+    entries = t.log(f'processID == {app.pid} AND eventMessage BEGINSWITH "silent audio device stopped playout"')
+    return [(int(m.group(1)), int(m.group(2))) for m in (PLAYOUT_LINE.search(e["eventMessage"]) for e in entries) if m]
 
 
 def place_from_header(t: Row, app: kit.App) -> None:
@@ -79,6 +93,12 @@ def g1(t: Row) -> None:
     t.check(bool(hangups) and hangups[0]["sender"] == alice.user_id,
             f"Leave Call in the call window sent m.call.hangup ({hangups[0]['content'].get('reason') if hangups else '-'}); "
             f"aiortc's call ended as {ended.get('end_reason')}")
+    # Heard on Fabric's side too: the silent device pulled aiortc's decoded audio, and it was not silence.
+    first = t.wait("the silent audio device's playout record after the placed call",
+                   lambda: playouts(t, app), 30, interval=2)[-1]
+    t.check(first[0] > 0 and first[1] > 0,
+            f"Fabric played aiortc's audio: its silent device pulled {first[0]} frames of received audio, the loudest "
+            f"sample {first[1]} (above zero: decoded sound, not silence)")
 
     # Received: aiortc calls, Join in the conversation header answers, aiortc hangs up. (The ring's notification is G6.)
     placed = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id})
@@ -93,8 +113,13 @@ def g1(t: Row) -> None:
     t.check(answers[0]["sender"] == alice.user_id,
             f"Join answered with m.call.answer from {alice.user_id}; aiortc connected and heard {heard[0]['frames']} frames")
     peer.send("hangup", {"reason": "user_hangup"})
-    took = steps.wait_shows(t, app, "The other person ended the call", 15)
+    took = steps.wait_shows_anywhere(t, app, "The other person ended the call", 15)
     t.note(f"aiortc hung up; the call window said “The other person ended the call” {took:.1f} s later")
+    second = t.wait("the silent audio device's playout record after the received call",
+                    lambda: (lambda found: found if len(found) >= 2 and found[-1][0] > first[0] else None)(
+                        playouts(t, app)), 30, interval=2)[-1]
+    t.check(second[0] > first[0] and second[1] > 0,
+            f"Fabric played the received call's audio too: {second[0] - first[0]} more frames pulled from WebRTC")
 
 
 @row("G3", "Answered elsewhere stops the ring; both sides calling at once", unlocked=True)
@@ -113,11 +138,16 @@ def g3(t: Row) -> None:
     app.wait_for("the header's Join", 15, role="AXButton", exact="Join")
     alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.call.answer/{secrets.token_hex(8)}",
                {"call_id": incoming, "party_id": "ALICEPHONE", "version": "1", "answer": {"type": "answer", "sdp": "v=0\r\n"}})
-    t.wait("the header's Join to go", lambda: app.find(role="AXButton", exact="Join") is None, 15)
+    t.wait("the header's Join to go", lambda: app.find(role="AXButton", exact="Join") is None
+           and app.find(role="AXGroup", exact="Conversation header") is not None, 15)
     time.sleep(2)
-    fabric_answers = [e for e in callpeer.call_events(bob, room, "answer")
-                      if e["content"].get("call_id") == incoming and e["content"].get("party_id") != "ALICEPHONE"]
-    t.check(not fabric_answers and app.find(role="AXButton", label="hangUp") is None,
+    answers = [e for e in callpeer.call_events(bob, room, "answer") if e["content"].get("call_id") == incoming]
+    # The read that finds no answer of Fabric's must find the other device's: otherwise it read nothing.
+    t.check(any(e["content"].get("party_id") == "ALICEPHONE" for e in answers),
+            f"the server's history holds the answer of Alice's other device for {incoming}")
+    fabric_answers = [e for e in answers if e["content"].get("party_id") != "ALICEPHONE"]
+    steps.find_absent(app, dict(role="AXGroup", exact="Conversation header"), role="AXButton", label="hangUp")
+    t.check(not fabric_answers,
             "Alice's other device answered aiortc's call: the header's Join went, no call window opened and Fabric sent "
             "no m.call.answer of its own")
     peer.send("hangup", {"reason": "user_hangup"})
@@ -151,13 +181,18 @@ def g3(t: Row) -> None:
 
 class TurnStub:
     """A UDP listener in place of a TURN server: answers each unauthenticated Allocate with a 401 challenge (REALM,
-    NONCE) and records the USERNAME of each authenticated retry, which is the credential WebRTC was handed."""
+    NONCE) and records the USERNAME of each authenticated retry, which is the credential WebRTC was handed, with the
+    whole request, so its MESSAGE-INTEGRITY can be checked against the password (`integrity_holds`)."""
+
+    REALM = b"fabric"
 
     def __init__(self, port: int):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", port))
         self.sock.settimeout(0.5)
         self.usernames: List[str] = []
+        # Each authenticated Allocate: its USERNAME and the request's bytes.
+        self.authenticated: List[Tuple[str, bytes]] = []
         self.allocates = 0
         self.running = True
         self.thread = threading.Thread(target=self._serve, daemon=True)
@@ -181,8 +216,9 @@ class TurnStub:
             username = self._attribute(data[20:20 + length], 0x0006)
             if username is not None:
                 self.usernames.append(username.decode(errors="replace"))
+                self.authenticated.append((username.decode(errors="replace"), bytes(data)))
             attributes = self._encode(0x0009, struct.pack("!HBB", 0, 4, 1) + b"Unauthorized")
-            attributes += self._encode(0x0014, b"fabric")
+            attributes += self._encode(0x0014, self.REALM)
             attributes += self._encode(0x0015, b"nonce" + secrets.token_hex(4).encode())
             header = struct.pack("!HHI", 0x0113, len(attributes), 0x2112A442) + transaction
             self.sock.sendto(header + attributes, peer)
@@ -196,6 +232,22 @@ class TurnStub:
                 return body[offset + 4:offset + 4 + length]
             offset += 4 + length + (-length % 4)
         return None
+
+    @classmethod
+    def integrity_holds(cls, message: bytes, username: str, password: str) -> bool:
+        """Whether `message`'s MESSAGE-INTEGRITY (0x0008) is the HMAC-SHA1 of the message up to it, under the long-term
+        credential key MD5(username:realm:password) (RFC 5389 15.4, 10.2.2): the header's length counts up to the end
+        of that attribute, as the sender computed it before any FINGERPRINT."""
+        offset = 20
+        while offset + 4 <= len(message):
+            kind, length = struct.unpack("!HH", message[offset:offset + 4])
+            if kind == 0x0008 and length == 20:
+                end = offset + 4 + 20
+                covered = message[:2] + struct.pack("!H", end - 20) + message[4:offset]
+                key = hashlib.md5(f"{username}:{cls.REALM.decode()}:{password}".encode()).digest()
+                return hmac.compare_digest(hmac.new(key, covered, hashlib.sha1).digest(), message[offset + 4:end])
+            offset += 4 + length + (-length % 4)
+        return False
 
     @staticmethod
     def _encode(kind: int, value: bytes) -> bytes:
@@ -235,6 +287,13 @@ def g4(t: Row) -> None:
             f"TURN Allocate requests there, the authenticated ones with the homeserver's time-limited username "
             f"(“{names[0]}”, the server issues “<expiry>:{expected_user}”). No relay is allocated: the listener only "
             f"challenges, as no TURN server is among the test tools")
+    # The username alone does not show WebRTC got the password: each authenticated Allocate must carry a
+    # MESSAGE-INTEGRITY made with the homeserver's password for that username.
+    signed = [(name, TurnStub.integrity_holds(data, name, issued["password"])) for name, data in stub.authenticated]
+    t.check(bool(signed) and all(ok for _, ok in signed),
+            f"each of the {len(signed)} authenticated Allocates carries a MESSAGE-INTEGRITY made with the password the "
+            f"homeserver issued for its username (HMAC-SHA1 under MD5(username:fabric:password)): "
+            f"{[ok for _, ok in signed]}")
     callpeer.wait_phase(t, peer, "connected", 30)
     app.press("role=AXButton;id=hangUp")
 
@@ -289,4 +348,19 @@ def g6(t: Row) -> None:
     t.check(ring.kind == "c", log.describe(ring, sent) + f"; aiortc's call {placed['call_id']}, the ring kind `c`")
     missed = log.wait_post("the missed call once the 30 s invite ran out unanswered", sent, timeout=45, category="missedCall")[0]
     t.check(missed.kind == "k", log.describe(missed, sent) + "; nobody answered, so the ring ended as a missed call")
+
+    # Answered on Alice's other device: the ring's notification is first read in Notification Center, then leaves it.
+    sent = time.time()
+    placed = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id, "lifetime_ms": 60000})
+    ring = log.wait_post("the ring notification of aiortc's second call", sent, category="ring")[0]
+    t.wait("the ring in Notification Center's delivered list",
+           lambda: [n for n in t.delivered() if n.get("identifier") == ring.req], 15)
+    alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.call.answer/{secrets.token_hex(8)}",
+               {"call_id": placed["call_id"], "party_id": "ALICEPHONE", "version": "1",
+                "answer": {"type": "answer", "sdp": "v=0\r\n"}})
+    left = time.monotonic()
+    t.wait("the ring to leave Notification Center after Alice's other device answered",
+           lambda: not [n for n in t.delivered() if n.get("identifier") == ring.req], 20)
+    t.note(f"answered on Alice's other device: the ring {ring.req} was in Notification Center's delivered list and "
+           f"left it {time.monotonic() - left:.1f} s after the answer")
 

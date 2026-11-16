@@ -8,7 +8,7 @@
 # per-test class or the cost report's per-shard figure.
 harness CorpusRenderCoverageTests,CriticPacketTests,DesignAuditsWriteTests,GlassRulesAuditTests,HostedFormRenderTests,RenderAuditTests,RenderMatrixTests,RevisionThreeAuditTests,RowNameReadingTests,StructureAuditTests,TextFitAuditTests,TextViewRunsTests
 scene DesignSceneTests,DesignCorpusTests
-actions ActionsRenders,SendStatesRenders
+actions ActionsRenders,HeldSendRenders,SendStatesRenders
 corpus CorpusRowRenders,CorpusStateRenders,CorpusSceneRenders,FilesTabRenders,MainWindowRenders,PinsTabRenders,ShellRenders
 rtl ShellRightToLeftRenders,ShellRightToLeftChild
 locale LocaleRenders,LocaleRendersChild
