@@ -12,7 +12,8 @@ says what a person would have seen.
 A failed click is explained by the in-app driver (`first-click`: the view the window's hit test finds and whether it takes
 a first click). The first in-app request turns on, for the rest of the run, what VoiceOver turns on in the app
 (`AXEnhancedUserInterface`), so no in-app request comes before the must-pass clicks of steps 2 and 4: step 2's
-explanation is read after step 4, and the edit and the reaction come after it.
+explanation is read after step 4, and the edit and the reaction come after it; step 5 makes both its right-clicks
+before it reads what the app claims their menus hold.
 """
 
 from __future__ import annotations
@@ -376,10 +377,9 @@ def close_menu(t: Row, app: kit.App) -> bool:
     return menu_closed(t, app, "a real click on the window's title bar after AXCancel left it open", 3) is not None
 
 
-def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None:
-    """A real right-click on `target`: a menu opens (a pop-up menu window of the copy); it holds at least the items the
-    app says that element's menu holds when the in-app step can read them, and at least one item when the app builds the
-    menu only as it opens; it closes again."""
+def right_click_menu(t: Row, app: kit.App, target: str, what: str) -> List[str]:
+    """A real right-click on `target`: a menu opens (a pop-up menu window of the copy) and closes again. Returns the
+    titles it showed."""
     if open_menus(app) and not close_menu(t, app):
         raise Fail(f"a menu of the app stayed open before the right-click on {what}")
     app.right_click(target)
@@ -387,10 +387,16 @@ def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None
         t.wait(f"the menu of {what} after a right-click", lambda: open_menus(app), 10)
     except Fail:
         raise Fail(f"A person who right-clicked {what} would see no menu") from None
-    shown = [n.get("title") for n in open_menu_items(t, app, what)]
+    shown = [n.get("title") for n in menu_items(app)]
     if not close_menu(t, app):
         raise Fail(f"The menu of {what} stayed open: neither AXCancel nor a click on the window's title bar closed it, "
                    f"so a person would have to press Escape")
+    return shown
+
+
+def menu_claims_hold(t: Row, app: kit.App, target: str, what: str, shown: List[str]) -> None:
+    """The menu a right-click on `target` showed holds at least the items the app says that element's menu holds, when
+    the in-app step can read them, and at least one item when the app builds the menu only as it opens."""
     try:
         claimed: Optional[List[str]] = [i["title"] for i in app.in_app_menu_items(target, what)
                                         if not i.get("separator") and not i.get("hidden") and i.get("title")]
@@ -405,6 +411,30 @@ def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None
     t.check(bool(claimed) and not missing, f"a right-click on {what} opened its menu with every item the app claims "
                                            f"({claimed}): {shown}" if claimed and not missing else
             f"A person who right-clicked {what} would see a menu without {missing} (it showed {shown}; the app claims {claimed})")
+
+
+def right_clicks(t: Row, app: kit.App, targets: List[tuple]) -> List[str]:
+    """Step 5: a real right-click on each of `targets` ((query, what), the query None when the row found none) opens
+    its menu, and then each menu shown holds what the app claims. Every right-click comes before the in-app reads of
+    the claims: the run's first in-app request tells the app an assistive client reads it, which makes it lay its
+    windows out again, and a right-click posted at that moment met a menu that closed at once (b9db11ab9, 2026-11-16:
+    the app's log shows the message's menu window opened 32 ms after the announce, and the row saw no menu). A
+    person meets no such announce between two right-clicks. Returns the failures, one line each."""
+    failures: List[str] = []
+    opened: List[tuple] = []
+    for target, what in targets:
+        try:
+            if target is None:
+                raise Fail(f"the row could not find {what} to right-click it")
+            opened.append((target, what, right_click_menu(t, app, target, what)))
+        except Fail as failure:
+            failures.append(f"step 5: {failure}")
+    for target, what, shown in opened:
+        try:
+            menu_claims_hold(t, app, target, what, shown)
+        except Fail as failure:
+            failures.append(f"step 5: {failure}")
+    return failures
 
 
 REACTION = "👍"
@@ -691,14 +721,8 @@ def a16(t: Row) -> None:
         t.note("the emoji picker is closed before step 5")
 
     # 5. Right-clicks: a conversation's row and a message each open their menu with what the app claims.
-    for target, what in ((f"role=AXCell;label={FIRST}", f"the sidebar row “{FIRST}”"),
-                         (message_query(app, last), f"the message “{last}”")):
-        try:
-            if target is None:
-                raise Fail(f"the row could not find the message “{last}” in the transcript to right-click it")
-            menu_after_right_click(t, app, target, what)
-        except Fail as failure:
-            failures.append(f"step 5: {failure}")
+    failures.extend(right_clicks(t, app, [(f"role=AXCell;label={FIRST}", f"the sidebar row “{FIRST}”"),
+                                           (message_query(app, last), f"the message “{last}” in the transcript")]))
 
     # 6. Quit from the menu: the process ends, nothing of the copy runs but the background agent, and the Dock shows the
     # app as not running 10 s after (read at 2, 10 and 60 s, as row A14 reads it).
