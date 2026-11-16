@@ -97,6 +97,25 @@ struct ConnectionFailurePaceTests {
         #expect(aMinuteLater == [nil, nil, .seconds(2)])
     }
 
+    /// A connection failure that waited out the request's whole first-byte deadline (a connect that never completed, a
+    /// long poll never answered) is paced by that deadline: it is asked again at once with a longer one and not counted,
+    /// so two refusals after it are still retried at once and the third waits the first pause.
+    @Test func aFailureThatWaitedOutTheDeadlineIsNotCounted() throws {
+        // Arrange
+        var policy = FailurePolicy()
+        let plan = try FailurePolicyHealthTests.longPoll()
+        _ = try Self.delays(&policy, 2, elapsed: .seconds(2))
+
+        // Act
+        let timedOut = policy.network(
+            .connectivity(.connectTimeout), plan: plan, elapsed: plan.profile.firstByteDeadline, receivedBytes: false, jitter: .none)
+        let next = try Self.delays(&policy, 1, elapsed: .seconds(2))
+
+        // Assert
+        #expect(timedOut == .retryNow(.firstByteTimedOut))
+        #expect(next == [.seconds(2)])
+    }
+
     /// A network epoch's cancellation is retried at once and is no failure of the connection: it neither counts nor
     /// ends the streak.
     @Test func aNetworkChangeIsRetriedAtOnceAndNotCounted() throws {

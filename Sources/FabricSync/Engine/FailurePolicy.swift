@@ -23,8 +23,9 @@ struct FailurePolicy {
     private var positionRejections = 0
     /// Consecutive failures of other kinds, for their backoff.
     private var other = 0
-    /// Consecutive connection failures (a refusal, a reset, DNS, TLS, a connect timeout, a connection lost before the
-    /// answer), however long each took: the first `immediateConnectionRetries` are retried at once, so the coordinator
+    /// Consecutive connection failures (a refusal, a reset, DNS, TLS, a connection lost before the answer) that ended
+    /// before the request's first-byte deadline, however long each took (one that waited out the whole deadline is paced
+    /// by it and counts as a first byte that never came): the first `immediateConnectionRetries` are retried at once, so the coordinator
     /// counts two in a row and the "Can't reach" line shows as soon as before (ES 1.3.7); from then on each waits the
     /// central policy's growing pause. Before 2026-11-16 only failures that returned within a second counted, so a server
     /// that refused or failed its certificate after a second or two got a request every second or two, for ever.
@@ -70,7 +71,10 @@ struct FailurePolicy {
         switch failure {
         case .connectivity(.networkChanged):
             return .retryNow(.connectivityRegained)
-        case .connectivity(.lostAfterSend) where !receivedBytes && elapsed >= plan.profile.firstByteDeadline:
+        case .connectivity where !receivedBytes && elapsed >= plan.profile.firstByteDeadline:
+            /* The request waited out its whole first-byte deadline (a long poll the server never answered, a connect
+               that never completed): that wait is the pace, and the next request's deadline grows, so it is asked again
+               at once and not counted toward the pause (2026-11-16: counting it paused a held long poll's successor). */
             return .retryNow(.firstByteTimedOut)
         case .connectivity:
             connection += 1
