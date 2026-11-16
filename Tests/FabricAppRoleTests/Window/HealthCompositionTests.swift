@@ -295,6 +295,25 @@ struct HealthCompositionTests {
         #expect(skipped == .healthy)
     }
 
+    /// While the registrar puts this build's background item in place of another build's (`updating`, PN 1.4), the
+    /// window's delivery fact is `agentOutdated`, whose banner says "Fabric is updating its background item." and waits;
+    /// once the wait ends without this build's agent, it is `agentNotRunning`, whose banner says so and opens the
+    /// notification settings.
+    @Test func anUpdatingBackgroundItemIsSaidUntilItRunsOrTheWaitEnds() {
+        // Act
+        let updating = AccountHealthBanner.delivery(.healthy, agent: .state(.updating), preference: .on)
+        let updatingProblems = AccountHealthBanner.problems([], agent: .state(.updating), preference: .on)
+        let ended = AccountHealthBanner.delivery(.healthy, agent: .state(.notRunning(.noLiveAgent)), preference: .on)
+
+        // Assert
+        #expect(updating == .degraded(.agentOutdated))
+        #expect(updatingProblems == [.agentOutdated])
+        #expect(BannerCopy.delivery(.agentOutdated) == "Fabric is updating its background item.")
+        #expect(HealthBanner.delivery(.agentOutdated).action == .none)
+        #expect(ended == .degraded(.agentNotRunning(.noLiveAgent)))
+        #expect(HealthBanner.delivery(.agentNotRunning(.noLiveAgent)).action == .openSettings(.notifications))
+    }
+
     /// Corpus row 19 "disk full" through the production composition (PN-S42, backbone 5.2 `diskFull`: pause, visible,
     /// retried): the disk fills (the test VFS's `fullUntilReleased` over the account's store folder) while the owner's
     /// sync brings Alice's messages, so the segment's commit fails, and the shown account's banner turns the storage

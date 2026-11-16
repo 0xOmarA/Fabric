@@ -34,8 +34,11 @@ package struct HealthNotice: Sendable, Equatable {
     }
 
     /// The presenter request: `alert` for a notice the user has not seen for this problem, `silent` for a
-    /// replacement of a delivered notice whose problem changed (PN 1.10.2).
-    package func request(renderer: NotificationTextRenderer, alerting: HealthNoticeAlerting) throws(HealthNoticeError) -> PresenterRequest {
+    /// replacement of a delivered notice whose problem changed (PN 1.10.2); shown at once unless `timing` delays it (the
+    /// update notice of PN 1.4).
+    package func request(
+        renderer: NotificationTextRenderer, alerting: HealthNoticeAlerting, timing: PresentationTiming = .now
+    ) throws(HealthNoticeError) -> PresenterRequest {
         let sound: NotificationSound
         let interruption: Interruption
         switch alerting {
@@ -49,7 +52,7 @@ package struct HealthNotice: Sendable, Equatable {
         return PresenterRequest(
             identifier: try NotificationIdentifier.health(scope), threadIdentifier: NotificationIdentifier.healthPrefix + "group",
             category: .health, content: renderer.render(text), sound: sound, interruption: interruption,
-            activation: ActivationURL(.healthFix(scope)), relevance: .other, marker: .healthNotice(tag))
+            activation: ActivationURL(.healthFix(scope)), relevance: .other, marker: .healthNotice(tag), timing: timing)
     }
 }
 
@@ -149,6 +152,9 @@ package enum HealthText: Sendable, Equatable {
     case accountPaused(AccountLabel)
     /// "Fabric can't deliver new messages while it's closed. Open Fabric to fix this."
     case agentPaused
+    /// "Fabric was updated. Open Fabric once to keep notifications working when it is closed." (PN 1.4: an agent that
+    /// stopped for an update and whose successor did not start).
+    case agentUpdated
 }
 
 /// Health-notice identifiers (`fab1.h.agent`, `fab1.h.<AccountKey>`).
