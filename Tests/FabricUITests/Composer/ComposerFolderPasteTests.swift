@@ -9,13 +9,13 @@ import Testing
 @MainActor
 struct ComposerFolderPasteTests {
     /// A folder and a file copied together paste as the file alone; a folder alone pastes no chip.
-    @Test func aPastedFolderMakesNoChip() async throws {
+    @Test func aPastedFolderMakesNoChip() throws {
         // Arrange
         let pasteboard = ComposerPasteboardTests.TestPasteboard()
         let file = URL(filePath: "/Users/Shared/report.pdf")
 
         // Act
-        let (both, alone) = try await withScratchDirectory(named: "folder-paste") { root in
+        let (both, alone) = try withScratchDirectory(named: "folder-paste") { root in
             let folder = root.appending(path: "Photos", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             pasteboard.board.clearContents()
