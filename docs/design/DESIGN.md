@@ -18655,7 +18655,11 @@ Fabric-drawn viewer and no separate gallery window.
   `SafeFileName`; Fabric writes the decrypted file to the chosen place. A photo group's menu holds Save All…, which
   asks for a folder and writes every item under its own safe name, numbering duplicates as Finder does ("Photo
   2.jpg"). Slack's one-click Download is not copied, because ES 1.5.9 saves through the panel.
-- Copy Image: images only; it writes the full-resolution image to the pasteboard (ES 1.5.9, DESKTOP-07). Video,
+- Copy Image: images only; it writes the full-resolution image to the pasteboard (ES 1.5.9, DESKTOP-07), at most 50 MP:
+  a larger picture is copied scaled down to that, and one past the decode cap (200 MP) is not copied and an alert says
+  "This picture is too large to copy." (hostile-input audit B5). A file whose server sends far more than its message
+  declared is not kept, and opening or copying it says "This file is larger than its message said, so Fabric stopped
+  downloading it." (B4). Video,
   audio and files have no copy item; Save… and dragging out cover them.
 - Share: the system share submenu (`NSSharingServicePicker.standardShareMenuItem`) over the decrypted temporary copy.
 - Dragging an image, a video or a file card out of the transcript, the photo grid or the Files tab uses
