@@ -1,4 +1,4 @@
-package import Foundation
+internal import Foundation
 
 /// The harness's set-up calls straight at a test server (registering a user, joining, sending, operator commands and the
 /// raw requests of a tenant), tried again when the request never got an answer: a transport failure only, never an HTTP
