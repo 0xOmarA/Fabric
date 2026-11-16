@@ -964,8 +964,8 @@ extension MainWindowController: MenuBarFacts {
         return "\(title) – \(user.rawValue)"
     }
 
-    /// The rail's tabs mark the list's view (3.5.1): DMs and Mentions while they are shown; in the Home view, Home for
-    /// every conversation and none while a space or a filter narrows the list. The space tiles ring the chosen space.
+    /// The rail lights the one tile of what the window shows (3.5.1, C31): the session's `railSelection`, a tab or the
+    /// space the Home view shows, never both.
     func followListScope() {
         guard let session else {
             shell.rail.choose(.home)
@@ -973,12 +973,8 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         showMentionsList(session.listView.tab == .mentions)
-        switch (session.listView.tab, session.listModel.filter) {
-        case (.mentions, _): shell.rail.choose(.mentions)
-        case (.directMessages, _), (.home, .people): shell.rail.choose(.directMessages)
-        case (.home, .all): shell.rail.choose(.home)
-        case (.home, .unread), (.home, .section), (.home, .space): shell.rail.choose(nil)
-        }
+        shell.rail.choose(session.railSelection.tab)
+        session.markChosenSpace()
         // The DMs view is Slack's wider list with previews; every other view takes the Home list's width (3.3.3).
         switch (session.listView.tab, session.listModel.filter) {
         case (.directMessages, _), (.home, .people): split.showListView(.directMessages)

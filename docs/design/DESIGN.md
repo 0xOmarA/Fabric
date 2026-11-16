@@ -2430,7 +2430,8 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Rail Home | none: Slack's house, 17 x 17 pt vectors (SlackGlyph.home, an outline with a dot for the window; SlackGlyph.homeFilled when selected, the window cut out), as SF Symbols has no match | rail tab | in `railGlyph` | [C31]; shell/002, shell/017 |
 | Rail DMs | none: Slack's two speech bubbles, 17 x 17 pt vectors (SlackGlyph.directMessages; SlackGlyph.directMessagesFilled when selected), as SF's pair is 21 pt wide | rail tab | in `railGlyph` | [C31]; shell/002, owner/02 |
 | Empty account | `bubble.left.and.bubble.right` | the list's empty state | [C38]'s size | [C38] |
-| Rail Mentions | `at` | rail tab (17; semibold when selected); the "@" in count pills (10 bold) and icon-only marks (9 bold); the Mention tool (15) | template | [C29], [C31], [C55] |
+| Rail Mentions | `at.circle`, `at.circle.fill` | rail tab (17; `at.circle.fill` when selected, as Home and DMs fill theirs) | template | [C31] |
+| Mention marks | `at` | the "@" in count pills (10 bold) and icon-only marks (9 bold); the Mention tool (15) | template | [C29], [C55] |
 | Create | `plus` | the rail's + (16 regular; turns 45 degrees while its menu is open); the composer's + (14 medium); "N more" rows (14.5) | template | [C31], [C34], [C55] |
 | Filter, New Message | `line.3.horizontal.decrease`, `line.3.horizontal.decrease.circle.fill` (a filter is on), `square.and.pencil` | list header | Filter 15 regular, New Message 18.5 regular (18 pt across, Slack's compose glyph in owner-02 and sidebar/046); the filter-on symbol in `listTextUnread` | [C32] |
 | Chevrons | `chevron.down`, `chevron.right`, `chevron.left` | a sheet's back button (13 semibold), the scope button (11 semibold), section headers (9.5 semibold, turning 90 degrees), the header title (10.5 bold, `metaText`), date pills and file names (9), the call split cell (9 semibold), "View thread" (12) | template | [C32], [C33], [C35], [C42], [C45], [C53] |
@@ -3468,7 +3469,8 @@ avatar as open while their menu shows, so their open looks below hold for exactl
 hand, the ring). Five kinds:
 
 - Tab tile (Home, DMs, Mentions; [Rail tile]). The glyph 17 x 17 pt in `railGlyph`: Slack's house and speech bubbles
-  as vectors (2.8; outlined at rest, filled when selected) and `at` at 16.5 pt, Regular, Semibold when selected. The label in
+  as vectors (2.8; outlined at rest, filled when selected) and `at.circle` at 17 pt, `at.circle.fill` when selected, so the
+  three tabs' chosen looks are the same (Slack's chosen tab fills its glyph, `shell/016`). The label in
   11 pt Semibold `railLabel` ("Home", "DMs", "Mentions"), one line, 3 pt under the tile.
 
   | State | Tile | Symbol |
@@ -8224,7 +8226,7 @@ Every item is centred on x 36.
 | Item | Geometry | Look and behaviour |
 |------|----------|--------------------|
 | Account tile [C31 Rail tiles] | 36 pt, top at y 50 | The window's account [S19]. |
-| Home, DMs, Mentions [C31 Rail tiles] | 36 pt tiles on a 60 pt pitch, tops at y 102, 162 and 222; label 3 pt under the tile | 17 x 17 pt glyph (Slack's house and bubbles as vectors, outlined and filled; `at`) in `railGlyph`, 11 pt Semibold label in `railLabel` ("Home", "DMs", "Mentions"). Selected: `railTileSelected` and the filled symbol. Hover: `railTileHover`. They choose the list's view [S5]. |
+| Home, DMs, Mentions [C31 Rail tiles] | 36 pt tiles on a 60 pt pitch, tops at y 102, 162 and 222; label 3 pt under the tile | 17 x 17 pt glyph (Slack's house and bubbles as vectors, outlined and filled; `at.circle` and `at.circle.fill`) in `railGlyph`, 11 pt Semibold label in `railLabel` ("Home", "DMs", "Mentions"). Selected: `railTileSelected` and the filled symbol. Hover: `railTileHover`. They choose the list's view [S5]. |
 | Hairline | 24 x 1 pt, centred, 12 pt under Mentions' label | `railLabel` at 25 percent; shown while the account has spaces (D8). |
 | Space tiles [C31 Rail tiles] | 32 pt, centred on a 44 pt pitch in the region from just under the hairline to 12 pt above the + circle | The account's top-level spaces [S5]. The region holds whole pitches, scrolls under the fixed tabs when the tiles overflow, with no scroller, and fades its clipped edges over the half gap (6 pt) (`scrollingTheSpacesNeverMovesTheTabs`). |
 | + | 36 pt circle, top at the window bottom minus 108 (y 792) | `railCreateFill` with `plus` in `railGlyph`; hover `railTileHover`. Opens the create menu. |
@@ -9118,13 +9120,17 @@ account's last scope, view, filters and conversation [S19].
   the workspace filter (`sidebar/033`). Revision 2 narrowed Mentions and
   People to the scope; its owner decision 16, answer 17 asks for every
   account's mentions, which a whole-account list serves better.
-- Choosing a space tile sets that scope and shows the Home view. The chosen
-  tile keeps its ring in every view, because it is still the Home view's
-  scope.
+- Choosing a space tile sets that scope and shows the Home view. Exactly one
+  rail tile is lit at any moment, the one whose content the window shows:
+  the chosen space's tile while the Home view shows it, Home's while the
+  Home view shows the whole account, DMs' or Mentions' while they show; a
+  space tile is not lit in DMs or Mentions (the owner's report of
+  2026-11-16).
 - The scope returns to the whole account in three ways: clicking the chosen
-  space tile again; clicking the Home tab while the Home view is already
-  shown; View > Home ⌃⌘1. The chosen tile's tooltip says so: "Fabric Design.
-  Click again to show all conversations."
+  space tile again; clicking the Home tab, from any view; View > Home ⌃⌘1.
+  The Home tab always shows the whole account, so Home is the tile lit after
+  it; it keeps the Unread filter when Unread was on (3.5.6). The chosen tile's tooltip says so: "Fabric Design. Click again to show
+  all conversations."
 - Filters: Unread and one user tag, from the Filter menu (3.5.7). Unread
   applies to the Home and DMs views; a tag filter to the Home view only.
   Neither applies to Mentions.
@@ -9135,7 +9141,7 @@ account's last scope, view, filters and conversation [S19].
 Check: `choosingASpaceTileScopesTheHomeList`; `scopeReturnsToTheWholeAccount`
 (each of the three ways); `dmsAndMentionsViewsAreAccountWide` (a space
 scope, then DMs and Mentions list conversations and mentions outside the
-space; Home returns to the space's list); `scopeViewAndFiltersArePerAccount`;
+space; Home then shows the whole account, and only Home is lit); `scopeViewAndFiltersArePerAccount`;
 `lostSpaceScopeReturnsToTheWholeAccount`.
 
 #### 3.5.2 Space tiles
@@ -9307,8 +9313,8 @@ pane, in Slack's Activity slot.
   not only the mentions; the results replace the conversation, and Escape, or
   clearing the field, returns to the Mentions view.
 - The Dock menu's "Show All Mentions" [S28] (W14.14) opens the main window
-  on the chosen account in the Mentions view. The Home view's scope and the
-  filters are kept for when the user returns to Home. [S28]'s check follows
+  on the chosen account in the Mentions view. The filters are kept for when
+  the user returns to Home, which shows the whole account (3.5.1). [S28]'s check follows
   this: "Mentions chosen with Unread, People and Tags off" becomes "the
   Mentions view, account-wide".
 - Older mentions: the records start when this Mac signed in, so the list
@@ -18944,8 +18950,8 @@ section, so it sits above the separator, never below it. Items are system menu i
 - Choosing a conversation activates Fabric and opens it in the main window, first switching the window to the
   conversation's account when it shows another, as choosing an account in the account menu does (3.19).
 - One account signed in: "Show All Mentions" activates Fabric, brings the main window forward (opening it if it is
-  closed) and chooses the rail's Mentions tab (3.5.6). The Home view's scope and filters are kept for when the user
-  returns to Home. The list is the account's highlight records in all its conversations, encrypted rooms and rooms
+  closed) and chooses the rail's Mentions tab (3.5.6). The filters are kept for when the user returns to Home, which
+  shows the whole account (3.5.1). The list is the account's highlight records in all its conversations, encrypted rooms and rooms
   outside any chosen space included, newest first; "All" in the title means all conversations.
 - Two or more accounts signed in: each conversation item carries its account's display name as
   `NSMenuItem.subtitle`, and "Show All Mentions" is a submenu of the accounts, drawn and ordered as the account menu
