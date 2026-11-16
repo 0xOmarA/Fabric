@@ -425,6 +425,27 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         needsDisplay = true
     }
 
+    /// Whether the shown text holds a spoiler not revealed yet: VoiceOver hears it as hidden and the message offers
+    /// Reveal Spoiler.
+    package var hasCoveredSpoiler: Bool {
+        prepared?.interactiveRegions.contains { region in
+            guard case .spoiler(let spoiler) = region.target else {
+                return false
+            }
+            return !revealed.contains(spoiler)
+        } ?? false
+    }
+
+    /// Reveals every spoiler of the shown text (VoiceOver's Reveal Spoiler, Space on the message the arrows chose); its
+    /// words and links are read and reachable from then on.
+    package func revealAllSpoilers() {
+        for region in prepared?.interactiveRegions ?? [] {
+            if case .spoiler(let spoiler) = region.target {
+                reveal(spoiler)
+            }
+        }
+    }
+
     /// Whether a spoiler is revealed.
     package func isRevealed(_ spoiler: SpoilerID) -> Bool {
         revealed.contains(spoiler)

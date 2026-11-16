@@ -162,7 +162,11 @@ private struct LineRenderer<Names: MentionNameLookup> {
         case .spoiler(let reason, let children):
             return switch purpose {
             case .notification(let words), .preview(let words): words.spoiler
-            case .accessibility(let words): words.hiddenSpoiler
+            case .accessibility(let words):
+                switch words.spoilers {
+                case .hidden: words.hiddenSpoiler
+                case .revealed: words.spoiler + ", " + text(of: children)
+                }
             case .searchIndex, .export: text(of: children)
             case .outgoingBody: SpoilerFallback.text(for: reason)
             }

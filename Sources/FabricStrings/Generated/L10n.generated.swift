@@ -3027,8 +3027,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Word VoiceOver reads for revealed spoiler text.
     case a11ySpoiler
 
-    /// Word VoiceOver reads in place of hidden spoiler text.
+    /// Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words.
     case a11yHiddenSpoiler
+
+    /// VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers.
+    case a11yRevealSpoiler
 
     /// Word VoiceOver reads before a quote in a message.
     case a11yQuote
@@ -8950,7 +8953,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .a11yHiddenSpoiler:
             L10nTemplate(segments: [
-                .literal("hidden spoiler"),
+                .literal("spoiler, hidden"),
+            ])
+        case .a11yRevealSpoiler:
+            L10nTemplate(segments: [
+                .literal("Reveal Spoiler"),
             ])
         case .a11yQuote:
             L10nTemplate(segments: [
@@ -19901,12 +19908,20 @@ package enum L10n {
         resolver.render(.a11ySpoiler, arguments: [])
     }
 
-    /// Word VoiceOver reads in place of hidden spoiler text.
+    /// Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yHiddenSpoiler(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yHiddenSpoiler, arguments: [])
+    }
+
+    /// VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRevealSpoiler(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRevealSpoiler, arguments: [])
     }
 
     /// Word VoiceOver reads before a quote in a message.

@@ -3276,8 +3276,11 @@
 /* Word VoiceOver reads for revealed spoiler text. */
 "a11ySpoiler" = "spoiler";
 
-/* Word VoiceOver reads in place of hidden spoiler text. */
-"a11yHiddenSpoiler" = "hidden spoiler";
+/* Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words. */
+"a11yHiddenSpoiler" = "spoiler, hidden";
+
+/* VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers. */
+"a11yRevealSpoiler" = "Reveal Spoiler";
 
 /* Word VoiceOver reads before a quote in a message. */
 "a11yQuote" = "quote";

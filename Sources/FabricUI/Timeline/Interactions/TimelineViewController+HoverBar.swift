@@ -441,6 +441,11 @@ extension TimelineViewController {
             environment.actions.interact(.openThread, on: item, in: model.key, anchor: nil)
             return true
         case .space:
+            if let row = table.rowView(atRow: table.selectedRow, makeIfNecessary: false) as? TimelineRowView, row.textView.hasCoveredSpoiler {
+                // Space on a message with a hidden spoiler reveals it, as VoiceOver's Reveal Spoiler does.
+                row.revealSpoilers()
+                return true
+            }
             guard case .media = item.content else {
                 return false
             }
