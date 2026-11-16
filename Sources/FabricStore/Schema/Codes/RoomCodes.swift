@@ -151,6 +151,9 @@ package enum ExpectedEncryptionSource: Int64, PersistedCode, CaseIterable {
     case createdWithInitialState = 1
     /// The account was invited with a valid `m.room.encryption` in the invite's stripped state.
     case invitedEncrypted = 2
+    /// The account queued a change of the room's `m.room.encryption` (Room Settings' Turn On, or an agent's state change),
+    /// recorded in the transaction that queues it, before the server has it or echoes it.
+    case turnedOnHere = 3
 }
 
 /// `room_encryption.downgrade`: whether an encrypted room's state was later seen without encryption (DC 9.4).

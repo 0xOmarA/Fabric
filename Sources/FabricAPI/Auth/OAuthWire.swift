@@ -260,7 +260,7 @@ package struct OAuthTokenResponse: JSONCodable, Sendable, Equatable {
     package init(json: JSONView) throws(JSONDecodingError) {
         accessToken = try json.decode(AccessToken.self, at: "access_token")
         tokenType = try json.decode(String.self, at: "token_type")
-        expiresIn = try json.decodeOptional(Int64.self, at: "expires_in")
+        expiresIn = try json.decodeOptional(Int64.self, at: "expires_in").map(WireNumber.integer)
         refreshToken = try json.decodeOptional(RefreshToken.self, at: "refresh_token")
         scope = try json.decodeOptional(String.self, at: "scope")
         extensions = try json.unmodelledMembers(except: ["access_token", "token_type", "expires_in", "refresh_token", "scope"])

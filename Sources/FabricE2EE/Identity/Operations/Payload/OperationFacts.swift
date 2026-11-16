@@ -36,6 +36,9 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
     var backup = BackupFacts()
     /// The end compensation leads to.
     var pendingEnd: IdentityOperationEnd?
+    /// The reads of EI 1.28 step 3 that did not show the identity just uploaded. Absent in a payload encoded before the
+    /// field existed, which reads as no such read yet.
+    var publication = PublicationReads()
 
     /// No facts yet.
     init() {}
@@ -63,6 +66,7 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
             }
             return end
         }
+        publication = try OperationJSON.optional(PublicationReads.self, json, "publication") ?? PublicationReads()
     }
 
     /// Encodes the JSON form; the seen default is wrapped in an array so "not seen" and "seen: none" differ.
@@ -77,6 +81,7 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
             "planned": .array(planned.map { $0.jsonValue() }), "switchRounds": .number(JSONNumber(switchRounds)),
             "overwriteRounds": .number(JSONNumber(overwriteRounds)),
             "backup": backup.jsonValue(), "pendingEnd": pendingEnd.map { .number(JSONNumber($0.rawValue)) } ?? .null,
+            "publication": publication.jsonValue(),
         ]
     }
 }

@@ -1129,6 +1129,34 @@ final class ScriptedPrompts: WindowPrompting {
         return hold(question.message, on: window) { answer($0, checked) }
     }
 
+    /// The option a question with a menu of options is answered with, by its title; nil cancels it.
+    var optionChoice: String?
+    /// The questions asked with a menu of options, each with its options, in order.
+    private(set) var optionQuestions: [(question: FabricAppRole.Confirmation, options: [String])] = []
+    /// The text a question with a text field is answered with; nil cancels it.
+    var textAnswer: String?
+    /// The questions asked with a text field, in order.
+    private(set) var textQuestions: [FabricAppRole.Confirmation] = []
+
+    /// Records the question and its options and answers with `optionChoice`.
+    func chooseOption(
+        _ question: FabricAppRole.Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt {
+        optionQuestions.append((question, options))
+        answer(optionChoice.flatMap { options.firstIndex(of: $0) }.map(OptionAnswer.chosen) ?? .cancelled)
+        return .gone
+    }
+
+    /// Records the question and answers with `textAnswer`.
+    func askForText(
+        _ question: FabricAppRole.Confirmation, placeholder: String, initial: String, on window: NSWindow?,
+        answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        textQuestions.append(question)
+        answer(textAnswer.map { .confirmed(reason: $0) } ?? .cancelled)
+        return .gone
+    }
+
     /// Records the offer and answers it, or holds it open.
     func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
         reactionChoices.append(choices)

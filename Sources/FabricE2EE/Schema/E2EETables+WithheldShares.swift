@@ -15,4 +15,18 @@ extension E2EETables {
         ) STRICT, WITHOUT ROWID
         """
     ]
+
+    /// Added at module version 8: the message index from which each device was entitled to the key (`from_index`, so a
+    /// message sent before the device appeared is not counted against it) and why it did not get the key (`reason`,
+    /// `KeyRefusalReason`, decided in the transaction that withheld it); and a row with `device_id` '' for every device
+    /// of a user whose device list had not arrived when the send stopped waiting (a deferred recipient); and
+    /// `readable_from`, the index from which the device got the key later (a late share from the next message on, once its
+    /// owner signed it), NULL while it has none: the row still counts against the messages before it. Rows written at
+    /// version 7 read `from_index` 0 and `reason` 0 (`recordedBeforeReasons`): their reason is read from the code and
+    /// today's trust, as version 7 read it.
+    static let withheldShareReasons: [StaticString] = [
+        "ALTER TABLE withheld_share ADD COLUMN from_index INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE withheld_share ADD COLUMN reason INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE withheld_share ADD COLUMN readable_from INTEGER",
+    ]
 }
