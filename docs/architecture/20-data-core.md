@@ -2785,8 +2785,18 @@ has echoed it, a send waits for the room's encryption event or is encrypted,
 and the last check refuses clear bytes for it. The change's own ten-second
 wait for its echo, and its read-back, decide only that the change was made,
 never that the room may get plaintext. A change that fails leaves the room
-held: nothing goes in clear, and its sends wait until the change is tried
-again and lands, or end not sent at their bound (until 2026-11-16 nothing
+held: nothing goes in clear, and Room Settings and the conversation (the bar
+in the composer's place) say "Couldn't turn on encryption." with Try Again and
+Keep Unencrypted (`FailedEncryptionChange`). Try Again sends the change again,
+the room still held. Keep Unencrypted, in one transaction, withdraws the failed
+change, releases the hold (the `turnedOnHere` row goes; a room expected
+encrypted for another reason keeps its row), and ends every send of the room
+still on its way, of which nothing has left this Mac, not sent as
+`keptUnencrypted`, as it does one that already ended because the hold outlasted
+its wait. Such an item goes only through its own Send…, which asks first "Send
+without encryption?"; it keeps its place in the room's queue, so what is
+written afterwards follows it, as it follows any message not sent (C54). The
+reason is stored in the sync store's `outgoing.failure` (sync 14). (Until 2026-11-16 nothing
 marked the room before the echo: a call's invite went out in clear at once,
 and a message after an echo slower than ten seconds; `EncryptionTurnedOnHereTests`,
 `EncryptionTurnedOnRigTests`, `EncryptionTurnedOnCapabilityTests`).

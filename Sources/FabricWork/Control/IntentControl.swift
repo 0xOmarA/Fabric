@@ -119,6 +119,30 @@ package struct IntentControl: Sendable {
         return .reopened
     }
 
+    /// Ends a pending or parked intent as failed with `reason`, as its own step would, when the person chose an end its
+    /// kind cannot reach by itself (Keep Unencrypted after a failed change of a room's encryption ends what that change
+    /// held, DC 9.4): only an intent that `cancel` could take back (nothing of it left this Mac and no attempt is on the
+    /// wire), so a request that may have left is never declared failed. Its kind's `failing` runs as for a step's failure.
+    /// Answers whether it ended it.
+    package func end(_ id: IntentID, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .found(let header) = try IntentRecords.header(of: id, in: txn), header.state == .pending || header.state == .parked,
+            case .known(let registered, _) = kinds.compatibility(of: header)
+        else {
+            return false
+        }
+        let editable: Bool = if case .inPlace = registered.behaviour.editability(atStep: header.step) { true } else { false }
+        if !editable {
+            guard case .clear? = try IntentTransmission.state(of: id, in: txn) else {
+                return false
+            }
+        }
+        guard let loaded = try IntentRecords.load(id, in: txn) else {
+            return false
+        }
+        _ = try IntentWrites.apply(.failed(reason), to: loaded, kind: registered, kinds: kinds, in: &txn)
+        return true
+    }
+
     /// Holds a pending intent of a kind with a connectivity bound for the person (`ParkReason.noConnection`): it waited
     /// for a connection past its bound. Its transmission marker stays, so a Delete Message afterwards still knows whether
     /// anything of it left (`cancel`). Answers whether it held it; an intent that moved on, ended or belongs to another

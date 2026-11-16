@@ -97,6 +97,7 @@ struct SendRecording {
         case .userLimited: code = SendFailure.userLimitCode
         case .resourceLimited: code = SendFailure.resourceLimitCode
         case .rejected, .noAnswer, .serverNotAnswering, .identityUnconfirmed, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone,
+            .keptUnencrypted, .couldNotEncrypt,
             .localFault:
             return .failed(.localFault)
         }

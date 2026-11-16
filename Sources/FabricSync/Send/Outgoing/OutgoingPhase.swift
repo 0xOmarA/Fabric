@@ -206,6 +206,13 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
     case targetGone
     /// A Fabric bug stopped it.
     case localFault
+    /// It was held while turning the room's encryption on failed, and the person chose to keep the room unencrypted
+    /// (DC 9.4, Keep Unencrypted): it never left, and it goes only if the person sends it again, told first that the
+    /// conversation is not encrypted.
+    case keptUnencrypted
+    /// The room is encrypted and the message could not be encrypted: the last check before a send refused its bytes in
+    /// clear (`ClearSendGuard`), and the send is not planned again by itself. The person may try again.
+    case couldNotEncrypt
 
     /// The failure an intent's terminal reason means for its item: a rejection keeps the server's code, a give-up is
     /// `noAnswer`, anything else (a local fault, a cancel that raced the failure, or an account operation's
@@ -230,6 +237,8 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         case "attachmentUnreadable": self = .attachmentUnreadable
         case "targetGone": self = .targetGone
         case "localFault": self = .localFault
+        case "keptUnencrypted": self = .keptUnencrypted
+        case "couldNotEncrypt": self = .couldNotEncrypt
         default: throw SendText.violation("sync.send.failure")
         }
     }
@@ -248,6 +257,8 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         case .attachmentUnreadable: ["failure": "attachmentUnreadable"]
         case .targetGone: ["failure": "targetGone"]
         case .localFault: ["failure": "localFault"]
+        case .keptUnencrypted: ["failure": "keptUnencrypted"]
+        case .couldNotEncrypt: ["failure": "couldNotEncrypt"]
         }
     }
 }
