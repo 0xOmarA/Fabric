@@ -33,8 +33,8 @@ struct WithheldShareReasonsMigrationTests {
             on: file)
 
         // Assert
-        #expect(version == 8)
-        #expect(E2EEModule.currentVersion == .eighth)
+        #expect(version == E2EEModule.currentVersion.value)
+        #expect(E2EEModule.currentVersion.value >= 8)
         #expect(kept == 1)
     }
 
