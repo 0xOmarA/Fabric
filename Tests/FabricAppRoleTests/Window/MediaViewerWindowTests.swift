@@ -109,7 +109,7 @@ struct MediaViewerWindowTests {
         let row = open.window.timeline.displayed[index]
 
         // Act
-        try? Self.click(at: index, in: open.window)
+        _ = try? Self.click(at: index, in: open.window)
         open.window.pane.openRow(row, in: open.timelineKey)
         await open.commandsSettled()
         let viewers = (MediaViewer.showing(in: window), open.session.viewing.quickLookWindows, open.window.statistics.mediaOpens)
