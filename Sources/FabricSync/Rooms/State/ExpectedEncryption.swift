@@ -2,7 +2,10 @@ package import FabricCore
 package import FabricStore
 
 /// The rooms the account expects encrypted before their `m.room.encryption` is seen (DC 9.4; sync version 11): a room
-/// it created with the event in `initial_state`, and a room it was invited to whose stripped state carried a valid one.
+/// it created with the event in `initial_state`, a room it was invited to whose stripped state carried a valid one, and a
+/// room whose encryption it turned on (`SetStateHandler`, from the transaction that queues the change; 2026-11-16: a call
+/// started at once, on its own lane, and a message after an echo slower than the change's ten-second wait went out in
+/// clear).
 ///
 /// A server creates a room one event at a time: the creator's join comes before the `initial_state` events and the
 /// invitations after them, and a sync answered in between shows the account joined to a room without
