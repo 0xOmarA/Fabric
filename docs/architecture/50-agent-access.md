@@ -2981,7 +2981,8 @@ Refused reads answer `other_server_not_allowed` before any request is sent; the 
 | `search_public_rooms` | read | `POST /publicRooms`, with `server` when given | `server` naming another server: the homeserver asks that server's directory, with the query text | `other_server_not_allowed` for any `server` but the user's own |
 | `send_message`, `message_person`, `join_conversation`, `respond_to_invite`, `rename_conversation`, `set_display_name`, `cancel_operation` | Read and Send | sends, room creation and invitation, joins through `via` and an alias, profile and state changes | the act itself reaches the servers of the room or person | refused by scope before the body runs (`scope_insufficient`) |
 | room summaries (`DirectoryReads.summary`) | none uses them yet | `GET /summary/{room or alias}?via=` | an alias on another server or any `via` | `other_server_not_allowed` |
-| media, link previews, device lists | none yet | no tool or resource fetches an `mxc`, asks `preview_url` or `POST /keys/query`: `read_messages` gives an attachment's name only, and a media handle names an event in a room the account has | a media address on another server not yet in the homeserver's cache would be fetched from that server | the first tool that reads media, a preview or a device list must keep to this rule: under Read Only, nothing from another server the cache lacks |
+| `fabric://media/{handle}` (9) | read | `GET /media/download/{server}/{id}` (or the legacy path) for the attachment of a message the account holds; the handle is Fabric's, so the program supplies no address | a file whose `mxc` address is on another server: unless the homeserver holds it already, it fetches it there, which tells that server the message was read | a file on another server is `other_server_not_allowed` before any request (nothing tells Fabric whether the homeserver holds it: authenticated media has no cache-only read, and the agent may not read the app's media cache); a file on the user's own server is read as before |
+| link previews, device lists | none yet | no tool or resource asks `preview_url` or `POST /keys/query` | a preview of a URL on another server, a device list of someone on another server | the first tool that reads a preview or a device list must keep to this rule: under Read Only, nothing from another server the cache lacks |
 
 Resources read the store only. The people the rule lets through are the ones the account already shares a conversation
 with: their server already holds the user's ID and that conversation, and the program can only choose among them, not
@@ -4059,7 +4060,10 @@ of 5.9 with the template's parameters.
   closes a healthy connection. A larger picture is served as the sender's own thumbnail from the event
   (`thumbnail_file` or `thumbnail_url`) with `_meta: {"variant": "thumbnail"}` (a departure from the server's
   1024-pixel thumbnail: an encrypted picture has no server thumbnail, so one rule serves both); a larger file, or a
-  larger picture without a thumbnail, answers `too_large` with `size_bytes` and `limit_bytes`, refused on the declared
+  larger picture without a thumbnail, answers `too_large` with `size_bytes` and `limit_bytes`. Under Read Only a file
+  whose `mxc` address is on another server, its thumbnail included, answers `other_server_not_allowed` before any
+  request (6.2, A9): the homeserver would fetch it from that server, telling it the message was read. Too large is
+  refused on the declared
   size before anything is fetched and on the bytes the server sent before anything is decrypted. One media read runs
   at a time per process (`MediaReadGate`), which bounds its footprint cost (AA-B4). Each read of an approved client
   is listed in the activity log (11) as `read_media`, with the conversation, the message and the size read sealed in

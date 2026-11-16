@@ -208,7 +208,15 @@ package struct DirectoryReads: Sendable {
     /// matched, nothing written to a file (`AttachmentReads`). A file the server no longer holds is `event_not_found`;
     /// one larger than 4 MiB is `too_large` with its size; a file whose ciphertext does not match the event's hash, or
     /// whose encryption Fabric does not open, is an `internal_fault`, never bytes.
+    ///
+    /// Under `ownServerOnly`, a file whose `mxc` address is on another server is `other_server_not_allowed` before
+    /// anything is sent (A9, 6.2's table): the homeserver would fetch it from that server unless it holds it already,
+    /// which tells that server the message was read, and nothing tells Fabric whether it holds it (authenticated media
+    /// has no cache-only read). A file on the user's own server is read as before.
     package func attachment(_ media: MediaSource) async throws(ToolError) -> AttachmentBytes {
+        if case .ownServerOnly = reach, Self.server(of: media) != user.server {
+            throw .otherServerNotAllowed
+        }
         let account = account
         let access = access
         let readers: any AccountReaders = source
@@ -233,6 +241,14 @@ package struct DirectoryReads: Sendable {
                 case .unreadable: throw .internalFault(FaultReference.logged("an attachment's bytes could not be read"))
                 }
             }
+        }
+    }
+
+    /// The server that holds the file `media` names.
+    private static func server(of media: MediaSource) -> ServerName {
+        switch media {
+        case .plain(let uri): uri.server
+        case .encrypted(let file): file.url.server
         }
     }
 
