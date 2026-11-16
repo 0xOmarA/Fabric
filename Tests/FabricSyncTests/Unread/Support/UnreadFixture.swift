@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricProtocol
@@ -92,6 +93,25 @@ struct UnreadFixture {
             let outcome = try TimelineMerge.apply(
                 batch, at: .gap(gap, .backward), evidence: .paginationResponse(end: nil, bound: .toBounded), in: &txn)
             try ReceiptResolution.resolve(after: outcome, room: room, account: Self.me, in: &txn)
+            return try Self.report(outcome)
+        }
+    }
+
+    /// Fills the room's oldest gap with one bounded backward page holding `events`, settled as the app's page
+    /// exchange settles one: receipts, bundled events, member profiles and redactions after the merge.
+    @discardableResult
+    func settledPage(_ room: RoomId, with events: [UnreadEvent]) async throws -> MergeReport {
+        let received = try events.map { event in try ReceivedEvent(json: try JSONDocument.parse(event.roomJSON(room)).root) }
+        let sorted = ReceivedRoomEvents(received, room: room, wireOrder: .oldestFirst, arrival: .pagination)
+        let batch = try sorted.batch(edges: .page)
+        let settlement = FetchedEventSettlement(account: Self.me, payloads: NoStoredPayloads())
+        return try await write { txn throws(StoreFailure) in
+            guard let gap = try txn.query(OldestGapProbe.ofRoom, room.rawValue).first?.gap else {
+                throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no gap to fill"))
+            }
+            let outcome = try TimelineMerge.apply(
+                batch, at: .gap(gap, .backward), evidence: .paginationResponse(end: nil, bound: .toBounded), in: &txn)
+            try settlement.afterMerge(outcome, of: sorted, members: [], in: &txn)
             return try Self.report(outcome)
         }
     }
@@ -376,6 +396,14 @@ struct UnreadEvent: Sendable {
     }
 
     /// The event as a batch carries it.
+    /// The event as a server sends it in `room`.
+    func roomJSON(_ room: RoomId) -> [UInt8] {
+        let stateMember = stateKey.map { ",\"state_key\":\"\($0)\"" } ?? ""
+        let unsignedMember = unsigned.map { ",\"unsigned\":\($0)" } ?? ""
+        let raw = "{\"event_id\":\"\(id.rawValue)\",\"room_id\":\"\(room.rawValue)\",\"type\":\"\(type)\",\"sender\":\"\(sender.rawValue)\"\(stateMember),\"origin_server_ts\":1700000000000,\"content\":\(content)\(unsignedMember)}"
+        return Array(raw.utf8)
+    }
+
     var batchEvent: BatchEvent {
         let stateMember = stateKey.map { ",\"state_key\":\"\($0)\"" } ?? ""
         let unsignedMember = unsigned.map { ",\"unsigned\":\($0)" } ?? ""

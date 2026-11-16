@@ -16,7 +16,11 @@ internal import FabricStore
 /// - other events placed at the live end in this transaction are classified and added to their scope, a row with a
 ///   gap or an unloaded own receipt included; a gap appended with them (a limited batch) lies after every read
 ///   position, so every row not counted again gets the `gap` flag;
-/// - an event placed elsewhere (a page, a fold), a coarse mark, a write of the room's `m.tag` (which decides
+/// - events placed elsewhere (a page of older history) that all lie at or before their scope's read position, the
+///   own join not among them, add nothing (`HistoryPage`): the other rules still count again what they name, so a
+///   page closing a gap after the position or moving an event into a thread is counted;
+/// - any other event placed elsewhere (a page straddling or after a position, a page in a room or thread with no
+///   position, a fold), a coarse mark, a write of the room's `m.tag` (which decides
 ///   whether its server notices count, DC 9.9), a write of the room's own member state key (where the join term
 ///   starts: a member list naming a join a page placed earlier moves every position with no event placed) or a
 ///   room without rows rebuilds the room.

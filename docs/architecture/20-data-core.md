@@ -3407,7 +3407,23 @@ starts from are point lookups and, for a join no unsigned field classifies, the
 user's own member events (`event_member_key`), so its cost never grows with the
 room's history beyond that walk. Other users'
 receipts are not an input (`othersReceipts`, backbone 2.3), so a busy room's
-receipt traffic costs nothing here. A scope
+receipt traffic costs nothing here. Events placed anywhere but the live end (a
+page of older history, a fold) rebuild the room, except a page lying wholly at or
+before the read position of each of its events' own scope (main, or the event's
+thread, whose position may lie below main's): such a page counts nothing, so no
+scope is recomputed for it, and the room's other marks are handled as in any
+transaction (an own receipt the page resolved marks `receipts`; a redaction it
+holds of a later event marks that event; a thread root it brings moves later
+replies into the thread). A page is judged against each scope's receipt and
+own-join terms, which the effective position is at or above; a scope without
+either, an event above its scope's bound, or an own join the same transaction
+placed rebuilds the room (`HistoryPage`, `HistoryPageCountsTests`; before
+2026-11-16 every page rebuilt the room, about 44,000 statement steps a page).
+Whether events are at the live end is first asked of one item: any item after
+the oldest placed event that an earlier transaction inserted means elsewhere
+(`EarlierItemAfterQuery`), so a page does not read the room's tail; a page's
+counting work does not grow with the room (`UnreadApplyWorkTests`).
+A scope
 with more than 1,000 unread events reports `atLeast(1000, ...)` with the same
 cause set. A write of the room's `m.tag` recounts the room, since the
 `m.server_notice` tag decides whether its server notices count (9.9, CR-W7-14).

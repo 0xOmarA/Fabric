@@ -59,7 +59,14 @@ struct RoomCountPlan {
         }
         if let oldest = placed.events.min(by: { $0.key < $1.key }), let main = placed.main {
             guard case .atLiveEnd(let appended) = try LiveEndTail.check(main: main, from: oldest.key, pending: pending, in: txn) else {
-                return .rebuild
+                /* Placed elsewhere: a page of older history, or a fold. A page lying wholly at or before the read position
+                   of every event's own scope changes no count, so it is no reason to count anything again; the room's
+                   other marks (an own receipt it resolved, a redaction or a thread it brought) are handled below as for
+                   any transaction. Anything else rebuilds the room. */
+                guard try HistoryPage.liesBeforeEveryPosition(placed.events, room: room, account: account, in: txn) else {
+                    return .rebuild
+                }
+                return try decideRest(scopes: scopes, appends: [:], appendedGap: nil, in: txn)
             }
             if case .withGap(let gap) = appended {
                 appendedGap = gap
@@ -77,6 +84,15 @@ struct RoomCountPlan {
                 }
             }
         }
+        return try decideRest(scopes: scopes, appends: appends, appendedGap: appendedGap, in: txn)
+    }
+
+    /// The rest of the plan, once the placed events are classified: the scopes of events placed before this transaction
+    /// whose decryption, redaction or thread changed are counted again too.
+    private func decideRest(
+        scopes rescan: Set<TimelineScope>, appends: [TimelineScope: [ScopeEvent]], appendedGap: GapID?, in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> ScopePlan {
+        var scopes = rescan
         for event in marks.changedEvents.subtracting(marks.timelineEvents) {
             if let scope = try earlierScope(of: event, in: txn) {
                 scopes.insert(scope)
@@ -153,14 +169,64 @@ private struct PlacedEvents {
     let main: SequenceID?
 }
 
+/// Whether the events a transaction placed somewhere other than the live end (a page of older history) lie wholly at or
+/// before the read position of each event's own scope (main, or the thread it belongs to), so that they change no count
+/// (DC 11.4): a page of history must not cost a recount of the room, which walks up to the cap of 1,000 counted events
+/// (2026-11-16: about 44,000 statement steps for each page while scrolling back).
+///
+/// The bound is the greatest of the scope's receipt and own-join terms (`ScopeWalk.bound(for:)`); the effective position
+/// is that or later (an own message after it), so an event at or below the bound is read whatever the position is. It
+/// says no when it cannot tell, and the room is then rebuilt:
+/// - a scope with no bound (no resolved own receipt and no own join placed): its position may lie before the page;
+/// - an event above its scope's bound, which straddles or follows the position (a thread whose own position lies below
+///   main's is judged by its own);
+/// - the own join placed by this transaction: the join term then starts at the page and may move every position
+///   although no receipt changed. An own receipt the page resolved marks `receipts`, which counts every row again.
+enum HistoryPage {
+    /// Whether every event of `events`, placed in `room`'s main sequence by this transaction, lies at or before its
+    /// scope's read position.
+    static func liesBeforeEveryPosition(_ events: [ScopeEvent], room: RoomNid, account: UserId, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> Bool
+    {
+        let walk = try ScopeWalk.prepare(room: room, account: account, in: txn)
+        if case .at(_, let joinEvent) = walk.join, events.contains(where: { $0.nid == joinEvent }) {
+            return false
+        }
+        var bounds: [TimelineScope: EffectiveReadPosition] = [:]
+        for event in events {
+            let bound: EffectiveReadPosition
+            if let known = bounds[event.scope] {
+                bound = known
+            } else {
+                guard let found = walk.bound(for: event.scope) else {
+                    return false
+                }
+                bounds[event.scope] = found
+                bound = found
+            }
+            guard event.key <= bound.key else {
+                return false
+            }
+        }
+        return true
+    }
+}
+
 /// Checks that a transaction's placements were appended at the live end of a main sequence.
 enum LiveEndTail {
     /// Whether every item from `key` (the oldest placed event) to the end was inserted by this transaction,
     /// and the oldest gap among them or right before them (the gap a limited batch records before its first
     /// event, DC 7.3 step 4).
+    /// An item after the oldest placed event that an earlier transaction inserted says the placements are elsewhere (a
+    /// page, a fold) after one row of the sequence's key index; only then are the items to the end read, which for a live-end
+    /// append are the batch's own. Before 2026-11-16 a page at the far end read every item of the room up to the live end
+    /// here, about six statement steps per stored item.
     static func check(main: SequenceID, from key: OrderKey, pending: Int64, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> TailPlacement
     {
+        guard try txn.query(EarlierItemAfterQuery.first, Parameters(main, key, pending)).isEmpty else {
+            return .elsewhere
+        }
         let items = try txn.query(TailItemsQuery.fromItemBefore, Parameters(main, key))
         guard items.dropFirst().allSatisfy({ $0.insertedCommit == pending }) else {
             return .elsewhere
@@ -234,6 +300,28 @@ struct PlacedEventRow: Sendable, SQLRowDecodable {
         role = try row.code(SequenceRole.self, 13)
         sequence = try row.sequenceID(14)
     }
+}
+
+/// Whether a sequence holds, after a key, an item an earlier transaction inserted: the first such item in key order.
+enum EarlierItemAfterQuery: StoreQuery {
+    /// The first one.
+    case first
+
+    /// The sequence, the key, the commit being built.
+    typealias Bindings = Parameters<SequenceID, OrderKey, Int64>
+    /// A marker column.
+    typealias Row = Int64
+
+    /// The SQL; a range of the sequence's key index from the key, stopping at the first item of another commit.
+    var sql: StaticString {
+        """
+        SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND inserted_commit <> ?3 ORDER BY order_key LIMIT 1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per batch that placed events.
+    var heat: StatementHeat { .hot }
 }
 
 /// The items of a sequence from the item just before a key to the end, oldest first.
