@@ -33,13 +33,15 @@ enum ConfusableSkeletonIsland {
     /// Whether this Mac's ICU exports the three functions, looked up once; a Mac whose ICU does not (the SDK declares
     /// them in no header, so a later macOS may drop them) is said once in the log, and names compare by the fallback
     /// key of `DisplayNames`.
-    static let systemHasSkeleton: Bool = {
-        let found = resolves(skeletonSymbol)
+    static let systemHasSkeleton = announced(resolves(skeletonSymbol))
+
+    /// `found`, said in the log when it is false.
+    private static func announced(_ found: Bool) -> Bool {
         if !found {
             Log.ui.notice("this Mac's ICU offers no confusable skeleton: display names are compared without it")
         }
         return found
-    }()
+    }
 
     /// Whether the system's ICU exports `uspoof_open`, `uspoof_close` and `symbol`.
     static func resolves(_ symbol: String) -> Bool {
