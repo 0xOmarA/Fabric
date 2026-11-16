@@ -1004,23 +1004,20 @@ struct DetailsSettingsForm {
 /// that changed the room's state, and once when it starts (a change may have landed after the form's read), it reads the
 /// room's settings again and hands a reading that differs from the last to the tab's model, which shows it unless it is
 /// saving (`RoomSettingsModel.update`). So a name, topic or rule another member changes shows in the open tab at once,
-/// as it does in the About tab, and the next edit starts from it. Each later commit that changed the room's state or a
-/// member's membership also runs `changed`, which reads the window's cards again (a ban or an unban changes Banned
-/// People).
+/// as it does in the About tab, and the next edit starts from it. Each later commit that changed the room's state also
+/// runs `changed`, which reads the window's cards again (a ban or an unban, a member event, changes Banned People).
 @MainActor
 package final class RoomSettingsWatch {
     /// What the Settings tab shows: the room's state.
     nonisolated static let kinds: Set<InputKind> = [.roomState]
-    /// What the window's cards show besides: the room's state and its members' memberships (Banned People).
-    nonisolated static let cardKinds: Set<InputKind> = [.roomState, .membership]
 
     /// The reads.
     private let tasks = ModelTasks()
 
     /// Follows `room` of `session` for `model`, whose form was built from `first`, running `changed` after each later
-    /// change of the room's state or memberships.
+    /// change of the room's state.
     init(session: AccountSession, room: RoomId, model: RoomSettingsModel, first: RoomSettings, changed: @escaping @MainActor () -> Void = {}) {
-        let commits = session.surface.feed.subscribe(Self.cardKinds)
+        let commits = session.surface.feed.subscribe(Self.kinds)
         let forms = session.surface.forms
         tasks.spawn { [weak model] in
             var last = first
@@ -1029,11 +1026,12 @@ package final class RoomSettingsWatch {
             var started = false
             repeat {
                 let records = commits.drain()
-                if started, records.contains(where: { ChangeMatch.touches($0.changes, kinds: Self.cardKinds, room: room) }) {
+                let touched = records.contains { ChangeMatch.touches($0.changes, kinds: Self.kinds, room: room) }
+                if started, touched {
                     changed()
                 }
                 started = true
-                concerned = concerned || records.contains { ChangeMatch.touches($0.changes, kinds: Self.kinds, room: room) }
+                concerned = concerned || touched
                 guard concerned else {
                     continue
                 }
