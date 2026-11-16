@@ -18,11 +18,11 @@ package enum SuiteDrawnState {
             return nil
         }
         var line: [String: Any] = [
-            "class": String(describing: type(of: view)), "bounds": [view.bounds.width, view.bounds.height], "hidden": view.isHiddenOrHasHiddenAncestor,
+            "class": String(describing: type(of: view)), "bounds": [Double(view.bounds.width), Double(view.bounds.height)], "hidden": view.isHiddenOrHasHiddenAncestor,
             "background": colour(view.layer?.backgroundColor),
         ]
         if let image = (view as? NSButton)?.image ?? (view as? NSImageView)?.image {
-            line["image"] = [image.size.width, image.size.height]
+            line["image"] = [Double(image.size.width), Double(image.size.height)]
         }
         line["sublayers"] = (view.layer?.sublayers ?? []).map(Self.describe)
         return line
@@ -43,7 +43,8 @@ package enum SuiteDrawnState {
     /// One sublayer: class, frame, hidden, background, and a shape layer's fill, stroke and path box.
     static func describe(_ layer: CALayer) -> [String: Any] {
         var entry: [String: Any] = [
-            "class": String(describing: type(of: layer)), "frame": [layer.frame.minX, layer.frame.minY, layer.frame.width, layer.frame.height],
+            "class": String(describing: type(of: layer)),
+            "frame": [layer.frame.minX, layer.frame.minY, layer.frame.width, layer.frame.height].map(Double.init),
             "hidden": layer.isHidden, "background": colour(layer.backgroundColor),
         ]
         if let shape = layer as? CAShapeLayer {
@@ -51,7 +52,7 @@ package enum SuiteDrawnState {
             entry["stroke"] = colour(shape.strokeColor)
             if let path = shape.path {
                 let box = path.boundingBox
-                entry["path"] = [box.minX, box.minY, box.width, box.height]
+                entry["path"] = [box.minX, box.minY, box.width, box.height].map(Double.init)
             } else {
                 entry["path"] = NSNull()
             }
