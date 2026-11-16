@@ -3815,6 +3815,17 @@
 /* @args inviter:user */
 "roomPreviewInvitation" = "%1$@ invited you";
 
+/* Room list preview and invitation bar caption of a pending invitation whose inviter has a display name: the name, then their user ID, which the name alone could hide ("Sam Taylor (@sam:example.org) invited you"). */
+/* @args inviter:user, id:user */
+"roomPreviewInvitationWithId" = "%1$@ (%2$@) invited you";
+
+/* Line on an invitation's bar when the account shares no conversation with the person who sent it. */
+"invitationFirstContact" = "You have no conversations with this person.";
+
+/* Warning on an invitation's bar when its sender carries the name or picture of someone the account knows, under another user ID. */
+/* @args name:user, id:user */
+"invitationNotWhoYouKnow" = "This is not the %1$@ you know. Their ID is %2$@.";
+
 /* Part of a room's VoiceOver label: how many mentions are unread. */
 /* @args count:int */
 "a11yMentionCount" = "%1$d mentions";

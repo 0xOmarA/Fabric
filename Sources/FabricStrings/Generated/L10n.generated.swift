@@ -3534,6 +3534,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Room list preview of a pending invitation, naming who sent it ("Sam Taylor invited you").
     case roomPreviewInvitation
 
+    /// Room list preview and invitation bar caption of a pending invitation whose inviter has a display name: the name, then their user ID, which the name alone could hide ("Sam Taylor (@sam:example.org) invited you").
+    case roomPreviewInvitationWithId
+
+    /// Line on an invitation's bar when the account shares no conversation with the person who sent it.
+    case invitationFirstContact
+
+    /// Warning on an invitation's bar when its sender carries the name or picture of someone the account knows, under another user ID.
+    case invitationNotWhoYouKnow
+
     /// Part of a room's VoiceOver label: how many mentions are unread.
     case a11yMentionCount
 
@@ -9884,6 +9893,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" invited you"),
+            ])
+        case .roomPreviewInvitationWithId:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(") invited you"),
+            ])
+        case .invitationFirstContact:
+            L10nTemplate(segments: [
+                .literal("You have no conversations with this person."),
+            ])
+        case .invitationNotWhoYouKnow:
+            L10nTemplate(segments: [
+                .literal("This is not the "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" you know. Their ID is "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .a11yMentionCount:
             L10nTemplate(segments: [
@@ -21839,6 +21867,34 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewInvitation(inviter: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewInvitation, arguments: [.user(inviter)])
+    }
+
+    /// Room list preview and invitation bar caption of a pending invitation whose inviter has a display name: the name, then their user ID, which the name alone could hide ("Sam Taylor (@sam:example.org) invited you").
+    ///
+    /// - Parameters:
+    ///   - inviter: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - id: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewInvitationWithId(inviter: UserText, id: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewInvitationWithId, arguments: [.user(inviter), .user(id)])
+    }
+
+    /// Line on an invitation's bar when the account shares no conversation with the person who sent it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationFirstContact(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationFirstContact, arguments: [])
+    }
+
+    /// Warning on an invitation's bar when its sender carries the name or picture of someone the account knows, under another user ID.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - id: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationNotWhoYouKnow(name: UserText, id: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationNotWhoYouKnow, arguments: [.user(name), .user(id)])
     }
 
     /// Part of a room's VoiceOver label: how many mentions are unread.

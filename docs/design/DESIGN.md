@@ -6640,7 +6640,7 @@ of the message's More actions menu [C65].
 | Situation | Bar |
 |-----------|-----|
 | No permission to post | caption naming who may post (below): "Only admins can send messages", "Only admins and moderators can send messages" or "You can't send messages in this conversation" |
-| Invite | caption "Sam Taylor invited you"; Decline, Block Sam…, and Join |
+| Invite | caption "Sam Taylor (@sam:example.org) invited you": the inviter's display name in Semibold, then their user ID in `glassSecondary`, always, since the name is theirs to choose and can copy anyone's ("@sam:example.org invited you" when the invitation gives no name; a name longer than 32 characters is cut with an ellipsis so the ID stays); under it in 13 pt, when they apply, the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." after `exclamationmark.triangle.fill` in `warningGlyph`, when the inviter's display name or picture is that of someone else the account shares a joined conversation with or has verified, and "You have no conversations with this person." in `glassSecondary` when the account shares no joined conversation with the inviter; such a bar is its lines' height plus 12 pt above and below, 64 pt at least, and VoiceOver reads every line (3.15.7, hostile-input A6); Decline, Block Sam…, and Join |
 | Preview of a room not joined | Join (or "Ask to Join" for knock rooms; then "Request sent"), as the join conditions below allow |
 | Writing a request | Cancel, the field "Add a message (optional)", Send Request; Return sends, Escape or Cancel goes back to Ask to Join (CR-W14-22) |
 | Request pending (own membership `knock`) | caption "Request sent" and Cancel Request (CR-W14-22) |
@@ -6659,7 +6659,7 @@ of the message's More actions menu [C65].
 | You left (a held conversation the user left from this Mac) | caption "You left this conversation"; Rejoin or Ask to Join where the join conditions give Join or Ask to Join, or Go to New Room in that place in an upgraded room; Forget Conversation… under the forget fact below, and no other button where it isn't offered (CR-W14-18) |
 | Sending paused by trust policy (ES C69) | the composer stays; its notice row [C56] reads "Sending is paused until you verify Alice or choose Send Anyway" with Review Devices… and Send Anyway |
 
-Every caption in this table is one sentence with no closing period.
+Every caption in this table is one sentence with no closing period; an invitation's warning and first-contact lines under its caption are sentences of their own, with theirs.
 
 Which row shows: the bar reads the user's own membership and the room's
 state in this order, and the first match wins (owner decision 16, answer 18,
@@ -13962,8 +13962,16 @@ join banner (map §2.15). Look: DIR §4.3, §11.7. Features: `inviting.yaml`, `r
 - Each row is Bold at full ink (`listTextUnread`) with an 8 pt `listCountPill` dot in the trailing slot (3.4.4). The
   leading slot holds `number` or `lock` from the invite's stripped `m.room.join_rules` (`number` when none is given),
   the inviter's 20 pt [C28 Avatar and monogram] for a direct invite, or the space's 20 pt tile for a space invite. In standard
-  density and in the DMs tab the row's preview line is 3.4.4's invitation preview, from DC 9.2's inviter (revision 2
-  wrote "Sam invited you"; 3.4.4 now writes "Sam Taylor invited you").
+  density and in the DMs tab the row's preview line is 3.4.4's invitation preview, from DC 9.2's inviter, with their user
+  ID after their name ("Sam Taylor (@sam:example.org) invited you"; revision 2 wrote "Sam invited you"); a compact row,
+  which has no preview line, ends its name with the inviter's user ID in the grey of a held row's suffix. VoiceOver
+  reads the preview, the ID with it, at every density (hostile-input A6).
+- A direct-chat invitation (`is_direct`) is titled by its inviter, "Invitation from Sam Taylor" (their display name,
+  else their user ID), whatever `m.room.name` its stripped state carries, and its picture is the inviter's own: a chat named or pictured after
+  someone else would pass for them (hostile-input A6).
+- An invitation's picture (the room's, or the inviter's for a direct invite) is drawn only when the account's own
+  server holds it; any other shows the monogram until Accept, since fetching it would tell that server, and so the
+  inviter, that the account listed the invitation and when (hostile-input B18).
 - Invites from ignored users or blocked by `m.invite_permission_config` never appear (DC hides them).
 - A space invite stays in the Invitations section; the space becomes a rail tile only once joined.
 
@@ -13983,7 +13991,8 @@ no row, no count); `spaceInviteIsNotARailTileUntilJoined`.
   - For a world-readable room, the peeked history under the intro, dimmed to 60 percent and read-only
     (`room_previews.md`, 3.15.8).
   - The composer replaced by the invite bar [C60]: Decline, Block Sam…, and Join in `primaryGreen`.
-- Avatars and topics show as the server sends them. Fabric adds no screening that its documents do not define.
+- Avatars and topics show as the server sends them, an invitation's avatar under 3.15.1's own-server rule. Fabric adds
+  no screening that its documents do not define.
 - Encryption marks in invites and previews come only from a source that settles the fact. Encrypted: any of the
   invite's stripped `m.room.encryption`, the summary's `encryption` or the peeked state's `m.room.encryption` gives the
   intro's "Messages here are end-to-end encrypted.". Not encrypted: only a peek's full state without
@@ -14123,10 +14132,24 @@ group (3.13, CR-W14-19).
 - Preview failed: the [S21] wording with Try Again, centred where the intro would be, in 3.21's idiom (13 pt
   `metaText`, an outline `exclamationmark.triangle`, a small outlined Try Again), never red.
 - Invite withdrawn: [C60]'s caption "This invitation was withdrawn" with Remove.
+
+An invitation's bar names who sent it ([C60]'s Invite row, hostile-input A6). The standing is read with the bar's own
+reads (a change of the room's membership, state or outgoing lane), so a conversation joined with the inviter elsewhere
+meanwhile shows at the room's next change or the next time it is shown.
+
+| State | The bar says |
+|-------|--------------|
+| Invitation from a known person | "Sam Taylor (@sam:example.org) invited you": the account shares a joined conversation with the inviter, and nobody else it knows has their name or picture. |
+| Invitation from a stranger | The caption, then "You have no conversations with this person." |
+| Invitation posing as a known person | The caption, then the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." (the inviter carries the display name or the picture of someone else the account shares a joined conversation with or has verified), then the first-contact line where it applies. |
 - A link's join sheet never appears over a loading preview (it waits for the preview's first answer or failure), nor
   over a destination the user chose meanwhile.
 
-Checks: renders of an invite, a world-readable preview, a knock, and of every knock row of [C60], light and dark.
+Checks: renders of an invite, a world-readable preview, a knock, and of every knock row of [C60], light and dark;
+`invitationBarNamesItsSender` (render of the three invitation states above, light and dark: the ID drawn beside the
+name, the warning and the first-contact line); `everyInvitationShowsWhoSentItByID` (the composed window over a table
+of hostile invitations: the bar's lines and what VoiceOver reads, the compact row's ID, a direct invitation's title, no
+picture fetched from another server); `aSecondAccountUnderAContactsNameIsShownByItsID` (tuwunel).
 W14.3 checks the links' routing with the checks of 4.3: the destination and its intent, the row of the table chosen
 (the sheet, or none), and the requests sent; it renders the two sheets on its window, light and dark. What the preview
 draws under a link (the bar, its captions, the guest line) comes from W14.10, W14.7 and W14.11, which follow W14.3. So
