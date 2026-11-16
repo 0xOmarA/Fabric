@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 package import SwiftUI
 
 /// Slack's Preferences choice marks (C69, `preferences/003`, `004`, `040`, `059`): a 13 pt checkbox of radius 2 and a
@@ -643,6 +644,11 @@ struct PrefsSecureField: NSViewRepresentable {
                 return
             }
             parent.text = field.stringValue
+            if field.stringValue.isEmpty {
+                Log.ui.debug("secure field: the form heard a change, now empty")
+            } else {
+                Log.ui.debug("secure field: the form heard a change, not empty")
+            }
         }
 
         /// The edit began.
