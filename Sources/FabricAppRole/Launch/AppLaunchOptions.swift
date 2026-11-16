@@ -1,5 +1,6 @@
 package import FabricAccount
 package import FabricCore
+package import FabricNet
 package import FabricPlatform
 package import FabricUI
 package import Foundation
@@ -33,6 +34,8 @@ package import Foundation
 /// | `FABRIC_WINDOW_SCREEN=builtin` (environment) | the app never activates itself or bounces its Dock tile to show a destination; its window comes forward within the app (`AppActivationChoice`), so a test copy never takes the person's focus |
 /// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
 /// | `FABRIC_SUITE_LOCATION=<latitude>,<longitude>[,<accuracy>]`, `denied` or `unavailable` (environment) | the position a location message reads, never Core Location; unset, location is restricted (`SuiteLocationChoice`) |
+/// | `FABRIC_SUITE_SYSTEM_EVENTS=<prefix>` (environment) | the runner's stand-ins for sleep, wake and the network path, distributed notes under a prefix of the test namespace, come in beside the system's own (`SuiteSystemEvents`; rows E14 and G8); the agent's launchd job is given it too |
+/// | `FABRIC_SUITE_TRUST=<file>` (environment, with `FABRIC_DATA_ROOT`) | the file's certificate authority (PEM or DER), a file strictly inside the data root, is trusted beside the system's anchors for servers on loopback addresses only (`SuiteTrust`, `ServerTrust`): a row's identity server over https with a certificate of its own, without touching the Mac's trust settings |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
@@ -87,6 +90,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let links: AppLinkOpening
     /// Where a location message reads this Mac's position.
     package let location: SuiteLocationChoice
+    /// Which certificate authorities the app's requests trust: the system's settings alone, or also a test's own for
+    /// loopback servers (`SuiteTrust`).
+    package let trust: ServerTrust
+    /// Whether the runner's stand-ins for sleep, wake and the network path come in beside the system's.
+    package let systemEvents: SuiteSystemEvents
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -100,8 +108,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
-        attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, location: SuiteLocationChoice = .system
+        attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, location: SuiteLocationChoice = .system,
+        trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none
     ) {
+        self.trust = trust
+        self.systemEvents = systemEvents
         self.links = links
         self.attention = attention
         self.files = files
@@ -191,7 +202,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             frames: frames, driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
             files: files(in: environment), attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root),
             activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp, links: links(in: root),
-            location: SuiteLocationChoice(suite: environment[SuiteLocationChoice.variable]))
+            location: SuiteLocationChoice(suite: environment[SuiteLocationChoice.variable]), trust: SuiteTrust.trust(environment[SuiteTrust.variable], root: root),
+            systemEvents: SuiteSystemEvents(environment[SuiteSystemEvents.variable]))
     }
 
     /// A test copy's link opener: always the recorder in its own data root, so no row and no click ever opens this Mac's
@@ -413,6 +425,34 @@ nonisolated package enum SuiteDriverChoice: Sendable, Equatable {
             return
         }
         self = .socket(URL(filePath: value, directoryHint: .notDirectory), root: folder)
+    }
+}
+
+/// The certificate authority a test copy trusts beside the system's for servers on loopback addresses
+/// (`FABRIC_SUITE_TRUST`): a row serves its identity server over https with a certificate its own authority signed, in
+/// its own folder, and the copy trusts that authority for loopback hosts only (`ServerTrust`). Only a suite bundle reads
+/// the setting (`AppLaunchOptions.read`), only for a file strictly inside its own data root; the Mac's trust settings
+/// and keychains are never read or changed.
+nonisolated package enum SuiteTrust {
+    /// The environment variable that names the authority's file.
+    package static let variable = "FABRIC_SUITE_TRUST"
+
+    /// The trust `value` names for a run on `root`: the system's settings and the authority in the file at `value`, an
+    /// absolute path without `.` or `..` parts strictly inside a data root of the suite's own; the system's settings
+    /// alone for anything else, a file `read` cannot read, or one that holds no certificate.
+    package static func trust(_ value: String?, root: AppDataRoot, read: (URL) -> Data? = { try? Data(contentsOf: $0) }) -> ServerTrust {
+        guard case .folder(let folder) = root, let value, value.hasPrefix("/") else {
+            return .system
+        }
+        let parts = value.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+        let base = folder.path(percentEncoded: false)
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }), value.hasPrefix(prefix), value.count > prefix.count,
+            let bytes = read(URL(filePath: value, directoryHint: .notDirectory)), let trust = try? ServerTrust(loopbackAuthority: bytes)
+        else {
+            return .system
+        }
+        return trust
     }
 }
 

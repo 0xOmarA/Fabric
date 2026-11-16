@@ -270,6 +270,23 @@ struct Agent {
         # The crash points' reader is compiled into debug builds only, so a release build reads no such setting.
         self.assertNotIn("FABRIC_CRASH_POINTS", scan.settings)
 
+    def test_the_test_copy_trust_and_system_event_settings_are_read_only_on_the_suite_path(self) -> None:
+        # check.py's SUITE_ONLY list: each is found in the real sources and gated; a copy of the trust setting's read
+        # moved off the suite path (into a reader every build runs) is classified otherwise, so the check would fail.
+        # (A comment, not a docstring: unittest's verbose line must end in "... ok" for PreviewSettingsScanTests.)
+        modules = settings.app_modules((REPO / "Package.swift").read_text())
+        scan = settings.Scan(REPO / "Sources", modules)
+        self.assertEqual({name: scan.settings[name].classification for name in check.SUITE_ONLY if name in scan.settings},
+                         {name: "gated" for name in check.SUITE_ONLY})
+        ungated = self.tree(self.app(**{"FabricNet/Transport/Trust.swift": '''
+struct Trust {
+    static func current() -> String? {
+        ProcessInfo.processInfo.environment["FABRIC_SUITE_TRUST"]
+    }
+}
+'''}))
+        self.assertNotEqual(ungated.settings["FABRIC_SUITE_TRUST"].classification, "gated")
+
     def test_a_condition_is_read_as_a_release_build_reads_it(self) -> None:
         cases = {"DEBUG": False, "!DEBUG": True, "os(macOS)": None, "DEBUG && os(macOS)": False,
                  "DEBUG || os(macOS)": None, "!DEBUG || X": True, "!(DEBUG)": True, "(DEBUG": None}
