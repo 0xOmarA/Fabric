@@ -888,7 +888,9 @@ its pid and kernel start time, re-read after every code read in the walk of 3.5 
 once, at its hello: a second hello closes it as `unidentifiable`, so nothing the peer sends later can change its
 measurement, mode or relay identity. The measured parent's exit sends `close(clientExited)` to the bridge and ends the
 connection, so a peer that stays is told why. `XPCAccessListener.helperRequirement(service:)` names the helper's
-identifier, Apple's anchor and the listening process's own team, read from its own signature, and
+identifier, Apple's anchor and the listening process's own team, read from its own signature (`SigningRequirement`, which
+the bridge's requirement on the agent shares: the identifier alone only for a signature read with no team, and `never`,
+which no code meets, when the own signature could not be read, so a failed read never passes for an ad hoc build), and
 `admitMeasuredOnly(_:)` closes a peer that could not be measured; the server adds its own checks (agent access on, the
 bounds of 12.2) (CR-W12-67).
 

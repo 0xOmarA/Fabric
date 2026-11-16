@@ -44,13 +44,19 @@ package final class XPCAccessListener: NSObject, MCPListener, NSXPCListenerDeleg
 
     /// The requirement on connecting code (3.4, AA-P2): signed as the helper `service` under Apple's anchor by the
     /// listener's own team, read from the listening process's own signature, so a helper copy signed by any other team
-    /// never produces a connection; with no team (an ad-hoc test build) only the identifier can be required.
+    /// never produces a connection; with no team (an ad-hoc test build) only the identifier can be required. A signature
+    /// that could not be read gives a requirement no code meets (`SigningRequirement`), logged as a fault: before, it
+    /// counted as an ad-hoc build, and any same-user ad-hoc program named like the helper passed for the life of the
+    /// process.
     package static func helperRequirement(service: String, table: any ProcessTable = SystemProcessTable()) -> String {
-        let team = (try? table.code(ProcessInfo.processInfo.processIdentifier))?.team
-        guard let team else {
-            return "identifier \"\(service)\""
+        let own: OwnTeamReading
+        do throws(ProcessTableFault) {
+            own = try table.code(ProcessInfo.processInfo.processIdentifier).team.map { .team($0.rawValue) } ?? .noTeam
+        } catch {
+            Log.agentAccess.fault("the agent's own signature could not be read; no program connection is accepted: \(cases: error)")
+            own = .unreadable
         }
-        return "identifier \"\(service)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team.rawValue)\""
+        return SigningRequirement.text(identifier: service, ownTeam: own)
     }
 
     /// The measurement half of the agent's admission (3.5): a peer that could not be measured is closed as

@@ -79,12 +79,10 @@ enum BridgeMain {
     }
 
     /// The bridge's requirement on the agent: Fabric's identifier under Apple's anchor, signed by the bridge's own
-    /// team when the bridge has one (agent access 3.2; AA-P2 records what the system accepts).
+    /// team when the bridge has one (agent access 3.2; AA-P2 records what the system accepts); none any code meets when
+    /// the bridge's own signature could not be read (`SigningRequirement`).
     static func requirement(on bundleIdentifier: String) -> String {
-        guard let team = OwnSignature.team() else {
-            return "identifier \"\(bundleIdentifier)\""
-        }
-        return "identifier \"\(bundleIdentifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
+        SigningRequirement.text(identifier: bundleIdentifier, ownTeam: OwnSignature.team())
     }
 }
 
