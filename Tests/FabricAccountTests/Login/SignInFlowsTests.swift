@@ -648,6 +648,142 @@ struct SignInFlowsTests {
         #expect(time.continuous.now.offset == .seconds(11))
     }
 
+    /// A poll of the device grant fails for a reason that can pass (502, no connection, an answer lost after it was sent,
+    /// the server's limit) between "still pending" and the approval (audit once-and-order-3, N-1): the grant keeps
+    /// polling on the server's 2 s interval and signs in with the approval the person gave; the prompt was shown once.
+    @Test(arguments: [
+        NetworkFailure.serverUnavailable(status: 502), .connectivity(.noPath), .outcomeUnknown(.connectionLostAfterSend),
+        .rateLimited(retryAfter: .seconds(1)),
+    ])
+    func aDeviceGrantPollThatFailsForAPassingReasonPollsAgain(failure: NetworkFailure) async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let time = ManualTimeSource()
+        try Self.scriptDeviceGrant(sender, expiresIn: 600)
+        sender.script(.oauthToken, .failure(.rejected(.oauth(.authorizationPending), status: 400)))
+        sender.script(.oauthToken, .failure(failure))
+        sender.script(.oauthToken, .value(OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer")))
+        let presenter = RecordingPresenter()
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
+        let metadata = try Self.metadata()
+
+        // Act
+        let (result, pauses) = await Self.grant(on: time, polls: 3) { () async throws(OAuthFailure) -> SignedInSession in
+            try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: presenter)
+        }
+
+        // Assert
+        #expect((try? result.get())?.tokens.access == AccessToken("access-1"))
+        #expect(pauses == [.seconds(2), .seconds(2), .seconds(2)])
+        #expect(sender.requests(.oauthToken).count == 3)
+        #expect(presenter.prompts.count == 1)
+    }
+
+    /// Every poll fails with 502 until the code's own lifetime (7 s, polled every 2 s) ends: the grant polls at 2, 4 and
+    /// 6 s, and ends as an expired code, the same end as a person who never approved; it never ends earlier on a 502.
+    @Test func aDeviceGrantWhosePollsKeepFailingEndsWhenTheCodeExpires() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let time = ManualTimeSource()
+        try Self.scriptDeviceGrant(sender, expiresIn: 7)
+        sender.script(.oauthToken, .failure(.serverUnavailable(status: 502)), times: 5)
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
+        let metadata = try Self.metadata()
+
+        // Act
+        let (result, pauses) = await Self.grant(on: time, polls: 3) { () async throws(OAuthFailure) -> SignedInSession in
+            try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter())
+        }
+
+        // Assert
+        guard case .failure(let failure) = result else {
+            Issue.record("the grant signed in")
+            return
+        }
+        #expect(failure == .deviceGrantExpired)
+        #expect(pauses == [.seconds(2), .seconds(2), .seconds(2)])
+        #expect(sender.requests(.oauthToken).count == 3)
+    }
+
+    /// A final answer ends the grant at once: the server refuses the device code (`invalid_grant`), and nothing is polled
+    /// again.
+    @Test func aDeviceGrantRefusedForGoodEndsAtOnce() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let time = ManualTimeSource()
+        try Self.scriptDeviceGrant(sender, expiresIn: 600)
+        sender.script(.oauthToken, .failure(.rejected(.oauth(.invalidGrant), status: 400)))
+        sender.script(.oauthToken, .value(OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer")))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
+        let metadata = try Self.metadata()
+
+        // Act
+        let (result, pauses) = await Self.grant(on: time, polls: 1) { () async throws(OAuthFailure) -> SignedInSession in
+            try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter())
+        }
+
+        // Assert
+        guard case .failure(let failure) = result else {
+            Issue.record("the grant signed in")
+            return
+        }
+        #expect(failure == .exchange(.rejected(.oauth(.invalidGrant), status: 400)))
+        #expect(pauses == [.seconds(2)])
+        #expect(sender.requests(.oauthToken).count == 1)
+    }
+
+    /// Scripts a device grant's start: the client registration, a device authorisation polled every 2 s whose code lives
+    /// `expiresIn` seconds, and `whoami` naming the scope's device.
+    private static func scriptDeviceGrant(_ sender: ScriptedSender, expiresIn: Int64) throws {
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
+        sender.script(
+            .oauthDeviceAuthorization,
+            .value(
+                DeviceAuthorizationResponse(
+                    deviceCode: DeviceCode("device-code-1"), userCode: "BCDFG-HJKLM", verificationURI: "https://auth.example.org/device",
+                    expiresIn: expiresIn, interval: 2)))
+        sender.script(
+            .getTokenOwner,
+            .computed {
+                let form = sender.requests(.oauthDeviceAuthorization).first.flatMap { URLComponents(string: "form:?" + $0.text) }
+                let scope = form?.queryItems?.first { $0.name == "scope" }?.value?.components(separatedBy: "device:").last
+                return .value(GetTokenOwnerResponse(userId: try! UserId("@alice:example.org"), deviceId: scope.flatMap { try? DeviceId($0) }))
+            })
+    }
+
+    /// Runs a device grant while a driver moves `time` through `polls` waits of the grant, each to its deadline; a wait
+    /// after them is an issue and cancels the grant. The driver is cancelled when the grant ends, so neither a missing nor
+    /// an extra poll leaves the test waiting.
+    private static func grant(
+        on time: ManualTimeSource, polls: Int, _ body: @escaping @Sendable () async throws(OAuthFailure) -> SignedInSession
+    ) async -> (Result<SignedInSession, OAuthFailure>, [Duration]) {
+        let work = Task { () async -> Result<SignedInSession, OAuthFailure> in
+            do throws(OAuthFailure) {
+                return .success(try await body())
+            } catch {
+                return .failure(error)
+            }
+        }
+        let driver = Task { () async -> [Duration] in
+            var waited: [Duration] = []
+            for _ in 0..<polls {
+                guard await time.continuous.sleepers(atLeast: 1) == .reached, let next = time.continuous.nextDeadline else {
+                    return waited
+                }
+                waited.append(next.after)
+                await time.advance(by: next.after)
+            }
+            if await time.continuous.sleepers(atLeast: 1) == .reached {
+                Issue.record("the grant waited again after the \(polls) polls expected")
+                work.cancel()
+            }
+            return waited
+        }
+        let result = await work.value
+        driver.cancel()
+        return (result, await driver.value)
+    }
+
     /// Legacy registration answers its UIA flow in order (registration token from the user, terms from the user,
     /// dummy at once), asks for a refresh token in every request (owner decision 11) and signs in the new device
     /// with the one the server issued.
