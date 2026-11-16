@@ -1,3 +1,4 @@
+import FabricCore
 import FabricSQLite
 @testable import FabricStore
 import FabricTestScratchTesting
