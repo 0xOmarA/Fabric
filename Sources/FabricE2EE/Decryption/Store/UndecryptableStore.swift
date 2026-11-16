@@ -206,7 +206,7 @@ private enum UndecryptableByEvent: StoreQuery {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// Deletes one row.
+/// Sets every row of one session back to waiting for its key.
 private enum AwaitAgain: StoreStatement {
     /// By session.
     case bySession
@@ -221,7 +221,7 @@ private enum AwaitAgain: StoreStatement {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// Deletes one event's row.
+/// Deletes one row.
 private enum UndecryptableDelete: StoreStatement {
     /// The deletion.
     case one
