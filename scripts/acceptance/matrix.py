@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 class MatrixError(Exception):
@@ -81,6 +81,34 @@ class User:
     def messages(self, room: str, limit: int = 50) -> List[Dict[str, Any]]:
         """The room's newest `limit` events, newest first."""
         return self.call("GET", f"/_matrix/client/v3/rooms/{quote(room)}/messages?dir=b&limit={limit}").get("chunk", [])
+
+    def history(self, room: str, page: int = 100, most: int = 5000) -> List[Dict[str, Any]]:
+        """Every event of the room the server serves this user, oldest first, paged back to the room's beginning (its
+        m.room.create) or `most` events; the last page reached is the one without an `end` token."""
+        events: List[Dict[str, Any]] = []
+        token = ""
+        while len(events) < most:
+            answer = self.call("GET", f"/_matrix/client/v3/rooms/{quote(room)}/messages?dir=b&limit={page}"
+                                      + (f"&from={quote(token)}" if token else ""))
+            chunk = answer.get("chunk", [])
+            events.extend(chunk)
+            token = answer.get("end", "")
+            if not chunk or not token:
+                break
+        return list(reversed(events))
+
+    def text_absent(self, room: str, text: str, sender: str = "") -> Tuple[bool, str]:
+        """Whether no event of the room holds `text` (from `sender` when given), with why: a read that did not reach
+        the room's beginning, or a room with encrypted events this user cannot read, proves no absence and answers
+        False. For a row's check that a message is not in a room."""
+        events = self.history(room)
+        if not any(e.get("type") == "m.room.create" for e in events):
+            return False, f"the read of {room} did not reach the room's beginning ({len(events)} events)"
+        sealed = [e for e in events if e.get("type") == "m.room.encrypted" and (not sender or e.get("sender") == sender)]
+        if sealed:
+            return False, f"{room} holds {len(sealed)} encrypted event(s) this read cannot open"
+        hits = [e.get("event_id") for e in events if (not sender or e.get("sender") == sender) and text in json.dumps(e)]
+        return (not hits), (f"{room} holds it in {hits}" if hits else f"none of the {len(events)} events of {room} holds it")
 
     def texts(self, room: str, limit: int = 50) -> List[Dict[str, Any]]:
         """The room's newest text messages, newest first, as {sender, body, event_id}."""

@@ -23,9 +23,9 @@ package enum KeyReRequests {
 
     /// Who could answer this device's key requests now.
     package struct Askable: Sendable, Equatable {
-        /// Whether this device carries its owner's current self-signing signature.
+        /// Whether this device is verified: cross-signed under a master key this Mac trusts.
         let thisDeviceSigned: Bool
-        /// The other own devices cross-signed by the current self-signing key.
+        /// The other own devices this Mac trusts (`OwnTrustedDevices`).
         let others: Set<DeviceId>
 
         /// Whether a request could be answered at all: this device is cross-signed (an own device shares keys only with
@@ -47,13 +47,9 @@ package enum KeyReRequests {
         return try !OwnTrustedDevices.others(of: device, in: txn).isEmpty
     }
 
-    /// Whether `device` carries its owner's current self-signing signature.
+    /// Whether `device` is verified: cross-signed under a master key this Mac trusts (`OwnTrustedDevices.thisDevice`).
     static func thisDeviceSigned(_ device: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard case .interned(let user) = try txn.lookup(device.user), case .found(let own) = try DeviceStore.device(device.device, of: user, in: txn)
-        else {
-            return false
-        }
-        return try DeviceCrossSigning.verdict(for: own, owner: device.user, in: txn) == .crossSigned
+        try OwnTrustedDevices.thisDevice(device, in: txn) == .trusted
     }
 
     /// Starts a pass when `after` can answer what `before` could not: this device newly signed, or a new trusted own

@@ -46,9 +46,19 @@ enum WithheldNotices {
             try UndecryptableStore.reclassify(row.event, as: .withheld(notice.code), scope: .event(room, event), in: &txn)
         }
         Log.crypto.info(
-            "withheld notice \(notice.code.wireValue, privacy: .public) recorded; \(waiting.count, privacy: .public) waiting events re-classified"
+            "withheld notice \(loggedName(of: notice.code), privacy: .public) recorded; \(waiting.count, privacy: .public) waiting events re-classified"
         )
         return .recorded(reclassified: waiting.count)
+    }
+
+    /// The code as a log line may show it in clear: a code the spec names, or `unknown`. An unknown code is text the
+    /// sending device chose, of any length and content, so it is never written (backbone 7.2: another party's strings are
+    /// private at best).
+    static func loggedName(of code: WithheldCode) -> String {
+        switch code {
+        case .unknown: "unknown"
+        case .blacklisted, .unverified, .unauthorised, .unavailable, .noOlm, .historyNotShared: code.wireValue
+        }
     }
 }
 
