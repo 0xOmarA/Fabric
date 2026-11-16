@@ -114,14 +114,22 @@ package final class FirstRunCoordinator: FirstRunHandling {
         // enter. Without either (a new account while this Mac is still publishing its own identity, or an account whose
         // devices all signed out) the page could do nothing, and the foot's reminder leads to This Mac's row instead.
         let unverified: Bool
+        let canAsk: Bool
         switch identity {
         case .loading: return
-        case .thisDeviceUnverified(let options): unverified = !options.verifiers.isEmpty || setup == .configured
-        case .identityChanged: unverified = setup == .configured
-        case .verified, .noIdentity: unverified = false
+        case .thisDeviceUnverified(let options):
+            unverified = !options.verifiers.isEmpty || setup == .configured
+            canAsk = !options.verifiers.isEmpty
+        case .identityChanged:
+            unverified = setup == .configured
+            canAsk = true
+        case .verified, .noIdentity:
+            unverified = false
+            canAsk = false
         }
         let plan = FirstRunPlan(
-            user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest)
+            user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest,
+            canAskAnotherDevice: canAsk)
         let made = FirstRunController(plan: plan, appIcon: NSApplication.shared.applicationIconImage, options: window.parts.displayOptions)
         made.handler = self
         let holder = SheetWindow(contentViewController: made)
@@ -150,11 +158,13 @@ package final class FirstRunCoordinator: FirstRunHandling {
             if case .finished(_, _, let key?, _) = EncryptionStatus(state) {
                 controller.recoveryKeyMade(key)
             } else {
-                controller.recoveryKeyFailed()
+                controller.recoveryKeyFailed(SecurityCopy.result(.failed(.internalFault)))
             }
         case (.setUpRecovery, _):
             Log.ui.notice("first run could not make the recovery key")
-            controller.recoveryKeyFailed()
+            controller.recoveryKeyFailed(SecurityCopy.result(result))
+        case (.enterRecovery, .completed(.backupKeyAccepted)):
+            controller.backupKeyAccepted(SecurityCopy.result(result))
         case (.confirmRecoveryKeySaved, _) where !result.succeeded:
             // The key stays kept, so the reminders go on and offer it again.
             Log.ui.notice("first run could not record that the recovery key was saved: \(cases: result)")
