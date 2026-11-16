@@ -34,7 +34,10 @@ struct EncryptionChangeFailedStandingTests {
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(FailedIntentFixture.delete, Parameters("", change.bytes), effect: .changes([.outgoing: [.room(room)]]))
         }
-        await frames.run { model.standing != failed }
+        // Waits only when the failed change was read, so a reading that never names it fails instead of waiting.
+        if failed == .encryptionChangeFailed {
+            await frames.run { model.standing != failed }
+        }
         let after = model.standing
         await store.release()
 
