@@ -121,7 +121,7 @@ final class TimelineWindow {
         let context = TimelineContext(
             account: ListsStore.account, ownUser: ListsStore.me, ownDevice: try! DeviceId("LISTS"), reader: reader, feed: store.feed,
             scheduler: scheduler,
-            pagination: pagination, events: ListsNoFetches(), echoes: echoes, freshness: FreshnessBoard(), warm: warm,
+            pagination: pagination, events: ListsNoFetches(), retryClock: time.timeSource.continuous, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock)
         return TimelineModel(context: context, room: room, thread: thread, anchor: anchor)
     }

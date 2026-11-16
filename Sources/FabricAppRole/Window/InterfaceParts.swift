@@ -28,6 +28,9 @@ package struct InterfaceParts {
     package let exporter: any LogExporting
     /// The save panel of Export Logs.
     package let chooser: any FileChoosing
+    /// The Share submenu over a file (DESIGN.md 3.26.3): the system's sharing services, or a test's stand-in, where
+    /// nothing opens.
+    package let sharing: any FileSharing
     /// The open panels of the composer's Photos… and Files…: AppKit's, or a suite's folder (`FileChoiceSource`).
     package var panels: FilePanels
     /// Brings the app forward after a navigation.
@@ -114,8 +117,10 @@ package struct InterfaceParts {
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
         sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default,
-        panels: FilePanels = .system, attention: AttentionReading = .observed, links: any ExternalLinkOpening = SystemLinkOpener(), callSurfaces: SurfaceDisplay = .onScreen
+        panels: FilePanels = .system, attention: AttentionReading = .observed, links: any ExternalLinkOpening = SystemLinkOpener(), callSurfaces: SurfaceDisplay = .onScreen,
+        sharing: any FileSharing = SystemFileSharing()
     ) {
+        self.sharing = sharing
         self.links = links
         self.attention = attention
         self.panels = panels
