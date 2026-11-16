@@ -4,7 +4,6 @@ import FabricCore
 import FabricJSON
 import FabricTestScratchTesting
 import FabricTestTime
-import Foundation
 import Testing
 
 /// AA-B3 (agent access 14) as a counted test: what pending waits cost an idle agent access server, read as the host's
@@ -14,11 +13,13 @@ import Testing
 @Suite(.scratchDirectory)
 struct PendingWaitCountTests {
     /// AA-B3 `pendingWaitsWakeOnlyForTheirDeadlinesAndKeepAlives`, as built: four connections of an approved client each
-    /// send `wait_for_events` with a progress token, and each wait adds exactly one sleeper to the host's clocks, its
-    /// deadline 50 seconds away, and nothing else; advanced to exactly that deadline, the four answer `timeout` with no
-    /// event and no progress notification, and the host's sleepers are by label the ones it had before the waits. No
+    /// send `wait_for_events` with a progress token, and the waits add only deadlines to the host's clocks, nothing that
+    /// wakes on a schedule: each its own deadline 50 seconds away and its call's outer deadline (step 13, 115 seconds),
+    /// and the calls together one demand window of the account (2.4, 120 seconds). Advanced to exactly the waits'
+    /// deadline, the four answer `timeout` with no event and no progress notification, and no call deadline is left. No
     /// keep-alive is written: none is built (the 25-second progress of 8.5 is for waits longer than any client may ask
-    /// for until AA-P9 has run).
+    /// for until AA-P9 has run). The other sleepers belong to the account's sync and move with its phase, so only the
+    /// ones the waits added are compared.
     @Test func pendingWaitsWakeOnlyForTheirDeadlines() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "pending-waits")
@@ -58,14 +59,16 @@ struct PendingWaitCountTests {
 
         // Assert
         let added = Self.difference(waiting, minus: before)
-        #expect(added.count == 4, "\(added)")
-        #expect(Set(added).count == 1, "\(added)")
-        #expect(added.allSatisfy { $0.hasSuffix(" in \(Duration.seconds(50))") }, "\(added)")
+        #expect(
+            added
+                == Array(repeating: "access.call.body.deadline on continuous in \(Duration.seconds(50))", count: 4)
+                + Array(repeating: "access.call.deadline on continuous in \(Duration.seconds(115))", count: 4)
+                + ["access.demand.calls on continuous in \(Duration.seconds(120))"], "\(added)")
         #expect(Self.difference(before, minus: waiting) == [])
         #expect(answers.map { $0[member: "outcome"] } == Array(repeating: .string("timeout"), count: 4))
         #expect(answers.map { $0[member: "events"] } == Array(repeating: .array([]), count: 4))
         #expect(progress == 0)
-        #expect(Self.labels(after) == Self.labels(before))
+        #expect(after.filter { $0.hasPrefix("access.call") } == [], "\(after)")
     }
 
     /// A `wait_for_events` of 50 seconds with a progress token, as request `id`.
@@ -99,9 +102,4 @@ struct PendingWaitCountTests {
         return left
     }
 
-    /// The sleepers' labels and clocks without their distances, sorted: two readings an advance apart compare equal
-    /// when the same tasks sleep, whatever phase their schedules reached.
-    static func labels(_ sleepers: [String]) -> [String] {
-        sleepers.map { $0.components(separatedBy: " in ").first ?? $0 }.sorted()
-    }
 }
