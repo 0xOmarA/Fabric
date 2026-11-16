@@ -61,6 +61,58 @@ struct YieldDuringStartTests {
         #expect(heldAtStart == 1, "\(heldAtStart) grant reads were held when the account entered loggingOut; history \(recorder.history)")
         #expect(origin == .ownLockHandedOver, "the wipe did not get the lock: \(String(describing: origin)), refused \(String(describing: refusal)); history \(recorder.history)")
     }
+
+    /// The same yield with no wipe asking: once the runtime exists it is torn down for the logout at once, never left
+    /// owning (and syncing) an account that is signing out.
+    @Test func aYieldThatLandsWhileTheRuntimeStartsIsAppliedWithoutAWipe() async throws {
+        // Arrange
+        let (time, gate, unit, account, coordinator, running) = try await Self.heldAtStart()
+        try await unit.beginLogout(account.key)
+        await coordinator.yield(account.key, reason: .loggingOut)
+
+        // Act
+        gate.open()
+        await time.settle()
+        let state = await coordinator.state(of: account.key)
+        await coordinator.yieldAll(.terminating)
+        await running.value
+
+        // Assert
+        #expect(!state.isOwning, "the runtime started and kept owning a signing-out account: \(state)")
+    }
+
+    /// The process's ownership plan leaves the account out while its runtime starts (agent access's scope): once the
+    /// runtime exists it yields for the plan, as an owned account the new plan leaves out does.
+    @Test func aPlanThatLeavesTheAccountOutWhileItsRuntimeStartsEndsTheLease() async throws {
+        // Arrange
+        let (time, gate, _, account, coordinator, running) = try await Self.heldAtStart()
+        let recorder = OwnershipRecorder(coordinator, account: account.key)
+        await coordinator.apply(OwnershipPlan(scope: .only([]), posting: .standard))
+
+        // Act
+        gate.open()
+        await time.settle()
+        let history = recorder.history
+        await coordinator.yieldAll(.terminating)
+        await running.value
+
+        // Assert
+        #expect(history.contains(.yielding(.planChanged)), "\(history)")
+    }
+
+    /// A coordinator of a signed-in app whose acquisition waits at its read of the account's agent grants, inside the
+    /// start window, and the run of its loop.
+    private static func heldAtStart() async throws -> (ManualTimeSource, GrantGate, RuntimeUnit, RegisteredAccount, OwnershipCoordinator, Task<Void, Never>) {
+        let time = ManualTimeSource()
+        let gate = GrantGate()
+        let unit = try await RuntimeUnit.make(time: time.timeSource, grantPresence: gate)
+        let account = try await unit.signIn()
+        let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
+        let since = gate.arrived.generation
+        let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
+        await gate.arrived.wait(since: since)
+        return (time, gate, unit, account, coordinator, running)
+    }
 }
 
 /// The account's agent grants as a gate: the first read waits, as a tracked wait of the caller, until `open()`;
