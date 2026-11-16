@@ -125,6 +125,12 @@ nonisolated package enum SetupCopy {
     }
     /// The browser sheet is open.
     package static let continueInTheBrowser = "Continue in the browser."
+    /// The browser handed back and the sign-in's last requests run.
+    package static let finishingSignIn = "Finishing sign-in…"
+    /// One of those requests failed for a reason that can pass and goes again.
+    package static func finishingAgain(_ server: String) -> String {
+        "Couldn't reach \(server). Trying again…"
+    }
 
     /// Use a Sign-In Code…'s title.
     package static let signInCodeTitle = "Enter sign-in code"

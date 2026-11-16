@@ -9,7 +9,8 @@ internal import FabricWork
 /// "Sending…" are words of the delivery row in the message's More actions menu (`MessageMenuReceipts`) and of its
 /// VoiceOver label, never a line under it. Waits are never red; only `blocked` and `failed` are. A send parked while the
 /// account is suspended waits, grey, and goes by itself when the suspension lifts; so does one the server holds back for
-/// its rate limit, whose words say the server asked Fabric to slow down.
+/// its rate limit, whose words say the server asked Fabric to slow down. A send that waited an hour without a connection
+/// is held: it turns red, "Not sent", and goes only if the person chooses Send Now.
 nonisolated package enum SendingState: Equatable {
     /// Nothing yet: a message queued, sending or waiting (for keys, membership, its thread's root…) for less than 2 s
     /// keeps its row and its label as they are, so an ordinary send never flashes "Sending…" or a wait.
@@ -25,7 +26,7 @@ nonisolated package enum SendingState: Equatable {
     /// The state of `echo` as its row and label show it: quiet for its first 2 s on its way, otherwise as `asked(_:)`.
     package init(_ echo: OutgoingEchoItem) {
         switch (echo.phase, echo.queue) {
-        case (.blocked, _), (.failed, _), (_, .parked(.accountRestricted)):
+        case (.blocked, _), (.failed, _), (_, .parked(.accountRestricted)), (_, .parked(.noConnection)):
             self = Self.asked(echo)
         case (.queued, _), (.sending, _), (.waiting, _):
             self = echo.pendingLook == .shown ? Self.asked(echo) : .quiet
@@ -42,6 +43,7 @@ nonisolated package enum SendingState: Equatable {
         case (.blocked(.trustPolicy), _): .failure(held(by: echo.heldBy))
         case (.blocked, _), (.failed, _): SendingState(phase: echo.phase)
         case (_, .parked(.accountRestricted)): .status(L10n.timelineWaitingSuspended())
+        case (_, .parked(.noConnection)): .failure(L10n.timelineNotSentNoConnection())
         case (.queued, .slowedByServer), (.sending, .slowedByServer), (.uploading, .slowedByServer), (.waiting, .slowedByServer):
             .status(L10n.timelineSendingSlowed())
         default: SendingState(phase: echo.phase)

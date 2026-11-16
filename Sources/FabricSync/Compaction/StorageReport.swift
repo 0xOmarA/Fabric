@@ -202,6 +202,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "intent_dependency": .work,
         "intent_watch": .work,
         "intent_transmission": .work,
+        "intent_bound": .work,
         "job_mark": .work,
         "withdrawn_command": .work,
         "agent_command": .work,

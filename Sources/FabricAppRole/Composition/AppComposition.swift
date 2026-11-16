@@ -33,6 +33,10 @@ internal import os
 ///
 /// A store that cannot be opened is a visible state with its message, never an empty or memory-only UI (C81).
 ///
+/// Before step 3 opens anything, `NewerStoreCheck` reads every file's catalog read-only: when a newer copy of Fabric
+/// already changed one past this build, the window shows the older-version page with Quit and nothing is opened,
+/// registered or written, so the background part stays the newer copy's.
+///
 /// ```swift
 /// let composition = AppComposition(parts: .production(recording: recording), interval: interval, signIn: options.signIn)
 /// composition.prepareWindow()                      // applicationWillFinishLaunching
@@ -181,6 +185,9 @@ package final class AppComposition {
     /// quits; returns how the run ended.
     package func run(_ system: AppSystem) async -> AppRunEnd {
         let window = prepareWindow()
+        if case .newer(let file, let version) = await NewerStoreCheck.survey(system.paths, profile: .app) {
+            return await stepAside(newer: file, at: version, in: window)
+        }
         let process: AppProcess
         do {
             process = try await AppProcess.open(system)
@@ -227,6 +234,21 @@ package final class AppComposition {
         closeMediaAtQuit()
         phase = .ended
         return .quit
+    }
+
+    /// A newer copy of Fabric already changed `file` past this build (`NewerStoreCheck`): nothing is opened, registered or
+    /// written. The notification router's accounts are failed, the window shows the older-version page, whose Quit asks
+    /// AppKit to quit as the Quit menu item does, and the composition is `failed`, so that quit ends the app at once.
+    private func stepAside(newer file: NewerStoreFile, at version: SchemaVersion, in window: MainWindowController) async -> AppRunEnd {
+        Log.launch.notice(
+            "a newer copy of Fabric changed \(cases: file) to version \(version.value, privacy: .public): this copy opens, registers and writes nothing, and asks to be quit")
+        await deferred.fail()
+        window.showNewerVersionPage { [weak self] in
+            self?.parts.activator.requestQuit()
+        }
+        let quitting = phase == .quitting
+        phase = .failed
+        return quitting ? .quit : .notComposed
     }
 
     /// The app quits, whichever way (the menu, the Dock, a quit event, the end of the session at log out), once every
@@ -542,6 +564,7 @@ package final class AppComposition {
                     return try? await readers.read { snapshot throws(StoreFailure) in try DockReads.name(of: room, locale: locale, in: snapshot) }.value
                 }),
             accounts: { await process.listedAccounts() },
+            unendedSessions: { await process.unendedSessions() },
             refreshAccounts: { [weak self] in await self?.accountsChanged(process) ?? .unreadable },
             openSession: { [weak self] account in await self?.openSession(for: account) },
             addAccount: { [weak self, weak window] in

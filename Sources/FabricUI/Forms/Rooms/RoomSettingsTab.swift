@@ -812,6 +812,7 @@ package final class SettingsEditSheet: FormSheetController {
         cancel.target = self
         cancel.action = #selector(cancelPressed)
         let save = FormKit.dialogButton(FormsCopy.saveChanges, style: .green)
+        save.refusesFirstClick = true
         save.target = self
         save.action = #selector(savePressed)
         save.keyEquivalent = "\r"

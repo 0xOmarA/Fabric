@@ -117,14 +117,29 @@ package actor UserNotificationPresenter: NotificationPresenter {
     package static func notificationRequest(for request: PresenterRequest, sounds: NotificationSounds) -> UNNotificationRequest {
         autoreleasepool {
             UNNotificationRequest(
-                identifier: request.identifier.rawValue, content: NotificationContentMapping.content(of: request, sounds: sounds), trigger: nil)
+                identifier: request.identifier.rawValue, content: NotificationContentMapping.content(of: request, sounds: sounds),
+                trigger: trigger(of: request.timing))
+        }
+    }
+
+    /// The center's trigger of `timing`: none (at once), or a one-time interval.
+    package static func trigger(of timing: PresentationTiming) -> UNTimeIntervalNotificationTrigger? {
+        switch timing {
+        case .now:
+            return nil
+        case .after(let delay):
+            let (seconds, attoseconds) = delay.components
+            return UNTimeIntervalNotificationTrigger(timeInterval: max(1, Double(seconds) + Double(attoseconds) / 1e18), repeats: false)
         }
     }
 
     /// Adds `request`, replacing a delivered notification with the same identifier, and reports it as delivered until
-    /// the center lists it.
+    /// the center lists it; a request shown after a delay is not delivered yet, so it is not reported.
     package func add(_ request: PresenterRequest) async throws(PresenterFailure) {
         try await addToCenter(request)
+        guard case .now = request.timing else {
+            return
+        }
         unlisted.added(DeliveredNotification(identifier: request.identifier, marker: request.marker), at: clock.now)
     }
 
@@ -165,12 +180,13 @@ package actor UserNotificationPresenter: NotificationPresenter {
         }
     }
 
-    /// Removes delivered notifications by identifier.
+    /// Removes delivered notifications, and requests still waiting for their delay, by identifier.
     package func remove(_ identifiers: [NotificationIdentifier]) async {
         guard !identifiers.isEmpty else {
             return
         }
         unlisted.removed(identifiers)
+        center.removePendingNotificationRequests(withIdentifiers: identifiers.map(\.rawValue))
         center.removeDeliveredNotifications(withIdentifiers: identifiers.map(\.rawValue))
     }
 }

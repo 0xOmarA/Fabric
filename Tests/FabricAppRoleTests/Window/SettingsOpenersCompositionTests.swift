@@ -276,7 +276,7 @@ struct SettingsOpenersCompositionTests {
     }
 
     /// Signing out the second account (Ben) asks about Ben's own keys, never the shown account's: with no session of
-    /// Ben's open, the question says Fabric couldn't check Ben's keys, although the shown account's store answers that
+    /// Ben's open, the question says Fabric couldn't check Ben's keys or Ben's unsent messages, although the shown account's store answers that
     /// it holds none; and it names Ben by the user ID the Settings rows know. The window lists Ben as signed in, as the
     /// Settings rows do (in the app both are the registry's rows; this registry still has Ben's row being created), since
     /// only an account the window lists has a live UI scope to ask through.
@@ -302,8 +302,8 @@ struct SettingsOpenersCompositionTests {
         await open.close()
 
         // Assert
-        #expect(asked == [AppCopy.signOutQuestion("@ben:fabric.test", risk: nil)])
-        #expect(asked != [AppCopy.signOutQuestion("@ben:fabric.test", risk: shownRisk)])
+        #expect(asked == [AppCopy.signOutQuestion("@ben:fabric.test", risk: nil, unsent: .unreadable)])
+        #expect(asked != [AppCopy.signOutQuestion("@ben:fabric.test", risk: shownRisk, unsent: .unreadable)])
         #expect(calls.left == [Self.ben.rawValue])
     }
 

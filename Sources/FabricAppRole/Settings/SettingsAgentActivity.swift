@@ -265,6 +265,7 @@ nonisolated package enum AgentActivityWords {
         case "file_not_allowed": L10n.agentsReasonFileNotAllowed()
         case "file_unreadable": L10n.agentsReasonFileUnreadable()
         case "file_not_prepared": L10n.agentsReasonFileNotPrepared()
+        case "other_server_not_allowed": L10n.agentsReasonOtherServerNotAllowed()
         case "result_too_large": L10n.agentsReasonResultTooLarge()
         case "fabric_restarted": L10n.agentsReasonFabricRestarted()
         case "internal_fault": L10n.agentsReasonInternalFault()

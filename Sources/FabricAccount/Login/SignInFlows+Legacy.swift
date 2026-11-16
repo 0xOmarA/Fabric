@@ -20,7 +20,8 @@ extension SignInFlows {
     }
 
     /// Signs in with a login token (`m.login.token`): the token of an SSO callback, or one generated on another
-    /// signed-in device (`POST /login/get_token`). Like the password sign-in it asks for a refresh token.
+    /// signed-in device (`POST /login/get_token`). Like the password sign-in it asks for a refresh token. The exchange
+    /// is a finishing request: a failure that can pass sends it again while the token lives (`login`).
     package func signIn(
         loginToken: String, on homeserver: HomeserverURL, deviceName: String? = nil
     ) async throws(SignInFailure) -> SignedInSession {
@@ -31,13 +32,17 @@ extension SignInFlows {
 
     /// Signs in through the homeserver's single sign-on: opens `/login/sso/redirect[/{idpId}]` in the browser
     /// sheet with the bundle-identifier callback naming a fresh attempt identifier, then exchanges the `loginToken`
-    /// of the one callback that names it, once.
+    /// of the one callback that names it; `observer` hears `.finishing` when the browser handed back and how the
+    /// exchange goes.
     package func signInWithSSO(
         on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent = .signIn,
-        deviceName: String? = nil
+        deviceName: String? = nil, observer: any SignInFinishObserver = SilentFinish()
     ) async throws(SignInFailure) -> SignedInSession {
         let token = try await ssoLoginToken(on: homeserver, provider: provider, intent: intent)
-        return try await signIn(loginToken: token, on: homeserver, deviceName: deviceName)
+        await observer.finishing(.finishing)
+        return try await login(
+            LoginRequest(type: .token, token: token, initialDeviceDisplayName: deviceName, refreshToken: true),
+            on: homeserver, observer: observer)
     }
 
     /// Opens the SSO redirect of a new attempt and returns the `loginToken` of its callback (sign-in, sign-up and
@@ -92,34 +97,30 @@ extension SignInFlows {
 
     /// Sends `request` to `POST /login` and builds the session from the answer.
     ///
-    /// A login token the server's sign-in limit refuses (429 `M_LIMIT_EXCEEDED`) was not used, and it came from a
-    /// browser round trip (SSO) or another device, so the same exchange goes again, at most
-    /// `rateLimitedTokenExchanges` times: the coordinator holds it at admission until the server's wait has passed. A
-    /// password refused by the limit is not resent; the person sees the wait and decides.
-    func login(_ request: LoginRequest, on homeserver: HomeserverURL) async throws(SignInFailure) -> SignedInSession {
+    /// A login token came from a browser round trip (SSO) or another device and lives a short while, so its exchange
+    /// is a finishing request (`finishing`): a failure that can pass (no connection, a timeout, a 5xx, the server's
+    /// sign-in limit, whose wait the coordinator's admission holds) sends the same token again while it lives, and a
+    /// refusal is final. A password is sent once: refused by the limit, the person sees the wait and decides.
+    func login(
+        _ request: LoginRequest, on homeserver: HomeserverURL, observer: any SignInFinishObserver = SilentFinish()
+    ) async throws(SignInFailure) -> SignedInSession {
         let received: Received<LoginResponse>
-        var limited = 0
-        while true {
-            do throws(NetworkFailure) {
-                received = try await sender.send(Login(request: request), scope: .anonymous(homeserver), options: options())
-                break
-            } catch {
-                guard case .rateLimited = error, request.type == .token, limited < Self.rateLimitedTokenExchanges else {
-                    throw SignInFailure(error)
+        do throws(NetworkFailure) {
+            if request.type == .token {
+                received = try await finishing(until: finishingDeadline(), observer: observer) { () async throws(NetworkFailure) in
+                    try await sender.send(Login(request: request), scope: .anonymous(homeserver), options: options())
                 }
-                limited += 1
-                Log.identity.notice("the server's sign-in limit held a login token exchange; it goes again after the wait")
+            } else {
+                received = try await sender.send(Login(request: request), scope: .anonymous(homeserver), options: options())
             }
+        } catch {
+            throw SignInFailure(error)
         }
         let response = received.value
         return SignedInSession(
             homeserver: homeserver, userId: response.userId, deviceId: response.deviceId, api: .legacy,
             tokens: IssuedTokens(login: response, issuedAt: issueInstant(of: received)), signIn: request.type == .password ? .password : .withoutPassword)
     }
-
-    /// The most times a login token exchange the server's limit refused goes again; the token's own short life ends a
-    /// longer wait with a definitive answer anyway.
-    static let rateLimitedTokenExchanges = 3
 }
 
 /// Reads the legacy SSO callback `<bundle id>:/sso/callback?attempt=<id>&loginToken=…` (sso_login.md, security

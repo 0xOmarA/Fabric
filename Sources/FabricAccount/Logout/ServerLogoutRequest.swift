@@ -14,15 +14,19 @@ internal import os
 /// MSC4254), the access token first and then the refresh token when one was issued, each with the session's
 /// client ID, and no `POST /logout`; the first answer that is not a success ends the attempt. A server that
 /// declared no revocation endpoint (the spec requires the field, so only a non-conforming server) gets
-/// `POST /logout`. A 2xx ends the session. To `POST /logout` a 401 means the token is already dead, which also
-/// counts as ended (a repeated logout of a dead token returns 401). A revocation endpoint answers 200 for a token it
-/// no longer knows (RFC 7009 2.2), so its 401 is `invalid_client`: the token was not revoked, and nothing a retry
-/// can change, so it is refused like every other definitive 4xx.
+/// `POST /logout`. A 2xx ends the session. To `POST /logout`, only `401 M_UNKNOWN_TOKEN` without `soft_logout` means
+/// the token is unknown, so the device is already gone, which also counts as ended (a repeated logout of a dead token
+/// answers it). With `soft_logout: true` the spec says the token is merely invalid (expired, or the server
+/// soft-logged-out the device) and the device still exists: the answer is `expired`, and the caller renews the access
+/// token with the session's refresh token (`renew`) and sends the logout again. Any other 401 says neither, and is
+/// refused like every other definitive 4xx. A revocation endpoint answers 200 for a token it no longer knows (RFC 7009
+/// 2.2), so its 401 is `invalid_client`: the token was not revoked, and is refused as well.
 ///
 /// ```swift
 /// switch await ServerLogoutRequest(sender: coordinator).end(record, trace: .random()) {
 /// case .ended: complete()
-/// case .refused(let status): completeWithoutServerLogout(status)
+/// case .expired: renewThenEndAgain()
+/// case .refused(let status): keepTrying(status)
 /// case .failed(let failure): retry(after: failure)
 /// }
 /// ```
@@ -54,7 +58,7 @@ package struct ServerLogoutRequest: Sendable {
     /// discards fail at once while offline, the journal waits).
     package func end(_ session: EndableSession, at homeserver: HomeserverURL, options: SendOptions) async -> ServerLogoutAnswer {
         switch session {
-        case .legacy(let access):
+        case .legacy(let access, _):
             return await logout(access, at: homeserver, options: options)
         case .oauth(let ending):
             guard let endpoint = ending.session.revocationEndpoint else {
@@ -69,10 +73,33 @@ package struct ServerLogoutRequest: Sendable {
                 let answer = await revoke(token, at: endpoint, clientId: ending.session.clientId, homeserver: homeserver, options: options)
                 switch answer {
                 case .ended: continue
-                case .refused, .failed: return answer
+                case .expired, .refused, .failed: return answer
                 }
             }
             return .ended
+        }
+    }
+
+    /// Renews the access token of a legacy `session` whose logout found it expired: `POST /refresh` with its refresh
+    /// token, anonymously, at `homeserver`. The renewed session carries the new access token and the new refresh token
+    /// (the old one when the answer named none, as the spec allows). A session without a refresh token, or an OAuth
+    /// one (renewed only at its token endpoint, which the journal does not hold), cannot be renewed.
+    package func renew(_ session: EndableSession, at homeserver: HomeserverURL, options: SendOptions) async -> SessionRenewal {
+        guard case .legacy(_, .issued(let refresh)) = session else {
+            return .impossible
+        }
+        do throws(NetworkFailure) {
+            let received = try await sender.send(Refresh(request: RefreshRequest(refreshToken: refresh)), scope: .anonymous(homeserver), options: options)
+            let answer = received.value
+            return .renewed(.legacy(answer.accessToken, refresh: .issued(answer.refreshToken ?? refresh)))
+        } catch {
+            switch error {
+            case .rejected(_, let status):
+                return .refused(status: status)
+            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
+                .protocolViolation, .cancelled, .localFault:
+                return .failed(error)
+            }
         }
     }
 
@@ -111,12 +138,15 @@ package struct ServerLogoutRequest: Sendable {
         }
     }
 
-    /// What a failed `POST /logout` means for the step: a dead token is an ended session, another definitive 4xx
-    /// is a refusal, everything else is retried.
+    /// What a failed `POST /logout` means for the step: an unknown token (`M_UNKNOWN_TOKEN` without `soft_logout`) is
+    /// an ended session, a token that is merely invalid (`soft_logout: true`) is `expired`, another definitive 4xx is
+    /// a refusal, everything else is retried.
     private static func answer(after failure: NetworkFailure) -> ServerLogoutAnswer {
         switch failure {
-        case .rejected(_, status: 401), .authentication(.tokenRejected), .authentication(.notSignedIn):
+        case .rejected(.unknownToken(.hard), status: 401), .authentication(.tokenRejected(_, .hard)):
             .ended
+        case .rejected(.unknownToken(.soft), status: 401), .authentication(.tokenRejected(_, .soft)):
+            .expired
         case .rejected(_, let status):
             .refused(status: status)
         case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
@@ -141,9 +171,24 @@ package struct ServerLogoutRequest: Sendable {
 
 /// What one server logout attempt achieved.
 package enum ServerLogoutAnswer: Sendable, Equatable {
-    /// The server ended the session, or its token was already dead.
+    /// The server ended the session, or answered that its token is unknown (the device is gone).
     case ended
+    /// The server answered that the access token is no longer valid but the device still exists (`soft_logout`): the
+    /// token expired, or the server soft-logged-out the session. Only a renewed token can end it.
+    case expired
     /// The server refused definitively with this status; nothing a retry can change.
+    case refused(status: Int)
+    /// The attempt failed; the journal applies the central retry policy.
+    case failed(NetworkFailure)
+}
+
+/// What renewing an expired session's access token achieved.
+package enum SessionRenewal: Sendable, Equatable {
+    /// The server issued new tokens: the session with them.
+    case renewed(EndableSession)
+    /// The session holds nothing to renew with: no refresh token, or an OAuth session.
+    case impossible
+    /// The server refused the refresh token definitively with this status.
     case refused(status: Int)
     /// The attempt failed; the journal applies the central retry policy.
     case failed(NetworkFailure)

@@ -26,6 +26,8 @@ package final class SettingsModel: Observable {
     private var storedAccounts: [SettingsAccount] = []
     /// Whether the list of accounts could be read the last time it was asked for.
     private var storedReadable = true
+    /// The users of the accounts signed out of this Mac whose session the server still lists.
+    private var storedUnended: [UserId] = []
     /// The account last chosen in the pane list or a pop-up.
     private var storedChosen: AccountKey?
     /// The row a destination asked to focus, until the pane focused it.
@@ -54,6 +56,13 @@ package final class SettingsModel: Observable {
     package var accounts: [SettingsAccount] {
         registrar.access(self, keyPath: \.accounts)
         return storedAccounts
+    }
+
+    /// The users of the accounts signed out of this Mac whose session the server still lists while Fabric keeps
+    /// trying to end it: the pane list says so for each, under the account rows (H-4).
+    package var unendedSessions: [UserId] {
+        registrar.access(self, keyPath: \.unendedSessions)
+        return storedUnended
     }
 
     /// Whether the list of accounts on this Mac could be read the last time it was asked for: while it cannot, the
@@ -198,6 +207,17 @@ package final class SettingsModel: Observable {
             return
         }
         select(accounts.first.map { .account($0.key, tab: tab(of: $0.key)) } ?? .notifications)
+    }
+
+    /// The accounts signed out of this Mac whose session the server still lists, by user, for the pane list's notice
+    /// under the account rows (H-4); none once every such session ended.
+    package func showUnendedSessions(_ users: [UserId]) {
+        guard users != storedUnended else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.unendedSessions) {
+            storedUnended = users
+        }
     }
 
     /// `account` left this Mac (signed out or removed): its row goes at once and stops being the chosen account, and a
