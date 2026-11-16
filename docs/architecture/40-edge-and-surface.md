@@ -2757,7 +2757,7 @@ package enum CallSessionPhase: Sendable, Equatable {
 | any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
 | any non-ended | remote hangup, or the other party leaves the room | | `ended(.remoteHangup(reason))` |
 | any non-ended | capture or engine failure | send hangup `user_media_failed` | `ended(.mediaFailed(reason))` |
-| any non-ended | a signalling send whose transmit request has been attempted and has not succeeded within 10 s of its first attempt (time spent before the first transmit attempt, waiting for key shares or the once-per-boot identity gate, does not count, attack R1-IC-12), or an invite or answer still unsent when the invite's lifetime ends | cancel pending signalling intents | `ended(.signallingFailed)` |
+| any non-ended | a signalling send whose transmit request has been attempted and has not succeeded within 10 s of its first attempt (time spent before the first transmit attempt, waiting for key shares or the once-per-boot identity gate, does not count, attack R1-IC-12), or an invite or answer still unsent when the invite's lifetime ends | cancel pending signalling intents; then, when this device had submitted its invite (`inviting`) or its answer (`connecting` and later), one untracked `m.call.hangup` (`user_hangup`), which its send's retry delivers when the network returns | `ended(.signallingFailed)` |
 
 Signalling sends are commands into DC's room-send intent kind (backbone 10.4)
 on a dedicated lane per call (`LaneKey.call(RoomId, CallID)`, requested, 6.3):

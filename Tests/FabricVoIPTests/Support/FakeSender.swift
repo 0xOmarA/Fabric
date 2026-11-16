@@ -18,6 +18,11 @@ final class FakeSender: CallSignalSender {
         state.withLock { $0.cancelled }
     }
 
+    /// For each cancellation in order, how many submissions came before it.
+    var cancelledAfter: [Int] {
+        state.withLock { $0.cancelledAfter }
+    }
+
     /// The event types submitted, in order.
     var types: [String] {
         submissions.map(\.signal.eventType)
@@ -30,7 +35,10 @@ final class FakeSender: CallSignalSender {
 
     /// Records a cancellation.
     func cancelPending(_ call: CallKey) async {
-        state.withLock { $0.cancelled.append(call) }
+        state.withLock { state in
+            state.cancelled.append(call)
+            state.cancelledAfter.append(state.submissions.count)
+        }
     }
 
     /// The last submission of `type`; a missing one is a broken test.
@@ -56,6 +64,8 @@ private struct SenderState: Sendable {
     var submissions: [Submission] = []
     /// Cancelled calls in order.
     var cancelled: [CallKey] = []
+    /// The submission count at each cancellation.
+    var cancelledAfter: [Int] = []
 }
 
 /// A fixed ICE server list.
