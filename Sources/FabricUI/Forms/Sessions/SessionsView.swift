@@ -57,9 +57,14 @@ nonisolated package enum SessionsCopy {
         }
     }
 
-    /// What signing out names.
-    package static func signOutWarning(count: Int) -> String {
-        count == 1 ? "This session will be signed out and its keys will no longer reach new messages." : "\(count) sessions will be signed out and their keys will no longer reach new messages."
+    /// What signing out names: the device by its name and ID, as its row shows them, so the person confirms the device
+    /// they meant; a count when there are several.
+    package static func signOutWarning(_ devices: [DeviceId], in sessions: [DeviceSession]) -> String {
+        guard devices.count == 1, let device = devices.first else {
+            return "\(devices.count) sessions will be signed out and their keys will no longer reach new messages."
+        }
+        let name = sessions.first { $0.id == device }?.name?.revealForDisplay() ?? unnamed
+        return "“\(name)” (\(device.rawValue)) will be signed out and its keys will no longer reach new messages."
     }
 
     /// What an action ended with.
@@ -118,8 +123,8 @@ struct SessionsView: View {
             PrefsStatusLine(SessionsCopy.loading)
         case (_, .failed(let notice)):
             PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
-        case (.confirmingSignOut(let devices), .listed):
-            PrefsStatusLine(SessionsCopy.signOutWarning(count: devices.count))
+        case (.confirmingSignOut(let devices), .listed(let sessions)):
+            PrefsStatusLine(SessionsCopy.signOutWarning(devices, in: sessions))
             PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut) { model.confirmSignOut() }])
                 .padding(.top, 8)
         case (.signingOut, .listed(let sessions)), (.renaming, .listed(let sessions)), (.decliningOldSessions, .listed(let sessions)):
