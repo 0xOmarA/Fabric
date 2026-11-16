@@ -27,11 +27,12 @@ import secrets
 import subprocess
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
+import rows_d3 as d3
 import steps
 from kit import Fail, Row, row
 
@@ -88,8 +89,8 @@ TRANSIENT = ("no windows", "no menu bar")
 WINDOW_BUTTONS = {"AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton", "AXIncrementPage",
                   "AXDecrementPage", "AXIncrementArrow", "AXDecrementArrow"}
 # Commands that act on "the window in front" are dropped while a test copy is not the frontmost application, which it
-# never is (the shared app until branch `suite-seams` lands); a surface reached only through one says so.
-NOT_FRONTMOST = "a test copy is never frontmost, so commands for the window in front are dropped (suite-seams)"
+# never is; a surface reached only through one says so (Edit › Find › Search).
+NOT_FRONTMOST = "a test copy is never frontmost, so commands for the window in front are dropped"
 
 
 def drive(ctx: "Context", *arguments: str, timeout: float = 30) -> subprocess.CompletedProcess:
@@ -466,8 +467,9 @@ def open_settings(ctx: "Context") -> None:
     drive(ctx, "menu", "Fabric/Settings…")
 
 
-# The Settings section list: the account rows (one here), Add Account…, the hairline, then the panes (DESIGN 3.24).
-FIRST_PANE_ROW = 3
+# The Settings section list: the account rows (one here), Add Account… (the hairline drawn at its foot), then the panes
+# (DESIGN 3.24).
+FIRST_PANE_ROW = 2
 
 
 def settings_pane(name: str, outcome: Optional[Dict[str, Any]] = None,
@@ -519,16 +521,25 @@ def close_settings(ctx: "Context") -> None:
     ctx.t.wait("the Settings window to close", lambda: not shown(ctx, label="Settings sections"), 20)
 
 
+# The call window's Leave: its words read "Leave" and its tooltip "Leave Call"; its identifier names it in any language.
+CALL_WINDOW = {"role": "AXButton", "label": "hangUp"}
+
+
 def start_voice_call(ctx: "Context") -> None:
+    """Presses the header's Start Voice Call with bob as VoiceOver does; when no call window comes, the failure names
+    what the app's call log said after the press, so the cause is read, not guessed."""
     close_settings(ctx)
+    pressed = datetime.now() - timedelta(seconds=1)
     try:
-        press_until(ctx, "the call window", ["role=AXButton;label=Start Voice Call"], {"exact": "Leave Call"}, 30)
+        press_until(ctx, "the call window", ["role=AXButton;label=Start Voice Call with"], CALL_WINDOW, 30)
     except Fail as failure:
-        raise Fail(f"{failure}; {NOT_FRONTMOST}") from None
+        lines = [e.get("eventMessage", "")[:200] for e in ctx.t.log(
+            f'processID == {ctx.app.pid} AND category == "voip"', since=pressed)]
+        raise Fail(f"{failure}; the app's call log after the press: {'; '.join(lines[-6:]) or 'nothing'}") from None
 
 
 def leave_call(ctx: "Context") -> None:
-    drive(ctx, "press", "role=AXButton;exact=Leave Call")
+    drive(ctx, "press", "role=AXButton;id=hangUp")
 
 
 PANES = ["Notifications", "Appearance", "Messages & media", "Calls", "Privacy & security", "Agents", "Storage",
@@ -557,10 +568,11 @@ SURFACES: List[Surface] = [
     Surface("recovery sheet", lambda ctx: (settings_pane("Privacy & security")(ctx),
                                            press_button("Set Up Recovery…", {"text": "Set up recovery"})(ctx)),
             {"text": "Set up recovery"}, cancel_sheet),
-    # A fresh account with one device shows no Verify This Device; Conversation › Verify… is a front-window command.
-    Surface("verification sheet", press_button("Verify This Device", {"text": "Verify"}), {"text": "Verify"},
+    # Privacy & security offers Verify This Mac… only while another device of the account can verify this one: alice's
+    # phone, which holds the account's cross-signing identity (`k6`). The recovery sheet left the pane showing.
+    Surface("verification sheet", press_button("Verify This Mac…", {"text": "Verify"}), {"text": "Verify"},
             cancel_sheet),
-    Surface("call window", start_voice_call, {"exact": "Leave Call"}, leave_call),
+    Surface("call window", start_voice_call, CALL_WINDOW, leave_call),
 ]
 
 
@@ -618,7 +630,14 @@ def send_and_react(ctx: "Context") -> None:
 @row("K6", "VoiceOver reaches and operates every screen", unlocked=True)
 def k6(t: Row) -> None:
     server = t.server()
-    ctx = Context(t, t.launch(agent=False), server, server.register("alice"), server.register("bob"))
+    alice, bob = server.register("alice"), server.register("bob")
+    # Alice's phone (a matrix-nio device) publishes the account's cross-signing identity and signs itself, as the owner's
+    # account is set up, so this Mac can be verified by it: the app offers Verify this Mac on the first-run page (skipped)
+    # and Verify This Mac… in Settings, which the verification sheet's surface presses.
+    phone = d3.NioHost(t).open(alice, "alice's phone")
+    phone.call("ext_ei_verify_identity", password=alice.password)
+    t.note(f"outside the app: alice's phone {phone.device_id} published a cross-signing identity and signed itself")
+    ctx = Context(t, t.launch(agent=False), server, alice, bob)
     for surface in SURFACES:
         if surface.name == "thread":
             send_and_react(ctx)

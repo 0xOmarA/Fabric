@@ -1,0 +1,323 @@
+"""K11, K12 and B25: what others can see never happens on a click that only brings Fabric forward, or on leaving a
+field. Each settles a question the reading audits of 2026-11-15 left to a real-app check
+(`.build/audits/reaches-others-and-silent-presses-2.md` to `-4.md`, "What I did not cover").
+
+A test copy is never the active application, so every real click a row posts to it (`App.click`, mouse-down and
+mouse-up at the element's middle, to the copy's own process) is a first click from another app. The rule: such a click
+may bring Fabric forward and nothing else; it never sends, joins, saves or approves (`Sources/FabricUI/Shell/
+FirstClick.swift`). Each part makes the real click, waits 3 s and reads the server (or the client) to see that nothing
+happened, then presses the same control through Accessibility, as the person's second click would, and reads that it
+then did happen: so the part shows both that the first click did nothing and that it was aimed at the right control.
+
+K11: SwiftUI buttons, which `FirstClick.swift` cannot list (row A16 covers Send and the editor's Save, row A17 Try
+Again and Room Settings' Save Changes): Settings › Privacy & security › Create Identity, the profile Photo sheet's Save, a message report's Send
+Report, and the Allow of a connected program's request in Settings › Agents.
+
+K12: leaving a field without Return sends and saves nothing: the Ask to Join message field in Browse Public Rooms, and
+Settings' Name and Status fields (the person's own; leaving them used to save, the owner's rule is that only Return or
+the field's own button does). The field is left the way Tab leaves it, by moving the keyboard to another element
+through Accessibility (`axdrive focus`); a keystroke is never posted.
+
+B25: a first click on a details row's label: "Join Earlier Conversation" in the details of a conversation that
+replaced one alice never joined. The label is text inside the row; the click must not join the earlier conversation.
+"""
+
+from __future__ import annotations
+
+import secrets
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+import kit
+import matrix
+import mcp_client
+import rows_a10_b20 as b20
+import rows_a4_a5 as a5
+import rows_a16 as a16
+import rows_b11 as b11
+import rows_b12 as b12
+import steps
+from kit import App, Fail, Row, row
+
+REFUSAL_WAIT = 3.0
+
+
+class Parts:
+    """Runs a row's parts one after another; a failed part is noted and the next runs, the row failing at the end."""
+
+    def __init__(self, t: Row):
+        self.t = t
+        self.failures: List[str] = []
+
+    def run(self, name: str, body: Callable[[], None]) -> None:
+        try:
+            body()
+            self.t.note(f"[{name}] ok")
+        except Fail as failure:
+            self.failures.append(f"[{name}] {failure}")
+            self.t.note(f"[{name}] FAILED: {failure}")
+
+    def end(self) -> None:
+        if self.failures:
+            raise Fail(f"{len(self.failures)} part(s) failed: " + " ; ".join(self.failures))
+
+
+def refused(t: Row, app: App, query: str, what: str, happened: Callable[[], Any]) -> None:
+    """A real first click on `query`, then 3 s in which `happened` must stay false; fails naming `what` when it acted."""
+    app.click(query)
+    until = time.monotonic() + REFUSAL_WAIT
+    while time.monotonic() < until:
+        found = happened()
+        if found:
+            raise Fail(f"a real click on {what}, made from another app, acted ({found}): that click may only bring "
+                       f"Fabric forward. {a16.what_the_click_met(app, query, control=True)}")
+        time.sleep(0.25)
+    t.note(f"a real click on {what} from another app did nothing in {REFUSAL_WAIT:g} s")
+
+
+def png(side: int = 96) -> bytes:
+    return b11.png(side)
+
+
+def master_key(user: matrix.User) -> Optional[dict]:
+    answer = user.call("POST", "/_matrix/client/v3/keys/query", {"device_keys": {user.user_id: []}})
+    return (answer.get("master_keys") or {}).get(user.user_id)
+
+
+def open_settings_pane(t: Row, app: App, pane: str) -> None:
+    """Settings…, then the pane `pane` by its row's name (K6S proves each row reads and presses its name)."""
+    b20.act(app, "menu", f"{kit.plist_value(app.row.bundle, 'CFBundleName')}/Settings…")
+    app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
+    cell = t.wait(f"the Settings row “{pane}”", lambda: app.find(role="AXCell", exact=pane), 20)
+    app.press(f"path={cell['path']}")
+
+
+# MARK: K11
+
+
+@row("K11", "A first click from another app on a SwiftUI button does nothing others see", unlocked=True)
+def k11(t: Row) -> None:
+    server = t.server()
+    proxy = b12.Recorder(t, server.url)
+    alice, bob = server.register("alice"), server.register("bob")
+    room_name = f"Reports {secrets.token_hex(2)}"
+    room = bob.create_room(room_name, invite=[alice.user_id])
+    alice.join(room)
+    words = f"report me {secrets.token_hex(3)}"
+    event = bob.send_text(room, words)
+    chosen = t.folder / "photo-source" / "photo.png"
+    chosen.parent.mkdir(exist_ok=True)
+    chosen.write_bytes(png())
+    app = t.launch(agent=True, extra_env=t.choose_files(chosen))
+    steps.sign_in(t, app, b12.Endpoint(proxy.url), alice)
+    parts = Parts(t)
+
+    def report() -> None:
+        b12.open_conversation(t, app, room_name)
+        cell = t.wait(f"the message “{words}” in the transcript", lambda: a16.message_cell(app, words), 30)
+        action = next((a for a in cell.get("actions", []) if a.startswith("Name:Report")), None)
+        if action is None:
+            raise Fail(f"the message offers no Report action through Accessibility: {cell.get('actions')}")
+        app.ax("action", f"path={cell['path']}", action)
+        app.wait_for("the report form's Send Report", 20, role="AXButton", exact="Send Report")
+        reason = f"report reason {secrets.token_hex(3)}"
+        app.set("role=AXTextField;label=Reason", reason)
+        path = f"/_matrix/client/v3/rooms/{room}/report/{event}"
+
+        def sent() -> List[Dict[str, Any]]:
+            return proxy.requests(lambda r: r["path"].startswith(f"/_matrix/client/v3/rooms/{room}/report"))
+
+        refused(t, app, "role=AXButton;exact=Send Report", "Send Report in a message's report form", sent)
+        app.press("role=AXButton;exact=Send Report")
+        found = t.wait("the report at the server after Send Report was pressed", sent, 30)
+        t.check(found[0]["path"] == path and (found[0].get("body") or {}).get("reason") == reason,
+                f"Send Report pressed through Accessibility: the server received POST {found[0]['path']} with the "
+                f"typed reason")
+        steps.wait_shows_anywhere(t, app, "Your report was sent", timeout=30)
+        if app.find(role="AXButton", exact="Done"):
+            app.press("role=AXButton;exact=Done")
+
+    def photo_save() -> None:
+        b20.open_account_information(t, app, alice)
+        actions = b20.photo_actions(app)
+        choose = next((a for a in actions if a.startswith("Name:Choose Photo")), None)
+        if choose is None:
+            raise Fail(f"the profile photo offers no Choose Photo action through Accessibility: {actions}")
+        b20.act(app, "action", b20.PHOTO, choose)
+        save = t.wait("the Photo sheet's Save", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Save"
+             and any(n["path"].startswith(s["path"] + "/") for s in app.tree() if s["role"] == "AXSheet")), None), 20)
+
+        def saved() -> Optional[str]:
+            return b20.profile(bob, alice.user_id).get("avatar_url")
+
+        refused(t, app, f"path={save['path']}", "the Photo sheet's Save", saved)
+        app.press(f"path={save['path']}")
+        url = t.wait("the server's profile to hold the picture after Save was pressed", saved, 45)
+        t.note(f"Save pressed through Accessibility: the server's profile holds {url}")
+
+    def create_identity() -> None:
+        t.check(master_key(alice) is None, "the account has no cross-signing identity on the server")
+        open_settings_pane(t, app, "Privacy & security")
+        app.wait_for("Create Identity", 30, role="AXButton", exact="Create Identity")
+        refused(t, app, "role=AXButton;exact=Create Identity", "Settings' Create Identity", lambda: master_key(alice))
+        app.press("role=AXButton;exact=Create Identity")
+        asked = a5.answer_password_stage(t, app, alice.password, timeout=15)
+        key = t.wait("a cross-signing identity on the server after Create Identity was pressed",
+                     lambda: master_key(alice), 60)
+        t.note(f"Create Identity pressed through Accessibility{' (then a password stage)' if asked else ''}: the "
+               f"server holds alice's master key {list((key.get('keys') or {}).values())[:1]}")
+
+    def allow() -> None:
+        client = mcp_client.connect(t, app)
+        code = mcp_client.first_refusal(t, client)
+        sheet = mcp_client.review(t, app, code)
+        understand = mcp_client._in_sheet(sheet, "AXCheckBox", "I understand")
+        if understand is not None and str(understand.get("value")) != "1":
+            app.press(f"path={understand['path']}")
+        allow_node = t.wait("Allow to be enabled", lambda: (lambda s: next(
+            (n for n in s["nodes"] if n["role"] == "AXButton" and mcp_client._label(n) == "Allow" and n.get("enabled")),
+            None) if s else None)(mcp_client._sheet(app)), 15)
+
+        def approved() -> Optional[str]:
+            answer = client.call("list_accounts", {})
+            return None if mcp_client.request_code(answer) else "the client's list_accounts was answered"
+
+        refused(t, app, f"path={allow_node['path']}", "Allow on the program's request", approved)
+        app.press(f"path={allow_node['path']}")
+        t.wait("the client's call to be answered after Allow was pressed", approved, 60)
+        t.note("Allow pressed through Accessibility: the program's next call was answered")
+
+    parts.run("Send Report", report)
+    parts.run("the Photo sheet's Save", photo_save)
+    parts.run("Create Identity", create_identity)
+    parts.run("Allow", allow)
+    parts.end()
+
+
+# MARK: K12
+
+
+def displayname(reader: matrix.User, user: matrix.User) -> Optional[str]:
+    return b20.profile(reader, user.user_id).get("displayname")
+
+
+def status_msg(reader: matrix.User, user: matrix.User) -> Optional[str]:
+    return reader.call("GET", f"/_matrix/client/v3/presence/{matrix.quote(user.user_id)}/status").get("status_msg")
+
+
+def left_unsaved(t: Row, app: App, field: str, other: str, value: str, what: str,
+                 held: Callable[[], Optional[str]]) -> None:
+    """Types `value` into `field`, moves the keyboard to `other` (as Tab does), and reads for 3 s that `held` (the
+    server's value) did not become `value`; then AXConfirm (Return) on the field must save it."""
+    app.ax("focus", field, check=False)
+    app.set(field, value)
+    moved = app.ax("focus", other, check=False)
+    until = time.monotonic() + REFUSAL_WAIT
+    while time.monotonic() < until:
+        if held() == value:
+            raise Fail(f"leaving {what} without Return saved “{value}” on the server: only Return or the field's own "
+                       f"button may")
+        time.sleep(0.25)
+    t.note(f"{what}: typed “{value}”, then the keyboard moved to another field (exit {moved.returncode}): the server "
+           f"still holds “{held()}” after {REFUSAL_WAIT:g} s")
+    app.ax("focus", field, check=False)
+    app.ax("action", field, "AXConfirm")
+    t.wait(f"the server to hold {what}'s “{value}” after Return", lambda: held() == value, 30)
+    t.note(f"{what}: Return (AXConfirm) saved “{value}” on the server")
+
+
+@row("K12", "Leaving a field without Return sends and saves nothing", unlocked=True)
+def k12(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    knock_name = f"Knock here {secrets.token_hex(2)}"
+    knock_room = bob.call("POST", "/_matrix/client/v3/createRoom", {
+        "name": knock_name, "preset": "private_chat", "visibility": "public", "room_version": "10",
+        "initial_state": [{"type": "m.room.join_rules", "state_key": "", "content": {"join_rule": "knock"}}]})["room_id"]
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, alice)
+    parts = Parts(t)
+
+    def ask_to_join() -> None:
+        app.menu("File/Browse Public Rooms…")
+        app.wait_for("the directory sheet", 30, label="Browse Public Rooms")
+        row_node = t.wait(f"the directory's row of “{knock_name}”", lambda: next(
+            (n for n in app.tree() if n["role"] in ("AXRow", "AXCell", "AXGroup")
+             and (n.get("description") or n.get("title") or "").startswith(knock_name)), None), 30)
+        ask = t.wait("its Ask to Join", lambda: next(
+            (n for n in app.tree() if n["path"].startswith(row_node["path"] + "/") and n["role"] == "AXButton"
+             and "Ask to Join" in (n.get("title"), n.get("description"))), None), 15)
+        app.press(f"path={ask['path']}")
+        box = t.wait("the Ask to Join message field", lambda: next(
+            (n for n in app.tree() if n["role"] in ("AXTextArea", "AXTextField")
+             and "Add a message" in " ".join(str(n.get(k) or "") for k in ("title", "description", "placeholder"))),
+            None), 15)
+        field = f"path={box['path']}"
+        message = f"please let me in {secrets.token_hex(2)}"
+        app.ax("focus", field, check=False)
+        app.set(field, message)
+        search = app.find(role="AXTextField")
+        moved = app.ax("focus", f"path={search['path']}" if search else "role=AXButton;exact=Send Request", check=False)
+
+        def knocked() -> Optional[str]:
+            return bob.membership(knock_room, alice.user_id) == "knock" and "alice's knock is on the server" or None
+
+        until = time.monotonic() + REFUSAL_WAIT
+        while time.monotonic() < until:
+            if knocked():
+                raise Fail("leaving the Ask to Join message field without Send Request knocked on the room: the room's "
+                           "moderators would see a request alice never sent")
+            time.sleep(0.25)
+        t.note(f"Ask to Join: “{message}” typed, the keyboard moved out of the field (exit {moved.returncode}): no "
+               f"knock on the server after {REFUSAL_WAIT:g} s")
+        if app.find(role="AXButton", exact="Send Request"):
+            app.press("role=AXButton;exact=Send Request")
+            t.wait("alice's knock after Send Request was pressed", knocked, 30)
+            t.note("Send Request pressed through Accessibility: the server holds alice's knock")
+
+    def name_and_status() -> None:
+        b20.open_account_information(t, app, alice)
+        left_unsaved(t, app, b20.NAME, "role=AXTextField;label=Status", f"Alice {secrets.token_hex(2)}",
+                     "the Name field", lambda: displayname(bob, alice))
+        left_unsaved(t, app, "role=AXTextField;label=Status", b20.NAME, f"Away {secrets.token_hex(2)}",
+                     "the Status field", lambda: status_msg(bob, alice))
+
+    parts.run("Ask to Join", ask_to_join)
+    parts.run("Name and Status", name_and_status)
+    parts.end()
+
+
+# MARK: B25
+
+
+@row("B25", "A first click on a details row's label from another app joins nothing", unlocked=True)
+def b25(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    name = f"Before {secrets.token_hex(2)}"
+    old = bob.create_room(name, invite=[])
+    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(old)}/state/m.room.join_rules/", {"join_rule": "public"})
+    version = bob.call("GET", "/_matrix/client/v3/capabilities")["capabilities"]["m.room_versions"]["default"]
+    new = bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(old)}/upgrade", {"new_version": version})["replacement_room"]
+    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(new)}/state/m.room.name/", {"name": f"After {name}"})
+    bob.invite(new, alice.user_id)
+    alice.join(new)
+    t.check(bob.membership(old, alice.user_id) != "join",
+            f"bob upgraded “{name}” to {new}; alice joined only the new conversation")
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, alice)
+    b12.open_conversation(t, app, f"After {name}")
+    label = b12.show_details(t, app, f"After {name}", lambda: next(
+        (n for n in app.tree() if n["role"] == "AXStaticText"
+         and "Join Earlier Conversation" in (n.get("value"), n.get("title"), n.get("description"))), None),
+        "the details' Join Earlier Conversation")
+
+    def joined() -> Optional[str]:
+        return bob.membership(old, alice.user_id) == "join" and "alice joined the earlier conversation" or None
+
+    query = f"path={label['path']}"
+    refused(t, app, query, "the label “Join Earlier Conversation” in the details", joined)
+    t.note(f"where that click went: {a16.what_the_click_met(app, query)}")
+    t.note("the earlier conversation's members saw nothing: alice is not in it")
