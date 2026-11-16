@@ -38,6 +38,13 @@ enum StandInServer {
         fakeTuwunel(arguments: "--versions-status 200 --registration")
     }
 
+    /// The shell body of a stand-in that registers as `registering()` does but keeps every connection open after an
+    /// answer and drops, unanswered, a second request on one: what a client meets on a pooled connection that tuwunel
+    /// closed as idle.
+    static func registeringDroppingReusedConnections() -> String {
+        fakeTuwunel(arguments: "--versions-status 200 --registration --drop-reused-connections")
+    }
+
     /// The shell body that runs `fake_tuwunel.py` with `arguments` and the launcher's own.
     private static func fakeTuwunel(arguments: String) -> String {
         let environment = HarnessEnvironment.current
