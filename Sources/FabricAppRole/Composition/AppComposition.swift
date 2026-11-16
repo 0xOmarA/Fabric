@@ -821,8 +821,9 @@ package final class AppComposition {
         return rooms
     }
 
-    /// Rewrites the connected programs' approvals stored in their older form into the form this build writes, before the
-    /// background part is registered (agent access 4.2; `AccessGrantWriter.resealFirstForm`): an older build's background
+    /// Rewrites the connected programs' approvals stored in their older form into the form this build writes, beside the
+    /// runtime's start and before any pass of the background part's registration, which waits for it (agent access 4.2;
+    /// `AccessGrantWriter.resealFirstForm`; `RegistrationRuns`): an older build's background
     /// part still running after an update then acts for none of them on the older form's "don't ask". It runs at every
     /// launch and rewrites nothing once every approval is in the new form; one it cannot rewrite now (a locked sealing
     /// key) is tried again at the next launch, and the import gate refuses that program's unapproved commands meanwhile.
@@ -852,10 +853,15 @@ package final class AppComposition {
         let helpers = helpers
         let queue = queue
         let signals = process.signals.incoming()
-        await Self.resealOldApprovals(of: process)
         let registrar = Self.registrar(of: process)
         let activity = process.environment.time.activity
-        let registrations = registrar.map { RegistrationRuns(registrar: $0, activity: activity) }
+        // Beside the runtime, never in front of it: only the background part's registration waits for the rewrite, its
+        // passes held until the rewrite opens them.
+        let registrations = registrar.map { RegistrationRuns(registrar: $0, activity: activity, open: false) }
+        _ = activity.root("app.resealApprovals") {
+            await Self.resealOldApprovals(of: process)
+            registrations?.open()
+        }
         await withTrackedTaskGroup(in: activity, of: RuntimeChild.self) { group in
             group.addTask("app.runtime") {
                 await process.runtime.run()
@@ -1263,31 +1269,55 @@ nonisolated private enum RuntimeChild: Sendable {
 /// after it, so requests made together cost one more pass. The next launch's first pass reconciles whatever a cut call
 /// left: an item still registered that is not wanted is removed, one that is wanted and missing is registered.
 nonisolated final class RegistrationRuns: Sendable {
-    /// The registrar.
-    private let registrar: AgentRegistrar
+    /// One pass: the registrar's reconciliation, logged.
+    private let pass: @Sendable () async -> Void
     /// Where the passes run.
     private let activity: Activity
     /// The passes not yet ended, and whether the app stopped asking.
     private let state = Mutex(RegistrationRunsState())
 
-    /// Passes of `registrar` as tasks of `activity`.
-    init(registrar: AgentRegistrar, activity: Activity) {
-        self.registrar = registrar
+    /// Passes of `registrar` as tasks of `activity`; closed (`open: false`), requests start nothing until `open()`.
+    convenience init(registrar: AgentRegistrar, activity: Activity, open: Bool = true) {
+        self.init(activity: activity, open: open) { await registrar.reconcileLogging() }
+    }
+
+    /// Passes running `pass` as tasks of `activity`; closed, requests start nothing until `open()`.
+    init(activity: Activity, open: Bool, pass: @escaping @Sendable () async -> Void) {
+        self.pass = pass
         self.activity = activity
+        state.withLock { $0.closed = !open }
+    }
+
+    /// Lets passes run: the launch's rewrite of older approvals ended, so this build's background part is never
+    /// registered while an approval is still in the form an older build reads as asking nothing. A request made while
+    /// closed starts its pass now.
+    func open() {
+        let asked = state.withLock { runs -> Bool in
+            runs.closed = false
+            defer { runs.askedWhileClosed = false }
+            return runs.askedWhileClosed
+        }
+        if asked {
+            request()
+        }
     }
 
     /// Asks for one more pass, unless the app is quitting.
     func request() {
-        let registrar = registrar
+        let pass = pass
         let activity = activity
         state.withLock { runs in
             guard !runs.stopped else {
                 return
             }
+            guard !runs.closed else {
+                runs.askedWhileClosed = true
+                return
+            }
             runs.last &+= 1
             let number = runs.last
             runs.tasks[number] = activity.root("app.agentReconcile") { [self] in
-                await registrar.reconcileLogging()
+                await pass()
                 ended(number)
             }
         }
@@ -1322,6 +1352,10 @@ nonisolated private struct RegistrationRunsState {
     var last: UInt64 = 0
     /// Whether the app stopped asking.
     var stopped = false
+    /// Whether passes wait for `open()`.
+    var closed = false
+    /// Whether a pass was asked for while closed.
+    var askedWhileClosed = false
 }
 
 /// The app's use of the registrar: reconciliation whose outcome is logged, never thrown into the run.
