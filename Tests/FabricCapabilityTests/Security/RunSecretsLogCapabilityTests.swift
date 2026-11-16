@@ -80,7 +80,6 @@ struct RunSecretsLogCapabilityTests {
                 await app.press(.confirmSas, on: sheet)
                 try await app.settle(sheet: "the verification finished") { if case .finished = $0 { true } else { false } }
 
-                // The secrets, read back from where each lives.
                 var needles = SecretNeedles()
                 needles.text("the password", alice.password)
                 let proxied = try await app.listener.log()
@@ -125,7 +124,6 @@ struct RunSecretsLogCapabilityTests {
                 ]
                 let records = tap.records
                 let leaks = records.flatMap { record in needles.found(in: record.text).map { "\($0) at \(record.level): \(record.publicText.prefix(160))" } }
-                // A logged request path or URL holds an identifier percent-encoded, so each line is also read decoded.
                 let publicIdentifiers = records.flatMap { record in
                     let shown = [record.publicText, record.publicText.removingPercentEncoding ?? record.publicText]
                     return identifiers.filter { identifier in shown.contains { $0.contains(identifier) } }

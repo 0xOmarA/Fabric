@@ -22,8 +22,13 @@ import Testing
 struct SecretsLogShowSystemTests {
     /// The run's entries in the unified log hold no secret, no message body and no identifier in clear.
     @Test func theUnifiedLogKeepsNoSecretBodyOrIdentifierInClear() async throws {
-        let read = try await LogShowRun.run()
+        // Arrange
+        let markers = LogShowMarkers()
 
+        // Act
+        let read = try await LogShowRun.run(markers)
+
+        // Assert
         #expect(!read.entries.isEmpty, "log show read nothing of the hosts")
         #expect(read.leaks.isEmpty, "entries holding a secret or a body: \(read.leaks.prefix(3))")
         #expect(read.identifiersInClear.isEmpty, "entries showing an identifier in clear: \(read.identifiersInClear.prefix(3))")
@@ -37,8 +42,13 @@ struct SecretsLogShowSystemTests {
 struct SecretsLogShowReportTests {
     /// The run's entries in the unified log and the secrets among them.
     @Test func secretsAndUserTextInTheUnifiedLogReport() async throws {
-        let read = try await LogShowRun.run()
+        // Arrange
+        let markers = LogShowMarkers()
 
+        // Act
+        let read = try await LogShowRun.run(markers)
+
+        // Assert
         try ReportRun.record(try ReportFigure(scenario: "secrets.logShow.entries", unit: .count, samples: [Int64(read.entries.count)]))
         try ReportRun.record(
             try ReportFigure(scenario: "secrets.logShow.leaks", unit: .count, samples: [Int64(read.leaks.count)], target: FigureTarget(.median, limit: 0)))
@@ -58,13 +68,12 @@ private struct LogShowRun: Sendable {
     /// The canaries found.
     let canaries: [String]
 
-    /// Runs the hosts and reads the log.
-    static func run() async throws -> LogShowRun {
+    /// Runs the hosts with `markers` as the run's texts and reads the log.
+    static func run(_ markers: LogShowMarkers) async throws -> LogShowRun {
         try await ProcessRig.with { rig in
             let bob = try await rig.tenant.registerUser(prefix: "bob")
             let alice = try await rig.tenant.registerUser(prefix: "alice")
             let room = try await rig.room(createdBy: bob, joining: [alice])
-            let markers = LogShowMarkers()
             let app = try await rig.launch(.app)
             let account = try await rig.signIn(alice, through: app)
             _ = try await app.waitForOwning(account.key)
