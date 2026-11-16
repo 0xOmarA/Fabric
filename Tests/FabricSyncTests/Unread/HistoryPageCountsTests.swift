@@ -182,6 +182,123 @@ struct HistoryPageCountsTests {
         #expect(try await fixture.auditMatches(Self.room))
     }
 
+    /// A room over the cap with no read position (no own receipt, no own join placed): 1,005 unread messages after a
+    /// gap. A page below every stored message, a mention among them, leaves the count at 1,000 or more, its notify and
+    /// highlight lower bounds as they were and a gap still after the position; the page reaching the room's start, an
+    /// own message among them, takes the gap away from the certainty. The rows equal a full recount after each page.
+    @Test func pagesBelowEveryStoredMessageOfARoomOverTheCapKeepItsCount() async throws {
+        // Arrange
+        let fixture = try await Self.overTheCap(gapBelow: true)
+        let before = try await fixture.mainCounts(Self.room)
+
+        // Act
+        try await fixture.settledPage(Self.room, with: [.message("$p2"), .mention("$p3")], end: "older")
+        let open = try await fixture.mainCounts(Self.room)
+        let auditedOpen = try await fixture.auditMatches(Self.room)
+        try await fixture.settledPage(Self.room, with: [.mention("$p0"), .message("$p1", from: UnreadFixture.me)])
+        let closed = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(before.unread.value == 1_000 && Self.hasGap(before.unread))
+        #expect(open.unread.value == 1_000 && Self.hasGap(open.unread))
+        #expect(open.notify.value == before.notify.value && open.highlight.value == before.highlight.value)
+        #expect(auditedOpen)
+        #expect(closed.unread == .atLeast(1_000, UnreadUncertainty(causes: [])))
+        #expect(closed.highlight.value == before.highlight.value)
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// A room over the cap whose 1,005 messages came in its first batch, then a limited batch with one more: the gap
+    /// between them lies above stored messages, so a page into it may hold events among the newest 1,001 and counts the
+    /// room again; its mention counts as a highlight.
+    @Test func aPageAboveStoredMessagesOfARoomOverTheCapCountsItAgain() async throws {
+        // Arrange
+        let fixture = try await Self.overTheCap(gapBelow: false)
+        try await fixture.sync(Self.room, [.message("$b1")], edges: try UnreadEdges.next(since: 1, limit: 1, limited: .limited, prevBatch: 9))
+        let before = try await fixture.mainCounts(Self.room)
+
+        // Act
+        try await fixture.settledPage(Self.room, with: [.mention("$between")])
+        let after = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(before.unread.value == 1_000 && before.highlight.value == 0)
+        #expect(after.unread == .atLeast(1_000, UnreadUncertainty(causes: [])))
+        #expect(after.highlight.value == 1)
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// Generated histories of a room over the cap, 24 seeds of 14 random steps each: pages of 1 to 40 events (messages,
+    /// mentions, own messages) below every stored message, some leaving a gap below them, limited batches putting a gap
+    /// above stored messages, and own receipts on random stored messages, which may bring the room under the cap. After
+    /// every step the stored rows equal a full recount of the room.
+    @Test(arguments: Array<UInt64>(1...24))
+    func generatedHistoriesOverTheCapEqualARecount(seed: UInt64) async throws {
+        // Arrange
+        var random = SeededRandom(seed: seed)
+        let fixture = try await Self.overTheCap(gapBelow: true)
+        var stored = (0..<Self.capRoomSize).map { "$c\($0)" }
+        var synced = 1
+        var pages = 0
+        var mismatches: [Int] = []
+
+        // Act
+        for step in 0..<14 {
+            switch random.below(10) {
+            case 0..<6:
+                let count = 1 + random.below(40)
+                let events: [UnreadEvent] = (0..<count).map { index in
+                    let id = "$s\(step)-\(index)"
+                    switch random.below(10) {
+                    case 0..<2: return .mention(id)
+                    case 2..<4: return .message(id, from: UnreadFixture.me)
+                    default: return .message(id)
+                    }
+                }
+                pages += 1
+                if try await fixture.hasGap(Self.room) {
+                    try await fixture.settledPage(Self.room, with: events, end: random.chance(80) ? "p\(pages)" : nil)
+                    stored += events.map(\.id.rawValue)
+                }
+            case 6..<8:
+                let id = "$l\(step)"
+                try await fixture.sync(
+                    Self.room, [.message(id)], edges: try UnreadEdges.next(since: synced, limit: 1, limited: .limited, prevBatch: 100 + step))
+                synced += 1
+                stored.append(id)
+            default:
+                try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId(stored[random.below(stored.count)]))
+            }
+            if try await !fixture.auditMatches(Self.room) {
+                mismatches.append(step)
+            }
+        }
+
+        // Assert
+        #expect(mismatches.isEmpty, "seed \(seed): steps \(mismatches)")
+    }
+
+    /// The messages of the room `overTheCap` builds.
+    static let capRoomSize = 1_005
+
+    /// A joined room with 1,005 unread messages in one batch and no read position, after a gap (`gapBelow`) or after
+    /// the room's start.
+    static func overTheCap(gapBelow: Bool) async throws -> UnreadFixture {
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let edges = gapBelow ? try UnreadEdges.next(since: 0, limit: capRoomSize, limited: .limited, prevBatch: 0) : try UnreadEdges.first()
+        try await fixture.sync(Self.room, (0..<capRoomSize).map { .message("$c\($0)") }, edges: edges)
+        return fixture
+    }
+
+    /// Whether `count` names a gap among its causes.
+    static func hasGap(_ count: UnreadCount) -> Bool {
+        guard case .atLeast(_, let uncertainty) = count else {
+            return false
+        }
+        return uncertainty.causes.contains { if case .gap = $0 { true } else { false } }
+    }
+
     /// A joined room whose first batch was limited (a gap before `$m1`) and which the account read to `$m3`.
     static func readToTheNewest() async throws -> UnreadFixture {
         let fixture = try await UnreadFixture.make()

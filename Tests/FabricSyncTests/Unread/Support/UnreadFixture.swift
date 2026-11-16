@@ -98,9 +98,11 @@ struct UnreadFixture {
     }
 
     /// Fills the room's oldest gap with one bounded backward page holding `events`, settled as the app's page
-    /// exchange settles one: receipts, bundled events, member profiles and redactions after the merge.
+    /// exchange settles one: receipts, bundled events, member profiles and redactions after the merge. Without `end` the
+    /// page reaches the gap's far side and closes it; with one, a gap stays below the page.
     @discardableResult
-    func settledPage(_ room: RoomId, with events: [UnreadEvent]) async throws -> MergeReport {
+    func settledPage(_ room: RoomId, with events: [UnreadEvent], end: String? = nil) async throws -> MergeReport {
+        let endToken = try end.map { try PaginationToken($0) }
         let received = try events.map { event in try ReceivedEvent(json: try JSONDocument.parse(event.roomJSON(room)).root) }
         let sorted = ReceivedRoomEvents(received, room: room, wireOrder: .oldestFirst, arrival: .pagination)
         let batch = try sorted.batch(edges: .page)
@@ -110,7 +112,7 @@ struct UnreadFixture {
                 throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no gap to fill"))
             }
             let outcome = try TimelineMerge.apply(
-                batch, at: .gap(gap, .backward), evidence: .paginationResponse(end: nil, bound: .toBounded), in: &txn)
+                batch, at: .gap(gap, .backward), evidence: .paginationResponse(end: endToken, bound: .toBounded), in: &txn)
             try settlement.afterMerge(outcome, of: sorted, members: [], in: &txn)
             return try Self.report(outcome)
         }
@@ -172,6 +174,11 @@ struct UnreadFixture {
             throw UnreadFixtureError.notCounted
         }
         return counts.main
+    }
+
+    /// Whether the room's main sequence still has a gap to fill.
+    func hasGap(_ room: RoomId) async throws -> Bool {
+        try await read { txn throws(StoreFailure) in try !txn.query(OldestGapProbe.ofRoom, room.rawValue).isEmpty }
     }
 
     /// Whether the stored rows equal what a rebuild computes (the projection audit, BB-A9).

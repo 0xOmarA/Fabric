@@ -48,9 +48,8 @@ struct RoomCountPlan {
                 scopes.insert(.thread(root: reference.nid))
             }
         }
-        if marks.levels.contains(.timeline) || !marks.timelineEvents.isEmpty {
-            scopes.formUnion(rowedScopes.subtracting(addable))
-        }
+        let notAddable: Set<TimelineScope> =
+            marks.levels.contains(.timeline) || !marks.timelineEvents.isEmpty ? rowedScopes.subtracting(addable) : []
         var appends: [TimelineScope: [ScopeEvent]] = [:]
         var appendedGap: GapID?
         let placed = try placedEvents(in: txn)
@@ -59,14 +58,18 @@ struct RoomCountPlan {
         }
         if let oldest = placed.events.min(by: { $0.key < $1.key }), let main = placed.main {
             guard case .atLiveEnd(let appended) = try LiveEndTail.check(main: main, from: oldest.key, pending: pending, in: txn) else {
-                /* Placed elsewhere: a page of older history, or a fold. A page lying wholly at or before the read position
-                   of every event's own scope changes no count, so it is no reason to count anything again; the room's
-                   other marks (an own receipt it resolved, a redaction or a thread it brought) are handled below as for
-                   any transaction. Anything else rebuilds the room. */
-                guard try HistoryPage.liesBeforeEveryPosition(placed.events, room: room, account: account, in: txn) else {
+                /* Placed elsewhere: a page of older history, or a fold. A page that changes no count (`HistoryPage`) is no
+                   reason to count anything again; a row over the cap only has its gap facts taken again, even when the
+                   page closed its oldest gap. The room's other marks (an own receipt it resolved, a redaction or a thread
+                   it brought) are handled below as for any transaction. Anything else rebuilds the room. */
+                guard
+                    let regap = try HistoryPage.rowsLeftAlone(
+                        by: placed.events, main: main, rows: rows, pending: pending, room: room, account: account, in: txn)
+                else {
                     return .rebuild
                 }
-                return try decideRest(scopes: scopes, appends: [:], appendedGap: nil, in: txn)
+                return try decideRest(
+                    scopes: scopes.union(notAddable.subtracting(regap)), appends: [:], appendedGap: nil, regap: regap, in: txn)
             }
             if case .withGap(let gap) = appended {
                 appendedGap = gap
@@ -84,13 +87,14 @@ struct RoomCountPlan {
                 }
             }
         }
-        return try decideRest(scopes: scopes, appends: appends, appendedGap: appendedGap, in: txn)
+        return try decideRest(scopes: scopes.union(notAddable), appends: appends, appendedGap: appendedGap, regap: [], in: txn)
     }
 
     /// The rest of the plan, once the placed events are classified: the scopes of events placed before this transaction
     /// whose decryption, redaction or thread changed are counted again too.
     private func decideRest(
-        scopes rescan: Set<TimelineScope>, appends: [TimelineScope: [ScopeEvent]], appendedGap: GapID?, in txn: borrowing WriteTransaction
+        scopes rescan: Set<TimelineScope>, appends: [TimelineScope: [ScopeEvent]], appendedGap: GapID?, regap: Set<TimelineScope>,
+        in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> ScopePlan {
         var scopes = rescan
         for event in marks.changedEvents.subtracting(marks.timelineEvents) {
@@ -103,7 +107,7 @@ struct RoomCountPlan {
                 scopes.formUnion([.main, .thread(root: root)])
             }
         }
-        return .incremental(IncrementalPlan(rescan: scopes, appends: appends, appendedGap: appendedGap))
+        return .incremental(IncrementalPlan(rescan: scopes, appends: appends, appendedGap: appendedGap, regap: regap.subtracting(scopes)))
     }
 
     /// Whether this transaction wrote the room's own member state key. The join term starts at that key's event
@@ -169,46 +173,66 @@ private struct PlacedEvents {
     let main: SequenceID?
 }
 
-/// Whether the events a transaction placed somewhere other than the live end (a page of older history) lie wholly at or
-/// before the read position of each event's own scope (main, or the thread it belongs to), so that they change no count
+/// Whether the events a transaction placed somewhere other than the live end (a page of older history) change no count
 /// (DC 11.4): a page of history must not cost a recount of the room, which walks up to the cap of 1,000 counted events
 /// (2026-11-16: about 44,000 statement steps for each page while scrolling back).
 ///
-/// The bound is the greatest of the scope's receipt and own-join terms (`ScopeWalk.bound(for:)`); the effective position
-/// is that or later (an own message after it), so an event at or below the bound is read whatever the position is. It
-/// says no when it cannot tell, and the room is then rebuilt:
-/// - a scope with no bound (no resolved own receipt and no own join placed): its position may lie before the page;
-/// - an event above its scope's bound, which straddles or follows the position (a thread whose own position lies below
-///   main's is judged by its own);
+/// An event leaves its scope's counts alone when it lies at or before the scope's bound, the greatest of its receipt and
+/// own-join terms (`ScopeWalk.bound(for:)`): the effective position is that or later (an own message after it), so the
+/// event is read whatever the position is. An event in a scope whose row is over the cap leaves it alone too when it is
+/// older than every event stored before: the row's newest 1,001 counted events are stored events, all newer, so a
+/// recount stops before reaching it (an own message included) and the row still counts more than 1,000; its notify,
+/// highlight and undecryptable numbers are lower bounds whose values depend on the order events arrived in
+/// (`UnreadRow.digest`), which the stored ones still are. Only its gap facts may change, so every row over the cap has
+/// them taken again (`RoomCounter.regapped`); a page lying wholly at or before the bounds changes no gap after them. That is a room with no read position paged to its start for search,
+/// which before counted its newest 1,000 again for every page.
+///
+/// It says no when it cannot tell, and the room is then rebuilt:
+/// - an event above its scope's bound, or in a scope with no bound (no resolved own receipt and no own join placed),
+///   whose row is not over the cap: it straddles or follows the position (a thread whose own position lies below main's
+///   is judged by its own);
 /// - the own join placed by this transaction: the join term then starts at the page and may move every position
-///   although no receipt changed. An own receipt the page resolved marks `receipts`, which counts every row again.
+///   although no receipt changed. An own receipt the page resolved marks `receipts`, which counts every row again;
+/// - an event a row over the cap would take while an event stored before lies below it: one between stored events (a
+///   page into a newer gap, a fold, the live end) may be among the newest 1,001 a recount counts, or be an own message
+///   that moves the position.
 enum HistoryPage {
-    /// Whether every event of `events`, placed in `room`'s main sequence by this transaction, lies at or before its
-    /// scope's read position.
-    static func liesBeforeEveryPosition(_ events: [ScopeEvent], room: RoomNid, account: UserId, in txn: borrowing WriteTransaction)
-        throws(StoreFailure) -> Bool
-    {
+    /// The rows over the cap, whose gap facts are taken again, when the events this transaction placed in `room`'s main
+    /// sequence `main` change no count; nil when the room is to be rebuilt.
+    static func rowsLeftAlone(
+        by events: [ScopeEvent], main: SequenceID, rows: [TimelineScope: UnreadRow], pending: Int64, room: RoomNid,
+        account: UserId, in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> Set<TimelineScope>? {
         let walk = try ScopeWalk.prepare(room: room, account: account, in: txn)
         if case .at(_, let joinEvent) = walk.join, events.contains(where: { $0.nid == joinEvent }) {
-            return false
+            return nil
         }
-        var bounds: [TimelineScope: EffectiveReadPosition] = [:]
+        let capped = Set(rows.filter { $0.value.flags.contains(.capped) }.keys)
+        var bounds: [TimelineScope: EffectiveReadPosition?] = [:]
+        var takenByCap: OrderKey?
         for event in events {
-            let bound: EffectiveReadPosition
+            let bound: EffectiveReadPosition?
             if let known = bounds[event.scope] {
                 bound = known
             } else {
-                guard let found = walk.bound(for: event.scope) else {
-                    return false
-                }
-                bounds[event.scope] = found
-                bound = found
+                bound = walk.bound(for: event.scope)
+                bounds[event.scope] = bound
             }
-            guard event.key <= bound.key else {
-                return false
+            if let bound, event.key <= bound.key {
+                continue
             }
+            guard capped.contains(event.scope) else {
+                return nil
+            }
+            takenByCap = max(takenByCap ?? event.key, event.key)
         }
-        return true
+        guard let newest = takenByCap else {
+            return []
+        }
+        guard try txn.query(EarlierEventBeforeQuery.first, Parameters(main, newest, pending)).isEmpty else {
+            return nil
+        }
+        return capped
     }
 }
 
@@ -321,6 +345,30 @@ enum EarlierItemAfterQuery: StoreQuery {
     /// `sync`.
     var module: SchemaModuleID { .sync }
     /// Runs per batch that placed events.
+    var heat: StatementHeat { .hot }
+}
+
+/// The newest event of a sequence older than a key that an earlier transaction placed, if any: whether events lie
+/// below every event stored before (`HistoryPage`).
+enum EarlierEventBeforeQuery: StoreQuery {
+    /// The first one.
+    case first
+
+    /// The sequence, the key, the commit being built.
+    typealias Bindings = Parameters<SequenceID, OrderKey, Int64>
+    /// A marker column.
+    typealias Row = Int64
+
+    /// The SQL; a range of the sequence's key index down from the key, passing the page's own items and gaps only.
+    var sql: StaticString {
+        """
+        SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2 AND kind = 1 AND inserted_commit <> ?3
+        ORDER BY order_key DESC LIMIT 1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per page placed in a room over the cap.
     var heat: StatementHeat { .hot }
 }
 

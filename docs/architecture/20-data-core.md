@@ -3451,6 +3451,12 @@ Whether events are at the live end is first asked of one item: any item after
 the oldest placed event that an earlier transaction inserted means elsewhere
 (`EarlierItemAfterQuery`), so a page does not read the room's tail; a page's
 counting work does not grow with the room (`UnreadApplyWorkTests`).
+A row over the cap also keeps its count through a page whose events lie below
+every event stored before (a room with no read position paged to its start):
+its newest 1,001 counted events are all newer, so a recount stops before the
+page, own messages in it included; only its gap facts are taken again, the gaps
+after its receipt and join terms. A page between stored events (into a newer
+gap) is counted again, since it may hold events among the newest 1,001.
 A scope
 with more than 1,000 unread events reports `atLeast(1000, ...)` with the same
 cause set. A write of the room's `m.tag` recounts the room, since the

@@ -16,9 +16,10 @@ internal import FabricStore
 /// - other events placed at the live end in this transaction are classified and added to their scope, a row with a
 ///   gap or an unloaded own receipt included; a gap appended with them (a limited batch) lies after every read
 ///   position, so every row not counted again gets the `gap` flag;
-/// - events placed elsewhere (a page of older history) that all lie at or before their scope's read position, the
-///   own join not among them, add nothing (`HistoryPage`): the other rules still count again what they name, so a
-///   page closing a gap after the position or moving an event into a thread is counted;
+/// - events placed elsewhere (a page of older history) that each lie at or before their scope's read position, or
+///   below every stored event in a scope whose row is over the cap, the own join not among them, add nothing
+///   (`HistoryPage`); rows over the cap have their gap facts taken again, and the other rules still count again what
+///   they name, so a page closing a gap after a position or moving an event into a thread is counted;
 /// - any other event placed elsewhere (a page straddling or after a position, a page in a room or thread with no
 ///   position, a fold), a coarse mark, a write of the room's `m.tag` (which decides
 ///   whether its server notices count, DC 9.9), a write of the room's own member state key (where the join term
@@ -82,7 +83,7 @@ struct RoomCountUpdate {
                 rows[scope] = row.appending(gap)
             }
         }
-        switch Self.need(rescan: scopes, appends: appends, addable: addable) {
+        switch Self.need(rescan: scopes.union(incremental.regap), appends: appends, addable: addable) {
         case .nothing:
             break
         case .classification:
@@ -101,6 +102,11 @@ struct RoomCountUpdate {
                 plaintext: projection.plaintext, bootstrap: bootstrap, in: txn)
             for scope in scopes.sorted() {
                 rows[scope] = try counter.count(scope, marked: marked, in: txn)
+            }
+            for scope in incremental.regap.sorted() {
+                if let row = rows[scope] {
+                    rows[scope] = counter.regapped(row, scope: scope)
+                }
             }
             for (scope, events) in appends.sorted(by: { $0.key < $1.key }) where !scopes.contains(scope) {
                 guard let row = rows[scope], addable.contains(scope) else {
@@ -213,4 +219,7 @@ struct IncrementalPlan {
     /// The oldest gap appended at the live end with them, which every row not counted again now has after its
     /// position.
     let appendedGap: GapID?
+    /// The rows over the cap a page of older history left uncounted, not counted again, whose gap facts are taken again
+    /// (`HistoryPage`).
+    let regap: Set<TimelineScope>
 }
