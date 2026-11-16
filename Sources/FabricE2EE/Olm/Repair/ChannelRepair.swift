@@ -10,8 +10,9 @@ internal import os
 /// The trigger is the undecryptable message, not an existing broken session, so a repair also starts when no
 /// session ever existed (matrix-rust-sdk#3427). The repair (`e2ee.repairChannel`) claims a key, creates a new
 /// session, sends `m.dummy` over it so the peer gets a working channel back, and resets the peer device's key
-/// shares of every active outbound Megolm session to `pending` with their original first index, so the
-/// sessions it missed are shared again over the new channel. Re-delivered messages never reach this point:
+/// shares of every active outbound Megolm session to `pending` with their original first index; once the dummy is
+/// delivered, a share completion of each of those sessions sends the keys it missed over the new channel, with no send
+/// of this account's needed (`queueResetShares`). Re-delivered messages never reach this point:
 /// `olm_seen` filters them before decryption.
 ///
 /// ```swift
@@ -91,6 +92,42 @@ package struct ChannelRepair: Sendable {
             return
         }
         try txn.execute(ShareReset.reset, Parameters(nid, recipient.device.rawValue), effect: .bookkeeping)
+    }
+}
+
+extension ChannelRepair {
+    /// Queues a share completion (`e2ee.completeShares`) of every room's active outbound session that owes `recipient`
+    /// a key `resetShares` set back to `pending`, so the keys go out over the repaired channel at once rather than with
+    /// this account's next send in each room. One completion per session at a time: a live one reads the rows when it
+    /// runs. Returns how many sessions were queued; none where `creator` cannot create completions.
+    static func queueResetShares(of recipient: ToDeviceRecipient, creator: IntentCreator, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> Int
+    {
+        guard case .interned(let nid) = try txn.lookup(recipient.user) else {
+            return 0
+        }
+        let owed = try txn.query(ResetSessionsQuery.pending, Parameters(nid, recipient.device.rawValue))
+        guard !owed.isEmpty else {
+            return 0
+        }
+        guard creator.registers(CompleteSharesKind.self) else {
+            Log.crypto.notice("olm channel repaired where no share completion can be created; the keys wait for the next send")
+            return 0
+        }
+        var queued = 0
+        for row in owed {
+            guard let session = try? MegolmSessionId(row.session), let room = try? RoomId(row.room) else {
+                continue
+            }
+            _ = try creator.insert(
+                NewIntent<CompleteSharesKind>(
+                    id: IntentID.random(), payload: CompleteSharesPayload(room: room, session: session, purpose: .roomEvent),
+                    key: IdempotencyKey(kind: CompleteSharesKind.id, naturalText: "repair|" + row.session), source: .internalWork,
+                    dependencies: [], trace: TraceID.random()),
+                in: &txn)
+            queued += 1
+        }
+        return queued
     }
 }
 
@@ -243,6 +280,44 @@ private enum ShareReset: StoreStatement {
         UPDATE key_share SET state = 1, batch_id = NULL
         WHERE user_nid = ? AND device_id = ? AND state IN (2, 3)
           AND session_id IN (SELECT session_id FROM outbound_megolm WHERE retirement = 1)
+        """
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// One active outbound session that owes a device a pending share, with its room.
+private struct ResetSessionRow: SQLRowDecodable, Sendable {
+    /// `session_id`.
+    let session: String
+    /// The room's ID.
+    let room: String
+
+    /// Decodes `session_id, room_id`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        session = try row.text(0)
+        room = try row.text(1)
+    }
+}
+
+/// The active outbound sessions holding a pending share for one device.
+private enum ResetSessionsQuery: StoreQuery {
+    /// The read.
+    case pending
+
+    /// The user and device.
+    typealias Bindings = Parameters<UserNid, String>
+    /// One session and its room.
+    typealias Row = ResetSessionRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT o.session_id, r.room_id FROM outbound_megolm AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
+        WHERE o.retirement = 1
+          AND EXISTS (SELECT 1 FROM key_share AS k WHERE k.session_id = o.session_id AND k.user_nid = ?1 AND k.device_id = ?2 AND k.state = 1)
+        ORDER BY o.session_id
         """
     }
 

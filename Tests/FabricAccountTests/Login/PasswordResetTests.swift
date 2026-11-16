@@ -21,6 +21,42 @@ struct PasswordResetTests {
         .interactiveAuthRequired(UIAChallenge(session: interactive, flows: [UIAFlow(stages: stages)], stageError: error))
     }
 
+    /// Resend (audit once-and-order-3, N-2) sends the same client secret with `send_attempt` one higher, so the server
+    /// keeps the validation session (the same `sid`) and the earlier email stays good, and keeps the interactive session
+    /// an earlier attempt learned.
+    @Test func resendSendsTheSameSecretWithTheNextAttemptAndKeepsTheSession() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.requestTokenToResetPasswordEmail, .value(RequestTokenResponse(sid: "sid-1")), times: 2)
+        sender.script(.changePassword, .failure(Self.challenge([.emailIdentity])), times: 2)
+        let reset = PasswordReset(sender: sender)
+        guard case .sent(let first) = try await reset.request(.email("alice@example.org"), hosts: Self.hosts) else {
+            Issue.record("the token request was not sent")
+            return
+        }
+        guard case .awaitingValidation(let waiting) = try await reset.reset(first, to: try StrongPassword("New-secret-1"), otherSessions: .signOut)
+        else {
+            Issue.record("the reset did not wait for the link")
+            return
+        }
+
+        // Act
+        let resent = try await reset.resend(waiting)
+
+        // Assert
+        let bodies = try sender.requests(.requestTokenToResetPasswordEmail).map { try JSONDocument.parse(try #require($0.body)).root }
+        guard case .sent(let again) = resent else {
+            Issue.record("the resend was not sent")
+            return
+        }
+        #expect(try bodies.map { try $0.decode(String.self, at: "client_secret") } == [first.validation.clientSecret, first.validation.clientSecret])
+        #expect(try bodies.map { try $0.decode(Int64.self, at: "send_attempt") } == [1, 2])
+        #expect(again.validation.sid == "sid-1")
+        #expect(again.interactiveSession == waiting.interactiveSession)
+        #expect(again.interactiveSession != nil)
+        #expect(again.send == ResetSend(clientSecret: first.validation.clientSecret, attempt: 2))
+    }
+
     /// An email reset asks once without `auth` to learn the session, then answers `m.login.email.identity` with the
     /// validation's `sid` and client secret in that session; both requests are anonymous, sign the other sessions
     /// out by default, and nothing signs in.

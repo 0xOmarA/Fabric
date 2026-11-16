@@ -27,11 +27,10 @@ extension MainWindowController {
             guard case .confirmed = answer else {
                 return
             }
-            self?.tasks.spawn {
-                do {
+            let ui = session.ui
+            self?.tasks.spawn { [weak self] in
+                await PressRecording.record(.deleteMessage, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.redact(event, in: timeline.room, reason: .none)
-                } catch {
-                    Log.ui.error("a deletion could not be recorded: \(cases: error)")
                 }
             }
         }
@@ -73,11 +72,10 @@ extension MainWindowController {
             return
         }
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            await PressRecording.record(.tryAgain, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 try await actions.retryOutgoing(transaction, in: timeline.room)
-            } catch {
-                Log.ui.error("a retry could not be recorded: \(cases: error)")
             }
         }
     }
@@ -88,11 +86,10 @@ extension MainWindowController {
             return
         }
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            await PressRecording.record(.deleteUnsent, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 try await actions.discardOutgoing(transaction, in: timeline.room)
-            } catch {
-                Log.ui.error("an unsent message could not be dropped: \(cases: error)")
             }
         }
     }

@@ -700,7 +700,11 @@ for PN's development channel); both are prefixed by `app.fabric.mac`, the
 reverse DNS of the `client_uri` host, as the spec and tuwunel require (E13), `response_types: [code]`,
 `grant_types: [authorization_code, refresh_token,
 urn:ietf:params:oauth:grant-type:device_code]`, `token_endpoint_auth_method:
-none` (E13). Scope: `urn:matrix:client:api:* urn:matrix:client:device:<id>`.
+none` (E13). Scope: `urn:matrix:client:api:* urn:matrix:client:device:<id>` for a server whose `/versions` advertises
+v1.15 or later (the OAuth 2.0 API was added in v1.15), and MSC2967's
+`urn:matrix:org.matrix.msc2967.client:api:* urn:matrix:org.matrix.msc2967.client:device:<id>` for one advertising only
+older versions, as authentication servers from before the specification know only those (`MatrixScopeNames`, from the
+versions the executor's discovery saw; the stable names when it saw none).
 No `openid` scope and no `id_token` validation, so the local clock is never
 consulted during sign-in (A6). `AccountManagementAction` has the six v1.19
 values (`org.matrix.profile`, `devices_list`, `device_view`, `device_delete`,
@@ -748,7 +752,12 @@ in the anonymous scope, without a token (1.2.4, EI 1.9). The job runs in the run
 refreshes the four documents on ownership acquisition and on wake when the
 last refresh is older than 1 hour of awake time; the app additionally refreshes
 every 6 hours of awake time, the agent never on a timer (backbone 9.1 agent idle
-rule; `ServerFactsSchedule`); the requests are idempotent reads, and a refresh
+rule; `ServerFactsSchedule`). In either role, a refresh that left a fact unknown
+because its read failed for a reason that may pass (no network, a 5xx, a 429, a
+timeout, an undecodable body, a rejected token; `FactsSettlement`) is followed by
+another after 2 s, 4 s, 8 s and so on of awake time, capped at 600 s
+(`ServerFactsSchedule.retryDelay`, the best-effort backoff without jitter), until
+a refresh settles every fact; the requests are idempotent reads, and a refresh
 that changed anything is recorded by one fenced transaction (origin
 `edge.serverFacts`) that writes the `edge` module's one-row table
 `server_facts` (`singleton`, `document`: the `ServerFacts` JSON) and marks
@@ -2546,9 +2555,17 @@ the `access` parameter, without a default, and `PreviewSkip.guestAccount`):
 | `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
 | `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
 
-Fetches use `preview_url` (authenticated), visible priority, negative caching;
-the preview block is inserted below the message through the anchored update;
-a failure renders nothing and never affects the message (MEDIA-08).
+Fetches use `preview_url` (authenticated), visible priority, negative caching:
+an answer (a preview, an answer with nothing to show, a refusal) is kept for an
+hour, a failure that may pass (no network, no answer, a 429, a 5xx;
+`LinkPreviewOutcome.mayPass`) only for 2 s, 4 s, 8 s and so on, capped at 600 s
+(the best-effort backoff, or the server's longer rate-limit delay), and a
+network change ends that pause. A row whose link failed that way asks again
+after the same backoff while it is within one screen of the viewport, and when
+it next comes near if the backoff passed away from it
+(`TimelineLinkPreviews`); the preview block is inserted below the message
+through the anchored update; a failure renders nothing and never affects the
+message (MEDIA-08).
 
 #### 1.5.9 File names, saving, copying, dragging
 
@@ -2756,6 +2773,8 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting`, `connected` | negotiate offer | answer with an `m.call.negotiate` answer; the peer's already negotiated audio turned `sendonly` or `inactive` is a remote hold (a new send-only `m.screenshare` section is not), its sending video is the remote video | unchanged |
 | `renegotiating`, callee | negotiate offer (collision) | polite: give up an own change (undone as above) or turn an ICE restart into answering, then answer | `connected` or `renegotiating(.iceRestart)` |
 | `renegotiating`, caller | negotiate offer (collision) | impolite: ignore | unchanged |
+| `renegotiating`, awaiting its answer | negotiate answer the server says was sent before this negotiation began (its known age plus its wait for a key exceeds the time since the negotiation started; an unknown age says nothing) | ignore: it answers an earlier offer of this device's, given up since | unchanged |
+| `connecting`, `connected`, `renegotiating` | the engine's answer to a negotiate offer of the peer that the call answered outside a negotiation of its own | send it as that offer's answer; a negotiation this device began meanwhile goes on (the engine makes answers in the order asked, and the session counts the ones it owes the peer, `CallSession.plainAnswers`) | unchanged |
 | any established | negotiate whose known age (plus its wait for a key) reached its `lifetime`, or any negotiate of a version 0 call | ignore, send nothing | unchanged |
 | any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
 | any non-ended | remote hangup, or the other party leaves the room | | `ended(.remoteHangup(reason))` |
@@ -3948,7 +3967,14 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    "Send as file?" instead of inserting (DESKTOP-07).
 8. Drafts per room and thread are saved 2 s after the last change by
    `DraftStore` (actor over the crash-safe `ui.sqlite`, backbone 2.4), capped at
-   256 KiB.
+   256 KiB, and at once when the composer is let go (another conversation shown,
+   the thread card closed, the composer released): the window's `DraftKeeper`
+   holds each draft in memory until the file has it, a composer made again reads
+   the held text first, and a save that fails is said in the notice row ("This
+   draft couldn't be saved on your Mac yet…") and tried again at 2 s doubling to
+   a minute with the newest text. Quit hands every composer's text over, tries
+   each held draft once more and asks before one the file still refuses is lost;
+   the end of the session asks nothing.
 9. A composer belongs to its timeline (`ComposerModel.timeline`): a thread's
    view (View › Threads, a thread notification, W14.6's overlay) writes plain
    thread messages of its root (`rel_type` `m.thread`, `is_falling_back` true,
@@ -4236,9 +4262,11 @@ the local query cannot match (a "Search Older Messages on the Server" button
 under the results while a searched unencrypted room's stored history does not
 reach its start, DC 14.9; each press asks for one page, CR-W6-11, CR-W6-14,
 CR-W6-15); queries carry sequence numbers and only current results apply;
-opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). The UI
-offers no relevance order: results are newest message first (DC 14.5, where
-`bm25()` carries no information, D23).
+opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). Since
+2026-11-16 the window being built is DESIGN.md 3.6.8, to the owner's order on
+search: relevance order by default with Newest and Oldest, Slack's query
+language and filters, and the server searched by itself in place of the button
+above (DC 14.5, 14.9).
 
 Composition in the app role (W12.1, CR-W12-8): every pane, the banner, the
 quit sheet and the sheets are views over FabricUI's models, and their backends

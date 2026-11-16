@@ -682,6 +682,15 @@
 /* The status of a call that ended because its messages could not be sent. */
 "callEndedSignalling" = "Fabric could not reach the server";
 
+/* The status of a call that ended because the server refused one of its messages (the room's or account's rules). */
+"callEndedRefused" = "The server didn't allow this call";
+
+/* The status of a call that ended because the other side's microphone or camera failed. */
+"callEndedRemoteMedia" = "The other person's microphone or camera stopped working";
+
+/* The status of a call the Mac slept through: it ended while the Mac was asleep. */
+"callEndedAsleep" = "The call ended while your Mac was asleep";
+
 /* The word on the call window's red End capsule. */
 "callEnd" = "End";
 
@@ -736,6 +745,18 @@
 /* The call's status while this side holds it, in the call window's status line and held label. */
 "callOnHold" = "On hold";
 
+/* The call's status from the moment Hold Call is chosen until the other side answers the hold, in the call window's status line and held label; never "On hold" before the hold is known to have worked. */
+"callHolding" = "Putting the call on hold…";
+
+/* The call's status from the moment Resume Call is chosen until the other side answers the resume. */
+"callResuming" = "Resuming the call…";
+
+/* The call window's failure text when a hold did not work: the call goes on as it was and the other side hears this side. */
+"callHoldFailed" = "Couldn't put the call on hold";
+
+/* The call window's failure text when a resume did not work: the call stays on hold. */
+"callResumeFailed" = "Couldn't resume the call";
+
 /* The call's status while the other side holds it. */
 /* @args person:user */
 "callPeerHeld" = "%1$@ put the call on hold";
@@ -768,8 +789,20 @@
 /* Help text of a call control that is disabled until the call connects. */
 "callAvailableOnConnect" = "Available when the call connects";
 
+/* Help text of a ringing call's Join that is disabled while the account is offline: no answer can be sent then (DESIGN 3.25.3). */
+"callOfflineReason" = "You're offline, so the call can't be answered";
+
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
+
+/* Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1). */
+"callNotOneToOne" = "This conversation isn't with one other person now, so no call was placed";
+
+/* Said when a call the person asked for was not placed because the conversation's settings now refuse the user the call invite (DESIGN 3.25.1, 3.25.5). */
+"callBelowInviteLevel" = "This conversation's settings don't let you start a call";
+
+/* Said when a call the person asked for could not start on this Mac (its microphone or camera, or Fabric itself), and nothing was sent (DESIGN 3.25.1). */
+"callNotStarted" = "Couldn't start the call";
 
 /* Help text of the call window's screen share control while the share it started is being added to the call. */
 "callShareStarting" = "Starting screen sharing…";
@@ -2086,6 +2119,13 @@
 /* Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made. */
 "composerForwardUnreadable" = "The message wasn't forwarded because it was removed or can't be read any more.";
 
+/* The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it. */
+"composerDraftNotSaved" = "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.";
+/* The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again. */
+"composerReplyNotSent" = "Your reply from a notification wasn't sent. It's here, ready to send.";
+/* The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to). */
+"composerForwardNoDestination" = "The message wasn't forwarded because none of your conversations can take it right now.";
+
 /* Button that sends an unknown slash command as ordinary text. */
 "composerSendAsText" = "Send as Text";
 
@@ -2479,6 +2519,11 @@
 /* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
 "bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
 
+/* The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it. */
+"bannerRecoveryKeyNotSaved" = "You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices.";
+
+/* The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings. */
+"bannerShowRecoveryKey" = "Show Recovery Key…";
 /* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
 "bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
 
@@ -2793,6 +2838,18 @@
 /* The composer's trust row while three or more people's identities changed (DESIGN 3.11.8, 3.14.6). */
 /* @args count:int */
 "composerTrustIdentityChangedMany" = "%1$d people here changed identity. Messages you send here wait until you verify them again or choose Send Anyway.";
+
+/* The composer's trust row while Fabric could not get one person's devices from their server (the device query failed). */
+/* @args person:user */
+"composerTrustUnreadDevicesOne" = "Fabric couldn't get %1$@'s devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers.";
+
+/* The composer's trust row while Fabric could not get two people's devices from their servers. */
+/* @args first:user, second:user */
+"composerTrustUnreadDevicesTwo" = "Fabric couldn't get the devices of %1$@ and %2$@ from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
+
+/* The composer's trust row while Fabric could not get three or more people's devices from their servers. */
+/* @args count:int */
+"composerTrustUnreadDevicesMany" = "Fabric couldn't get the devices of %1$d people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
 
 /* The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
 /* @args person:user */
@@ -3774,6 +3831,17 @@
 /* @args inviter:user */
 "roomPreviewInvitation" = "%1$@ invited you";
 
+/* Room list preview and invitation bar caption of a pending invitation whose inviter has a display name: the name, then their user ID, which the name alone could hide ("Sam Taylor (@sam:example.org) invited you"). */
+/* @args inviter:user, id:user */
+"roomPreviewInvitationWithId" = "%1$@ (%2$@) invited you";
+
+/* Line on an invitation's bar when the account shares no conversation with the person who sent it. */
+"invitationFirstContact" = "You have no conversations with this person.";
+
+/* Warning on an invitation's bar when its sender carries the name or picture of someone the account knows, under another user ID. */
+/* @args name:user, id:user */
+"invitationNotWhoYouKnow" = "This is not the %1$@ you know. Their ID is %2$@.";
+
 /* Part of a room's VoiceOver label: how many mentions are unread. */
 /* @args count:int */
 "a11yMentionCount" = "%1$d mentions";
@@ -4648,6 +4716,21 @@
 /* The identity server sheet's error when the text is not an address. */
 "identityServerAddressInvalid" = "Enter the identity server's address, starting with https://.";
 
+/* The title of the question before leaving an identity server that may find the account by its email or phone. */
+"identityServerLeaveTitle" = "Stop people finding you first?";
+
+/* The body of that question. */
+/* @args server:text */
+"identityServerLeaveBody" = "People can find you on %1$@ by these addresses. Once you change identity server, Fabric can't stop that any more. Checked addresses stop being findable there first.";
+
+/* One box of that question: stop people finding the account by this address at the server it leaves. */
+/* @args address:text */
+"identityServerLeaveStop" = "Stop people finding me by %1$@";
+
+/* Under the question's boxes when one stop failed: nothing was switched. */
+/* @args address:text, server:text */
+"identityServerLeaveStopFailed" = "Fabric couldn't stop people finding you by %1$@ on %2$@. Your identity server wasn't changed.";
+
 /* The identity server sheet's error when the server answered but is not an identity server Fabric can use. */
 /* @args server:text */
 "identityServerNotAnIdentityServer" = "%1$@ isn't an identity server.";
@@ -5029,6 +5112,30 @@
 /* @args names:user */
 "newMessageDraftLineGroup" = "You, %1$@ haven't talked as a group yet. Sending your first message creates the conversation and invites them.";
 
+/* Title of the question asked at Quit when the text of a message box could not be saved on this Mac. */
+"quitDraftNotSavedQuestion" = "A draft couldn't be saved on your Mac";
+
+/* Detail of the question asked at Quit when a draft could not be saved. */
+"quitDraftNotSavedDetail" = "If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box.";
+
+/* The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it. */
+"quitDraftNotSavedConfirm" = "Quit Anyway";
+/* The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied. */
+/* @args reply:user */
+"appReplyNotKept" = "Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “%1$@”";
+/* The question Verify asks on a person with whom the account has no direct chat: the request creates a chat and invites them, which they see. */
+/* @args person:user */
+"verifyStartsChatQuestion" = "Verifying %1$@ starts a direct chat with them and sends a verification request.";
+
+/* The detail of the question Verify asks before it starts a direct chat. */
+"verifyStartsChatDetail" = "They will see the new chat and the request.";
+
+/* The button of the question Verify asks before it starts a direct chat, which starts it and asks them to verify. */
+"verifyStartsChatConfirm" = "Start Chat and Verify";
+
+/* The message shown when a request to verify a person failed inside Fabric. */
+/* @args person:user */
+"verifyRequestFailed" = "Fabric couldn't ask %1$@ to verify. Try again.";
 /* The hint under a poll's question when one answer may be chosen. */
 "pollChooseOne" = "Choose one";
 
