@@ -2616,6 +2616,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while three or more people's identities changed (DESIGN 3.11.8, 3.14.6).
     case composerTrustIdentityChangedMany
 
+    /// The composer's trust row while Fabric could not get one person's devices from their server (the device query failed).
+    case composerTrustUnreadDevicesOne
+
+    /// The composer's trust row while Fabric could not get two people's devices from their servers.
+    case composerTrustUnreadDevicesTwo
+
+    /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
+    case composerTrustUnreadDevicesMany
+
     /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     case composerTrustUnsignedOne
 
@@ -8337,6 +8346,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people here changed identity. Messages you send here wait until you verify them again or choose Send Anyway."),
+            ])
+        case .composerTrustUnreadDevicesOne:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't get "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers."),
+            ])
+        case .composerTrustUnreadDevicesTwo:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't get the devices of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
+            ])
+        case .composerTrustUnreadDevicesMany:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't get the devices of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
             ])
         case .composerTrustUnsignedOne:
             L10nTemplate(segments: [
@@ -18847,6 +18876,34 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerTrustIdentityChangedMany(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.composerTrustIdentityChangedMany, arguments: [.integer(count)])
+    }
+
+    /// The composer's trust row while Fabric could not get one person's devices from their server (the device query failed).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnreadDevicesOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnreadDevicesOne, arguments: [.user(person)])
+    }
+
+    /// The composer's trust row while Fabric could not get two people's devices from their servers.
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnreadDevicesTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnreadDevicesTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnreadDevicesMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnreadDevicesMany, arguments: [.integer(count)])
     }
 
     /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).

@@ -357,6 +357,10 @@ struct OwnerParts: Sendable {
                     time: time)
             },
             Self.supervised(supervisor) { ResourceLimitReporting(watch: limits, board: board) },
+            Self.supervised(supervisor) {
+                FailingListRetriesLoop(
+                    retries: FailingListRetries(creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time))
+            },
         ]
         switch context.access {
         case .member:
