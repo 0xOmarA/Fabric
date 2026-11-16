@@ -83,8 +83,10 @@ enum WindowRenderer {
         }
         do {
             try FileManager.default.createDirectory(at: png.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: png, options: .atomic)
+            /* The sidecar first: a suite sharing the run folder (several shards' processes side by side) that lists
+               the PNGs of a surface finds each one's sidecar already there. */
             try Data(sidecar.jsonValue().encoded()).write(to: sidecarURL, options: .atomic)
+            try data.write(to: png, options: .atomic)
         } catch {
             throw .write(png.path, "\(error)")
         }

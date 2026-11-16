@@ -91,6 +91,23 @@ final class ToDeviceRelay: RequestSender {
         state.withLock { $0.signatureAnswers.append(contentsOf: answers) }
     }
 
+    /// Answers the next `count` `/keys/claim` requests 503 `M_UNKNOWN`, so a claim waits on its backoff (a server
+    /// that cannot reach the other device's keys for a while).
+    func failClaims(_ count: Int) {
+        state.withLock { $0.claimFailures += count }
+    }
+
+    /// Answers the next `count` `PUT /sendToDevice` requests 502 without delivering them (a gateway that lost its
+    /// upstream), so a frozen request waits on its backoff.
+    func failToDevice(_ count: Int) {
+        state.withLock { $0.toDeviceFailures += count }
+    }
+
+    /// Removes `device` of `user` from what `/keys/query` lists (the device signed out).
+    func unpublish(device: DeviceId, of user: UserId) {
+        state.withLock { _ = $0.devices[user.rawValue]?.removeValue(forKey: device.rawValue) }
+    }
+
     /// Every to-device message Fabric sent, in order.
     var outbox: [RelayedMessage] {
         state.withLock { $0.outbox }
@@ -251,6 +268,10 @@ private struct RelayState: Sendable {
     var oneTimeKeys: [String: [String: [ClaimableKey]]] = [:]
     /// How the next signature uploads are answered.
     var signatureAnswers: [SignatureAnswer] = []
+    /// Claims still to be answered 503.
+    var claimFailures = 0
+    /// To-device requests still to be answered 502.
+    var toDeviceFailures = 0
 
     /// Serves one request of a device of `account`.
     mutating func serve(_ request: ServerRequest, body: JSONValue, account: UserId) -> Served {
@@ -264,9 +285,16 @@ private struct RelayState: Sendable {
         case (.post, client + "keys/upload"):
             return .answer(.ok(upload(body, account: account)))
         case (.post, client + "keys/claim"):
+            guard claimFailures == 0 else {
+                claimFailures -= 1
+                return .answer(.matrixError(status: 503, errcode: "M_UNKNOWN", message: "the relay holds this claim"))
+            }
             return .answer(.ok(claim(body)))
         case (.post, client + "keys/signatures/upload"):
             return signatures(body)
+        case (.put, _) where path.hasPrefix(client + "sendToDevice/") && toDeviceFailures > 0:
+            toDeviceFailures -= 1
+            return .answer(.matrixError(status: 502, errcode: "M_UNKNOWN", message: "the relay holds this send"))
         case (.put, _) where path.hasPrefix(client + "sendToDevice/"):
             let segments = path.dropFirst((client + "sendToDevice/").count).split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
             guard segments.count == 2 else {

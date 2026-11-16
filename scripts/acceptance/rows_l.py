@@ -26,6 +26,11 @@ class StoreSampler:
         self.violations: List[Tuple[float, str]] = []
         self.parked: Dict[int, str] = {}
         self.agents: set = set()
+        # The times of the sampler's own readings, the times the row's waits saw one owner, and every reading that
+        # failed: a sampler that stopped reading must not pass on the row's own few samples.
+        self.real: List[float] = []
+        self.marks: List[float] = []
+        self.errors: List[str] = []
         self.running = True
         self.observed(owner)
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -33,24 +38,48 @@ class StoreSampler:
 
     def _run(self) -> None:
         while self.running:
-            readings = self.t.store_ownership()
-            now = time.monotonic()
-            with self.lock:
-                writers: Dict[int, str] = {}
-                for reading in readings:
-                    writers.update(reading.writers)
-                    self.parked.update(reading.parked)
-                    self.violations.extend((now, f"{reading.store.parent.name}: {v}") for v in reading.violations)
-                self.samples.append((now, writers))
-            agent = self.t.agent_pid()
-            if agent:
-                self.agents.add(agent)
+            try:
+                readings = self.t.store_ownership()
+                now = time.monotonic()
+                with self.lock:
+                    writers: Dict[int, str] = {}
+                    for reading in readings:
+                        writers.update(reading.writers)
+                        self.parked.update(reading.parked)
+                        self.violations.extend((now, f"{reading.store.parent.name}: {v}") for v in reading.violations)
+                    self.samples.append((now, writers))
+                    self.real.append(now)
+                agent = self.t.agent_pid()
+                if agent:
+                    self.agents.add(agent)
+            except Exception as error:  # noqa: BLE001 - a failed reading is recorded and fails the row, never ends the thread
+                with self.lock:
+                    self.errors.append(f"{type(error).__name__}: {str(error)[:160]}")
             time.sleep(0.1)
 
     def observed(self, pid: int) -> None:
         """`pid` was the one owner when a wait of the row returned."""
         with self.lock:
-            self.samples.append((time.monotonic(), {pid: "seen by the row's wait"}))
+            now = time.monotonic()
+            self.samples.append((now, {pid: "seen by the row's wait"}))
+            self.marks.append(now)
+
+    # The fewest readings of its own the sampler must make between two of the row's waits.
+    MIN_BETWEEN = 5
+
+    def gaps(self) -> List[str]:
+        """Why the samples cannot vouch for "never two owners": failed readings, a sampler no longer running, or fewer
+        than MIN_BETWEEN readings of its own between two of the row's waits."""
+        found = [f"{len(self.errors)} readings failed (first: {self.errors[0]})"] if self.errors else []
+        if self.running and not self.thread.is_alive():
+            found.append("the sampler's thread has ended")
+        with self.lock:
+            marks, real = list(self.marks), list(self.real)
+        for start, end in zip(marks, marks[1:]):
+            between = sum(1 for at in real if start < at < end)
+            if between < self.MIN_BETWEEN:
+                found.append(f"only {between} readings of its own over {end - start:.1f} s between two of the row's waits")
+        return found
 
     def ordered(self) -> List[Tuple[float, Dict[int, str]]]:
         with self.lock:
@@ -126,6 +155,9 @@ def handovers(t: Row, app: App, name: str, client: Optional[mcp_client.Client]) 
     apps = {app.pid: "app", second.pid: "relaunched app"}
     agents = sampler.agents | {first_agent, second_agent}
     samples = sampler.ordered()
+    gaps = sampler.gaps()
+    if gaps:
+        raise Fail(f"{name}: the owner sampler cannot vouch for the handovers: {'; '.join(gaps)}")
     if sampler.violations:
         at, violation = sampler.violations[0]
         raise Fail(f"{name}: {violation}, {at - samples[0][0]:.1f} s into the handovers")
