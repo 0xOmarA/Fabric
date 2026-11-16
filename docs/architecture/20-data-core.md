@@ -1532,9 +1532,9 @@ acquisition, or the watchdog's restart of a silent loop), since nothing yet says
 `catchingUp(since:)` the commit at issue while a response with a catch-up window is applied (`continuous` beyond
 twice the poll timeout plus 15 s, or `unobserved`); `live` once any response is applied in full, whatever its request
 (the skeleton, the immediate request after an acquisition, a wake or a reconnect, or a long poll); and `offline` when
-it backs off from connection failures that return within a second. The engine cannot see the other causes of
+it backs off from connection failures, from the third in a row. The engine cannot see the other causes of
 `offline`: with no satisfied path its request waits at the coordinator's connectivity gate without failing (ES
-1.3.1), and a request that fails at the connection after a second or more is retried at once. Whether the homeserver
+1.3.1), and the first two connection failures in a row are retried at once. Whether the homeserver
 answers at all is the coordinator's connectivity model (ES 1.3.7), which counts the connection-level failures of every
 request to it (a connect timeout, a refusal, a reset, a DNS or TLS failure, a first byte that never came) and says
 `serverUnreachable` after two in a row while the path is satisfied, `online` at any HTTP answer (CR-W13-169). So each
@@ -1579,7 +1579,7 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 
 | Response | Decision |
 |----------|----------|
-| `connectivity` | Retry at once: with no satisfied path the coordinator's gate holds the request instead of failing it (ES 1.3.1). From the third in a row that returned within a second, back off under `RetryProfile.userVisible`, `blocked(.offline)`, so a connection that fails at once never spins. No health: the coordinator counts each failure toward the homeserver's `serverUnreachable` (ES 1.3.7), which the lease shows as `offline` until the coordinator's next HTTP answer; the lease ends the engine's own `offline` at any sign of an answer, a 503 included (CR-W13-169). |
+| `connectivity` | With no satisfied path the coordinator's gate holds the request instead of failing it (ES 1.3.1). A network epoch's cancellation (`networkChanged`) is retried at once and not counted. A connection failure that waited out the request's whole first-byte deadline (a long poll never answered, a connect that never completed) is retried at once with a longer deadline and not counted, since that deadline is already its pace. Every other connection failure counts, however long it took (a refusal in a second, a certificate failure in two): the first two in a row are retried at once, so the coordinator's `serverUnreachable` comes as soon as two have failed; from the third, back off under `RetryProfile.userVisible` (2 s doubling to 60 s, `RetryPolicy.backoff`), `blocked(.offline)`, so neither a connection that fails at once nor one that fails after a second or two is retried in a loop. The streak ends at a success or an indexed answer, and when the runtime asks for a retry (`SyncStopSwitch.retrySoon()`: the path returns after being lost, its primary interface changes, the Mac wakes, or the person brings Fabric forward) and the engine admits it: at most one a minute (`RecoveryResets`, backbone 4.6), which ends the pause at once and starts the streak again; a request within the minute changes nothing. The bootstrap job's pause after a failed chunk (`maintenance`, up to an hour) ends the same way. No health: the coordinator counts each failure toward the homeserver's `serverUnreachable` (ES 1.3.7), which the lease shows as `offline` until the coordinator's next HTTP answer; the lease ends the engine's own `offline` at any sign of an answer, a 503 included (CR-W13-169). |
 | `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverTrouble` after 3 attempts in a row, attached only to those backoffs, the streak ended by an indexed answer; never terminal, never `offline`: the homeserver answered (C52, server report mode 5; ES 1.3.7; CR-W13-169). |
 | `outcomeUnknown` | Never for `/sync`, a read, whose lost answer is `connectivity(.lostAfterSend)`; backed off under `RetryProfile.userVisible` with no health. |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |
@@ -1838,7 +1838,9 @@ Nothing is deleted. The next request is `skeleton(.afterContinuityLoss)`
 (6.2, with receipts), whose `SyncPositionDigest` is derived from the new
 `continuity_epoch` (backbone 2.3), so its catch-up episode is new even if an
 older skeleton's episode was never closed (attack R3-INTEGRITY-07): rooms absent from it are reconciled to `left` after
-`GET /joined_rooms` confirms (M3; a guest reads each absent room's own member state instead, 9.10), the room list stays visible throughout (R6),
+`GET /joined_rooms` confirms (M3; a guest reads each absent room's own member state instead, 9.10); when that read fails,
+each absent room's own membership is checked by `sync.verifyOwnMembership`, asked again at its growing pace until
+answered, so a room left on another device is not kept for good; the room list stays visible throughout (R6),
 and a room whose skeleton event is new gains a gap at its live end; a room
 whose skeleton event is already stored merges by overlap and gains no gap. The
 skeleton's new latest events are after the rooms' notification horizons, so
@@ -2611,7 +2613,11 @@ each in the background, so no read of the list waits on a request, and asks
 again for one that answered `unavailable` after the `bestEffort` backoff of its
 attempt (capped at 600 s) on the process's continuous clock: a failed root is
 never left a placeholder for good, and the loader's retry instants still decide
-whether a request goes out.
+whether a request goes out. A read that still wants a root whose fetch waits out
+its backoff asks the loader once more beside the waiting retry, which keeps its
+place in the backoff, so the retries stay 2 s, 4 s, 8 s ... 600 s apart however
+often the list is read. The timeline's reply quotes, the Pins tab and the server
+notices banner fetch what they lack the same way.
 
 ### 8.9 Bundled aggregations
 
@@ -3054,7 +3060,7 @@ never by a check inside a running step.
 | DC work | Member | Guest |
 |---------|--------|-------|
 | Filters (6.2) | inline, never uploaded | the same: `/user/{userId}/filter` is not listed |
-| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed): `left` when the event's membership is not `join`, or when the server answers 403 or 404 (the guest is not in the room); a transient failure leaves the room joined, as a failed `/joined_rooms` read does for a member, and the next continuity loss or the room's own next deltas settle it |
+| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed): `left` when the event's membership is not `join`, or when the server answers 403 or 404 (the guest is not in the room); a transient failure leaves the room joined for now and queues `sync.verifyOwnMembership` for it, as a failed `/joined_rooms` read does for each absent room of a member: the intent asks again at the `mustSucceed` pace until the server answers, and a 403, a 404 or a membership other than `join` leaves the room (a room left elsewhere sends no update that would settle it) |
 | Join (12.1 `sync.membership`), the notification's Accept included | `POST /join/{roomIdOrAlias}` with `via` | `POST /rooms/{roomId}/join` (only that form is listed), which cannot carry `via` servers (EI S12); an alias is resolved first (`GET /directory/room/{roomAlias}`, which needs no token), and the servers it returns are dropped. So a guest joins a room on another server only when its own server can reach the room without help: it is already in it, the guest holds an invite, or the room ID names a server (room versions before 12); on tuwunel only the first, because it checks a guest's join against its own copy of the room's state (EI T6). The intent ends `rejected` as for a member. The code alone cannot say why (tuwunel answers `M_FORBIDDEN`, not `M_GUEST_ACCESS_FORBIDDEN`, and refuses a room its server is not yet in the same way, EI T6), so ES words a guest's failure from the code and from what the account knows of the room's guest access when the failure is shown: `can_join`; another value, or known state without the event; or unknown (ES 1.4.7). A guest's join answered 502 ends at once, as the permanent failure the engine records as `M_UNKNOWN`, instead of being retried as a member's 502 is: without `via` servers its server can only be saying it found no one to join through (tuwunel's "No server available to assist in joining."), which no retry changes (CR-W12-63). An invite's stripped state rarely carries `m.room.guest_access` (the spec's recommended list leaves it out), so accepting an invite usually joins while the guest access is unknown. The spec says the server MUST refuse the join without `can_join` even then, so a 403 leaves the invite row in place and the user can still decline it: importing a change of the user's own membership (a decline, a join tried again) dismisses the room's membership changes that failed for good, which would otherwise hold the room's lane (C54; CR-W12-47) |
 | Leave | `POST /rooms/{roomId}/leave` | the same |
 | Own membership ended by the server (9.1) | as 9.1 | as 9.1: a `leave` this device did not request (no own leave intent for the room) moves the room to `left`. ES words such a leave as the room no longer allowing guests only when its sender is the guest itself and the room's current `m.room.guest_access` is not `can_join` (ES 1.4.7): the module says the server MUST set the guests' membership to `leave` when the event stops allowing them, and a server does that in the guest's name (tuwunel's `users force-leave-room` and Synapse's guest kick both send it with the guest as sender). A leave another user sent is a removal, whatever the guest access, and keeps a member's removal line ("<name> removed you", with its reason). DC never sends a leave of its own on a guest-access change: the duty is the server's, and tuwunel, which leaves the guest joined (EI T6), keeps the room joined in Fabric too |
@@ -3911,10 +3917,21 @@ edit is still queued.
 
 One search model (SEARCH-08): the local index covers every stored event of
 every room, encrypted or not, and answers first; for unencrypted rooms whose
-stored history does not reach the room start, the user can extend a query to
-the server (`POST /search`, 14.9). Results are merged by event ID, labelled
-by source, rendered by the normal timeline row renderer, and carry coverage
-per room.
+stored history does not reach the room start, the server is searched by itself
+when results open and when the person scrolls past the last local hit, never
+while typing (`POST /search`, 14.9; search spec C2, open choice O3, decided
+2026-11-16). Results are merged by event ID, labelled by source, ranked
+together, rendered by the normal timeline row renderer, and carry coverage per
+room.
+
+What a query means is the search spec of 2026-11-16
+(`docs/research/search-spec-proposal.md`, the owner's order on search, the
+lead's decisions on its open choices): M1 to M26 what a term matches, Q1 to
+Q17 the query language, R1 to R12 the order, C1 to C9 coverage, P1 to P5
+speed and freshness, T1 to T7 typing mistakes, V1 to V5 privacy at rest.
+DESIGN.md 3.6.8 is the window being built over it (3.6.1 to 3.6.7 are the window drawn today). The engine chosen on 2026-11-16 keeps search in its own database sealed page by page (`docs/research/search-engine-options.md` 4.1, 4.3); a copy of that file shows only its size, which makes privacy at rest better than today's blind index (V1 to V5). 14.5 states what changes for the query;
+how the index stores what those statements need (14.3, 14.4) is rewritten by
+the engine work, and until then 14.3 describes the index as built.
 
 ### 14.2 What is indexed
 
@@ -3974,10 +3991,27 @@ and co-occurrence, not the text.
 
 ### 14.5 Queries
 
+#### 14.5.0 What a query means (search spec, 2026-11-16)
+
+These rules replace the "Parse", "Plan" and "Post-filter" rows of the table
+below where they differ, and the order those rows give. The table describes
+the code as built until the engine work rewrites it.
+
+| Stage | Rule |
+|-------|------|
+| Parse | One parser (`Sources/FabricSearch/Language`) reads the text by the grammar of Q1 to Q8: clauses separated by spaces are ANDed, uppercase `OR` between two clauses ORs them, `-` excludes, `"…"` is a phrase, `term*` a prefix of three scalars or more (one in CJK), and `name:value` a modifier of Q10 to Q13's table (`from:`, `in:`, `with:`, `mentions:`, `before:`, `after:`, `on:`, `during:`, `has:`, `hasmy:`, `is:thread`, `is:dm`, `type:`). An unknown modifier is text (Q4); parsing never fails (Q6); an unresolved value yields no results and is reported, never dropped. Nothing becomes FTS syntax (Q7, SEARCH-03, kept). The window, the engine and `search_messages` (AA 15.17) share this parser. |
+| Words | Text and terms are cut by Unicode word boundaries after today's normalisation (M1); compounds and their parts (M2, M10, M11; letters and digits stay together), numbers with and without group separators (M3), links (M4), mention pills by shown name and user ID (M5), emoji ignoring skin tone (M6). CJK by character sequence (M20), Korean by a word's beginning (M22), Thai and its neighbours by dictionary breaking (M23). |
+| Match | A term matches the same word (M9), another form of it, the form given by the system's tagger, which chooses the language itself (M12, M13; the language recogniser does not run per message; derived words do not), a whole part of a compound (M11), a beginning only with `*` (M15) or, in the suggestions only, for the last term being typed (M16, open choice O1). Another form matches when the term as written or its form equals the message word as written or its form, never form against form only; a word with no form is matched as written; forms come from the system's data for English, German, French, Spanish, Italian and Turkish, asked per language at run time (`docs/research/search-word-forms-apple.md`). Never the inside of a word: `search` never matches "research" (M9). One or two letters match whole words only (M17, M24). Accents and case never decide a match (M18, M19). The old substring post-filter ("every term as a substring") is retired: a candidate is verified against these rules on its unsealed text. |
+| Filters | Modifiers are applied on the index where it can (the room token for `in:`, 14.3) and otherwise on each candidate's stored facts: sender, time (the document key's clamped time, 14.3), thread relation, `m.mentions` and pills, msgtype, annotations, pins, DM membership. `before:` and `after:` leave out the day given (Q12, O2). |
+| Order | Three sorts (R1): Most Relevant (the default, inside one conversation too, O4), Newest, Oldest; all three list the same messages (R2). Most Relevant follows R4 to R9 and starts from R10's weights; the target is to rank every match, and ranking only the newest N is allowed only on the engine's measured numbers, stated in coverage (R11, O9). Closeness (R5) comes from the positions stored in the sealed search file, not from opening message texts at query time (V2). |
+| Corrections | A term of five or more letters that finds nothing may be corrected to a word of this account's own index within one or two edits (T1, T2); the page says so (T4, T5). The word list is the search index's own, inside the sealed search file (V3). |
+| Freshness | A message is findable in the transaction that makes it visible; an edit by its new text and not its old; a redaction removes it in its own transaction; a late decryption indexes it then (P5, kept from 14.4). |
+| Speed | The first page of 30 ranked hits within 100 ms at a million messages, suggestions within 50 ms, proven by counted statement steps (P1, P2, 17). |
+
 ```swift
-/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). Results
-/// are always newest message first (14.3 document key): `detail=none` keeps no term frequencies, so FTS5's
-/// `bm25()` is 0.0 for every row (D23) and Fabric offers no relevance order.
+/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). As built
+/// before 2026-11-16: results newest message first only (14.3 document key; `detail=none` keeps no term
+/// frequencies, so FTS5's `bm25()` is 0.0 for every row, D23). The query's meaning since then is 14.5.0.
 package struct SearchQuery: Sendable, Equatable {
     /// The user's text, never interpreted as FTS syntax.
     package let text: UserText
@@ -4099,8 +4133,13 @@ written: the damage is logged, and the next query that meets it reports it again
 
 ### 14.9 Server search
 
-For unencrypted rooms whose coverage is `gapsRemain`, "search older messages
-on the server" issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
+For unencrypted rooms whose coverage is `gapsRemain`, the server is searched by
+itself when results open and when the person scrolls past the last local hit,
+never while typing (search spec C2, O3; until 2026-11-16 a "search older
+messages on the server" button did it). The request carries the query in the
+server's terms (a phrase stays a phrase; modifiers the filter can express go in
+the filter, the rest are applied to the hits locally) and asks `order_by: rank`
+under Most Relevant and `recent` under Newest and Oldest. As built it issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
 `event_context` with 3 before and after, filter restricted to those rooms).
 Results and their context are merged as islands (7.5, `Arrival.serverSearch`)
 and indexed inline, so opening a result needs no further request and the

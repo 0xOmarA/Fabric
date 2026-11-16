@@ -250,6 +250,28 @@ struct StatementPlanTests {
         #expect(!details.contains { $0.contains("SCAN c") || $0.contains("SCAN u") }, "\(details)")
     }
 
+    /// The reason of each rendered undecryptable event (EI 1.20), read on the launch path for every row of a page, seeks
+    /// the event by its row id and its withheld notice by the notice's session and sender, the leading columns of its
+    /// primary key, and sorts nothing in a temporary tree: the primary key orders the at most two rows by channel.
+    @Test func undecryptableReasonReadSeeksTheEventAndItsNotice() throws {
+        // Arrange
+        let sources = try SourceStatements.shared.get()
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let reads = sources.statements.filter { $0.sql.contains("FROM undecryptable AS u WHERE u.event_nid = ?") }
+
+        // Act
+        let plans = try reads.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(plans.count == 1)
+        let details = plans.first ?? []
+        #expect(details.contains { $0.contains("SEARCH u USING INTEGER PRIMARY KEY (rowid=?)") }, "\(details)")
+        #expect(details.contains { $0.contains("SEARCH w USING PRIMARY KEY (session_id=? AND sender_nid=?)") }, "\(details)")
+        #expect(!details.contains { $0.contains("TEMP B-TREE") || $0.hasPrefix("SCAN") || $0.contains(" SCAN ") }, "\(details)")
+    }
+
     /// The summary's send-queue read (DC 12.3) runs for every summarised room, so it probes `outgoing_room` and
     /// builds no temporary b-tree: a `DISTINCT` over the phases opened and freed one per room.
     @Test func sendQueueReadProbesItsRoomIndexWithoutTemporaryTree() throws {

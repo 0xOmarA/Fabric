@@ -335,6 +335,23 @@ nonisolated package enum RoomCopy {
     package static let sendButton = "Send Report"
     /// Shown when the report was taken.
     package static let reported = "Your report was sent to the server's administrators."
+    /// While the report is on its way.
+    package static let reportSending = "Sending your report…"
+    /// Under the spinner while the report is on its way: nothing claims to stop it.
+    package static let reportCannotBeStopped = "A report can't be taken back once it reaches your server. Closing this window won't stop it."
+    /// The server has not answered in time.
+    package static let reportWaiting =
+        "Your server hasn't answered yet. Fabric keeps sending your report until it does, even after you quit. If nothing of it has left this Mac yet, Don't Send takes it back."
+    /// Don't Send, offered once the server has not answered in time.
+    package static let reportDontSend = "Don't Send"
+    /// While Don't Send takes the report back.
+    package static let reportTakingBack = "Taking your report back…"
+    /// Don't Send took the report back.
+    package static let reportWithdrawn = "Your report was not sent."
+    /// Don't Send came too late.
+    package static let reportTooLate = "It's too late to take your report back: it may already have reached your server's administrators."
+    /// Don't Send could not take the report back.
+    package static let reportNotTakenBack = "Fabric couldn't take your report back. It may still be sent."
     /// Explanation of what a report does.
     package static let reportNote = "Your report goes to the administrators of your server. It does not remove anything for others."
 
