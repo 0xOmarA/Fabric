@@ -162,6 +162,9 @@
 /* Body of the notification that tells the user new messages cannot be delivered while the background agent is paused. */
 "healthNoticeAgentPaused" = "Fabric can't deliver new messages while it's closed. Open Fabric to fix this.";
 
+/* Body of the notification shown when Fabric's background item stopped for an update and the updated one did not start within 20 seconds. */
+"healthNoticeAgentUpdated" = "Fabric was updated. Open Fabric once to keep notifications working when it is closed.";
+
 /* Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself. */
 /* @args client:text */
 "agentRequestTitle" = "“%1$@” wants to use Fabric";
@@ -524,6 +527,9 @@
 
 /* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared). */
 "agentsReasonFileNotPrepared" = "the file was not ready";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server). */
+"agentsReasonOtherServerNotAllowed" = "it would have reached another server";
 
 /* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large). */
 "agentsReasonResultTooLarge" = "the answer was too large";
@@ -1593,6 +1599,27 @@
 
 /* What the roles mean. */
 "roomAdminRoleDetail" = "Admins can change everything. Moderators can remove and ban people and delete messages.";
+
+/* The question before giving a person the account's own power level, which the account cannot take back. */
+"roomAdminSameLevelQuestion" = "You won't be able to undo this.";
+
+/* What giving a person the account's own power level means. */
+/* @args name:user */
+"roomAdminSameLevelDetail" = "%1$@ will have the same power as you in this conversation.";
+
+/* The button that gives a person the account's own role. */
+/* @args role:text */
+"roomAdminSameLevelConfirm" = "Make %1$@";
+
+/* The question before the account lowers its own power level, which it cannot raise again itself. */
+"roomAdminLowerOwnQuestion" = "You won't be able to raise it again yourself.";
+
+/* What lowering the account's own power level means. */
+/* @args role:text */
+"roomAdminLowerOwnDetail" = "Your role in this conversation will be %1$@.";
+
+/* The button that lowers the account's own role. */
+"roomAdminLowerOwnConfirm" = "Change My Role";
 
 /* Action of the Roles card that gives someone a role. */
 "roomAdminAddRole" = "Make Someone a Moderator or Admin…";
@@ -2845,7 +2872,21 @@
 "actionsMenuUnreadableUnreachableMany" = "%1$@ can't read this on %2$d of their devices yet";
 
 /* What happens next for devices the key has not reached yet, under the menu row that names them. */
-"actionsMenuUnreadableUnreachableFix" = "Fabric sends the key as soon as it can reach them.";
+"actionsMenuUnreadableUnreachableFix" = "Fabric couldn't set up a secure connection to them yet, and sends the key as soon as it can.";
+
+/* A sent message's menu row naming a person whose server did not answer when Fabric asked for their devices (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadableServerUnreachable" = "%1$@ can't read this yet: their server didn't answer";
+
+/* What happens next for a person whose server did not answer, under the menu row that names them. */
+"actionsMenuUnreadableServerUnreachableFix" = "Fabric sends the key when their server answers.";
+
+/* A sent message's menu row naming a person whose devices were still on their way from their server when the message went (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadablePending" = "%1$@ can't read this yet: Fabric is still getting their devices";
+
+/* What happens next for a person whose devices were still on their way, under the menu row that names them. */
+"actionsMenuUnreadablePendingFix" = "Fabric sends the key as soon as their devices arrive.";
 
 /* The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48). */
 "actionsMenuUnreadableMoreOne" = "1 more person can't read this on some of their devices";
@@ -3326,8 +3367,11 @@
 /* Word VoiceOver reads for revealed spoiler text. */
 "a11ySpoiler" = "spoiler";
 
-/* Word VoiceOver reads in place of hidden spoiler text. */
-"a11yHiddenSpoiler" = "hidden spoiler";
+/* Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words. */
+"a11yHiddenSpoiler" = "spoiler, hidden";
+
+/* VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers. */
+"a11yRevealSpoiler" = "Reveal Spoiler";
 
 /* Word VoiceOver reads before a quote in a message. */
 "a11yQuote" = "quote";

@@ -119,6 +119,10 @@ package enum IdentityOperationEnd: Int64, Sendable, Hashable, CaseIterable {
     /// new version that holds part of the keys. The old version is the current one, it was not deleted, and the key in
     /// `m.megolm_backup.v1` was not replaced (EI 1.27).
     case backupDisabled = 14
+    /// The identity upload was accepted, but every read of EI 1.28 step 3 showed the earlier identity or none (B-6): the
+    /// generated private keys are kept in the private-key store, so nothing generated is lost, and the own device list
+    /// is read again.
+    case publicationUnconfirmed = 15
 }
 
 /// Why a journal code was refused.

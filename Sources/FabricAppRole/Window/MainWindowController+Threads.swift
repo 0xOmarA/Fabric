@@ -315,11 +315,13 @@ extension MainWindowController {
     }
 
     /// ⋯ in the thread card's header: the root's message menu from the button, as Slack's menu card (C65).
+    /// The thread card's timeline keeps the card, so it closes when the card shows another thread or closes, and its
+    /// items act only while the thread they were opened for shows.
     private func showThreadRootMenu(from anchor: NSView) {
-        guard let menu = threadRootMenu() else {
+        guard case .thread(_, let root) = inspector.content else {
             return
         }
-        MenuCard.show(menu, from: anchor)
+        threadCard.timeline.openMessageMenuCard(of: .item(.event(root)), from: anchor)
     }
 
     /// The message menu of the open thread's root, built from the root's item whether or not its row is scrolled into

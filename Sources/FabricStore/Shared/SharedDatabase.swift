@@ -323,7 +323,7 @@ private struct PreparedDatabase {
 }
 
 /// Whether a file has a catalog yet.
-private enum CatalogPresenceQuery: StoreQuery {
+enum CatalogPresenceQuery: StoreQuery {
     /// The number of catalog tables (0 or 1).
     case count
 

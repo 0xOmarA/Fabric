@@ -123,10 +123,35 @@ nonisolated package struct JoinAllReport: Sendable, Equatable {
     package let joined: Int
     /// Joins queued behind the server's rate limit or the room's other work; they complete by themselves.
     package let queued: Int
-    /// Rooms whose join failed.
-    package let failed: [RoomId]
-    /// Joins that did not finish in time.
-    package let unfinished: Int
+    /// The rooms whose join failed, by name (the room's ID when it has none), in the question's order.
+    package let failed: [String]
+    /// The rooms whose join did not finish in time, by name, in the question's order.
+    package let unfinished: [String]
+
+    /// A report of its parts.
+    package init(joined: Int, queued: Int, failed: [String] = [], unfinished: [String] = []) {
+        self.joined = joined
+        self.queued = queued
+        self.failed = failed
+        self.unfinished = unfinished
+    }
+}
+
+/// The question Join All asks before it joins anything (the lead's decision of 2026-11-15 on the third audit's SB1):
+/// every page of the space is loaded first, then the person sees how many rooms would be joined and their names, with
+/// Join and Cancel. Join joins exactly `rooms`, never a room listed after the question was asked. Rooms that only take a
+/// request are named apart in `asking` and are never asked for.
+nonisolated package struct JoinAllQuestion: Sendable, Equatable {
+    /// The rooms Join would join, in the list's order.
+    package let rooms: [SpaceChild]
+    /// The rooms that take only a request to join, which Join All leaves.
+    package let asking: [SpaceChild]
+
+    /// A question of its parts.
+    package init(rooms: [SpaceChild], asking: [SpaceChild]) {
+        self.rooms = rooms
+        self.asking = asking
+    }
 }
 
 /// What the explorer is doing.
@@ -137,7 +162,11 @@ nonisolated package enum SpaceExplorerActivity: Sendable, Equatable {
     case idle
     /// One child is being joined, or asked to join.
     case joining(RoomId)
-    /// Every child not joined yet is being joined, one after another; this many remain.
+    /// Join All loads the space's remaining pages before it asks; nothing is joined, and Cancel stops it.
+    case findingAll
+    /// Join All asks whether to join the rooms of the question; nothing is joined until the person presses Join.
+    case asking(JoinAllQuestion)
+    /// The rooms of an answered question are being joined, one after another; this many remain.
     case joiningAll(remaining: Int)
 }
 
@@ -149,6 +178,8 @@ nonisolated package enum SpaceExplorerNotice: Sendable, Equatable {
     case timedOut
     /// "Join all" ended.
     case joinedAll(JoinAllReport)
+    /// Join All found no room it could join: every room left takes a request or an invitation.
+    case nothingToJoin
 }
 
 /// What the space explorer shows.
@@ -168,16 +199,20 @@ nonisolated package struct SpaceExplorerState: Sendable, Equatable {
 }
 
 /// The model of the space explorer (ES 1.8.1): pages of children, a join or a request to join per child, and "Join all
-/// rooms of this space", which joins one child at a time so one slow or refused join never holds the others, and ends
-/// with one report that counts what joined, what is queued and what failed. Join All joins only the children whose row
-/// offers Join (DESIGN.md 3.16.3): it never knocks, and sends nothing for a child that asks or needs an invitation.
+/// rooms of this space". Join All asks first: it loads the space's remaining pages (`findingAll`, joining nothing, and
+/// `cancelJoinAll()` stops it), then asks with the count and the rooms' names (`asking`); only `confirmJoinAll()` joins,
+/// and it joins exactly the question's rooms, one at a time so one slow or refused join never holds the others, ending
+/// with one report that counts what joined and what is queued and names what failed or did not finish. Join All joins
+/// only the children whose row offers Join (DESIGN.md 3.16.3): it never knocks, and sends nothing for a child that asks
+/// or needs an invitation; the children that ask are named apart in the question.
 ///
 /// A room appears once however many pages list it (`spaces.md`: "a given child room might appear multiple times in the
 /// response as a grandchild"): a later page's copy of a room already listed is dropped, so "Join all" joins it once.
 ///
 /// ```swift
 /// model.load()
-/// model.joinAll()
+/// model.joinAll()          // loads every page, then asks
+/// model.confirmJoinAll()   // joins the rooms the question named
 /// ```
 package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     /// How long a request may take before the explorer says so.
@@ -200,8 +235,6 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     private var queue: [SpaceChild] = []
     /// The progress of the running "Join all".
     private var report = JoinAllTally()
-    /// Whether a "Join all" waits for the space's further pages, so it joins every child and not only those loaded.
-    private var joinsAfterLoading = false
 
     /// An explorer of `space`.
     package init(space: RoomId, browser: any SpaceBrowsing, time: TimeSource) {
@@ -222,7 +255,6 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     /// Loads the first page.
     package func load() {
         nextBatch = nil
-        joinsAfterLoading = false
         fetch(after: nil, appending: [])
     }
 
@@ -303,18 +335,49 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
         state.children.filter { !entered($0) && $0.offer(in: space) == .join }
     }
 
-    /// Joins every child whose row offers Join and the user is not in yet, one after another; while the space has pages
-    /// not loaded yet, they are loaded first, so the children past the first page are joined too.
+    /// The children Join All names apart and never asks for: those not entered yet whose row offers Ask to Join.
+    private var asking: [SpaceChild] {
+        state.children.filter { !entered($0) && $0.offer(in: space) == .askToJoin }
+    }
+
+    /// Starts Join All: loads the space's pages not loaded yet (`findingAll`), then asks (`asking`) with the rooms it
+    /// would join. Joins nothing.
     package func joinAll() {
         guard state.activity == .idle else {
             return
         }
-        if let after = nextBatch {
-            joinsAfterLoading = true
-            fetch(after: after, appending: state.children)
+        findRest()
+    }
+
+    /// Loads the next page for Join All's question, or asks once every page is loaded.
+    private func findRest() {
+        guard let after = nextBatch else {
+            let question = JoinAllQuestion(rooms: joinable, asking: asking)
+            move(to: copy(activity: question.rooms.isEmpty ? .idle : .asking(question), notice: question.rooms.isEmpty ? .nothingToJoin : nil))
             return
         }
-        queue = joinable
+        fetch(after: after, appending: state.children, activity: .findingAll)
+    }
+
+    /// Cancel on Join All's question, or while its pages load: nothing is joined, and the rooms loaded so far stay listed.
+    package func cancelJoinAll() {
+        switch state.activity {
+        case .findingAll:
+            loads.cancel()
+            move(to: copy(activity: .idle, notice: nil))
+        case .asking:
+            move(to: copy(activity: .idle, notice: nil))
+        case .idle, .loading, .joining, .joiningAll:
+            return
+        }
+    }
+
+    /// Join on Join All's question: joins exactly the rooms it named that are still not entered, one after another.
+    package func confirmJoinAll() {
+        guard case .asking(let question) = state.activity else {
+            return
+        }
+        queue = question.rooms.filter { !entered($0) }
         report = JoinAllTally()
         nextJoin()
     }
@@ -340,17 +403,23 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
             case .finished(.queued):
                 report.queued += 1
                 joined.insert(child.id)
-            case .finished(.failed), .finished(.refused): report.failed.append(child.id)
-            case .timedOut: report.unfinished += 1
+            case .finished(.failed), .finished(.refused): report.failed.append(Self.name(of: child))
+            case .timedOut: report.unfinished.append(Self.name(of: child))
             }
             move(to: copy(joined: joined, activity: state.activity, notice: nil))
             nextJoin()
         }
     }
 
-    /// Requests a page and appends it to `earlier`.
-    private func fetch(after: String?, appending earlier: [SpaceChild]) {
-        move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .loading, notice: nil))
+    /// What a room is called in Join All's question and report: its name, else its ID.
+    package static func name(of child: SpaceChild) -> String {
+        child.name?.revealForDisplay() ?? child.id.rawValue
+    }
+
+    /// Requests a page and appends it to `earlier`; `activity` says whether Join All's question waits for it.
+    private func fetch(after: String?, appending earlier: [SpaceChild], activity: SpaceExplorerActivity = .loading) {
+        let forQuestion = activity == .findingAll
+        move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: activity, notice: nil))
         let browser = browser
         let space = space
         loads.start(limit: Self.limit, operation: { await browser.children(of: space, after: after) }) { [weak self] end in
@@ -365,17 +434,18 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
                     to: SpaceExplorerState(
                         children: Self.merging(page.children, after: earlier), hasMore: page.nextBatch != nil, joined: state.joined, knocked: state.knocked,
                         activity: .idle, notice: nil))
-                if joinsAfterLoading {
-                    joinsAfterLoading = false
-                    joinAll()
+                if forQuestion {
+                    // A page that adds no room ends the walk: a server repeating itself never holds the question.
+                    if state.children.count == earlier.count {
+                        nextBatch = nil
+                    }
+                    findRest()
                 }
             case .finished(.failed(let failure)):
-                joinsAfterLoading = false
                 move(
                     to: SpaceExplorerState(
                         children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .failed(failure)))
             case .timedOut:
-                joinsAfterLoading = false
                 move(
                     to: SpaceExplorerState(
                         children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .timedOut))
@@ -408,10 +478,10 @@ nonisolated private struct JoinAllTally {
     var joined = 0
     /// Queued joins.
     var queued = 0
-    /// Failed rooms.
-    var failed: [RoomId] = []
-    /// Unfinished joins.
-    var unfinished = 0
+    /// Failed rooms, by name.
+    var failed: [String] = []
+    /// Unfinished joins, by name.
+    var unfinished: [String] = []
 
     /// The report of what has been counted.
     var report: JoinAllReport {

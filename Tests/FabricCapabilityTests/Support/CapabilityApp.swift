@@ -352,7 +352,8 @@ final class CapabilityApp {
     /// role's task asks the quit question when quitting would leave an account's notifications worse (answered Quit
     /// Anyway unless `answersQuitSheet` is off), quits the composition and replies; a `true` reply is where AppKit ends
     /// the process, so the role's task is cancelled then and must return at once. Whenever the app rests short of the
-    /// reply, the composition's clock moves to its next deadline (the teardown's bounds); the timeline no longer moves it.
+    /// reply, the composition's clock moves to its next deadline (the teardown's bounds), once no request of the app is on
+    /// the wire unanswered (the timeline settles it with its listener first); the timeline itself no longer moves it.
     ///
     /// Fails with the clock's report, without waiting for the task, when the app refuses to quit, rests with no deadline
     /// left, passes `deadlines` deadlines, or its task does not return once cancelled; the app's listener is closed first,
@@ -362,13 +363,13 @@ final class CapabilityApp {
             return
         }
         quitStarted = true
-        host.end()
         let composition = composition
         let frames = frames
         let delegate = interface.delegate
         var asked = NSApplication.TerminateReply.terminateCancel
         await act { asked = delegate.applicationShouldTerminate(NSApplication.shared) }
         if asked == .terminateLater {
+            var settledWithServer = false
             for _ in 0...deadlines {
                 _ = await time.activity.quiescent(waitingOnlyOn: host.outsideWaits)
                 if termination.replies.last != nil {
@@ -386,9 +387,24 @@ final class CapabilityApp {
                 guard let next = time.nextDeadline else {
                     break
                 }
+                // A request on the wire (a call's hang-up the quit waits for) is the server's to answer before the
+                // clock moves: the timeline settles the app with its listener first, as at any rest, so a bounded wait
+                // of the quit ends by the answer when the server gives one, not by the clock moving under it.
+                // Once per rest: a request the listener holds parked (a long poll) is not answered by settling again.
+                if host.exchanges.current > 0, !settledWithServer {
+                    do {
+                        try await server.timeline.settle()
+                    } catch {
+                        throw await abandon("its quit did not settle with a request on the wire: \(error)")
+                    }
+                    settledWithServer = true
+                    continue
+                }
+                settledWithServer = false
                 await time.advance(by: next.after)
             }
         }
+        host.end()
         let ended = asked == .terminateNow || termination.replies.last == true
         guard ended else {
             let why = termination.replies.last == false ? "it refused to quit" : "it rested short of quitting"

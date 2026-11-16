@@ -351,3 +351,45 @@ extension CallOutcome {
         return token
     }
 }
+
+/// A command tool that plans as `message_person` does with "Ask before messaging someone new" on (agent access 15.8,
+/// B39's unit twin): a `converse` probe behind a first-contact step while the person is someone new, and the same
+/// probe with no step once a chat with them exists. A test says which with `chatExists` around its call; the arguments
+/// are the same either way, so a retry under one `client_request_id` plans whichever the world now asks.
+enum FirstContactProbe: CommandTool {
+    /// Arguments.
+    struct Input: ToolInput {
+        /// The account.
+        let account: AccountRef?
+        /// A label, which changes the argument digest.
+        let label: NameText
+        /// The shape.
+        static let shape = ObjectShape(Input.init(account:label:), .account(\.account), Field("label", \.label, doc: "A label.", rule: .length(1...16)))
+    }
+
+    typealias Outcome = ProbeOutcome
+
+    /// Whether a chat with the person exists now, set by the test around its call.
+    @TaskLocal static var chatExists = false
+
+    static let name: ToolName = "first_contact_probe"
+    static let title: StaticString = "First Contact Probe"
+    static let description: ToolDescription = "Sends a probe, first asking when the person is someone new, for the framework tests."
+    static let scope = ScopeRule<Input>.readAndSend
+    static let actionClass = ActionClass.converse
+    static let effect = ToolEffect.command(.adds)
+
+    /// The probe, behind the step unless the chat exists.
+    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
+        let prepared = try context.drafts.prepare(ProbeCommand(.acts(.converse)), in: nil)
+        guard chatExists else {
+            return .afterFabricStep(try StepProbe.step(), prepared)
+        }
+        return .submit(prepared)
+    }
+
+    /// The kind that succeeded.
+    static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
+        ProbeOutcome(kind: OperationCode("test_probe"), label: nil)
+    }
+}

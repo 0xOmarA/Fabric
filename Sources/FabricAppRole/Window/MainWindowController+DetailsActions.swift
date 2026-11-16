@@ -390,7 +390,8 @@ extension MainWindowController {
     /// checkmark on the current one and, for a level that is none of them, a checked "Custom (level n)" first that changes
     /// nothing. None for the user's own row (lowering one's own role is Settings' question), for a person at or above the
     /// user's power, for a version 12 creator, or while the power levels are not read. Choosing a role sets the level
-    /// through the act the Roles card uses (`setRole`).
+    /// through the act the Roles card uses (`setRole`); the user's own level is asked about first, as the card asks
+    /// (`confirmLevelChange`), since the user could not take it back.
     private func roleItem(of user: UserId, in room: RoomId) -> NSMenuItem? {
         guard let session, user != session.surface.account.userId, let capabilities = details.facts?.capabilities,
             case .known(let power) = capabilities.powerReading, case .upTo(let ceiling) = capabilities.assignableLevels(for: user),
@@ -399,6 +400,7 @@ extension MainWindowController {
             return nil
         }
         let levels = power.levels
+        let own = power.power(of: session.surface.account.userId)
         var seen: Set<Int64> = []
         let choices = RoomAdminWords.roleChoices(levels: levels).filter { EffectivePower.level($0.level) <= ceiling && seen.insert($0.level).inserted }
         guard choices.contains(where: { $0.level != current }) else {
@@ -411,11 +413,13 @@ extension MainWindowController {
             roles.addItem(custom)
         }
         for choice in choices {
-            let item = DetailsMenuItem(title: choice.title) { [weak self] in
-                guard choice.level != current else {
+            let item = DetailsMenuItem(title: choice.title) { [weak self, weak session] in
+                guard choice.level != current, let self, let session, self.session === session else {
                     return
                 }
-                self?.setRole(of: user, to: choice.level, in: room)
+                self.confirmLevelChange(of: user, to: choice, own: own, in: session, on: self.details.sheetWindow ?? self.window) { [weak self] in
+                    self?.setRole(of: user, to: choice.level, in: room)
+                }
             }
             item.state = choice.level == current ? .on : .off
             roles.addItem(item)
