@@ -7600,7 +7600,8 @@ Additions of CR-W14-22:
     ("You haven't blocked anyone.", `preferences/057`). Loading: two [C38]
     skeleton rows. Delete on a selected row does what its remove button does.
   - Status line: one sentence in `prefsDescription` ending with a period,
-    with at most one push button trailing when both fit, under it otherwise.
+    with at most one push button 12 pt under it at the leading edge, as
+    Slack's panes place it (`preferences/045`), never trailing.
   - Quiet link: `accent` text with no border, as Slack's Edit links, with the
     link role.
   - Banner: a [C37] banner as wide as the measure at the top of the section
@@ -17099,7 +17100,9 @@ sections with full-width hairlines and never box a section's contents.
   ID"; Delete unblocks the selected row. Checks: `blockedPeopleListsTheIgnoreListAndUnblocks`,
   `addingABlockedPersonWritesTheIgnoreList`, `blockedPeopleFollowsOtherDevices`.
 - Encryption section: five groups as wide as the measure, 20 pt apart, with no card, border or hairline between them
-  (Slack's panes never draw cards), top to bottom:
+  (Slack's panes never draw cards); each group is its `prefsLabel` title, then its line as a status line (C69), its
+  button 12 pt under the line at the leading edge, Message keys' two buttons side by side 8 pt apart under its title,
+  top to bottom:
   "This Mac" (W14.11's verification row: whether this Mac is verified, with Verify This Mac…, whose sheet holds Reset
   Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11), "Recovery"
   (W14.11's key storage line and its repair button, 3.14.12), "Key backup" (W14.11's "Back up message keys" checkbox and
