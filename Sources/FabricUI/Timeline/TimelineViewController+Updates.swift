@@ -36,6 +36,10 @@ extension TimelineViewController {
         let wasEmpty = displayed.isEmpty
         let restyled = isRestyled
         displayed = target
+        if let shown = menuCardItem, !target.contains(where: { $0.id == shown }) {
+            // The message the open menu belongs to left the transcript (removed, or the window moved past it).
+            closeMenuCard()
+        }
         heights = nextHeights
         heightsWidth = .width(width)
         shownStyle = environment.textLayout.style.revision
