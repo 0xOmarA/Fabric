@@ -140,9 +140,11 @@ See rule 8 (T1 to T7).
 
 ### 1.6 Conversations and people
 
-- **M25.** A conversation matches on its name, its address (alias) and topic, and, for direct and small conversations
-  (up to 10 members), its members' names and user IDs (as today, DC 14.6). A person matches on display name, user ID
-  and the local part of the user ID.
+- **M25.** A conversation is offered by its own name or its address (alias). A conversation with neither, a direct
+  conversation or an unnamed group, is offered by its members' names and user IDs. A conversation is never offered by
+  its topic, by the name of a member of a named room, or by its server's name. (Changed 2026-11-16 on the owner's own
+  report; tomorrow's build already does this.) A person matches on display name, user ID and the local part of the user
+  ID.
 - **M26.** For names, matching is by word beginnings, from the first letter: `de` matches "#design-review" and "Dee
   Okafor", `rev` matches "#design-review", `des rev` and `rev des` both match "#design-review" (parts in any order,
   Slack §3.3), and the separator may be left out (`designrev` matches). Initials of a person's name match (`dh` matches
