@@ -31,16 +31,16 @@ struct ReportCancelIsTrueTests {
         let gateways = ScriptedRoomGateways(script)
         let model = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
         let sheet = await Self.sheet(model)
-        let before = await sheet.read()
+        let before = await sheet.read(showing: RoomCopy.sendButton)
 
         // Act
-        try sheet.press(RoomCopy.sendButton)
+        try await sheet.press(RoomCopy.sendButton)
         model.send(reason: "Spam")
         await model.awaitHeld(at: release)
-        let sending = await sheet.read()
+        let sending = await sheet.read(showing: RoomCopy.reportSending)
         release.open()
         await model.settled()
-        let sent = await sheet.read()
+        let sent = await sheet.read(showing: RoomCopy.reported)
         sheet.close()
 
         // Assert
@@ -76,11 +76,11 @@ struct ReportCancelIsTrueTests {
 
         // Act
         await time.advance(by: ReportModel.limit)
-        let waiting = await sheet.read()
-        try sheet.press(RoomCopy.reportDontSend)
+        let waiting = await sheet.read(showing: RoomCopy.reportWaiting)
+        try await sheet.press(RoomCopy.reportDontSend)
         release.open()
         await model.settled()
-        let withdrawn = await sheet.read()
+        let withdrawn = await sheet.read(showing: RoomCopy.reportWithdrawn)
         sheet.close()
 
         // Assert
@@ -222,16 +222,16 @@ struct ReportCancelIsTrueTests {
         return (model, release)
     }
 
-    /// The report sheet the window shows over `model`, in a window of its own that is never shown.
+    /// The report sheet the window shows over `model`, in a window of its own that is never shown. The test announces an
+    /// assistive client itself, as VoiceOver does (`AXEnhancedUserInterface`), so SwiftUI builds the sheet's tree whatever
+    /// another test of the process announced or withdrew before; `close()` withdraws it.
     static func sheet(_ model: ReportModel) async -> HostedReport {
         let controller = FormHosting.report(model, close: {})
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 460, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = controller
+        _ = AccessibilityElement(NSApplication.shared)?.set("AXEnhancedUserInterface", to: NSNumber(value: true))
         controller.view.layoutSubtreeIfNeeded()
-        _ = await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
-            SuiteDriverCommands.prepare(NSApplication.shared) { done.resume(returning: $0) }
-        }
         return HostedReport(window: window, controller: controller)
     }
 }
@@ -243,6 +243,8 @@ struct HostedReport {
     let window: NSWindow
     /// The sheet's controller.
     let controller: NSViewController
+    /// The most main-queue turns a read waits for SwiftUI to draw the state it expects.
+    static let turns = 200
 
     /// What the sheet shows: its buttons' names and its texts.
     struct Reading {
@@ -252,10 +254,27 @@ struct HostedReport {
         let texts: [String]
     }
 
-    /// The sheet's buttons and texts now, after SwiftUI drew the model's state.
-    func read() async -> Reading {
-        await Task.yield()
-        controller.view.layoutSubtreeIfNeeded()
+    /// The sheet's buttons and texts once it shows `expected` (a text or a button's name), waiting main-queue turns, at
+    /// most `turns`, for SwiftUI to apply the model's state to its accessibility tree; what it shows then otherwise.
+    func read(showing expected: String) async -> Reading {
+        var reading = now()
+        for _ in 0..<Self.turns where !(reading.buttons + reading.texts).contains(expected) {
+            await Self.nextTurn()
+            controller.view.layoutSubtreeIfNeeded()
+            reading = now()
+        }
+        return reading
+    }
+
+    /// Presses the button named `name` through its accessibility action, as VoiceOver does, once the sheet shows it.
+    func press(_ name: String) async throws {
+        _ = await read(showing: name)
+        let button = try #require(nodes().first { $0.role == "AXButton" && ($0.label == name || $0.title == name) }, "no \(name) button")
+        #expect(button.perform("AXPress"))
+    }
+
+    /// The sheet's buttons and texts now.
+    private func now() -> Reading {
         var buttons: [String] = []
         var texts: [String] = []
         for node in nodes() {
@@ -266,12 +285,6 @@ struct HostedReport {
             }
         }
         return Reading(buttons: buttons, texts: texts)
-    }
-
-    /// Presses the button named `name` through its accessibility action, as VoiceOver does.
-    func press(_ name: String) throws {
-        let button = try #require(nodes().first { $0.role == "AXButton" && ($0.label == name || $0.title == name) }, "no \(name) button")
-        #expect(button.perform("AXPress"))
     }
 
     /// Every element of the window's tree.
@@ -287,8 +300,16 @@ struct HostedReport {
         return found
     }
 
-    /// Closes the window.
+    /// One turn of the main queue.
+    private static func nextTurn() async {
+        await withCheckedContinuation { (resumed: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { resumed.resume() }
+        }
+    }
+
+    /// Closes the window and withdraws the announced client.
     func close() {
         window.close()
+        _ = AccessibilityElement(NSApplication.shared)?.set("AXEnhancedUserInterface", to: NSNumber(value: false))
     }
 }
