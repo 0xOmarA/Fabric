@@ -26,14 +26,25 @@ package enum CorpusGenerator {
         let planted = try Planting.place(drafts, cast: &cast)
         let now = lastDay.adding(1).start
         let skeleton = Corpus(
-            seed: seed, people: cast.people, conversations: cast.finishedConversations(), messages: planted.messages.sorted(by: Self.chronological), queries: [],
+            seed: seed, people: cast.people, conversations: cast.finishedConversations(),
+            messages: withReplyCounts(planted.messages.sorted(by: Self.chronological)), queries: [],
             now: now)
         let queries = Planting.grade(drafts, planted: planted, in: skeleton)
         let anchors = Set(queries.filter { $0.queryClass.isGraded }.flatMap(\.anchorWords).flatMap { ReferenceText.lemmas(of: $0) })
         var filler = FillerWriter(seed: seed, cast: cast, anchors: anchors, now: now)
         let fillerMessages = filler.write(count: max(0, messageCount - planted.messages.count))
-        let messages = (planted.messages + fillerMessages).sorted(by: Self.chronological)
+        let messages = Self.withReplyCounts((planted.messages + fillerMessages).sorted(by: Self.chronological))
         return Corpus(seed: seed, people: cast.people, conversations: cast.finishedConversations(), messages: messages, queries: queries, now: now)
+    }
+
+    /// `messages` with each thread's first message carrying its reply count.
+    private static func withReplyCounts(_ messages: [Message]) -> [Message] {
+        let counts = messages.reduce(into: [MessageID: Int]()) { counts, message in
+            if let root = message.threadRoot {
+                counts[root, default: 0] += 1
+            }
+        }
+        return messages.map { message in counts[message.id].map(message.withReplies) ?? message }
     }
 
     /// Oldest first, then by id.
@@ -240,7 +251,8 @@ enum Planting {
                 let time = CorpusGenerator.lastDay.adding(-planted.age).start + Int64(planted.minute) * 60_000
                 messages.append(
                     Message(id: own[offset], conversation: conversation, sender: sender, time: time, text: planted.text, threadRoot: root,
-                        files: planted.files, history: planted.history))
+                        attachments: planted.files.map(Attachment.init), reactions: planted.reactions.map { Reaction(emoji: $0, people: [PersonID(0)]) },
+                        isPinned: planted.pinned, history: planted.history))
             }
             ids.append(own)
             let (filter, rendered) = try resolve(draft.filter, cast: &cast)
@@ -303,6 +315,22 @@ enum Planting {
         if draft.isThread {
             filter.isThread = true
             text.append("is:thread")
+        }
+        if draft.hasImage {
+            filter.hasImage = true
+            text.append("has:image")
+        }
+        if draft.hasReaction {
+            filter.hasReaction = true
+            text.append("has:reaction")
+        }
+        if draft.hasPin {
+            filter.hasPin = true
+            text.append("has:pin")
+        }
+        if draft.isDirect {
+            filter.isDirect = true
+            text.append("is:dm")
         }
         return (filter, text)
     }

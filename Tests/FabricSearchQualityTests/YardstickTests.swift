@@ -1,0 +1,191 @@
+import FabricTestScratchTesting
+import FabricTestSearchQuality
+import Foundation
+import Testing
+
+/// The runs of the test process, each made once: the truth, and today's search, on the 10,000-message corpus.
+enum SharedRuns {
+    /// The truth engine's run.
+    static let truth = ProcessOnce {
+        let corpus = try await SharedCorpus.corpus(.small)
+        return try await YardstickRun.measure(TruthEngine(corpus: corpus), on: corpus)
+    }
+
+    /// Today's search's run.
+    static let today = ProcessOnce {
+        let corpus = try await SharedCorpus.corpus(.small)
+        return try await YardstickRun.measure(try await TodaysSearch.make(corpus), on: corpus)
+    }
+
+    /// The order statements the question book's pairs name, as the tests' arguments list them.
+    static let orderStatements = ["R4", "R5", "R6", "R7", "R8", "R9", "R10.1", "R10.2", "R10.3", "R10.4"]
+}
+
+/// The yardstick judges fairly: the truth keeps every rule and scores the ceiling, so a rule that fails an engine
+/// fails it for the engine's fault, not the checker's.
+@Suite(.scratchDirectory)
+struct TruthEngineTests {
+    /// Mistake: a rule checker stricter than the spec (a mark rule that refuses inflections, a paging rule that refuses
+    /// ties). The truth breaks no hard rule.
+    @Test(arguments: HardRule.allCases)
+    func theTruthKeepsTheHardRule(_ rule: HardRule) async throws {
+        // Arrange
+        let run = try await SharedRuns.truth.value()
+
+        // Act
+        let violations = run.violations(of: rule)
+
+        // Assert
+        #expect(violations.isEmpty, "\(violations.prefix(5))")
+    }
+
+    /// Mistake: a pair whose order contradicts another pair, or a statement the arguments miss. The truth keeps every
+    /// pair, and the arguments of the order tests list every statement the question book names.
+    @Test func theTruthKeepsEveryOrderRule() async throws {
+        // Arrange
+        let run = try await SharedRuns.truth.value()
+
+        // Act
+        let violations = run.orderStatements.flatMap(run.orderViolations)
+
+        // Assert
+        #expect(Set(run.orderStatements) == Set(SharedRuns.orderStatements))
+        #expect(violations.isEmpty, "\(violations.prefix(5))")
+    }
+
+    /// Mistake: a measure computed wrongly (a discount off by one, the ideal order not sorted). The truth scores 1 on
+    /// every measure and gets every filter set exactly right.
+    @Test func theTruthScoresTheCeiling() async throws {
+        // Arrange
+        let run = try await SharedRuns.truth.value()
+
+        // Act
+        let scores = run.scores()
+
+        // Assert
+        #expect(scores.questions >= 200)
+        #expect(scores.successAtOne == 1)
+        #expect(abs(scores.ndcgAtTen - 1) < 1e-9)
+        #expect(scores.reciprocalRank == 1)
+        #expect(scores.exactSets.right == scores.exactSets.of && scores.exactSets.of >= 70)
+        #expect(scores.precisionAtFive > 0.3)
+    }
+}
+
+/// Deliberately worse engines score worse or break the rule named for them; if one did not, the yardstick would be
+/// too weak there.
+@Suite(.scratchDirectory)
+struct YardstickSensitivityTests {
+    /// Each fault of `WorseEngine` against the truth: the rule named for it holds for the truth and breaks for the
+    /// fault, or the score named for it drops.
+    @Test(arguments: WorseEngine.Fault.allCases)
+    func aWorseEngineIsCaught(_ fault: WorseEngine.Fault) async throws {
+        // Arrange
+        let corpus = try await SharedCorpus.corpus(.small)
+        let truth = try await SharedRuns.truth.value()
+
+        // Act
+        let run = try await YardstickRun.measure(WorseEngine(corpus: corpus, fault: fault), on: corpus)
+
+        // Assert
+        let scores = run.scores()
+        let best = truth.scores()
+        switch fault {
+        case .randomOrder:
+            #expect(scores.ndcgAtTen < best.ndcgAtTen - 0.1, "nDCG \(scores.ndcgAtTen)")
+            #expect(scores.successAtOne < best.successAtOne - 0.2, "success \(scores.successAtOne)")
+        case .newestFirst:
+            #expect(scores.successAtOne < best.successAtOne - 0.2, "success \(scores.successAtOne)")
+            #expect(!run.orderViolations(of: "R4").isEmpty)
+            #expect(!run.orderViolations(of: "R5").isEmpty)
+        case .substringMatching:
+            #expect(!run.violations(of: .wholeWordsOnly).isEmpty)
+            #expect(!run.violations(of: .forbiddenNeverReturned).isEmpty)
+            #expect(!run.violations(of: .wholeWordAboveInsideWord).isEmpty)
+            #expect(scores.ndcgAtTen < best.ndcgAtTen - 0.05, "nDCG \(scores.ndcgAtTen)")
+        case .filterIgnored:
+            #expect(!run.violations(of: .filterNeverLeaks).isEmpty)
+            #expect(scores.exactSets.right < best.exactSets.right / 2, "exact \(scores.exactSets.right)")
+        case .duplicateAcrossPages:
+            #expect(!run.violations(of: .pagingExactlyOnceInOrder).isEmpty)
+        case .marksShiftedByOne:
+            #expect(!run.violations(of: .marksAreWhatMatched).isEmpty)
+        case .editedWordsFound:
+            #expect(!run.violations(of: .removedNeverFound).isEmpty)
+        case .sortsDiffer:
+            #expect(!run.violations(of: .sortsListTheSameMessages).isEmpty)
+        case .unstableFirstPage:
+            #expect(!run.violations(of: .sameQuerySameAnswer).isEmpty)
+        case .rankedAmongNewestHundred:
+            #expect(!run.violations(of: .bestOfAllMatches).isEmpty)
+        }
+    }
+}
+
+/// Today's search, judged. A rule today's search breaks is a known issue named here with what a person sees; the first
+/// engine that keeps it makes the known issue fail ("known issue was not recorded"), and the mark is then removed.
+@Suite(.scratchDirectory)
+struct TodaysSearchTests {
+    /// The rules and statements today's search breaks, with what a person sees.
+    static let knownFailures: [String: String] = [:]
+
+    /// Today's search against each hard rule.
+    @Test(arguments: HardRule.allCases)
+    func todaysSearchAgainstTheHardRule(_ rule: HardRule) async throws {
+        // Arrange
+        let run = try await SharedRuns.today.value()
+
+        // Act
+        let violations = run.violations(of: rule)
+
+        // Assert
+        Self.judge(rule.rawValue, violations.map(\.description))
+    }
+
+    /// Today's search against each must-rule of order.
+    @Test(arguments: SharedRuns.orderStatements)
+    func todaysSearchAgainstTheOrderRule(_ statement: String) async throws {
+        // Arrange
+        let run = try await SharedRuns.today.value()
+
+        // Act
+        let violations = run.orderViolations(of: statement)
+
+        // Assert
+        Self.judge(statement, violations.map(\.description))
+    }
+
+    /// Writes the baseline report to the file `FABRIC_SEARCH_YARDSTICK_REPORT` names (`docs/research/search-yardstick.md`
+    /// takes its figures from it). Runs only when asked.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["FABRIC_SEARCH_YARDSTICK_REPORT"] != nil))
+    func writeTheBaselineReport() async throws {
+        // Arrange
+        let today = try await SharedRuns.today.value()
+        let truth = try await SharedRuns.truth.value()
+        let path = ProcessInfo.processInfo.environment["FABRIC_SEARCH_YARDSTICK_REPORT"] ?? ""
+
+        // Act
+        let report = YardstickReport.markdown(today, title: "Today's search (develop)", ceiling: truth)
+
+        // Assert
+        try report.write(toFile: path, atomically: true, encoding: .utf8)
+        #expect(!report.isEmpty)
+    }
+
+    /// Judges the first-page work of the larger corpora (`LargerCorpusTests`): `grown` lists the questions whose work
+    /// grew past the bound.
+    static func judgeWork(_ grown: [String]) {
+        judge("firstPageWork", grown)
+    }
+
+    /// Fails on violations, or, for a known failure, expects them.
+    private static func judge(_ name: String, _ violations: [String]) {
+        if let reason = knownFailures[name] {
+            withKnownIssue(Comment(rawValue: reason)) {
+                #expect(violations.isEmpty, "\(violations.count) violations, first: \(violations.prefix(3))")
+            }
+        } else {
+            #expect(violations.isEmpty, "\(violations.count) violations, first: \(violations.prefix(3))")
+        }
+    }
+}
