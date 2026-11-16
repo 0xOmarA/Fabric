@@ -16,7 +16,9 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct EncryptionChangeFailedStandingTests {
-    /// A joined room whose change failed reads `encryptionChangeFailed`; with the failed change gone it reads joined.
+    /// A joined room whose change failed reads `encryptionChangeFailed`; with the failed change gone it reads joined. The
+    /// test waits for the second reading only when the first named the failed change, so a reading that never names it
+    /// fails instead of waiting.
     @Test func aFailedChangeTakesTheComposersPlaceUntilItIsGone() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -34,7 +36,6 @@ struct EncryptionChangeFailedStandingTests {
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(FailedIntentFixture.delete, Parameters("", change.bytes), effect: .changes([.outgoing: [.room(room)]]))
         }
-        // Waits only when the failed change was read, so a reading that never names it fails instead of waiting.
         if failed == .encryptionChangeFailed {
             await frames.run { model.standing != failed }
         }
