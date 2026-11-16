@@ -52,7 +52,8 @@ struct TranscriptRowPlacementTests {
     /// The person reads the conversation at its end with the New line after the 36th message, and deletes the tenth,
     /// a screen and more above what shows: in one update its row becomes the shorter removal line and the New line goes
     /// (the person's own latest event follows it). Every row view on screen stays on its row, and the newest message's
-    /// view ends where the transcript ends.
+    /// view ends where the transcript ends. The test runs frames only, with no layout pass of its own, so the rows are
+    /// read as the update left them.
     @Test func deletingAMessageAboveTheNewLineKeepsEveryRowInPlace() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -71,7 +72,6 @@ struct TranscriptRowPlacementTests {
 
         // Act
         try await store.sync([ListsMessage("$delete", in: Self.room, from: ListsStore.me, type: "m.room.redaction", content: #"{"redacts":"$m9"}"#, at: 1_700_001_000_000)])
-        // Frames only, and no layout pass of the test's own: the rows are read as the update left them.
         await window.frames.run {
             guard let row = timeline.displayed.first(where: { $0.id == deleted }), case .redacted = row.content else {
                 return false
