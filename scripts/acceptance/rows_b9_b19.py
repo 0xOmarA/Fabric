@@ -339,12 +339,12 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     field = "role=AXTextField;label=Status"
     app.ax("focus", field, check=False)
     app.set(field, status)
-    confirmed = app.ax("action", field, "AXConfirm", check=False)
-    # The field also saves when it loses the focus: hand it to the Name field.
-    moved = app.ax("focus", "role=AXTextField;label=Name", check=False)
+    # Only Return and Save save the Status field; losing the focus does not. Return, as a person presses it: AXConfirm,
+    # which must succeed, and the focus stays in the field, so nothing else can have saved it.
+    app.ax("action", field, "AXConfirm")
     shown_field = (app.find(role="AXTextField", label=status) or {}).get("value")
-    t.note(f"the Status field reads “{shown_field}” after it was set, confirmed (exit {confirmed.returncode}) and left "
-           f"(exit {moved.returncode})")
+    t.note(f"the Status field reads “{shown_field}” after it was set and Return was pressed in it (AXConfirm); the focus "
+           f"was not moved")
     shown = t.wait("the server to show alice's status", lambda: (
         lambda p: p if p.get("status_msg") == status else None)(presence(bob, alice.user_id)), 30)
     t.check(shown.get("presence") == "online", f"after the Status field was set the server shows alice as {shown}")

@@ -62,6 +62,8 @@ HOMESERVERS = ("tuwunel", "synapse")
 QUEUE = TOOLS / "testq" / "q"
 WORK = REPO / ".build" / "acceptance"
 AXDRIVE = WORK / "bin" / "axdrive"
+# The stand-ins a copy launched with `Row.system_events()` takes for the Mac's sleep, wake and network path.
+SYSTEM_NOTES = ("willSleep", "didWake", "pathLost", "pathRestored")
 AXDRIVE_SOURCE = Path(__file__).resolve().parent / "axdrive.swift"
 # The test identity that holds notification permission: one identifier at one fixed path that is never unregistered or
 # deleted, so macOS sees one app and keeps its permission (the owner grants it once). Its contents are replaced in place
@@ -1862,6 +1864,24 @@ class App:
         self.row.note(f"step done in-app: {step}")
         return result
 
+    def in_app_drop(self, query: str, files: List[Path], what: str, point: str = "middle") -> Dict[str, Any]:
+        """Drops `files` on the element `query` matches, at its middle or at `point` ("x,y" from its top left), as a drag
+        from Finder would end there: the app hands the drop to the view AppKit would hand it (the hit view or the first
+        of its superviews registered for file URLs) through the same dragging-destination calls, with a stand-in
+        dragging info and pasteboard (`SuiteDrop`); no drag session, no pointer moved, no pasteboard of the system's.
+        Returns the step's answer: the window, the destination's class (None when no view takes file URLs there), each
+        call with its answer and whether the drop was performed. `what` names the place in the evidence. An in-app
+        step."""
+        names = ", ".join(f.name for f in files)
+        result = self.in_app_step("drop", query, f"drop {names} on {what}", point, *[str(f) for f in files])
+        lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+        if not lines:
+            raise Fail(f"step done in-app: drop {names} on {what}: the app answered no line ({result.stdout.strip()[:200]})")
+        answer = json.loads(lines[0])
+        self.row.note(f"the drop on {what} reached {answer.get('destination') or 'no view'}: "
+                      f"{'; '.join(answer.get('calls') or []) or 'no call'}")
+        return answer
+
     def set_attention(self, attention: str) -> None:
         """Switches the stand-in person of a copy launched with `attention=` (`FABRIC_SUITE_ATTENTION`) to `attention`,
         "attended" or "idle", through the in-app driver's socket: no keystroke, no activation. Named in the evidence."""
@@ -2491,6 +2511,29 @@ class Row:
                 raise
         return app
 
+    def system_events(self) -> Dict[str, str]:
+        """The launch setting (`FABRIC_SUITE_SYSTEM_EVENTS`) under which the row's copy, and the agent its launchd job
+        runs, take the runner's stand-ins for the Mac's sleep, wake and network path (`system_note`) beside the system's
+        own: distributed notes under a prefix of the run's own, which nothing else on the Mac observes."""
+        self.events_prefix = f"app.fabric.test.{self.keychain_run}.events"
+        return {"FABRIC_SUITE_SYSTEM_EVENTS": self.events_prefix}
+
+    def system_note(self, note: str) -> float:
+        """Posts the stand-in `note` (willSleep, didWake, pathLost or pathRestored) to the copy and agent launched with
+        `system_events()`, delivered at once; returns the monotonic time it was posted. A stand-in only: the Mac does not
+        sleep and its network is untouched (`SuiteSystemEvents` says what that leaves out)."""
+        if note not in SYSTEM_NOTES:
+            raise SetupError(f"note must be one of {', '.join(SYSTEM_NOTES)}, not {note!r}")
+        if not getattr(self, "events_prefix", None):
+            raise SetupError("system_note needs a launch with t.system_events() first")
+        posted = time.monotonic()
+        result = run([str(AXDRIVE), "system-note", f"{self.events_prefix}.{note}"], check=False, timeout=30)
+        if result.returncode != 0:
+            raise Fail(f"axdrive system-note {note}: {result.stderr.strip()}")
+        self.note(f"stand-in {note} posted to the copy and its agent (a distributed note of the run's own; the Mac "
+                  f"{'did not sleep' if note in ('willSleep', 'didWake') else 'kept its network'})")
+        return posted
+
     def choose_files(self, *files: Path) -> Dict[str, str]:
         """Empties the row's chooser folder and copies `files` into it; returns the launch setting
         (`FABRIC_SUITE_CHOOSE`) under which the app shows no open or save panel: an open request answers the folder's
@@ -2643,6 +2686,8 @@ class Row:
             problems.append("the launchd runner's socket is not the instance's")
         if "FABRIC_SUITE_CHOOSE" in env and not env["FABRIC_SUITE_CHOOSE"].startswith(str(self.instance.folder) + "/"):
             problems.append("the file chooser's folder is not inside the instance folder")
+        if "FABRIC_SUITE_TRUST" in env and not env["FABRIC_SUITE_TRUST"].startswith(env.get("FABRIC_DATA_ROOT", "") + "/"):
+            problems.append("the certificate authority the copy is to trust is not inside the data root")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
 
