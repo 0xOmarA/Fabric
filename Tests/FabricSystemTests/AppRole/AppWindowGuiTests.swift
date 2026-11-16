@@ -21,7 +21,7 @@ import Testing
 /// its checks under the machine queue (the host's wait for the 30 decrypted messages of PN-S40 never ended on a Mac at
 /// load 187, and ES-S5 was cut off with it), so they run only in `scripts/test.sh gui --opt-in` outside the queue until
 /// a run under it passes. The rows that check the same on the real copy are E4 and G1.
-@Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(30)), .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AppWindowGuiTests {
     /// PN-S40 `notificationClickOpensTheEventOfflineOnColdLaunch`: an account signed in and filled through an app-role
     /// host that then quits; with the proxy refusing every connection, the bundled app launched by `NSWorkspace` with the

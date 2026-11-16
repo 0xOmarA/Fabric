@@ -654,8 +654,8 @@ struct FocusSourceTests {
     /// file of FabricSystemTests opens an app through LaunchServices, and none ends one with
     /// `NSRunningApplication.terminate()`, which sends the quit Apple event without the no-consent flag and so may ask the
     /// person at the Mac for Automation consent (`AppBundleRig.quitAwaitingExit` posts the app's own quit request). A suite
-    /// still skipped under the request is one that needs the owner, and every test of it is named in
-    /// scripts/expected-skips.txt with its reason.
+    /// still skipped under the request is named, every test of it, in scripts/expected-skips.txt with its reason. An
+    /// awaited `terminate()` is a harness host's own stop path, not the synchronous `NSRunningApplication.terminate()`.
     @Test func bundleChecksLaunchCopiesAsTheRunnerDoes() throws {
         // Arrange
         let files = try ScreenRuleSource.swiftFiles(under: "Tests/FabricSystemTests")
@@ -665,7 +665,6 @@ struct FocusSourceTests {
 
         // Act
         let launchers = files.filter { SwiftDeclarations.code($0.text).contains("NSWorkspace.shared.open") }.map(\.path)
-        // `NSRunningApplication.terminate()` is synchronous; an awaited `terminate()` is a harness host's own stop path.
         let terminators = files.filter { file in
             SwiftDeclarations.code(file.text).split(separator: "\n").contains { $0.contains(#/\.terminate\(\s*\)/#) && !$0.contains("await ") }
         }.map(\.path)
