@@ -32,14 +32,19 @@ package struct PasswordReset: Sendable {
     /// Asks the homeserver of `hosts` to send a reset link or code to `contact`
     /// (`POST /account/password/{email,msisdn}/requestToken`). The server's refusals of the contact are outcomes;
     /// every other failure is thrown.
-    package func request(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest {
+    ///
+    /// `send` is the client secret and `send_attempt` (`ResetSend`): a fresh one opens a new session, the same one again is
+    /// a retry the server answers without a second message, and `next()` of a session's own is a resend that keeps it.
+    package func request(_ contact: ResetContact, hosts: ValidationHosts, send: ResetSend = .fresh()) async throws(NetworkFailure)
+        -> PasswordResetRequest
+    {
         let validation: ThreePidValidation
         do throws(NetworkFailure) {
             switch contact {
             case .email(let address):
-                validation = try await tokens.passwordResetEmail(address, at: hosts.homeserver, trace: .random())
+                validation = try await tokens.passwordResetEmail(address, at: hosts.homeserver, trace: .random(), send: send)
             case .phone(let number):
-                validation = try await tokens.passwordResetPhone(number, at: hosts.homeserver, trace: .random())
+                validation = try await tokens.passwordResetPhone(number, at: hosts.homeserver, trace: .random(), send: send)
             }
         } catch {
             switch error {
@@ -49,7 +54,23 @@ package struct PasswordReset: Sendable {
             default: throw error
             }
         }
-        return .sent(PasswordResetSession(contact: contact, validation: validation, hosts: hosts, interactiveSession: nil))
+        return .sent(PasswordResetSession(contact: contact, validation: validation, hosts: hosts, interactiveSession: nil, send: send))
+    }
+
+    /// Resend Email and Resend Code (audit once-and-order-3, N-2): asks the server to send another message for `session`
+    /// with the same client secret and a `send_attempt` one higher, so the server keeps the validation session and the
+    /// earlier email or code stays good; the session's interactive-authentication session is kept too.
+    package func resend(_ session: PasswordResetSession) async throws(NetworkFailure) -> PasswordResetRequest {
+        switch try await request(session.contact, hosts: session.hosts, send: session.send.next()) {
+        case .sent(let again):
+            return .sent(
+                PasswordResetSession(
+                    contact: session.contact, validation: again.validation, hosts: session.hosts, interactiveSession: session.interactiveSession,
+                    send: again.send))
+        case .contactNotFound: return .contactNotFound
+        case .contactRefused: return .contactRefused
+        case .notOffered: return .notOffered
+        }
     }
 
     /// Submits the code the user typed for `session` to the `submit_url` of its token request
@@ -179,13 +200,19 @@ package struct PasswordResetSession: Sendable, Equatable {
     package let hosts: ValidationHosts
     /// The server's interactive-authentication session, once an attempt learned it.
     package let interactiveSession: UIASessionID?
+    /// The client secret and `send_attempt` the session's last token request went with, which a resend continues.
+    package let send: ResetSend
 
-    /// A session of `validation` for `contact`.
-    package init(contact: ResetContact, validation: ThreePidValidation, hosts: ValidationHosts, interactiveSession: UIASessionID?) {
+    /// A session of `validation` for `contact`, opened by a token request with `send` (the validation's client secret
+    /// and the first attempt when none is given).
+    package init(
+        contact: ResetContact, validation: ThreePidValidation, hosts: ValidationHosts, interactiveSession: UIASessionID?, send: ResetSend? = nil
+    ) {
         self.contact = contact
         self.validation = validation
         self.hosts = hosts
         self.interactiveSession = interactiveSession
+        self.send = send ?? ResetSend(clientSecret: validation.clientSecret, attempt: 1)
     }
 
     /// What the user does next: type a code when the server named a `submit_url`, otherwise follow the link.
@@ -195,7 +222,7 @@ package struct PasswordResetSession: Sendable, Equatable {
 
     /// The same validation in the interactive-authentication session `interactive`.
     func continuing(_ interactive: UIASessionID?) -> PasswordResetSession {
-        PasswordResetSession(contact: contact, validation: validation, hosts: hosts, interactiveSession: interactive)
+        PasswordResetSession(contact: contact, validation: validation, hosts: hosts, interactiveSession: interactive, send: send)
     }
 
     /// The `auth` member answering the identity stage with this validation.
@@ -207,6 +234,34 @@ package struct PasswordResetSession: Sendable, Equatable {
             case .phone: .msisdn(credentials)
             }
         return UIAAuthData(session: interactiveSession, stage: stage)
+    }
+}
+
+/// The client secret and `send_attempt` a reset's token request goes with (`request_token_response.yaml`,
+/// `email_requestToken`): the server keeps one validation session per client secret and sends a new message only when the
+/// attempt is higher than the last, so the same pair again is a retry with no second message, and the same secret with
+/// the next attempt is a resend that keeps the session and the earlier message good.
+package struct ResetSend: Sendable, Equatable {
+    /// The client secret.
+    package let clientSecret: String
+    /// The `send_attempt`, from 1.
+    package let attempt: Int64
+
+    /// The pair of these values.
+    package init(clientSecret: String, attempt: Int64) {
+        self.clientSecret = clientSecret
+        self.attempt = attempt
+    }
+
+    /// A new session's: a fresh secret, attempt 1.
+    package static func fresh() -> ResetSend {
+        ResetSend(clientSecret: ClientSecret.random(), attempt: 1)
+    }
+
+    /// A resend's: the same secret, the next attempt (the same one at the largest value, which is never reached).
+    package func next() -> ResetSend {
+        let next = attempt.addingReportingOverflow(1)
+        return ResetSend(clientSecret: clientSecret, attempt: next.overflow ? attempt : next.partialValue)
     }
 }
 

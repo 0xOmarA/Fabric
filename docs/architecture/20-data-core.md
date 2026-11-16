@@ -2397,7 +2397,7 @@ package enum LiveEdgeState: Sendable, Equatable {
 
 | Rule | Mechanism |
 |------|-----------|
-| Bounded memory | Windows hold at most 400 rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). |
+| Bounded memory | Windows hold at most 400 drawn rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). A window's size is counted in the rows the list draws, not the stored rows behind them: a window that draws more than 300 rows moves, keeping 300; one that draws fewer grows (a page plus as many stored rows again as drew nothing), so a stretch of joins and leaves folded into one line, or hidden, is read through until the window draws enough, reaches the end of what is stored, or holds 10,000 stored rows (`TimelineRows.storedCap`), where it stays. |
 | One query per window | `SELECT ... FROM timeline_item JOIN event ... LEFT JOIN event_effective ... WHERE sequence_id = ? AND order_key BETWEEN ? AND ? ORDER BY order_key`, plus one query for decrypted payloads (EI reader) and one for reaction aggregates of the window's events (PERF-07). |
 | Displayable items | `DisplayRules.classify(event, effective, thread)` decides shown, hidden (collapsed into a run summary row), or thread-only; hidden runs never count toward pagination targets. An edit is hidden by its cleartext `m.relates_to` (encrypted or not) unless its `event_relation` row is invalid for a reason other than `targetNotStored`, and then it is shown as an ordinary message (spec: invalid relations are shown independently); a membership event follows the `m.room.member` transition table as DESIGN C11 gives it (previous membership from `unsigned.prev_content`, `leave` when absent), with no row for its no-change and must-never-happen cells (CR-W14-39, CR-W14-40). |
 | Gaps rendered | A gap is a row; no window ever presents events on both sides of a gap as contiguous (C44). |
@@ -3898,6 +3898,7 @@ edit is still queued.
 | `m.key_backup` | set(enabled) | Writes `enabled` as a boolean; unknown keys kept (EI 1.27). |
 | `m.identity_server` | use(url), disable | Writes `base_url` as the chosen `https` URL text or `null`; other keys kept. Written only for the user's answer to the identity question or a choice in Settings, never for a default (EI 1.37; spec "Clients SHOULD NOT update the account data with the default identity server"). |
 | `m.accepted_terms` | accept(urls) | Appends each URL `accepted` lacks, in order, once; earlier URLs and other keys kept; an `accepted` that is not an array parks `documentNeedsAttention` (EI 1.37). |
+| `app.fabric.activity_lines`, global and per room (being built on `activity-lines-settings`; DESIGN 3.8.8) | global: set(kind, show or hide); room: setKinds([kind: always show, always hide or none]), one edit for the conversation sheet's Save Changes | `{"v": 1, "kinds": {…}}`; the patch touches only the kinds it names, a kind set to none is removed, and every key it does not name (a kind a newer build added, an unknown top-level key) is kept verbatim. An absent document, or one that is not an object, reads as every kind following its default (global: show; room: Settings'); a patch onto one that is not an object parks `documentNeedsAttention` with "replace this entry". A `v` above 1 is a newer build's: it reads as absent and the edit is refused before it is queued (`preconditionFailed(latest)` if it appears between queueing and `merge`). Not offered to a guest (13.1). Synced like any account data (the `account_data` table stores every type's exact bytes; the live sync filter does not narrow account data), so no store version changes. The two new `SharedDocumentEdit` cases change the shared-document kind's payload, which backbone 4.2 says bumps its `payload_version` with the decoder of version 1 kept, so an older agent leaves such an edit waiting instead of failing it. |
 
 ---
 
@@ -4000,8 +4001,10 @@ the code as built until the engine work rewrites it.
 
 ```swift
 /// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). As built
-/// before 2026-11-16: results newest message first only (14.3 document key; `detail=none` keeps no term
-/// frequencies, so FTS5's `bm25()` is 0.0 for every row, D23). The query's meaning since then is 14.5.0.
+/// today (the interim of 2026-11-16, until the engine of 14.5.0): results come in two groups ("Order" below),
+/// whole-word hits, then word-beginning hits, each newest message first (14.3 document key). `detail=none` keeps no
+/// term frequencies, so FTS5's `bm25()` is 0.0 for every row (D23) and there is no finer relevance order. The
+/// query's meaning since then is 14.5.0.
 package struct SearchQuery: Sendable, Equatable {
     /// The user's text, never interpreted as FTS syntax.
     package let text: UserText
@@ -4055,13 +4058,27 @@ package enum HistoryReach: Sendable, Equatable {
 }
 ```
 
+How far back a room is searched (search spec C4, C6) is read apart from the counters, in a snapshot, by
+`SearchedHistoryReading.of(rooms, in:)` (FabricSearch, `Index/SearchedHistory.swift`): `all(.roomStart)` or
+`all(.visibilityLimit)` when the main timeline has no gap and that boundary is on top; `back(to:)` the origin time of
+the first event above the newest gap of the main timeline, since search covers exactly the stored events and nothing
+between that event and the live end is missing; `nothing` when no event lies above the newest gap or the room has no
+main timeline. Three index seeks per room (the main sequence, its newest gap through `timeline_gap_sequence` and
+`timeline_item_gap`, the first event item above it by the item's primary key), whatever the room's history; the
+joins are `CROSS JOIN` because SQLite's own plan walked every item above the gap.
+
+The table below is the code as built today: the interim of 2026-11-16 (the owner's two reports fixed with the engine
+as it is), which holds until the new engine replaces it with 14.5.0's meaning.
+
 | Stage | Rule |
 |-------|------|
-| Parse | Split the text into terms on whitespace; a double-quoted span is one phrase term. Nothing from the input becomes FTS syntax: operators, column filters, `*`, `NEAR` and quotes are ordinary characters (SEARCH-03). |
-| Plan | Each term is normalised like the index; a term of 3 or more scalars contributes its trigram hashes; a 1-2 scalar CJK term its unigram or bigram hash; a 1-2 scalar non-CJK term its word hash. The MATCH expression is the AND of the generated hashes, each emitted as a double-quoted FTS5 string (hashes contain no quotes); a scoped query adds `AND (r1 OR ... OR rn)` over the scope's room tokens (one room, a space's rooms, DMs). |
-| Candidates | `SELECT rowid FROM search_fts WHERE search_fts MATCH ? ORDER BY rowid DESC`, then `search_doc` by primary key for the candidates in that order. Rowid order is message-time order (14.3), so the first verified hits are the newest messages; the room tokens make FTS5 skip other rooms' postings, so a common term in a quiet room touches only that room's documents (D23: the account-wide walk that took 240,000 probes disappears). |
-| Post-filter | For candidates in order, unseal `search_doc.text`, normalise, and require every term as a substring (phrases as contiguous substrings); stop at 30 verified hits per page. Verification costs about 3 µs per candidate. |
-| Render | Hits are event references; presentation renders them with the normal row renderer (decryption and trust state included) and computes highlight ranges from the unsealed text (SEARCH-04). |
+| Parse | Split the text into terms on whitespace; a double-quoted span is one phrase term. Nothing from the input becomes FTS syntax: operators, column filters, `*`, `NEAR` and quotes are ordinary characters (SEARCH-03). Each term is normalised like the index and takes a matching (`TermMatching`): *sequence* for a term of Han or Kana only, or of 3 or more scalars holding a script written without spaces (Han, Kana, Thai, Lao, Myanmar, Khmer); *whole words* for a quoted phrase and for another term of 1-2 scalars; *word beginning* for every other term, Hangul of any length included (spec M9, M17, M20, M22). |
+| Plan | Two MATCH expressions, one per result group, each the AND of its terms' hashes emitted as double-quoted FTS5 strings (hashes contain no quotes); a scoped query adds `AND (r1 OR ... OR rn)` over the scope's room tokens (one room, a space's rooms, DMs). *Whole-word group*: each term's word hashes (its word runs); a sequence term, or one with no word run, its trigram or CJK hashes. *Word-beginning group*, planned only when a term matches at a word beginning: a term of 3 or more scalars its trigram hashes (at most 16, spread over the term), a 1-2 scalar CJK term its unigram or bigram hash, another 1-2 scalar term its word hashes. |
+| Candidates | Per group, `SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid < ? ORDER BY rowid DESC LIMIT 128`, then `search_doc` by primary key for the candidates in that order. Rowid order is message-time order (14.3), so the first verified hits of a group are its newest messages; the room tokens make FTS5 skip other rooms' postings, so a common term in a quiet room touches only that room's documents (D23: the account-wide walk that took 240,000 probes disappears). |
+| Post-filter | For candidates in order, unseal `search_doc.text`, normalise, and find every term where its matching allows (`WordMatch`, over scalars): a sequence term anywhere; a whole-word term with a word edge (`ScalarClass.isWord`, the tokenizer's) on both sides; a word-beginning term with one before it (a Han, Kana, Thai, Lao, Myanmar or Khmer scalar before it counts as an edge, "api" in "東京api"). A term that starts or ends with punctuation brings its own edge on that side. The hit's group is *whole words* when every term has a whole occurrence, else *word beginnings*; a candidate is kept only in the group being read. Stop at 30 verified hits per page. Verification costs about 3 µs per candidate. |
+| Order | A page reads the whole-word group, then the word-beginning group. A whole occurrence leaves every word of the term as a word token of the document, so the whole-word candidates hold every whole-word hit, and the word-beginning group skips the whole-word hits it meets: no hit is listed twice, none is lost. The cursor names its group and the last key examined there; a page that fills on the first group's last candidate hands on a cursor at the top of the second. Cost against the single group before: a page whose first group fills it costs the same (the seeded first pages of 17 run one batch); otherwise the first group's statements run to its end (a word token's postings, nothing for a word still being typed) and the second group examines the first group's hits again, fewer than 30, as rejects. This order is the interim of the search spec's choice O1 (whole words first, then word beginnings) until the engine has word forms. |
+| Render | Hits are event references; presentation renders them with the normal row renderer (decryption and trust state included) and computes highlight ranges from the unsealed text (SEARCH-04) by the post-filter's rule (`SearchMarks`): what is marked is what matched, never a fragment inside another word. |
+| Server hits | `SearchMerge` keeps the local order; a hit the server also returned keeps its local place with the server's highlights; a hit only the server's own matching found (a stemmed word, a word that only contains the term, a name or topic change) follows the local hits, newest first, never hidden (14.9). |
 | Cancel | Each query runs as a cancellable task on a reader; a newer `sequence` cancels the older one. |
 
 ### 14.6 Rooms and people
@@ -4070,8 +4087,18 @@ package enum HistoryReach: Sendable, Equatable {
 and alternative aliases, topic, and for DMs and small rooms (up to 10 members)
 the members' display names and IDs; `people_tri`/`_word` hold members of
 joined rooms and DM partners. Both are maintained by `SearchIndex` from
-summary and member changes. Queries of 1-2 characters use the word tables
-with prefix (`"so"*`), longer ones the trigram tables (D16). A syntactically
+summary and member changes. Every term matches at a word's beginning in the
+word tables (`{name alias members} : "so"*`); a query whose every term is 3 or
+more characters of a script without spaces uses the trigram tables (D16). A
+room is kept only when every term begins a word of the names a person sees
+for it: its name and its aliases' local parts; with neither, its members'
+display names and user IDs' local parts, the account's own left out
+(`DirectorySearch(account:)`). Never by its topic, by a member of a named room
+or by a server's name; the statement reads up to 1,000 ranked candidates for
+this rule. A person matches by display name or, anchored at the user ID's
+start, its local part (`{user_id} : ^"so"*`), never by the server's name.
+(The search spec's M25 also matches topics and members of small named rooms;
+the interim leaves them out, the owner's second report; M26.) A syntactically
 valid user ID always yields a result through `GET /profile/{userId}`; the
 server user directory (`POST /user_directory/search`) results are merged and
 labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
@@ -4158,9 +4185,10 @@ hit says what kind it is (`SearchHitKind`) and emphasises the server's
 highlights (`SearchEmphasis.serverHighlights`); the local hits' rules apply
 (redacted events, events the store lacks and notices outside the notices room,
 14.2, are not listed). The search view merges the page's hits with the
-refreshed local page by event ID, newest first (`SearchMerge.merge`; a result
-without a document orders by its `origin_server_ts` clamped like a document
-key), labels each against the hits shown when the page arrived (`.both` or
+refreshed local page by event ID (`SearchMerge.merge`): the local hits keep
+their order (14.5 "Order"), a hit both found keeps its local place, and the
+hits only the server matched follow, newest first (a result without a document
+orders by its `origin_server_ts` clamped like a document key), labels each against the hits shown when the page arrived (`.both` or
 `.server`), and keeps the server's hits with the query's results, so loading
 the next local page or the next server page drops none (CR-W6-14, amending
 CR-W6-11). The offer follows the same rooms as the filter: every local page
@@ -4440,7 +4468,7 @@ mechanism is backbone-wide and DC's part is named.
 | Timeline: jump to event | Islands (7.5). | `permalinkOnAColdStoreIsAnIslandCentredByTuwunelsContextThatFoldsIntoMain` [T N] |
 | Timeline: duplicates and identity | Unique slots, typed identities. | `viewModelIdentitiesUniqueUnderRandomBatches` (property) |
 | Timeline: pagination loops | 7.4. | `hiddenEventsRoomOpensWithBoundedRequests` [T N] |
-| Timeline: unbounded memory | Windows of at most 400 rows (backbone 9.1). | `scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt` [unit, `TimelineModelWindowTests`: the window never holds more than 400 rows and each scroll costs one read; a row count, never a footprint] |
+| Timeline: unbounded memory | Windows of at most 400 drawn rows and 10,000 stored rows (backbone 9.1). | `scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt` [unit, `TimelineModelWindowTests`: a window of messages never holds more than 400 rows and each scroll costs one read; a row count, never a footprint]; `aStretchLongerThanTheCapIsReadToTheCapAndSettles` [UI, `FoldedNewestStretchTests`: a stretch that draws nothing is read in about doubling steps up to the cap and no further] |
 | Timeline: wrong termination | 7.3, 7.4. | `joinedVisibilityShowsBoundaryNotSpinner` [T N], `twentyEmptyPagesThenEventsShown` [P], `missingEndNoLoop` [P] |
 | Timeline: stale results applied | 7.4 stale checks. | `heldPageIsDiscardedWhenItsGapClosedAndAppliedOtherwise` [T N P] |
 | Timeline: stale timeline shown as current | `StreamFreshness`, `LiveEdgeState`. | `notificationOpenShowsCatchingUpUntilCommitted` [T N] |

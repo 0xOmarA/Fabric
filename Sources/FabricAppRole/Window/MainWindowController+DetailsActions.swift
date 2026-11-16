@@ -59,7 +59,7 @@ extension MainWindowController {
                 if details.sheet != nil {
                     closeDetails()
                 }
-                verify(peer, in: session)
+                verify(peer, name: personName(of: peer), in: session)
             }
         case .message:
             if let peer {

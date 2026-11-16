@@ -12,11 +12,14 @@ import Testing
 @MainActor
 struct FirstRunAndSettingsBItemsTests {
     /// F10: Verify This Mac offers Use Another Device only when another device can verify this one; with recovery only,
-    /// Use Recovery Key alone.
+    /// Use Recovery Key alone. F7: Keep Your Messages Safe is left out where Set Up Recovery could only fail.
     @Test func firstRunOffersOnlyWaysThatCanWork() throws {
         // Arrange
         let recoveryOnly = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true, canAskAnotherDevice: false)
         let both = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: true, hasRecovery: true)
+
+        let cannotSetUp = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false, canSetUpRecovery: false)
+        let canSetUp = FirstRunPlan(user: "@noor:example.org", hasIdentityWithOtherDevices: false, hasRecovery: false)
 
         // Act
         let onlyKey = Self.methods(on: recoveryOnly.page(.verify))
@@ -25,6 +28,8 @@ struct FirstRunAndSettingsBItemsTests {
         // Assert
         #expect(onlyKey == [.verifyWithRecoveryKey])
         #expect(bothWays == [.verifyWithAnotherDevice, .verifyWithRecoveryKey])
+        #expect(!cannotSetUp.steps.contains(.keepSafe))
+        #expect(canSetUp.steps.contains(.keepSafe))
     }
 
     /// F5: a key backup key entered on the recovery key page opens the backup but verifies nothing: the page stops

@@ -62,7 +62,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         let listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
         var entries: [RoomListEntry] = []
         entries.reserveCapacity(listed.count)
-        let latest = LatestMessageReader(own: own)
+        let latest = LatestMessageReader(own: own, expected: try ClearArrival.expectedRooms(in: snapshot))
         let facts = RoomFacts(account: own.user)
         let hidden = try NotificationRulesReading.roomsWithAlertsHidden(listed.map(\.room), account: own.user, in: snapshot)
         for row in listed {
@@ -74,7 +74,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             }
             let rule = row.section == .invites ? try facts.strippedJoinRule(of: row.room, in: snapshot) : try facts.joinRule(of: row.room, in: snapshot)
             let access = RoomAccessGlyph(joinRule: rule)
-            let inviter = row.section == .invites ? try facts.inviterName(of: row.room, in: snapshot) : nil
+            let inviter = row.section == .invites ? try facts.invitingPerson(of: row.room, in: snapshot).map(InviterName.init) : nil
             var knocked = false
             if row.section == .invites, case .known(.knocked) = try facts.ownMembership(of: row.room, in: snapshot) {
                 knocked = true
@@ -90,7 +90,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             entries.append(
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
-                    inviter: inviter.map { UserText($0) }, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
+                    inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
                     personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle))
         }
         return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
@@ -288,13 +288,19 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 
     /// The second line of a summarised room: who invited the account, for a pending invitation; never the text or
     /// media of a message from a device its owner has not cross-signed; what a latest membership change or call says.
-    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: UserText?) -> RoomPreview {
+    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource, inviter: InviterName?) -> RoomPreview {
         if let inviter {
             return .invitation(from: inviter)
         }
         switch latest {
         case .unverifiedDevice(let sender): return .fromUnverifiedDevice(sender)
         case .described(let line): return .event(line)
+        case .notEncrypted:
+            switch summary.preview {
+            case .text(let text): return .notEncrypted(.text(text))
+            case .media: return .notEncrypted(.media)
+            case .undecryptable, .redacted, .none: break
+            }
         case .ordinary: break
         }
         return switch (summary.preview, summary.latest) {
@@ -441,7 +447,7 @@ nonisolated package struct RoomListEntry: Sendable {
     /// Whether its alerts are hidden.
     package let alerts: RowAlerts
     /// Who invited the account, for a pending invitation.
-    package let inviter: UserText?
+    package let inviter: InviterName?
     /// The row's standing: the page row's, or `knocked` for an Invitations row whose own membership is `knock`.
     package let standing: RoomListStanding
     /// The person of a one-to-one direct conversation, nil for any other room.
