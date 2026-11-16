@@ -149,6 +149,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         grid.backgroundColors = [.clear]
         grid.register(FilesTileItem.self, forItemWithIdentifier: FilesTileItem.identifier)
         grid.register(FilesDocumentItem.self, forItemWithIdentifier: FilesDocumentItem.identifier)
+        // Files are dragged out to other apps as copies (DESIGN.md 3.26.3); nothing is dropped inside the grid.
+        grid.setDraggingSourceOperationMask(.copy, forLocal: false)
+        grid.setDraggingSourceOperationMask([], forLocal: true)
         grid.onOpenSelection = { [weak self] in self?.openSelection() }
         grid.onFocus = { [weak self] focused in self?.showFocus(focused) }
         hover.element = { [weak self] point in self?.hoverTarget(at: point) }
@@ -460,10 +463,15 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     }
 
     /// The menu of `entry`, which ⋯ and a secondary click open: Open in Quick Look, Save…, Copy Image for an image, Copy
-    /// Link, Forward… while a conversation qualifies, and Show in Conversation.
+    /// Link, Forward… while a conversation qualifies, the Share submenu (the system's sharing services over the original,
+    /// which is fetched and decrypted only when a service asks for it) and Show in Conversation. Share is the menu's
+    /// alone: a submenu is no VoiceOver action, and VoiceOver reaches it through the menu.
     package func mediaMenu(for entry: GalleryEntry) -> NSMenu {
         let menu = NSMenu()
         for action in menuActions(for: entry) {
+            if action == .showInConversation, let share = actions.shareItem(entry) {
+                menu.addItem(share)
+            }
             let item = NSMenuItem(title: action.name, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = FilesMenuPick(entry: entry, action: action)
@@ -667,6 +675,26 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         actions.open(shownEntries, index)
     }
 
+    /// Every listed item may be dragged out.
+    package func collectionView(_ collectionView: NSCollectionView, canDragItemsAt indexPaths: Set<IndexPath>, with event: NSEvent) -> Bool {
+        indexPaths.allSatisfy { shownEntries.indices.contains($0.item) }
+    }
+
+    /// What a drag of the item at `indexPath` carries: a promise of its original, which fetches and decrypts nothing
+    /// until a drop asks for the file (DESIGN.md 3.26.3).
+    package func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> (any NSPasteboardWriting)? {
+        guard shownEntries.indices.contains(indexPath.item) else {
+            return nil
+        }
+        return FilesFilePromise(entry: shownEntries[indexPath.item], write: actions.writeFile)
+    }
+
+    /// The promise a drag of the item at `index` carries, as the grid asks for it when a drag starts (tests play the
+    /// drop's side of it, with no drag session).
+    package func dragPromise(at index: Int) -> FilesFilePromise? {
+        collectionView(grid, pasteboardWriterForItemAt: IndexPath(item: index, section: 0)) as? FilesFilePromise
+    }
+
     /// Gives a thumbnail subscription back as soon as its item leaves the screen.
     package func collectionView(_ collectionView: NSCollectionView, didEndDisplaying item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
         (item as? FilesThumbnailItem)?.stopThumbnail()
@@ -690,6 +718,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 package struct FilesTabActions {
     /// Quick Look over the items from the one at an index.
     package var open: ([GalleryEntry], Int) -> Void
+    /// The Share submenu over the original (DESIGN.md 3.26.3), whose file is fetched and decrypted only when a service
+    /// asks for it; nil where the window cannot share it.
+    package var shareItem: (GalleryEntry) -> NSMenuItem?
     /// Save… the original.
     package var save: (GalleryEntry) -> Void
     /// Forward… the message.
@@ -702,20 +733,26 @@ package struct FilesTabActions {
     package var copyLink: (GalleryEntry) -> Void
     /// Whether any conversation qualifies for Forward… now.
     package var canForward: () -> Bool
+    /// Writes the original at a place a drop named (dragging out, DESIGN.md 3.26.3), decrypted for an encrypted room
+    /// with no decrypted copy left behind; called only when the drop asks for the file.
+    package var writeFile: FileWriter
 
     /// Actions from their parts.
     package init(
-        open: @escaping ([GalleryEntry], Int) -> Void, save: @escaping (GalleryEntry) -> Void, forward: @escaping (GalleryEntry) -> Void,
+        open: @escaping ([GalleryEntry], Int) -> Void, shareItem: @escaping (GalleryEntry) -> NSMenuItem?, save: @escaping (GalleryEntry) -> Void,
+        forward: @escaping (GalleryEntry) -> Void,
         show: @escaping (GalleryEntry) -> Void, copyImage: @escaping (GalleryEntry) -> Void, copyLink: @escaping (GalleryEntry) -> Void,
-        canForward: @escaping () -> Bool
+        canForward: @escaping () -> Bool, writeFile: @escaping FileWriter
     ) {
         self.open = open
+        self.shareItem = shareItem
         self.save = save
         self.forward = forward
         self.show = show
         self.copyImage = copyImage
         self.copyLink = copyLink
         self.canForward = canForward
+        self.writeFile = writeFile
     }
 }
 
