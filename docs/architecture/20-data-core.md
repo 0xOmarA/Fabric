@@ -1094,7 +1094,11 @@ analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless
 `fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
 the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
 `analyzer`, `appliedCommit`, `built`, `sealedWrites`; `value ANY`), `use_conversation` and `use_person` (R7, R8, R12: last send or
-reply time and up to ten local opening times, the lead's exception to Law 14) and `recent_search` (at most five). It is
+reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
+the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
+search, and when a person's profile or direct conversation opens; read for a list of names by primary key) and
+`recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
+recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on). It is
 created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
 `auto_vacuum = INCREMENTAL` and `journal_mode = WAL`, in that order (`SearchFileModule.creationSettings`, 2.8.1): free
 pages go back in chunks of `incremental_vacuum`, and `VACUUM` is never run on it. A connection that attaches it sets
