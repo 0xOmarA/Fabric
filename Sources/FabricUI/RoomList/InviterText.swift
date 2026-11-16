@@ -22,6 +22,11 @@ nonisolated package enum InviterText {
         return L10n.roomPreviewInvitationWithId(inviter: shortName(name), id: UserText(inviter.user.rawValue))
     }
 
+    /// The inviter's name as `invitedYou` shows it, nil when the invitation gives none: the part a bar sets in Semibold.
+    package static func shownName(of inviter: InviterName) -> String? {
+        inviter.name.map { shortName($0).revealForDisplay() }
+    }
+
     /// `name` cut to `nameLimit` characters with an ellipsis.
     package static func shortName(_ name: UserText) -> UserText {
         let text = name.revealForDisplay()

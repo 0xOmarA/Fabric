@@ -340,8 +340,8 @@ package struct InvitationCaption: Equatable {
         let secondary = FabricColor.color(.glassSecondary)
         let text = NSMutableAttributedString(string: caption, attributes: [.font: FabricFont.font(size: 14, weight: .regular, design: .standard), .foregroundColor: label])
         let whole = caption as NSString
-        if let name = inviter.name {
-            let range = whole.range(of: InviterText.shortName(name).revealForDisplay())
+        if let name = InviterText.shownName(of: inviter) {
+            let range = whole.range(of: name)
             if range.location != NSNotFound {
                 text.addAttribute(.font, value: FabricFont.font(size: 14, weight: .semibold, design: .standard), range: range)
             }
