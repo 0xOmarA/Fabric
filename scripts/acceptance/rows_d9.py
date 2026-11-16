@@ -29,6 +29,7 @@ from typing import Any, Dict, List, Optional
 import kit
 import matrix
 import rows_d3 as d3
+import rows_d4 as d4
 import rows_d7 as d7
 import steps
 from kit import Row, row
@@ -58,6 +59,19 @@ def to_device(peer: d3.NioPeer, kind: str, sender: str, device: str) -> List[Dic
 def requests_from(peer: d3.NioPeer, user: matrix.User, mac: str) -> List[Dict[str, Any]]:
     peer.sync()
     return to_device(peer, REQUEST, user.user_id, mac)
+
+
+# Seconds after a verification request before the requests at the phone are counted, the phone syncing each second.
+REQUEST_QUIET_S = 15
+
+
+def settled_requests(peer: d3.NioPeer, user: matrix.User, mac: str) -> int:
+    """How many verification requests from the Mac the phone holds once it has synced for REQUEST_QUIET_S seconds."""
+    quiet = time.monotonic()
+    while time.monotonic() - quiet < REQUEST_QUIET_S:
+        requests_from(peer, user, mac)
+        time.sleep(1)
+    return len(requests_from(peer, user, mac))
 
 
 def surfaces(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -148,11 +162,12 @@ def d9(t: Row) -> None:
             f"front of it (paths {seen['paths']}); no window of its own")
     try:
         app.press("role=AXButton;exact=Use Another Device")  # Accessibility reaches the page's button under the sheet
-    except kit.Fail:
-        t.note("the page's Use Another Device could not be pressed again while the sheet covers it")
-    time.sleep(2)  # a second request would reach the phone within a sync
-    t.check(len(requests_from(phone, alice, mac)) == 1,
-            f"one request in all after a second press at the page: the phone saw {len(requests_from(phone, alice, mac))}")
+    except kit.Fail as failure:
+        raise kit.Fail(f"the page's Use Another Device could not be pressed a second time while the sheet covers it, "
+                       f"so “one request per flow” was not tested: {failure}") from None
+    count = settled_requests(phone, alice, mac)
+    t.check(count == 1, f"one request in all {REQUEST_QUIET_S} s and several phone syncs after a second press at the "
+                        f"page: the phone saw {count}")
 
     # 2. Cancel on the sheet cancels at the phone at once.
     flow = d3.PeerFlow(t, phone, alice, mac, None, request["transaction_id"])
@@ -167,9 +182,17 @@ def d9(t: Row) -> None:
     steps.skip_first_run(t, app)
     app.wait_for("the main window", 60, role="AXRadioButton", label="Home")
     d7.open_privacy(t, app)
+    # Before it is verified, the pane says so: a pane that always reads "This Mac is verified." would pass otherwise.
+    before = t.wait("Privacy & security to say whether this Mac is verified",
+                    lambda: [s for s in d7.settings_texts(app) if s.startswith(("This Mac isn't verified", "This Mac is verified"))]
+                    or None, 60)
+    t.check(any(s.startswith("This Mac isn't verified") for s in before) and "This Mac is verified." not in before,
+            f"before the verification Privacy & security says “{before[0]}”")
     d7.press_in_settings(t, app, "Verify This Mac…")
     second = t.wait("a new request at the phone", lambda: (lambda all_: all_[1:] or None)(requests_from(phone, alice, mac)), 90)
-    t.check(len(second) == 1, f"Verify This Mac… sent one request ({len(second)} new)")
+    count = settled_requests(phone, alice, mac) - 1
+    t.check(count == 1, f"Verify This Mac… sent one request ({count} new, counted {REQUEST_QUIET_S} s and several "
+                        f"phone syncs after the first arrived)")
     request = second[0]
     t.wait("the verification sheet on the main window", lambda: d3.sheet_says(app, WAITING), 60)
     seen = placement(app)
@@ -230,9 +253,14 @@ def d9(t: Row) -> None:
     sentence = next(w for w in words if NO_BACKUP_KEY in w)
     t.check(took < 20 and "recovery key" in sentence,
             f"{took:.1f} s after the phone's last key the sheet says “{sentence}” (it no longer waits for the backup key)")
-    t.check(t.wait("the server to list the Mac signed by alice's self-signing key",
-                   lambda: d7.signed_by_self_signing_key(alice, alice.user_id, mac) or None, 60),
-            f"alice's /keys/query lists the Mac {mac} signed by her self-signing key")
+    # The signature itself, checked with vodozemac under the published self-signing key (rows_d4.identity), not only a
+    # signature labelled with that key's ID.
+    vodozemac = d4.Oracle(t)
+    signed = t.wait("the server to list the Mac signed by alice's self-signing key, the signature valid",
+                    lambda: (lambda s: s if s["devices"][mac]["signed"] else None)(
+                        d4.identity(vodozemac, alice, alice.user_id, [mac])), 60, interval=1)
+    t.check(bool(signed), f"alice's /keys/query lists the Mac {mac} signed by her self-signing key "
+                          f"{d4.short(signed['self_signing'])}; vodozemac accepts the signature over its device keys")
     d3.press_in_sheet(t, app, "Done")
     t.wait("Settings to say “This Mac is verified.”", lambda: "This Mac is verified." in d7.settings_texts(app) or None, 60)
     t.note("Settings › Privacy & security says “This Mac is verified.”")

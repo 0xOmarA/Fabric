@@ -80,6 +80,9 @@ nonisolated package enum VerificationCopy {
         }
     }
 
+    /// Why the buttons are off while an answer waits for the flow to move.
+    package static let waiting = "Waiting for the other device to answer. The buttons come back when it does."
+
     /// What the sheet says beside the screen when the last action did not go through.
     package static func notice(_ notice: VerificationNotice) -> String {
         switch notice {

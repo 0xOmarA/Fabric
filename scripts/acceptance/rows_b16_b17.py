@@ -191,7 +191,7 @@ def star(t: Row, app, label: str) -> None:
 
 
 def open_by_name(t: Row, app, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=30)
+    steps.wait_shows_anywhere(t, app, name, timeout=30)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the conversation “{name}” to open", 20, role="AXTextArea", label="Message")
 
@@ -203,13 +203,11 @@ def app_log(t: Row, pid: int, words: str) -> List[str]:
             if e.get("subsystem") == kit.SUBSYSTEM and pattern.search(e["eventMessage"])]
 
 
-def leaked(t: Row, pid: int, secrets_: List[str]) -> List[str]:
-    """The test's own texts that the app's process wrote into the unified log."""
-    found = []
-    for text in secrets_:
-        if t.log(f'processID == {pid} AND eventMessage CONTAINS "{text}"'):
-            found.append(text)
-    return found
+def leaked(t: Row, secrets_: List[str]) -> List[str]:
+    """The log entries of the row's app processes that hold one of the test's own texts (`kit.LeakScan`, made before
+    the first launch as `t.leak_scan`: the texts are never put in a `log` predicate, and a read that does not return
+    the app's own debug marker fails instead of finding nothing)."""
+    return t.leak_scan.leaks(secrets_)
 
 
 # MARK: B16
@@ -219,6 +217,7 @@ def leaked(t: Row, pid: int, secrets_: List[str]) -> List[str]:
 def b16(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     tag = secrets.token_hex(2)
@@ -228,7 +227,7 @@ def b16(t: Row) -> None:
         rooms[name] = bob.create_room(name, invite=[alice.user_id])
         alice.join(rooms[name])
     for name in (fav_name, low_name, far_name):
-        steps.wait_shows(t, app, name, timeout=30)
+        steps.wait_shows_anywhere(t, app, name, timeout=30)
     t.check(all(section_of(app, n) == "Rooms" for n in rooms), f"before any tag the three rooms sit under Rooms: "
                                                               f"{describe(app)}")
 
@@ -311,11 +310,12 @@ def b16(t: Row) -> None:
     real_event = send_event(bob, notices, "m.room.message",
                             {"msgtype": "m.server_notice", "body": real, "server_notice_type": "m.server_notice.custom"})
     pin(bob, notices, [real_event])
-    took = steps.wait_shows(t, app, real, timeout=30)
+    took = steps.wait_shows_anywhere(t, app, real, timeout=30)
     card = [text for text in app.texts() if text.startswith("Message from")]
     t.check(bool(card), f"the pinned notice in the tagged room shows as the window's notice card "
                         f"({card[:1]}, body “{real}”, {took:.1f} s after the pin)")
-    t.check(not steps.shows(app, fake) and not any("more notice" in text for text in app.texts()),
+    shown = steps.texts_with(app, real)
+    t.check(not any(fake in text or "more notice" in text for text in shown),
             f"the same pinned m.server_notice in a room without the tag (“{fav_name}”) shows nowhere, as "
             f"`server_notices.md` requires, and the card counts no second notice")
     t.wait(f"“{notice_name}” in the sidebar", lambda: section_of(app, notice_name) is not None, 20)
@@ -336,7 +336,7 @@ def b16(t: Row) -> None:
     t.note(f"the room's power levels at the server: events_default {level.get('events_default')}, alice "
            f"{level.get('users', {}).get(alice.user_id, level.get('users_default', 0))}")
     box = app.find(role="AXTextArea", label="Message")
-    leaks = leaked(t, app.pid, [real, fake])
+    leaks = leaked(t, [real, fake])
     if leaks:
         raise Fail(f"the app wrote the notices' text into the unified log: {leaks}")
     t.check(box is None or not box.get("enabled", True),
@@ -351,6 +351,7 @@ def b16(t: Row) -> None:
 def b17(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     name = f"Emoji room {secrets.token_hex(2)}"
@@ -416,7 +417,7 @@ def b17(t: Row) -> None:
            f"app's one 🦀 use moved 🦀 to the front at 1 and changed nothing else (`recent_emoji.md`; the unknown "
            f"entry MUST be preserved): the server holds {after}, expected {expected}")
 
-    leaks = leaked(t, app.pid, [sticker_body, first, second])
+    leaks = leaked(t, [sticker_body, first, second])
     t.check(not leaks, "no message or sticker text of this row in the app's unified log" if not leaks
             else f"the app wrote message text into the unified log: {leaks}")
     t.note("not automated yet: sending a sticker and choosing from image packs, which the app offers no control for "
@@ -425,7 +426,7 @@ def b17(t: Row) -> None:
     # The picker offers the recent ones first: open it from bob's row and read its emoji.
     anchor = f"react to me {secrets.token_hex(3)}"
     bob.send_text(room, anchor)
-    steps.wait_shows(t, app, anchor, timeout=20)
+    steps.wait_transcript_shows(t, app, name, anchor, timeout=20)
     grid = open_picker(t, app, anchor)
     named = [labels(n) for n in grid if n["role"] == "AXButton" and labels(n) and "AXPress" in n["actions"]]
     expect(t, problems, bool(named), f"the reaction picker opened from the row's React action exposes its emoji to Accessibility "
