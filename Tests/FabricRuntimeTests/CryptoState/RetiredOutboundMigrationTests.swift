@@ -12,7 +12,7 @@ import Testing
 /// still owed, the audit's A-1), and what an older build does with a store this build moved to version 10.
 @Suite(.serialized, .scratchDirectory)
 struct RetiredOutboundMigrationTests {
-    /// The checked-in version 9 fixture (made by the build that took the store to 9) is migrated by the owner to version 10: the retired sessions' table exists and is
+    /// The checked-in version 9 fixture (made by the build that took the store to 9) is migrated by the owner through version 10 to the current version: the retired sessions' table exists and is
     /// empty (a session replaced before the upgrade had its owed rows deleted), and the fixture's outbound session stays.
     @Test func versionNineGainsAnEmptyRetiredTableAndKeepsItsSession() async throws {
         // Arrange
@@ -29,8 +29,8 @@ struct RetiredOutboundMigrationTests {
         let sessionsAfter = try RawFile.integer("SELECT count(*) FROM outbound_megolm", on: file)
 
         // Assert
-        #expect(version == 10)
-        #expect(E2EEModule.currentVersion == .tenth)
+        #expect(version == E2EEModule.currentVersion.value)
+        #expect(E2EEModule.currentVersion.value >= 10)
         #expect(retired == 0)
         #expect(sessionsAfter == sessionsBefore)
     }
