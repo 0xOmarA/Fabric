@@ -19,6 +19,8 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
     case forwardUnreadable
     /// New Message's conversation could not be started; the text was restored, and the sentence says why.
     case conversationNotStarted(String)
+    /// Forward… of a message on this card sent no copy: no conversation can take it now.
+    case forwardNoDestination
 
     /// The localised text.
     package var text: String {
@@ -33,6 +35,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .forwardFailed(.storage): L10n.composerForwardFailedStorage()
         case .forwardUnreadable: L10n.composerForwardUnreadable()
         case .conversationNotStarted(let sentence): sentence
+        case .forwardNoDestination: L10n.composerForwardNoDestination()
         }
     }
 }

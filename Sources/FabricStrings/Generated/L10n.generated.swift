@@ -1956,6 +1956,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made.
     case composerForwardUnreadable
 
+    /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
+    case composerForwardNoDestination
+
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
 
@@ -7378,6 +7381,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerForwardUnreadable:
             L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because it was removed or can't be read any more."),
+            ])
+        case .composerForwardNoDestination:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because none of your conversations can take it right now."),
             ])
         case .composerSendAsText:
             L10nTemplate(segments: [
@@ -17032,6 +17039,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerForwardUnreadable(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerForwardUnreadable, arguments: [])
+    }
+
+    /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardNoDestination(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardNoDestination, arguments: [])
     }
 
     /// Button that sends an unknown slash command as ordinary text.
