@@ -326,12 +326,101 @@ package struct StepCommand: Sendable, Hashable, JSONCodable {
     }
 }
 
+/// What one answer to a Fabric-side step covers (agent access 4.7): the step, and the step row the person was shown:
+/// the program that asked, the account, the tool, the digest of the call's arguments (the act's person or
+/// conversation and its text, or a file's path and identity) and the instant the ask lapses. The answer's MAC is made
+/// over all of them, so an Allow given to one row never answers another: a row stored again under the same step id
+/// (`client_request_id` reused after the first row was trimmed, `agent.sqlite` recreated, or the row deleted) has
+/// another lapse, and one with other arguments another digest, and either asks again.
+///
+/// ```swift
+/// let terms = StepAnswerTerms(row: row)
+/// try await writer.record(.allowed, to: terms)
+/// ```
+package struct StepAnswerTerms: Sendable, Hashable {
+    /// The step.
+    package let step: StepID
+    /// The program that asked.
+    package let client: ClientKey
+    /// The account the step acts on.
+    package let account: AccountKey
+    /// The tool whose call made it.
+    package let tool: CommandTag
+    /// The digest of that call's decoded input.
+    package let arguments: ArgumentDigest
+    /// When the ask lapses, on the account's homeserver clock.
+    package let expiresAt: ServerInstant
+
+    /// Terms of their parts.
+    package init(step: StepID, client: ClientKey, account: AccountKey, tool: CommandTag, arguments: ArgumentDigest, expiresAt: ServerInstant) {
+        self.step = step
+        self.client = client
+        self.account = account
+        self.tool = tool
+        self.arguments = arguments
+        self.expiresAt = expiresAt
+    }
+
+    /// The terms of a stored step row.
+    package init(row: AccessStepRow) {
+        self.init(step: row.id, client: row.client, account: row.account, tool: row.tool, arguments: row.arguments, expiresAt: row.expiresAt)
+    }
+
+    /// The terms as one line of text: what the window keeps beside the ask it drew, so the answer covers that ask and
+    /// not whatever row holds the step id when the button is pressed. Every part is hex, an account key, a tool tag
+    /// (`[a-z0-9_]`) or a decimal number, so `|` never occurs inside one.
+    package var text: String {
+        "\(step.hex)|\(client.hex)|\(account.rawValue)|\(tool.rawValue)|\(StepHex.text(arguments.bytes))|\(expiresAt.milliseconds)"
+    }
+
+    /// The terms `text` names, `nil` for any other text.
+    package init?(text: String) {
+        let parts = text.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 6, let stepBytes = try? StepHex.bytes(of: parts[0], count: 16), let step = try? StepID(bytes: stepBytes),
+            let clientBytes = GrantHex.bytes(of: parts[1]), let client = try? ClientKey(bytes: clientBytes),
+            let account = try? AccountKey(parts[2]), let tool = try? CommandTag(parts[3]),
+            let digestBytes = try? StepHex.bytes(of: parts[4], count: 32), let arguments = try? ArgumentDigest(bytes: digestBytes),
+            let expires = Int64(parts[5])
+        else {
+            return nil
+        }
+        self.init(step: step, client: client, account: account, tool: tool, arguments: arguments, expiresAt: ServerInstant(milliseconds: expires))
+    }
+
+    /// The message an answer's MAC covers: the answer and every term.
+    package func message(answering answer: StepAnswer) -> [UInt8] {
+        Array("fabric.agentAccess.stepAnswer.terms|\(answer.name)|\(text)".utf8)
+    }
+}
+
+/// What became of the person's answer to an ask (agent access 4.7, `AccessGrantWriter.answer`).
+package enum StepAnswerOutcome: Sendable, Hashable {
+    /// The answer was recorded; the agent acts on it.
+    case recorded
+    /// The ask no longer waits for an answer, so nothing was recorded.
+    case notWaiting(StepEnded)
+    /// No ask by that id is stored, or the one stored is not the one that was shown.
+    case unknown
+}
+
+/// Why an ask no longer waits for an answer.
+package enum StepEnded: String, Sendable, Hashable {
+    /// The program withdrew it (`cancel_operation`), or its access ended.
+    case withdrawn
+    /// It lapsed unanswered.
+    case lapsed
+    /// It was answered already.
+    case answered
+}
+
 /// The step answers the agent reads (agent access 4.7): the app records each answer in the registry's `access_control`
-/// rows with an HMAC over (step id, answer) under the account's control key, and only an answer whose MAC verifies is
-/// returned. W12.7d backs it; the framework tests back it in memory.
+/// rows with an HMAC under the account's control key over the answer and the step's terms (`StepAnswerTerms`), and only
+/// an answer whose MAC verifies over the terms of the row being settled is returned. W12.7d backs it; the framework
+/// tests back it in memory.
 package protocol StepAnswerReading: Sendable {
-    /// The verified answer to `step` on `account`, or `nil` while there is none.
-    func answer(to step: StepID, on account: AccountKey) async throws(StoreFailure) -> StepAnswer?
+    /// The verified answer to the step `terms` describe, or `nil` while there is none: an answer recorded for another
+    /// row of the same step id (other arguments, another lapse, another program or tool) is none.
+    func answer(to terms: StepAnswerTerms) async throws(StoreFailure) -> StepAnswer?
     /// A coalesced wakeup at every change of the answers, from now on: a tracked stream, so a call waiting for an
     /// answer parks at a tracked wait and never polls.
     func changes() -> TrackedStream<Void>
@@ -340,8 +429,8 @@ package protocol StepAnswerReading: Sendable {
 /// Where the app records a step answer (agent access 4.7): the registry writer's `access_control` row with its MAC.
 /// W12.7d backs it with the app's `AccessGrantWriter`.
 package protocol StepAnswerRecording: Sendable {
-    /// Records `answer` to `step` on `account`.
-    func record(_ answer: StepAnswer, to step: StepID, on account: AccountKey) async throws(StoreFailure)
+    /// Records `answer` to the step row `terms` describe, the one the person was shown.
+    func record(_ answer: StepAnswer, to terms: StepAnswerTerms) async throws(StoreFailure)
 }
 
 /// Lower-case hex for the byte members of step values.

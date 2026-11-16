@@ -54,12 +54,12 @@ struct ReadMessagesPageFitTests {
         let plain = try Self.message(2)
 
         // Act
-        let markedItem = ReadMessages.item(marked)
-        let plainItem = ReadMessages.item(plain)
+        let markedField = ReadMessages.notEncrypted(of: marked)
+        let plainField = ReadMessages.notEncrypted(of: plain)
 
         // Assert
-        #expect(markedItem.notEncrypted == true)
-        #expect(plainItem.notEncrypted == nil)
+        #expect(markedField == true)
+        #expect(plainField == nil)
     }
 
     /// The `number`th text message of a conversation.

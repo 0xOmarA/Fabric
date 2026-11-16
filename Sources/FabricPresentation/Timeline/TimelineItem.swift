@@ -149,6 +149,9 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// Where it goes, read from its content's `m.relates_to`: the main timeline, a thread, or a reply to a message there,
     /// so Send as File sends the file to the same place (DESIGN 3.12.3).
     package var placement = MessagePlacement.main
+    /// Whether Delete can still take it back with nothing reaching the server (`OutgoingWithdrawal`): the waiting row offers
+    /// Delete only while it can (DESIGN 3.12.3).
+    package var withdrawal = OutgoingWithdrawal.possible
 }
 
 /// One person whose changed identity holds an own message back, as its failure line names them (DESIGN 3.12.2, C69).
@@ -305,6 +308,10 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// clears in the frame the redaction lands (the row turns `redacted`), is cancelled or is refused. A header built
     /// without the timeline's read (a test's row, a quote) has none.
     package var pendingRedaction: PendingRedactionMark = .none
+    /// A reaction, edit or deletion of the event that Fabric held because it waited for a connection for over an hour
+    /// (DESIGN 3.12.3), read in the snapshot of the row's other facts: the row says it was not sent and offers Send Now
+    /// and Delete for it. A header built without the timeline's read has none.
+    package var heldRelation: HeldRelationMark = .none
     /// Whether a thread may start from the event (`ThreadReplyRule`), from its cleartext `m.relates_to` as the
     /// classifier read it. A header built without that read (a test's row) may root none, so Reply in Thread is never
     /// offered on a relation nobody read.
@@ -361,6 +368,14 @@ nonisolated package enum PendingRedactionMark: Sendable, Hashable {
     case none
     /// This one: queued or sending, an unsend of the account's own event or a removal of another's, with its reason.
     case pending(PendingRedaction)
+}
+
+/// Whether a reaction, edit or deletion of an event is held for want of a connection (DESIGN 3.12.3).
+nonisolated package enum HeldRelationMark: Sendable, Hashable {
+    /// None is.
+    case none
+    /// This one is.
+    case held(HeldRelation)
 }
 
 /// How far a row's content can be trusted (EI 1.23, `end_to_end_encryption.md` lines 68 to 90 and 1677 to 1679).

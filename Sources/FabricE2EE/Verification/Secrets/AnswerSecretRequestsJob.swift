@@ -8,8 +8,8 @@ internal import os
 /// `e2ee.answerSecrets` (EI 1.24 "Answering secret requests", C70): answers the open `m.secret.request`s the
 /// batch recorded in `incoming_request`.
 ///
-/// A requester that is an own device, listed with its first keys and cross-signed by the current
-/// self-signing key, gets an Olm-encrypted `m.secret.send` with the held key (after a key claim when no Olm
+/// A requester that is an own device this Mac trusts (`OwnTrustedDevices`: listed with its first keys and
+/// cross-signed under a master key this Mac holds or verified itself), gets an Olm-encrypted `m.secret.send` with the held key (after a key claim when no Olm
 /// session to it exists); any other requester is refused and logged, and so is a request for a secret this
 /// device does not hold. Requests from devices not stored yet stay open until their list arrives. A request is
 /// decided only once the own device list is fresh and no verification flow of this device with the requester is
@@ -82,7 +82,7 @@ package struct AnswerSecretRequestsJob: DeferredJob {
         throws(StoreFailure) -> IncomingState
     {
         guard requester.id != device.device, case .trusted = try OwnTrustedDevices.standing(of: requester, owner: device, in: txn) else {
-            Log.verification.notice("secret request from an own device not cross-signed by the current self-signing key refused")
+            Log.verification.notice("secret request from an own device this Mac does not trust refused")
             return .refused
         }
         guard let usage = request.name.privateKeyUsage, case .found(let held) = try PrivateKeyStore.key(usage, in: txn) else {

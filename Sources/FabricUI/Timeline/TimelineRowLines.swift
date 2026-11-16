@@ -148,6 +148,10 @@ nonisolated package enum TimelineRowLines {
                 time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
             badges(of: item, header: header, at: badgeSlot, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, into: &drawing)
+            // A reaction, edit or deletion of the message held for want of a connection: the unsent message's line.
+            if let words = SendingFixes.heldWords(of: item) {
+                failureLine(words, fixes: SendingFixes.of(item), rowHeight: height, textWidth: textWidth, into: &drawing)
+            }
             return drawing
         case .echo:
             guard case .outgoing(let echo) = item.content else {
@@ -577,7 +581,7 @@ nonisolated package enum TimelineRowLines {
         }
         // The words never give way below their first phrase ("Not delivered", "Not sent"): in a column too narrow for it
         // and the controls, the inline fix leaves the line first, then Delete; both stay in the glyph's fix menu.
-        let head = text.components(separatedBy: " · ").first ?? text
+        let head = Self.firstPhrase(of: text)
         let least = min(ceil(measure(head, font: font)) + 1, textWidth)
         var inlineFix = fixes?.inline
         var deletes = fixes?.actions.contains(.deleteUnsent) == true
@@ -615,6 +619,18 @@ nonisolated package enum TimelineRowLines {
             delete = inline(.deleteUnsent, title: L10n.timelineFixDelete())
         }
         drawing.failure = FailureControls(fix: fix, delete: delete, glyph: glyph)
+    }
+
+    /// The first phrase of a failure line's words, which never gives way: the words before " · " ("Not delivered"), or
+    /// the first sentence of words written as sentences ("Not sent. There was no connection for over an hour.").
+    static func firstPhrase(of text: String) -> String {
+        if let dot = text.range(of: " · ") {
+            return String(text[..<dot.lowerBound])
+        }
+        if let stop = text.range(of: ". ") {
+            return String(text[..<stop.upperBound]).trimmingCharacters(in: .whitespaces)
+        }
+        return text
     }
 
     /// The title line of a cancelled upload's notice.

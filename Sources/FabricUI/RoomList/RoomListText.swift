@@ -82,9 +82,15 @@ nonisolated package enum RoomListText {
         }
     }
 
-    /// What VoiceOver reads for a row: name, counts, state, preview.
-    package static func accessibilityLabel(of item: RoomListItem, locale: Locale) -> String {
+    /// What VoiceOver reads for a row: name, the person's presence where the row draws its mark ("Online", "Away", the
+    /// words the member list reads), counts, state, preview.
+    package static func accessibilityLabel(of item: RoomListItem, presence: PresenceMark? = nil, locale: Locale) -> String {
         var parts = [title(item.title, locale: locale)]
+        switch presence {
+        case .online: parts.append(L10n.detailsOnline())
+        case .away: parts.append(L10n.detailsAway())
+        case nil: break
+        }
         switch item.badge {
         case .highlight(let count): parts.append(mentionCount(count))
         case .notify(let count): parts.append(L10n.a11yUnreadCount(count: CountFormatter.text(of: count, locale: locale)))
