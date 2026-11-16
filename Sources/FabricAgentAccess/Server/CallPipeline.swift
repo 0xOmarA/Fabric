@@ -134,6 +134,11 @@ enum CallPipeline {
                 case .submit(let prepared, let charges):
                     return .started(try await invocation.services.gateway.submit(prepared, charges: charges, call: commandCall))
                 case .afterFabricStep(let fabricStep, let prepared, let charges):
+                    // A retry whose first call submitted with no step: its operation, never a step whose Allow would
+                    // act a second time (6.3).
+                    if let joined = try await invocation.services.gateway.requestCommand(commandCall) {
+                        return .started(joined)
+                    }
                     return .stepped(
                         try await invocation.services.gateway.storeStep(
                             fabricStep, prepared, charges: charges, call: commandCall, request: call.framework.clientRequestID, after: fileStep?.id))

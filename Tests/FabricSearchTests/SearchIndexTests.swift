@@ -38,6 +38,33 @@ struct SearchIndexTests {
         await store.close()
     }
 
+    /// The index holds a message's words only as blind tokens (DC 14.3: no message text on disk as plain search terms):
+    /// the message is found by its words through the query path, which hashes them the same way, while FTS5 asked for
+    /// either word as it is written matches nothing.
+    ///
+    /// Breakage (third test-strength audit, A10): the index and its queries both switched to plain terms still find the
+    /// message, and every word of every message, encrypted conversations included, sits in clear in the FTS5 tables;
+    /// FTS5 stores its terms prefix-compressed, so a scan of the file's bytes alone misses it.
+    @Test func wordsAreIndexedOnlyAsBlindTokens() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+
+        // Act
+        try await store.store([TestEvent.text("z", "zebra crossing", at: 1_000)], in: Self.room)
+        let found = try await store.search("zebra")
+        let plain = try await store.read { snapshot throws(StoreFailure) in
+            [
+                try snapshot.query(PlainMatchQuery.count, "\"zebra\"").first ?? -1,
+                try snapshot.query(PlainMatchQuery.count, "\"crossing\"").first ?? -1,
+            ]
+        }
+
+        // Assert
+        #expect(found.hits.map(\.event) == [TestIDs.event("z")])
+        #expect(plain == [0, 0])
+        await store.close()
+    }
+
     /// A transaction indexes at most 64 documents inline (DC 14.4): a batch of 100 leaves 36 `overBudget` rows,
     /// which the `searchIndex` job drains; afterwards all 100 are found and none is pending.
     @Test func batchOverTheInlineCapIsFinishedByTheJob() async throws {

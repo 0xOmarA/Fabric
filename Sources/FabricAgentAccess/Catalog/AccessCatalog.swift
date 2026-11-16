@@ -427,5 +427,6 @@ extension ToolError {
         "waiting_for_owner", "server_unreachable", "result_too_large", "fabric_restarted", "internal_fault", "no_pending_invite",
         "server_refused", "request_id_conflict", "not_cancellable", "confirmation_required", "confirmation_declined", "too_large",
         "file_not_allowed", "file_unreadable", "file_not_prepared", "person_blocked", "encrypted_conversations_excluded",
+        "other_server_not_allowed",
     ]
 }

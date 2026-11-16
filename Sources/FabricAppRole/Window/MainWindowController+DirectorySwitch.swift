@@ -71,7 +71,8 @@ extension MainWindowController {
             }] : []
         var footer: NSView?
         if let problem = details.directory.problem, let retry = details.directory.retry, editable {
-            let line = FormWeatherLine(problem, buttonTitle: L10n.roomAdminTryAgain(), target: actions, action: #selector(RoomAdminActions.fire(_:)))
+            let line = FormWeatherLine(
+                problem, buttonTitle: L10n.roomAdminTryAgain(), target: actions, action: #selector(RoomAdminActions.fire(_:)), reach: .others)
             line.button?.tag = actions.add { [weak self, weak tab] in
                 if let tab {
                     self?.setDirectoryListing(retry, tab: tab, room: room)
