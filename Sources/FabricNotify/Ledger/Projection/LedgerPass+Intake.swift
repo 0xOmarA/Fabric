@@ -109,6 +109,11 @@ extension LedgerPass {
             return .awaitingDecryption
         }
         if case .undetermined(let missing, _) = evaluation.push, provisional == .afterGraceOnly, row.arrival == .live || !isDecidingCatchUpNow {
+            // A live message in the conversation the person is looking at is being read (PN 1.7.9): it never notifies,
+            // so it does not wait for its room's push context, which would decide it later against a later attention.
+            if row.arrival == .live, try isFocused(on: row, roomId: roomId, in: txn) {
+                return .suppressed(.focused)
+            }
             try requestContext(row, missing: missing, in: &txn)
             return row.arrival == .live ? .awaitingContext : .pendingCatchUp
         }
@@ -122,7 +127,7 @@ extension LedgerPass {
         guard row.arrival == .live else {
             return configuration.policy.isTooOld(row.age) ? .suppressed(.tooOld) : .pendingCatchUp
         }
-        if case .app = attention, attention.isFocused(account: configuration.accountKey, room: roomId, thread: try threadSelection(row, in: txn), at: now) {
+        if try isFocused(on: row, roomId: roomId, in: txn) {
             return .suppressed(.focused)
         }
         if provisional == .afterGraceOnly, try awaitsSenderDevices(event.nid, sender: sender, evaluation: evaluation, in: txn) {
@@ -231,6 +236,15 @@ extension LedgerPass {
             return .standard
         }
         return try notificationAuthenticity(of: edit, sender: sender, room: room, in: txn)
+    }
+
+    /// Whether the person is looking at the candidate's conversation (or thread) at its live edge in this transaction's
+    /// attention facts (PN 1.7.9).
+    func isFocused(on row: CandidateRow, roomId: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .app = attention else {
+            return false
+        }
+        return attention.isFocused(account: configuration.accountKey, room: roomId, thread: try threadSelection(row, in: txn), at: now)
     }
 
     /// The thread selection of a candidate for the focus predicate.

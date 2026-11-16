@@ -40,7 +40,7 @@ struct CoreUnitStore {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: try fixture.readers()))
         try kinds.register(
-            RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
+            RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
         let creator = IntentCreator(kinds: kinds)
         return CoreUnitStore(
             bound: bound, feed: feed, kinds: kinds, own: own, creator: creator, ingest: CryptoIngest(

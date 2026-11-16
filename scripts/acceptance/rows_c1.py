@@ -36,6 +36,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import AXDRIVE, Fail, Row, Server, row
@@ -374,94 +375,12 @@ NIO_CLASSES = {"m.image": "RoomMessageImage", "m.file": "RoomMessageFile", "m.vi
                "m.audio": "RoomMessageAudio"}
 
 
-class NioPeer:
-    """One matrix-nio device of `user` on its own peer host process, which stops with the row (it adds itself to
-    the row's watches). Its sync is driven by the row; every request is bounded."""
+def NioPeer(t: Row, user: matrix.User) -> nio_peers.NioPeer:  # noqa: N802 - the name the row has always used
+    """One matrix-nio device of `user` on a host of its own (`nio_peers`, the rows' one other client), with this row's
+    media extension; its sync is driven by the row, and what it read includes the room's history."""
+    return nio_peers.open_peer(t, user, NIO_EXTENSIONS)
 
-    def __init__(self, t: Row, user: matrix.User):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-        self.request({"peer": "p1", "cmd": "open_peer", "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
-        self.device_id = self.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name="nio peer")["device_id"]
-        self.sync()
 
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.request({"peer": "p1", "cmd": command, "args": args}, timeout)
-
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
-
-    def message(self, t: Row, room: str, event_id: str) -> Dict[str, Any]:
-        """The room message `event_id` as nio's sync delivered it (syncing while it waits)."""
-        def found() -> Optional[Dict[str, Any]]:
-            with self.lock:
-                hit = next((e["data"] for e in self.events if e["event"] == "room_message"
-                            and e["data"].get("room_id") == room and e["data"].get("event_id") == event_id), None)
-            if hit is None:
-                self.sync()
-            return hit
-        return t.wait(f"nio's sync to deliver {event_id}", found, 90, interval=0.5)
-
-    def messages_named(self, room: str, body: str) -> List[Dict[str, Any]]:
-        with self.lock:
-            return [e["data"] for e in self.events if e["event"] == "room_message" and e["data"].get("room_id") == room
-                    and e["data"].get("body") == body]
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
 
 
 def nio_sees(t: Row, nio: NioPeer, room: str, event: Dict[str, Any], sha: str) -> str:
@@ -599,9 +518,12 @@ def told(app: Any) -> List[str]:
 
 
 def cell(app: Any, text: str) -> Optional[Dict[str, Any]]:
-    """The timeline cell of the message whose description contains `text` (sender, time, then its text)."""
+    """The timeline cell of the message whose description contains `text` (sender, time, then its text): the message's
+    element, the one with custom actions ("Name:…"), whatever comes before them. A message with a menu lists
+    AppKit's AXShowMenu first (since 2026-11-15, `TimelineMessageElement.menu`); the empty AppKit cell around the
+    element has no actions."""
     return next((n for n in app.tree() if n["role"] == "AXCell" and text in plain(n.get("description"))
-                 and n.get("actions") and n["actions"][0].startswith("Name:")), None)
+                 and any(a.startswith("Name:") for a in n.get("actions") or [])), None)
 
 
 CANCEL_WORDS = re.compile(r"^(cancel( upload)?|stop( upload)?|delete( message)?|remove)$", re.I)

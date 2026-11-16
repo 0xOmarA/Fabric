@@ -26,6 +26,7 @@
 //   axdrive press <pid> <query>             performs AXPress on the first element matching <query>
 //   axdrive action <pid> <query> <action>   performs <action> on it
 //   axdrive set <pid> <query> <text>        sets its AXValue
+//   axdrive set-date <pid> <query> <secs>   sets its AXValue to the date <secs> after 1970 (a calendar's day)
 //   axdrive focus <pid> <query>             sets its AXFocused
 //   axdrive insert <pid> <query> <text>     sets its AXFocused, then inserts <text> at the selection of the element
 //                                           that then has focus (a field's editor), as assistive tools type
@@ -70,6 +71,10 @@
 //                                           raised (AXRaise orders it front without activating the app or taking the
 //                                           keyboard focus). Prints `visible <percent>%` and what lies above it
 //   axdrive area                            prints the built-in display's visible area as x y width height
+//   axdrive system-note <name>              posts the distributed note <name> (app.fabric.test.<prefix>.willSleep,
+//                                           didWake, pathLost or pathRestored), delivered at once: a test copy started
+//                                           with FABRIC_SUITE_SYSTEM_EVENTS=<prefix> takes it as the sleep, the wake or
+//                                           the network path change it names (rows E14 and G8); nothing else observes it
 //   axdrive find <pid> <query>              prints the tree's JSON line of the element <query> matches, reading only
 //                                           what the query tests and stopping at the match
 //   axdrive texts <pid> [depth]             every element's non-empty title, description and value in the tree's order,
@@ -954,7 +959,7 @@ case "audit":
         fail(64, "usage: axdrive audit <pid> [depth]")
     }
     audit(pid, depth: arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60)
-case "press", "action", "set", "focus", "insert", "select":
+case "press", "action", "set", "set-date", "focus", "insert", "select":
     guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive \(command) <pid> <query> ...")
     }
@@ -969,6 +974,12 @@ case "press", "action", "set", "focus", "insert", "select":
     case "set":
         guard arguments.count >= 4 else { fail(64, "usage: axdrive set <pid> <query> <text>") }
         report(AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, arguments[3] as CFString), "set")
+    case "set-date":
+        // A date control's value as a date (a calendar's chosen day), as VoiceOver sets it: no keystroke, no click.
+        guard arguments.count >= 4, let seconds = Double(arguments[3]) else {
+            fail(64, "usage: axdrive set-date <pid> <query> <seconds since 1970>")
+        }
+        report(AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, Date(timeIntervalSince1970: seconds) as CFDate), "set-date")
     case "focus":
         report(AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue), "focus")
     case "insert":
@@ -1422,6 +1433,19 @@ case "place":
         fail(64, "usage: axdrive place <pid> <slot> <slots> [--raise]")
     }
     place(pid, slot: slot, of: slots, raise: arguments.dropFirst(4).contains("--raise"))
+case "system-note":
+    // A test copy's stand-in for a sleep, a wake or the network path going and coming back (FABRIC_SUITE_SYSTEM_EVENTS):
+    // a distributed note under the run's own prefix, delivered at once also to a copy that is not the active app. Only
+    // names of the test namespace are posted, so no other process on the Mac observes them.
+    let notes = ["willSleep", "didWake", "pathLost", "pathRestored"]
+    guard arguments.count == 2, arguments[1].hasPrefix("app.fabric.test."), let note = arguments[1].split(separator: ".").last,
+        notes.contains(String(note))
+    else {
+        fail(64, "usage: axdrive system-note app.fabric.test.<prefix>.<\(notes.joined(separator: "|"))>")
+    }
+    DistributedNotificationCenter.default().postNotificationName(
+        Notification.Name(arguments[1]), object: nil, userInfo: nil, deliverImmediately: true)
+    print("posted \(arguments[1])")
 case "area":
     guard let area = builtinArea() else {
         fail(4, "no built-in display")

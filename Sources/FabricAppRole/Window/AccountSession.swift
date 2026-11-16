@@ -251,7 +251,9 @@ package final class AccountSession {
         let threadFallback = StoredThreadFallback(readers: surface.readers)
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         locationSends = LocationSends(sends: surface.sends, source: surface.location, fallback: threadFallback, capabilities: capabilities)
-        mediaOpener = MediaOpener(files: surface.media.repository)
+        let macClock = surface.time.mac
+        mediaOpener = MediaOpener(
+            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }))
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
@@ -281,6 +283,16 @@ package final class AccountSession {
             self.applyStanding(of: model)
         }
         settings.followHeldHealth(of: health)
+        // The account's rings follow its standing at once: a lock, a suspension, an ended sign-in or a lost network path
+        // takes away or disables what the ring mirror, the header's Join and Window › Answer Call offer (`RingResponse`).
+        let coordinator = calls.coordinator
+        coordinator.update(health.ringStanding)
+        health.ringStandingChanged = { [weak health, weak coordinator] in
+            guard let health else {
+                return
+            }
+            coordinator?.update(health.ringStanding)
+        }
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -779,13 +791,22 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composers.add(composer)
-        if case .room(let previous, _, _) = shown {
+        if case .room(let previous, _, let leaving) = shown {
+            // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
+            leaving.keepDraftNow()
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
         }
         shownTyping?.end()
         shown = .room(room, model, composer)
+        // Room pills show the rooms' names as the account's list holds them, never the text a sender wrapped them in.
+        services.timeline.environment.textLayout.names.learn(rooms: listModel.content.items.compactMap { item in
+            guard case .plain(let name) = item.title else {
+                return nil
+            }
+            return (id: item.id, alias: nil, name: name)
+        })
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
         let bar = standingBar(for: room)
@@ -1059,6 +1080,23 @@ package final class AccountSession {
         }
     }
 
+    /// Hands the text of every message box the session made to the drafts now (Quit), so none waits on a timer.
+    package func keepDrafts() {
+        for composer in composers.allObjects {
+            composer.keepDraftNow()
+        }
+    }
+
+    /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.
+    package func keepUnsentReply(_ text: UserText) {
+        guard case .room(_, _, let composer) = shown else {
+            return
+        }
+        tasks.spawn {
+            await composer.keepUnsentReply(text)
+        }
+    }
+
     /// Shows the status line instead of a room. A session the window does not show forgets its room without touching
     /// the window, and one whose account left does nothing.
     package func showNoRoom() {
@@ -1067,6 +1105,9 @@ package final class AccountSession {
         }
         shownTyping?.end()
         shownTyping = nil
+        if case .room(_, _, let leaving) = shown {
+            leaving.keepDraftNow()
+        }
         shown = .none
         standing = nil
         callPeer = .unknown
@@ -1243,7 +1284,7 @@ package struct SessionServices {
     func context(for surface: AccountSurface, capabilities: LiveCapabilities, forwarding: ForwardReachModel?) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
-            pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
+            pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads,
             clock: echoClock, forwarding: forwarding)
     }

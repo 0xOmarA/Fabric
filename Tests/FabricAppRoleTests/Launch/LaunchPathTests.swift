@@ -367,7 +367,14 @@ struct LaunchWork: Equatable {
             "SELECT sender_nid, type, json_extract(CAST(raw AS TEXT), '$.content.msgtype'), json_extract(CAST(raw AS TEXT), '$.content.to') FROM event WHERE event_nid = ?1":
                 page,
             "SELECT user_id FROM user_ref WHERE user_nid = ?": page,
-            "SELECT reason, reason_detail FROM undecryptable WHERE event_nid = ?": page,
+            // An undecryptable row's reason with the withheld notice of its session from its sender (EI 1.20), one statement
+            // per row as before; its plan seeks both tables (`StatementPlanTests.undecryptableReasonReadSeeksTheEventAndItsNotice`).
+            """
+            SELECT u.reason, u.reason_detail,
+              (SELECT w.code FROM withheld_notice AS w WHERE w.session_id = u.session_id AND w.sender_nid = u.sender_nid
+               ORDER BY w.via DESC LIMIT 1)
+            FROM undecryptable AS u WHERE u.event_nid = ?
+            """: page,
             """
             SELECT room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq
             FROM decrypted_event WHERE event_nid = ?

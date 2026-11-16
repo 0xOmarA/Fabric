@@ -101,6 +101,21 @@ nonisolated package protocol DraftStoring: Sendable {
     func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead
     /// Deletes the draft of `key`.
     func delete(_ key: DraftKey) async throws(StoreFailure)
+    /// Takes `document` as the draft of `key` now, in memory, and saves it, trying again at a growing pace on `time`'s
+    /// clock while it cannot be saved: a composer about to be let go (another conversation shown, the window closed,
+    /// the account handed over) hands its text here, so nothing typed goes with it (`DraftKeeper`). A store that keeps
+    /// nothing in memory ignores it.
+    @MainActor func hold(_ document: RichDocument, for key: DraftKey, retryingOn time: TimeSource)
+    /// Calls `body` once the draft of `key` that could not be saved is saved; never for a store that does not retry.
+    @MainActor func whenSaved(_ key: DraftKey, _ body: @escaping @MainActor () -> Void)
+}
+
+extension DraftStoring {
+    /// A store that keeps nothing in memory: nothing is held.
+    @MainActor package func hold(_ document: RichDocument, for key: DraftKey, retryingOn time: TimeSource) {}
+
+    /// A store that does not retry never reports a late save.
+    @MainActor package func whenSaved(_ key: DraftKey, _ body: @escaping @MainActor () -> Void) {}
 }
 
 /// The sealing key of each account's drafts (ES 1.8.14): a draft is sealed and opened with the key of the account it
@@ -158,6 +173,8 @@ nonisolated package enum DraftRead: Sendable, Equatable {
     case none
     /// The saved document.
     case saved(RichDocument)
+    /// A document kept in memory that could not be saved yet (`DraftKeeper`): the composer shows it and says so.
+    case unsaved(RichDocument)
 }
 
 /// Why a draft was not saved.

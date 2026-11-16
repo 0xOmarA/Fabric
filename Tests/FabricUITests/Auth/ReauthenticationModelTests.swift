@@ -128,7 +128,7 @@ struct ReauthenticationModelTests {
         // Assert
         #expect(
             ended == [
-                .choosing(.signIn(.wrongCredentials)), .choosing(nil), .choosing(.signIn(.denied)), .choosing(.differentUser(other)),
+                .choosing(.signIn(.wrongCredentials)), .choosing(nil), .choosing(.signIn(.declined)), .choosing(.differentUser(other)),
                 .choosing(.continuityUnchecked(.offline)), .choosing(.storeFailed), .choosing(.registryFailed), .choosing(.stageChanged),
             ])
     }
@@ -171,6 +171,27 @@ struct ReauthenticationModelTests {
         #expect(model.state == .choosing(nil))
         #expect(model.discardedResults == 1)
         #expect(model.runningTasks == 0)
+    }
+
+    /// Sign In Again through single sign-on whose login token the server refuses says the browser sign-in took too long
+    /// (audit test-strength-3, B18), while the same refusal of a typed password still says the password is wrong.
+    @Test func aRefusedSingleSignOnTokenSaysTheSignInTookTooLong() async {
+        // Arrange
+        let refusing: @Sendable () async throws(ReauthFailure) -> ReauthOutcome = { () async throws(ReauthFailure) -> ReauthOutcome in
+            throw .signIn(.wrongCredentials)
+        }
+        let sso = ReauthenticationModel(backend: ScriptedReauthBackend(refusing), options: Self.options)
+        let password = ReauthenticationModel(backend: ScriptedReauthBackend(refusing), options: Self.options)
+
+        // Act
+        sso.reauthenticate(singleSignOn: .provider(id: "github", name: UserText("GitHub")))
+        password.reauthenticate(password: "pw")
+        await sso.settled()
+        await password.settled()
+
+        // Assert
+        #expect(sso.state == ReauthState.choosing(.signIn(.browserSignInExpired)))
+        #expect(password.state == ReauthState.choosing(.signIn(.wrongCredentials)))
     }
 
     /// While the device is checked the sheet says so ("Checking that this is still your Mac's session…"), and while the
@@ -223,13 +244,14 @@ struct ReauthenticationModelTests {
     }
 
     /// OAuth cannot be started on a server that offers none.
-    @Test func oauthOnAServerWithoutItStartsNothing() {
+    @Test func oauthOnAServerWithoutItStartsNothing() async {
         // Arrange
         let backend = ScriptedReauthBackend { .resumed(Self.generation) }
         let model = ReauthenticationModel(backend: backend, options: Self.options)
 
         // Act
         model.reauthenticateWithOAuth()
+        await model.settled()
 
         // Assert
         #expect(model.state == .choosing(nil))
