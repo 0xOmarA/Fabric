@@ -74,6 +74,11 @@ package final class FirstRunController: NSViewController {
     private var recoveryKey = ""
     /// The refusal under the recovery key field, after a key that did not verify this Mac.
     private var refusal: String?
+    /// What Verify This Mac says after the key entered was the key backup's own key: accepted, history restoring, this
+    /// Mac still not verified.
+    private var accepted: String?
+    /// Why Set Up Recovery failed, as the security action said it.
+    private var failure: String?
     /// How the last Save to File… ended, said under the key until the next one: saved (written, flushed to disk and read
     /// back equal) or not.
     private var saveNotice: SetupNotice?
@@ -133,6 +138,7 @@ package final class FirstRunController: NSViewController {
         case (.verify, .verifyWithRecoveryKey):
             stage = .enteringKey
             refusal = nil
+            accepted = nil
         case (.verify, .back):
             stage = .page
         case (.verify, .submitRecoveryKey):
@@ -265,12 +271,26 @@ package final class FirstRunController: NSViewController {
         redraw()
     }
 
-    /// The recovery key could not be made: Keep Your Messages Safe says so and offers Later.
-    package func recoveryKeyFailed() {
+    /// The key entered on the recovery key page was the key backup's own key: it opened the backup, which now restores
+    /// history, but it verifies nothing, so Verify This Mac shows again with `sentence` and its ways, never a spinner.
+    package func backupKeyAccepted(_ sentence: String) {
+        guard step == .verify, stage == .checkingKey else {
+            return
+        }
+        stage = .page
+        refusal = nil
+        accepted = sentence
+        redraw()
+    }
+
+    /// The recovery key could not be made: Keep Your Messages Safe says why (`reason`, the security action's sentence)
+    /// and offers Try Again and Later.
+    package func recoveryKeyFailed(_ reason: String? = nil) {
         guard step == .keepSafe else {
             return
         }
         stage = .keyFailed
+        failure = reason
         redraw()
     }
 
@@ -289,6 +309,8 @@ package final class FirstRunController: NSViewController {
         stage = .page
         values = [:]
         refusal = nil
+        accepted = nil
+        failure = nil
         saveNotice = nil
         if step == .keepSafe {
             stage = .offeringKey
@@ -309,6 +331,8 @@ package final class FirstRunController: NSViewController {
         switch (step, stage) {
         case (.verify, .waitingForOtherDevice):
             return base.adding(.notice(.status(L10n.firstRunVerifyWaiting())))
+        case (.verify, .page) where accepted != nil:
+            return base.adding(.notice(.done(accepted ?? "")))
         case (.verify, .page) where refusal != nil:
             return base.adding(.notice(.refusal(refusal ?? "")))
         case (.verify, .enteringKey), (.verify, .checkingKey):
@@ -343,8 +367,10 @@ package final class FirstRunController: NSViewController {
             return base.adding(.notice(saveNotice ?? .done("")))
         case (.keepSafe, .keyFailed):
             return SetupPage(
-                layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body, parts: [.notice(.refusal(L10n.firstRunKeyFailed()))],
-                footer: SetupFooter(leading: SetupFooterButton(SetupCopy.later, action: .skipStep)))
+                layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body,
+                parts: [.notice(.refusal(failure.map { "\($0) \(L10n.firstRunKeyFailed())" } ?? L10n.firstRunKeyFailed()))],
+                footer: SetupFooter(
+                    leading: SetupFooterButton(SetupCopy.later, action: .skipStep), trailing: SetupFooterButton(SetupCopy.tryAgain, action: .makeRecoveryKey)))
         default:
             return base
         }

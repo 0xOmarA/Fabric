@@ -15954,7 +15954,8 @@ password fields is probed like any other, because the password it resets is the 
      message there. Follow its link, then click Continue." with no field.
   3. "Choose a new password": New Password and Verify Password with the Create Account page's help line, and a
      checkbox "Sign out of your other devices" (3.24.2's wording), 16 pt under the fields, on by default
-     (`logout_devices`). The default differs from Change Password's on purpose: the spec defaults `logout_devices` to
+     (`logout_devices`); while it is checked a line under it says "Encryption keys that only those devices hold go with
+     them: messages only they could read stay unreadable here." The default differs from Change Password's on purpose: the spec defaults `logout_devices` to
      true, and a forgotten password may be one someone else now knows, while Change Password is used by someone signed
      in who knows the current one. Continue sends `POST /account/password` with `new_password` and no `auth`, reads
      the 401's `session` and flows, then sends the 3PID stage the user completed.
@@ -16244,10 +16245,13 @@ References: Slack's onboarding step (`states/012`), its feature-intro and prefer
 In the sign-in window after the account exists, one page each, in this order, each only when its gate holds:
 
 1. Verify This Mac, only when the account has a cross-signing identity and other devices. Two method buttons (3.22.2)
-   on the button row: "Use Another Device" (`laptopcomputer.and.iphone`, added to 2.8) and "Use Recovery Key"
-   (`key.fill`, only when the account has recovery), which run 3.14's Verify This Mac flow in this window. Skip for
+   on the button row: "Use Another Device" (`laptopcomputer.and.iphone`, added to 2.8, only when another device of the
+   account can verify this one) and "Use Recovery Key" (`key.fill`, only when the account has recovery), which run 3.14's Verify This Mac flow in this window. Skip for
    Now after them; no primary, because the choice is one of the two method buttons.
-2. Keep Your Messages Safe, only without recovery. The recovery key display of 3.14 (the key in groups of four, Copy
+2. Keep Your Messages Safe, only without recovery. Set Up Recovery's failure says the action's own reason, then "You
+   can set it up later in Settings › Privacy & security.", with Try Again and Later. A key backup's own key entered on
+   the recovery key page opens the backup and verifies nothing: the page returns with "Your backup key was accepted.
+   Fabric is restoring your messages from the key backup." and its ways. The recovery key display of 3.14 (the key in groups of four, Copy
    and Save to File… at the leading edge under it, then the field asking for the last group), at the column's width.
    Buttons: Continue (the primary), which follows 3.14's rule for when the key counts as saved, then Later.
 3. Get Notified. Body "Fabric can notify you about new messages, even when it's closed." Buttons: Turn On
@@ -17355,7 +17359,8 @@ sections with full-width hairlines and never box a section's contents.
   rows of 36 pt with a 28 pt [C28 Avatar and monogram], the display name in `prefsBody` and the user ID in `metaText` (D22), and the
   remove button ("Unblock", tooltip "Unblock Ben Ortiz"), which unblocks at once, as Messages and Slack do. Under the
   card, "Block Someone…" opens a [C67] sheet "Block someone" with one field ("@name:example.org", checked as a Matrix
-  user ID before Block is enabled), Cancel and Block (destructive style, since it hides a person). Each change is one
+  user ID before Block is enabled, spaces around it ignored; text with a colon that is not one says "That isn't a user
+  ID. A user ID looks like @name:example.org." under the field), Cancel and Block (destructive style, since it hides a person). Each change is one
   `m.ignored_user_list` edit through DC's shared-document editor, which keeps the other entries. The card follows
   changes from other devices. States: loading (two [C38 Empty, loading and locked states] rows); empty (Slack's empty-state well, `preferences/057`: "You haven't blocked
   anyone yet." after an `info.circle`, left-aligned on `prefsEmptyFill`). A guest has no section (3.24, "Guests"). VoiceOver: rows read "Name, user
