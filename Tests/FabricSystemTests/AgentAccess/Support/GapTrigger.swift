@@ -43,17 +43,19 @@ extension MCPScenario {
         try await counterpartActed()
         let owner = runningApp ?? agent
         let count = await parts.freshName()
+        // The transaction ID goes into the request's path, so it carries only the name's letters and digits.
+        let tag = String(count.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII }.map(Character.init))
         let poll = try await owner.parkedPoll()
         let rule = try await owner.listener.addRule(
             ProxyMatch(method: .get, path: "^\(NSRegularExpression.escapedPattern(for: SystemSync.path))$", since: .present), .delay(GapTrigger.hold, at: .request),
             times: 1)
         var sent: [EventId] = []
-        sent.append(try await rig.post(rig.tenant.name("Gap \(count) live"), to: room, as: world.bob, transaction: "gap-\(count)-0"))
+        sent.append(try await rig.post(rig.tenant.name("Gap \(count) live"), to: room, as: world.bob, transaction: "gap-\(tag)-0"))
         try await rig.settle()
         try await owner.waitForAnswer(to: poll)
         try await rig.settle()
         for number in 1...(GapTrigger.timelineLimit + 1) {
-            sent.append(try await rig.post(rig.tenant.name("Gap \(count) \(number)"), to: room, as: world.bob, transaction: "gap-\(count)-\(number)"))
+            sent.append(try await rig.post(rig.tenant.name("Gap \(count) \(number)"), to: room, as: world.bob, transaction: "gap-\(tag)-\(number)"))
         }
         try await owner.listener.advanceClock(by: GapTrigger.hold)
         try await counterpartActed()
