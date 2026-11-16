@@ -66,6 +66,61 @@ struct OAuthTests {
         #expect(!(items["scope"] ?? "").contains("openid"))
     }
 
+    /// The Matrix scope tokens follow the versions the server advertises (audit test-strength-3, B21): from v1.15 on, the
+    /// specification's `urn:matrix:client:` names; a server advertising only older versions gets MSC2967's
+    /// `urn:matrix:org.matrix.msc2967.client:` names, which older authentication servers know; either way exactly one
+    /// device token and no `openid`.
+    @Test func theScopeNamesFollowTheVersionsTheServerAdvertises() throws {
+        // Arrange
+        let metadata = try Self.metadata(prompts: [])
+        let deviceId = try DeviceId("ABCDEFGHIJ")
+        let redirect = OAuthRedirect.oauthCallback(channel: .tests)
+        let advertised: [[String]] = [["v1.14"], ["r0.6.1", "v1.11"], ["v1.15"], ["v1.14", "v1.16"]]
+
+        // Act
+        let names = advertised.map { MatrixScopeNames.asked(of: SupportedVersions(versions: $0)) }
+        let scopes = try names.map { names in
+            let attempt = try AuthorizationAttempt.begin(
+                metadata: metadata, clientId: "c", redirectURI: redirect, deviceId: deviceId, intent: .signIn, scopeNames: names)
+            let components = try #require(URLComponents(url: attempt.url, resolvingAgainstBaseURL: false))
+            return components.queryItems?.first { $0.name == "scope" }?.value
+        }
+
+        // Assert
+        #expect(names == [.msc2967, .msc2967, .stable, .stable])
+        #expect(
+            scopes == [
+                "urn:matrix:org.matrix.msc2967.client:api:* urn:matrix:org.matrix.msc2967.client:device:ABCDEFGHIJ",
+                "urn:matrix:org.matrix.msc2967.client:api:* urn:matrix:org.matrix.msc2967.client:device:ABCDEFGHIJ",
+                "urn:matrix:client:api:* urn:matrix:client:device:ABCDEFGHIJ",
+                "urn:matrix:client:api:* urn:matrix:client:device:ABCDEFGHIJ",
+            ])
+    }
+
+    /// Every error an authorisation server redirects back with (RFC 6749 4.1.2.1) is read as its own code, so the sign-in
+    /// page can say which kind it is; an unknown code is kept as it came.
+    @Test func callbackErrorsAreReadAsTheirOwnCodes() throws {
+        // Arrange
+        var generator = SequenceGenerator(values: Array(0..<200).map { UInt64($0) &* 0x9E37_79B9_7F4A_7C15 })
+        let attempt = try AuthorizationAttempt.begin(
+            metadata: try Self.metadata(prompts: []), clientId: "c", redirectURI: OAuthRedirect.oauthCallback(channel: .tests),
+            deviceId: try DeviceId("ABCDEFGHIJ"), intent: .signIn, using: &generator)
+        let wire = ["access_denied", "server_error", "temporarily_unavailable", "invalid_scope", "unauthorized_client", "unsupported_response_type",
+            "consent_required"]
+
+        // Act
+        let read = try wire.map { error in
+            attempt.interpret(callback: try #require(URL(string: "\(Channel.tests.bundleIdentifier):/oauth/callback?error=\(error)&state=\(attempt.state.text)")))
+        }
+
+        // Assert
+        #expect(
+            read == [
+                .denied(.accessDenied), .denied(.serverError), .denied(.temporarilyUnavailable), .denied(.invalidScope), .denied(.unauthorizedClient),
+                .denied(.unsupportedResponseType), .denied(.unknown("consent_required")),
+            ])
+    }
+
     /// A redirect with the attempt's `state` and a code is the code; a different `state` is ignored; the
     /// server's denial is reported with its code; a redirect to another URI (the release identity's, on purpose),
     /// without a state, or without a code is not a callback at all.
