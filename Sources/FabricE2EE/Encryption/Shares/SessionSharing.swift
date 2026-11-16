@@ -109,6 +109,15 @@ struct SessionSharing {
         return batches + liveNotices.filter { !batches.contains($0) }
     }
 
+    /// Logs what a send's shares came to, once they are ready: how many devices get the key and how many do not, by
+    /// reason, with no user or device named.
+    func logTally(of share: ShareContext, in txn: borrowing WriteTransaction) throws(StoreFailure) {
+        let tally = SendShareTally(
+            rows: try KeyShareStore.rows(of: share.session, in: txn), records: try WithheldShareRecord.devices(of: share.session, in: txn),
+            index: MessageIndex(share.nextIndex))
+        Log.crypto.info("a send's key shares: \(tally.line, privacy: .public)")
+    }
+
     /// The policy outcome of `session`: every device its key is withheld from, and every deferred recipient.
     func outcome(of session: FabricCore.MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PolicyOutcome {
         var withheld: [WithheldDevice] = []
@@ -173,4 +182,56 @@ struct ClaimNeeds: Sendable {
     let missing: [PlannedDevice]
     /// `m.no_olm` shares without a session, due for another claim: nothing waits for them.
     let retrying: [PlannedDevice]
+}
+
+/// One send's shares, counted: the devices that get the key, and those that do not by reason (a user whose devices had
+/// not arrived counts once), for the message the send uses.
+///
+/// ```swift
+/// SendShareTally(rows: rows, records: records, index: MessageIndex(4)).line   // "12 devices get the key; 3 do not: 2 unverified device, 1 no encrypted channel"
+/// ```
+struct SendShareTally {
+    /// The devices whose share is pending, encrypted or sent.
+    let shared: Int
+    /// The refused, by reason, in `KeyRefusalReason` order, with no zero.
+    let refused: [(reason: KeyRefusalReason, count: Int)]
+
+    /// The tally of a session's share `rows` and withheld `records`, for the message at `index`.
+    init(rows: [KeyShareRow], records: [WithheldShare], index: MessageIndex) {
+        shared = rows.count { row in
+            switch row.progress {
+            case .pending, .encrypted, .sent: true
+            case .withheld, .withheldRetrying: false
+            }
+        }
+        let counted = records.filter { $0.counts(against: index) }
+        refused = KeyRefusalReason.allCases.compactMap { reason in
+            let count = counted.count { $0.reason == reason }
+            return count > 0 ? (reason, count) : nil
+        }
+    }
+
+    /// The log line.
+    var line: String {
+        let total = refused.reduce(0) { $0 + $1.count }
+        guard total > 0 else {
+            return "\(shared) devices get the key; none refused"
+        }
+        return "\(shared) devices get the key; \(total) do not: " + refused.map { "\($0.count) \($0.reason.logName)" }.joined(separator: ", ")
+    }
+}
+
+extension KeyRefusalReason {
+    /// The reason's words in a log line.
+    var logName: String {
+        switch self {
+        case .recordedBeforeReasons: "refused before reasons were kept"
+        case .deviceNotVerified: "unverified device"
+        case .ownerHasNoIdentity: "owner without verification"
+        case .ownerNotVerified: "owner not verified"
+        case .noChannelYet: "no encrypted channel"
+        case .deviceListPending: "devices still arriving"
+        case .serverUnreachable: "server not answering"
+        }
+    }
 }
