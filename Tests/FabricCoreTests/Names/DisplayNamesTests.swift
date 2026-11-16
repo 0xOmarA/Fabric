@@ -32,30 +32,53 @@ struct DisplayNamesTests {
     /// Each look-alike has the key of the name it imitates.
     @Test(arguments: lookAlikes.indices)
     func aLookAlikeHasTheKeyOfTheNameItImitates(_ index: Int) {
+        // Arrange
         let row = Self.lookAlikes[index]
-        #expect(DisplayNames.key(row.name) == DisplayNames.key(row.imitates), "\(row.trick)")
-        #expect(DisplayNames.lookAlike(row.name, row.imitates), "\(row.trick)")
+
+        // Act
+        let keys = (DisplayNames.key(row.name), DisplayNames.key(row.imitates))
+        let alike = DisplayNames.lookAlike(row.name, row.imitates)
+
+        // Assert
+        #expect(keys.0 == keys.1, "\(row.trick)")
+        #expect(alike, "\(row.trick)")
     }
 
     /// Names that only resemble each other keep different keys.
     @Test(arguments: distinct.indices)
     func namesThatOnlyResembleEachOtherDiffer(_ index: Int) {
+        // Arrange
         let (a, b) = Self.distinct[index]
-        #expect(DisplayNames.key(a) != DisplayNames.key(b), "\(a) / \(b)")
+
+        // Act
+        let keys = (DisplayNames.key(a), DisplayNames.key(b))
+
+        // Assert
+        #expect(keys.0 != keys.1, "\(a) / \(b)")
     }
 
     /// What draws nothing or turns the text around is never drawn: zero-width characters, joiners between letters,
     /// bidirectional controls, line and paragraph separators and controls; an emoji sequence keeps its joiners and
     /// selectors; a name with nothing visible in it has an empty key.
     @Test func invisibleAndDirectionalCharactersAreNeverDrawn() {
-        #expect(DisplayNames.visible("invoice\u{202E}fdp.terminal") == "invoicefdp.terminal")
-        #expect(DisplayNames.visible("Al\u{200B}i\u{200C}c\u{200D}e\u{2060}\u{FEFF}") == "Alice")
-        #expect(DisplayNames.visible("\u{2067}Alice\u{2069}\u{200E}\u{200F}\u{061C}") == "Alice")
-        #expect(DisplayNames.visible("two\nlines\u{2028}and\u{2029}more\u{0007}") == "twolinesandmore")
-        #expect(DisplayNames.visible("dev \u{1F469}\u{200D}\u{1F4BB}") == "dev \u{1F469}\u{200D}\u{1F4BB}")
-        #expect(DisplayNames.visible("\u{2764}\u{FE0F}\u{200D}\u{1F525}") == "\u{2764}\u{FE0F}\u{200D}\u{1F525}")
-        #expect(DisplayNames.visible("\u{1F44B}\u{1F3FD}") == "\u{1F44B}\u{1F3FD}")
-        #expect(DisplayNames.visible("\u{05E9}\u{05DC}\u{05D5}\u{05DD}") == "\u{05E9}\u{05DC}\u{05D5}\u{05DD}")
-        #expect(DisplayNames.key("\u{200B}\u{2060} \u{202E}").isEmpty)
+        // Arrange
+        let cases: [(String, String)] = [
+            ("invoice\u{202E}fdp.terminal", "invoicefdp.terminal"),
+            ("Al\u{200B}i\u{200C}c\u{200D}e\u{2060}\u{FEFF}", "Alice"),
+            ("\u{2067}Alice\u{2069}\u{200E}\u{200F}\u{061C}", "Alice"),
+            ("two\nlines\u{2028}and\u{2029}more\u{0007}", "twolinesandmore"),
+            ("dev \u{1F469}\u{200D}\u{1F4BB}", "dev \u{1F469}\u{200D}\u{1F4BB}"),
+            ("\u{2764}\u{FE0F}\u{200D}\u{1F525}", "\u{2764}\u{FE0F}\u{200D}\u{1F525}"),
+            ("\u{1F44B}\u{1F3FD}", "\u{1F44B}\u{1F3FD}"),
+            ("\u{05E9}\u{05DC}\u{05D5}\u{05DD}", "\u{05E9}\u{05DC}\u{05D5}\u{05DD}"),
+        ]
+
+        // Act
+        let drawn = cases.map { DisplayNames.visible($0.0) }
+        let emptyKey = DisplayNames.key("\u{200B}\u{2060} \u{202E}")
+
+        // Assert
+        #expect(drawn == cases.map(\.1))
+        #expect(emptyKey.isEmpty)
     }
 }

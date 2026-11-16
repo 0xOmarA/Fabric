@@ -1,4 +1,4 @@
-internal import Darwin
+internal import Foundation
 
 /// The unsafe island of BB 1.6 for UTS #39's confusable skeleton: the system's ICU (`libicucore`, part of macOS)
 /// computes it in `uspoof_getSkeletonUTF8`, which the library exports and the SDK declares in no header, and neither
