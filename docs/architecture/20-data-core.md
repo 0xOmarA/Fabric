@@ -1157,10 +1157,19 @@ CREATE TABLE intent_transmission (      -- version 3: whether a request of a fro
   state      INTEGER NOT NULL CHECK (state IN (0, 1))  -- 0 clear: nothing left; 1 armed: a request started, not ended
 ) STRICT, WITHOUT ROWID;                 -- no row: a request may have reached the server, or nothing is frozen
 
-CREATE TABLE intent_bound (             -- version 4: when the connectivity bound of a live bounded intent runs from
+CREATE TABLE intent_bound (             -- version 4, 5: how long a live bounded intent has waited (IntentBoundMark)
   intent_id  BLOB    PRIMARY KEY,
-  since_ms   INTEGER NOT NULL            -- the wall clock (server estimate, else the Mac's) at the act or the last Send Now
+  since_ms   INTEGER NOT NULL,           -- this Mac's wall clock at the act or the last Send Now: the upper check across a restart
+  waited_ms  INTEGER,                    -- v5: the wait at the mark, on the machine's continuous clock; NULL in a v4 row
+  boot       BLOB,                       -- v5: kern.bootsessionuuid of mono_ms
+  mono_ms    INTEGER,                    -- v5: the continuous clock since boot at the mark (counts sleep, never set)
+  read_ms    INTEGER                     -- v5: the wall clock at the mark
 ) STRICT, WITHOUT ROWID;                 -- no row: the engine writes one the first time it looks (an intent from before v4)
+-- Within a boot the wait is waited_ms plus the continuous clock since the mark; the homeserver's clock and the wall clock
+-- play no part. Across a restart: waited_ms, plus the wall clock from read_ms to this boot's start when that is between
+-- zero and a week (time off counts), plus this boot's continuous time, never more than the wall clock since since_ms.
+-- The engine writes the mark again at its first look in another boot and every five minutes while the intent waits for
+-- the path; a v4 row is given a wait once, at most five minutes short of the bound, so the upgrade holds nothing.
 
 CREATE TABLE job_mark (                  -- durable work marks of deferred jobs not owning a dedicated table
   job       TEXT    NOT NULL,            -- JobName
