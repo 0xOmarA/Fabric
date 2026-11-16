@@ -6,7 +6,7 @@ package import FabricCore
 package import FabricMedia
 internal import FabricNotify
 package import FabricRuntime
-internal import FabricStore
+package import FabricStore
 internal import FabricStrings
 package import FabricPresentation
 package import FabricUI
