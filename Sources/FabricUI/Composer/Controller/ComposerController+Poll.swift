@@ -64,10 +64,12 @@ extension ComposerController {
         observer?.composer(self, startsPoll: poll)
     }
 
-    /// The poll was recorded: the editor closes and its question leaves the composer.
+    /// The poll was recorded: the editor closes, its question leaves the composer, and a reply or a thread started for
+    /// this one send is over, as after a message.
     package func pollStarted() {
         startingPoll = false
         pollDraft = nil
+        model.finishAttachmentSend()
         autocomplete.dismiss()
         textView.clear()
         stateChanged()

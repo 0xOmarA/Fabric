@@ -143,6 +143,55 @@ struct PollCapabilityTests {
         }
     }
 
+    /// In an encrypted room Alice starts one poll as a reply to Bob's message and one in its thread: tuwunel holds both
+    /// only as Megolm envelopes whose relation is in the clear (the reply's `m.in_reply_to`, the thread's `m.thread` to
+    /// the root), and no poll event of hers in the clear; nio decrypts both into her unstable poll starts.
+    @Test func pollStartsAsAReplyAndInAThreadLeaveOnlyEncryptedWithTheirRelationInTheClear() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.crossSigningExtensions)
+            try await bob.crossSignOwnDevice()
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Vault", encryption: .encrypted, members: [alice])
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.settleKeys(of: alice, knownTo: bob)
+            try await app.open(room)
+            let message = try await bob.sendText("Where should we eat?", to: room)
+            try await app.settle("Bob's message shown") { (try? app.shownItem(message)) != nil }
+            let surface = try app.window.pane.composerSurface
+            let composer = try #require(surface.composer)
+
+            // Act
+            await app.act { _ = composer.beginReply(to: message, thread: .main) }
+            try await app.choosePoll(in: surface)
+            await app.type("Which place?", into: composer)
+            await app.writeChoices(["Noodles", "Tacos"], in: surface)
+            await app.pressReturn(in: composer)
+            try await app.settle("the reply poll recorded") { composer.pollDraft == nil }
+            await app.act { _ = composer.beginThread(root: message, rooting: .mayRoot) }
+            try await app.choosePoll(in: surface)
+            await app.type("Which time?", into: composer)
+            await app.writeChoices(["Noon", "One"], in: surface)
+            await app.pressReturn(in: composer)
+            try await app.settle("the thread poll recorded") { composer.pollDraft == nil }
+            try await app.settle("both polls reached nio") {
+                ((try? await bob.roomEvents(in: room))?.filter { $0.sender == alice.userID && $0.type == "org.matrix.msc3381.poll.start" }.count ?? 0) == 2
+            }
+
+            // Assert
+            let atServer = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID }
+            let sealed = atServer.filter { $0.type == "m.room.encrypted" }
+            let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type == "org.matrix.msc3381.poll.start" }
+            #expect(!atServer.contains { $0.type.contains("poll") })
+            #expect(sealed.contains { $0.content["m.relates_to.m.in_reply_to.event_id"] == message.rawValue && $0.content["m.relates_to.rel_type"] == nil })
+            #expect(sealed.contains { $0.content["m.relates_to.rel_type"] == "m.thread" && $0.content["m.relates_to.event_id"] == message.rawValue })
+            #expect(sealed.allSatisfy { $0.content["algorithm"] == "m.megolm.v1.aes-sha2" })
+            #expect(atNio.map(\.decrypted) == [true, true])
+            #expect(atNio.map { $0.content["org.matrix.msc3381.poll.start.question.org.matrix.msc1767.text"] } == ["Which place?", "Which time?"])
+        }
+    }
+
     /// Alice chooses Poll in the Add menu, types the question in the message box and two choices, and presses Return: the server
     /// holds one unstable poll start from her with the question and the answers, both copies of the app show it as a card
     /// with its two answers, and Carol's vote clicked in her copy is counted in Alice's.

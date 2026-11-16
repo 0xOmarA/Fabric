@@ -121,13 +121,15 @@ struct ComposerPollEditorTests {
     }
 
     /// Return hands the poll (the question, the written choices, the options chosen in the pull-down) to the host once, and
-    /// the editor stays until the host says it was recorded; then the editor closes and the question leaves the box. A poll
-    /// the host could not record leaves the editor and its text as they were.
+    /// the editor stays until the host says it was recorded; then the editor closes, the question leaves the box and the
+    /// reply it was written as is over. A poll the host could not record leaves the editor, its text and its reply as they
+    /// were.
     @Test func returnStartsThePollAndTheEditorClosesOnceRecorded() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let started = PollStarts()
         let surface = Self.surface(fixture, started: started)
+        _ = fixture.controller.beginReply(to: try EventId("$original:example.org"), thread: .main)
         try Self.choosePoll(surface)
         fixture.type("Which day?")
         Self.typeChoice(" Tuesday ", at: 0, in: surface)
@@ -140,7 +142,7 @@ struct ComposerPollEditorTests {
         fixture.pressReturn()
         let whileRecording = (started: started.polls, editor: fixture.controller.pollDraft != nil)
         fixture.controller.pollNotStarted()
-        let afterFailure = (editor: fixture.controller.pollDraft != nil, text: fixture.controller.textView.string)
+        let afterFailure = (editor: fixture.controller.pollDraft != nil, text: fixture.controller.textView.string, mode: fixture.controller.model.mode)
         fixture.pressReturn()
         fixture.controller.pollStarted()
         ComposerSurfaceTests.lay(surface)
@@ -150,6 +152,8 @@ struct ComposerPollEditorTests {
         #expect(whileRecording.started == [expected])
         #expect(whileRecording.editor)
         #expect(afterFailure.editor && afterFailure.text == "Which day?")
+        #expect(afterFailure.mode != fixture.controller.model.restingMode, "a poll not recorded keeps its reply")
+        #expect(fixture.controller.model.mode == fixture.controller.model.restingMode, "the reply is over once the poll is recorded")
         #expect(started.polls == [expected, expected])
         #expect(fixture.controller.pollDraft == nil)
         #expect(fixture.controller.textView.string.isEmpty)
