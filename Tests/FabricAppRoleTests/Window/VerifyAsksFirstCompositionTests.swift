@@ -39,7 +39,7 @@ struct VerifyAsksFirstCompositionTests {
         await open.close()
 
         // Assert
-        #expect(asked.map(\.0) == ["Verifying Alice starts a direct chat with them and sends a verification request."])
+        #expect(asked.map(\.0) == ["Verifying \u{2068}Alice\u{2069} starts a direct chat with them and sends a verification request."])
         #expect(asked.map(\.1) == ["Start Chat and Verify"])
         #expect(created.isEmpty)
     }
