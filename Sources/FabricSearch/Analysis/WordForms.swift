@@ -1,0 +1,58 @@
+internal import Foundation
+internal import NaturalLanguage
+
+/// The word forms of a text: for each word the data knows, its range in the text and its form ("searching" → "search",
+/// "Häuser" → "Haus"). A word the data does not know is left out, never returned as itself
+/// (search-word-forms-apple, finding 2). The system's tagger stands behind it in the app; tests use a fixed table.
+package protocol WordForms: Sendable {
+    /// The forms of the words of `text`, each with the word's range in `text`.
+    func forms(in text: String) -> [(Range<String.Index>, String)]
+    /// The system build whose data gives the forms, recorded in `AnalyzerRevision`.
+    var systemBuild: String { get }
+}
+
+/// Word forms from the system's tagger (`NLTagger`, the `lemma` scheme), the language chosen by the tagger itself
+/// (search spec M13: the language recogniser does not run per message). Which languages give forms is the system's
+/// data on this Mac at run time; on macOS 27.2 they are English, German, French, Spanish, Italian and Turkish
+/// (search-word-forms-apple, finding 1). Nothing is downloaded: `requestAssets` is never called.
+///
+/// ```swift
+/// SystemWordForms().forms(in: "searching")   // [(range of "searching", "search")]
+/// ```
+package struct SystemWordForms: WordForms {
+    /// The system's word forms.
+    package init() {}
+
+    /// This Mac's system build, whose tagger data gives the forms.
+    package var systemBuild: String { Self.currentBuild }
+
+    /// The tagger's forms of the words of `text`; a word with no form is left out.
+    package func forms(in text: String) -> [(Range<String.Index>, String)] {
+        guard !text.isEmpty else {
+            return []
+        }
+        let tagger = NLTagger(tagSchemes: [.lemma])
+        tagger.string = text
+        var forms: [(Range<String.Index>, String)] = []
+        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .lemma, options: [.omitWhitespace, .omitPunctuation]) {
+            tag, range in
+            if let form = tag?.rawValue, !form.isEmpty {
+                forms.append((range, form))
+            }
+            return true
+        }
+        return forms
+    }
+
+    /// The build in the system's version string ("Version 27.2 (Build 26B123)" gives "26B123"), or the whole string
+    /// when it has no build.
+    static let currentBuild = build(in: ProcessInfo.processInfo.operatingSystemVersionString)
+
+    /// The build named in a version string ("Version 27.2 (Build 26B123)" gives "26B123"), or the whole string.
+    static func build(in version: String) -> String {
+        guard let open = version.range(of: "(Build "), let close = version[open.upperBound...].firstIndex(of: ")") else {
+            return version
+        }
+        return String(version[open.upperBound..<close])
+    }
+}

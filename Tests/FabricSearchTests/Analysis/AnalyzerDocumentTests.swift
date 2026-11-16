@@ -1,0 +1,258 @@
+import Testing
+
+@testable import FabricSearch
+
+/// The document side of the search analyser: which index tokens a message's text gives (search spec M1 to M14, M18 to
+/// M23, O7). Each test names the statement it holds and the mistake it fails on. Word forms come from
+/// `TableWordForms`, so these tests do not depend on the system's data; `AnalyzerSystemFormsTests` covers that.
+struct AnalyzerDocumentTests {
+    private let analyzer = SearchAnalyzer(forms: TableWordForms.standard)
+
+    private func tokens(_ text: String) -> [String] {
+        analyzer.document(text).map(\.rendered)
+    }
+
+    /// M1: words are cut at Unicode word boundaries, folded, one position each; punctuation and spaces are never
+    /// tokens. Fails if punctuation becomes a token or positions skip.
+    @Test func m1WordsAreFoldedOnePositionEachWithoutPunctuation() {
+        // Arrange
+        let text = "Hello, WORLD!  Ok?"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == ["0:word:hello", "1:word:world", "2:word:ok"])
+    }
+
+    /// M2: a compound joined by `-` is a word as a whole at its first part's position, and each part sits at its own
+    /// word's position as a part. Fails if compounds are not rebuilt or parts lose their positions.
+    @Test func m2HyphenCompoundIsAWordAndItsPartsAreParts() {
+        // Arrange
+        let text = "PR-1234 done"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == ["0:word:pr-1234", "0:part:pr", "1:part:1234", "2:word:done"])
+    }
+
+    /// M2: `_`, `.` and `+` join too; `C++20` keeps its plus signs in the compound (the system's splitter drops them).
+    @Test func m2UnderscoreDotAndPlusJoinCompounds() {
+        // Arrange
+        let texts = ["snake_case", "foo.bar.baz", "C++20"]
+
+        // Act
+        let results = texts.map(tokens)
+
+        // Assert
+        #expect(results == [
+            ["0:word:snake_case", "0:part:snake", "1:part:case"],
+            ["0:word:foo.bar.baz", "0:part:foo", "1:part:bar", "2:part:baz"],
+            ["0:word:c++20", "0:part:c", "1:part:20"],
+        ])
+    }
+
+    /// M2, O7: a camelCase or PascalCase word yields its parts at the word's own position; a run of capitals before a
+    /// capitalised word breaks before its last capital. Fails if camelCase is not split, or split into letters.
+    @Test func m2CamelCasePartsShareTheWordsPosition() {
+        // Arrange
+        let texts = ["getUserName", "HTTPServer", "iPhone"]
+
+        // Act
+        let results = texts.map(tokens)
+
+        // Assert
+        #expect(results == [
+            ["0:word:getusername", "0:part:get", "0:part:user", "0:part:name"],
+            ["0:word:httpserver", "0:part:http", "0:part:server"],
+            ["0:word:iphone", "0:part:i", "0:part:phone"],
+        ])
+    }
+
+    /// M10, O7: letters and digits stay together: `PR1234` is one word with no parts. Fails if digits are split off.
+    @Test func m10LettersAndDigitsStayTogether() {
+        // Arrange
+        let text = "PR1234 v2"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == ["0:word:pr1234", "1:word:v2"])
+    }
+
+    /// M3: a number with group separators is also indexed without them; a decimal point is not a separator.
+    @Test func m3GroupedNumbersAlsoWithoutSeparators() {
+        // Arrange
+        let text = "1,000 12,345,678 3.14 1,00"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == [
+            "0:word:1,000", "0:number:1000", "1:word:12,345,678", "1:number:12345678", "2:word:3.14", "3:word:1,00",
+        ])
+    }
+
+    /// M4: a link is a compound of its visible text, with its host labels and path segments as parts.
+    @Test func m4LinkIsACompoundOfItsParts() {
+        // Arrange
+        let text = "https://github.com/acme/api/pull/1234"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == [
+            "0:word:https://github.com/acme/api/pull/1234", "0:part:https", "1:part:github", "2:part:com", "3:part:acme",
+            "4:part:api", "5:part:pull", "6:part:1234",
+        ])
+    }
+
+    /// M5: a user ID is a compound that keeps its leading `@`, and `alice` is a part of it; an email address and a
+    /// room address are compounds the same way. Fails if the `@` is dropped or the parts are not parts.
+    @Test func m5UserIdEmailAndRoomAddressAreCompounds() {
+        // Arrange
+        let texts = ["@alice:example.org", "ava@example.org", "see #design-review"]
+
+        // Act
+        let results = texts.map(tokens)
+
+        // Assert
+        #expect(results == [
+            ["0:word:@alice:example.org", "0:part:alice", "1:part:example", "2:part:org"],
+            ["0:word:ava@example.org", "0:part:ava", "1:part:example", "2:part:org"],
+            ["0:word:see", "1:word:#design-review", "1:part:design", "2:part:review"],
+        ])
+    }
+
+    /// M5: an `@` after a space starts a handle compound; the word before it is a word of its own.
+    @Test func m5AtSignStartsACompoundOnlyAfterANonLetter() {
+        // Arrange
+        let text = "hi @ben"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == ["0:word:hi", "1:word:@ben", "1:part:ben"])
+    }
+
+    /// M6: an emoji is a word of its own, its skin tone and presentation selector folded away. Fails if a skin tone
+    /// keeps two emoji apart.
+    @Test func m6EmojiFoldsSkinToneAndSelector() {
+        // Arrange
+        let text = "👍🏽 👍 ❤️"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == ["0:word:👍", "1:word:👍", "2:word:❤"])
+    }
+
+    /// M12: a word the forms know gets its form as a token at its position; the form is left out when it equals the
+    /// word, and a word with no form gets none. Fails if forms are missing, duplicated, or invented for a word the
+    /// forms do not know.
+    @Test func m12FormsSitAtTheWordsPosition() {
+        // Arrange
+        let text = "Searching children search flurbing"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == [
+            "0:word:searching", "0:form:search", "1:word:children", "1:form:child", "2:word:search", "3:word:flurbing",
+        ])
+    }
+
+    /// M18, M19: case is folded; a word with accents also gets its accented spelling; ß folds to ss, and dotless ı folds
+    /// to i in the word while its own spelling is kept as the accented token. Fails if accents are dropped without the
+    /// accented token, or kept in the word token.
+    @Test func m18AccentedSpellingIsItsOwnToken() {
+        // Arrange
+        let texts = ["Café cafe", "Straße ıi"]
+
+        // Act
+        let results = texts.map(tokens)
+
+        // Assert
+        #expect(results == [
+            ["0:word:cafe", "0:accented:café", "1:word:cafe"],
+            ["0:word:strasse", "1:word:ii", "1:accented:ıi"],
+        ])
+    }
+
+    /// M20: Chinese and Japanese runs are indexed by character and adjacent pair, one position per character, across
+    /// the system's word cuts (it cuts 全文検索 into 全文 and 検索; the pair 文検 must still be there). Fails if a run is
+    /// cut where the system cuts words.
+    @Test func m20HanAndKanaByCharacterAndPair() {
+        // Arrange
+        let text = "全文検索"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == [
+            "0:cjkCharacter:全", "0:cjkPair:全文", "1:cjkCharacter:文", "1:cjkPair:文検", "2:cjkCharacter:検", "2:cjkPair:検索",
+            "3:cjkCharacter:索",
+        ])
+    }
+
+    /// M21: a Latin word between Japanese characters is a word of its own.
+    @Test func m21LatinInsideJapaneseIsAWord() {
+        // Arrange
+        let text = "Slackで検索"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == [
+            "0:word:slack", "1:cjkCharacter:で", "1:cjkPair:で検", "2:cjkCharacter:検", "2:cjkPair:検索", "3:cjkCharacter:索",
+        ])
+    }
+
+    /// M22: a Korean word keeps its particles; its beginnings from two syllables are parts, so `학교` finds
+    /// "학교에서" but not "대학교". Fails if beginnings are missing or inner pieces are indexed.
+    @Test func m22KoreanWordBeginningsAreParts() {
+        // Arrange
+        let texts = ["학교에서", "대학교"]
+
+        // Act
+        let results = texts.map(tokens)
+
+        // Assert
+        #expect(results == [["0:word:학교에서", "0:part:학교", "0:part:학교에"], ["0:word:대학교", "0:part:대학"]])
+    }
+
+    /// M23: Thai is cut into words by the system's dictionary.
+    @Test func m23ThaiIsCutIntoWords() {
+        // Arrange
+        let text = "ภาษาไทยไม่มีช่องว่าง"
+
+        // Act
+        let result = tokens(text)
+
+        // Assert
+        #expect(result == ["0:word:ภาษาไทย", "1:word:ไม่มี", "2:word:ช่องว่าง"])
+    }
+
+    /// The revision carries Fabric's rules and the forms' system build, so stored tokens can be recomputed after a
+    /// system update. Fails if the build is not passed through.
+    @Test func revisionCarriesTheFormsSystemBuild() {
+        // Arrange
+        let expected = AnalyzerRevision(fabric: 1, systemBuild: "table-1")
+
+        // Act
+        let revision = analyzer.revision
+
+        // Assert
+        #expect(revision == expected)
+    }
+}

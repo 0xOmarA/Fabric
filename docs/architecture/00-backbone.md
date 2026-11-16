@@ -157,7 +157,7 @@ fixed by this document and changes only through 10.5; the owner subsystem implem
 | 4 | `FabricTextLayout` | library, unsafe island file | ES | Core Text layout and measurement off the main thread. | FabricRichText, FabricProtocol | CoreText, CoreGraphics |
 | 4 | `FabricTestServer` | test support | ES | In-process server support for tests: the memory homeserver (`MemoryHomeserver` with its request log, long polls on its own manual clock, scripted answers, stateful routes and response shaping; CR-W13-43), in-process peers and their routes (CR-W13-18). Below `FabricTestDoubles` so that every `<Library>Tests` target whose library reaches `FabricAPI` links it (1.5). | FabricAPI, FabricCrypto, FabricProtocol, FabricTestTime | Foundation, os, Synchronization |
 | 5 | `FabricSync` | library | DC | Sync engine (classic `/v3/sync`), normalisation, batch pipeline, room state, timeline with persisted gaps, pagination, membership completeness, summaries, receipts and unread projections, relations index, outgoing room events including media upload steps and the attachment preparation core (CR-W12-60, CR-W12-101), per-room repair, shared-document (account data and state) editor; implements `RoomFactsSource`, `PushContextSource`. | FabricE2EE, FabricCrypto, FabricWork, FabricStore, FabricAPI, FabricProtocol, FabricPush, FabricRichText | Foundation, ImageIO, CoreGraphics, UniformTypeIdentifiers |
-| 5 | `FabricSearch` | library | DC | Search index projection in the account store (FTS5), coverage tracking, back-fill jobs, query engine. | FabricE2EE, FabricStore, FabricWork, FabricRichText, FabricProtocol | Foundation |
+| 5 | `FabricSearch` | library | DC | Search index projection in the account store (FTS5), coverage tracking, back-fill jobs, query engine; the search analyser (`Analysis/`: index tokens and term alternatives over the system's word splitter and word forms). | FabricE2EE, FabricStore, FabricWork, FabricRichText, FabricProtocol | Foundation, NaturalLanguage |
 | 5 | `FabricCallMedia` | library | ES | `CallMediaEngine` over WebRTC. App only. | FabricVoIP, FabricProtocol, WebRTC, FabricWebRTCAudio | Foundation, AVFoundation, CoreMedia, CoreVideo, ScreenCaptureKit |
 | 6 | `FabricNotify` | library | PN | Notification ledger projection (horizon eligibility, arrival classification, catch-up policy, focus suppression, withdrawal, presented rows), `PresentationReconciler` (the owner's poster, 3.6), `NotificationPresenter` protocol, delivery-health model. | FabricSync, FabricE2EE, FabricVoIP, FabricPush, FabricRichText, FabricStrings, FabricWork, FabricStore, FabricProtocol | Foundation |
 | 7 | `FabricRuntime` | library | PN | Process roles (`ProcessRuntime(role:)`), `OwnershipCoordinator` (acquire, yield, handover policy), `AccountRuntime` composition (registers projections, intent kinds, command handlers; wires protocols to implementations), supervision, startup state machine, delivery watchdog, OS-event protocols. Shared by both roles and the test host. | FabricNotify, FabricSync, FabricSearch, FabricE2EE, FabricAccount, FabricNet, FabricVoIP, FabricWork, FabricStore, FabricAPI, FabricPush, FabricProtocol | Foundation |
@@ -2803,10 +2803,19 @@ Backoff: delay = jitter × min(cap, 1 s × 2^attempt), jitter uniform in
 | `bestEffort` (typing, prefetch) | 600 s | after 8 attempts | not surfaced |
 | `maintenance` (back-fill, pruning, backup upload) | 3,600 s | never | in settings progress |
 
-Attempts reset when the path becomes satisfied after being unsatisfied, on
-wake, and on ownership acquisition, at most once per 60 s per intent (a
+Attempts reset when the path becomes satisfied after being unsatisfied, when
+a satisfied path's primary interface changes (a VPN connecting, Wi-Fi to
+Ethernet: `WorkConditionEvent.networkChanged`), on wake, and on ownership
+acquisition, at most once per 60 s per intent or loop (`RecoveryResets`; a
 flapping path or VPN rekey must not hold backoff at its first step, attack
-R1-P11). Per-remote-server circuit breakers and
+R1-P11). A reset ends the pause in progress, the pause after a connection
+failure on a satisfied path included, so the work is tried once at once and
+falls back to its growing pace if that fails; a recovery within the minute
+changes nothing, so a burst of recoveries costs each intent or loop at most
+one extra try a minute. The loops that pace themselves outside the intent
+engine follow the same recoveries from the process's conditions: the sync
+engine and the bootstrap job (`SyncStopSwitch.retrySoon()`, which the app's
+activation also sends) and the deferred-job drain (`RecoveryRequests`). Per-remote-server circuit breakers and
 negative caches live in the coordinator (ES): after 3 consecutive failures
 for requests that depend on one remote server (key queries and claims for its
 users, its media), only that server's requests wait (30 s doubling to 1 h);
