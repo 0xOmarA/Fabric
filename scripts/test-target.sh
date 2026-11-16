@@ -46,6 +46,11 @@ set -uo pipefail
 
 fail() { echo "test-target.sh: $*" >&2; exit 1; }
 
+# Every build this script makes is the tests channel, the default of every build. Only scripts/bundle.sh names
+# another channel, through FABRIC_BUILD_CHANNEL and FABRIC_BUILD_BENCHMARKS in the environment of its own `swift build`
+# alone; with either set here, the tests would be compiled under a real app's names.
+[[ -z "${FABRIC_BUILD_CHANNEL+set}${FABRIC_BUILD_BENCHMARKS+set}" ]] || fail "FABRIC_BUILD_CHANNEL or FABRIC_BUILD_BENCHMARKS is set in the environment; only scripts/bundle.sh sets them, for its own build of a bundle, and a test, check or lint build must be the tests channel: unset them and run again"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 TOOLS="$REPO_ROOT/.tools"
@@ -74,6 +79,14 @@ done
 for target in "${TARGETS[@]}"; do
     [[ -d "$REPO_ROOT/Tests/$target" || "$target" == FabricPlatformChecks ]] || fail "$target is not a test target (no Tests/$target)"
 done
+# FabricPlatformChecks needs the platform driver that scripts/test.sh starts and assembles real bundles with
+# scripts/bundle.sh; run alone, its checks stall until the stall watch stops them (2026-11-15). Building it is harmless.
+if [[ $BUILD_ONLY -eq 0 ]]; then
+    for target in "${TARGETS[@]}"; do
+        [[ "$target" != FabricPlatformChecks ]] \
+            || fail "FabricPlatformChecks does not run here: it needs the test driver and assembles real bundles, and run alone its checks stall; run it with scripts/test.sh platform --opt-in"
+    done
+fi
 
 # The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]`, as scripts/test.sh's table of
 # the same name: FabricHost (through `HostExecutable` and FABRIC_HOST_BIN), the app beside it, and the programs a test
