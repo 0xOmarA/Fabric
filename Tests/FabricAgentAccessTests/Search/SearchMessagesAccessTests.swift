@@ -97,7 +97,7 @@ struct SearchMessagesAccessTests {
 
         // Act
         let shared = try await SearchWorld.search(server, #"{"query":"in:Standup budget"}"#)
-        let hidden = try await SearchWorld.search(server, #"{"query":"in:\"Secret Planning\" budget"}"#)
+        let hidden = try await SearchWorld.search(server, "{\"query\":\"in:\\\"Secret Planning\\\" budget\"}")
 
         // Assert
         let unresolved = shared.structured?[member: "summary"]?[member: "understood"]?[member: "unresolved"]?.elements ?? []
