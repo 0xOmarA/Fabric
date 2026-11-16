@@ -226,6 +226,67 @@ struct RetiredSessionOwedKeyIntegrationTests {
         }
     }
 
+    /// Carol's server fails her device query (the answer names it in `failures`), so she is a deferred recipient of the
+    /// first key and of the second, whose sends' own late shares ran after those failed queries and found no list; the
+    /// first key is replaced before the second message, and the second is then marked for replacement with no send after
+    /// it, so no usable key of the room awaits her. Her server recovers and her list is asked again: only the
+    /// list-arrival wake can reach the kept first key (`DeferredRecipientStore.sessions(awaiting:)` reads the kept keys),
+    /// and she reads the first message.
+    @Test
+    func aListArrivingWhenOnlyReplacedKeysAwaitTheMemberReachesThem() async throws {
+        try await EncryptionScenario.with { scenario in
+            // Arrange
+            let bob = try await scenario.register("bob")
+            let carol = try await scenario.register("carol")
+            let nio = try await scenario.nio(bob)
+            let carolsNio = try await scenario.nio(carol)
+            let room = try await scenario.encryptedRoom(createdBy: nio)
+            let device = scenario.device
+
+            let read = try await device.withEngine { engine in
+                let driver = SendDriver(device: device, engine: engine)
+                _ = try await driver.send(try .text("before carol"), to: room).sent()
+                let server = String(carol.userID.rawValue.drop { $0 != ":" }.dropFirst())
+                _ = try await scenario.proxy.addRule(
+                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/query$"),
+                    .rewrite([.delete(path: "device_keys/\(carol.userID.rawValue)"), .set(path: "failures", value: [JSONKey(server): .object(JSONObject())])]))
+                try await nio.invite(carol.userID, to: room)
+                try await carolsNio.syncOnce()
+                try await carolsNio.join(room)
+                try await carolsNio.syncOnce()
+                try await device.sync()
+                try await scenario.settle()
+                let send: (String) async throws -> SentEvent = { text in
+                    let sending = driver.start(try .text(text), to: room)
+                    try await scenario.settle()
+                    await scenario.time.advance(by: .seconds(10))
+                    try await scenario.settle()
+                    return try await sending.value.sent()
+                }
+
+                // Act
+                let first = try await send("deferred on the first key")
+                try await Self.retire(room, in: device.store)
+                _ = try await send("on the second key")
+                try await Self.retire(room, in: device.store)
+                try await scenario.proxy.clearRules()
+                try await EncryptionInspection.markDirty(carol.userID, device: device)
+                try await scenario.settle()
+                await scenario.time.advance(by: .seconds(600))
+                try await scenario.settle()
+                try await carolsNio.syncOnce()
+                let history = try await carolsNio.peer.send("room_messages", ["room": .string(room.rawValue), "limit": 20])
+                let event = try history.member("events").elements().first { (try? $0.decode(String.self, at: "event_id")) == first.event.rawValue }
+                return try event?.decode(Bool.self, at: "decrypted") ?? false
+            }
+
+            // Assert
+            await nio.stop()
+            await carolsNio.stop()
+            #expect(read)
+        }
+    }
+
     /// Carol's claim never answers: the replaced session waits for her a week of homeserver time and no longer; the
     /// room's next replacement after that discards it with her owed share, while a session replaced since is kept.
     @Test
