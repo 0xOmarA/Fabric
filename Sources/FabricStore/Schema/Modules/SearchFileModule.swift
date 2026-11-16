@@ -1,0 +1,89 @@
+/// The schema of the search file, `search.sqlite` beside the account store (search engine options 4.3): the search
+/// record of every indexed message, the FTS5 index over Fabric's own tokens, the facts ranking reads (use of
+/// conversations and people) and the recent searches.
+///
+/// The file is opened only through the sealed-page file layer (`search-sealed-pages`), so every table holds its values
+/// in clear inside a file whose pages are sealed; nothing here is a sealed column. Eviction of events never touches
+/// `search_record`: a message stays findable after its event row is gone (part D's provisional decision of
+/// 2026-11-16). Redaction, forgetting a conversation and sign-out remove rows.
+///
+/// `search_text` names the tokenizer `fabric`, which the FTS5 bridge registers on every connection that opens this
+/// file before any statement touches the table; it puts a word's other spellings (its form, its accented spelling,
+/// the parts of a compound, a number's other form) at the word's own position, so positions give closeness and the
+/// matched spelling gives the grade (spec R4, R5).
+package enum SearchFileModule: SchemaModule {
+    /// `searchFile`.
+    package static let id = SchemaModuleID.searchFile
+    /// Version 1, created by the step that takes the account store's `search` module to version 3.
+    package static let currentVersion = SchemaVersion.first
+    /// Every build that knows the file reads it.
+    package static let minReaderBuild = BuildFloor.anyBuild
+    /// Every build that knows the file writes it.
+    package static let minWriterBuild = BuildFloor.anyBuild
+    /// The tables of search engine options 4.3.
+    package static let creation: [StaticString] = [
+        """
+        CREATE TABLE search_record (
+          doc_id          INTEGER PRIMARY KEY,   -- SearchDocKey: clamped time in ms << 16 | tie; search_text's rowid
+          event_id        TEXT    NOT NULL UNIQUE,
+          room_id         TEXT    NOT NULL,
+          sender_id       TEXT    NOT NULL,
+          thread_root_id  TEXT,                  -- present iff the message is in a thread
+          kinds           INTEGER NOT NULL,      -- SearchMessageKinds
+          content_version BLOB    NOT NULL,      -- event_effective.content_version indexed
+          text            TEXT    NOT NULL,      -- effective plain text
+          analysis        INTEGER NOT NULL       -- AnalyzerRevision.fabric that cut the text
+        ) STRICT
+        """,
+        "CREATE INDEX search_record_room ON search_record (room_id, doc_id)",
+        """
+        CREATE VIRTUAL TABLE search_text USING fts5(
+          t, f, content='', contentless_delete=1, detail=full, tokenize='fabric', prefix='3'
+        )
+        """,
+        """
+        CREATE TABLE search_meta (
+          key   TEXT PRIMARY KEY,                -- SearchMetaKey
+          value BLOB NOT NULL
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE use_conversation (
+          room_id      TEXT PRIMARY KEY,
+          last_sent_ms INTEGER,                  -- origin_server_ts of this person's last message there
+          openings     BLOB NOT NULL             -- OpeningTimes: up to ten local ms, newest first
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE use_person (
+          user_id         TEXT PRIMARY KEY,
+          direct          INTEGER NOT NULL,      -- 1 when a direct conversation with them exists
+          last_replied_ms INTEGER,               -- origin_server_ts of this person's last reply to them
+          openings        BLOB NOT NULL          -- OpeningTimes
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE recent_search (
+          slot  INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 5),
+          query BLOB    NOT NULL,                -- the structured query, encoded
+          at_ms INTEGER NOT NULL                 -- local ms
+        ) STRICT
+        """,
+    ]
+    /// No steps yet.
+    package static let steps: [MigrationStep] = []
+}
+
+extension SchemaModuleID {
+    /// The search file's tables (search engine options 4.3).
+    package static let searchFile = SchemaModuleID("searchFile")
+}
+
+extension SchemaModuleSet {
+    /// The search file's modules of this build.
+    package static var searchFile: SchemaModuleSet {
+        get throws(SchemaModuleSetError) {
+            try SchemaModuleSet([SearchFileModule.self])
+        }
+    }
+}
