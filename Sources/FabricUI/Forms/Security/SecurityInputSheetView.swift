@@ -71,6 +71,9 @@ package struct SecurityInputSheetView: View {
     @State private var secret = ""
     /// The older recovery key or passphrase, for a repair that may need it.
     @State private var older = ""
+    /// The passphrase typed again, where one is made (recovery with a passphrase, a key export): one typo would make the
+    /// recovery or the file unopenable, so the action waits until both fields hold the same text.
+    @State private var repeated = ""
     /// Whether a random key is wanted instead of a passphrase.
     @State private var randomKey = true
     /// The file chosen for a key export or import.
@@ -118,6 +121,7 @@ package struct SecurityInputSheetView: View {
                 selection: Binding(get: { randomKey ? 0 : 1 }, set: { randomKey = $0 == 0 }))
             if !randomKey {
                 field(SecurityCopy.passphraseField, $secret, content: .newPassword)
+                repeatField
             }
         }
     }
@@ -178,6 +182,38 @@ package struct SecurityInputSheetView: View {
                     .background(HostWindowReader(host: host))
             }
             field(SecurityCopy.passphraseField, $secret, content: sheet == .exportKeys ? .newPassword : .password)
+            if sheet == .exportKeys {
+                repeatField
+            }
+        }
+    }
+
+    /// The passphrase typed again, with the mismatch said under it while the two differ.
+    private var repeatField: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            field(SecurityCopy.repeatPassphraseField, $repeated, content: .newPassword)
+            if let differs = Self.mismatch(of: sheet, secret: secret, repeated: repeated, randomKey: randomKey) {
+                PrefsErrorLine(differs, retry: nil).padding(.top, 4)
+            }
+        }
+    }
+
+    /// What the repeat field says under it: that the two passphrases differ, once something was typed in it, where the
+    /// sheet makes a passphrase; nil otherwise.
+    package static func mismatch(of sheet: SecurityInputSheet, secret: String, repeated: String, randomKey: Bool) -> String? {
+        guard makesPassphrase(sheet, randomKey: randomKey), !repeated.isEmpty, repeated != secret else {
+            return nil
+        }
+        return SecurityCopy.passphrasesDiffer
+    }
+
+    /// Whether the sheet makes a passphrase, which is typed twice: recovery with a passphrase, a key export. One that
+    /// unlocks or imports is typed once.
+    static func makesPassphrase(_ sheet: SecurityInputSheet, randomKey: Bool) -> Bool {
+        switch sheet {
+        case .setUpRecovery, .changeRecoveryKey: !randomKey
+        case .exportKeys: true
+        case .enterRecovery, .repair, .importKeys, .resetBackup: false
         }
     }
 
@@ -192,7 +228,7 @@ package struct SecurityInputSheetView: View {
     /// Whether the sheet has what its action needs and the model takes an action now (`begin` ignores one while another
     /// runs or waits for its confirmation, which would drop what the user typed).
     private var canStart: Bool {
-        !actions.isBusy && Self.action(of: sheet, secret: secret, older: older, randomKey: randomKey, file: file) != nil
+        !actions.isBusy && Self.action(of: sheet, secret: secret, repeated: repeated, older: older, randomKey: randomKey, file: file) != nil
     }
 
     /// Asks for the file the sheet's action uses with a panel that is a sheet on the sheet's window; a cancelled panel
@@ -210,17 +246,22 @@ package struct SecurityInputSheetView: View {
 
     /// Starts the sheet's action and closes the sheet; `withoutKey` resets the backup without the recovery key.
     private func start(withoutKey: Bool = false) {
-        let chosen: SecurityAction? = withoutKey ? .resetBackup(nil) : Self.action(of: sheet, secret: secret, older: older, randomKey: randomKey, file: file)
+        let chosen: SecurityAction? =
+            withoutKey ? .resetBackup(nil) : Self.action(of: sheet, secret: secret, repeated: repeated, older: older, randomKey: randomKey, file: file)
         if let action = chosen {
             actions.begin(action)
         }
         close()
     }
 
-    /// The action `sheet` starts with what the user typed and chose, or nil while it lacks what the action needs. A repair
+    /// The action `sheet` starts with what the user typed and chose, or nil while it lacks what the action needs: a
+    /// passphrase it makes must be typed the same twice (`repeated`). A repair
     /// runs the action its offer names for the entry (`SecurityRepairOffer.actions`), so the verdict's own repair runs,
     /// never a stand-in: the held secrets written under the default key, or the older key's secrets re-encrypted under it.
-    static func action(of sheet: SecurityInputSheet, secret: String, older: String, randomKey: Bool, file: URL?) -> SecurityAction? {
+    static func action(of sheet: SecurityInputSheet, secret: String, repeated: String, older: String, randomKey: Bool, file: URL?) -> SecurityAction? {
+        if makesPassphrase(sheet, randomKey: randomKey), repeated != secret {
+            return nil
+        }
         let choice: RecoverySecretChoice? = randomKey ? .randomKey : secret.isEmpty ? nil : .passphrase(Passphrase(secret))
         let entry = secret.isEmpty ? nil : Self.entry(secret)
         switch sheet {
