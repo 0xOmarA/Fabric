@@ -22,6 +22,8 @@ struct ExchangeFacts: Sendable {
     /// How the request that started it passed its remote server's breaker; the exchange's one recorded
     /// outcome goes to that breaker with this pass, whoever of the joined callers records it.
     let breaker: BreakerClearance
+    /// The most its answer may hold and the longest it may take (`ResponseBounds`).
+    let bound: ResponseBound
 }
 
 /// The transfer an exchange moves.
@@ -70,8 +72,10 @@ enum ExchangeCancellation: Sendable, Equatable {
     case epoch
     /// An ownership yield (backbone 3.3).
     case yield
-    /// Its first-byte or idle deadline passed.
+    /// Its first-byte, idle or total deadline passed.
     case deadline
+    /// Its body passed this many bytes, its bound (`ResponseBounds`).
+    case tooLarge(limit: Int)
 }
 
 /// A snapshot of an exchange's activity.

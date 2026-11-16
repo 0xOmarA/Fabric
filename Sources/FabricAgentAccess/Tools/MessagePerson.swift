@@ -148,7 +148,7 @@ enum MessagePerson: CommandTool {
             let first = try firstMessage(markdown, person: input.person, own: account.user, confinement: Self.confinement(under: account.grant.rooms))
             let join = try context.drafts.prepare(
                 MembershipCommand(room: visible.id, action: .join(via: []), firstMessage: first, answersInvitation: true), in: visible)
-            guard account.grant.asks.asks(.newPeople, .invitations) else {
+            guard account.grant.asks.asks(.newPeople, .invitations, .joining) else {
                 return .submit(join)
             }
             return .afterFabricStep(try JoiningStep.step(room: visible.id, invitedBy: try await JoiningStep.inviter(of: visible.id, account: account)), join)

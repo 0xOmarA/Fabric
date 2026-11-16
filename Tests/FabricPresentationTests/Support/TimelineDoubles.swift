@@ -123,14 +123,15 @@ extension PresentationStore {
     func timelineContext(
         frames: TestFrames, pagination: RecordingPagination = RecordingPagination(), warm: WarmTimelines = WarmTimelines(),
         reader: (any SnapshotReading)? = nil, events: any EventFetching = RecordingFetches(), feed: ChangeFeed? = nil,
-        echoes: any EchoSource = NoEchoes(), clock: any EchoClock = FixedEchoClock(ServerInstant(milliseconds: 1_700_000_200_000))
+        echoes: any EchoSource = NoEchoes(), clock: any EchoClock = FixedEchoClock(ServerInstant(milliseconds: 1_700_000_200_000)),
+        retryClock: (any Clock<Duration>)? = nil
     ) -> TimelineContext {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         return TimelineContext(
             account: Self.account, ownUser: Self.me, ownDevice: Self.device, reader: reader ?? readers, feed: feed ?? self.feed, scheduler: frames,
             pagination: pagination,
-            events: events, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
+            events: events, retryClock: retryClock ?? ManualTimeSource().timeSource.continuous, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock)
     }
 }

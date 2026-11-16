@@ -92,7 +92,7 @@ enum JoinConversation: CommandTool {
         }
         let invited = try await JoiningStep.isInvited(to: room, account: account)
         let join = try context.drafts.prepare(MembershipCommand(room: room, action: .join(via: via), answersInvitation: invited), in: nil)
-        guard invited ? account.grant.asks.asks(.joining, .invitations) : account.grant.asks.asks(.joining) else {
+        guard invited ? account.grant.asks.asks(.newPeople, .invitations, .joining) : account.grant.asks.asks(.joining) else {
             return .submit(join)
         }
         return .afterFabricStep(try JoiningStep.step(room: room, invitedBy: try await JoiningStep.inviter(of: room, account: account)), join)
