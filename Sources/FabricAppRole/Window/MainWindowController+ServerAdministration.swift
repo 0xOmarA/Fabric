@@ -71,7 +71,7 @@ extension MainWindowController {
         }
         details.administration = sheet
         // Presented only over a details sheet on screen, as the Settings tab's stacked sheets are (`presentSheet`).
-        if let host = details.sheet, host.view.window?.isVisible == true {
+        if let host = details.sheet, FormKit.window(of: host.view)?.isVisible == true {
             host.presentSheet(sheet)
         } else {
             _ = sheet.view
