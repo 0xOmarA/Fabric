@@ -28,7 +28,7 @@ package import Foundation
 /// | `FABRIC_SUITE_BROWSER=loopback`, `FABRIC_SUITE_BROWSER_ACCOUNT=<sub>` (environment) | sign-in opens the loopback browser (`AppBrowser.loopback`) instead of the system browser session: loopback addresses only, continuing as the stand-in provider's account `<sub>` |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 /// | `FABRIC_SUITE_ATTENTION=attended\|idle` (environment, with `FABRIC_DATA_ROOT`) | a stand-in person replaces the window, session and input facts: `attended` as someone looking at the main window (active, key, recent input), `idle` as nobody; the driver's socket switches it while the app runs (`SuiteAttentionChoice`) |
-/// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
+/// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; `watched` keeps the display link and times every refresh of the window's display (`FrameWatch`, row I2's frame time); any other value keeps the display link |
 /// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
 /// | `FABRIC_WINDOW_SCREEN=builtin` (environment) | the app never activates itself or bounces its Dock tile to show a destination; its window comes forward within the app (`AppActivationChoice`), so a test copy never takes the person's focus |
 /// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
@@ -184,7 +184,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .folder(let folder): .suite(environment: environment, root: folder)
             case .channel: .bundleItem
             }
-        let frames: SuiteFramesChoice = environment[SuiteFramesChoice.variable] == SuiteFramesChoice.timerValue ? .timer : .display
+        let frames = SuiteFramesChoice(environment[SuiteFramesChoice.variable])
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
             signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser,
@@ -361,11 +361,25 @@ nonisolated package enum SuiteFramesChoice: Sendable, Equatable {
     case display
     /// A 60 Hz timer (`TimerFrameSource`): refreshes whether or not a display shows the window.
     case timer
+    /// The window's display link, and a second one that times every refresh of its display and logs how many came late
+    /// (`FrameWatch`): row I2's frame time, read from the unified log.
+    case watchedDisplay
 
     /// The environment variable.
     package static let variable = "FABRIC_SUITE_FRAMES"
     /// Its value that selects the timer.
     package static let timerValue = "timer"
+    /// Its value that selects the watched display link.
+    package static let watchedValue = "watched"
+
+    /// The choice `value` names: exactly `timer` or `watched`, the display link for anything else or nothing.
+    package init(_ value: String?) {
+        switch value {
+        case Self.timerValue: self = .timer
+        case Self.watchedValue: self = .watchedDisplay
+        default: self = .display
+        }
+    }
 }
 
 /// Whether a suite bundle answers the acceptance driver's requests itself (`scripts/acceptance/axdrive.swift --in-app`):

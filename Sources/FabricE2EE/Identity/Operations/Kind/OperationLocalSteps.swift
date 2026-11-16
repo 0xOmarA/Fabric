@@ -288,7 +288,7 @@ struct OperationLocalSteps {
             return try OperationFlow(context: context).advance(payload, in: &txn)
         case .awaitUploads:
             return try awaitUploads(payload, in: &txn)
-        case .check(.winnerKey), .check(.publication):
+        case .check(.winnerKey), .check(.publication), .check(.masterStillOurs), .check(.switchConfirmed):
             return .next(.plan, payload.entering(payload.position))
         case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signBackup, .createBackup,
             .deleteBackup, .adoptBackup, .finish:

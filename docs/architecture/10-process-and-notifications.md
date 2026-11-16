@@ -1958,6 +1958,13 @@ notification can appear for the focused room; the receipt gate marks it read
 within a second of attention and the receipt withdraws it. Rings are never
 suppressed by focus.
 
+A live candidate whose push decision waits for its room's context (1.7.6) is
+judged for focus when it arrives, before it waits: focused, it is
+`suppressed(.focused)` at once and asks for no context, so a message the person
+read as it came never posts later against a later attention. One that waits is
+judged again by the transaction that decides it, the context's arrival or its
+grace's expiry, so a conversation opened while it waited suppresses it too.
+
 #### 1.7.10 Content, identifiers and privacy
 
 ```swift

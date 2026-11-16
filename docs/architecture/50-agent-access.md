@@ -1648,7 +1648,29 @@ An alert-style sheet with an accessory view (DESIGN.md 3.24 owns the layout):
   with the scope when the user allows; a Read Only grant keeps every ask on, so a later widening starts from asking.
   The options are sealed in the grant's body in their second form (`asks`, `agent_access` module version 3); a body of
   the first form (`new_people` and `joining` beside the other options, written before the six asks) opens with every
-  ask on, and an older build cannot open the second form and ignores that grant.
+  ask on, and an older build cannot open the second form and ignores that grant. At each launch, before its background
+  part is registered, the app rewrites every approval still holding a first-form grant into the second form with every
+  ask on (`AccessGrantWriter.resealFirstForm`; nothing once all are rewritten): an older build's background part still
+  running after an update re-reads the moved generation at its next request and serves that program no longer, rather
+  than act on the first form's "don't ask". A grant that cannot be opened now (a locked sealing key) is left for the
+  next launch.
+- What a program queued is checked again where it enters the account's work, whoever queued it (`AgentAskImportGate`,
+  run by every owner): a program's command about a kind its grant asks about is imported only with an allowed or done
+  step for that very command, or when the grant now asks about none of its kinds; otherwise it is dropped unimported
+  and reads `cancelled`, as a withdrawn one does. One the gate cannot judge now (a file it reads is locked) waits in the
+  inbox and holds its lane. Before its loops start, an owner also cancels the not yet sent intents of program commands
+  the gate would refuse now (`AgentIntentSweep`), those an older build imported. The kinds of each command, which the
+  tools ask by and the gate checks (`AskRules`):
+
+  | Command | Kinds |
+  |---------|-------|
+  | a direct chat with someone new (`sync.openDM`) | messaging someone new, creating |
+  | creating a conversation (`sync.createRoom`) | creating |
+  | a join answering an invitation | messaging someone new, answering invitations, joining |
+  | a join of a conversation not invited to | joining |
+  | declining an invitation | answering invitations |
+  | a new name (`m.room.name`) | renaming |
+  | a new display name | changing the display name |
 - Footnote, always shown: "Messages this app reads, including encrypted ones, are sent to the app and the AI service
   it uses, and may be stored there. Anything people write in your conversations can try to steer it."
 - Buttons, HIG order: Don't Allow (the default button, also Escape) and Allow. Return never grants.
@@ -5091,8 +5113,9 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   `Sources/FabricHostKit/Probes/HostProbe.swift` and `ProbeQueries.swift` (probes), each package of the chain adding its
   own named part (PLAN 0): W12.10 the `--mcp-relay` mode and the protocol-only host mode over a fake `MCPHandler`,
   which `sdkSpeaksToTheProtocolLayerInBothEras` runs against; W12.11 the probes `agentOperations`, `servingPlan`,
-  `arrivalJournal` and `parkedAgentWork` and the test-only control line `setAccessDemand {accounts}`, which feeds
-  `ServingStanding` the demand `AccessDemand` will publish, so W12.11's own system checks run before W12.7 exists;
+  `arrivalJournal` and `parkedAgentWork` (its test-only control line `setAccessDemand {accounts}`, which fed
+  `ServingStanding` a demand by hand before `AccessDemand` existed, was removed on 2026-11-16: a host's demand now comes
+  only from agent access's own `AccessDemand`, through `HostDemandSink`);
   W12.7e everything else below, except `--agent-access fixtures`, which comes with W12.7f's fixtures (CR-W12-105),
   `--registrations fixtures`, which comes with W12.7g's fixture kinds, and `approveAgentClient`'s `consented`, which
   comes with W12.7i (CR-W12-113). The options: `--agent-access off|on|fixtures`, `--access-port <port>|any` (`any`: a port the system picks, named in `accessListening`), `--mcp-relay
