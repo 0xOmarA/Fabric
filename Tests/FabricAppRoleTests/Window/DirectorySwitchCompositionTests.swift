@@ -191,6 +191,27 @@ struct DirectorySwitchCompositionTests {
         #expect(puts.isEmpty)
     }
 
+    /// The server has not answered the listing read: the window's other cards are drawn (Addresses), without the
+    /// switch, and nothing is sent.
+    @Test func theOtherCardsDoNotWaitForTheListing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]])
+
+        // Act
+        let tab = try await Self.openSettings(of: open)
+        let addresses = Self.card(L10n.roomAdminAddressesTitle(), in: tab)
+        let directory = Self.card(L10n.roomAdminDirectoryTitle(), in: tab)
+        let reads = open.scene.transport.requests(.get, Self.path).count
+        let puts = Self.puts(open)
+        await open.close()
+
+        // Assert
+        #expect(addresses != nil, "the cards waited for the server's listing")
+        #expect(directory == nil)
+        #expect(reads == 1)
+        #expect(puts.isEmpty)
+    }
+
     /// The server refuses the change (403 `M_FORBIDDEN`): the switch goes back to the server's answer (on) and the card
     /// says why with Try Again, which refuses a click that only brings Fabric forward and sends the change again.
     @Test func aRefusedChangeGoesBackAndIsSaidWithTryAgain() async throws {
