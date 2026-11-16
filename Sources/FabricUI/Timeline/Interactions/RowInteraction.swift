@@ -21,6 +21,8 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     /// MSC3381): a click on an answer or a VoiceOver vote action, never hover, selection or a click that only brings
     /// Fabric forward (DESIGN C44).
     case vote([String])
+    /// Open a link preview's picture in the media viewer (DESIGN.md C71): a click on the card's image.
+    case openLinkPicture(MediaItem)
 }
 
 extension TimelineActionHandling {
