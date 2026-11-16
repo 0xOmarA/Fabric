@@ -3,8 +3,11 @@
 /// conversations and people) and the recent searches.
 ///
 /// Use facts are written when a conversation becomes the window's conversation (not a preview from search) and when a
-/// person's profile or direct conversation opens, and read by a list of conversations or people in one statement
-/// (primary-key probes; the suggestions panel orders a few hundred names a keystroke). Recent searches (O6, V4): one row
+/// person's profile or direct conversation opens. The name resolver's `SearchUseHistory` reads them four ways:
+/// `openings(ofConversations:)` and `openings(ofPeople:)` are primary-key probes for a list of room or user IDs (an item
+/// never opened has no row and is left out); `mostUsedConversations(limit:now:)` and `mostUsedPeople(limit:now:)` read
+/// only the rows opened in the last 90 days through the `last_opened` index (older openings weigh 0 in Slack's bands) and
+/// weigh them in Swift, since the weight depends on `now` and no index can order by it. Recent searches (O6, V4): one row
 /// per distinct query text, newest first by `last_run`, at most five (the writer deletes the oldest beyond five);
 /// removed by Clear, by removing one, by sign-out and by turning the setting off. The setting "Remember recent
 /// searches" is not here: it lives in the account's settings, readable before and without the search file, because a
@@ -60,17 +63,21 @@ package enum SearchFileModule: SchemaModule {
           room_id      TEXT PRIMARY KEY,
           last_sent_ms INTEGER,                  -- origin_server_ts of this person's last message there
           openings     BLOB NOT NULL,            -- OpeningTimes: up to ten local ms, newest first (R12)
-          opened_days  BLOB NOT NULL             -- OpeningDays: the distinct local days of the last 14 it was opened on (R7)
+          opened_days  BLOB NOT NULL,            -- OpeningDays: the distinct local days of the last 14 it was opened on (R7)
+          last_opened  INTEGER                   -- local ms of the newest opening, NULL if never opened
         ) STRICT, WITHOUT ROWID
         """,
+        "CREATE INDEX use_conversation_recent ON use_conversation (last_opened) WHERE last_opened IS NOT NULL",
         """
         CREATE TABLE use_person (
           user_id         TEXT PRIMARY KEY,
           direct          INTEGER NOT NULL,      -- 1 when a direct conversation with them exists
           last_replied_ms INTEGER,               -- origin_server_ts of this person's last reply to them
-          openings        BLOB NOT NULL          -- OpeningTimes
+          openings        BLOB NOT NULL,         -- OpeningTimes
+          last_opened     INTEGER                -- local ms of the newest opening, NULL if never opened
         ) STRICT, WITHOUT ROWID
         """,
+        "CREATE INDEX use_person_recent ON use_person (last_opened) WHERE last_opened IS NOT NULL",
         """
         CREATE TABLE recent_search (
           text     TEXT    PRIMARY KEY,          -- the query as typed: the same text is kept once
