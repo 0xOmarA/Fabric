@@ -33,8 +33,8 @@ package final class TimelineRowView: NSTableRowView {
     /// the row's actions.
     private let fixButton = RowFixButton()
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
-    /// the failure glyph (DESIGN 3.12.5).
-    private let failureLine = NSAccessibilityElement()
+    /// the failure glyph (DESIGN 3.12.5), framed where the row draws the line now.
+    private lazy var failureLine = DrawnGroupElement(view: self) { ($0 as? TimelineRowView)?.failureLineFrame ?? .zero }
     /// The failure line's frame in the row's coordinates.
     private var failureLineFrame = NSRect.zero
     /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08); not an element of its own either.
@@ -168,7 +168,6 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.action = #selector(inlineFix(_:))
         fixButton.act = { [weak self] in self?.configuration.flatMap { SendingFixes.of($0.item)?.inline } }
         fixButton.hideFromVoiceOver(because: .rowAction)
-        failureLine.setAccessibilityRole(.group)
         failureLine.setAccessibilityParent(self)
         failureLine.setAccessibilityChildren([glyphButton])
         deleteButton.isBordered = false
@@ -723,7 +722,9 @@ package final class TimelineRowView: NSTableRowView {
             }
             button.attributedTitle = NSAttributedString(
                 string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
-            button.setVoiceOverLabel(inline.action == .deleteUnsent ? L10n.timelineFixDeleteMessage() : inline.title)
+            // Delete on a message's held reaction, edit or deletion removes that, never the message: its plain title.
+            let deletesMessage = inline.action == .deleteUnsent && configuration.map { SendingFixes.heldWords(of: $0.item) == nil } ?? true
+            button.setVoiceOverLabel(deletesMessage ? L10n.timelineFixDeleteMessage() : inline.title)
             button.frame = inline.frame
             button.isHidden = false
         }
@@ -733,7 +734,6 @@ package final class TimelineRowView: NSTableRowView {
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
         failureLineFrame = LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) })
         failureLine.setAccessibilityParent(accessibilityHost)
-        failureLine.setAccessibilityFrameInParentSpace(accessibilityHost.convert(failureLineFrame, from: self))
         glyphButton.setAccessibilityParent(failureLine)
     }
 
@@ -1042,7 +1042,6 @@ package final class TimelineRowView: NSTableRowView {
         }
         if !glyphButton.isHidden {
             failureLine.setAccessibilityParent(host)
-            failureLine.setAccessibilityFrameInParentSpace(host.convert(failureLineFrame, from: self))
             children.append(failureLine)
         }
         if !pills.isHidden {

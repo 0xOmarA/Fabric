@@ -119,7 +119,7 @@ def dump_tree(t: Row, app: kit.App, name: str) -> str:
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the conversation header of “{name}”", 30, role="AXHeading", exact=name)
 
@@ -141,6 +141,10 @@ def b7(t: Row) -> None:
         open_permalink(t, app, bob, tag, names, vault, links)
     except kit.Fail as failure:
         raise kit.Fail(f"{failure} (the window's tree then: {dump_tree(t, app, 'failure')})") from None
+    # The row's title promises a jump to a date, and the app has Conversation › Jump to Date… (FabricMenuActions,
+    # PromptSheet's calendar); until a part drives it, the row cannot pass on the other two.
+    raise kit.Fail("jump to a date: not automated (Conversation › Jump to Date… and its calendar exist in the app; "
+                   "scrolling back and the permalink passed)")
 
 
 def scroll_back(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict[str, str],
@@ -195,7 +199,8 @@ def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict
     send_link(bob, links, permalink(vault["room"], vault["events"][target - 1]), words)
     open_room(t, app, names["links"])
     t.wait(f"the message “{words}” in the transcript", lambda: any(words in x for x in transcript_texts(app)), 60)
-    t.check(not steps.shows(app, vault_body), f"before the link is pressed the window does not show “{vault_body}”")
+    t.check(not steps.shown_of(app, [vault_body], words),
+            f"before the link is pressed the window shows “{words}” and not “{vault_body}”")
 
     def link_element() -> Optional[dict]:
         # The message is the element inside the transcript's table ("Messages") whose label holds the words; the

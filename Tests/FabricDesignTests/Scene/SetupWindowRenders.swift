@@ -507,7 +507,7 @@ enum SetupSheetRenders {
 /// A re-authentication backend that refuses the password, as a server answers a wrong one.
 struct RefusingReauthentication: ReauthenticationBackend {
     /// Refuses.
-    func reauthenticate(with method: ReauthMethod) async throws(ReauthFailure) -> ReauthOutcome {
+    func reauthenticate(with method: ReauthMethod, observer: any SignInFinishObserver) async throws(ReauthFailure) -> ReauthOutcome {
         throw .signIn(.wrongCredentials)
     }
 }

@@ -11541,6 +11541,7 @@ What changed from revision 2:
 | `queued`, `sending` | normal for 2 s, then the pending look | after 2 s "Sending…" | | |
 | `waiting(Prerequisite)` | the pending look after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | | never red |
 | `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the delivery row stays plain text with the sentence under it, and the message's accessibility label carries W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
+| Held: it waited for a connection for an hour of wall-clock time since the act, across quits and sleeps (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act |
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
 | `sent` | normal | "Delivered 9:14 AM" (accepted by your server), then 3.10's Seen by | | |
 | A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | no line under any message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
@@ -11564,9 +11565,13 @@ What changed from revision 2:
 - "Delete Message" removes a message that never left (the local echo); it is not a local delete of a sent message.
 - While a message has no event ID ([S8.5]): during `queued`, `sending`, `waiting` and `uploading` the items that need
   one (Copy Link, Forward…, Pin, reactions, replies) are shown and disabled; once it failed or was blocked its menu is
-  the fix menu and those items are absent.
+  the fix menu and those items are absent. A message still waiting to be sent (`queued`, `waiting`, `sending`) has
+  "Delete message" last in its menu, in `destructive`, and Delete Message among its VoiceOver actions, while nothing of
+  it can have left this Mac (`OutgoingWithdrawal`): it leaves the queue at once and nothing reaches the server. A file
+  still uploading keeps Cancel Upload in its place.
 - Messages queued behind a failed one keep "Sending…" or their waiting reason until it is retried or deleted (ES C54). A
-  message waiting for the network never turns Not delivered. Try Again returns a row to "Sending…" and then, once the
+  message waiting for the network never turns Not delivered; after an hour without a connection it is held ("Not
+  sent", the table's held row) and goes only through Send Now. Try Again returns a row to "Sending…" and then, once the
   server accepts it, "Delivered".
 - Federation failures never produce Not delivered (MAP §12). Red appears only on `blocked` and `failed` and on
   destructive items; every wait is grey.
@@ -15821,7 +15826,12 @@ Again's Cancel closing the sheet once).
   methods as on the method page (3.22.5): the browser buttons, the "OR" divider and the password field. Primary: Sign
   In, which over an empty password refuses it ("Enter your password.") and sends nothing; Cancel at its foot closes
   the sheet (also on a server that offers no method) and leaves the account soft logged out with its banner, and
-  while an attempt runs the page is busy and Cancel stops the attempt. Check: `escapeClosesEveryFormSheet`. When an
+  while an attempt runs the page is busy and Cancel stops the attempt. Once the server accepted, the status line reads
+  "Checking that this is still your Mac's session…" while Fabric checks that the session is still this Mac's device;
+  when that check fails for a reason that can pass it reads "Couldn't reach example.org. Trying again…" and the check
+  goes again on the app's growing pause until it is answered, and Cancel still stops it. Nothing ends this Mac's
+  session except an answer that proves another account or another device (EI 1.11 in 30-e2ee-and-identity.md). Check:
+  `checkingTheDeviceIsShownAndCancelStopsIt`, `escapeClosesEveryFormSheet`. When an
   app's request started it (an intent of agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
   the user knows an app asked before typing a password (CR-W14-30). A refused password is a refusal of input under the
   field. Check: `reauthAndVerificationSheetsSayWhichAppAsked`; renders with and without the block.
@@ -16638,7 +16648,8 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   accepts." shows under the photo); failed (an inline error line (2.11 part 1) with Try Again under the photo). This is the
   Matrix profile; Messages' "Name and Photo Sharing" stays excluded (1.4). VoiceOver: one button "Profile photo" with
   the action Choose Photo, and Remove Photo while a photo is set; in the Photo sheet the image is an adjustable element
-  whose arrow keys move it, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
+  ("Photo position": VoiceOver's adjust zooms) whose arrow keys move it, with the actions Move Up, Move Down, Move Left
+  and Move Right moving it by the arrow keys' step, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
   `photoOverTheUploadLimitShowsTooLarge`.
 - Name: a field row that commits on Return or when it loses focus and reverts on Escape (`setProfileField`
   `displayname`; an emptied field sends `deleteProfileField`). Matrix ID: a value row, selectable.
@@ -17402,7 +17413,8 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   ─────────────────────────────────────────────────────────────────────────────────
   Logs
   [ Export Logs… ]
-  Saves the last 24 hours of Fabric's logs to a file you choose. Recovery keys and tokens are removed first.
+  Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people,
+  conversations and messages. It does not contain message text, names, keys or tokens.
 ```
 
 - Return key (ES 1.8.6 rule 2): a radio group headed "When writing a message, press Return to": "Send the message" (the
@@ -17422,7 +17434,9 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   row's menu (3.8.3). Check: `viewSourceFollowsTheDeveloperSetting` (the menu item is present exactly while the box is
   checked).
 - Logs: Export Logs… (also in the Help menu, 3.29), a push button with the help line "Saves the last 24 hours of
-  Fabric's logs to a file you choose. Recovery keys and tokens are removed first." It opens the export panel of [S30]
+  Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not
+  contain message text, names, keys or tokens." (On a Mac set to keep private log data, an administrator's export shows
+  user, room and event IDs in clear; the line says so rather than promise only that keys are removed.) It opens the export panel of [S30]
   (PN 1.14: the last 24 hours of the bundle's subsystem, the agent's entries merged for a non-admin user, the
   recovery-key and token scan before writing). Check: PN 1.14's export tests; render of the section.
 
@@ -17850,8 +17864,10 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   reaches its buttons; it never makes Fabric active. Answering from it changes neither the main window's account nor
   its selection.
 - Keyboard and VoiceOver: Full Keyboard Access reaches Decline and Accept, and Return activates Accept while the
-  mirror has focus. When the mirror appears VoiceOver announces once "Video call from Ava Chen" ("Voice call from",
-  "Screen sharing from"); the mirror is a group labelled the same way.
+  mirror has focus; Window › Answer Call ⌃⌘A and Decline Call ⌃⌘X do the same from anywhere in the app (3.29.6). When
+  the mirror appears VoiceOver announces once, at high priority, "Video call from Ava Chen" ("Voice call from",
+  "Screen sharing from"); the mirror returning after Fabric was in the background, or its content changing, announces
+  nothing more for the same call. The mirror is a group labelled the same way.
 - Motion: it slides up 12 pt and fades in over `standard`; under Reduce Motion it fades over `quick`.
 
 Checks: `ringMirrorLayout` (kept, extended: frames at 1440 x 900 with the list pane shown, with footer lines, with
@@ -18988,7 +19004,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
 | Conversation | Reply ⌘R, Reply in Thread ⇧⌘R, Add Reaction… ⌘T, Edit Last Message ⌘E \| Add to Favourites, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M \| Move to Low Priority, Tags › \| Copy Link to Conversation \| Start Video Call, Start Voice Call, Share My Screen… \| Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Favourite › \| Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Jump to Date… ⇧⌘T \| Back ⌘[, Forward ⌘] \| Verify Ava Chen… \| Leave Conversation…, or over a held conversation Forget Conversation… or Remove from List… |
-| Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window \| Bring All to Front |
+| Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window, Answer Call ⌃⌘A, Decline Call ⌃⌘X \| Bring All to Front |
 | Help | the Help search field (system) \| Fabric Help, Keyboard Shortcuts ⌘/ \| Export Logs…, Report a Problem… \| Contact Server Support… |
 
 What each item does, when it is shown and when it is disabled is in the subsections below, in 3.3 to 3.5 for the
@@ -19243,8 +19259,17 @@ all (3.3.5). Over a preview, an invite or a held conversation it is hidden.
 While a call rings, connects or is live, the split button's states are 3.25.1's table, which replaces revision 2's
 [D26] table: the button reads Join while the conversation's call rings for the user and the answering fact holds,
 and shows the in-call state while the call is under way. Join, the in-call state and the docked call bar's Show Call
-Window call one action (3.25.1). The menu bar needs no Join item: its counterparts are the ring mirror's Accept and
-Window › Call Window. The placing items, in the split button's menu and in the Conversation menu, are enabled only
+Window call one action (3.25.1). The menu bar's counterparts are Window › Answer Call ⌃⌘A, Decline Call ⌃⌘X and Call
+Window. Answer Call and Decline Call do what the ring mirror's Accept and Not Now do, from any window of the app and
+whatever conversation is shown, so a keyboard user reaches a ring without the ringing conversation open and without
+moving to the mirror. They sit in the Window menu, with Call Window, because they act on the app rather than on the
+main window: they keep working under a sheet and from the Settings and call windows (3.29.2). Each is enabled while a
+call of a signed-in account offered calls rings for the user, Answer Call only where the room lets the user answer
+(3.25.5); otherwise disabled. With several rings, they act on the shown account's call in the shown conversation, then
+the shown account's, then another account's, in room order. Answering opens the call window and changes neither the
+main window's account nor its conversation. The keys: ⌃⌘A and ⌃⌘X mean nothing in macOS, the text system or Slack, and
+neither is a Slack habit that would answer or decline by surprise (⇧⌘A is Slack's unreads, ⇧⌘D its sidebar; ⌃⌘D is the
+system's Look Up). The placing items, in the split button's menu and in the Conversation menu, are enabled only
 while none of the account's calls rings, connects, is live or is held, and they are disabled offline.
 
 - The header and the menu bar never disagree: a placing item is enabled in one exactly when it is enabled in the
@@ -19320,6 +19345,7 @@ path. Nothing else is rebound, and Slack's single-key shortcuts on a selected me
 | ⇧⌘T, threads | the header's Threads tab, no key | ⇧⌘T is Jump to Date… (CR-W14-26) |
 | ⌘1 to ⌘9, switch workspace | ⌘1 to ⌘9 go to favourites; space tiles ⌃⌘2 to ⌃⌘6; accounts through View > Account › | revision 2's favourites keys stand (3.4.10, 3.5.9) |
 | Escape marks the channel read; ⇧Escape marks everything read | not adopted. Escape closes the innermost transient surface (ES 1.8.7); opening a conversation reads it, and ⇧⌘U marks it read or unread | Fabric has no mark-everything-read command |
+| answering a huddle invitation with the pointer | Window › Answer Call ⌃⌘A and Decline Call ⌃⌘X, from any window while a call rings (3.29.6) | a ring must be reachable from the keyboard wherever the person is; ⌃⌘A and ⌃⌘X have no macOS or Slack meaning, so no habit answers or declines by surprise |
 
 Keys that are not menu items:
 
@@ -20594,7 +20620,7 @@ to be replaced by measurement:
 
 | Part | Estimate |
 |------|----------|
-| Renders in the full matrix (5.3) | about 2,000: the 249 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 996 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
+| Renders in the full matrix (5.3) | about 2,000: the 248 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 992 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
 | Main-thread time per render: layout, two cache passes, sRGB conversion, sidecar, audits | target 1 s |
 | Full matrix on one main thread | about 75 minutes |
 | Full matrix in 8 shards (separate `swift test` processes, `--filter` by surface, through the machine's test queue) | about 10 minutes of wall time |
@@ -20874,7 +20900,7 @@ A state table of section 3 is one whose rows are states a surface draws: its fir
 the name of the state it lists (3.6.4's server search progress, 3.8.3's shield cases, 3.8.6's focus states, 3.11.6's
 composer modes, 3.12.2's outgoing phases, 3.14.9's verification steps, 3.15.5's room states, 3.25.1's call states and
 3.30.5's departure outcomes). The pointer tables (a "Specified in" column) list states specified elsewhere. That makes
-21 tables of 249 rows (`SetAStates`, CR-W14-58).
+21 tables of 248 rows (`SetAStates`, CR-W14-58).
 
 The component gallery (W14.1's `ComponentGallery` and `GalleryRenderer`, 2.1) renders every state of every component
 of 2.11, C28 to C70, in the four appearances, plus Reduce Transparency and the inactive window for every component

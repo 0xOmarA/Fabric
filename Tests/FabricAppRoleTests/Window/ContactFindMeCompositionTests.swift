@@ -220,6 +220,40 @@ struct ContactFindMeCompositionTests {
         #expect(try deactivations.map { try $0.decode(String.self, at: "id_server") } == ["id.example.org"])
     }
 
+    /// Settings' read of the address list, made as Settings opened, is held (a slow server); meanwhile the person removes
+    /// the address, and the read made after the removal lands first with an empty list; then the held read lands. The list
+    /// stays empty; without the order kept, the removed address was listed again.
+    @Test func anOlderReadOfTheAddressesLandingLastIsDropped() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 200, body: Self.listed(medium: "email", address: "ada@example.org"))
+        transport.answer(.post, "/_matrix/client/v3/account/3pid/delete", status: 200, body: #"{"id_server_unbind_result":"success"}"#)
+        let contacts = open.session.settings.contacts
+        await contacts.refresh()
+        let address = try Self.first(contacts.contacts)
+        let held = HeldFirstPass()
+        contacts.contactsRead = { await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let opening = open.scene.begin("test.contactsRefresh") { await contacts.refresh() }
+        await open.scene.settle { held.gate.waiting == 1 }
+        transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 200, body: #"{"threepids":[]}"#)
+        let removed = await contacts.remove(address)
+        let afterRemoval = contacts.contacts
+
+        // Act
+        held.gate.release()
+        _ = await open.scene.result(of: opening)
+        let shown = contacts.contacts
+        await open.close()
+
+        // Assert
+        #expect(removed == .done(unbind: .success))
+        #expect(afterRemoval == .loaded([]), "\(afterRemoval)")
+        #expect(shown == .loaded([]), "the list shows \(shown) after the address was removed")
+    }
+
     /// The user chose no identity server (`"base_url": null`): "Let people find me" is not offered, starting and stopping
     /// it say so, and nothing reaches an identity server or the homeserver's bind and unbind.
     @Test func findMeWithoutAChosenIdentityServerIsNotOfferedAndSendsNothing() async throws {

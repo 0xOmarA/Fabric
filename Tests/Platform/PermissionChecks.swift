@@ -63,10 +63,11 @@ extension PlatformChecks {
 
             // Act
             let off = try driver.change(.setNotificationSetting(app: bundle.appReference, setting: .allowNotifications(.off)))
-            let lost = try await facts.note("lost", PermissionSnapshot.take(bundle, posting: bundle.notification("pn-permission-lost")))
+            let lost = try await facts.note(
+                "lost", PermissionSnapshot.take(bundle, posting: bundle.notification("pn-permission-lost")) { $0 != "authorized" })
             let on = try driver.change(.setNotificationSetting(app: bundle.appReference, setting: .allowNotifications(.on)))
             let regained = try await facts.note(
-                "regained", PermissionSnapshot.take(bundle, posting: bundle.notification("pn-permission-regained")))
+                "regained", PermissionSnapshot.take(bundle, posting: bundle.notification("pn-permission-regained")) { $0 == "authorized" })
             try facts.finish()
 
             // Assert
@@ -102,12 +103,23 @@ struct PermissionSnapshot: Encodable {
     /// The outcome of the headless role's post (`posted` or `failed`).
     let headlessPost: String
 
-    /// Reads both statuses (allowing two seconds for System Settings' change to arrive), posts from the headless role
-    /// and removes the posted notification again.
-    static func take(_ bundle: ScratchBundle, posting notification: String) async throws(PlatformCheckError) -> PermissionSnapshot {
-        try? await Task.sleep(for: .seconds(2))
-        let headless = try await bundle.perform("authorization", on: .agent).value("authorization")
-        let interface = try await bundle.perform("authorization", on: .app).value("authorization")
+    /// The longest a snapshot waits for System Settings' change to reach both roles.
+    static let settleBound: Duration = .seconds(20)
+
+    /// Reads both statuses until both are `settled` (System Settings' change has reached both roles) or
+    /// `settleBound` has passed, then posts from the headless role and removes the posted notification again. A change
+    /// that never arrives leaves the last readings, which the check's expectations then name.
+    static func take(
+        _ bundle: ScratchBundle, posting notification: String, settled: (String) -> Bool
+    ) async throws(PlatformCheckError) -> PermissionSnapshot {
+        let deadline = ContinuousClock.now + settleBound
+        var headless = try await bundle.perform("authorization", on: .agent).value("authorization")
+        var interface = try await bundle.perform("authorization", on: .app).value("authorization")
+        while !(settled(headless) && settled(interface)), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(250))
+            headless = try await bundle.perform("authorization", on: .agent).value("authorization")
+            interface = try await bundle.perform("authorization", on: .app).value("authorization")
+        }
         let post = try await bundle.perform("post", on: .agent, argument: notification).value("outcome")
         _ = try await bundle.perform("remove", on: .app, argument: notification)
         return PermissionSnapshot(headless: headless, interface: interface, headlessPost: post)

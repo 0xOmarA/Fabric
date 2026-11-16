@@ -65,7 +65,7 @@ package struct OperationReport<Outcome: SchemaValue>: ToolOutput {
             Field("failure", \.failure, doc: "Why the operation failed."),
             Field(
                 "waiting", \.waiting,
-                doc: "Why the operation waits: for_owner, for_network, for_you_in_fabric, for_sign_in, rate_limited_by_server, or another reason Fabric names."
+                doc: "Why the operation waits: for_owner, for_network, for_you_in_fabric, held (a send that waited over an hour without a connection, which goes only if the person chooses Send Now in Fabric), for_sign_in, rate_limited_by_server, or another reason Fabric names."
             ),
             Field("needs_you_in_fabric", \.needsYouInFabric, doc: "True when the user must answer in Fabric; tell them."),
             Field("progress", \.progress, doc: "How far long work got."),

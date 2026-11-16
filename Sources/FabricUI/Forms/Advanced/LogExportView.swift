@@ -1,4 +1,5 @@
 internal import FabricPlatform
+internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
 
@@ -8,8 +9,8 @@ nonisolated package enum LogExportCopy {
     package static let button = "Export Logs…"
     /// The Export Logs sheet's name, which VoiceOver announces when it opens.
     package static let title = "Export Logs"
-    /// Explanation of what is exported.
-    package static let explanation = "Saves the last 24 hours of Fabric's logs to a file you choose. Recovery keys and tokens are removed first."
+    /// Explanation of what is exported: the period, and what the file can and cannot hold.
+    package static var explanation: String { L10n.settingsLogExportExplanation() }
     /// Progress text.
     package static let exporting = "Writing the log…"
     /// The dismiss button.

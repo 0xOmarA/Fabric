@@ -45,7 +45,7 @@ struct EagerDraftRestorer: DraftRestoring {
 /// Every form hosted in a view controller renders at a size, in every screen the tests can reach without a window
 /// server, so a view body that cannot render (a crash, an empty layout) fails here and not in the owner's hands. The
 /// accessibility labels of the controls are checked by lint L14 on the sources; the live accessibility audit is the
-/// optional `swiftUIFormsPassAccessibilityAudit` of ES-S7.
+/// client walk of `SwiftUIFormsAccessibilityTests` (FabricAppRoleTests).
 @MainActor
 struct FormHostingTests {
     /// The size a hosted form asks for after layout.
