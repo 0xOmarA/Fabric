@@ -285,6 +285,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(UnreadRecountJob(counts: UnreadCounts(account: context.user, plaintext: plaintext)))
             try jobs.register(LatestEventScanJob(ownUser: context.user, plaintext: plaintext, previewWords: context.vocabulary))
             try jobs.register(RoomListRekeyJob())
+            try jobs.register(MemberNameRefoldJob())
             try jobs.register(
                 ProjectionAuditJob(
                     audit: ProjectionAudit(registry: lease.registryOfProjections, readers: lease.readers), anomalies: RoomAnomalies(kinds: kinds),

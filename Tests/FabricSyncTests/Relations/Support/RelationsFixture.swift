@@ -99,7 +99,7 @@ struct RelationsFixture {
         try await queue(transaction, kind: 4, content: content, target: target, in: room)
     }
 
-    /// Records the user's outgoing poll response to `poll` choosing `selections` (kind 12, sync version 12), queued, or
+    /// Records the user's outgoing poll response to `poll` choosing `selections` (kind 12, sync version 13), queued, or
     /// failed when `failed`.
     func queuePollVote(_ transaction: String, _ selections: [String], to poll: EventId, in room: RoomId, failed: Bool = false) async throws {
         let content: JSONValue = [
