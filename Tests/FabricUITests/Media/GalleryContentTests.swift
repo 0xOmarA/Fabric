@@ -203,7 +203,7 @@ struct GalleryContentTests {
 
         // Act
         let outcomes = try await GalleryMediaHarness.with { media in
-            let opener = MediaOpener(files: media.repository)
+            let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
             var failures: [String: MediaOpenFailure] = [:]
             for (id, entry) in byID {
                 do throws(MediaOpenFailure) {

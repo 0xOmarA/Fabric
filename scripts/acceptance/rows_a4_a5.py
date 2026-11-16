@@ -195,6 +195,10 @@ def last_seen(user: matrix.User, device: str) -> int:
     return next((d.get("last_seen_ts") or 0 for d in user.devices() if d["device_id"] == device), 0)
 
 
+# The window's status card after the server refused this Mac's refresh token (BannerCopy, `bannerSessionRenewalStopped`).
+SESSION_RENEWAL_STOPPED = "The server stopped renewing this session."
+
+
 def token_lifetimes(server: kit.Server, access: str, refresh: str) -> None:
     """Restarts the row's server on its own state with access tokens living `access` and refresh tokens `refresh`
     (`"40s"`, `"1d"`), each backend in its own words; tuwunel is told an expired refresh token is a soft logout, which
@@ -332,16 +336,22 @@ def a5(t: Row) -> None:
     inode = store.stat().st_ino
     refused = t.wait("the server to refuse the app's expired refresh token", lambda: refresh_refused(server), 120)
     t.note(f"the server refused the app's refresh token: {refused.strip()[:23]} … {refused.strip()[-100:]}")
-    app.wait_for("the soft logout banner", 60, label="Your session ended")
+    # The refused token is the one the app sent at half the access token's 40 s life: the app forgets it and keeps the
+    # access token, which works until it expires 20 s later; the session ends at the access token's first rejection
+    # (EI 1.10), the next request after the expiry, at the latest when the long poll that started before it (30 s)
+    # comes back. The window then says why, in the sentence of a refused renewal (since token-refresh-3; before it
+    # every soft logout said "Your session ended"), with Sign In Again: 20 + 30 s, and 40 s for a loaded Mac.
+    app.wait_for("the window's “stopped renewing” card", 90, label=SESSION_RENEWAL_STOPPED)
+    app.wait_for("its Sign In Again", 10, role="AXButton", label="Sign In Again")
     # Nothing loops: once the session ended, the app stops offering the refused refresh token.
     shown, settled = len(refusals(server)), time.monotonic()
     t.wait("30 s after the banner", lambda: time.monotonic() - settled > 30, 40, interval=5)
     again = len(refusals(server)) - shown
-    t.check(again == 0, f"no loop: in the 30 s after “Your session ended” the server refused a refresh {again} more "
+    t.check(again == 0, f"no loop: in the 30 s after the card the server refused a refresh {again} more "
                         f"time(s) ({shown} before the banner)")
     t.check(store.exists() and store.stat().st_ino == inode and keychain_services(t, account)
             and device in [d["device_id"] for d in bob.devices()],
-            f"soft logout: the window shows “Your session ended…”; the account's store (same file) and its keychain "
+            f"soft logout: the window shows “{SESSION_RENEWAL_STOPPED}” with Sign In Again; the account's store (same file) and its keychain "
             f"items stay, and the server still lists device {device}")
     token_lifetimes(server, "1d", "1d")
     press_text(t, app, "Sign In Again")

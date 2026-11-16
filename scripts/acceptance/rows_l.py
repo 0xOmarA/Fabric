@@ -66,6 +66,24 @@ class StoreSampler:
 
     # The fewest readings of its own the sampler must make between two of the row's waits.
     MIN_BETWEEN = 5
+    # The longest the row waits for them.
+    SETTLE_BOUND = 30
+
+    def settle(self, t: Row, what: str) -> None:
+        """Waits, at most SETTLE_BOUND seconds, until the sampler has made MIN_BETWEEN readings of its own since the
+        row's last wait, so the stretch that ends at this wait is watched by the sampler and not only by the row (a
+        hand-over can take under a second, less than five readings of `lsof` on a loaded Mac: 2026-11-16, 2 readings
+        in 0.6 s). Fails when they do not come: the sampler stopped reading."""
+        def enough() -> bool:
+            with self.lock:
+                since = self.marks[-1] if self.marks else 0.0
+                return sum(1 for at in self.real if at > since) >= self.MIN_BETWEEN
+        try:
+            t.wait(f"{what}: {self.MIN_BETWEEN} readings of the owner sampler since the row's last wait", enough,
+                   self.SETTLE_BOUND, interval=0.1)
+        except Fail:
+            raise Fail(f"{what}: the owner sampler made fewer than {self.MIN_BETWEEN} readings in {self.SETTLE_BOUND} s "
+                       f"({len(self.errors)} failed): it cannot vouch for the hand-over") from None
 
     def gaps(self) -> List[str]:
         """Why the samples cannot vouch for "never two owners": failed readings, a sampler no longer running, or fewer
@@ -139,14 +157,17 @@ def handovers(t: Row, app: App, name: str, client: Optional[mcp_client.Client]) 
         call("the app owning")
         app.quit()
         first_agent = t.wait(f"{name}: the agent to hold the account store", agent_owns, 30)
+        sampler.settle(t, name)
         sampler.observed(first_agent)
         call("the agent owning")
         second = t.launch()
         t.wait(f"{name}: the relaunched app to hold the account store", lambda: owned_by(t, second.pid), 30)
+        sampler.settle(t, name)
         sampler.observed(second.pid)
         call("the relaunched app owning")
         second.quit()
         second_agent = t.wait(f"{name}: the agent to hold the account store again", agent_owns, 30)
+        sampler.settle(t, name)
         sampler.observed(second_agent)
         call("the agent owning again")
     finally:

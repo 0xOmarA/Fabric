@@ -223,13 +223,14 @@ struct ReauthenticationModelTests {
     }
 
     /// OAuth cannot be started on a server that offers none.
-    @Test func oauthOnAServerWithoutItStartsNothing() {
+    @Test func oauthOnAServerWithoutItStartsNothing() async {
         // Arrange
         let backend = ScriptedReauthBackend { .resumed(Self.generation) }
         let model = ReauthenticationModel(backend: backend, options: Self.options)
 
         // Act
         model.reauthenticateWithOAuth()
+        await model.settled()
 
         // Assert
         #expect(model.state == .choosing(nil))

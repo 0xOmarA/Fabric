@@ -286,7 +286,7 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     /// 2.8: Settings panes.
     case internaldrive = "internaldrive"
     /// 2.8: Settings panes.
-    case appConnectedToAppBelowFill = "app.connected.to.app.below.fill"
+    case point3ConnectedTrianglepathDotted = "point.3.connected.trianglepath.dotted"
     /// 2.8: Settings panes.
     case paintbrush = "paintbrush"
     /// 2.8: Settings panes.
