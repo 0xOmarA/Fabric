@@ -696,13 +696,13 @@ CREATE TABLE undecryptable (
 ) STRICT;
 CREATE INDEX undecryptable_by_session ON undecryptable (session_id);
 
-CREATE TABLE withheld_notice (          -- only notices over Olm from the session's creator (1.16)
+CREATE TABLE withheld_notice (          -- read only for the events of its sender (1.16, 1.20), version 11
   session_id     TEXT    NOT NULL,
-  sender_curve   BLOB    NOT NULL,       -- the Olm channel's key, equal to the notice's sender_key
-  sender_nid     INTEGER NOT NULL,       -- the to-device sender the channel authenticated
+  sender_nid     INTEGER NOT NULL,       -- the to-device sender, as the server attaches it
+  via            INTEGER NOT NULL,       -- 1 in clear or over another device's Olm channel, 2 over the channel of the device the notice's sender_key names
   code           TEXT    NOT NULL,       -- WithheldCode raw value
   received_seq   INTEGER NOT NULL,
-  PRIMARY KEY (session_id, sender_curve)
+  PRIMARY KEY (session_id, sender_nid, via)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE key_request (               -- outgoing m.room_key_request
@@ -2232,7 +2232,7 @@ To-device processing of one event:
 |------|-------------------------------|
 | `m.room_key` | The single merge upsert of 1.21 (provenance `direct(evidence)`, `shared_history`); re-decrypt waiting events of the session (1.20). |
 | `m.forwarded_room_key` | Accepted only when an outstanding `key_request` exists for the session and the sender is an own device cross-signed by the current self-signing key; then upsert with provenance `forwarded`. Otherwise dropped and logged (C60, C70). |
-| `m.room_key.withheld` | Counts only when its `sender_key` is the key of the Olm channel that carried it: upsert `withheld_notice` with that key and the channel's user; update `undecryptable.reason` of the session's waiting events whose `sender_nid` is that user (marks `decryption`). A notice about another device's session is ignored and logged, and so is every notice that arrives in clear, whoever sent it: a notice in clear is not authenticated, and one that counted would let any room member or the server label a person's messages withheld and stop the key requests to own devices (`m.no_olm` notices name no session and change no event either way). A notice is looked up only for events of its user, and from the device the event's `sender_key` names when it names one. It never stops the backup lookup: a message withheld from this device still asks the backup once, since another of the sender's devices may have backed the key up. |
+| `m.room_key.withheld` | Arrives in clear, as the specification and every client send it (Fabric too, 1.18), or inside Olm. The one fact of a notice in clear that the server vouches for is its to-device `sender`, so a notice counts only for the events of that user: upsert `withheld_notice` keyed by session, `sender_nid` and channel (`via` 2 when an Olm channel carried it from the device whose key its `sender_key` names, else 1), and mark `decryption` for the session's waiting events whose `sender_nid` is that user. A notice from anyone else about someone's session (another member, a stranger) labels nothing; when that session's events are already here it is logged. A notice only names the reason shown: it never changes `undecryptable.reason`, so the key request to this account's other devices and the backup lookup go on with their retries exactly as for any missing key, and a key that arrives later decrypts the events. The reader shows `withheld(code)` over every reason that waits for a key (not over `ratchetedPastIndex` or a message at fault), from the sender's notice with the highest `via`, newest first (1.20); `m.no_olm` notices about the Olm channel name no session and change no event. |
 | `m.room_key_request`, `m.secret.request` | Insert or cancel `incoming_request`; a cancellation removes the matching open request before any answer is built, so a backlog of thousands collapses before work (element-desktop#1571). |
 | `m.secret.send` (Olm only) | Accepted only for an outstanding `secret_request` sent to that device; validated against published public keys (1.24); stored in `private_key`. |
 | `m.key.verification.*` | Transition of the flow (1.24); unknown flow IDs follow the spec's cancellation rules. |
@@ -2438,7 +2438,11 @@ reopened and decides again in `prepareShares`. Nothing about the block is stored
 besides the park: the lane names the room. Withdrawing a verification blocks
 nothing and releases nothing. Withheld notices are sent once per (session, device) as
 plaintext `m.room_key.withheld` with codes `m.unverified`, `m.blacklisted`,
-`m.no_olm`, `m.unauthorised` and `m.history_not_shared` (S8). A policy change
+`m.no_olm`, `m.unauthorised` and `m.history_not_shared` (S8); `m.no_olm` cannot go
+any other way, and other clients send theirs in clear too, so a receiver can
+trust only the to-device `sender` the server attaches. On receipt a notice names the
+reason of its own sender's messages only, and never stops the key request or the
+backup lookup (1.16 routing table, 1.20). A policy change
 re-evaluates every active outbound session: newly allowed devices get
 `pending` shares from the current index; newly excluded devices force
 rotation. Verification never depends on the policy: in-room verification
@@ -2611,11 +2615,17 @@ package enum UndecryptableReason: Sendable, Equatable {
 }
 ```
 
-The reason is computed by `UTDClassifier`, a pure function of: withheld
-notices for (session, sender key); the held copy's first index; DC's
+The reason is computed by `UTDClassifier`, a pure function of: the held copy's first index; DC's
 `membershipAt(event)` (our membership and history visibility when the event
 was sent); `identity_binding.device_since`; backup trust and enablement;
-recent channel failures for the sender device. Expected reasons
+recent channel failures for the sender device. A withheld notice is no fact
+of the classifier: it never changes what the event waits for or how the key is
+asked for. `UndecryptableStore` reads, over the recorded reason of an event that
+waits for a key, the notice that the event's own sender sent about its session
+(the creating device's Olm channel first, then the newest in clear) and shows
+`withheld(code)`; `ratchetedPastIndex` and the reasons of a message at fault keep
+their own, and the asking overlay (`askingOtherDevices`) never hides the
+notice's reason, since the request goes on behind it. Expected reasons
 (`sentBeforeThisDevice`, `sentBeforeJoin`, `withheld(.historyNotShared)`)
 render as a compact neutral row; the others render as errors with a "why"
 panel that shows the stored reason and the hash-masked session ID
@@ -2645,8 +2655,9 @@ recording a failure and inserting a key both happen under the single writer,
 a key can never slip between "failed" and "recorded" (element-web#5001). A
 key received by the agent is decrypted by the agent in its own transaction,
 and the app sees the result through the cross-process commit watcher
-(matrix-rust-sdk#4445 cannot occur). A withheld notice or a backup state
-change re-runs the classifier for the affected rows without decrypting.
+(matrix-rust-sdk#4445 cannot occur). A backup state change re-runs the
+classifier for the affected rows without decrypting; a withheld notice only
+marks its sender's waiting rows for redrawing.
 
 ### 1.21 Inbound session store: merge and provenance
 

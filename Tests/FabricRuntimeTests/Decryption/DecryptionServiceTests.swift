@@ -71,49 +71,6 @@ struct DecryptionServiceTests {
         #expect(!pass.isEmpty)
     }
 
-    /// EI 1.20: a withheld notice in clear, from the events' own sender or from another member, is ignored: the waiting event keeps waiting
-    /// for its key, and a message of the session that arrives after it opens the key request as any other (the notices
-    /// that count arrive over Olm from the session's creator, `WithheldNoticeSenderInteropTests`).
-    @Test func withheldNoticeInClearChangesNoReason() async throws {
-        // Arrange
-        let unit = try await KeySharingTests.ownDevices()
-        let bob = try UserId("@bob:fabric.test")
-        let creator = try UnitCreator.of(bob)
-        let missing = try Megolm.newOutbound()
-        var missingSession = missing
-        let waiting = try await unit.events(["$w:fabric.test"], from: bob, session: &missingSession)
-        _ = try await unit.decrypt(waiting)
-        let mallory = try UserId("@mallory:fabric.test")
-        let session = try MegolmSessionIdText.of(missing)
-        let notices = [bob, mallory].map { from in Self.withheld(session: session, room: unit.room, sender: creator, from: from) }
-
-        // Act
-        let summary = try await Self.applyToDevice(notices, in: unit)
-        let later = try await unit.events(["$l:fabric.test"], from: bob, session: &missingSession)
-        let decrypted = try await unit.decrypt(later)
-
-        // Assert
-        #expect(summary.withheldNotices == 0)
-        #expect(summary.discarded == 2)
-        let reason = try await unit.reason(of: waiting[0])
-        #expect(reason == .askingOtherDevices(.keyNotYetReceived))
-        #expect(decrypted.undecryptable == [.keyNotYetReceived: 1])
-        #expect(try await unit.unit.intents(of: RequestKeyKind.id) == 1)
-    }
-
-    /// A withheld notice never stops the backup lookup: another of the sender's devices may have backed the key up, so a
-    /// message withheld from this device asks the backup as a message whose key never came.
-    @Test func backupIsAskedForAWithheldMessage() {
-        // Arrange
-        let reasons = [UndecryptableReason.withheld(.unverified), .withheld(.unauthorised), .keyNotYetReceived, .sentBeforeJoin]
-
-        // Act
-        let asks = reasons.map(DecryptionService.backupCanHelp)
-
-        // Assert
-        #expect(asks == [true, true, true, false])
-    }
-
     #if DEBUG
     /// Backbone 7.1: the to-device step runs on every sync response, so a batch with nothing to count writes no kept
     /// line; one that withholds two sessions writes its counts. No process writes the all-zero line, so the tap, which
@@ -137,32 +94,44 @@ struct DecryptionServiceTests {
 
         // Assert
         #expect(!lines.contains(zeros))
-        #expect(lines.contains { $0.contains(" 2 discarded, ") && $0.hasSuffix(", 0 withheld notices") })
+        #expect(lines.contains { $0.hasSuffix(", 2 withheld notices") })
     }
     #endif
 
-    /// EI 1.20: an unencrypted withheld notice from another user than the events' sender is ignored and re-classifies
-    /// none of the waiting events, so nobody can relabel someone else's messages as withheld.
-    @Test func withheldNoticeFromAnotherUserLeavesWaitingEventsAlone() async throws {
+    #if DEBUG
+    /// Backbone 7.2: a withheld notice's code is chosen by the sending device. A code the spec names is logged as it is;
+    /// a code of the sender's own making is recorded and names the reason of the waiting event, and no emission,
+    /// private values included, holds its text: the line says `unknown`.
+    @Test func withheldCodeOfTheSendersMakingIsNeverLogged() async throws {
         // Arrange
         let unit = try await DecryptionUnit.make()
         let bob = try UserId("@bob:fabric.test")
-        let mallory = try UserId("@mallory:fabric.test")
-        let missing = try Megolm.newOutbound()
-        var session = missing
-        let waiting = try await unit.events(["$w:fabric.test"], from: bob, session: &session)
+        let creator = try UnitCreator.of(bob)
+        let chosen = "chosen-by-bob-\(UInt64.random(in: 1_000_000...9_999_999))"
+        let known = try Megolm.newOutbound()
+        let made = try Megolm.newOutbound()
+        var madeSession = made
+        let waiting = try await unit.events(["$m:fabric.test"], from: bob, session: &madeSession)
         _ = try await unit.decrypt(waiting)
-        _ = try await unit.write { txn throws(StoreFailure) in try txn.intern(mallory) }
-        let notice = Self.withheld(
-            session: try MegolmSessionIdText.of(missing), room: unit.room, sender: try UnitCreator.of(bob), from: mallory)
+        let notices = [
+            Self.withheld(session: try MegolmSessionIdText.of(known), room: unit.room, sender: creator, from: bob),
+            Self.withheld(session: try MegolmSessionIdText.of(made), room: unit.room, sender: creator, from: bob, code: chosen),
+        ]
 
         // Act
-        let summary = try await Self.applyToDevice([notice], in: unit)
+        let lines = try await LogTap.listen { tap in
+            _ = try await Self.applyToDevice(notices, in: unit)
+            return tap.records.filter { $0.category == .crypto && $0.text.hasPrefix("withheld notice ") }
+        }
+        let holding = lines.filter { $0.text.contains(chosen) || $0.publicText.contains(chosen) }
 
         // Assert
-        #expect(summary.withheldNotices == 0)
-        #expect(try await unit.reason(of: waiting[0]) == .keyNotYetReceived)
+        #expect(try await unit.reason(of: waiting[0]) == .withheld(.unknown(chosen)))
+        #expect(lines.contains { $0.publicText.hasPrefix("withheld notice m.unverified recorded;") })
+        #expect(lines.contains { $0.publicText.hasPrefix("withheld notice unknown recorded; 1 waiting events") })
+        #expect(holding.isEmpty, "\(holding.map(\.publicText))")
     }
+    #endif
 
     /// C90, C41: redacting an event deletes its plaintext and keeps its index use, so another event replaying
     /// that index is still `duplicateIndex`.
@@ -347,14 +316,18 @@ struct DecryptionServiceTests {
         return try await unit.write { txn throws(StoreFailure) in try ingest.applyToDevice(batch, context: context, in: &txn) }
     }
 
-    /// A plaintext `m.room_key.withheld` with code `m.unverified` for `session`.
-    static func withheld(session: FabricCore.MegolmSessionId, room: RoomId, sender: UnitCreator, from user: UserId) -> JSONValue {
+    /// A plaintext `m.room_key.withheld` with `code` (`m.unverified` unless given) for `session`.
+    static func withheld(
+        session: FabricCore.MegolmSessionId, room: RoomId, sender: UnitCreator, from user: UserId, code: String = "m.unverified"
+    ) -> JSONValue {
+        ["sender": user.jsonValue(), "type": "m.room_key.withheld", "content": withheldContent(session: session, room: room, sender: sender, code: code)]
+    }
+
+    /// The content of an `m.room_key.withheld` with `code` for `session`, naming `sender`'s key.
+    static func withheldContent(session: FabricCore.MegolmSessionId, room: RoomId, sender: UnitCreator, code: String) -> JSONValue {
         [
-            "sender": user.jsonValue(), "type": "m.room_key.withheld",
-            "content": [
-                "algorithm": "m.megolm.v1.aes-sha2", "room_id": room.jsonValue(), "session_id": session.jsonValue(),
-                "sender_key": .string(sender.curve.base64), "code": "m.unverified",
-            ],
+            "algorithm": "m.megolm.v1.aes-sha2", "room_id": room.jsonValue(), "session_id": session.jsonValue(),
+            "sender_key": .string(sender.curve.base64), "code": .string(code),
         ]
     }
 

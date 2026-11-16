@@ -9,11 +9,12 @@ import Foundation
 import Synchronization
 import Testing
 
-/// Who may say a session's key is withheld (EI 1.20; level L2: the notices that arrive over Olm are vodozemac's bytes):
-/// only the device that created the session, over its Olm channel. A notice in clear, from anyone (another member, the
-/// server, the creator too), or one over another device's channel naming the creator's key, counts for nothing: the
-/// creator's messages keep waiting for their key and the key is asked of this account's other devices. Before, the
-/// notice was looked up by session alone, so any of them labelled Bob's messages withheld and stopped the request.
+/// Who may say a session's key is withheld (EI 1.20; level L2: the notices over Olm and the keys are vodozemac's bytes):
+/// the user who sent the session's messages, in clear as the specification and every client send it, or over Olm. A notice
+/// from anyone else, in clear or over that person's own Olm channel, names nothing: Bob's messages keep waiting for their
+/// key. Before, a notice was looked up by session alone, so anyone's notice labelled Bob's messages withheld. Of Bob's own
+/// notices, the one over the channel of the device that created the session outweighs one in clear, and a key that
+/// arrives later makes the messages readable.
 @Suite(.serialized, .scratchDirectory) struct WithheldNoticeSenderInteropTests {
     /// Mallory sends, in clear, a withheld notice naming Bob's session and Bob's device key. Bob's message that arrives
     /// next still waits for its key.
@@ -28,30 +29,30 @@ import Testing
             let reason = try await world.bobWrites("After the notice")
 
             // Assert
-            #expect(summary.withheldNotices == 0)
-            #expect(summary.discarded == 1)
+            #expect(summary.withheldNotices == 1)
             #expect(reason == .keyNotYetReceived)
         }
     }
 
-    /// Bob's own device sends the same notice in clear: it is not authenticated either, so it counts for nothing.
-    @Test func aNoticeInClearFromTheCreatorLabelsNothing() async throws {
+    /// Bob's own device sends the notice in clear, as every client does: his message that arrives next shows his reason.
+    @Test func aNoticeInClearFromTheSenderNamesTheReason() async throws {
         try await Vodozemac.with { oracle in
             // Arrange
             let world = try await WithheldWorld.make(oracle)
             let notice = world.notice(from: world.bobUser, naming: world.bob.device.curve25519)
 
             // Act
-            _ = try await world.device.applyToDevice([notice])
+            let summary = try await world.device.applyToDevice([notice])
             let reason = try await world.bobWrites("After the notice")
 
             // Assert
-            #expect(reason == .keyNotYetReceived)
+            #expect(summary.withheldNotices == 1)
+            #expect(reason == .withheld(.unverified))
         }
     }
 
-    /// Mallory's device sends, over its own Olm channel, a notice that names Bob's device key: the channel is not Bob's,
-    /// so the notice counts for nothing.
+    /// Mallory's device sends, over its own Olm channel, a notice that names Bob's device key: Mallory is not the sender
+    /// of Bob's messages, so the notice names nothing.
     @Test func aNoticeOverAnotherDevicesChannelLabelsNothing() async throws {
         try await Vodozemac.with { oracle in
             // Arrange
@@ -66,7 +67,6 @@ import Testing
 
             // Assert
             #expect(summary.decrypted == 1)
-            #expect(summary.withheldNotices == 0)
             #expect(reason == .keyNotYetReceived)
         }
     }
@@ -107,6 +107,52 @@ import Testing
 
             // Assert
             #expect(carols == .keyNotYetReceived)
+        }
+    }
+}
+
+extension WithheldNoticeSenderInteropTests {
+    /// Bob's device sends `m.blacklisted` over its Olm channel and `m.unverified` in clear, in either order: his message
+    /// shows the Olm channel's code.
+    @Test(arguments: [true, false]) func theCreatorsChannelOutweighsTheNoticeInClear(olmFirst: Bool) async throws {
+        try await Vodozemac.with { oracle in
+            // Arrange
+            let world = try await WithheldWorld.make(oracle)
+            _ = try await world.bobWrites("Before the notices")
+            let overOlm = try await world.bob.event("m.room_key.withheld", world.content(naming: world.bob.device.curve25519, code: "m.blacklisted"))
+            let inClear = world.notice(from: world.bobUser, naming: world.bob.device.curve25519)
+
+            // Act
+            _ = try await world.device.applyToDevice([olmFirst ? overOlm : inClear])
+            _ = try await world.device.applyToDevice([olmFirst ? inClear : overOlm])
+            let shown = try await world.reason(of: world.sent[0])
+
+            // Assert
+            #expect(shown == .withheld(.blacklisted))
+        }
+    }
+
+    /// Bob's device withholds over its Olm channel, then sends the key after all: both of Bob's messages become readable
+    /// and show no reason any more.
+    @Test func aKeyThatArrivesAfterTheNoticeMakesTheMessagesReadable() async throws {
+        try await Vodozemac.with { oracle in
+            // Arrange
+            let world = try await WithheldWorld.make(oracle)
+            _ = try await world.bobWrites("Before the notice")
+            _ = try await world.device.applyToDevice(
+                [try await world.bob.event("m.room_key.withheld", world.content(naming: world.bob.device.curve25519))])
+            let labelled = try await world.bobWrites("After the notice")
+
+            // Act
+            _ = try await world.device.applyToDevice([try await world.bob.event("m.room_key", world.group.roomKey(room: world.room))])
+            var after: [UndecryptableReason?] = []
+            for event in world.sent {
+                after.append(try await world.reason(of: event))
+            }
+
+            // Assert
+            #expect(labelled == .withheld(.unverified))
+            #expect(after == [nil, nil])
         }
     }
 }
@@ -156,11 +202,11 @@ private final class WithheldWorld: Sendable {
         return try WithheldWorld(device: device, bob: bob, bobUser: bobUser, group: group, room: try RoomId("!room:fabric.test"), oracle: oracle)
     }
 
-    /// The content of an `m.unverified` notice about Bob's session naming `senderKey`.
-    func content(naming senderKey: Curve25519PublicKey) -> JSONValue {
+    /// The content of a notice with `code` (`m.unverified` unless given) about Bob's session naming `senderKey`.
+    func content(naming senderKey: Curve25519PublicKey, code: String = "m.unverified") -> JSONValue {
         [
             "algorithm": "m.megolm.v1.aes-sha2", "room_id": room.jsonValue(), "session_id": group.sessionId.jsonValue(),
-            "sender_key": .string(senderKey.base64), "code": "m.unverified",
+            "sender_key": .string(senderKey.base64), "code": .string(code),
         ]
     }
 

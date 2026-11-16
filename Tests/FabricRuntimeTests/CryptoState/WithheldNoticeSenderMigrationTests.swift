@@ -8,17 +8,19 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The `e2ee` module's step from version 8 to 9, which drops the withheld notices kept before (taken from whoever sent
-/// them, mostly in clear) and rebuilds their table with `sender_nid`, and sends the messages they labelled back to waiting
-/// for their key; and what an older build does with a store this build moved to version 9.
+/// The `e2ee` module's step from version 10 to 11, which drops the withheld notices kept before (none recorded who sent
+/// it, so none is known to come from its session's sender) and rebuilds their table with `sender_nid` and `via`, and sends
+/// the messages they labelled back to waiting for their key; and what an older build does with a store this build moved
+/// to version 11.
 @Suite(.serialized, .scratchDirectory)
 struct WithheldNoticeSenderMigrationTests {
-    /// The checked-in version 8 fixture, given a notice in the old table and a message it labelled withheld, is migrated
-    /// by the owner: the old notice is gone, the table takes a notice with its sender, the message waits for its key again
-    /// (reason 1, no detail), and a message undecryptable for another reason keeps it.
-    @Test func versionEightDropsItsNoticesAndTheirLabels() async throws {
+    /// The checked-in version 10 fixture (made by the build that took the store to 10), given a notice in its table and a
+    /// message it labelled withheld, is migrated by the owner: the old notice is gone, the table takes a notice with its
+    /// sender and channel, the message waits for its key again (reason 1, no detail), and a message undecryptable for
+    /// another reason keeps it.
+    @Test func versionTenDropsItsNoticesAndTheirLabels() async throws {
         // Arrange
-        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .eighth)
+        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .tenth)
         let file = store.store.paths.store
         try RawFile.execute(
             "INSERT INTO withheld_notice (session_id, sender_curve, code, received_seq) VALUES ('c2Vzc2lvbg', x'01', 'm.unverified', 1)",
@@ -36,26 +38,26 @@ struct WithheldNoticeSenderMigrationTests {
         let version = try RawFile.integer("SELECT version FROM schema_module WHERE module = 'e2ee'", on: file)
         let notices = try RawFile.integer("SELECT count(*) FROM withheld_notice", on: file)
         try RawFile.execute(
-            "INSERT INTO withheld_notice (session_id, sender_curve, sender_nid, code, received_seq) VALUES ('c2Vzc2lvbg', x'01', 1, 'm.unverified', 2)",
+            "INSERT INTO withheld_notice (session_id, sender_nid, via, code, received_seq) VALUES ('c2Vzc2lvbg', 1, 1, 'm.unverified', 2)",
             on: file)
         let relabelled = try RawFile.integer("SELECT count(*) FROM undecryptable WHERE event_nid = 9001 AND reason = 1 AND reason_detail IS NULL", on: file)
         let other = try RawFile.integer("SELECT reason FROM undecryptable WHERE event_nid = 9002", on: file)
 
         // Assert
         #expect(version == E2EEModule.currentVersion.value)
-        #expect(E2EEModule.currentVersion.value >= 9)
+        #expect(E2EEModule.currentVersion.value >= 11)
         #expect(notices == 0)
         #expect(try RawFile.integer("SELECT count(*) FROM withheld_notice WHERE sender_nid = 1", on: file) == 1)
         #expect(relabelled == 1)
         #expect(other == 2)
     }
 
-    /// A build whose `e2ee` module knows version 8 meets a store this build took to version 9: its owner refuses the store
-    /// (`schemaTooNew(9)`), its readers open the store read-only at version 9, and the file keeps its exact bytes.
-    @Test func aBuildThatKnowsVersionEightRefusesTheStoreAndLeavesItUnchanged() async throws {
+    /// A build whose `e2ee` module knows version 10 meets a store this build took to version 11: its owner refuses the store
+    /// (`schemaTooNew(11)`), its readers open the store read-only at version 11, and the file keeps its exact bytes.
+    @Test func aBuildThatKnowsVersionTenRefusesTheStoreAndLeavesItUnchanged() async throws {
         // Arrange
-        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .ninth)
-        let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionEightE2EEModule.self])
+        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .eleventh)
+        let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionTenE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
         // Act
@@ -71,26 +73,26 @@ struct WithheldNoticeSenderMigrationTests {
         let after = try RawFile.digest(store.store.paths.store)
 
         // Assert
-        #expect(acquisition == .schemaTooNew(.ninth))
-        #expect(opening == .readOnly(.ninth))
+        #expect(acquisition == .schemaTooNew(.eleventh))
+        #expect(opening == .readOnly(.eleventh))
         #expect(after == before)
     }
 }
 
-/// The `e2ee` module as the build before the withheld notices' sender declared it: version 8, with the steps to 8.
-enum VersionEightE2EEModule: SchemaModule {
+/// The `e2ee` module as the build before the withheld notices' sender declared it: version 10, with the steps to 10.
+private enum VersionTenE2EEModule: SchemaModule {
     /// `e2ee`.
     static let id = E2EEModule.id
-    /// Version 8.
-    static let currentVersion = SchemaVersion.eighth
+    /// Version 10.
+    static let currentVersion = SchemaVersion.tenth
     /// Every build reads it.
     static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes it.
     static let minWriterBuild = BuildFloor.anyBuild
     /// Never run here: the store exists.
     static let creation = E2EEModule.creation
-    /// The steps to version 8.
-    static let steps = Array(E2EEModule.steps.prefix(7))
+    /// The steps to version 10.
+    static let steps = Array(E2EEModule.steps.prefix(9))
     /// As the module requires.
     static let requires = E2EEModule.requires
 }

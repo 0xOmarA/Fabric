@@ -2,6 +2,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricPresentation
+import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime
@@ -9,12 +10,11 @@ import FabricUI
 import Foundation
 import Testing
 
-/// A withheld notice another member forges, through the app as it ships against tuwunel and Synapse (EI 1.20). Bob is a
-/// nio client whose sync key-delivery commands (`Tests/Peers/sync/ext_sync_keys.py`) send into a Megolm session whose key
-/// is kept from the Mac; Mallory, another member, then sends the Mac a withheld notice in clear naming that session and
-/// Bob's device key, and Bob writes again in the same session. Before, a notice was looked up by session alone, so Bob's
-/// message decrypted after the notice read "withheld" and the Mac stopped asking for its key. Now only Bob's device can
-/// say that, over its Olm channel.
+/// Withheld notices through the app as it ships against tuwunel and Synapse (EI 1.20). Bob is a nio client whose sync
+/// key-delivery commands (`Tests/Peers/sync/ext_sync_keys.py`) keep a session's key from the Mac. A notice counts only for
+/// the messages of the user who sent it: one Mallory forges about Bob's session names nothing (before, a notice was looked
+/// up by session alone, so Bob's message read "withheld" and the Mac stopped asking for its key), and Bob's own notice in
+/// clear, as every client sends it, names his reason while the Mac goes on asking its other devices for the key.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ForgedWithheldCapabilityTests {
@@ -73,6 +73,56 @@ struct ForgedWithheldCapabilityTests {
             #expect(!label.contains("didn't share"))
             #expect(try released.decode(Int.self, at: "released") == 1)
             #expect(try app.shownMessages().filter { [first, second].contains($0.event) }.map(\.text) == ["Meet at noon", "Bring the plans"])
+        }
+    }
+
+    /// Bob's nio client blocks the Mac (nio's own setting, so nio's sharing really leaves the Mac out) and sends Alice's Mac
+    /// his own notice in clear, as clients send it. Alice's phone, a nio client that verified the Mac, got the key. The Mac
+    /// shows Bob's reason, and still asks the phone for the key: the request goes out, the phone answers, and the message
+    /// becomes readable. (Under the rule this replaces, a notice in clear counted for nothing and the row said the key had
+    /// not come yet; under the rule before that, the notice stopped the request and the message stayed unreadable.)
+    @Test(arguments: HomeserverKind.allCases) func theSendersOwnNoticeNamesTheReasonWhileTheMacAsksItsOtherDevice(
+        on server: HomeserverKind
+    ) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
+            // Arrange
+            let bob = try await peers.person(prefix: "bob", keyDelivery: true)
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let phone = try await peers.anotherDevice(of: alice, keyDelivery: true)
+            try await phone.publishIdentity()
+            let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let mac = try app.device
+            try await phone.sync()
+            _ = try await phone.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(mac.rawValue)])
+            try await bob.sync()
+            _ = try await bob.nio.peer.send(
+                "ext_sync_block_device", ["user_id": .string(alice.userID.rawValue), "device_id": .string(mac.rawValue)])
+
+            // Act
+            let event = try await bob.sendText("Meet at noon", to: room)
+            _ = try await bob.nio.peer.send(
+                "ext_sync_send_withheld_notice",
+                [
+                    "room": .string(room.rawValue), "user_id": .string(alice.userID.rawValue), "device_id": .string(mac.rawValue),
+                    "code": "m.unverified",
+                ])
+            try await app.settle("Bob's message shows his reason") { Self.undecryptable(event, in: app) == .withheld(.unverified) }
+            try await app.settle("the Mac asks its other devices", untilAsync: { await app.keyRequests().count == 1 })
+            try await app.server.timeline.advance(by: .seconds(11))
+            try await app.settle("the request sent", untilAsync: { await app.keyRequests().map(\.state) == [.sent] })
+            let whileAsked = Self.undecryptable(event, in: app)
+            let label = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
+            let answered = try await phone.nio.peer.send("ext_sync_answer_key_requests", ["expect": 1])
+            try await app.settle("Bob's message readable") { ((try? app.shownMessages()) ?? []).contains { $0.event == event } }
+
+            // Assert
+            #expect(whileAsked == .withheld(.unverified))
+            #expect(label.contains(L10n.timelineUndecryptableWithheldUnverified()))
+            #expect(try answered.decode(Int.self, at: "answered") == 1)
+            #expect(try app.shownMessages().filter { $0.event == event }.map(\.text) == ["Meet at noon"])
         }
     }
 

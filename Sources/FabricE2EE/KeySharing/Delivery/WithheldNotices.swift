@@ -51,13 +51,23 @@ enum WithheldNotices {
             in: &txn)
         if waiting.isEmpty, try UndecryptableStore.hasRows(of: session, fromOtherThan: user, in: txn) {
             Log.crypto.notice(
-                "withheld notice \(notice.code.wireValue, privacy: .public) from another user than its session's sender; ignored")
+                "withheld notice \(loggedName(of: notice.code), privacy: .public) from another user than its session's sender; ignored")
         } else {
             Log.crypto.info(
-                "withheld notice \(notice.code.wireValue, privacy: .public) recorded; \(waiting.count, privacy: .public) waiting events relabelled"
+                "withheld notice \(loggedName(of: notice.code), privacy: .public) recorded; \(waiting.count, privacy: .public) waiting events relabelled"
             )
         }
         return .recorded(relabelled: waiting.count)
+    }
+
+    /// The code as a log line may show it in clear: a code the spec names, or `unknown`. An unknown code is text the
+    /// sending device chose, of any length and content, so it is never written (backbone 7.2: another party's strings are
+    /// private at best).
+    static func loggedName(of code: WithheldCode) -> String {
+        switch code {
+        case .unknown: "unknown"
+        case .blacklisted, .unverified, .unauthorised, .unavailable, .noOlm, .historyNotShared: code.wireValue
+        }
     }
 }
 
