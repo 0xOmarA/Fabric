@@ -52,7 +52,7 @@ struct SettingsCompositionTests {
         // Assert
         #expect(models.notifications != nil)
         #expect(controller.model.accounts.map(\.key) == [open.account.key])
-        #expect(rows == [.account(open.account.key), .addAccount, .separator] + SettingsPaneKind.allCases.map { .pane($0) })
+        #expect(rows == [.account(open.account.key), .addAccount] + SettingsPaneKind.allCases.map { .pane($0) })
         #expect(width == 780)
     }
 

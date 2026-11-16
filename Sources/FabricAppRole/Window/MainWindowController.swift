@@ -288,6 +288,8 @@ package final class MainWindowController: NSWindowController {
         host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// The names the timeline's pills show (`TimelineMentionNames`), taught by the conversations and the room list shown.
+    let mentionNames = TimelineMentionNames()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
     /// being handled: nil reads that event (the app); a test gives the point its click would have.
     package var personClick: (@MainActor () -> CGPoint?)?
@@ -347,7 +349,7 @@ package final class MainWindowController: NSWindowController {
         let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
-            heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
+            heights: HeightCache(), prepared: PreparedTextCache(), names: mentionNames,
             style: .transcript(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
         textLayout = layout
         let actions = TimelineActionRelay()
@@ -365,7 +367,7 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
                 today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions,
-                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
+                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census)))
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
@@ -388,7 +390,7 @@ package final class MainWindowController: NSWindowController {
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
                     reactions: reactions, options: parts.displayOptions, slot: .thread,
-                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
+                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census)))
         }
         threadCard.composerSurface.choose = pane.composerSurface.choose
         conversationCard = ConversationCardController(pane: pane)
@@ -511,6 +513,9 @@ package final class MainWindowController: NSWindowController {
         configureTabs()
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
+        }
+        pane.endPoll = { [weak self] event, timeline in
+            self?.endPoll(event, in: timeline)
         }
         pane.forward = { [weak self] event, timeline in
             self?.forwardEvent(event, in: timeline)
@@ -712,6 +717,15 @@ package final class MainWindowController: NSWindowController {
         }
         session.list.rowMenu = { [weak self] row in
             self?.sidebarMenu(for: row)
+        }
+        session.list.rowSwipes = { [weak self] row in
+            self?.sidebarSwipes(for: row) ?? []
+        }
+        session.list.rowsMayMove = { [weak self] in
+            self?.sidebarRowsMayMove() ?? false
+        }
+        session.list.onDrop = { [weak self] drop in
+            self?.performDrop(drop)
         }
         showRail(of: session)
         configureSearch(for: session)
@@ -930,7 +944,9 @@ package final class MainWindowController: NSWindowController {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter, time: parts.time), chooser: parts.chooser) { [weak self] sheet in
+        let sheet = ExportLogsSheet(
+            model: LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader), chooser: parts.chooser
+        ) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet
@@ -1374,6 +1390,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var verificationSheets = 0
     /// Account-management links opened.
     package var externalLinksOpened = 0
+    /// Questions an `action=join` link asked over its preview (DESIGN 3.15.5).
+    package var joinLinkSheets = 0
     /// Links whose text shows another address, asked about before opening.
     package var mismatchedLinksAsked = 0
     /// Authentication sheets shown.
@@ -1386,6 +1404,12 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaOpens = 0
     /// Media originals saved where the user chose (Save to File…).
     package var mediaSaved = 0
+    /// Media originals written for a sharing service that asked for them (Share).
+    package var mediaShared = 0
+    /// Media originals written where a drop of the Files tab's file promise asked.
+    package var mediaDraggedOut = 0
+    /// Questions asked before opening a received file macOS would run or whose type differs from its name's.
+    package var openQuestions = 0
     /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.
     package var quickLookSeries: [QuickLookSeries] = []
     /// The people whose profile card a click opened, in order.
@@ -1419,6 +1443,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
+    /// Drops of a sidebar row between sections whose tag edits were submitted (3.4.7).
+    package var dropsRecorded = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

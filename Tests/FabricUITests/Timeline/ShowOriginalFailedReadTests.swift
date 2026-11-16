@@ -103,6 +103,11 @@ struct ShowOriginalFailedReadTests {
         // Act
         window.timeline.showOriginal(try EventId("$m0:example.org"))
         await Self.settle(window, model) { !told.isEmpty }
+        for _ in 0..<3 {
+            await model.untilQueryRunning(atMost: 1)
+            await window.timeline.tasks.untilRunning(atMost: 0)
+            window.frames.refresh()
+        }
         let pending = window.timeline.pendingOriginal
         let readsAfter = reader.reads
         window.close()

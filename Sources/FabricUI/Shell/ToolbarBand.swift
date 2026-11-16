@@ -300,7 +300,9 @@ package final class BandSearchField: NSSearchField {
     /// An empty field.
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 28))
-        cell = BandSearchFieldCell(textCell: "")
+        let searchCell = BandSearchFieldCell(textCell: "")
+        cell = searchCell
+        searchCell.field = self
         cell?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
         isBezeled = false
         isBordered = false
@@ -431,7 +433,7 @@ package final class BandSearchField: NSSearchField {
 /// height, the cancel button at the trailing end, each measured from the field's leading edge, which is its right edge
 /// in a right-to-left language. The typed query is edited in the same rect the placeholder is drawn in: the unbezelled
 /// field hands its editor the whole field, so the cell places the editor itself.
-final class BandSearchFieldCell: NSSearchFieldCell {
+final class BandSearchFieldCell: AccessibleSearchFieldCell {
     /// The mirror of `rect` in the cell's layout direction, which the field gives it.
     private func mirror(in rect: NSRect) -> LayoutMirror {
         LayoutMirror(minX: rect.minX, maxX: rect.maxX, direction: userInterfaceLayoutDirection)

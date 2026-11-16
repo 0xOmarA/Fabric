@@ -85,6 +85,50 @@ struct LaggingStateAfterSyncTests {
         #expect(refreshes == [Self.room])
     }
 
+    /// The same answer with another state change in the timeline and a `state_after` without it: tuwunel 1.9.3 tears
+    /// its answer for these types too (`Tests/Peers/proxy/longpoll.py`, "power levels, the canonical alias and creation
+    /// state"), and nothing later repeats the event. The room's refresh is queued so the server's settled state replaces
+    /// the old one, and the state keeps its coverage, so no send waits for it. The same change carried in `state_after`
+    /// too queues nothing.
+    @Test(arguments: OtherStateChange.all)
+    func anotherStateChangeOnlyTheTimelineCarriesQueuesTheRoomsRefresh(_ change: OtherStateChange) async throws {
+        // Arrange
+        let torn = try await LocalEngine.make()
+        let whole = try await LocalEngine.make()
+        let me = LocalEngine.me.rawValue
+        let state =
+            SyntheticSync.baseState(room: Self.room, creator: Self.alice, encrypted: true)
+            + [
+                SyntheticSync.state("$alice_join", type: "m.room.member", key: Self.alice, sender: Self.alice, content: #"{"membership":"join"}"#),
+                SyntheticSync.ownJoin(of: Self.room, user: me),
+            ]
+        let joined = SyntheticSync.room(Self.room, state: state, timeline: [SyntheticSync.message("$hello", sender: me, body: "hello")])
+        let changed = SyntheticSync.state("$changed", type: change.type, key: "", sender: Self.alice, content: change.content)
+        for local in [torn, whole] {
+            local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
+            local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [joined])))
+            try await local.apply(through: "s2")
+        }
+        let before = try await Self.coverage(torn)
+        torn.server.answer(
+            since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", joined: [SyntheticSync.room(Self.room, state: [], timeline: [changed])])))
+        whole.server.answer(
+            since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", joined: [SyntheticSync.room(Self.room, state: [changed], timeline: [changed])])))
+
+        // Act
+        try await torn.apply(through: "s3")
+        try await whole.apply(through: "s3")
+        let after = try await Self.coverage(torn)
+        let refreshes = try await Self.refreshes(torn)
+        let wholeRefreshes = try await Self.refreshes(whole)
+
+        // Assert
+        #expect(before == "2|2")
+        #expect(after == "2|2")
+        #expect(refreshes == [Self.room])
+        #expect(wholeRefreshes == [])
+    }
+
     /// The same answer for a room whose delta goes to state parts (`PartedDeltaScript`'s budget; under the standard one
     /// a room's delta does past 100 events or 128 KiB, DC 6.4 step 5a): 7 new members in `state_after`, which the parts
     /// write 3, 3 and 1 at a time (EI tracks them part by part), and the guest's join only in the timeline. The final
@@ -188,6 +232,24 @@ struct LaggingStateAfterSyncTests {
         let room = try RoomId(Self.room)
         return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalCoverage.ofRoom, room.rawValue).first }
     }
+}
+
+/// A state change other than a member or the history visibility, as the room's timeline carries it.
+struct OtherStateChange: Sendable, CustomTestStringConvertible {
+    /// The event type, with an empty state key.
+    let type: String
+    /// The event's content.
+    let content: String
+
+    /// The changes tuwunel was seen to tear, and a name.
+    static let all = [
+        OtherStateChange(type: "m.room.power_levels", content: #"{"users":{"@alice:example.org":100,"@guest:example.org":50}}"#),
+        OtherStateChange(type: "m.room.canonical_alias", content: ##"{"alias":"#renamed:example.org"}"##),
+        OtherStateChange(type: "m.room.name", content: #"{"name":"Renamed"}"#),
+    ]
+
+    /// The type.
+    var testDescription: String { type }
 }
 
 /// The natural keys (`refresh:<room>`) of the `sync.refreshRoomState` intents.

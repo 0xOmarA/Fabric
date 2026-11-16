@@ -193,10 +193,10 @@ package final class SettingsPanes {
     /// Each account store's own report (the space it uses, the encrypted share, the retention and the budget), read from
     /// its store when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is
     /// recorded.
-    private var retention: [AccountKey: ObservedValue<StorageRetentionFacts?>] = [:]
-    /// The "Keep all encrypted history" choice clicked for each account and not yet seen in a store report: a report read
-    /// before the click, or before the store applied it, shows the checkbox as clicked, not as it was.
-    private var keepChoices: [AccountKey: Bool] = [:]
+    private var retention: [AccountKey: ObservedValue<StorageFigure>] = [:]
+    /// The newest report read started for each account: an older read that ends later never replaces a newer one's
+    /// answer (a read started before a repair would otherwise say "couldn't measure" after Try Again measured it).
+    private var retentionReads: [AccountKey: Int] = [:]
     /// The agent reads started, so only the newest one's answer is shown.
     private var agentReads = 0
     /// The approval sheets (by `AgentApproval.code`) whose answer is being written: a second answer meanwhile (an
@@ -437,9 +437,9 @@ package final class SettingsPanes {
         case .agents:
             return SettingsPaneViews.agents(agents)
         case .storage:
-            return SettingsPaneViews.storage(storage(), accounts: storageFigures()) { [weak self] key, keep in
-                self?.keepAllEncryptedHistory(keep, for: key)
-            }
+            return SettingsPaneViews.storage(
+                storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
+                remeasure: { [weak self] key in self?.remeasure(key) })
         case .advanced:
             return SettingsPaneViews.advanced(logs: logExport(), chooser: window.chooser)
         }
@@ -447,18 +447,19 @@ package final class SettingsPanes {
 
     /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and
     /// its encrypted history), once read; an account whose store cannot be opened says so (3.24.11,
-    /// `storageFiguresComeFromTheStore`).
+    /// `storageFiguresComeFromTheStore`), one whose report could not be read says so with Try Again, and a "Keep all
+    /// encrypted history" choice that could not be recorded says so under its checkbox.
     package func storageFigures() -> [StorageAccountFigures] {
         settings.accounts.map { account in
-            StorageAccountFigures(account: account, store: storeReading(of: account.key))
+            StorageAccountFigures(account: account, store: storeReading(of: account.key), keepFailed: retention[account.key]?.value.keepFailed ?? false)
         }
     }
 
-    /// What Storage shows of `key`'s store: its report once read, measuring until then, unavailable when its session
-    /// could not be opened.
+    /// What Storage shows of `key`'s store: its report once read, measuring until then, unmeasured when the read failed,
+    /// unavailable when its session could not be opened.
     private func storeReading(of key: AccountKey) -> StorageStoreReading {
-        if let facts = retentionFacts(of: key) {
-            return .measured(facts)
+        if let figure = figure(of: key) {
+            return figure.reading
         }
         _ = sessionsOpened.value
         return unopenable.contains(key) ? .unavailable : .measuring
@@ -466,34 +467,41 @@ package final class SettingsPanes {
 
     /// Turns "Keep all encrypted history on this Mac" on or off for `key`'s account (DC 16, 3.24.11): the checkbox
     /// shows the choice at once and `sync.setStorageSettings` carries it, with the store's budget, through the account's
-    /// inbox, for that account only; a choice that could not be recorded gives way to the stored one.
+    /// inbox, for that account only. A choice that could not be recorded gives way to the stored one and says so under the
+    /// checkbox; a recorded one is read back from the store once its import commits (`StorageChoiceReadBack`), so the
+    /// checkbox ends on what the store holds.
     package func keepAllEncryptedHistory(_ keep: Bool, for key: AccountKey) {
-        guard let session = openSessions().first(where: { $0.surface.key == key }), let figure = retention[key], let facts = figure.value,
-            facts.keepsAll != keep
+        guard let session = openSessions().first(where: { $0.surface.key == key }), let figure = retention[key],
+            case .measured(let facts) = figure.value.reading, facts.keepsAll != keep
         else {
             return
         }
-        figure.value = facts.keeping(keep)
-        keepChoices[key] = keep
+        figure.value = StorageFigure(reading: .measured(facts.keeping(keep)), keepFailed: false)
+        // A report read started before the click says what the store held then: it must not put the box back.
+        retentionReads[key] = (retentionReads[key] ?? 0) + 1
         let commands = session.surface.commands
-        tasks.spawn { [weak self] in
-            do {
+        let readBack = StorageChoiceReadBack(readers: session.surface.readers, feed: session.surface.feed)
+        tasks.spawn {
+            let submit: @Sendable () async throws -> Void = {
                 let settings = StorageSettings(budget: try StoreBytes(facts.budgetBytes), encryptedHistory: keep ? .keptAll : .evictable)
                 _ = try await commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
-            } catch {
-                Log.ui.error("the encrypted history choice could not be recorded: \(cases: error)")
-                guard self?.keepChoices[key] == keep else {
-                    return
-                }
-                self?.keepChoices[key] = nil
-                figure.value = figure.value?.keeping(!keep)
             }
+            figure.value = await readBack.record(keep, previous: facts, submit: submit)
         }
     }
 
-    /// `key`'s store's encrypted history as last read: read the first time Storage lists the account, once its session
-    /// is open (it is opened for this, as for any of its panes), and drawn again when the facts arrive.
-    private func retentionFacts(of key: AccountKey) -> StorageRetentionFacts? {
+    /// Try Again under a report that could not be read: measures `key`'s store again.
+    package func remeasure(_ key: AccountKey) {
+        guard let figure = retention[key], let session = openSessions().first(where: { $0.surface.key == key }) else {
+            return
+        }
+        figure.value = StorageFigure(reading: .measuring, keepFailed: false)
+        reread(retentionOf: session, into: figure)
+    }
+
+    /// `key`'s store's figure as last read: read the first time Storage lists the account, once its session is open (it
+    /// is opened for this, as for any of its panes), and drawn again when the facts arrive.
+    private func figure(of key: AccountKey) -> StorageFigure? {
         if let figure = retention[key] {
             return figure.value
         }
@@ -502,34 +510,28 @@ package final class SettingsPanes {
             open(key)
             return nil
         }
-        let figure = ObservedValue<StorageRetentionFacts?>(nil)
+        let figure = ObservedValue(StorageFigure(reading: .measuring, keepFailed: false))
         retention[key] = figure
         reread(retentionOf: session, into: figure)
-        return nil
+        return figure.value
     }
 
-    /// Reads `session`'s store's report into `figure`, off the main actor. While a click of "Keep all encrypted history"
-    /// is not yet in the store, the checkbox keeps the click: the report, read before the click or before the store
-    /// applied it, says only what was stored then.
-    private func reread(retentionOf session: AccountSession, into figure: ObservedValue<StorageRetentionFacts?>) {
+    /// Reads `session`'s store's report into `figure`, off the main actor; a report that cannot be read is said, with Try
+    /// Again, never left "Measuring…" for good.
+    private func reread(retentionOf session: AccountSession, into figure: ObservedValue<StorageFigure>) {
         let readers = session.surface.readers
         let key = session.surface.key
+        let mine = (retentionReads[key] ?? 0) + 1
+        retentionReads[key] = mine
         tasks.spawn { [weak self] in
-            do {
-                let report = try await readers.read { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }.value
-                let stored = report.record.settings.encryptedHistory == .keptAll
-                var keepsAll = stored
-                if let clicked = self?.keepChoices[key] {
-                    if clicked == stored {
-                        self?.keepChoices[key] = nil
-                    }
-                    keepsAll = clicked
-                }
-                figure.value = StorageRetentionFacts(
-                    usedBytes: report.space.live.value, encryptedBytes: report.encryptedEventBytes.value, keepsAll: keepsAll,
-                    budgetBytes: report.record.settings.budget.value)
-            } catch {
-                Log.ui.error("the storage report could not be read: \(cases: error)")
+            let measured = await StorageChoiceReadBack.report(readers)
+            guard self?.retentionReads[key] == mine else {
+                return
+            }
+            let keepFailed = figure.value.keepFailed
+            switch measured {
+            case .some(let facts): figure.value = StorageFigure(reading: .measured(facts), keepFailed: keepFailed)
+            case .none: figure.value = StorageFigure(reading: .unmeasured, keepFailed: keepFailed)
             }
         }
     }
@@ -577,7 +579,7 @@ package final class SettingsPanes {
         accounts[key] = nil
         openedForPanes[key] = nil
         retention[key] = nil
-        keepChoices[key] = nil
+        retentionReads[key] = nil
         opening.remove(key)
         unopenable.remove(key)
         rows?.removeAll { $0.key == key }
@@ -635,7 +637,7 @@ package final class SettingsPanes {
         if let logs {
             return logs
         }
-        let model = LogExportModel(exporter: window.exporter, time: window.time)
+        let model = LogExportModel(exporter: window.exporter, time: window.time, poster: window.poster, screenReader: window.screenReader)
         logs = model
         return model
     }
