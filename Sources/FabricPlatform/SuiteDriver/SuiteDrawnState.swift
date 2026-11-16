@@ -47,9 +47,13 @@ package enum SuiteDrawnState {
 
     /// `value` as rounded sRGB components, or null.
     static func colour(_ value: CGColor?) -> Any {
-        guard let given = value, let srgb = NSColor(cgColor: given)?.usingColorSpace(.sRGB) else {
-            return NSNull()
+        components(of: value).map { $0 as Any } ?? NSNull()
+    }
+
+    /// The rounded sRGB components of `value`, nil without a colour.
+    static func components(of value: CGColor?) -> [Double]? {
+        value.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }.map { srgb in
+            [srgb.redComponent, srgb.greenComponent, srgb.blueComponent, srgb.alphaComponent].map { (Double($0) * 1000).rounded() / 1000 }
         }
-        return [srgb.redComponent, srgb.greenComponent, srgb.blueComponent, srgb.alphaComponent].map { ($0 * 1000).rounded() / 1000 }
     }
 }
