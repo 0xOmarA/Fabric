@@ -364,8 +364,8 @@ internal import SQLite3
         return hits &+ misses
     }
 
-    /// The handle, or `misuse` once the connection is closed.
-    private func openHandle() throws(SQLiteFailure) -> OpaquePointer {
+    /// The handle, or `misuse` once the connection is closed; internal so the FTS5 bridge registers on it.
+    func openHandle() throws(SQLiteFailure) -> OpaquePointer {
         switch unsafe lifecycle {
         case .open(let handle):
             return unsafe handle
