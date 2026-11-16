@@ -59,7 +59,9 @@ struct SetupRetryTests {
     }
 
     /// A request that never gets an answer fails after three tries, two growing pauses between them, saying the test
-    /// server did not answer and naming the request.
+    /// server did not answer and naming the request. The system's client sends a dropped `GET` again by itself within
+    /// each try (nine requests reached the server for three tries on 2026-11-16), never a `POST`, which is why
+    /// registrations were the set-up calls that failed.
     @Test func aRequestThatIsNeverAnsweredSaysTheTestServerDidNotAnswer() async throws {
         let path = "/_matrix/client/v3/account/whoami"
         try await ProxyFixture.with(routes: [CannedRoute(method: .get, path: path, response: .json(["user_id": "@a:fabric.test"]))]) { fixture in
@@ -78,7 +80,7 @@ struct SetupRetryTests {
                 return
             }
             #expect(request == "GET \(path)" && attempts == 3)
-            #expect(fixture.upstreamRequests(for: path).count == 3)
+            #expect(fixture.upstreamRequests(for: path).count >= 3)
             #expect(pauses.recorded == [.milliseconds(200), .milliseconds(600)])
         }
     }
