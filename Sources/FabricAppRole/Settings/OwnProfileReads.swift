@@ -61,10 +61,8 @@ package final class OwnProfileReads {
     private var lastEnded: ContinuousClock.Instant?
     /// How many activations read the profile, and how many were too soon after a read (tests and diagnostics).
     package private(set) var activations = OwnProfileActivations()
-    /// How many callers wait for the read under way (tests and diagnostics).
-    package var waitingForReadUnderWay: Int {
-        joined?.count ?? 0
-    }
+    /// Called each time a caller of `read` starts waiting for the read under way (tests and diagnostics).
+    package var joinedReadUnderWay: () -> Void = {}
     /// The least time from the end of one read to an activation's read (`OwnProfileActivationSpacing.interval`).
     package static let activationSpacing = OwnProfileActivationSpacing.interval
 
@@ -191,6 +189,7 @@ package final class OwnProfileReads {
         if joined != nil {
             let answer = await TrackedContinuation.wait { (resumer: TrackedResumer<OwnProfileState, Never>) in
                 joined?.append(resumer)
+                joinedReadUnderWay()
             }
             switch occasion {
             case .started, .asked:

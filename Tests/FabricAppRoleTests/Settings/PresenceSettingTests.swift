@@ -144,7 +144,8 @@ struct PresenceSettingTests {
     /// "Show when I'm online" is off and the session has synced; opening Settings asks the server for the account's own
     /// presence; while that read is in flight the person turns the box on; the read answers offline, as it must for a
     /// hidden account. That answer is not judged "the server has presence off": the box stays, and presence is not
-    /// hidden everywhere. Before, it was judged with the choice made after it was asked.
+    /// hidden everywhere. Before, it was judged with the choice made after it was asked. Both reads of the start (the
+    /// follower's own and the one after the session's first sync) are held at the server before the box is turned on.
     @Test
     func anOfflineReadAskedWhileHiddenIsNotJudgedAfterTheBoxIsTurnedOn() async throws {
         // Arrange
@@ -161,7 +162,6 @@ struct PresenceSettingTests {
             readers: try Self.readers(of: session.key, in: scene), feed: Self.feed(in: scene), commands: PresenceInbox(holding: -1), reports: reports)
         _ = await presence.setShowOnline(false)
         presence.startFollowing()
-        // Both reads of the start (the follower's own and the one after the session's first sync) wait at the server.
         await latch.untilHeld(atLeast: 2)
 
         // Act

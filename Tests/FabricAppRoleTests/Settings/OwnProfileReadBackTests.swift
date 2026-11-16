@@ -21,24 +21,25 @@ struct OwnProfileReadBackTests {
         // Arrange
         let server = HeldProfileServer()
         let reads = OwnProfileReads(feed: ChangeFeed(), read: { await server.read() }, stored: { nil }, activations: .notFollowed)
+        let (joins, joined) = AsyncStream<Void>.makeStream()
+        reads.joinedReadUnderWay = { joined.yield(()) }
         var arrivals = server.arrivals.makeAsyncIterator()
+        var waiters = joins.makeAsyncIterator()
         async let opening = reads.read(.asked)
         _ = await arrivals.next()
 
         // Act
         async let readBack = reads.read(.readBack)
         async let joining = reads.read(.asked)
-        for _ in 0..<1_000 where reads.waitingForReadUnderWay < 2 {
-            await Task.yield()
-        }
-        let waiting = reads.waitingForReadUnderWay
+        let first: Void? = await waiters.next()
+        let second: Void? = await waiters.next()
         server.release()
         let openingState = await opening
         let readBackState = await readBack
         let joiningState = await joining
 
         // Assert
-        try #require(waiting == 2, "the read-back and the plain read did not both wait for the opening read: \(waiting)")
+        try #require(first != nil && second != nil, "the read-back and the plain read did not both wait for the opening read")
         #expect(openingState == .loaded(HeldProfileServer.before))
         #expect(joiningState == .loaded(HeldProfileServer.before))
         #expect(readBackState == .loaded(HeldProfileServer.after))
