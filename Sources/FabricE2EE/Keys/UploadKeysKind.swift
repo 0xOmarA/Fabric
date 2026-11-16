@@ -19,8 +19,11 @@ internal import os
 /// One upload exists at a time: every creator uses `UploadKeysPayload.key`, so a second request while one is
 /// live is a no-op (EI 1.13 "at most one batch"). A retry after a lost response or a handover resends the
 /// committed body; the keys it carries have IDs never used before, so a server that stored them skips them
-/// (T1). A server answering a retry with an error is reporting broken local state: the intent fails with a
-/// `fault` log and keys are never regenerated under the same IDs.
+/// (T1). A server that refuses an upload (an error code, or a 4xx without one) gets a new batch under new key IDs
+/// after a growing pause (`pause(afterRefusals:)`: one minute, doubling up to an hour, never giving up): the refused
+/// batch's keys are kept as published, since the server may have stored some of them and other devices may claim
+/// those, its device keys stay unpublished so the next batch carries them again, and a fallback key it carried is
+/// carried anew. Keys are never regenerated under the same IDs, and upkeep never stops for good on one refusal.
 ///
 /// ```swift
 /// try kinds.register(UploadKeysKind(device: own, sender: coordinator, custody: mirror))
@@ -93,7 +96,7 @@ package struct UploadKeysKind: IntentKind {
         case (.generate, .frozen):
             return .next(.upload, payload)
         case (.generate, .planned):
-            return try generate(payload.purpose, in: &txn)
+            return try generate(payload.purpose, refusals: payload.refusals, in: &txn)
         case (.upload, _):
             return .failed(.localFault)
         }
@@ -101,7 +104,7 @@ package struct UploadKeysKind: IntentKind {
 
     /// Sends the frozen body once the mirror holds its watermark.
     package func runRemote(_ step: UploadKeysStep, _ payload: UploadKeysPayload, trace: TraceID) async throws(RemoteFailure)
-        -> UploadKeysOutcome
+        -> UploadKeysAnswer
     {
         guard case .upload = step, case .frozen(let frozen) = payload.stage else {
             throw .classified(.localFault)
@@ -120,14 +123,33 @@ package struct UploadKeysKind: IntentKind {
             received = try await sender.send(
                 FrozenKeysUpload(body: frozen.body), scope: device.scope, options: SendOptions(priority: .userInitiated, trace: trace))
         } catch {
-            throw RemoteFailure(e2ee: error)
+            switch RemoteFailure(e2ee: error) {
+            case .rejected(let code):
+                return .refused(.code(code))
+            case .classified(.permanent):
+                return .refused(.withoutCode)
+            case let other:
+                throw other
+            }
         }
         if case .fail = CrashPoint("e2ee.afterKeyUploadPutBeforeRecord").reach() {
             throw .classified(.ownershipLost)
         }
-        return UploadKeysOutcome(
-            signedCount: received.value.oneTimeKeyCounts.entries[KeyMaintenance.signedAlgorithm] ?? 0,
-            serverDate: received.serverDate)
+        return .stored(
+            UploadKeysOutcome(
+                signedCount: received.value.oneTimeKeyCounts.entries[KeyMaintenance.signedAlgorithm] ?? 0,
+                serverDate: received.serverDate))
+    }
+
+    /// The first pause after a refused batch.
+    package static let firstRefusalPause = Duration.seconds(60)
+    /// The longest pause between refused batches.
+    package static let longestRefusalPause = Duration.seconds(3_600)
+
+    /// The pause before the batch that follows `refusals` refused ones: one minute, doubling, at most an hour.
+    package static func pause(afterRefusals refusals: Int) -> Duration {
+        let doublings = min(max(refusals - 1, 0), 12)
+        return min(firstRefusalPause * (1 << doublings), longestRefusalPause)
     }
 
     /// The instant a publication is stamped with: the answer's own `Date`, else the account clock's time (the server's
@@ -141,12 +163,19 @@ package struct UploadKeysKind: IntentKind {
         return clock?.now() ?? serverDate
     }
 
-    /// Records the authoritative count and publishes the batch.
+    /// Records the authoritative count and publishes the batch, or releases a refused batch and plans the next.
     package func record(
-        _ step: UploadKeysStep, _ response: UploadKeysOutcome, _ payload: UploadKeysPayload, in txn: inout WriteTransaction
+        _ step: UploadKeysStep, _ answer: UploadKeysAnswer, _ payload: UploadKeysPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<UploadKeysStep, UploadKeysPayload> {
         guard case .frozen(let frozen) = payload.stage else {
             return .failed(.localFault)
+        }
+        let response: UploadKeysOutcome
+        switch answer {
+        case .stored(let stored):
+            response = stored
+        case .refused(let refusal):
+            return try release(frozen, refusedWith: refusal, payload, in: &txn)
         }
         let confirmation: CountConfirmation =
             switch payload.purpose {
@@ -183,15 +212,36 @@ package struct UploadKeysKind: IntentKind {
         }
     }
 
-    /// A rejected upload is broken local state: uploads stop and the health view shows the failed intent.
+    /// Never reached for the upload, whose refusals `runRemote` answers as `.refused`; a failure for any other step.
     package func interpret(_ rejection: ErrorCode, at step: UploadKeysStep) -> RejectionMeaning {
-        Log.crypto.fault("key upload rejected: \(rejection.rawValue, privacy: .public); uploads stop until repaired")
+        Log.crypto.fault("key upload step \(step.rawValue, privacy: .public) rejected: \(rejection.rawValue, privacy: .public)")
         return .failure
+    }
+
+    /// Releases the refused batch `frozen` and plans the next one after the pace's pause. Its one-time keys and a
+    /// fallback key it carried stay as published keys, private halves kept, since the server may have stored some
+    /// before refusing; the next batch draws new IDs, carries the device keys while they are unpublished, and carries
+    /// a new fallback key when the refused one did (a later publication supersedes the kept one).
+    private func release(
+        _ frozen: FrozenUpload, refusedWith refusal: UploadRefusal, _ payload: UploadKeysPayload, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StepResult<UploadKeysStep, UploadKeysPayload> {
+        try PreKeyRetention.publishWithoutSupersession(batch: frozen.batch, in: &txn)
+        let purpose: UploadPurpose =
+            switch (payload.purpose, FrozenUploadParts(frozen.body).fallback) {
+            case (.replenish, .include): .replenish(.rotate)
+            case (let same, _): same
+            }
+        let refusals = payload.refusals + 1
+        let pause = Self.pause(afterRefusals: refusals)
+        Log.crypto.fault(
+            "key upload refused (\(refusal.text, privacy: .public)), \(refusals, privacy: .public) in a row; a new batch follows in \(pause.components.seconds, privacy: .public) s"
+        )
+        return .nextAfter(.generate, UploadKeysPayload(purpose: purpose, stage: .planned, refusals: refusals), pause: pause)
     }
 
     /// Never asked: the upload is idempotent.
     package func verify(_ step: UploadKeysStep, _ payload: UploadKeysPayload, trace: TraceID) async
-        -> VerificationOutcome<UploadKeysOutcome>
+        -> VerificationOutcome<UploadKeysAnswer>
     {
         .absent
     }
@@ -208,8 +258,8 @@ package struct UploadKeysKind: IntentKind {
         .resendCommittedBytes
     }
 
-    /// Plans and generates the batch for `purpose`.
-    private func generate(_ purpose: UploadPurpose, in txn: inout WriteTransaction) throws(StoreFailure)
+    /// Plans and generates the batch for `purpose`, after `refusals` refused batches of this intent.
+    private func generate(_ purpose: UploadPurpose, refusals: Int, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<UploadKeysStep, UploadKeysPayload>
     {
         guard case .found(let account) = try OlmAccountStore.account(in: txn) else {
@@ -217,20 +267,45 @@ package struct UploadKeysKind: IntentKind {
             return .failed(.localFault)
         }
         let batch = IntentID.random()
+        let frozenPayload = { (frozen: FrozenUpload) in UploadKeysPayload(purpose: purpose, stage: .frozen(frozen), refusals: refusals) }
         switch try KeyBatchGeneration.plan(for: purpose, account: account, in: txn) {
         case .nothing:
             return .succeeded
         case .confirmation:
             let frozen = FrozenUpload(batch: batch, body: .object(JSONObject()), output: .noOutboundOutput)
-            return .next(.upload, UploadKeysPayload(purpose: purpose, stage: .frozen(frozen)))
+            return .next(.upload, frozenPayload(frozen))
         case .upload(let plan):
             switch try KeyBatchGeneration.generate(plan, account: account, device: device, batch: batch, in: &txn) {
             case .generated(let frozen):
-                return .next(.upload, UploadKeysPayload(purpose: purpose, stage: .frozen(frozen)))
+                return .next(.upload, frozenPayload(frozen))
             case .failed(let fault):
                 Log.crypto.fault("key batch generation failed: \(cases: fault)")
                 return .failed(.localFault)
             }
+        }
+    }
+}
+
+/// What the server answered an upload.
+package enum UploadKeysAnswer: Sendable, Equatable {
+    /// It stored the keys.
+    case stored(UploadKeysOutcome)
+    /// It refused the batch.
+    case refused(UploadRefusal)
+}
+
+/// How the server refused an upload.
+package enum UploadRefusal: Sendable, Equatable {
+    /// With this error code.
+    case code(ErrorCode)
+    /// With a 4xx and no code, or an interactive-auth challenge no key upload can satisfy.
+    case withoutCode
+
+    /// The code, or a word for its absence, for the log.
+    var text: String {
+        switch self {
+        case .code(let code): code.rawValue
+        case .withoutCode: "no code"
         }
     }
 }

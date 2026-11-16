@@ -123,7 +123,7 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         }
         return DirectoryReads(
             account: grant.account, user: registered.userId, device: registered.deviceId, source: access, time: access.time,
-            reach: DirectoryReach(scope: grant.scope))
+            reach: DirectoryReach(scope: grant.scope), access: registered.access)
     }
 
     /// Whether a read of `grant`'s account that has not answered yet waits for an owner (2.4, 6.2): a homeserver read

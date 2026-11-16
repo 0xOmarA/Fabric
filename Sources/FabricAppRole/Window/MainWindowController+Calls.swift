@@ -17,8 +17,14 @@ internal import os
 /// (3.25.6, CR-W14-24): the privacy setting's refusal asks to open System Settings, any other failure says "Couldn't
 /// share your screen", and neither places a call.
 extension MainWindowController {
-    /// Whether the call command `command` applies now.
+    /// Whether the call command `command` applies now. Answer Call and Decline Call apply while a call of any signed-in
+    /// account rings for the user, whatever the window shows, so the keyboard reaches a ring from anywhere in the app.
     func canPerformCall(_ command: MenuCommand) -> Bool {
+        switch command {
+        case .answerCall: return ringingCall(answerable: true) != nil
+        case .declineCall: return ringingCall(answerable: false) != nil
+        default: break
+        }
         guard let session else {
             return false
         }
@@ -45,8 +51,38 @@ extension MainWindowController {
         case .startVideoCall: startCall(.video, in: session)
         case .shareMyScreen: shareScreen(in: session)
         case .showCallWindow: session.calls.reopenWindow(preferring: session.shownRoom)
+        case .answerCall: answerRingingCall(.answer)
+        case .declineCall: answerRingingCall(.decline)
         default: break
         }
+    }
+
+    /// The call ringing for the user that Answer Call or Decline Call acts on, with its account: the shown account's
+    /// call in the shown conversation first, then the shown account's, then another signed-in account's, each in room
+    /// order. `answerable` keeps only calls the room lets the user answer. Only accounts offered calls ring (ES 1.4.7).
+    func ringingCall(answerable: Bool) -> (session: AccountSession, room: RoomId, call: CallID)? {
+        var sessions = session.map { [$0] } ?? []
+        sessions += openedSessions().filter { opened in !sessions.contains { $0 === opened } }
+        for session in sessions where session.calls.offersCalls {
+            let rooms = session.calls.coordinator.ringingRooms(answerable: answerable)
+            let preferred = session.shownRoom.flatMap { rooms.contains($0) ? $0 : nil }
+            for room in [preferred].compactMap(\.self) + rooms {
+                if let call = session.calls.live[room]?.call.call {
+                    return (session, room, call)
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Window › Answer Call and Decline Call: answers or declines the call `ringingCall` names, as the ring mirror's
+    /// Accept and Not Now do, as work of its account's scope. Answering opens the call window; neither changes the main
+    /// window's account or conversation.
+    private func answerRingingCall(_ action: CallAction) {
+        guard let ringing = ringingCall(answerable: action == .answer) else {
+            return
+        }
+        handleCall(action, call: ringing.call, in: ringing.room, of: ringing.session)
     }
 
     /// The call button as the header and the profile panel draw it: the call rule's item, and while the rule offers a

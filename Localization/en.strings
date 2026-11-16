@@ -336,6 +336,17 @@
 /* Agent activity: a read of a resource that does not exist (a URI Fabric does not offer). */
 "agentsToolReadResource" = "Read a resource";
 
+/* Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed). */
+"agentsToolReadMedia" = "Read an attachment";
+
+/* Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB". */
+/* @args size:text */
+"agentsToolReadMediaOfSize" = "Read an attachment (%1$@)";
+
+/* Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB". */
+/* @args name:user, size:text */
+"agentsToolReadNamedMedia" = "Read “%1$@” (%2$@)";
+
 /* Agent activity: events pushed into the app's session with the names and message text of the people who wrote them. */
 "agentsToolPushWithText" = "Push events with names and text";
 
@@ -1157,6 +1168,12 @@
 
 /* Window menu item that shows the call window. */
 "menuCallWindow" = "Call Window";
+
+/* Window menu item that answers the call ringing for the user, from whichever window is in front. */
+"menuAnswerCall" = "Answer Call";
+
+/* Window menu item that declines the call ringing for the user, from whichever window is in front. */
+"menuDeclineCall" = "Decline Call";
 
 /* Title of the Help menu. */
 "menuHelp" = "Help";
@@ -4783,6 +4800,9 @@
 /* Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB"). */
 /* @args size:text */
 "settingsMediaCacheUsage" = "Downloaded media uses %1$@ on this Mac.";
+
+/* Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so. */
+"settingsLogExportExplanation" = "Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens.";
 
 /* Settings › Messages & Media: the media cache line when its size cannot be read. */
 "settingsMediaCacheUnreadable" = "Fabric couldn't read the media cache's size.";

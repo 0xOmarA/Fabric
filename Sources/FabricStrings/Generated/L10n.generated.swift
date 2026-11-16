@@ -290,6 +290,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity: a read of a resource that does not exist (a URI Fabric does not offer).
     case agentsToolReadResource
 
+    /// Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed).
+    case agentsToolReadMedia
+
+    /// Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB".
+    case agentsToolReadMediaOfSize
+
+    /// Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB".
+    case agentsToolReadNamedMedia
+
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
     case agentsToolPushWithText
 
@@ -1085,6 +1094,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Window menu item that shows the call window.
     case menuCallWindow
+
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    case menuAnswerCall
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    case menuDeclineCall
 
     /// Title of the Help menu.
     case menuHelp
@@ -4428,6 +4443,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB").
     case settingsMediaCacheUsage
 
+    /// Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so.
+    case settingsLogExportExplanation
+
     /// Settings › Messages & Media: the media cache line when its size cannot be read.
     case settingsMediaCacheUnreadable
 
@@ -5041,6 +5059,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsToolReadResource:
             L10nTemplate(segments: [
                 .literal("Read a resource"),
+            ])
+        case .agentsToolReadMedia:
+            L10nTemplate(segments: [
+                .literal("Read an attachment"),
+            ])
+        case .agentsToolReadMediaOfSize:
+            L10nTemplate(segments: [
+                .literal("Read an attachment ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .agentsToolReadNamedMedia:
+            L10nTemplate(segments: [
+                .literal("Read “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(")"),
             ])
         case .agentsToolPushWithText:
             L10nTemplate(segments: [
@@ -6134,6 +6170,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuCallWindow:
             L10nTemplate(segments: [
                 .literal("Call Window"),
+            ])
+        case .menuAnswerCall:
+            L10nTemplate(segments: [
+                .literal("Answer Call"),
+            ])
+        case .menuDeclineCall:
+            L10nTemplate(segments: [
+                .literal("Decline Call"),
             ])
         case .menuHelp:
             L10nTemplate(segments: [
@@ -11038,6 +11082,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" on this Mac."),
             ])
+        case .settingsLogExportExplanation:
+            L10nTemplate(segments: [
+                .literal("Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens."),
+            ])
         case .settingsMediaCacheUnreadable:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't read the media cache's size."),
@@ -12472,6 +12520,33 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsToolReadResource(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsToolReadResource, arguments: [])
+    }
+
+    /// Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadMedia, arguments: [])
+    }
+
+    /// Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB".
+    ///
+    /// - Parameters:
+    ///   - size: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadMediaOfSize(size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadMediaOfSize, arguments: [.plain(size)])
+    }
+
+    /// Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB".
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - size: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadNamedMedia(name: UserText, size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadNamedMedia, arguments: [.user(name), .plain(size)])
     }
 
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
@@ -14620,6 +14695,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuCallWindow(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuCallWindow, arguments: [])
+    }
+
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAnswerCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAnswerCall, arguments: [])
+    }
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuDeclineCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuDeclineCall, arguments: [])
     }
 
     /// Title of the Help menu.
@@ -23874,6 +23965,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsMediaCacheUsage(size: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsMediaCacheUsage, arguments: [.plain(size)])
+    }
+
+    /// Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsLogExportExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsLogExportExplanation, arguments: [])
     }
 
     /// Settings › Messages & Media: the media cache line when its size cannot be read.

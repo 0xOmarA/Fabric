@@ -87,7 +87,7 @@ final class VerificationDevice: Sendable {
         let rooms = RoomRecipientsBoard()
         let encryption = EncryptionContext(
             device: own, facts: rooms, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: time.timeSource)
-        let parts = KindParts(own: own, sender: sender, custody: ImmediateCustody(), encryption: encryption, clock: clock)
+        let parts = KindParts(own: own, sender: sender, custody: ImmediateCustody(), encryption: encryption, clock: clock, readers: store.readers)
         let complete = try parts.kinds(registry: IntentKindRegistry(), flows: parts.service(over: IntentKindRegistry()))
         let creator = IntentCreator(kinds: complete)
         let service = parts.service(over: complete)
@@ -293,6 +293,8 @@ private struct KindParts {
     let encryption: EncryptionContext
     /// The homeserver clock fed by every response.
     let clock: ObservedHomeserverClock
+    /// The store's readers, on which the to-device kind reads its recipients' trust.
+    let readers: ReaderPool
 
     /// The verification service creating intents of `registry`.
     func service(over registry: IntentKindRegistry) -> VerificationService {
@@ -309,7 +311,7 @@ private struct KindParts {
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(QueryKeysKind(device: own, sender: sender, changes: .serverChanges, answers: flows))
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
-        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
+        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: readers))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
         try kinds.register(GatedSendKind())
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))

@@ -15833,7 +15833,12 @@ Again's Cancel closing the sheet once).
   methods as on the method page (3.22.5): the browser buttons, the "OR" divider and the password field. Primary: Sign
   In, which over an empty password refuses it ("Enter your password.") and sends nothing; Cancel at its foot closes
   the sheet (also on a server that offers no method) and leaves the account soft logged out with its banner, and
-  while an attempt runs the page is busy and Cancel stops the attempt. Check: `escapeClosesEveryFormSheet`. When an
+  while an attempt runs the page is busy and Cancel stops the attempt. Once the server accepted, the status line reads
+  "Checking that this is still your Mac's session…" while Fabric checks that the session is still this Mac's device;
+  when that check fails for a reason that can pass it reads "Couldn't reach example.org. Trying again…" and the check
+  goes again on the app's growing pause until it is answered, and Cancel still stops it. Nothing ends this Mac's
+  session except an answer that proves another account or another device (EI 1.11 in 30-e2ee-and-identity.md). Check:
+  `checkingTheDeviceIsShownAndCancelStopsIt`, `escapeClosesEveryFormSheet`. When an
   app's request started it (an intent of agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
   the user knows an app asked before typing a password (CR-W14-30). A refused password is a refusal of input under the
   field. Check: `reauthAndVerificationSheetsSayWhichAppAsked`; renders with and without the block.
@@ -16650,7 +16655,8 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   accepts." shows under the photo); failed (an inline error line (2.11 part 1) with Try Again under the photo). This is the
   Matrix profile; Messages' "Name and Photo Sharing" stays excluded (1.4). VoiceOver: one button "Profile photo" with
   the action Choose Photo, and Remove Photo while a photo is set; in the Photo sheet the image is an adjustable element
-  whose arrow keys move it, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
+  ("Photo position": VoiceOver's adjust zooms) whose arrow keys move it, with the actions Move Up, Move Down, Move Left
+  and Move Right moving it by the arrow keys' step, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
   `photoOverTheUploadLimitShowsTooLarge`.
 - Name: a field row that commits on Return or when it loses focus and reverts on Escape (`setProfileField`
   `displayname`; an emptied field sends `deleteProfileField`). Matrix ID: a value row, selectable.
@@ -17414,7 +17420,8 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   ─────────────────────────────────────────────────────────────────────────────────
   Logs
   [ Export Logs… ]
-  Saves the last 24 hours of Fabric's logs to a file you choose. Recovery keys and tokens are removed first.
+  Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people,
+  conversations and messages. It does not contain message text, names, keys or tokens.
 ```
 
 - Return key (ES 1.8.6 rule 2): a radio group headed "When writing a message, press Return to": "Send the message" (the
@@ -17434,7 +17441,9 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   row's menu (3.8.3). Check: `viewSourceFollowsTheDeveloperSetting` (the menu item is present exactly while the box is
   checked).
 - Logs: Export Logs… (also in the Help menu, 3.29), a push button with the help line "Saves the last 24 hours of
-  Fabric's logs to a file you choose. Recovery keys and tokens are removed first." It opens the export panel of [S30]
+  Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not
+  contain message text, names, keys or tokens." (On a Mac set to keep private log data, an administrator's export shows
+  user, room and event IDs in clear; the line says so rather than promise only that keys are removed.) It opens the export panel of [S30]
   (PN 1.14: the last 24 hours of the bundle's subsystem, the agent's entries merged for a non-admin user, the
   recovery-key and token scan before writing). Check: PN 1.14's export tests; render of the section.
 
@@ -17862,8 +17871,10 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   reaches its buttons; it never makes Fabric active. Answering from it changes neither the main window's account nor
   its selection.
 - Keyboard and VoiceOver: Full Keyboard Access reaches Decline and Accept, and Return activates Accept while the
-  mirror has focus. When the mirror appears VoiceOver announces once "Video call from Ava Chen" ("Voice call from",
-  "Screen sharing from"); the mirror is a group labelled the same way.
+  mirror has focus; Window › Answer Call ⌃⌘A and Decline Call ⌃⌘X do the same from anywhere in the app (3.29.6). When
+  the mirror appears VoiceOver announces once, at high priority, "Video call from Ava Chen" ("Voice call from",
+  "Screen sharing from"); the mirror returning after Fabric was in the background, or its content changing, announces
+  nothing more for the same call. The mirror is a group labelled the same way.
 - Motion: it slides up 12 pt and fades in over `standard`; under Reduce Motion it fades over `quick`.
 
 Checks: `ringMirrorLayout` (kept, extended: frames at 1440 x 900 with the list pane shown, with footer lines, with
@@ -19000,7 +19011,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
 | Conversation | Reply ⌘R, Reply in Thread ⇧⌘R, Add Reaction… ⌘T, Edit Last Message ⌘E \| Add to Favourites, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M \| Move to Low Priority, Tags › \| Copy Link to Conversation \| Start Video Call, Start Voice Call, Share My Screen… \| Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Favourite › \| Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Jump to Date… ⇧⌘T \| Back ⌘[, Forward ⌘] \| Verify Ava Chen… \| Leave Conversation…, or over a held conversation Forget Conversation… or Remove from List… |
-| Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window \| Bring All to Front |
+| Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window, Answer Call ⌃⌘A, Decline Call ⌃⌘X \| Bring All to Front |
 | Help | the Help search field (system) \| Fabric Help, Keyboard Shortcuts ⌘/ \| Export Logs…, Report a Problem… \| Contact Server Support… |
 
 What each item does, when it is shown and when it is disabled is in the subsections below, in 3.3 to 3.5 for the
@@ -19255,8 +19266,17 @@ all (3.3.5). Over a preview, an invite or a held conversation it is hidden.
 While a call rings, connects or is live, the split button's states are 3.25.1's table, which replaces revision 2's
 [D26] table: the button reads Join while the conversation's call rings for the user and the answering fact holds,
 and shows the in-call state while the call is under way. Join, the in-call state and the docked call bar's Show Call
-Window call one action (3.25.1). The menu bar needs no Join item: its counterparts are the ring mirror's Accept and
-Window › Call Window. The placing items, in the split button's menu and in the Conversation menu, are enabled only
+Window call one action (3.25.1). The menu bar's counterparts are Window › Answer Call ⌃⌘A, Decline Call ⌃⌘X and Call
+Window. Answer Call and Decline Call do what the ring mirror's Accept and Not Now do, from any window of the app and
+whatever conversation is shown, so a keyboard user reaches a ring without the ringing conversation open and without
+moving to the mirror. They sit in the Window menu, with Call Window, because they act on the app rather than on the
+main window: they keep working under a sheet and from the Settings and call windows (3.29.2). Each is enabled while a
+call of a signed-in account offered calls rings for the user, Answer Call only where the room lets the user answer
+(3.25.5); otherwise disabled. With several rings, they act on the shown account's call in the shown conversation, then
+the shown account's, then another account's, in room order. Answering opens the call window and changes neither the
+main window's account nor its conversation. The keys: ⌃⌘A and ⌃⌘X mean nothing in macOS, the text system or Slack, and
+neither is a Slack habit that would answer or decline by surprise (⇧⌘A is Slack's unreads, ⇧⌘D its sidebar; ⌃⌘D is the
+system's Look Up). The placing items, in the split button's menu and in the Conversation menu, are enabled only
 while none of the account's calls rings, connects, is live or is held, and they are disabled offline.
 
 - The header and the menu bar never disagree: a placing item is enabled in one exactly when it is enabled in the
@@ -19332,6 +19352,7 @@ path. Nothing else is rebound, and Slack's single-key shortcuts on a selected me
 | ⇧⌘T, threads | the header's Threads tab, no key | ⇧⌘T is Jump to Date… (CR-W14-26) |
 | ⌘1 to ⌘9, switch workspace | ⌘1 to ⌘9 go to favourites; space tiles ⌃⌘2 to ⌃⌘6; accounts through View > Account › | revision 2's favourites keys stand (3.4.10, 3.5.9) |
 | Escape marks the channel read; ⇧Escape marks everything read | not adopted. Escape closes the innermost transient surface (ES 1.8.7); opening a conversation reads it, and ⇧⌘U marks it read or unread | Fabric has no mark-everything-read command |
+| answering a huddle invitation with the pointer | Window › Answer Call ⌃⌘A and Decline Call ⌃⌘X, from any window while a call rings (3.29.6) | a ring must be reachable from the keyboard wherever the person is; ⌃⌘A and ⌃⌘X have no macOS or Slack meaning, so no habit answers or declines by surprise |
 
 Keys that are not menu items:
 

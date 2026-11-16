@@ -188,6 +188,104 @@ struct WindowAccountSwitchTests {
         #expect(shown.1 == Self.others[1])
     }
 
+    /// Holds the first opening of another account's session the window asks for, as a busy Mac would.
+    static func holdFirstOpening(of window: MainWindowController) -> HeldFirstPass {
+        let held = HeldFirstPass()
+        let opener = window.openAccount
+        window.openAccount = { account in
+            await held.pass()
+            return await opener(account)
+        }
+        return held
+    }
+
+    /// A destination in another account (a notification's click) whose session takes a moment to open lands nowhere
+    /// once the person chose a conversation in the list meanwhile: the window stays on the person's choice. Without the
+    /// order kept, the window switched account a moment later and threw the choice away.
+    @Test func aDestinationInAnotherAccountLandingAfterAListChoiceIsDropped() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let first = open.account.key
+        try await open.showHeader(of: open.rooms[0])
+        let held = Self.holdFirstOpening(of: window)
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        window.navigate(to: .room(AppScene.secondAccount, .room(Self.others[1]), via: []))
+        await open.scene.settle { held.gate.waiting == 1 }
+        try await open.showHeader(of: open.rooms[1])
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let shown = (window.session?.surface.key, window.session?.shownRoom, window.header.content?.conversation)
+        await open.close()
+
+        // Assert
+        #expect(shown.0 == first, "the window switched to \(String(describing: shown.0))")
+        #expect(shown.1 == open.rooms[1])
+        #expect(shown.2 == open.rooms[1].rawValue)
+    }
+
+    /// Two notifications clicked in quick succession: the first names a message of another account, whose session takes
+    /// a moment to open; the second a conversation of the shown account, which shows at once. The first lands nowhere,
+    /// and the window ends on the second.
+    @Test func aMessageDestinationLandingAfterALaterDestinationIsDropped() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let first = open.account.key
+        try await open.showHeader(of: open.rooms[0])
+        let held = Self.holdFirstOpening(of: window)
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        window.navigate(to: .event(AppScene.secondAccount, Self.others[0], try EventId("$older:fabric.test"), .main))
+        await open.scene.settle { held.gate.waiting == 1 }
+        window.navigate(to: .room(first, .room(open.rooms[1]), via: []))
+        await open.scene.settle { window.header.content?.conversation == open.rooms[1].rawValue }
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let shown = (window.session?.surface.key, window.session?.shownRoom)
+        await open.close()
+
+        // Assert
+        #expect(shown.0 == first, "the window switched to \(String(describing: shown.0))")
+        #expect(shown.1 == open.rooms[1])
+    }
+
+    /// Choosing the second account in the account tile's menu, then the shown one again before the second's session
+    /// opened, leaves the window on the shown account: the person chose it last.
+    @Test func anAccountSwitchLandingAfterALaterChoiceIsDropped() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let first = open.account.key
+        try await open.showHeader(of: open.rooms[0])
+        let held = Self.holdFirstOpening(of: window)
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        func choose(_ account: AccountKey) throws {
+            let item = try #require(window.accountMenu().items.first { $0.representedObject as? String == account.rawValue })
+            _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        }
+        try choose(AppScene.secondAccount)
+        await open.scene.settle { held.gate.waiting == 1 }
+        try choose(first)
+        _ = await open.scene.rest()
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let shown = (window.session?.surface.key, window.session?.shownRoom)
+        await open.close()
+
+        // Assert
+        #expect(shown.0 == first, "the window switched to \(String(describing: shown.0))")
+        #expect(shown.1 == open.rooms[0])
+    }
+
     /// When the shown account is signed out or removed, the window switches to the next account in the menu's order,
     /// or to the sign-in when none is left (3.19): retiring the second account while the window shows it brings back
     /// the first; retiring the first then shows the sign-in.

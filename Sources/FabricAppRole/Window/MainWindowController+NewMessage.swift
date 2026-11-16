@@ -144,8 +144,10 @@ extension MainWindowController {
             return
         }
         let links = session.surface.links
+        let landing = newMessageLookup
         session.ui.spawn { [weak self, weak session] _ in
             let lookup = await links.conversation(with: people)
+            await landing(people)
             guard let self, let session, self.session === session, self.newMessage?.ticket == ticket else {
                 return
             }

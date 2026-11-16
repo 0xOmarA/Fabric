@@ -32,6 +32,7 @@ import Testing
             let mac = try await OwnOtherDevice.create(oracle, user: device.user, device: device.core.own.device)
             try await identity.install(
                 [try other.deviceKeys(signedBy: identity.selfSigning), try mac.deviceKeys(signedBy: identity.selfSigning)], in: device)
+            try await identity.markVerifiedHere(in: device)
             let groups = try await VodozemacGroup.create(oracle, count: 2)
             let requested = groups[0]
             let unrequested = groups[1]
@@ -93,6 +94,7 @@ import Testing
             let mac = try await OwnOtherDevice.create(oracle, user: device.user, device: device.core.own.device)
             try await identity.install(
                 [try other.deviceKeys(signedBy: identity.selfSigning), try mac.deviceKeys(signedBy: identity.selfSigning)], in: device)
+            try await identity.markVerifiedHere(in: device)
             let groups = try await VodozemacGroup.create(oracle, count: 400)
             let plans = try groups.enumerated().map { index, group in
                 MegolmEvents.Plan(group: group, id: try EventId("$e\(index):fabric.test"), sender: bob, payload: MegolmEvents.text("m\(index)", room: room))

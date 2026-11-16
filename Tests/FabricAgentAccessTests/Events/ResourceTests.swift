@@ -284,9 +284,10 @@ struct ResourceTests {
         #expect(other.failure == nil)
     }
 
-    /// Media handles (4.8): an `m1.` handle opens to the event, file and encryption it sealed for its own client and
-    /// account only; another client's tokens, another account's (with the same keys or its own), a tampered handle and
-    /// the same reference sealed as another token kind are all `cursor_invalid`.
+    /// Media handles (4.8): an `m1.` handle opens to the event, file, approval and expiry it sealed for its own client
+    /// and account only; another client's tokens, another account's (with the same keys or its own), a tampered handle
+    /// and the same reference sealed as another token kind are all `cursor_invalid`. The handle never carries the file's
+    /// source or key: its plaintext is the reference alone.
     @Test func mediaHandlesAreBoundToTheirClientAndAccount() async throws {
         // Arrange
         let keys = try await FixedKeys().keys(for: AccessWorld.aliceKey)
@@ -295,18 +296,18 @@ struct ResourceTests {
         let otherAccountSameKeys = AccessTokens(client: AccessWorld.client, account: AccessWorld.aliceWorkKey, keys: keys)
         let otherAccount = AccessTokens(
             client: AccessWorld.client, account: AccessWorld.aliceWorkKey, keys: try await FixedKeys().keys(for: AccessWorld.aliceWorkKey))
-        let encrypted = MediaReference(event: try EventId("$photo:example.org"), file: .thumbnail, encryption: ["v": "v2", "key": ["k": "secret"]])
-        let plain = MediaReference(event: try EventId("$file:example.org"), file: .main, encryption: nil)
-        let handle = try MediaHandle.seal(encrypted, tokens: mine)
-        let plainHandle = try MediaHandle.seal(plain, tokens: mine)
+        let thumbnail = MediaReference(event: try EventId("$photo:example.org"), file: .thumbnail, approval: 3, epoch: [1, 2, 3, 4, 5, 6, 7, 8], expires: .seconds(3_600))
+        let main = MediaReference(event: try EventId("$file:example.org"), file: .main, approval: 3, epoch: [1, 2, 3, 4, 5, 6, 7, 8], expires: .seconds(7_200))
+        let handle = try MediaHandle.seal(thumbnail, tokens: mine)
+        let mainHandle = try MediaHandle.seal(main, tokens: mine)
         var tampered = Array(handle)
         let middle = tampered.count / 2
         tampered[middle] = tampered[middle] == "A" ? "B" : "A"
-        let asEventCursor = try mine.seal(encrypted, for: .eventCursor).text
+        let asEventCursor = try mine.seal(thumbnail, for: .eventCursor).text
 
         // Act
         let opened = try MediaHandle.open(handle, tokens: mine)
-        let openedPlain = try MediaHandle.open(plainHandle, tokens: mine)
+        let openedMain = try MediaHandle.open(mainHandle, tokens: mine)
         let refusals = [
             Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: otherClient) },
             Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: otherAccountSameKeys) },
@@ -317,9 +318,65 @@ struct ResourceTests {
 
         // Assert
         #expect(handle.hasPrefix("m1."))
-        #expect(opened == encrypted)
-        #expect(openedPlain == plain)
+        #expect(opened == thumbnail)
+        #expect(openedMain == main)
         #expect(refusals == Array(repeating: "cursor_invalid", count: 5))
+        #expect(Set(String(decoding: thumbnail.jsonValue().encoded(), as: UTF8.self).split(separator: "\"").map(String.init)).isDisjoint(with: ["url", "key", "file_url"]))
+    }
+
+    /// A media handle works for the approval and the agent start it was issued in, for an hour: the same grant reads
+    /// it a second before the hour ends; at the hour, under the grant's next generation (approved again, narrowed or
+    /// changed) or in another agent start it is `cursor_expired`, so a link outlives neither the approval nor the hour.
+    @Test func mediaHandlesEndWithTheirApprovalTheirAgentStartAndTheirHour() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let keys = try await FixedKeys().keys(for: AccessWorld.aliceKey)
+        let tokens = AccessTokens(client: AccessWorld.client, account: AccessWorld.aliceKey, keys: keys)
+        let clock = MediaHandleClock(epoch: AgentStartEpoch(time: world.time.timeSource), time: world.time.timeSource)
+        let restarted = MediaHandleClock(epoch: AgentStartEpoch(time: world.time.timeSource), time: world.time.timeSource)
+        let grant = Self.aliceGrant
+        let changed = AccessGrant(
+            client: grant.client, account: grant.account, user: grant.user, scope: grant.scope, consentedClasses: grant.consentedClasses,
+            generation: grant.generation + 1)
+        let event = try EventId("$photo:example.org")
+        let handle = try MediaHandle.issue(event, file: .main, grant: grant, tokens: tokens, clock: clock)
+
+        // Act
+        await world.time.advance(by: .seconds(3_599))
+        let withinTheHour = try MediaHandle.open(handle, tokens: tokens, grant: grant, clock: clock)
+        let otherApproval = Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: tokens, grant: changed, clock: clock) }
+        let otherStart = Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: tokens, grant: grant, clock: restarted) }
+        await world.time.advance(by: .seconds(1))
+        let atTheHour = Self.refusal { () throws(ToolError) in _ = try MediaHandle.open(handle, tokens: tokens, grant: grant, clock: clock) }
+
+        // Assert
+        #expect(withinTheHour.event == event)
+        #expect(withinTheHour.file == .main)
+        #expect(otherApproval == "cursor_expired")
+        #expect(otherStart == "cursor_expired")
+        #expect(atTheHour == "cursor_expired")
+        await world.finish()
+    }
+
+    /// A result's `resource_link` blocks (5.10): one per `uri` of a `media` object, in order, named "Attachment" and never
+    /// by the file's own name; a media URI anywhere else (in a message's text, or a `uri` outside `media`) is no link.
+    @Test func resultsLinkEachMediaURIOnce() {
+        // Arrange
+        let structured: JSONValue = [
+            "messages": [
+                ["id": "$a:example.org", "text": "see fabric://media/m1.fake", "media": ["uri": "fabric://media/m1.one", "name": "secret plans.pdf"]],
+                ["id": "$b:example.org", "uri": "fabric://media/m1.elsewhere"],
+                ["id": "$c:example.org", "media": ["name": "no link.txt"]],
+                ["id": "$d:example.org", "media": ["uri": "fabric://media/m1.two"]],
+            ]
+        ]
+
+        // Act
+        let links = MediaLinks.of(structured)
+
+        // Assert
+        #expect(links == ["fabric://media/m1.one", "fabric://media/m1.two"])
+        #expect(MediaLinks.name == "Attachment")
     }
 
     /// The code of the error `body` throws, or `nil` when it returns.

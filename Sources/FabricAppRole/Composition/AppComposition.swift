@@ -556,6 +556,12 @@ package final class AppComposition {
                 sealing: CustodianAccessSealing(custodian: environment.custodian), signals: process.signals, clocks: environment.serverClocks),
             agentActivity: AgentActivityReader(
                 agentStore: process.agentStore, paths: process.system.paths, sealing: CustodianAccessSealing(custodian: environment.custodian),
+                attachmentName: { account, event in
+                    guard case .readers(let readers) = await process.runtime.accounts.readers(for: account) else {
+                        return nil
+                    }
+                    return try? await readers.read { snapshot throws(StoreFailure) in try AttachmentNames.name(of: event, account: account, in: snapshot) }.value
+                },
                 conversationName: { [locale = parts.locale] account, room in
                     guard case .readers(let readers) = await process.runtime.accounts.readers(for: account) else {
                         return nil
@@ -719,7 +725,8 @@ package final class AppComposition {
                 access: surface.account.access, versions: surface.serverFacts.values.versions, policy: AccountManagementPolicy(surface.serverFacts)))
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
-            sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities,
+            sender: process.environment.network.sender, networkChanges: process.environment.network.changes, recording: parts.recording,
+            start: start, capabilities: capabilities,
             poster: services.poster)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
