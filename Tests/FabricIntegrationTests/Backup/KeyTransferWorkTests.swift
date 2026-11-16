@@ -124,7 +124,10 @@ struct KeyTransferWorkTests {
         var readable: [Int] = []
         var start = 0
         var count = 0
-        for length in lengths {
+        for (page, length) in lengths.enumerated() {
+            try #require(
+                start <= length && length <= text.count,
+                "page \(page + 1) of the export ends at byte \(length), after a page ending at \(start), but the file holds \(text.count) bytes")
             count += try decryptor.decrypt(Array(text[start..<length])).count
             if length == text.count {
                 count += try decryptor.finish().count
