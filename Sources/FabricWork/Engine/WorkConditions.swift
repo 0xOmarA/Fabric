@@ -37,6 +37,9 @@ package enum WorkConditionEvent: Sendable, Hashable {
     case credentials(CredentialEpoch)
     /// The system woke from sleep.
     case wake
+    /// The path stayed satisfied but now routes through another primary interface: a VPN connected or disconnected, or
+    /// the Mac moved from Wi-Fi to Ethernet. A server that was out of reach may be reachable now.
+    case networkChanged
 }
 
 /// Whether a network path is available (`NWPathMonitor`'s status, backbone 4.6 `connectivity`).

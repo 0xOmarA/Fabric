@@ -1292,7 +1292,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `prefsSectionTitle` | 15 bold, one line, line height 20 | no | `bodyText` | [C69]; 3.24 pane layout |
 | `prefsDescription` (section descriptions, status lines, empty list cards) | 15 regular, line height 22 | no | `metaText` | [C69]; 3.24 pane layout; Slack's Preferences descriptions (`preferences/003`) |
 | `prefsBody` (checkbox and radio titles, read-only values) | 15 regular, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout |
-| `prefsHelp` (help under a control, "Here's an example:") | 13 regular, line height 18 | no | `metaText` | [C69]; 3.24 pane layout; Slack's "Here's an example:" (`preferences/045`) |
+| `prefsHelp` (help under a control) | 15 regular, line height 22 | no | `metaText` | [C69]; 3.24 pane layout; Slack sets every Preferences help line at 15 pt (`preferences/056`) |
+| `prefsCaption` ("Here's an example:", a Settings row's weather line, 3.21.1) | 13 regular, line height 18 | no | `metaText` | [C69]; 3.24 pane layout; Slack's "Here's an example:" (`preferences/045`) |
 | `prefsLabel` (the label line over a pop-up, field or value, a radio group's label) | 15 bold, one line, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout; Slack's "What to notify you about" (`preferences/003`) |
 | `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5, selected too | no | `prefsNavText`; selected `prefsNavSelectedText` | 3.24 pane list; Slack's labels measure #0F0F0F in light and #FFFFFF in dark (`preferences/003`, `004`) |
 | `prefsNavAccount` (an account row's display name) | 15 regular, one line, line height 19.5 | no | `prefsNavText`; selected `prefsNavSelectedText` | 3.24 pane list, as Slack's sidebar person rows set names |
@@ -2494,7 +2495,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Picker categories | `clock`, `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
 | Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | system button image | revision 2 [R] |
 | Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | | revision 2 [R] |
-| Settings panes | `gearshape`, `at`, `bell.badge`, `lock`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle`, `app.connected.to.app.below.fill`, `paintbrush`, `plus.circle` | the Settings toolbar (General, Accounts, Notifications, Privacy & Security, Media, Calls, Storage, Advanced, Agents) | system toolbar | revision 2 style; Privacy & Security takes Slack's own Privacy glyph, the outline `lock` (`preferences/057`) |
+| Settings panes | `gearshape`, `at`, `bell.badge`, `lock`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle`, `point.3.connected.trianglepath.dotted`, `paintbrush`, `plus.circle` | the Settings toolbar (General, Accounts, Notifications, Privacy & Security, Media, Calls, Storage, Advanced, Agents) | system toolbar | revision 2 style; Privacy & Security takes Slack's own Privacy glyph, the outline `lock` (`preferences/057`) |
 | Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `display`, `chevron.up`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | the call window's controls (Slack's huddle toolbar: `display` for the screen share, `chevron.up` on the camera's split segment, `ellipsis` turned upright for more) | template, `callControlOnGlyph` on an on control, white otherwise | revision 3 (Slack huddle) |
 | Call window and docked call bar | `headphones`, `paperplane`, `arrow.down.right.and.arrow.up.left.rectangle`, `arrow.up.left.and.arrow.down.right.rectangle`, `arrow.up.forward.square`, `square` | the title's, the docked bar's and the header's in-call headphones, the invited badge on the peer's tile, the size button (to the small window, to the large window), the docked bar's Show Call Window (Slack's pop-out: `arrow.up.forward.square` in front of `square`) | template white | revision 3 (Slack huddle) |
 
@@ -4478,7 +4479,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   side. A pill naming another person, a room or `@room` is 14 pt Medium
   (`mentionOther`) in `mentionOtherText` on `mentionOtherFill`.
   Clicking a person pill opens the profile card [S13]; a room pill opens the
-  room or its preview [S15].
+  room or its preview [S15]. A pill reads the person's or room's name as this
+  Mac knows it, else its identifier, never the text the sender wrapped the link
+  in. `@room` is drawn as a pill but is no link: the arrow, nothing to press.
 - The pointer over a link, a person pill or a room pill is the pointing hand,
   as Slack's, and the arrow over the rest of the text; the hand shows only
   where a click would reach the link (the rule of the hover, [C51]), so never
@@ -7615,12 +7618,13 @@ Additions of CR-W14-22:
     ("You haven't blocked anyone.", `preferences/057`). Loading: two [C38]
     skeleton rows. Delete on a selected row does what its remove button does.
   - Status line: one sentence in `prefsDescription` ending with a period,
-    with at most one push button trailing when both fit, under it otherwise.
+    with at most one push button 12 pt under it at the leading edge, as
+    Slack's panes place it (`preferences/045`), never trailing.
   - Quiet link: `accent` text with no border, as Slack's Edit links, with the
     link role.
   - Banner: a [C37] banner as wide as the measure at the top of the section
     it concerns (`states/036`).
-  - Example card: "Here's an example:" in `prefsHelp`, 6 pt, then a card
+  - Example card: "Here's an example:" in `prefsCaption`, 6 pt, then a card
     (radius 8, a 1 pt `hairline`, 12 pt padding) that draws real components
     at the setting's value: a message row [C40] for the text size
     (`preferences/040`).
@@ -13350,8 +13354,9 @@ quotes the message it asks about: a bordered card (12 pt radius, 1 pt `hairline`
 sentences in 14/20 `metaText`; then, on the Ask to join sheet, the message field; then the buttons, Cancel outlined and
 Join or Ask to Join in `primaryGreen`. Neither button is destructive.
 
-Wording: the title names the room by its name, else its alias, else reads "Join this conversation?" ("Ask to join this
-conversation?"). Under the title, in this order: the room card with the room's address and member count when known
+Wording: the title names the room by its name, else its alias, else its ID, so a person always sees which room they
+are asked about (the hostile-input audit's A7). A link to a message of a room the account cannot preview asks
+'Join "#alias:server"?' (or the room's ID) the same way, never naming it by the link's text. Under the title, in this order: the room card with the room's address and member count when known
 ("#climbing:example.org · 212 members"; with neither, no card); with more than one account signed in, the account the
 request goes from ("You're joining as @omar:example.org." on the Join sheet, "You're asking as @omar:example.org." on
 the Ask to join sheet); and on the Ask to join sheet only, "The people who manage it decide whether to let you in." The
@@ -16224,10 +16229,10 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
 - Restoration: the window restores the last chosen pane or account row and each account's last tab (3.24.2), also
   after a relaunch; each pane keeps its scroll position while the app runs. Check: `settingsWindowUsesTheSidebarList`
   (pane, account and tab restored after a relaunch).
-- Help: a system help button (`NSButton`, `bezelStyle = .helpButton`) at the trailing end of every pane header, 24 pt
-  from the column's trailing edge and centred on the title row. It opens Fabric Help at that pane's anchor
-  (`NSHelpManager.openHelpAnchor(_:inBook:)`). This is Slack's "About notifications" link in a Mac control
-  (`preferences/003`). Check: `everyPaneHasAHelpButtonWithItsAnchor`.
+- Help: none while Fabric ships no help book (owner decision 15: a control that cannot work is left out). Slack's
+  "About notifications" link (`preferences/003`) becomes a system help button at the trailing end of every pane
+  header, 24 pt from the column's trailing edge and centred on the title row, opening Fabric Help at that pane's anchor
+  (`NSHelpManager.openHelpAnchor(_:inBook:)`), only once a help book exists.
 - Keyboard: ⌘W closes; Escape does not close the window (it closes only the innermost sheet or popover, 3.0). The
   pane list is first in the key-view loop, then the header's tab row (account rows only), then the pane's controls
   in reading order, then the help button. Check: `KeyViewLoopAudit` over every pane.
@@ -16243,8 +16248,8 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   `NSVisualEffectView` or `NSSplitView` in the columns, no view of the list allowing vibrancy, the band between the
   selections and the column the surface's colour from top to bottom, light and dark); `GlassAudit` rule
   `settingsWindowCarriesNoFabricGlass`.
-- Slack's measures at 2x: the first row's selection starts 16 pt under the header's hairline; every row but the hairline
-  is 32 pt, its selection 28 pt tall (2 pt inside the row) from 16 pt in to the list's trailing edge at 221 pt, radius
+- Slack's measures at 2x: the first row's selection starts 16 pt under the header's hairline; every row
+  is 32 pt (Add Account… 49 pt, the hairline's band under its 32), its selection 28 pt tall (2 pt inside the row) from 16 pt in to the list's trailing edge at 221 pt, radius
   4; glyphs centre 16.5 pt inside the selection, labels start 32 pt inside it on a baseline 19 pt under its top.
   Check: `rowsSitOnSlacksLines`, `chosenRowIsSlacksBluePillAndHoverIsSlacksGrey`.
 - Account rows come first: one per signed-in account, in the order the accounts were added (the account menu's order,
@@ -16267,7 +16272,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   VoiceOver's press, or Return or Space while the arrow keys rest on it opens the sign-in window [S22] and the list keeps
   its selection. Check: `addAccountTileIsTheListsNeutralGrey`. Check: `addAccountRowOpensSignIn`, `voiceOverReadsEveryAccountAndPaneInTheList`.
 - A 1 pt `hairline` along the selections' span (16 pt to the list's trailing edge), 8 pt above and below, as Slack's
-  sidebar separates its groups.
+  sidebar separates its groups: drawn by Add Account…'s row in a 17 pt band under its 32 pt, never a row of its own
+  (AppKit lists every table row to an assistive application out of process, and a hairline row read as an empty row
+  and cell). The band takes no click and no hover. Check: `theHairlineIsDrawnUnderAddAccountAndIsNoRow`.
 - Pane rows, 32 pt each: a 13 pt SF Symbol (Slack's glyphs are 13 to 14 pt across and 13 pt tall) in `prefsNavGlyph`,
   Slack's neutral glyph grey (monochrome, as Slack's outline glyphs are and as Fabric's own sidebar glyphs are, 3.4),
   then the pane's name in `prefsNavRow`, in Slack's row ink `prefsNavText`. Slack's own outline icons are its artwork;
@@ -16286,7 +16293,7 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   visibility", `preferences/003`): "Messages & media", "Privacy & security", "Account information", "Server
   settings". Citations elsewhere in this document keep the older capitalisation ("Privacy & Security") as names of
   these sections.
-  | Agents | `app.connected.to.app.below.fill` | `.agents(request:)` | 3.24.13 |
+  | Agents | `point.3.connected.trianglepath.dotted` (an outline, as every other pane's glyph) | `.agents(request:)` | 3.24.13 |
   | Storage | `internaldrive` | `.storage` | 3.24.11 |
   | Advanced | `gearshape` | `.advanced` | 3.24.12 |
 
@@ -16312,15 +16319,15 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   Mac is unverified (3.14's Settings badge). On the selected row the pill and dot turn `prefsNavSelectedText`. Nothing
   else carries a badge. Check: `settingsNavBadgesFollowTheirFacts` (the pill counts pending requests and goes at
   zero; the dot shows exactly while an account's `SecurityOverview` reports this Mac unverified).
-- Keyboard: ↑ and ↓ move the selection to the previous or next account or pane row and choose it at once, passing
-  over the hairline and staying at either end; they also rest on Add Account…, which then draws Slack's focus look on
+- Keyboard: ↑ and ↓ move the selection to the previous or next account or pane row and choose it at once, staying
+  at either end; they also rest on Add Account…, which then draws Slack's focus look on
   its pill (`channel-management/032`, `042`): a 1 pt `prefsNavFocusRing` line in a 3 pt `prefsNavFocusHalo` halo that
   reaches the pill's edge, the line 3:1 on the card in all four appearances (the selection's dark blue is not) and
   never the selection's blue, so it reads as focus and not as a second selection, while the selection stays where it
   was, and Return or Space opens sign-in
   from there; type-select works on names; Tab leaves the list.
-  VoiceOver: the list reads as a list, "Settings sections", with one row for each account, Add Account… and each pane, never the
-  hairline; rows read "Ava Chen, @ava:example.org, account", "Guest account" for a guest, "Add Account…", "Agents, 1
+  VoiceOver: the list reads as a list, "Settings sections", with one row for each account, Add Account… and each pane, and nothing
+  else; rows read "Ava Chen, @ava:example.org, account", "Guest account" for a guest, "Add Account…", "Agents, 1
   request waiting", "Privacy & Security, this Mac isn't verified", and the chosen row reads as selected. Check:
   `upAndDownStopOnAddAccountAndMoveTheSelectionWithAFocusRing`, `addAccountRowOpensSignIn`, `voiceOverReadsEveryAccountAndPaneInTheList`,
   `aLoneAccountShowsItsWholeName`;
@@ -16403,7 +16410,7 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   - Banner: a [C37 Banner] (warning, error or info) as wide as the measure, at the top of the section it concerns;
     one sentence and at most one button, as Slack's in-pane banners (`states/036`, `preferences/056`). Content, never
     glass.
-  - Example card: "Here's an example:" in `prefsHelp`, 6 pt, a card of radius 8 with a 1 pt `hairline` edge and 12 pt
+  - Example card: "Here's an example:" in `prefsCaption`, 6 pt, a card of radius 8 with a 1 pt `hairline` edge and 12 pt
     padding that draws real components at the setting's value (`preferences/040`).
 - Under the pointer (the lead's rules of 2026-11-13; in this window SwiftUI's own hover, the pointing hand through
   `PointerCursor`): everything a click acts on shows the pointing hand (buttons, pop-ups, checkbox and radio marks and
@@ -16523,7 +16530,7 @@ zoom disabled, width 780 in every pane, height kept, title per pane, last pane, 
 it); `everyPaneUsesThePreferencesLayout` (replaces `everyPaneUsesTheClassicFormStyle`); `settingsRowsFitTheMeasure`
 (replaces `accountsTabLabelsFitTheirColumn`); `settingsPaneListOrderIsFixed`; `settingsAccountRowsFollowTheRegistry`;
 `addAccountRowOpensSignIn`; `settingsNavBadgesFollowTheirFacts`; `settingsDestinationsLandOnTheirRow`;
-`everyPaneHasAHelpButtonWithItsAnchor`; `settingsWritesApplyAtOnce`; `failedSettingsWriteRestoresTheRowAndSaysWhy`;
+`settingsWritesApplyAtOnce`; `failedSettingsWriteRestoresTheRowAndSaysWhy`;
 `emptySectionsLeaveNoHeadingOrHairline`; `noAccountShowsTheSignInLine`; `settingsRowsFillWithinOneFrame`;
 `perAccountPanesFollowTheAccountPopUp` (two accounts with different pushers and ignore lists: Notifications and
 Privacy & Security show the Account pop-up, and Other apps, Blocked people and the stand-ins in W14.11's slots show
@@ -17159,7 +17166,9 @@ sections with full-width hairlines and never box a section's contents.
   ID"; Delete unblocks the selected row. Checks: `blockedPeopleListsTheIgnoreListAndUnblocks`,
   `addingABlockedPersonWritesTheIgnoreList`, `blockedPeopleFollowsOtherDevices`.
 - Encryption section: five groups as wide as the measure, 20 pt apart, with no card, border or hairline between them
-  (Slack's panes never draw cards), top to bottom:
+  (Slack's panes never draw cards); each group is its `prefsLabel` title, then its line as a status line (C69), its
+  button 12 pt under the line at the leading edge, Message keys' two buttons side by side 8 pt apart under its title,
+  top to bottom:
   "This Mac" (W14.11's verification row: whether this Mac is verified, with Verify This Mac…, whose sheet holds Reset
   Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11), "Recovery"
   (W14.11's key storage line and its repair button, 3.14.12), "Key backup" (W14.11's "Back up message keys" checkbox and
@@ -18673,6 +18682,20 @@ Fabric-drawn viewer and no separate gallery window.
 - Share: the system share submenu (`NSSharingServicePicker.standardShareMenuItem`) over the decrypted temporary copy.
 - Dragging an image, a video or a file card out of the transcript, the photo grid or the Files tab uses
   `NSFilePromiseProvider` and writes the decrypted file at drop time (ES 1.5.9).
+- Received files are handled as a browser handles downloads (hostile-input audit A5). Every file Fabric writes where
+  the person or another app can open it carries the quarantine mark (`com.apple.quarantine`, written by
+  `ReceivedFileMark`: quarantined, downloaded, the time, Fabric as the agent; no origin, which only the person's
+  quarantine events database could hold and Fabric does not write): the copy Quick Look and the
+  player read (which Quick Look's Open With hands on), Save…, a file dragged out and a file shared. A file that cannot
+  take the mark is handed to nobody. The name shown on the card, in the Files tab, in Quick Look's title and offered for
+  saving is one name, `MediaMessage.fileName(body:)`: `filename`, else `body`, through `SafeFileName` (no path, no
+  leading dot, no control, directional or invisible characters, each run of spaces one space, at most 200 bytes). When
+  the name's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a
+  shortcut, an installer package), the card's kind line reads "Terminal Settings · Can run on this Mac" (the system's
+  name for the type); when the declared type differs from the name's, "PDF document · Sent as PNG image"; and Open (a
+  click on the card, the Files tab, search's files) asks "Open “run.command”?" first. SVG, HTML and other web content,
+  by declared type, extension or first bytes, is never handed to Quick Look or the player: opening it says "This file
+  is a web page or drawing, which Fabric doesn't preview. Save it to open it in another app."
 - Every item acts on content already shown, so none is gated by the server, the room or the account kind (owner
   decision 15). Open in Quick Look is always enabled (3.26.2 shows the loading state). Save…, Save All…, Copy Image
   and Share are disabled only while the file has not finished downloading and decrypting (a temporary state), with
@@ -19746,8 +19769,9 @@ only. Cancel is the default (Return) and trails; the destructive button sits bef
 
 - Sign Out of All Devices: title "Sign Out of All Devices?", the text "This signs @you:example.org out everywhere,
   including this Mac. Devices that sign in again need your recovery key to read earlier encrypted messages.", then,
-  when this Mac holds message keys that are in no trusted backup, the keys-at-risk line of the Sign Out… consent (EI
-  1.11) in a warning card (radius 8, `bannerWarningFill`, 12 pt padding, a 16 pt outline `exclamationmark.triangle` in
+  when this Mac holds message keys that are in no trusted backup, or when Fabric could not read whether they are (then
+  "Fabric couldn't check whether your message keys are backed up. If they are not, you will lose access to your
+  encrypted messages."), the keys-at-risk line of the Sign Out… consent (EI 1.11) in a warning card (radius 8, `bannerWarningFill`, 12 pt padding, a 16 pt outline `exclamationmark.triangle` in
   `bannerWarningGlyph`, the sentence in 13/18 `bodyText`); Sign Out of All Devices (destructive) and Cancel (default).
   The request is `POST /logout/all`, which takes no further authentication.
 - Deactivate: title "Deactivate @you:example.org?", the text "You can't use this account or get its Matrix ID back.

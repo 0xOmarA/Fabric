@@ -160,8 +160,6 @@ nonisolated package enum AppCopy {
     }
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
-    /// The question of a link to a room the account has not joined.
-    package static let joinQuestion = "Join this room?"
     /// What joining a linked room does.
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
@@ -222,6 +220,19 @@ nonisolated package enum AppCopy {
         }
     }
 
+    /// The question before opening `name`, a received file `warning` describes (hostile-input audit A5): what kind of file
+    /// it is, and that opening it can run it.
+    package static func openReceivedFileQuestion(_ name: String, _ warning: ReceivedFileWarning) -> Confirmation {
+        let detail: String =
+            switch warning {
+            case .runs(let kind):
+                "“\(name)” is \(kind), which can run commands or install software on this Mac. Open it only if you trust the person who sent it."
+            case .typeDiffers(let kind, let declared):
+                "“\(name)” was sent as \(declared), but its name makes it \(kind). Open it only if you trust the person who sent it."
+            }
+        return Confirmation(message: "Open “\(name)”?", detail: detail, confirmTitle: "Open")
+    }
+
     /// The Appearance pane's text size label.
     package static let textSizeLabel = "Text size:"
     /// A text size in points.
@@ -265,11 +276,21 @@ nonisolated package enum AppCopy {
         }
     }
 
-    /// The sign-out question's sentences about the message keys it loses.
+    /// The warning card of Sign Out of All Devices? (DESIGN 3.30.5, Y-38): the keys-at-risk sentence when this Mac holds
+    /// message keys no trusted backup has, and also when the backup's state could not be read (`risk` nil), since not
+    /// knowing is not safe; no card only when every key is known to be backed up or there are none.
+    package static func signOutEverywhereKeys(_ risk: SignOutRisk?) -> String? {
+        guard let risk else {
+            return keysLost(nil)
+        }
+        return risk.keysAtRisk > 0 ? keysLost(risk) : nil
+    }
+
+    /// The sign-out question's sentences about the message keys it loses; when the backup's state could not be read
+    /// (`risk` nil) it says so and what is at stake, never that nothing is.
     static func keysLost(_ risk: SignOutRisk?) -> String {
         guard let risk else {
-            return "Fabric couldn't check whether your message keys are backed up. Any that aren't can't be read again after you sign out "
-                + "unless another device has them."
+            return "Fabric couldn't check whether your message keys are backed up. If they are not, you will lose access to your encrypted messages."
         }
         let keys = risk.keysAtRisk == 1 ? "1 message key" : "\(risk.keysAtRisk) message keys"
         switch (risk.trustedBackup, risk.keysAtRisk) {

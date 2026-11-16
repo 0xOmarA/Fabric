@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricStrings
 import FabricPresentation
 import FabricRichText
 import FabricStore
@@ -183,7 +184,8 @@ struct RoomLinksCompositionTests {
         #expect(open.scene.prompts.confirmations.isEmpty)
     }
 
-    /// A link to a room the account is invited to shows the invite and joins nothing.
+    /// An `action=join` link to a room the account is invited to shows the invite and asks 'Join "Invited"?' over it
+    /// (DESIGN 3.15.5), naming the room by its name; Cancel joins nothing.
     @Test func invitedRoomLinkShowsTheInviteWithoutJoining() async throws {
         // Arrange
         let invited = try RoomId("!invited:fabric.test")
@@ -192,6 +194,7 @@ struct RoomLinksCompositionTests {
         }
 
         let mark = LinkMark(open)
+        open.scene.prompts.confirmation = .cancelled
 
         // Act
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/invited:fabric.test?via=fabric.test&action=join", in: open.account.key))
@@ -202,7 +205,7 @@ struct RoomLinksCompositionTests {
 
         // Assert
         #expect(shown == invited)
-        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(open.scene.prompts.confirmations.map(\.message) == [L10n.joinLinkTitle(room: UserText("Invited"))])
         #expect(!intents.contains("sync.membership"))
     }
 

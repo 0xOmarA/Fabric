@@ -10,7 +10,8 @@ package import FabricProtocol
 /// ever reaches disk (ES 1.5.7, attack R2-NOTIFICATIONS-17), and FabricMedia, which the agent cannot link (G3), is not
 /// involved.
 ///
-/// A read is bounded to `limit` bytes: a larger answer is refused as `tooLarge` with its size before any decryption,
+/// A read is bounded to `limit` bytes: the request layer cuts a larger answer one byte past it (`SendOptions.answerLimit`),
+/// and either way it is refused as `tooLarge` with at least that size, before any decryption,
 /// which keeps one read inside the agent's footprint budget and the 6 MiB outbound line bound (AA 3.7, AA-B4).
 ///
 /// ```swift
@@ -55,7 +56,11 @@ package struct AttachmentReads: Sendable {
         let locator = MediaLocator(generation: await generation())
         do {
             return try await locator.read(
-                uri, through: sender, scope: scope, options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: trace)))
+                uri, through: sender, scope: scope,
+                options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: trace, answerLimit: .atMost(bytes: Self.limit))))
+        } catch .protocolViolation(.tooLarge(let cut)) {
+            // The request layer cut the answer one byte past the read's own limit: the same refusal as the body check's.
+            throw .tooLarge(bytes: Int64(cut) + 1)
         } catch {
             throw .network(error)
         }
