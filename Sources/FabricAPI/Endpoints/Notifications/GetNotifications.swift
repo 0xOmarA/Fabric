@@ -126,7 +126,7 @@ package struct GetNotificationsResponseNotifications: JSONCodable, Equatable {
         profileTag = try json.decodeOptional(String.self, at: "profile_tag")
         read = try json.decode(Bool.self, at: "read")
         roomId = try json.decode(RoomId.self, at: "room_id")
-        ts = try json.decode(Int64.self, at: "ts")
+        ts = WireNumber.integer(try json.decode(Int64.self, at: "ts"))
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

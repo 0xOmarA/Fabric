@@ -472,6 +472,9 @@ struct RoomFormFlowTests {
         Self.press(titled(FormsCopy.joinAll).first)
         await model.settled()
         Self.apply(page)
+        Self.press(page.question?.joinButton)
+        await model.settled()
+        Self.apply(page)
         Self.press(titled(FormsCopy.askToJoin).first)
         let askedBeforeSending = gateways.asked
         let ask = try #require(asks.first)
@@ -532,6 +535,9 @@ struct RoomFormFlowTests {
         let asks = titled(FormsCopy.askToJoin).count
         model.knock(children[3], message: "Again")
         Self.press(titled(FormsCopy.joinAll).first)
+        await model.settled()
+        Self.apply(page)
+        Self.press(page.question?.joinButton)
         await model.settled()
 
         // Assert
