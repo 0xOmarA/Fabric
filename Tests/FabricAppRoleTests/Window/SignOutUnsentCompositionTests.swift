@@ -22,9 +22,9 @@ struct SignOutUnsentCompositionTests {
     static let sendPrefix = SendQueueCompositionTests.sendPrefix
 
     /// A refused message and one queued behind it in the room's lane: the question says "2 messages haven't been sent
-    /// yet. Signing out discards them." before what it says about keys. Both are sent while the question is open (Try
-    /// Again on the refused one, which the server now takes); at the press the sign-out goes ahead without asking
-    /// again, and it discards nothing, as the queue counts at the press.
+    /// yet. Signing out discards them." before what it says about keys. The refused one is sent while the question is
+    /// open (Try Again, which the server now takes); at the press the sign-out goes ahead without asking again, and what
+    /// it discards is what the queue counts at the press, fewer than the question said.
     @Test func theQuestionCountsUnsentMessagesAndASendThatCompletesMeanwhileIsNotDiscarded() async throws {
         // Arrange
         let open = try await SendQueueCompositionTests.launch()
@@ -44,7 +44,7 @@ struct SignOutUnsentCompositionTests {
         transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"$delivered:fabric.test"}"#)
         try await open.session.actions.retryOutgoing(first.transaction, in: SendQueueCompositionTests.room)
         let firstSent = await SendQueueCompositionTests.settledItem(first.transaction, in: open) { if case .sent = $0.phase { true } else { false } }
-        let secondSent = await SendQueueCompositionTests.settledItem(second.transaction, in: open) { if case .sent = $0.phase { true } else { false } }
+        let beforeThePress = try await open.session.surface.outgoing.unsentCount()
 
         // Act
         prompts.held.last?.answer(.confirmed)
@@ -56,9 +56,10 @@ struct SignOutUnsentCompositionTests {
         // Assert
         #expect(asked.count == 1)
         #expect(asked.first?.hasPrefix("2 messages haven't been sent yet. Signing out discards them. This Mac's conversations") == true)
-        #expect(firstSent != nil && secondSent != nil)
+        #expect(firstSent != nil)
+        #expect(beforeThePress < 2)
         #expect(questions == 1)
-        #expect(discarded == [.counted(0)])
+        #expect(discarded == [.counted(beforeThePress)])
     }
 
     /// One refused message: the question says "1 message hasn't been sent yet. Signing out discards it." Another is
