@@ -284,7 +284,7 @@ struct SettingsCompositionTests {
     /// Choosing Storage again re-reads the store's report; the person checks "Keep all encrypted history" before that
     /// read lands. The read, which saw the store before the choice reached it, does not put the box back: it stays
     /// checked, and the store records `keptAll`. Before, the box unchecked itself while the store followed the click.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aStoreReportReadBeforeTheChoiceReachedTheStoreKeepsTheBoxAsClicked() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)

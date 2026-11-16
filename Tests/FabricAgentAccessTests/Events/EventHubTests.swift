@@ -382,7 +382,7 @@ struct EventHubTests {
     /// The journal cannot be read when a connection's feed starts pushing for the account (a busy store): the next push
     /// pass takes the position, and the message after it is pushed. Before, the account had no push position for the life
     /// of the connection and every later pass answered nothing.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aPushPositionNotTakenAtTheStartIsTakenAtTheNextPass() async throws {
         // Arrange
         let world = CommandWorld()

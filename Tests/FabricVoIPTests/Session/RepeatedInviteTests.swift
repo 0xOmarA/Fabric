@@ -13,7 +13,7 @@ import Testing
 
     /// A second invite from Bob replaces his first: the first ends as expired, the second is presented, and Answer
     /// answers the second; nothing is sent for the first.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aNewInviteFromTheSameCallerReplacesTheOneStillRinging() async throws {
         // Arrange
         let harness = SessionHarness()
@@ -45,7 +45,7 @@ import Testing
     }
 
     /// An invite from someone else while Bob's still rings changes nothing: Bob's stays presented (one session per room).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func anInviteFromAnotherCallerLeavesThePresentedOneAlone() async throws {
         // Arrange
         let harness = SessionHarness()

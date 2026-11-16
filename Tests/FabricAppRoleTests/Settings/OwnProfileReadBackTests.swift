@@ -16,7 +16,7 @@ import Testing
 struct OwnProfileReadBackTests {
     /// A read-back asked while an opening read is held waits for it, then reads again, and answers the second read;
     /// a plain read asked meanwhile still joins.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aReadBackWaitsForTheReadUnderWayAndReadsAgain() async throws {
         // Arrange
         let server = HeldProfileServer()

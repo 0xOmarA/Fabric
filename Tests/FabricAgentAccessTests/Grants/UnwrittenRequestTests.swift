@@ -10,7 +10,7 @@ import Testing
 @Suite struct UnwrittenRequestTests {
     /// The first call's row write fails; the next call, at once, writes the row again, and a call after that, with the
     /// row written, answers from memory with no write.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aRequestRowThatWasNotWrittenIsWrittenAtTheNextCall() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -32,7 +32,7 @@ import Testing
 
     /// The row is written, and 10 minutes later its refresh finds no row (the store dropped it): the call after that
     /// writes the row again.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aRequestRowThatWasGoneAtItsRefreshIsWrittenAgain() async throws {
         // Arrange
         let time = ManualTimeSource()

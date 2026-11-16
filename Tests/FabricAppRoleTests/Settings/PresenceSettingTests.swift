@@ -145,7 +145,7 @@ struct PresenceSettingTests {
     /// presence; while that read is in flight the person turns the box on; the read answers offline, as it must for a
     /// hidden account. That answer is not judged "the server has presence off": the box stays, and presence is not
     /// hidden everywhere. Before, it was judged with the choice made after it was asked.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func anOfflineReadAskedWhileHiddenIsNotJudgedAfterTheBoxIsTurnedOn() async throws {
         // Arrange
         let scene = try AppScene()

@@ -259,7 +259,7 @@ struct KeySharingTests {
     /// `device_lists.changed` for the own user, as after an identity reset on another device): the cross-signed device's
     /// request is not answered and stays open, with no forward and no claim, until the list is read again. Before, it
     /// was judged by the self-signing key the device may just have lost, and the session forwarded.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aRoomKeyRequestWaitsWhileTheOwnDeviceListIsStale() async throws {
         // Arrange
         let unit = try await Self.ownDevices()

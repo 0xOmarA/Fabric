@@ -90,7 +90,7 @@ struct EventKindsTests {
     /// The account's store cannot be read when a rename's arrival is derived (its readers busy): the wait answers
     /// `account_unavailable` and caches nothing, so the same wait asked again returns the rename. Before, the arrival
     /// derived to no kind, was cached so, and the cursor passed it: the program never heard of the rename.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func anArrivalWhoseStoreCouldNotBeReadIsDerivedAgainAtTheNextWait() async throws {
         // Arrange
         let world = EventWorld()

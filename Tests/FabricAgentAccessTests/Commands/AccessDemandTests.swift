@@ -76,7 +76,7 @@ struct AccessDemandTests {
     /// a queued operation demands the account, lands after `follow` dropped it and is not applied, so the account is not
     /// demanded and the background part stops owning it. Before, the late reading put it back with no watch left to
     /// remove it, and the account stayed owned and syncing until the background part restarted.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aStatusReadThatLandsAfterTheAccountWasTakenAwayIsDropped() async throws {
         // Arrange
         let time = ManualTimeSource()

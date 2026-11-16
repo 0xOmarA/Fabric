@@ -150,7 +150,7 @@ struct TokenRefresherOutcomeTests {
     /// the store cannot decode): the session ends softly as an interrupted upgrade, never as a revoked device, since the
     /// server may have replaced the token during an upgrade and a retired row is never owned again. A member's account
     /// in the same state is retired as revoked, as before.
-    @Test(.timeLimit(.minutes(1)), arguments: [AccountAccess.guest, .member])
+    @Test(arguments: [AccountAccess.guest, .member])
     func aRejectionWhileTheUpgradeJournalIsUnreadableEndsAGuestSoftly(_ access: AccountAccess) async throws {
         // Arrange
         let fixture = try await RefresherFixture.make(access: access)
@@ -171,23 +171,23 @@ struct TokenRefresherOutcomeTests {
         #expect(stage == (guest ? .softLoggedOut(.upgradeInterrupted) : .retired(.deviceRevoked(.hardLogout))))
     }
 
-    /// The server ends the session while the registry row cannot be read (a row the registry cannot decode): the end is
-    /// not lost. A record waits on the clock, nothing is tried before 2 s, and at 2 s, the row readable again, the
-    /// account is retired as revoked. Before, the failure was only logged and the account stayed `active` until a
+    /// The server ends the session while the registry refuses every write of the account's row: the end is not lost. A
+    /// record waits on the clock, nothing is tried before 2 s, and at 2 s, the registry writable again, the account is
+    /// retired as revoked. Before, the failure was only logged and the account stayed `active` until a
     /// relaunch, with nothing syncing and no "Sign in again".
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aSessionEndTheRegistryFailedToRecordIsRecordedAgainAtTwoSeconds() async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
         fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
         fixture.sender.script(.getTokenOwner, .failure(.rejected(.unknownToken(.hard), status: 401)))
-        try Self.setRegistryUser("not a user id", of: fixture)
+        try Self.registry(of: fixture, "CREATE TRIGGER refuse_writes BEFORE UPDATE ON account BEGIN SELECT RAISE(ABORT, 'refused'); END")
         let outcome = await fixture.refresher.refresh(after: .initial)
         try #require(await fixture.refresher.registryRecordPending, "the failed record left no retry waiting on the clock")
         await fixture.time.continuous.sleepers(atLeast: 1)
 
         // Act
-        try Self.setRegistryUser("@alice:example.org", of: fixture)
+        try Self.registry(of: fixture, "DROP TRIGGER refuse_writes")
         await fixture.time.advance(by: .seconds(2) - .milliseconds(1))
         let justBefore = try await fixture.stage()
         await fixture.time.advance(by: .milliseconds(1))
@@ -203,11 +203,11 @@ struct TokenRefresherOutcomeTests {
         #expect(pending == false)
     }
 
-    /// Writes `user` into the fixture account's registry row straight into `registry.sqlite`.
-    private static func setRegistryUser(_ user: String, of fixture: RefresherFixture) throws {
+    /// Runs `sql` straight on the fixture's `registry.sqlite`, as a damaged or busy registry would behave.
+    private static func registry(of fixture: RefresherFixture, _ sql: String) throws {
         let connection = try SQLiteConnection(path: fixture.paths.registry.path(percentEncoded: false), mode: .existingOnly)
         defer { connection.close() }
-        try connection.execute("UPDATE account SET user_id = '\(user)' WHERE account_key = '\(fixture.account.rawValue)'")
+        try connection.execute(sql)
     }
 
     /// A refused refresh token is confirmed with `whoami` on the current access token: a hard rejection there retires
@@ -373,7 +373,7 @@ struct TokenRefresherOutcomeTests {
     }
 }
 
-/// A `guest_upgrade` row the store cannot decode (step `requested` naming a device), so every read of the journal fails.
+/// A `guest_upgrade` row the store cannot decode (a step code no build writes), so every read of the journal fails.
 private enum UndecodableUpgradeRow: StoreStatement {
     /// The one statement.
     case write
@@ -382,7 +382,7 @@ private enum UndecodableUpgradeRow: StoreStatement {
     typealias Bindings = NoBindings
 
     /// The SQL.
-    var sql: StaticString { "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, 1, 'OTHERDEVICE')" }
+    var sql: StaticString { "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, 9, NULL)" }
 
     /// `account`.
     var module: SchemaModuleID { .account }

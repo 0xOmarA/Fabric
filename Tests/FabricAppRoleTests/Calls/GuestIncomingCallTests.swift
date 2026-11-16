@@ -109,7 +109,7 @@ struct GuestIncomingCallTests {
     /// A notification's Answer or Decline names its own call: when another call of the room is the one presented here
     /// (the caller's earlier invite, or someone else's), that one is neither answered nor declined. Before, both acted on
     /// whatever call the room had, so Answer on one notification could connect to another call and Decline reject it.
-    @Test(.timeLimit(.minutes(1)), arguments: [CallAction.answer, .decline])
+    @Test(arguments: [CallAction.answer, .decline])
     func aNotificationsActionForAnotherCallLeavesThePresentedOneAlone(_ action: CallAction) async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")

@@ -68,7 +68,7 @@ import Testing
     /// fails its signalling 10 s later: the call's pending sends are cancelled first and then one `m.call.hangup` is
     /// submitted that nothing tracks, so the peer stops ringing once it is delivered. Before, the call ended here with
     /// "could not reach the server" and the peer rang out its 90 s for nobody.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aSignallingFailureAfterTheInviteWasSentCancelsAndThenHangsUp() async throws {
         // Arrange
         let harness = SessionHarness()

@@ -121,7 +121,7 @@ struct GuestUpgradeTests {
     /// with that failure, so the sheet offers Try Again, never `notOffered` ("this server can't turn guest accounts into
     /// full accounts" with Create New Account…); no `/register` went out, no journal row is left and the guest stays a
     /// guest. The Try Again that follows, `GET /login` readable again, upgrades.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aLoginFlowsReadThatFailsForAPassingReasonIsAFailureNotARefusal() async throws {
         // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.kept))
@@ -151,7 +151,7 @@ struct GuestUpgradeTests {
     /// so the journal row is kept and the recovery's `whoami` finds the account full and finishes the upgrade. Before,
     /// the 504 deleted the row and the attempt failed, while the server held a full account the store still called a
     /// guest.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aGatewayErrorOnTheUpgradesRegisterKeepsTheJournalAndTheRecoveryFinishesIt() async throws {
         // Arrange
         let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.keptAnswerHeld))

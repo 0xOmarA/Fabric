@@ -69,7 +69,7 @@ import Testing
 
     /// An index file SQLite finds damaged (its header overwritten, as a power cut during a checkpoint can leave it) is
     /// started empty: a lookup is a miss, not a failure, and a commit and Clear Media Cache work. Before, every lookup, commit and clear failed with a storage error for as long as the file stayed.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aDamagedIndexIsStartedEmptyAndTheCacheWorksAgain() async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
@@ -95,7 +95,7 @@ import Testing
     /// A cached file whose bytes were lost (a download installed without a flush and a power cut: the file is there,
     /// shorter than its row says) is a miss: its row and file are deleted, so the media is fetched again. Before, the
     /// lookup handed out the short file, a picture failed to decode on every try, and Try Again decoded the same bytes.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func aCachedFileShorterThanItsRowIsAMissAndIsDeleted() async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")

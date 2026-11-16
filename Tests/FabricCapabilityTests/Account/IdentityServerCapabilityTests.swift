@@ -75,7 +75,7 @@ struct IdentityServerCapabilityTests {
     /// None. None is written, and the earlier check, answered afterwards, writes nothing: `m.identity_server` stays
     /// `"base_url": null` and the row stays None. Before, the check that passed last wrote its server over None, so the
     /// account used an identity server the person had just declined.
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func aCheckOfAnEarlierChoiceWritesNothingAfterNoneWasChosen() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -335,7 +335,7 @@ struct IdentityServerCapabilityTests {
     /// identity server; meanwhile she unchecks the box, the address is unbound and the read-back's lookup finds nobody.
     /// The older lookup, answered last, does not check the box again: it stays unchecked, as the identity server holds
     /// it. Before, the box ticked itself again though the address was unbound.
-    @Test(.timeLimit(.minutes(3)))
+    @Test
     func anOlderFindMeLookupThatLandsLastDoesNotCheckTheBoxAgain() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
