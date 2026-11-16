@@ -25,7 +25,9 @@ struct YieldDuringStartTests {
         let unit = try await RuntimeUnit.make(time: time.timeSource, grantPresence: gate)
         let account = try await unit.signIn()
         let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
+        let recorder = OwnershipRecorder(coordinator, account: account.key)
         let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
+        _ = await recorder.waitFor { $0 == .acquiring }
         await time.settle()
         let heldAtStart = gate.arrivals
         try await unit.beginLogout(account.key)
@@ -49,8 +51,8 @@ struct YieldDuringStartTests {
         await running.value
 
         // Assert
-        #expect(heldAtStart == 1)
-        #expect(origin == .ownLockHandedOver, "the wipe did not get the lock: \(String(describing: origin))")
+        #expect(heldAtStart == 1, "\(heldAtStart) grant reads were held when the account entered loggingOut; history \(recorder.history)")
+        #expect(origin == .ownLockHandedOver, "the wipe did not get the lock: \(String(describing: origin)); history \(recorder.history)")
     }
 }
 
