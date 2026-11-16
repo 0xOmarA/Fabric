@@ -220,6 +220,19 @@ nonisolated package enum AppCopy {
         }
     }
 
+    /// The question before opening `name`, a received file `warning` describes (hostile-input audit A5): what kind of file
+    /// it is, and that opening it can run it.
+    package static func openReceivedFileQuestion(_ name: String, _ warning: ReceivedFileWarning) -> Confirmation {
+        let detail: String =
+            switch warning {
+            case .runs(let kind):
+                "“\(name)” is \(kind), which can run commands or install software on this Mac. Open it only if you trust the person who sent it."
+            case .typeDiffers(let kind, let declared):
+                "“\(name)” was sent as \(declared), but its name makes it \(kind). Open it only if you trust the person who sent it."
+            }
+        return Confirmation(message: "Open “\(name)”?", detail: detail, confirmTitle: "Open")
+    }
+
     /// The Appearance pane's text size label.
     package static let textSizeLabel = "Text size:"
     /// A text size in points.

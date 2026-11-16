@@ -105,7 +105,7 @@ struct DiskFullEngine: Sendable {
                 device: own, creator: IntentCreator(kinds: kinds), clock: homeserver, room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(
                     context: EncryptionContext(
-                        device: own, facts: DCRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless),
+                        device: own, facts: DataCoreRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless),
                         homeserverClock: homeserver, time: time.timeSource),
                     kinds: kinds)),
             kinds: kinds, user: me, role: .app, time: time.timeSource, observer: observer, jitter: .none, budget: budget)
@@ -128,7 +128,7 @@ struct DiskFullEngine: Sendable {
 
     /// The room's encryption as EI's send decision reads it (`RoomFactsSource` over DC's sticky tri-state).
     func encryption() async throws -> RoomEncryptionFact {
-        try await readers.read { snapshot throws(StoreFailure) in try DCRoomFacts(account: Self.me).encryption(of: Self.room, in: snapshot) }.value
+        try await readers.read { snapshot throws(StoreFailure) in try DataCoreRoomFacts(account: Self.me).encryption(of: Self.room, in: snapshot) }.value
     }
 
     /// Whether the store holds the room (its `room_meta` row, written with its first part): an `unknown` encryption

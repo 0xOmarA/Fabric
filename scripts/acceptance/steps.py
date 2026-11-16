@@ -200,6 +200,15 @@ TRANSCRIPT = "Messages"
 HEADER = "Conversation header"
 
 
+# The direction marks and isolates the app wraps a person's or room's name in (FabricStrings' BidiIsolation).
+BIDI_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
+
+
+def plain_name(text: str) -> str:
+    """`text` without direction marks or isolates, for comparing names."""
+    return text.translate(BIDI_MARKS).strip()
+
+
 class Conversation:
     """One read of the open conversation: the name its header gives, the path of its transcript (the table "Messages"
     outside a thread card), and every text inside that table."""
@@ -212,8 +221,11 @@ class Conversation:
         self.heading = heading
 
     def is_of(self, room: str) -> bool:
-        """Whether the header names `room`: its value, or the label of its name heading."""
-        return self.name == room or (self.name is not None and room in self.heading)
+        """Whether the header names `room`: its value, or the label of its name heading, compared without the
+        direction marks the app puts around a name it isolates."""
+        wanted = plain_name(room)
+        return self.name is not None and (plain_name(self.name) == wanted
+                                          or any(plain_name(label) == wanted for label in self.heading))
 
     def describe(self) -> str:
         if self.name is None:

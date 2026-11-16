@@ -635,13 +635,8 @@ struct SignInFlowsTests {
         let metadata = try Self.metadata()
 
         // Act
-        let session = try await withThrowingTaskGroup(of: SignedInSession?.self) { group -> SignedInSession? in
-            group.addTask { try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: presenter) }
-            for step in [Duration.seconds(2), .seconds(2), .seconds(7)] {
-                await time.continuous.sleepers(atLeast: 1)
-                await time.advance(by: step)
-            }
-            return try await group.next() ?? nil
+        let (session, pauses) = await ClockDriver.run(on: time) { () async -> SignedInSession? in
+            try? await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: presenter)
         }
 
         // Assert
@@ -649,6 +644,7 @@ struct SignInFlowsTests {
         #expect(sender.requests(.oauthToken).count == 3)
         #expect(sender.requests(.oauthToken).allSatisfy { $0.text.contains("device_code=device-code-1") })
         #expect(session?.tokens.access == AccessToken("access-1"))
+        #expect(pauses == [.seconds(2), .seconds(2), .seconds(7)])
         #expect(time.continuous.now.offset == .seconds(11))
     }
 

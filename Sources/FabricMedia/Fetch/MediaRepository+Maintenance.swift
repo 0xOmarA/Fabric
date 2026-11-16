@@ -97,7 +97,7 @@ extension MediaRepository {
         defer { file.close() }
         let request = DownloadRequest(
             scope: dependencies.scope, download: MediaLocator(generation: generation).preview(url),
-            options: SendOptions(priority: .visible, trace: .random()))
+            options: SendOptions(priority: .visible, trace: .random()), limit: dependencies.downloadLimit.current)
         do {
             _ = try await dependencies.transfers.download(
                 request, into: DownloadTarget(destination: file.url), progress: TransferID(owner: "preview", part: .original))

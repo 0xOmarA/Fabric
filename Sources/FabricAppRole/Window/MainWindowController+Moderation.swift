@@ -77,6 +77,9 @@ extension MainWindowController {
         guard let session else {
             return
         }
+        // The reason travels in the person's membership event, which the server must read (DC 9.4's fifth named
+        // exception): in a conversation that is or may be encrypted, the field says so.
+        let reasonLine = Self.reasonLine(details.room == room ? details.facts?.encryption : nil)
         let question: Confirmation =
             switch moderation {
             case .kick where invitation:
@@ -86,11 +89,11 @@ extension MainWindowController {
             case .kick:
                 Confirmation(
                     message: L10n.moderationRemoveQuestion(name: UserText(name)), detail: L10n.moderationRemoveDetail(),
-                    confirmTitle: L10n.moderationRemoveConfirm(), destructive: true)
+                    confirmTitle: L10n.moderationRemoveConfirm(), destructive: true, fieldLine: reasonLine)
             case .ban:
                 Confirmation(
                     message: L10n.moderationBanQuestion(name: UserText(name)), detail: L10n.moderationBanDetail(),
-                    confirmTitle: L10n.moderationBanConfirm(), destructive: true)
+                    confirmTitle: L10n.moderationBanConfirm(), destructive: true, fieldLine: reasonLine)
             case .unban:
                 Confirmation(
                     message: L10n.moderationUnbanQuestion(name: UserText(name)), detail: L10n.moderationUnbanDetail(),
@@ -118,5 +121,14 @@ extension MainWindowController {
                 }
             }
         }
+    }
+
+    /// The line under the reason field of Remove and Ban: "The reason is not encrypted." unless the conversation is known
+    /// unencrypted (a conversation whose encryption is not known yet may be encrypted).
+    package static func reasonLine(_ encryption: DetailsEncryption?) -> String {
+        if case .unencrypted? = encryption {
+            return ""
+        }
+        return L10n.moderationReasonNotEncrypted()
     }
 }

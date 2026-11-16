@@ -878,6 +878,9 @@
 /* The text when a file could not be opened and nothing more is known. */
 "mediaOpenFailed" = "The file could not be opened";
 
+/* The text when a received file is web content (SVG, HTML and the like), which Fabric never previews (hostile-input audit). */
+"mediaOpenWebContent" = "This file is a web page or drawing, which Fabric doesn’t preview. Save it to open it in another app.";
+
 /* The text when the message names no file to open. */
 "mediaOpenNoFile" = "This message has no file to open";
 
@@ -1343,6 +1346,16 @@
 /* Sidebar row menu item that opens the conversation with its details. */
 "sidebarViewDetails" = "View Details";
 
+/* The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it. */
+/* @args name:text */
+"sidebarRemoveFromListQuestion" = "Remove “%1$@” from the List?";
+
+/* What removing such a conversation from the list does. */
+"sidebarRemoveFromListDetail" = "Its messages are removed from this Mac. Your server has already forgotten this conversation.";
+
+/* The button that removes such a conversation from the list. */
+"sidebarRemoveFromListConfirm" = "Remove";
+
 /* Sidebar section header menu item that marks every unread conversation of the section read. */
 "sidebarMarkAllAsRead" = "Mark All as Read";
 
@@ -1442,6 +1455,12 @@
 
 /* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
 "moderationReasonPlaceholder" = "Reason (optional)";
+
+/* The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read. */
+"moderationReasonNotEncrypted" = "The reason is not encrypted.";
+
+/* The line under the Name row of Room Settings in an encrypted conversation: state events are never encrypted. */
+"roomSettingsStateNotEncrypted" = "A conversation's name, topic and picture are not encrypted.";
 
 /* Message menu item that reports another person's message to the server's administrators. */
 "messageMenuReport" = "Report Message…";
@@ -2943,6 +2962,14 @@
 
 /* A file card's kind line when the file's name has no extension (DESIGN C42). */
 "timelineFileKind" = "File";
+
+/* A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5). */
+/* @args kind:text */
+"timelineFileRunsKind" = "%1$@ · Can run on this Mac";
+
+/* A file card's kind line when the type the sender declared differs from the one the file's name gives; the first is the name's type, the second the declared one (hostile-input audit A5). */
+/* @args kind:text, declared:text */
+"timelineFileTypeDiffersKind" = "%1$@ · Sent as %2$@";
 
 /* Typing line under the composer when one other person is typing (DESIGN C59). */
 /* @args person:user */
