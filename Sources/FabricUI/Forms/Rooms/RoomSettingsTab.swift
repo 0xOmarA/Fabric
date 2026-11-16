@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricStrings
 internal import FabricAccount
 package import FabricSync
 package import Foundation
@@ -550,7 +551,11 @@ package final class RoomSettingsTabController: NSViewController {
         let cards: [(String, [SettingsRow], Bool)] = [
             (
                 FormsCopy.nameLabel,
-                [.label(label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: nil, glyph: glyph, link: edit(nameLocked, #selector(editName)), monospaced: false)],
+                [
+                    .label(
+                        label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: settings.encrypted ? L10n.roomSettingsStateNotEncrypted() : nil,
+                        glyph: glyph, link: edit(nameLocked, #selector(editName)), monospaced: false)
+                ],
                 nameLocked
             ),
             (

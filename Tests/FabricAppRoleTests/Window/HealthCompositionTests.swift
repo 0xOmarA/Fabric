@@ -33,7 +33,7 @@ struct HealthCompositionTests {
         // Act
         await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
         let health = open.session.health
-        _ = await open.scene.rest()
+        await open.scene.settle { health.lastRead == .degraded(.sessionEnded) }
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
         let state = health.model.state
@@ -65,7 +65,7 @@ struct HealthCompositionTests {
         // Act
         let health = open.session.health
         await board.report(.problem(.storageUnavailable(.readOnly(.third))), from: .session, account: open.account.key)
-        _ = await open.scene.rest()
+        await open.scene.settle { health.lastRead == .degraded(.storageUnavailable(.readOnly(.third))) }
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.tiers.card == .storage(.unavailable(.readOnly(.third))) }
         await open.scene.settle { window.pane.standingBar?.shown.line == AppCopy.newerStoreLine }
@@ -74,7 +74,7 @@ struct HealthCompositionTests {
         let boardHeld = await board.problems(of: open.account.key)
         let tiersShown = health.tiers
         await board.report(.clear, from: .session, account: open.account.key)
-        _ = await open.scene.rest()
+        await open.scene.settle { !Self.isDegraded(health.lastRead) }
         await open.scene.time.advance(by: DeliveryNoticeHold.settle + .seconds(5))
         await open.scene.settle { health.tiers.card == nil }
         await open.scene.settle { window.pane.standing == .composer }
@@ -177,6 +177,128 @@ struct HealthCompositionTests {
         #expect(!Self.isDegraded(heldHealth), "the window holds \(heldHealth) for an account that recovered")
     }
 
+    /// How a test waits before it moves the clock by the delivery hold.
+    enum ClockMove: CaseIterable, Sendable {
+        /// The shape the health tests had: the clock moves as soon as the fact is on the board, before the banner's own
+        /// read of it landed.
+        case beforeTheRead
+        /// The shape they have now: the clock moves once the banner's read of the fact landed (`lastRead`).
+        case afterTheRead
+    }
+
+    /// The hold starts when the banner's read of a fact lands, not when the board changed: forced here, the read of a
+    /// problem is held past a move of the clock by the hold. Moved before the read landed, the clock leaves the hold
+    /// unexpired at rest and the card never shows until the clock moves again (the failure the design scenes met,
+    /// `.rested("the notifications tier")`); moved after it, the card shows. Either way the problem is never lost: one more
+    /// move by the hold after the late read shows it.
+    @Test(arguments: ClockMove.allCases)
+    func theHoldStartsWhenTheBannersReadLands(_ move: ClockMove) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let health = open.session.health
+        let expected = BannerSelection.banner(.delivery(.sessionEnded))
+        await Self.letTheShownFactsAge(in: open)
+        let held = HeldFirstPass()
+        health.deliveryRead = { await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        await board.report(.problem(.sessionEnded), from: .session, account: key)
+        await open.scene.settle { held.gate.waiting == 1 }
+
+        // Act
+        switch move {
+        case .beforeTheRead:
+            await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+            held.gate.release()
+            await open.scene.settle { held.firstLanded && health.lastRead == .degraded(.sessionEnded) }
+        case .afterTheRead:
+            held.gate.release()
+            await open.scene.settle { held.firstLanded && health.lastRead == .degraded(.sessionEnded) }
+            await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        }
+        _ = await open.scene.rest()
+        let afterOneMove = health.selection
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        await open.scene.settle { health.selection == expected }
+        let afterAnother = health.selection
+        await open.close()
+
+        // Assert
+        switch move {
+        case .beforeTheRead: #expect(afterOneMove == .none, "\(afterOneMove)")
+        case .afterTheRead: #expect(afterOneMove == expected, "\(afterOneMove)")
+        }
+        #expect(afterAnother == expected)
+    }
+
+    /// Lets what the banner shows when the window opens (the scene's own catch-up, while its sync request waits) stay
+    /// shown longer than `DeliveryNoticeHold.minimumShown`, so new facts show after `DeliveryNoticeHold.settle` from the
+    /// read that saw them, and not later because the facts shown before must stay.
+    static func letTheShownFactsAge(in open: OpenWindow) async {
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.minimumShown + DeliveryNoticeHold.settle)
+        _ = await open.scene.rest()
+    }
+
+    /// How the banner's two reads land.
+    enum TwoReads: CaseIterable, Sendable {
+        /// The older read lands first, then the newer.
+        case olderFirst
+        /// The newer read lands first, then the older.
+        case newerFirst
+        /// The newer read is never held and lands while the older one still is; the older lands last.
+        case newerWhileOlderHeld
+    }
+
+    /// The banner never misses a line, whatever order its reads land in: a read started by an agent change while the
+    /// account is healthy, and a read started while that one is held by the account's session ending. In every order the
+    /// session's end is shown once it has held from the read that saw it; the older read, healthy, never takes its
+    /// place.
+    @Test(arguments: TwoReads.allCases)
+    func theNewestReadStandsInEveryOrderTheReadsLand(_ order: TwoReads) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let agent = try #require(open.composition.agentStatus)
+        let key = open.account.key
+        let health = open.session.health
+        let expected = BannerSelection.banner(.delivery(.sessionEnded))
+        await Self.letTheShownFactsAge(in: open)
+        let reads = HeldReads(holding: order == .newerWhileOlderHeld ? 1 : 2)
+        health.deliveryRead = { await reads.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        agent.record(.verifying(attempt: .first))
+        await open.scene.settle { reads.gates[0].waiting == 1 }
+        await board.report(.problem(.sessionEnded), from: .session, account: key)
+        await open.scene.settle { reads.started >= 2 }
+
+        // Act
+        switch order {
+        case .olderFirst:
+            reads.gates[0].release()
+            await open.scene.settle { reads.landed.contains(0) }
+            reads.gates[1].release()
+        case .newerFirst:
+            reads.gates[1].release()
+            await open.scene.settle { reads.landed.contains(1) }
+            reads.gates[0].release()
+        case .newerWhileOlderHeld:
+            await open.scene.settle { reads.landed.contains(1) }
+            reads.gates[0].release()
+        }
+        await open.scene.settle { reads.landed.contains(0) && reads.landed.contains(1) }
+        let read = health.lastRead
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        _ = await open.scene.rest()
+        let shown = health.selection
+        await open.close()
+
+        // Assert
+        #expect(read == .degraded(.sessionEnded), "the banner kept the older read: \(read)")
+        #expect(shown == expected, "\(shown)")
+    }
+
     /// Whether `health` is a problem, not health or progress.
     private static func isDegraded(_ health: DeliveryHealth) -> Bool {
         if case .degraded = health { true } else { false }
@@ -252,7 +374,7 @@ struct HealthCompositionTests {
             said.append(pane.state.snapshot.effective)
         }
         await board.report(.problem(.sessionEnded), from: .session, account: key)
-        _ = await open.scene.rest()
+        await open.scene.settle { open.session.health.lastRead == .degraded(.sessionEnded) }
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { pane.state.snapshot.effective == .degraded(.sessionEnded) }
         let held = pane.state.snapshot.effective
@@ -309,7 +431,7 @@ struct HealthCompositionTests {
         let key = open.account.key
         let health = open.session.health
         await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
-        _ = await open.scene.rest()
+        await open.scene.settle { health.lastRead == .degraded(.loginItemNeedsApproval) }
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.tiers.lines.contains(.delivery(.loginItemNeedsApproval)) }
 
@@ -401,6 +523,7 @@ struct HealthCompositionTests {
         world.releaseFull()
         await scene.time.advance(by: .seconds(2))
         await scene.settle { scene.syncParked(from: "s1") }
+        await scene.settle { health.lastRead == .degraded(.storageUnavailable(.full)) }
         await scene.time.advance(by: DeliveryNoticeHold.settle)
         await scene.settle { health.selection == full }
         let whileFull = health.selection
@@ -695,5 +818,32 @@ struct HealthCompositionTests {
         }
         #expect(model.options.password)
         #expect(open.window.statistics.reauthenticationSheets == 1)
+    }
+}
+
+/// The banner's reads as a test holds them: the first `holding` passes each wait at their own gate, every later one goes
+/// through; the passes that went through are counted by number.
+@MainActor
+private final class HeldReads {
+    /// One gate per held pass, in the order the passes started.
+    let gates: [HeldGate]
+    /// How many passes started.
+    private(set) var started = 0
+    /// The numbers of the passes that went through, the first being 0.
+    private(set) var landed: Set<Int> = []
+
+    /// Holds the first `holding` passes.
+    init(holding: Int) {
+        gates = (0..<holding).map { _ in HeldGate() }
+    }
+
+    /// Waits at this pass's gate, if it has one.
+    func pass() async {
+        let number = started
+        started += 1
+        if gates.indices.contains(number) {
+            await gates[number].pass()
+        }
+        landed.insert(number)
     }
 }

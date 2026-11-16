@@ -323,7 +323,8 @@ def send_from_app(t: Row, app: kit.App, viewer: matrix.User, text: str) -> str:
 
 
 def never_asked_to_sign_in(t: Row, app: kit.App, when: str) -> None:
-    shown = [s for s in app.texts() if "Sign in to Matrix" in s or "Your session ended" in s or s == "Sign In Again"]
+    ended = ("Sign in to Matrix", "Your session ended", "The server stopped renewing this session")
+    shown = [s for s in app.texts() if any(sentence in s for sentence in ended) or s == "Sign In Again"]
     t.check(not shown, f"{when}: the window shows no sign-in page and no session-ended banner ({shown or 'none'})")
 
 
@@ -698,16 +699,21 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
         raise Fail(" | ".join(problems))
     t.note(f"the profile photo offers {sorted(named)} as actions through Accessibility, besides {[a for a in actions if not a.startswith('Name:')]}")
     chose_at = time.monotonic()
-    saves_before = {n["path"] for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Save"}
     act(app, "action", PHOTO, named["Choose Photo"])
 
+    def photo_window(tree: List[Dict[str, Any]]) -> Optional[str]:
+        # The window of the Photo sheet: the one holding its picture, “Photo position”. An outside client lists a sheet
+        # as a window of its own, and a window's index in the paths can change when a sheet opens, so neither a path
+        # seen before nor an AXSheet ancestor tells the sheet's Save apart (as A7 finds its sheet's Continue).
+        picture = next((n for n in tree if "Photo position" in (n.get("description") or "", n.get("title") or "")), None)
+        return None if picture is None else picture["path"].split("/")[0] + "/"
+
     def photo_save() -> Optional[Dict[str, Any]]:
-        # The Photo sheet's Save: a Save the window did not show before Choose Photo, or one inside a sheet (a SwiftUI
-        # sheet need not be an AXSheet to an outside client).
         tree = app.tree()
-        sheets = [s["path"] + "/" for s in tree if s["role"] == "AXSheet"]
-        return next((n for n in tree if n["role"] == "AXButton" and n.get("title") == "Save"
-                     and (n["path"] not in saves_before or any(n["path"].startswith(s) for s in sheets))), None)
+        window = photo_window(tree)
+        if window is None:
+            return None
+        return next((n for n in tree if n["role"] == "AXButton" and n.get("title") == "Save" and n["path"].startswith(window)), None)
 
     try:
         save = t.wait("the Photo sheet with its Save after Choose Photo", photo_save, 20)
@@ -717,9 +723,14 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
         steps_logged = [e.get("eventMessage", "")[:140] for e in t.log(
             f'processID == {app.pid} AND (eventMessage BEGINSWITH "profile photo:" OR eventMessage BEGINSWITH '
             f'"the suite\'s file chooser" OR eventMessage CONTAINS "request came with no window on screen")')]
-        said = [x for x in app.texts() if "photo" in x.lower() or "picture" in x.lower()]
+        tree = app.tree()
+        window = photo_window(tree)
+        shown = [f"{n['role']} title={n.get('title')!r} description={n.get('description')!r}" for n in tree
+                 if window is not None and n["path"].startswith(window) and n["role"] in ("AXButton", "AXStaticText", "AXSlider", "AXGroup")
+                 and (n.get("title") or n.get("description"))]
         raise kit.Fail(f"the Photo sheet with its Save after Choose Photo did not happen within 20 s; the app logged "
-                       f"{steps_logged or 'nothing of it'}; the window says {said}")
+                       f"{steps_logged or 'nothing of it'}; the sheet's window ({window or 'no element named Photo position'}) "
+                       f"shows {shown}")
     t.note("Choose Photo took the chooser folder's file (no open panel) and opened the Photo sheet")
     act(app, "press", f"path={save['path']}")
 

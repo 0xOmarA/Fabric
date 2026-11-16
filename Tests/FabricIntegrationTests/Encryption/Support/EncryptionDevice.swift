@@ -68,7 +68,7 @@ final class EncryptionDevice: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: store.readers))
         let clock = ObservedHomeserverClock(continuous: time.continuous)
-        let context = EncryptionContext(device: own, facts: DCRoomFacts(account: user), policy: policy, homeserverClock: clock, time: time.timeSource)
+        let context = EncryptionContext(device: own, facts: DataCoreRoomFacts(account: user), policy: policy, homeserverClock: clock, time: time.timeSource)
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         // After the completions, so a repaired channel can queue the completion of the keys it owes.
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
