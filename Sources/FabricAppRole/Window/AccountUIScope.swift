@@ -50,6 +50,9 @@ package final class AccountUIScope {
     private var entries: [UInt64: AccountPresentation] = [:]
     /// The work in flight, by number.
     private var flights: [UInt64: ModelTask] = [:]
+    /// The records of confirmed acts still being made (`record(_:then:)`): never cancelled by the quit, which waits for
+    /// them (`recordsSettled()`).
+    private var recordings: [UInt64: ModelTask] = [:]
     /// The number of the last entry or flight.
     private var lastNumber: UInt64 = 0
     /// The presentations refused because the account had left, in order (tests and diagnostics).
@@ -96,6 +99,41 @@ package final class AccountUIScope {
         flights[number] = tasks.spawnCancellable { [self] in
             await operation(self)
             flights[number] = nil
+        }
+    }
+
+    /// Runs a confirmed act: `record` puts it into the account's queue (an inbox command, an owner intent) and is never
+    /// cancelled by the quit, which waits for it before the account's owner stops (`recordsSettled()`), so an act the
+    /// person confirmed in the instant before Quit is kept for the next owner to send; `follow` then runs with what was
+    /// recorded as ordinary work in flight (following it to the server's answer, saying a refusal), which the quit
+    /// cancels. The account's departure cancels both. `record` must not wait for the server: what waits belongs in
+    /// `follow`.
+    package func record<Recorded: Sendable>(
+        _ record: sending @escaping @MainActor () async -> Recorded, then follow: sending @escaping @MainActor (AccountUIScope, Recorded) async -> Void
+    ) {
+        guard isLive else {
+            refuse(.work)
+            return
+        }
+        let number = next()
+        recordings[number] = tasks.spawnCancellable { [self] in
+            let recorded = await record()
+            recordings[number] = nil
+            spawn { ui in
+                await follow(ui, recorded)
+            }
+        }
+    }
+
+    /// How many records of confirmed acts are still being made.
+    package var recordsInProgress: Int {
+        recordings.count
+    }
+
+    /// Returns once every record of a confirmed act begun so far is made.
+    package func recordsSettled() async {
+        while let next = recordings.values.first {
+            await next.ended()
         }
     }
 
@@ -417,14 +455,25 @@ package final class AccountUIScope {
             return
         }
         isLive = false
-        let flying = flights.values
+        let flying = Array(flights.values) + Array(recordings.values)
         flights = [:]
+        recordings = [:]
         flying.forEach { $0.cancel() }
         let shown = entries.sorted { $0.key > $1.key }.map(\.value)
         entries = [:]
         for entry in shown {
             entry.takeDown()
         }
+    }
+
+    /// The app quits (`AppComposition.quit`, once the person chose to): the work in flight (a read before a window or
+    /// sheet shows, a change followed to the server's answer) is cancelled, its requests with it, so a request the server
+    /// never answers does not outlive the quit by the network's own deadline. What such work already recorded stays in
+    /// the account's inbox for the next owner. The scope stays live for what the quit still shows.
+    package func cancelWorkForQuit() {
+        let flying = flights.values
+        flights = [:]
+        flying.forEach { $0.cancel() }
     }
 
     /// The app is about to quit (DESIGN.md 3.30.4; `FabricApplication`): what the account shows on or over the main window

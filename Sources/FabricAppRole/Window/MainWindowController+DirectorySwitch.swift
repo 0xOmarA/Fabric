@@ -95,9 +95,10 @@ extension MainWindowController {
         details.directory.retry = nil
         loadRoomAdmin(into: tab, room: room, session: session)
         let admin = session.surface.admin.roomSettings
-        session.ui.spawn { [weak self, weak tab, weak session] _ in
+        // The change is recorded first, as a record the quit waits for and never cancels; following it is ordinary work.
+        session.ui.record({ await admin.setDirectoryVisibility(wanted, of: room) }) { [weak self, weak tab, weak session] _, outcome in
             let end: CommandEnd
-            switch await admin.setDirectoryVisibility(wanted, of: room) {
+            switch outcome {
             case .queued(let change): end = await admin.follow(change)
             case .refused: end = .failed(.storage)
             case .failed(let failure): end = .failed(failure)

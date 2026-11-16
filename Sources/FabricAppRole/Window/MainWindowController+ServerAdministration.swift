@@ -158,12 +158,15 @@ extension MainWindowController {
     private func administer(_ action: ServerAdministrationAction, on: Bool, user: UserId, sheet: ServerAdministrationSheet, session: AccountSession) {
         let moderation = session.settings.moderation
         let switching: ModerationSwitch = on ? .on : .off
-        session.ui.spawn { [weak self, weak sheet, weak session] _ in
-            let outcome =
-                switch action {
-                case .suspend: await moderation.setSuspended(switching, for: user)
-                case .lock: await moderation.setLocked(switching, for: user)
-                }
+        let act: ModerationAction =
+            switch action {
+            case .suspend: .suspend(switching)
+            case .lock: .lock(switching)
+            }
+        // The act is recorded in the account's owner first, as a record the quit waits for and never cancels; following
+        // it to the server's answer is ordinary work.
+        session.ui.record({ await moderation.record(act, for: user) }) { [weak self, weak sheet, weak session] _, recorded in
+            let outcome = await moderation.follow(recorded)
             guard let self, let sheet, let session else {
                 return
             }

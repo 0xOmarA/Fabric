@@ -270,7 +270,9 @@ extension MainWindowController {
             }
             let admin = session.surface.admin.roomSettings
             let known = addresses.main == alias || addresses.alternatives.contains(alias)
-            self.settle(tab: tab, room: room, session: session) {
+            // A new address is published and waited for before the room names it: that wait is the server's, so the
+            // change runs as ordinary work (`settleWaiting`), not as a record.
+            self.settleWaiting(tab: tab, room: room, session: session) {
                 if !known {
                     guard case .queued(let change) = await admin.publish(alias, in: room) else {
                         return .failed(.storage)
@@ -400,8 +402,9 @@ extension MainWindowController {
 
     // MARK: Common
 
-    /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again.
-    func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: @escaping @MainActor () async -> AdminEditOutcome) {
+    /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again. `change`
+    /// is recorded first (`runAdminEdit`), so it must not wait for the server.
+    func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: sending @escaping @MainActor () async -> AdminEditOutcome) {
         runAdminEdit(change, in: session) { [weak self, weak tab, weak session] in
             guard let self, let tab, let session else {
                 return
@@ -412,26 +415,48 @@ extension MainWindowController {
 
     /// Runs the room edit `change` for `session`'s account, follows it until the server took it, says a refusal or a
     /// failure in the window, then runs `done`. Holds neither the session nor a card: `done` decides what it keeps.
-    func runAdminEdit(_ change: @escaping @MainActor () async -> AdminEditOutcome, in session: AccountSession, then done: @escaping @MainActor () -> Void) {
+    /// `change` is the record of a confirmed act: it queues the edit, asking the server nothing, and runs as a record the
+    /// quit waits for and never cancels (`AccountUIScope.record(_:then:)`), so an edit confirmed in the instant before
+    /// Quit stays queued for the next owner; the follow is ordinary work, which the quit cancels.
+    func runAdminEdit(
+        _ change: sending @escaping @MainActor () async -> AdminEditOutcome, in session: AccountSession, then done: @escaping @MainActor () -> Void
+    ) {
         let admin = session.surface.admin.roomSettings
-        session.ui.spawn { [weak self] ui in
+        session.ui.record(change) { [weak self] ui, outcome in
+            await self?.follow(outcome, through: admin, in: ui)
+            done()
+        }
+    }
+
+    /// `settle` for a change that itself waits for the server before it queues anything (an address published in the
+    /// directory before the room names it): it runs as ordinary work, which the quit cancels.
+    func settleWaiting(
+        tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: sending @escaping @MainActor () async -> AdminEditOutcome
+    ) {
+        let admin = session.surface.admin.roomSettings
+        session.ui.spawn { [weak self, weak tab, weak session] ui in
             let outcome = await change()
-            let end: CommandEnd
-            switch outcome {
-            case .queued(let queued): end = await admin.follow(queued)
-            case .refused: end = .failed(.storage)
-            case .failed(let failure): end = .failed(failure)
-            }
-            guard let self else {
+            await self?.follow(outcome, through: admin, in: ui)
+            guard let self, let tab, let session else {
                 return
             }
-            switch (outcome, end) {
-            case (.refused(.serverACL(.wouldShutOutOwnServer)), _): ui.inform(L10n.roomAdminOwnServerShutOut(), on: self.window)
-            case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: self.window)
-            case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: self.window)
-            case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break
-            }
-            done()
+            self.loadRoomAdmin(into: tab, room: room, session: session)
+        }
+    }
+
+    /// Follows the queued `outcome` until the server took it and says a refusal or a failure in the window.
+    private func follow(_ outcome: AdminEditOutcome, through admin: RoomSettingsAdmin, in ui: AccountUIScope) async {
+        let end: CommandEnd
+        switch outcome {
+        case .queued(let queued): end = await admin.follow(queued)
+        case .refused: end = .failed(.storage)
+        case .failed(let failure): end = .failed(failure)
+        }
+        switch (outcome, end) {
+        case (.refused(.serverACL(.wouldShutOutOwnServer)), _): ui.inform(L10n.roomAdminOwnServerShutOut(), on: window)
+        case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: window)
+        case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: window)
+        case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break
         }
     }
 

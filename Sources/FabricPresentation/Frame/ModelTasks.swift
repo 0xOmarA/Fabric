@@ -195,6 +195,11 @@ nonisolated package struct ModelTask: Sendable {
     package func cancel() {
         task.cancel()
     }
+
+    /// Returns once the task's operation returned.
+    package func ended() async {
+        await task.value
+    }
 }
 
 /// How a wait of `ModelTasks` ended.
