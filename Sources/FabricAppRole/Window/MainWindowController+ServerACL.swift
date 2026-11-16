@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricAccount
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
@@ -15,10 +16,10 @@ internal import os
 /// none in) with Allow a Server… and Remove, and the IP switch its `allow_ip_literals`. Every edit is judged against the
 /// account's own server before anything is sent or asked: one that would shut it out is refused with "This would remove
 /// your own server from the conversation." (`ServerACLDisplay.permits`), and the engine judges it again before it queues
-/// (`ServerACLEditing`). Block asks first, as DESIGN's [C68] does; Unblock and Remove ask too, so no link writes on a
-/// click that only brings Fabric forward. The Policy Server row names the room's `m.room.policy` server or None, "Not in
-/// use" when no user of it has joined; Set… asks for a server name, refuses one with no joined user before reading
-/// anything, reads its well-known key and asks before naming it; Remove asks before clearing it. Changes go through
+/// (`ServerACLEditing`). Block asks first, as DESIGN's [C68] does; Unblock writes at once and its link refuses a click
+/// that only brings Fabric forward; removing an allowed server asks. The Policy Server row names the room's
+/// `m.room.policy` server or None, "Not in use" when no user of it has joined; Set… opens the Set Policy Server sheet
+/// (`openPolicyServerSheet`); Remove asks before clearing it. Changes go through
 /// `settle`, which says a refusal or failure and reads the cards again; handlers hold the window, tab and session weakly.
 extension MainWindowController {
     /// The room's ACL and policy server, read for the cards.
@@ -307,7 +308,7 @@ extension MainWindowController {
                 guard let self, let tab, let session else {
                     return
                 }
-                self.askForPolicyServer(tab: tab, room: room, session: session)
+                self.openPolicyServerSheet(tab: tab, room: room, session: session)
             }
             if let named {
                 rows.append(.action(symbol: nil, title: L10n.roomAdminPolicyRemove(), action: #selector(RoomAdminActions.fire(_:))))
@@ -322,50 +323,61 @@ extension MainWindowController {
         return adminCard(L10n.roomAdminPolicyTitle(), rows: rows, handlers: handlers, actions: actions, readOnly: !changeable)
     }
 
-    /// Set…: asks for the server's name; one with no user joined to the room is refused with nothing read; otherwise its
-    /// well-known key is read and the person is asked before the room names it.
-    private func askForPolicyServer(tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
-        let question = Confirmation(message: L10n.roomAdminPolicySetQuestion(), detail: L10n.roomAdminPolicySetDetail(), confirmTitle: L10n.roomAdminNext())
-        session.ui.askForText(question, placeholder: L10n.roomAdminPolicyPlaceholder(), initial: "", on: window) { [weak self, weak tab, weak session] answer in
-            guard case .confirmed(let text) = answer, let self, let tab, let session else {
-                return
-            }
-            let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Set…: the Set Policy Server sheet (DESIGN 3.18.8), one of the account's sheets over the details. Each name typed
+    /// is checked: no user of that server joined to the room, and nothing is read and the sheet says who must join;
+    /// otherwise the server's well-known key is read and shown with what the server will do, and Use Server names it
+    /// (`setPolicyServer`, which saves the key as read) and closes the sheet.
+    private func openPolicyServerSheet(tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        let admin = session.surface.admin.roomSettings
+        let offers = PolicyServerOffers()
+        let sheet = PolicyServerSheet()
+        sheet.check = { typed in
             guard let server = try? ServerName(typed) else {
-                session.ui.inform(L10n.roomAdminNotAServer(), on: self.window)
+                return .notAServer
+            }
+            let present = try? await readers.read { snapshot throws(StoreFailure) in
+                try RoomPolicyServer.hasJoinedMember(on: server, in: room, facts: RoomFacts(account: user), in: snapshot)
+            }.value
+            guard present == true else {
+                return .needsMember(server: server.rawValue)
+            }
+            guard case .success(let offer) = await admin.lookUpPolicyServer(server) else {
+                return .notOffered(server: server.rawValue)
+            }
+            offers.byServer[server.rawValue] = offer
+            return .offered(server: server.rawValue, key: offer.ed25519Key)
+        }
+        sheet.use = { [weak self, weak tab, weak session] server in
+            guard let self, let tab, let session, let offer = offers.byServer[server] else {
                 return
             }
-            let readers = session.surface.readers
-            let user = session.surface.account.userId
-            let admin = session.surface.admin.roomSettings
-            session.ui.spawn { [weak self, weak tab, weak session] ui in
-                let present = try? await readers.read { snapshot throws(StoreFailure) in
-                    try RoomPolicyServer.hasJoinedMember(on: server, in: room, facts: RoomFacts(account: user), in: snapshot)
-                }.value
-                guard present == true else {
-                    ui.inform(L10n.roomAdminPolicyNeedsMember(server: server.rawValue), on: self?.window)
-                    return
-                }
-                guard case .success(let offer) = await admin.lookUpPolicyServer(server) else {
-                    ui.inform(L10n.roomAdminPolicyNotOffered(server: server.rawValue), on: self?.window)
-                    return
-                }
-                guard let self, let tab, let session else {
-                    return
-                }
-                let use = Confirmation(
-                    message: L10n.roomAdminPolicyUseQuestion(server: server.rawValue),
-                    detail: L10n.roomAdminPolicyUseDetail(server: server.rawValue, key: offer.ed25519Key), confirmTitle: L10n.roomAdminPolicyUse())
-                ui.confirm(use, on: self.window) { [weak self] answer in
-                    guard case .confirmed = answer else {
-                        return
-                    }
-                    self?.settle(tab: tab, room: room, session: session) {
-                        await admin.setPolicyServer(offer, in: room)
-                    }
-                }
+            self.settle(tab: tab, room: room, session: session) {
+                await admin.setPolicyServer(offer, in: room)
             }
         }
+        let holder = Self.topmostSheet(of: details.sheetWindow ?? window)
+        let sheetWindow = Self.formSheet(for: sheet, titled: L10n.roomAdminPolicySetQuestion())
+        let presentation = session.ui.attach(sheetWindow, to: holder, as: .form) { [weak self, weak sheet] in
+            if let sheet, self?.details.policySheet === sheet {
+                self?.details.policySheet = nil
+            }
+        }
+        guard let presentation else {
+            return
+        }
+        sheet.onCancel = { [weak self, weak presentation, weak sheetWindow, weak holder] in
+            self?.details.policySheet = nil
+            self?.details.policySheetWatch = nil
+            presentation?.end()
+            if let sheetWindow, let holder {
+                AccountUIScope.end(sheetWindow, on: holder)
+            }
+            sheetWindow?.close()
+        }
+        details.policySheet = sheet
+        details.policySheetWatch = PolicySheetMembersWatch(session: session, room: room, sheet: sheet)
     }
 
     /// Remove: asks "Stop Using policy.example.org?", then clears `m.room.policy` without contacting the server.
@@ -383,6 +395,39 @@ extension MainWindowController {
             }
         }
     }
+}
+
+/// Follows the room's state while the Set Policy Server sheet shows (DESIGN 3.18.8): when a user of the typed server
+/// joins, the sheet checks the name again and reads the key (`PolicyServerSheet.membersChanged`).
+@MainActor
+final class PolicySheetMembersWatch {
+    /// The follow.
+    private let tasks = ModelTasks()
+
+    /// Follows `room` of `session` for `sheet`.
+    init(session: AccountSession, room: RoomId, sheet: PolicyServerSheet) {
+        let commits = session.surface.feed.subscribe(RoomSettingsWatch.kinds)
+        tasks.spawn { [weak sheet] in
+            var wakeups = commits.wakeups.makeAsyncIterator()
+            while await wakeups.next() != nil {
+                let records = commits.drain()
+                guard records.contains(where: { ChangeMatch.touches($0.changes, kinds: RoomSettingsWatch.kinds, room: room) }) else {
+                    continue
+                }
+                guard let sheet else {
+                    return
+                }
+                sheet.membersChanged()
+            }
+        }
+    }
+}
+
+/// The offers the Set Policy Server sheet read, by server name, so Use Server saves the key the sheet showed.
+@MainActor
+final class PolicyServerOffers {
+    /// The offers read.
+    var byServer: [String: PolicyServerOffer] = [:]
 }
 
 /// What Moderation's Blocked Servers and Policy Server cards read.

@@ -175,42 +175,87 @@ struct ServerACLCardsCompositionTests {
         #expect(asked == 0)
     }
 
-    /// On a server that advertises v1.18, an admin's Set… with a server none of whose users has joined says so and reads
-    /// nothing; with policy.example, whose bot has joined, it reads the well-known key, asks, and records
-    /// `m.room.policy` with that server and key.
-    @Test func setPolicyServerNeedsAJoinedUserAndAsksWithTheKey() async throws {
+    /// On a server that advertises v1.18, an admin's Set… opens the Set Policy Server sheet. A server none of whose users
+    /// has joined reads "Someone from nobody.example needs to join…", offers no Use Server and reads nothing; a joined
+    /// server whose well-known fails reads "other.example doesn't offer a policy server." with no Use Server; one that
+    /// publishes a key shows it with what it will do and Use Server, which refuses a click that only brings Fabric forward
+    /// and records `m.room.policy` with that server and key.
+    @Test func setPolicyServerIsOneSheetThatChecksTheNameTyped() async throws {
         // Arrange
         let bot = try UserId("@bot:policy.example")
-        let joined = SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: bot, stateKey: bot.rawValue)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), joined]]) { scene, account in
+        let other = try UserId("@bot:other.example")
+        let joined = [bot, other].map { SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: $0, stateKey: $0.rawValue) }
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)] + joined]) { scene, account in
+            try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
+            scene.transport.answerOnce(.get, "/.well-known/matrix/policy_server", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no"}"#)
+            scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
+        }
+        let tab = try await Self.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
+        let card = try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab))
+
+        // Act
+        Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
+        let sheet = try #require(open.window.details.policySheet, "Set… opened no sheet")
+        sheet.type("nobody.example")
+        await sheet.checked()
+        let needsMember = (sheet.resultWords, sheet.offersUse, open.scene.transport.requests(.get, "/.well-known/matrix/policy_server").count)
+        sheet.type("other.example")
+        await open.scene.settle { !sheet.resultWords.isEmpty }
+        let notOffered = (sheet.resultWords, sheet.offersUse)
+        sheet.type("policy.example")
+        await open.scene.settle { sheet.offersUse }
+        let offered = sheet.resultWords
+        let use = Self.descendants(of: sheet.view).compactMap { $0 as? FormButton }.first { $0.title == L10n.roomAdminPolicyUse() }
+        let useFirstClick = use?.acceptsFirstMouse(for: nil)
+        sheet.pressUse()
+        await open.scene.settle(untilAsync: { (try? await open.recordedPayloads(of: SetStateKind.self))?.isEmpty == false })
+        let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
+        await open.close()
+
+        // Assert
+        #expect(needsMember.0 == [L10n.roomAdminPolicyNeedsMember(server: "nobody.example")], "\(needsMember.0)")
+        #expect(!needsMember.1)
+        #expect(needsMember.2 == 0, "a well-known was read for a server with no joined user")
+        #expect(notOffered.0 == [L10n.roomAdminPolicyNotOffered(server: "other.example")], "\(notOffered.0)")
+        #expect(!notOffered.1)
+        #expect(offered == ["KEY", L10n.roomAdminPolicyWillCheck(server: "policy.example")], "\(offered)")
+        #expect(useFirstClick == false)
+        #expect(commands.map(\.eventType.rawValue) == ["m.room.policy"])
+        #expect(commands.map(\.content) == [["via": "policy.example", "public_keys": ["ed25519": "KEY"]]])
+    }
+
+    /// The sheet waits for someone from the typed server to join: when the bot of policy.example joins while it shows, the
+    /// sheet reads the key and offers Use Server, without the name typed again.
+    @Test func theSheetReadsTheKeyOnceSomeoneFromTheServerJoins() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
             scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
         }
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
         let card = try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab))
-        let words = Self.words(in: card)
-        open.scene.prompts.textAnswer = "nobody.example"
+        Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
+        let sheet = try #require(open.window.details.policySheet, "Set… opened no sheet")
+        sheet.type("policy.example")
+        await sheet.checked()
+        let before = sheet.resultWords
 
         // Act
-        Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
-        let said = open.scene.prompts.informations
-        let readsBefore = open.scene.transport.requests(.get, "/.well-known/matrix/policy_server").count
-        open.scene.prompts.textAnswer = "policy.example"
-        Self.button(L10n.roomAdminPolicySet(), in: try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab)))?.performClick(nil)
-        await open.scene.settle(untilAsync: { (try? await open.recordedPayloads(of: SetStateKind.self))?.isEmpty == false })
-        let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
-        let asked = open.scene.prompts.confirmations.map(\.message)
+        let join = #"{"type":"m.room.member","state_key":"@bot:policy.example","sender":"@bot:policy.example","event_id":"$botjoin:policy.example","origin_server_ts":1700000400000,"content":{"membership":"join"}}"#
+        open.scene.transport.answerOnce(
+            .get, "/_matrix/client/v3/sync", status: 200,
+            body: #"{"next_batch":"s-policy-join","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[\#(join)],"limited":false}}}}}"#)
+        await open.scene.settle { sheet.offersUse }
+        let after = sheet.resultWords
+        let name = sheet.name
         await open.close()
 
         // Assert
-        #expect(words.contains(L10n.roomAdminPolicyNone()), "\(words)")
-        #expect(said == [L10n.roomAdminPolicyNeedsMember(server: "nobody.example")])
-        #expect(readsBefore == 0)
-        #expect(asked == [L10n.roomAdminPolicyUseQuestion(server: "policy.example")])
-        #expect(commands.map(\.eventType.rawValue) == ["m.room.policy"])
-        #expect(commands.map(\.content) == [["via": "policy.example", "public_keys": ["ed25519": "KEY"]]])
+        #expect(before == [L10n.roomAdminPolicyNeedsMember(server: "policy.example")], "\(before)")
+        #expect(after == ["KEY", L10n.roomAdminPolicyWillCheck(server: "policy.example")], "\(after)")
+        #expect(name == "policy.example")
     }
+
     /// Unblock lifts a block at once, asking nothing, and refuses a click that only brings Fabric forward: the row leaves
     /// at once and the guarded removal queues; the server refuses it (403 `M_FORBIDDEN`), which the window says, and the
     /// row comes back.
