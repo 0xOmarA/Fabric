@@ -1633,14 +1633,8 @@
 /* The question asking for the policy server's name. */
 "roomAdminPolicySetQuestion" = "Set Policy Server";
 
-/* What the policy server name field takes. */
-"roomAdminPolicySetDetail" = "Type the name of the server that will check messages before others receive them.";
-
 /* Placeholder of the policy server name field. */
 "roomAdminPolicyPlaceholder" = "Server name";
-
-/* What is said when the typed text is not a server name. */
-"roomAdminNotAServer" = "That isn't a server name.";
 
 /* What is said when no user of the typed policy server has joined. */
 /* @args server:text */
@@ -1650,16 +1644,12 @@
 /* @args server:text */
 "roomAdminPolicyNotOffered" = "%1$@ doesn't offer a policy server.";
 
-/* The question before naming a policy server. */
-/* @args server:text */
-"roomAdminPolicyUseQuestion" = "Use %1$@ as the Policy Server?";
-
-/* What naming a policy server does, with the key it published. */
-/* @args server:text, key:text */
-"roomAdminPolicyUseDetail" = "Every message in this conversation will be checked by %1$@ before others receive it. Its key: %2$@";
-
 /* The button that names the policy server. */
 "roomAdminPolicyUse" = "Use Server";
+
+/* What naming the typed policy server does, under its key in the Set Policy Server sheet. */
+/* @args server:text */
+"roomAdminPolicyWillCheck" = "Every message in this conversation will be checked by %1$@ before others receive it.";
 
 /* The question before clearing the policy server. */
 /* @args server:text */

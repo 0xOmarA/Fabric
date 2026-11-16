@@ -1542,14 +1542,8 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The question asking for the policy server's name.
     case roomAdminPolicySetQuestion
 
-    /// What the policy server name field takes.
-    case roomAdminPolicySetDetail
-
     /// Placeholder of the policy server name field.
     case roomAdminPolicyPlaceholder
-
-    /// What is said when the typed text is not a server name.
-    case roomAdminNotAServer
 
     /// What is said when no user of the typed policy server has joined.
     case roomAdminPolicyNeedsMember
@@ -1557,14 +1551,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What is said when the typed server publishes no policy server key.
     case roomAdminPolicyNotOffered
 
-    /// The question before naming a policy server.
-    case roomAdminPolicyUseQuestion
-
-    /// What naming a policy server does, with the key it published.
-    case roomAdminPolicyUseDetail
-
     /// The button that names the policy server.
     case roomAdminPolicyUse
+
+    /// What naming the typed policy server does, under its key in the Set Policy Server sheet.
+    case roomAdminPolicyWillCheck
 
     /// The question before clearing the policy server.
     case roomAdminPolicyRemoveQuestion
@@ -7013,17 +7004,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Set Policy Server"),
             ])
-        case .roomAdminPolicySetDetail:
-            L10nTemplate(segments: [
-                .literal("Type the name of the server that will check messages before others receive them."),
-            ])
         case .roomAdminPolicyPlaceholder:
             L10nTemplate(segments: [
                 .literal("Server name"),
-            ])
-        case .roomAdminNotAServer:
-            L10nTemplate(segments: [
-                .literal("That isn't a server name."),
             ])
         case .roomAdminPolicyNeedsMember:
             L10nTemplate(segments: [
@@ -7036,22 +7019,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't offer a policy server."),
             ])
-        case .roomAdminPolicyUseQuestion:
-            L10nTemplate(segments: [
-                .literal("Use "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" as the Policy Server?"),
-            ])
-        case .roomAdminPolicyUseDetail:
-            L10nTemplate(segments: [
-                .literal("Every message in this conversation will be checked by "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" before others receive it. Its key: "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-            ])
         case .roomAdminPolicyUse:
             L10nTemplate(segments: [
                 .literal("Use Server"),
+            ])
+        case .roomAdminPolicyWillCheck:
+            L10nTemplate(segments: [
+                .literal("Every message in this conversation will be checked by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" before others receive it."),
             ])
         case .roomAdminPolicyRemoveQuestion:
             L10nTemplate(segments: [
@@ -16447,28 +16423,12 @@ package enum L10n {
         resolver.render(.roomAdminPolicySetQuestion, arguments: [])
     }
 
-    /// What the policy server name field takes.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func roomAdminPolicySetDetail(resolver: L10nResolver = .main) -> String {
-        resolver.render(.roomAdminPolicySetDetail, arguments: [])
-    }
-
     /// Placeholder of the policy server name field.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminPolicyPlaceholder(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminPolicyPlaceholder, arguments: [])
-    }
-
-    /// What is said when the typed text is not a server name.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func roomAdminNotAServer(resolver: L10nResolver = .main) -> String {
-        resolver.render(.roomAdminNotAServer, arguments: [])
     }
 
     /// What is said when no user of the typed policy server has joined.
@@ -16489,31 +16449,21 @@ package enum L10n {
         resolver.render(.roomAdminPolicyNotOffered, arguments: [.plain(server)])
     }
 
-    /// The question before naming a policy server.
-    ///
-    /// - Parameters:
-    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func roomAdminPolicyUseQuestion(server: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.roomAdminPolicyUseQuestion, arguments: [.plain(server)])
-    }
-
-    /// What naming a policy server does, with the key it published.
-    ///
-    /// - Parameters:
-    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - key: Text for `%2$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func roomAdminPolicyUseDetail(server: String, key: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.roomAdminPolicyUseDetail, arguments: [.plain(server), .plain(key)])
-    }
-
     /// The button that names the policy server.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminPolicyUse(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminPolicyUse, arguments: [])
+    }
+
+    /// What naming the typed policy server does, under its key in the Set Policy Server sheet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyWillCheck(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyWillCheck, arguments: [.plain(server)])
     }
 
     /// The question before clearing the policy server.
