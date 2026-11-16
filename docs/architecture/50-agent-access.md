@@ -4604,7 +4604,7 @@ The owner's set, with these additions and reasons:
 - **No `leave_conversation`.** It is not in the owner's set; section 19 adds it as the worked example.
 - **`search_messages` is added on 2026-11-16** (15.17): the owner ordered search that lets "LLMs connected through the
   MCP server to conduct efficient searches". It is the search spec's tool (`docs/research/search-spec-proposal.md`,
-  "For programs"), with the window's query language and ranking (DESIGN.md 3.6, DC 14.5.0).
+  "For programs"), with the window's query language and ranking (DESIGN.md 3.6.8, DC 14.5.0).
 
 Common to every tool: `account` is the optional account field of 5.6; command tools also take `client_request_id`,
 `wait_seconds` and `confirmation` (5.7) and return an `OperationReport`; every result has a text mirror; every call is

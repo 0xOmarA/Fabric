@@ -5,7 +5,7 @@ a person can check, in the order of the bar's nine rules (the search brief of 20
 says whether the rule is kept, sharpened or replaced, and why. What Slack does, with sources, is in
 `search-slack.md` (cited as "Slack §n"). The resolved choices are recorded below
 
-Since 2026-11-16 the product documents carry these statements, with their IDs: DESIGN.md 3.6, C63, C64 and C.3 (the
+Since 2026-11-16 the product documents carry these statements, with their IDs: DESIGN.md 3.6.8 (with its C63 and C64 in 3.6.8.9) and C.3 (the
 window), `docs/architecture/20-data-core.md` 14.5.0 (what a query means), `docs/architecture/50-agent-access.md` 15.17
 (`search_messages`). Where wording differs, those documents win; this file keeps the reasons.
 
@@ -253,7 +253,7 @@ space      = any Unicode white space
 - **Q17.** In the focused, empty field the panel offers a row of quick filters, each writing its clause: "In This
   Conversation" (`in:` the open conversation), "From Me" (`from:me`), "Mentions Me" (`mentions:me`), "Has a Link"
   (`has:link`), "In a Thread" (`is:thread`), and "More", which lists every modifier with its meaning and syntax
-  (Slack's quick filters and "More options", `search-slack.md` §4.1 and DESIGN 3.6.2).
+  (Slack's quick filters and "More options", `search-slack.md` §4.1 and DESIGN 3.6.8.2).
 
 ---
 
@@ -378,7 +378,7 @@ This rule says what the person must be told.
 
 ### 4.2 What the person is told
 
-The coverage note sits above the first result of every kind, under the count line (DESIGN 3.6.3). Its words, exactly:
+The coverage note sits above the first result of every kind, under the count line (DESIGN 3.6.8.3). Its words, exactly:
 
 | State | Words |
 |---|---|

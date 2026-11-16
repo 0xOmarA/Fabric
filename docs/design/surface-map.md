@@ -811,9 +811,7 @@ Conversations group. ⌘K is freed for Format > Add Link, its meaning in Mail,
 Notes and Pages (recall; open question Q3). Search results move from the
 inspector to the sidebar. ⇧⌘F becomes redundant.
 
-**Additions (CR-W14-18).** Server search, as DESIGN.md 3.6 stated it until 2026-11-16, when the owner's order on
-search made the server search automatic and moved its states into the coverage note (DESIGN.md 3.6.3, C2 of the
-search spec); the list below is history:
+**Additions (CR-W14-18).** Server search, as DESIGN.md 3.6 states it:
 
 - The Messages group ends with "Search Older Messages on the Server" (in the
   group's own Show More style), then "Searching the
