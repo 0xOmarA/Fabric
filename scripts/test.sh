@@ -3,14 +3,20 @@
 #
 # Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [--print-calls] [-- extra swift test arguments]
 #        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
-#        scripts/test.sh design|cost design [--shard NAME] [options as above]
+#        scripts/test.sh design [--shard NAME]... [--keep-renders] [options as above]
+#        scripts/test.sh cost design [--shard NAME] [options as above]
 #        scripts/test.sh report [--opt-in] [--scratch-path DIR] [-- [--filter PATTERN] [bench.sh options]]
 #
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
 #                       FABRIC_SCRATCH_PATH environment value does the same, the option wins
-#   --shard NAME        the one shard of the design suite to run (scripts/design-shards.txt), for `design` and
-#                       `cost design` only: each shard is its own machine-queue job, so the queue runs them side by side
+#   --shard NAME        a shard of the design suite to run (scripts/design-shards.txt), for `design` and
+#                       `cost design` only: each shard is its own machine-queue job, so the queue runs them side by side;
+#                       `design` takes the option more than once and runs the shards named, `cost design` takes one
+#   --keep-renders      `design` only, off by default: every render the run writes goes to
+#                       .build/design-renders/<short commit>/ of the checkout (FABRIC_DESIGN_RENDERS, unless the caller
+#                       set it), which the run's end does not delete, and scripts/design-render-index.py writes its
+#                       index.md there (each picture, its screen, size and appearance)
 #   --print-calls       print the `swift test` calls the run would make instead of making them, one line each: the
 #                       call's label, then its selection arguments (the serial flag, --filter and --skip patterns as
 #                       `narrow` builds them, the extra arguments), separated by tabs; exits 0
@@ -269,8 +275,10 @@ SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
 # The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
 COST_SUITES=()
-# The one design shard `--shard` names (scripts/design-shards.txt); empty runs every shard.
+# The design shards `--shard` names (scripts/design-shards.txt), separated by spaces; empty runs every shard.
 DESIGN_SHARD=""
+# Whether the design run keeps its renders (--keep-renders).
+KEEP_RENDERS=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         unit | integration | interop | calls | system | ui | locale | design)
@@ -278,7 +286,9 @@ while [[ $# -gt 0 ]]; do
             COST_SUITES=("$1"); shift ;;
         --shard)
             [[ $# -ge 2 ]] || fail "--shard needs a shard name"
-            DESIGN_SHARD="$2"; shift 2 ;;
+            [[ "$2" =~ ^[a-z0-9-]+$ ]] || fail "unknown design shard $2"
+            DESIGN_SHARD="${DESIGN_SHARD:+$DESIGN_SHARD }$2"; shift 2 ;;
+        --keep-renders) KEEP_RENDERS=1; shift ;;
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
         --print-calls) PRINT_CALLS=1; shift ;;
@@ -324,13 +334,22 @@ if [[ "$SUITE" == design || ( "$SUITE" == cost && "${COST_SUITES[*]-}" == design
     [[ ${#DESIGN_SHARDS[@]} -gt 0 ]] || fail "scripts/design-shards.txt names no shard"
     # `cost design` measures one shard: the one --shard names, or the scene shard.
     [[ "$SUITE" == cost && -z "$DESIGN_SHARD" ]] && DESIGN_SHARD=scene
-    if [[ -n "$DESIGN_SHARD" ]]; then
+    [[ "$SUITE" == cost && "$DESIGN_SHARD" == *" "* ]] && fail "\`cost design\` measures one shard; --shard names $DESIGN_SHARD"
+    for chosen in $DESIGN_SHARD; do
         known=0
-        for entry in "${DESIGN_SHARDS[@]}"; do [[ "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] && known=1; done
-        [[ $known -eq 1 ]] || fail "unknown design shard $DESIGN_SHARD; scripts/design-shards.txt names: $(printf '%s ' "${DESIGN_SHARDS[@]%%$'\t'*}")"
-    fi
+        for entry in "${DESIGN_SHARDS[@]}"; do [[ "${entry%%$'\t'*}" == "$chosen" ]] && known=1; done
+        [[ $known -eq 1 ]] || fail "unknown design shard $chosen; scripts/design-shards.txt names: $(printf '%s ' "${DESIGN_SHARDS[@]%%$'\t'*}")"
+    done
 elif [[ -n "$DESIGN_SHARD" ]]; then
     fail "--shard names a shard of the design suite; it is an option of \`design\` and \`cost design\` only"
+fi
+[[ $KEEP_RENDERS -eq 0 || "$SUITE" == design ]] || fail "--keep-renders is an option of \`design\` only"
+if [[ $KEEP_RENDERS -eq 1 && $PRINT_CALLS -eq 0 && -z "${FABRIC_DESIGN_RENDERS:-}" ]]; then
+    FABRIC_DESIGN_RENDERS="$REPO_ROOT/.build/design-renders/$(/usr/bin/python3 "$SCRIPT_DIR/design-render-index.py" --run-name "$REPO_ROOT")" \
+        || fail "cannot name the renders' folder for the commit"
+    mkdir -p "$FABRIC_DESIGN_RENDERS" || fail "cannot create $FABRIC_DESIGN_RENDERS"
+    export FABRIC_DESIGN_RENDERS
+    echo "test.sh: the design renders go to $FABRIC_DESIGN_RENDERS"
 fi
 
 if [[ -n "$SCRATCH_PATH" ]]; then
@@ -580,6 +599,11 @@ wait_for_processors() {
 # design suite's, read from the label's first word).
 swift_test_shard() {
     swift_test "design-$1" --filter "$2"
+}
+
+# design_shard_chosen SHARD: whether the run takes SHARD: every shard when --shard named none.
+design_shard_chosen() {
+    [[ -z "$DESIGN_SHARD" || " $DESIGN_SHARD " == *" $1 "* ]]
 }
 
 # design_suite: the design suite as the caller asked for it: every shard (or the --shard one) in calls of their own,
@@ -1185,7 +1209,7 @@ run_suite() {
             local entry status=0 labels=() names=() bundles=() arguments=()
             if [[ $PRINT_CALLS -eq 0 && $PLAN -eq 0 ]] && direct_apply; then
                 for entry in "${DESIGN_SHARDS[@]}"; do
-                    [[ -z "$DESIGN_SHARD" || "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] || continue
+                    design_shard_chosen "${entry%%$'\t'*}" || continue
                     direct_entries "design-${entry%%$'\t'*}" "" --filter "${entry#*$'\t'}"
                     labels+=(${ENTRY_LABELS[@]+"${ENTRY_LABELS[@]}"})
                     names+=(${ENTRY_LABELS[@]+"${ENTRY_LABELS[@]#design-}"})
@@ -1198,7 +1222,7 @@ run_suite() {
                 return
             fi
             for entry in "${DESIGN_SHARDS[@]}"; do
-                [[ -z "$DESIGN_SHARD" || "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] || continue
+                design_shard_chosen "${entry%%$'\t'*}" || continue
                 swift_test_shard "${entry%%$'\t'*}" "${entry#*$'\t'}" || status=1
             done
             return $status ;;
@@ -1750,6 +1774,10 @@ case "$SUITE" in
     design) suite_timed design || OVERALL=1 ;;
     *) suite_timed "$SUITE" || OVERALL=1 ;;
 esac
+# --keep-renders: the index of the kept renders (see the header).
+if [[ $KEEP_RENDERS -eq 1 && $PRINT_CALLS -eq 0 ]]; then
+    /usr/bin/python3 "$SCRIPT_DIR/design-render-index.py" "$FABRIC_DESIGN_RENDERS" || OVERALL=1
+fi
 # The whole run's figures (see the header): from the runner's start, lint and build included.
 processor_snapshot run-end
 timing_line "run" "$(($(runner_clock "run end") - RUN_STARTED))" "$(processor_seconds run-end)"
