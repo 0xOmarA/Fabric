@@ -250,8 +250,9 @@ space      = any Unicode white space
   people for `from:`, `with:`, `mentions:`; conversations and spaces for `in:`; "Today", "Yesterday", "Last 7 days"
   (written as `after:` the right date), and the last six months for dates; the `has:` and `type:` values. Typing filters
   that list by M26's name rules.
-- **Q16.** When the clause at the caret is the beginning of a modifier name (`fr`, `has`), and at least two letters long,
-  the panel offers the modifier ("from: messages from a person").
+- **Q16.** When the clause at the caret is the beginning of a modifier name (`fr`, `has`), and at least two letters long
+  with the caret at its end (Q31), the panel offers the modifier as a row worded as the filter list words it: "From
+  someone" with `from:` trailing (DESIGN 3.6.8.2's table, Slack's "More options" words).
 - **Q17.** In the focused, empty field the panel offers a row of quick filters, each writing its clause: "In This
   Conversation" (`in:` the open conversation), "From Me" (`from:me`), "Mentions Me" (`mentions:me`), "Has a Link"
   (`has:link`), "In a Thread" (`is:thread`), and "More", which lists every modifier with its meaning and syntax
@@ -282,6 +283,23 @@ lead accepted its readings, and they are the rule.
   meaning the most recent such day, today included; `today` and `yesterday`, in English only. Month and weekday names:
   the English names and their abbreviations, and the full names in the person's language, accents ignored. Month and
   day may be written with one or two digits (`2026-1-5`).
+- **Q27. The echo of how a query was read** (`understood`, For programs) keeps every field name the spec gives it.
+  `resolved_to` is always a list, since an `in:` naming a space or a person resolves to several conversations. Fields
+  appear only where they have content: `either` (the clauses of an `OR` group), `excluded: true` on an excluded filter,
+  `range` on a date filter (its instants, UTC, RFC 3339), `reason` on an unresolved filter (`not_found`, `ambiguous`,
+  `unreadable`), and `notes`, each with a stable code. A word's beginning is listed under `terms` with its star
+  (`deploy*`). `corrected` belongs to the typing-mistakes part (T1 to T7).
+- **Q28. A clause added to a text that ends inside an unclosed quote** (Q18) goes before the group that holds that
+  quote: adding `from:@ann` to `x "plan` gives `x from:@ann "plan`. Trailing `OR`s that join nothing stay after it.
+- **Q29. The canonical text** (what the window writes into the field and what programs see echoed): modifier names in
+  lower case; a value quoted only when its bare form would read as something else; dates written `2026-09-01`,
+  `2026-11`, `2026`, `today`, `yesterday`, or as English month and weekday names. Parsing the canonical text gives the
+  same meaning back.
+- **Q30. Date choices offered while typing** (Q15): "Last 7 Days" writes `after:` the day seven days ago, so today and
+  the six days before it are in (O2: `after:` leaves out the day given); the last six months offered include the
+  current one, written as English month names.
+- **Q31. Modifier names are offered** (Q16) only while the caret is at the end of the word, from its second letter. A
+  word that carries a note, such as a beginning too short to match (`bu*`, M15), never matches word beginnings.
 - **Q26. People and conversations, literally** (amends Q10, Q11). `from:"me"` is a person named "me", not the account
   (only the bare `me` is the account). `in:!abc`, a room ID written without its server, is accepted.
 
@@ -534,7 +552,9 @@ and a count line; scope becomes `in:` text in the field.
 ### 6.5 Keyboard
 
 - **S20.** ⌘F focuses the field (DESIGN, kept); ⌥⌘F scopes it to the open conversation (Q14). In the field: ↑ ↓ move in
-  the panel, Return acts, Tab completes the selected modifier value (S5), Escape clears and closes (DESIGN). On the
+  the panel, Return acts, Tab completes the selected modifier value (S5); the first Escape closes the panel and keeps
+  the text and filters, a second, with the panel closed, clears the field and its filters (DESIGN 3.6.8.6, decided
+  2026-11-16). On the
   results: ↑ ↓ choose hits, Return opens, ⌘G and ⇧⌘G choose the next and previous hit from anywhere in the window while
   the results are open (the Mac's Find Next; Slack uses ⌘G to start a search, Mac convention wins, DESIGN 1.3
   "Keyboard"; ⌘G is free in Fabric today), Tab moves through the filter row's chips and the sort (⌘1 to ⌘9 stay Go
@@ -671,11 +691,15 @@ and 12, so it fits beside `read_messages` and `search_people`.
   next_cursor?: PageToken,
   total: {count: Int64, exact: Bool}, // exact false when counting stopped at 1,000
   sort: relevance|newest|oldest,
-  understood: {                       // how the query was read, so the model can correct itself
-    terms: [UntrustedText], phrases: [UntrustedText], excluded: [UntrustedText],
-    filters: [{modifier, value: UntrustedText, resolved_to?: {id, name}}],
-    unresolved: [{modifier, value: UntrustedText, candidates: [{id, name}]}],
-    corrected?: {from: UntrustedText, to: UntrustedText}
+  understood: {                       // how the query was read, so the model can correct itself (Q27)
+    terms: [UntrustedText],             // a word's beginning keeps its star: "deploy*"
+    phrases: [UntrustedText], excluded: [UntrustedText],
+    either?: [[UntrustedText]],          // the clauses of each OR group
+    filters: [{modifier, value: UntrustedText, excluded?: true, resolved_to: [{id, name}],
+               range?: {after?: Timestamp, before?: Timestamp}}],   // range: a date filter's instants, UTC
+    unresolved: [{modifier, value: UntrustedText, reason: not_found|ambiguous|unreadable, candidates: [{id, name}]}],
+    notes?: [{code, clause: UntrustedText}],   // stable codes, e.g. a beginning too short to match
+    corrected?: {from: UntrustedText, to: UntrustedText}   // filled by the typing-mistakes part
   },
   coverage: {
     complete: Bool,
