@@ -9,7 +9,8 @@ internal import FabricSync
 internal import FabricUI
 internal import os
 
-/// Remove, Ban and Unban on a person (DESIGN 3.13.3's ⋯ menu, as Slack's member menu offers "Remove from channel"): the
+/// Remove (Cancel Invitation for an invited person), Ban and Unban on a person (DESIGN 3.13.3's ⋯ menu, as Slack's member
+/// menu offers "Remove from channel"): the
 /// person page of the details' member list and the profile panel carry them. Each is offered only where the room's rules
 /// let the account do it to that person now (`RoomCapabilities`, read with the open details: the account's level reaches
 /// `kick` or `ban` and is above the person's), Remove and Ban to a joined, invited or knocking person and Unban to a
@@ -25,7 +26,18 @@ extension MainWindowController {
         let capabilities = facts.capabilities
         var items: [NSMenuItem] = []
         switch details.memberships[user] {
-        case .join?, .invite?, .knock?:
+        case .invite?:
+            // Withdrawing an invitation is the same kick, said as what it does to an invited person (3.13.5).
+            if capabilities.kick(user) == .allowed {
+                items.append(
+                    DetailsMenuItem(title: L10n.detailsCancelInvitation()) { [weak self] in
+                        self?.askToModerate(user, .kick, name: name, in: room, invitation: true)
+                    })
+            }
+            if capabilities.ban(user) == .allowed {
+                items.append(DetailsMenuItem(title: L10n.detailsBanPerson()) { [weak self] in self?.askToModerate(user, .ban, name: name, in: room) })
+            }
+        case .join?, .knock?:
             if capabilities.kick(user) == .allowed {
                 items.append(DetailsMenuItem(title: L10n.detailsRemovePerson()) { [weak self] in self?.askToModerate(user, .kick, name: name, in: room) })
             }
@@ -59,21 +71,29 @@ extension MainWindowController {
         }
     }
 
-    /// Asks the question of `moderation` with a reason field, then submits it.
-    func askToModerate(_ user: UserId, _ moderation: Moderation, name: String, in room: RoomId) {
+    /// Asks the question of `moderation` with a reason field, then submits it; a kick of an `invitation` asks whether to
+    /// cancel it.
+    func askToModerate(_ user: UserId, _ moderation: Moderation, name: String, in room: RoomId, invitation: Bool = false) {
         guard let session else {
             return
         }
+        // The reason travels in the person's membership event, which the server must read (DC 9.4's fifth named
+        // exception): in a conversation that is or may be encrypted, the field says so.
+        let reasonLine = Self.reasonLine(details.room == room ? details.facts?.encryption : nil)
         let question: Confirmation =
             switch moderation {
+            case .kick where invitation:
+                Confirmation(
+                    message: L10n.moderationCancelInvitationQuestion(name: UserText(name)), detail: L10n.moderationCancelInvitationDetail(),
+                    confirmTitle: L10n.moderationCancelInvitationConfirm(), destructive: true)
             case .kick:
                 Confirmation(
                     message: L10n.moderationRemoveQuestion(name: UserText(name)), detail: L10n.moderationRemoveDetail(),
-                    confirmTitle: L10n.moderationRemoveConfirm(), destructive: true)
+                    confirmTitle: L10n.moderationRemoveConfirm(), destructive: true, fieldLine: reasonLine)
             case .ban:
                 Confirmation(
                     message: L10n.moderationBanQuestion(name: UserText(name)), detail: L10n.moderationBanDetail(),
-                    confirmTitle: L10n.moderationBanConfirm(), destructive: true)
+                    confirmTitle: L10n.moderationBanConfirm(), destructive: true, fieldLine: reasonLine)
             case .unban:
                 Confirmation(
                     message: L10n.moderationUnbanQuestion(name: UserText(name)), detail: L10n.moderationUnbanDetail(),
@@ -101,5 +121,14 @@ extension MainWindowController {
                 }
             }
         }
+    }
+
+    /// The line under the reason field of Remove and Ban: "The reason is not encrypted." unless the conversation is known
+    /// unencrypted (a conversation whose encryption is not known yet may be encrypted).
+    package static func reasonLine(_ encryption: DetailsEncryption?) -> String {
+        if case .unencrypted? = encryption {
+            return ""
+        }
+        return L10n.moderationReasonNotEncrypted()
     }
 }

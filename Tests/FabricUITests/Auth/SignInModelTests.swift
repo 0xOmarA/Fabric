@@ -63,13 +63,14 @@ struct SignInModelTests {
     }
 
     /// An empty field is reported without any request.
-    @Test func emptyServerFieldShowsTheEntryProblemWithoutARequest() {
+    @Test func emptyServerFieldShowsTheEntryProblemWithoutARequest() async {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("   ")
+        await model.settled()
 
         // Assert
         #expect(model.state == .askingServer(.entry(.empty)))
@@ -376,6 +377,123 @@ struct SignInModelTests {
         #expect(model.state == .choosing(Self.shown(Self.passwordAndSSO), nil))
         #expect(model.discardedResults == 1)
         #expect(harness.accounts.sessions.isEmpty)
+    }
+
+    /// After the browser handed back, the page says what the sign-in does: "Finishing sign-in…" while the last requests
+    /// run and "Couldn't reach example.org. Trying again…" while one waits to go again; Cancel still works then and
+    /// returns to the methods with no notice, and the attempt's late answer is discarded. Both browser ways in (single
+    /// sign-on and OAuth) pass the page's observer to the executor.
+    @Test(arguments: [BrowserWay.singleSignOn, .oauth])
+    func finishingABrowserSignInIsShownAndCancelStopsIt(way: BrowserWay) async throws {
+        // Arrange
+        let finishing = Gate()
+        let retrying = Gate()
+        var script = ScriptedSignInBackend.Script()
+        let watched: @Sendable (any SignInFinishObserver) async -> Void = { observer in
+            await observer.finishing(.finishing)
+            await finishing.wait()
+            await observer.finishing(.retrying)
+            await retrying.wait()
+        }
+        script.watchedSingleSignOn = { observer async throws(SignInFailure) -> SignedInSession in
+            await watched(observer)
+            throw .network(.serverUnavailable(status: 502))
+        }
+        script.watchedOAuth = { observer async throws(OAuthFailure) -> SignedInSession in
+            await watched(observer)
+            throw .exchange(.serverUnavailable(status: 502))
+        }
+        let profile = try AuthFixtures.oauthProfile(
+            createsAccounts: false, deviceGrant: false,
+            legacy: [LoginFlow(type: .password), LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub"))])])
+        let harness = await Self.harness(script, profile: profile)
+        let model = harness.model
+        let options = Self.shown(profile)
+        let context = SetupContext(serverName: "example.org", values: [.server: "example.org"])
+
+        // Act
+        switch way {
+        case .singleSignOn: model.signIn(singleSignOn: .provider(id: "github", name: UserText("GitHub")))
+        case .oauth: model.signInWithOAuth(.signIn)
+        }
+        await model.awaitHeld(at: finishing)
+        let first = model.state
+        let firstLine = SetupPages.page(for: first, context: context).parts.compactMap(Self.status(of:))
+        finishing.open()
+        await model.awaitHeld(at: retrying)
+        let second = model.state
+        let secondLine = SetupPages.page(for: second, context: context).parts.compactMap(Self.status(of:))
+        model.cancel()
+        let cancelled = model.state
+        retrying.open()
+        await model.settled()
+
+        // Assert
+        #expect(first == .working(options, .finishing(.finishing)))
+        #expect(firstLine == [SetupCopy.finishingSignIn])
+        #expect(second == .working(options, .finishing(.retrying)))
+        #expect(secondLine == ["Couldn't reach example.org. Trying again…"])
+        #expect(cancelled == .choosing(options, nil))
+        #expect(model.state == .choosing(options, nil))
+        #expect(model.discardedResults == 1)
+    }
+
+    /// A single sign-on whose login token the server refuses (403 `M_FORBIDDEN`: it expired while the person sat on the
+    /// server's Continue page) says so and offers the browser again (audit test-strength-3, B18), on a server that offers
+    /// only single sign-on, where the page used to shake with no words, and on one that also offers passwords, where it
+    /// used to say the password was wrong; no line of the page mentions a password.
+    @Test(arguments: [false, true])
+    func aRefusedSingleSignOnTokenSaysTheSignInTookTooLong(passwordsToo: Bool) async {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.singleSignOn = { () async throws(SignInFailure) -> SignedInSession in throw .wrongCredentials }
+        let sso = LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "google", name: UserText("Google"))])
+        let profile = AuthFixtures.legacyProfile(passwordsToo ? [LoginFlow(type: .password), sso] : [sso])
+        let harness = await Self.harness(script, profile: profile)
+        let model = harness.model
+        let choice = SingleSignOnChoice.provider(id: "google", name: UserText("Google"))
+        var context = SetupContext(serverName: "example.org", values: [:])
+        context.retry = .singleSignOn(choice)
+
+        // Act
+        model.signIn(singleSignOn: choice)
+        await model.settled()
+        let page = SetupPages.page(for: model.state, context: context)
+        let lines = page.parts.compactMap { part -> (String, [SetupLink])? in
+            switch part {
+            case .notice(.weather(let line, let links)): (line, links)
+            case .notice(.refusal(let line)): (line, [])
+            default: nil
+            }
+        }
+
+        // Assert
+        #expect(model.state == .choosing(Self.shown(profile), .browserSignInExpired))
+        #expect(lines.map(\.0) == ["That sign-in took too long. Sign in again."])
+        #expect(lines.first?.1.map(\.action) == [.tryAgain])
+        #expect(lines.allSatisfy { !$0.0.lowercased().contains("password") })
+    }
+
+    /// A page without the password field never hides a notice behind a password sentence it has no field for: a refusal
+    /// that reaches it as wrong credentials is said as a weather line, not dropped (audit test-strength-3, B18).
+    @Test func aPageWithoutPasswordsSaysEveryNotice() {
+        // Arrange
+        let profile = AuthFixtures.legacyProfile([LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "google", name: UserText("Google"))])])
+        let context = SetupContext(serverName: "example.org", values: [:])
+
+        // Act
+        let page = SetupPages.page(for: .choosing(Self.shown(profile), .wrongCredentials), context: context)
+        let lines = page.parts.compactMap { part -> String? in
+            if case .notice(.weather(let line, _)) = part { line } else { nil }
+        }
+
+        // Assert
+        #expect(lines == [AuthCopy.notice(.wrongCredentials)])
+    }
+
+    /// The status line a page part shows, if it is one.
+    nonisolated private static func status(of part: SetupPart) -> String? {
+        if case .notice(.status(let line)) = part { line } else { nil }
     }
 
     /// Once the server issued a session, cancelling does nothing: the account is created and becomes the result.
@@ -696,6 +814,7 @@ struct SignInModelTests {
 
         // Act
         harness.model.signIn(code: " \n\t ")
+        await harness.model.settled()
 
         // Assert
         #expect(harness.model.state == .choosing(Self.shown(profile), nil))
@@ -825,4 +944,12 @@ private struct SignInHarness {
     let backend: ScriptedSignInBackend
     /// The sessions the model completed.
     let accounts: ScriptedAccountCompletion
+}
+
+/// The browser ways into a sign-in.
+enum BrowserWay: Sendable {
+    /// Single sign-on (`m.login.sso`).
+    case singleSignOn
+    /// OAuth 2.0.
+    case oauth
 }

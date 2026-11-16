@@ -102,7 +102,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                         room = try reader.conversation(hit.room, in: snapshot)
                         rooms[hit.room] = room
                     }
-                    let read = try SourceEventReader(room: hit.room, own: own, names: SenderNames()).referenced(hit.event, in: snapshot)
+                    let read = try SourceEventReader(room: hit.room, own: own, clear: try ClearArrival.room(hit.room, in: snapshot), names: SenderNames()).referenced(hit.event, in: snapshot)
                     let time = style.resultTime(of: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000), now: now)
                     guard case .stored(let event) = read.source else {
                         let sender = SearchSender(user: nil, name: "")
@@ -117,7 +117,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                     let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: .untagged, formatter: formatter)
                     if case .shown(.media(let media)) = classifier.referenced(.stored(event)) {
                         let kind: SearchFileKind = media.kind == .image || media.kind == .video ? .visual : .document
-                        let name = media.media.filename ?? media.body.revealForDisplay()
+                        let name = media.media.fileName(body: media.body.revealForDisplay()).value
                         files.append(
                             SearchFileResult(
                                 event: hit.event, room: hit.room, name: name, kind: kind, sender: sender, roomName: room.name,

@@ -51,9 +51,9 @@ struct InteractionTests {
     private static let actionPills = #"<a href="matrix:u/alice:x.org?action=chat">chat</a> <a href="matrix:r/plans:x.org?action=join">join</a> "#
         + #"<a href="matrix:u/bob:x.org?action=join">Bob</a> <a href="https://matrix.to/#/@carol:x.org">Carol</a>"#
 
-    /// A pill whose member is unknown shows its link text, and one with neither a name nor text shows the user ID; a
-    /// person's pill reads "@" before the name, once.
-    @Test func unknownPillFallsBackToLinkTextThenIdentifier() throws {
+    /// A pill whose member is unknown shows the user ID, whatever its link text says (the hostile-input audit's A7), and
+    /// so does one with no text; a person's pill reads "@" before the name, once.
+    @Test func unknownPillShowsTheIdentifier() throws {
         // Arrange
         let html = "<a href=\"https://matrix.to/#/@bob:x.org\">Bobby</a> <a href=\"https://matrix.to/#/@carol:x.org\"></a>"
 
@@ -61,7 +61,7 @@ struct InteractionTests {
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
         // Assert
-        #expect(prepared.interactiveRegions.map { prepared.text(in: $0.range) } == ["@Bobby", "@carol:x.org"])
+        #expect(prepared.interactiveRegions.map { prepared.text(in: $0.range) } == ["@bob:x.org", "@carol:x.org"])
     }
 
     /// The point at the middle of a region's rectangle finds that region; a point in plain text finds none.
@@ -158,7 +158,8 @@ struct InteractionTests {
         #expect(overLink.isEmpty, "\(overLink.map(\.kind))")
     }
 
-    /// A room alias link and `@room` are pills too, each with its own target.
+    /// A room alias link and `@room` are pills too, each with its own target; `@room` names no place, so only the room
+    /// pill is an interactive region (DESIGN C41).
     @Test func roomAndAtRoomMentionsAlsoGetPills() throws {
         // Arrange
         let html = "join <a href=\"https://matrix.to/#/%23lobby:example.org\">the lobby</a>, @room"
@@ -179,11 +180,12 @@ struct InteractionTests {
         }
         #expect(room.rawValue == "#lobby:example.org")
         #expect(targets.last == .roomNotification)
-        #expect(prepared.decorations.filter { if case .pill = $0.kind { true } else { false } }.map(\.rects) == prepared.interactiveRegions.map(\.rects))
+        #expect(prepared.decorations.filter { if case .pill = $0.kind { true } else { false } }.map(\.rects).first == prepared.interactiveRegions.map(\.rects).first)
+        #expect(prepared.interactiveRegions.count == 1)
     }
 
     /// The pill of a member whose name becomes known covers the longer name: its rectangles are the mention region's,
-    /// over the name when it is known and over the link text when it is not.
+    /// over the name when it is known and over the user ID when it is not.
     @Test func pillRectsFollowARemeasuredName() throws {
         // Arrange
         let known = try LayoutFixtures.request(html: LayoutFixtures.typicalMessage, names: TableMentionNames(users: ["@alice:example.org": "Alice Pleasance Liddell"]))
@@ -199,10 +201,83 @@ struct InteractionTests {
         let namedRegion = try #require(named.interactiveRegions.first)
         let unnamedRegion = try #require(unnamed.interactiveRegions.first)
         #expect(named.text(in: namedRegion.range) == "@Alice Pleasance Liddell")
-        #expect(unnamed.text(in: unnamedRegion.range) == "@Alice")
+        #expect(unnamed.text(in: unnamedRegion.range) == "@alice:example.org")
         #expect(namedPill.rects == namedRegion.rects)
         #expect(unnamedPill.rects == unnamedRegion.rects)
-        #expect(namedPill.rects.map(\.width).reduce(0, +) > unnamedPill.rects.map(\.width).reduce(0, +) + 20)
+        #expect(namedPill.rects.map(\.width).reduce(0, +) != unnamedPill.rects.map(\.width).reduce(0, +))
+    }
+
+    /// A pill shows the name this Mac knows for its person, else the identifier, never the sender's link text (the
+    /// hostile-input audit's A7): a room pill reading "#announcements" shows its room's ID, a person pill reading
+    /// "@Alice (IT)" its user ID; `@room` is drawn but is no interactive region (DESIGN C41).
+    @Test func aPillShowsTheKnownNameOrTheIdentifierNeverTheLinkText() throws {
+        // Arrange
+        let html = "<a href='https://matrix.to/#/!x:evil.org'>#announcements</a> <a href='https://matrix.to/#/@mallory:evil.org'>@Alice (IT)</a>"
+            + " <a href='https://matrix.to/#/@alice:example.org'>someone else</a> @room"
+        let names = TableMentionNames(users: ["@alice:example.org": "Alice Liddell"])
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, names: names))
+        let pills = prepared.interactiveRegions.map { prepared.text(in: $0.range) }
+        let text = prepared.text(in: prepared.fullRange)
+
+        // Assert
+        #expect(pills == ["!x:evil.org", "@mallory:evil.org", "@Alice Liddell"])
+        #expect(!text.contains("announcements") && !text.contains("(IT)") && !text.contains("someone else"), "\(text)")
+        #expect(text.hasSuffix("@room"), "\(text)")
+    }
+
+    /// A link inside a covered spoiler (the hostile-input audit's A4): a press there reaches the spoiler, never the link;
+    /// once the spoiler is revealed it reaches the link. A press on a revealed spoiler's plain words reaches nothing (it
+    /// selects), and of two covered spoilers one inside the other the outer is revealed first.
+    @Test func aCoveredSpoilerWinsOverTheLinkInsideIt() throws {
+        // Arrange
+        let html = "see <span data-mx-spoiler><a href='https://evil.example/x'>tap to reveal</a> and more</span> now"
+            + " <span data-mx-spoiler>outer <span data-mx-spoiler>inner</span></span>"
+        let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
+        let link = try #require(prepared.interactiveRegions.first { if case .link = $0.target { true } else { false } })
+        let spoilers = prepared.interactiveRegions.compactMap { region -> (SpoilerID, InteractiveRegion)? in
+            guard case .spoiler(let id) = region.target else {
+                return nil
+            }
+            return (id, region)
+        }
+        try #require(spoilers.count == 3)
+        let wrapping = try #require(spoilers.first { prepared.text(in: $0.1.range).hasPrefix("tap") })
+        let inner = try #require(spoilers.first { prepared.text(in: $0.1.range) == "inner" })
+        let outer = try #require(spoilers.first { prepared.text(in: $0.1.range).hasPrefix("outer") })
+        let onLink = try Self.middle(of: link)
+        let onMore = try Self.middle(of: wrapping.1, after: link)
+        let onInner = try Self.middle(of: inner.1)
+
+        // Act
+        let covered = prepared.region(at: onLink, revealed: [])
+        let shown = prepared.region(at: onLink, revealed: [wrapping.0])
+        let wordsShown = prepared.region(at: onMore, revealed: [wrapping.0])
+        let nested = prepared.region(at: onInner, revealed: [])
+        let nestedAfterOuter = prepared.region(at: onInner, revealed: [outer.0])
+        let everyCovered = prepared.region(at: onLink)
+
+        // Assert
+        #expect(covered?.target == .spoiler(wrapping.0))
+        #expect(everyCovered?.target == .spoiler(wrapping.0))
+        #expect(shown == link)
+        #expect(wordsShown == nil)
+        #expect(nested?.target == .spoiler(outer.0))
+        #expect(nestedAfterOuter?.target == .spoiler(inner.0))
+    }
+
+    /// The middle of `region`'s first rectangle.
+    private static func middle(of region: InteractiveRegion) throws -> LayoutPoint {
+        let rect = try #require(region.rects.first)
+        return LayoutPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
+    }
+
+    /// A point of `region` to the right of `other`'s last rectangle, on the same line.
+    private static func middle(of region: InteractiveRegion, after other: InteractiveRegion) throws -> LayoutPoint {
+        let end = try #require(other.rects.last)
+        let rect = try #require(region.rects.first { $0.maxX > end.maxX + 8 && $0.y == end.y })
+        return LayoutPoint(x: (end.maxX + rect.maxX) / 2, y: end.y + end.height / 2)
     }
 
     /// Whether two rectangles share some area.

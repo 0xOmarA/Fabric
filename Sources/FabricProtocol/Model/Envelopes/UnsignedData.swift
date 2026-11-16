@@ -30,7 +30,7 @@ extension UnsignedData: JSONDecodable {
         guard json.kind == .object else {
             throw JSONDecodingError(.typeMismatch(expected: .object, found: json.kind))
         }
-        age = HintField.read("age", of: json)
+        age = HintField.read("age", of: json) { view throws(JSONDecodingError) in WireNumber.integer(try view.int64()) }
         transactionId = HintField.read("transaction_id", of: json)
         prevContent = HintField.read("prev_content", of: json)
         redactedBecause = HintField.read("redacted_because", of: json, ObjectBytes.read)
@@ -93,7 +93,7 @@ extension BundledThreadSummary: JSONDecodable {
     /// Decodes an `m.thread` aggregation.
     package init(json: JSONView) throws(JSONDecodingError) {
         latestEvent = try ObjectBytes.read(try json.member("latest_event"))
-        count = try json.decode(Int64.self, at: "count")
+        count = WireNumber.count(try json.decode(Int64.self, at: "count"))
         participation = try json.decode(Bool.self, at: "current_user_participated") ? .participated : .notParticipated
     }
 }

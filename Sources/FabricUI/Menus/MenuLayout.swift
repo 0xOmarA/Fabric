@@ -203,6 +203,8 @@ nonisolated package enum MenuLayout {
             .separator,
             .item(.fabric(.menuFabricWindow, .showMainWindow, MenuKeyEquivalent("0", [.command]), trace: .windowAndNavigation)),
             .item(.fabric(.menuCallWindow, .showCallWindow, nil, trace: .feature("Calls (voice and video)"))),
+            .item(.fabric(.menuAnswerCall, .answerCall, MenuKeyEquivalent("a", [.command, .control]), trace: .feature("Calls (voice and video)"))),
+            .item(.fabric(.menuDeclineCall, .declineCall, MenuKeyEquivalent("x", [.command, .control]), trace: .feature("Calls (voice and video)"))),
             .separator,
             .item(MenuItemSpec(title: .key(.menuBringAllToFront), key: nil, action: .application("arrangeInFront:"), trace: .platform)),
         ])

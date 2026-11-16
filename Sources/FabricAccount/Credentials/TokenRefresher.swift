@@ -70,11 +70,10 @@ package actor TokenRefresher {
     /// the failure again without a request, so neither the timer, nor the requests that find their token expired, nor
     /// their rejections ask a failing server faster than the growing pace; the stored token is used meanwhile.
     var pace = RefreshPace.clear
-    /// Whether this refresher saw the server refuse the stored pair's refresh token (`refusedWhileUsable`): the session
-    /// then ends, at the access token's first rejection, as `refreshTokenExpired`.
-    var refreshRefused = false
     /// Schedule changes, for the proactive timer.
     private let scheduleUpdates = Broadcast<TokenSchedule>()
+    /// Notified each time a caller joins the refresh in flight instead of starting one (`callersJoined()`).
+    package nonisolated let joinChanges = WakeSignal()
 
     /// Reads the account's `credentials` row through `writer` (a fenced read) and its registry stage, and builds
     /// the refresher over them. A soft-logged-out or revoked account starts ended, so a new owner never replays
@@ -189,7 +188,7 @@ package actor TokenRefresher {
                 return .unchanged
             }
             return .attempted(await singleFlight(.scheduled(known.generation)))
-        case (.inFlight, .notRefreshable), (.idle, .notRefreshable):
+        case (.inFlight, .notRefreshable), (.idle, .notRefreshable), (.refused, _):
             return .unchanged
         }
     }
@@ -247,6 +246,15 @@ package actor TokenRefresher {
         return .due
     }
 
+    /// How many callers wait on the refresh in flight, beside the one running it; none while no refresh runs. A test reads
+    /// it with `joinChanges` to know every concurrent caller joined the flight before it lets the flight end.
+    package func callersJoined() -> Int {
+        guard case .refreshing(let flight) = activity else {
+            return 0
+        }
+        return flight.parked
+    }
+
     /// Schedule changes from now on: a new pair's schedule after each commit.
     package nonisolated func scheduleChanges() -> TrackedStream<TokenSchedule> {
         scheduleUpdates.subscribe()
@@ -290,7 +298,6 @@ package actor TokenRefresher {
         }
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
-        refreshRefused = false
         reactive = .none
         pace = .clear
         return next
@@ -321,7 +328,6 @@ package actor TokenRefresher {
         }
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
-        refreshRefused = false
         reactive = .none
         pace = .clear
         return next
@@ -348,7 +354,7 @@ package actor TokenRefresher {
             if case .until(let end, _, let failure) = pace, clock.now < end {
                 return .retryLater(failure)
             }
-            let flight = RefreshFlight()
+            let flight = RefreshFlight(joined: joinChanges)
             activity = .refreshing(flight)
             let clock = clock
             let outcome = await abortable(flight) {

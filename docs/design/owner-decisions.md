@@ -168,6 +168,7 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
         notices with the reason unverified. Settings and a per-conversation override can choose a looser policy. Tests with nio
         set the policy explicitly or cross-sign nio. W6.2, W14.9, W14.8.
     16. **Search order** (`search.md`, `order_by`). Newest first everywhere, as DC D23 and DC 14.9 explain. W6.3.
+        Replaced on 2026-11-16 by decision 26: "Most Relevant" by default, with "Newest" and "Oldest".
     17. **Notification summary list** (`push.md`, Listing Notifications). A Mentions list built from Fabric's own notification
         records: every account, encrypted rooms included, newest first, and each row opens its message. It holds highlight
         records only: messages that mention the user (a pill or `m.mentions`), `@room`, and those matching a keyword or a
@@ -251,7 +252,11 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
       requires the server to be always running, and quitting the app must never stop it. Design note, not part of the
       answer: the same resident agent also exists before the first sign-in and after the last logout
       (`serving(.noAccounts)`), with less to do; AA-B13 measures it beside the delivery-off case.
-    - **Grant defaults: accepted as designed.** Encrypted conversations are included in a grant; "Ask before messaging
+    - **Grant defaults: accepted as designed, the asks superseded on 2026-11-15.** Since 2026-11-15 (the lead's
+      decision on the audit of what reaches other people, rows 5 and 17) asking first is the default: a program asks
+      before messaging someone new, creating a room or chat, joining, answering an invitation, renaming a conversation or
+      changing the display name, each turned off per program in Settings, and an upgrade turns none off (AA 4.2). The
+      text below is the 2026 decision as first taken. Encrypted conversations are included in a grant; "Ask before messaging
       someone new" is off; "Ask before joining conversations" is off, so joining a conversation the user has not
       joined needs no confirmation; "Notify me when it sends" is on; pushes into Claude Code sessions are off and carry
       identifiers only unless the user opts in. Reason: the owner named messaging new people a basic operation. The
@@ -372,6 +377,12 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
 
 The product owner's other calls of 2026-10-28 (D39 and D44 to D54) and the rulings that settled the drafts of
 revision 3 are in DESIGN.md 1.7 and Appendix C. The owner questions still open are DESIGN.md Appendix B.
+
+26. **Search as good as Slack's.** Use whole-word matching, relevance ranking, filters and keyboard navigation across the UI and MCP. See the search spec (`docs/research/search-spec-proposal.md`,
+    the lead's decisions on its open choices of the same day). This replaces decision 16 above ("newest first
+    everywhere": search now orders by relevance by default, with Newest and Oldest) and DESIGN.md 1.4's row that
+    excluded Slack's search modifiers, filter chips, sort menu, recent searches and People tab. DESIGN.md 3.6.8 (the window being built, its C63 and
+    C64 in 3.6.8.9), C.3 item 7.
 
 ## Approved real devices in tests
 

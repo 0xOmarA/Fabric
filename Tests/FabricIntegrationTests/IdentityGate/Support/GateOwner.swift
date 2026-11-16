@@ -68,7 +68,7 @@ final class GateOwner: Sendable {
         let creator = IntentCreator(kinds: kinds)
         gate = IdentityGate(creator: creator)
         let context = EncryptionContext(
-            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
+            device: device.own, facts: DataCoreRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
         service = EncryptionService(context: context, creator: creator)
         ingest = CryptoIngest(device: device.own, creator: creator, sources: .detached)
         keys = KeyMaintenance(creator: creator)
@@ -84,9 +84,9 @@ final class GateOwner: Sendable {
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: device.custodian.maintainer)
         let custody = GateCustody(gate: IdentityGateObserver(readers: readers, feed: feed, time: device.time.timeSource), mirror: mirror)
-        var kinds = try coreKinds(own: device.own, sender: device.sender, custody: custody)
+        var kinds = try coreKinds(own: device.own, sender: device.sender, custody: custody, readers: readers)
         let context = EncryptionContext(
-            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
+            device: device.own, facts: DataCoreRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: device.own.user, accountKey: device.own.account, sender: device.sender)
         try kinds.register(
@@ -104,18 +104,20 @@ final class GateOwner: Sendable {
     }
 
     /// The kinds the creation transaction needs (the Olm account queues its first upload).
-    static func creationKinds(own: OwnDevice, sender: any RequestSender) throws -> IntentKindRegistry {
-        try coreKinds(own: own, sender: sender, custody: ImmediateCustody())
+    static func creationKinds(own: OwnDevice, sender: any RequestSender, readers: ReaderPool) throws -> IntentKindRegistry {
+        try coreKinds(own: own, sender: sender, custody: ImmediateCustody(), readers: readers)
     }
 
-    /// The E2EE core kinds over `custody`.
-    private static func coreKinds(own: OwnDevice, sender: any RequestSender, custody: any OutboundCustody) throws -> IntentKindRegistry {
+    /// The E2EE core kinds over `custody`, the to-device kind reading trust through `readers`.
+    private static func coreKinds(own: OwnDevice, sender: any RequestSender, custody: any OutboundCustody, readers: ReaderPool) throws
+        -> IntentKindRegistry
+    {
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(QueryKeysKind(device: own, sender: sender))
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
-        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
+        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: readers))
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
         return kinds
     }
 

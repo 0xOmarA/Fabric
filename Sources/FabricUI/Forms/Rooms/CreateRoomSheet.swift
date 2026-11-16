@@ -394,12 +394,15 @@ package final class CreateRoomSheetController: FormSheetController {
         field.setCustomSpacing(FormKit.labelGap, after: parts[0])
         FormKit.fillWidth(field)
         let state = model.state
-        let busy = state == .creating
+        /* A creation the server has not answered is still on its way: going back, creating again or trying again
+           would make a second room, so step 3 stays as it is and says so. */
+        let busy = state == .creating || state == .timedOut
         let back = FormKit.dialogButton(FormsCopy.back, style: .outlined)
         back.target = self
         back.action = #selector(backPressed)
         back.isEnabled = !busy
         let create = FormKit.dialogButton(busy ? FormsCopy.creatingLabel : FormsCopy.create, style: .green)
+        create.refusesFirstClick = true
         create.target = self
         create.action = #selector(createPressedButton)
         create.keyEquivalent = "\r"
@@ -442,7 +445,7 @@ package final class CreateRoomSheetController: FormSheetController {
                 if Self.refusesAddress(failure) {
                     return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
                 }
-                return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(createPressedButton))
+                return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(createPressedButton), reach: .others)
             }
             guard let problem = problems.first else {
                 return nil
@@ -452,7 +455,7 @@ package final class CreateRoomSheetController: FormSheetController {
             }
             return FormWeatherLine(RoomCopy.problem(problem))
         case .timedOut:
-            return FormWeatherLine(RoomCopy.timedOut, buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(retryPressed))
+            return FormWeatherLine(FormsCopy.creationStillOnItsWay)
         case .creating, .created:
             return nil
         }
@@ -486,7 +489,7 @@ package final class CreateRoomSheetController: FormSheetController {
     private static func refusesAddress(_ failure: RoomAdminFailure) -> Bool {
         switch failure {
         case .connection(.refused(.roomInUse)), .connection(.refused(.badAlias)): true
-        case .connection, .storage: false
+        case .connection, .storage, .heldNoConnection: false
         }
     }
 
@@ -551,11 +554,6 @@ package final class CreateRoomSheetController: FormSheetController {
         createPressed()
     }
 
-    /// The timed-out form goes back to editing.
-    @objc private func retryPressed() {
-        model.reset()
-    }
-
     /// Creates the room from the draft; what is still typed in the people field becomes chips first, so no one typed is
     /// dropped (a grey chip's text reaches the model, which refuses it with its problem).
     package func createPressed() {
@@ -563,9 +561,6 @@ package final class CreateRoomSheetController: FormSheetController {
             picker?.commitTyped()
         }
         keepFields()
-        if case .timedOut = model.state {
-            model.reset()
-        }
         model.create(Self.fields(of: draft, context: context))
     }
 

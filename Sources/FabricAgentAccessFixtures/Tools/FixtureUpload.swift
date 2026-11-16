@@ -72,6 +72,8 @@ enum FixtureUpload: CommandTool {
     static let actionClass = ActionClass.converse
     /// Each call adds a staging or a message.
     static let effect = ToolEffect.command(.adds)
+    /// It sends a message with a file.
+    static let othersSee: Set<VisibleEffect> = [.sendsMessage]
 
     /// Prepares the staged file, then stages its facts or sends it.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<Outcome> {

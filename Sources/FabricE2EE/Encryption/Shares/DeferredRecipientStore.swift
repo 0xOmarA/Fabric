@@ -3,7 +3,8 @@ package import FabricStore
 
 /// The repository of `deferred_recipient` (EI 1.5, 1.17): the users of an outbound session whose device list had
 /// not arrived when the bounded wait expired. Each got one `m.no_olm` notice to all its devices; when its list
-/// arrives, its devices get shares from the index recorded here, and the row goes.
+/// arrives, its devices get shares from the index recorded here, and the row goes. Each insert and delete also keeps
+/// the user's row of `withheld_share` (`WithheldShareRecord`), which outlives these rows at rotation.
 ///
 /// ```swift
 /// try DeferredRecipientStore.insert(DeferredRecipient(user: carol, fromIndex: 4), session: session, room: room, in: &txn)
@@ -24,6 +25,7 @@ package enum DeferredRecipientStore {
         try txn.execute(
             DeferredInsert.insert, Parameters(session.rawValue, recipient.user, Int64(recipient.fromIndex)),
             effect: .changes([.outgoing: [.room(room)]]))
+        try WithheldShareRecord.deferred(recipient, session: session, in: &txn)
     }
 
     /// Removes a deferred recipient once its devices have shares, or once it is no longer a recipient.
@@ -31,11 +33,12 @@ package enum DeferredRecipientStore {
         user: UserNid, session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         try txn.execute(DeferredDelete.one, Parameters(session.rawValue, user), effect: .changes([.outgoing: [.room(room)]]))
+        try WithheldShareRecord.deferredResolved(user: user, session: session, in: &txn)
     }
 
     /// The room sessions that hold `user` as a deferred recipient, each with its room: the shares owed to `user`
-    /// once its device list arrives. A session no longer in its room's outbound row is left out: the room's next
-    /// send rotates it and shares the new one.
+    /// once its device list arrives, the room's current session and its replaced sessions kept for owed devices
+    /// (`RetiredOutboundStore`, the audit's A-1) alike.
     package static func sessions(awaiting user: UserNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [DeferredSession] {
         try txn.query(DeferredByUserQuery.ofUser, user)
     }
@@ -100,7 +103,12 @@ private enum DeferredByUserQuery: StoreQuery {
         """
         SELECT o.room_nid, d.session_id FROM deferred_recipient AS d
         JOIN outbound_megolm AS o ON o.session_id = d.session_id
-        WHERE d.user_nid = ? ORDER BY o.room_nid
+        WHERE d.user_nid = ?1
+        UNION ALL
+        SELECT r.room_nid, d.session_id FROM deferred_recipient AS d
+        JOIN retired_outbound AS r ON r.session_id = d.session_id
+        WHERE d.user_nid = ?1
+        ORDER BY 1
         """
     }
 

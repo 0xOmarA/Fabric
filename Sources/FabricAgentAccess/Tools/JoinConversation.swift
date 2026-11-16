@@ -10,8 +10,9 @@ internal import FabricWork
 /// interface's join sends (`MembershipCommand` `.join(via:)`), accepting a pending invitation as a join does. An alias
 /// is resolved through the account's homeserver, whose servers become `via` when the call gives none; an unknown alias
 /// is `conversation_not_found`. A conversation already joined is `alreadyDone` with no request and no step, so a
-/// repeated call changes nothing (an idempotent `reachesState`). With the grant's "Ask before joining conversations" on,
-/// the join waits for the user's Allow in the `joining` step (`JoiningStep`), and nothing reaches the server before it.
+/// repeated call changes nothing (an idempotent `reachesState`). The join waits for the user's Allow in the `joining`
+/// step (`JoiningStep`), and nothing reaches the server before it, unless the grant turned off "Ask before joining
+/// conversations" (and, for a room the user is invited to, also "Ask before answering invitations").
 /// The operation succeeds once the store shows the user joined; a ban ends `failed` with the kind's `not_permitted`,
 /// and the refused join leaves the room's lane (`AgentCommandFailures`). A join of a room the user holds an invitation to
 /// answers it (`MembershipCommand.answersInvitation`), so a refusal that says the invitation was withdrawn ends
@@ -63,6 +64,10 @@ enum JoinConversation: CommandTool {
     static let actionClass = ActionClass.membership
     /// The membership reaches `join`.
     static let effect = ToolEffect.command(.reachesState)
+    /// A join, or an invitation accepted.
+    static let othersSee: Set<VisibleEffect> = [.joinsConversation, .acceptsInvitation]
+    /// Joining; answering an invitation.
+    static let asksAbout: Set<AskKind> = [.joining, .invitations]
     /// The account may join rooms.
     static let gate = ToolGate<Input>.account(.action(.joinRoom))
 
@@ -87,7 +92,7 @@ enum JoinConversation: CommandTool {
         }
         let invited = try await JoiningStep.isInvited(to: room, account: account)
         let join = try context.drafts.prepare(MembershipCommand(room: room, action: .join(via: via), answersInvitation: invited), in: nil)
-        guard case .ask = account.grant.joining else {
+        guard invited ? account.grant.asks.asks(.newPeople, .invitations, .joining) : account.grant.asks.asks(.joining) else {
             return .submit(join)
         }
         return .afterFabricStep(try JoiningStep.step(room: room, invitedBy: try await JoiningStep.inviter(of: room, account: account)), join)

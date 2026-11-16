@@ -96,7 +96,7 @@ package struct GetWhoIsResponseDevicesValueSessionsConnections: JSONCodable, Equ
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         ip = try json.decodeOptional(String.self, at: "ip")
-        lastSeen = try json.decodeOptional(Int64.self, at: "last_seen")
+        lastSeen = try json.decodeOptional(Int64.self, at: "last_seen").map(WireNumber.integer)
         userAgent = try json.decodeOptional(String.self, at: "user_agent")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }

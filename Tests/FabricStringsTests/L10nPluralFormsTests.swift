@@ -18,8 +18,16 @@ struct L10nPluralFormsTests {
     private static let readTheSameForEveryCount: Set<L10nKey> = [
         .a11yMentionCountAtLeast,  // "2+ mentions": at least, never singular
         .a11yReaction,  // "Party Popper, 2": the reaction and its count
+        .pollChooseUpTo,  // "Choose up to 3": a limit of at least two, never singular
         .actionsMenuSeenBy,  // "Seen by 2"
         .actionsMenuSeenByMore,  // "and 2 more"
+        .actionsMenuUnreadableMore,  // two or more people; one has actionsMenuUnreadableMoreOne
+        .actionsMenuUnreadableUnreachableMany,  // two or more devices; one has actionsMenuUnreadableUnreachableOne
+        .actionsMenuUnreadableUnsignedMany,  // two or more devices; one has actionsMenuUnreadableUnsignedOne
+        .composerTrustIdentityChangedMany,  // three or more people; one and two are named
+        .composerTrustUnreadDevicesMany,  // three or more people; one and two are named
+        .composerTrustUnsignedMany,  // three or more people; one and two are named
+        .composerTrustUnsignedOneMany,  // two or more devices; one has composerTrustUnsignedOne
         .actionsRepliesAtLeast,  // "2+ replies": at least, never singular
         .detailsTabMembersRequests,  // "Members, 2, 1 asked to join"
         .locationConfirmDetail,  // "within 35 m": the unit's symbol

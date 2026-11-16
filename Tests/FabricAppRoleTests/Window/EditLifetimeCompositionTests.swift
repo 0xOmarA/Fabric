@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import FabricWork
@@ -119,7 +120,7 @@ struct EditLifetimeCompositionTests {
         editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: 0, length: 0))
 
         // Act
-        pane.showStanding(RoomStandingBar.content(of: .invited(.open)))
+        pane.showStanding(RoomStandingBar.content(of: .invited(.open(nil))))
         let ended = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.parkedEdits.holds(at: bench.open.timelineKey))
         await bench.close()
 
@@ -367,8 +368,7 @@ struct EditLifetimeCompositionTests {
         let conversation = window.pane.composerSurface
         let thread = window.threadCard.composerSurface
         let started = (conversation.formattingShown, thread.formattingShown, window.parts.preferences.formattingBarShown)
-        let suite = "fabric.tests.formatting.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "formatting")))
 
         // Act
         conversation.formattingButton.performClick(nil)
@@ -379,7 +379,6 @@ struct EditLifetimeCompositionTests {
         let fresh = stored.formattingBarShown
         stored.formattingBarShown = false
         let reread = DefaultsWindowPreferences(defaults: defaults).formattingBarShown
-        defaults.removePersistentDomain(forName: suite)
         relaunched.close()
         await bench.close()
 

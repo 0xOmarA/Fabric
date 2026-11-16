@@ -24,8 +24,9 @@ struct LeaseHelperSubscriptionTests {
     /// The agent owns an account with a refresh token on a homeserver that never answers. Building the lease's helpers
     /// again, without running any of them, adds every subscription a helper follows: the refresh timer's to the lease's
     /// moments, four to the feed (the commit follower's, the commit poster's, the custody mirror's and the credential
-    /// store's), the custody's to the mirror's state, the work conditions' to the process's conditions and to the
-    /// account's credential generations. So each exists before the lease starts its sync loop.
+    /// store's), the custody's to the mirror's state, the work conditions' and the recovery follower's to the process's
+    /// conditions, and the work conditions' to the account's credential generations. So each exists before the lease
+    /// starts its sync loop.
     @Test
     func buildingTheHelpersTakesEverySubscriptionTheyFollowBeforeAnyHelperRuns() async throws {
         // Arrange
@@ -51,7 +52,7 @@ struct LeaseHelperSubscriptionTests {
         #expect(built.moments == before.moments + 1)
         #expect(built.commits == before.commits + 4)
         #expect(built.mirrorStates == before.mirrorStates + 1)
-        #expect(built.processConditions == before.processConditions + 1)
+        #expect(built.processConditions == before.processConditions + 2)
         #expect(built.generations == before.generations + 1)
     }
 

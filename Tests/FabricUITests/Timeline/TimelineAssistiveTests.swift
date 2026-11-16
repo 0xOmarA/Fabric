@@ -86,6 +86,19 @@ struct TimelineAssistiveTests {
         return NSPoint(x: local.midX, y: local.midY)
     }
 
+    /// The menu card `window` shows once Show Menu's deferred opening has run: the card opens after the request is
+    /// answered, a turn of the main queue later, or later still when AppKit itself defers its menu request, which a
+    /// whole-target run on a loaded Mac showed (2026-11-15). Bounded by main-actor turns, not by time; nil if none shows.
+    static func cardOnceShown(in window: NSWindow) async -> MenuCard? {
+        for _ in 0..<500 {
+            if let card = MenuCard.showing(in: window) {
+                return card
+            }
+            await Task { @MainActor in }.value
+        }
+        return MenuCard.showing(in: window)
+    }
+
     /// Closes the window and releases the store.
     static func close(_ scene: (store: ListsStore, window: TimelineWindow)) {
         MenuCard.showing(in: scene.window.window)?.close(.cancelled)
@@ -98,7 +111,11 @@ struct TimelineAssistiveTests {
 
     /// A message lists Show Menu; Show Menu answers, then opens the message's menu as Slack's card with the items the
     /// right click shows, ending with who has seen it, its corner at the message's text on the row's top. The Seen by
-    /// row reads "Seen by" until the store answers, which may come between the test's menu and the card's.
+    /// row reads "Seen by" until the store answers, which may come between the test's menu and the card's. The card
+    /// must open from the element's own answer, on the main queue's next turn: any delayed request AppKit holds for the
+    /// element (its own Show Menu asks for the menu from a run loop timer, which the main queue's work overtook in a
+    /// whole-target run) is cancelled before that turn, so a Show Menu that opens the card only through AppKit's timer
+    /// opens nothing here, every time.
     @Test func showMenuOnAMessageOpensItsMenuWithWhoHasSeenIt() async throws {
         // Arrange
         let scene = try await Self.scene()
@@ -111,6 +128,7 @@ struct TimelineAssistiveTests {
         let listed = client.actions
         let answered = client.perform("AXShowMenu")
         let before = MenuCard.showing(in: window.window)
+        row.messageElement.map { NSObject.cancelPreviousPerformRequests(withTarget: $0) }
         await Task { @MainActor in }.value
         let card = MenuCard.showing(in: window.window)
         let shown = (card?.view.accessibilityChildren() ?? []).compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }
@@ -125,6 +143,36 @@ struct TimelineAssistiveTests {
         #expect(shown.contains(L10n.actionReply()))
         #expect([L10n.actionsMenuSeenByReading(), L10n.actionsMenuNotSeenYet()].contains(shown.last ?? ""), "the card ends with \(String(describing: shown.last))")
         #expect(corner.map { abs($0.x - TimelineRowMetrics.textLeading) < 1 } == true, "the card's corner in the row: \(String(describing: corner))")
+    }
+
+    /// Each row of the message menu's card says where the card draws it: a client's click at the middle of a row's
+    /// frame lands on that row, the first and the last too, and still does after the card moved. (A frame stored once in
+    /// the flipped card's space was read from its bottom: the middles of the top rows met the bottom rows.)
+    @Test func aClickAtTheMiddleOfAMenuRowsFrameLandsOnThatRow() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let window = scene.window
+        let row = try #require(Self.rowView("$words", in: window))
+        _ = try Self.client(of: row).perform("AXShowMenu")
+        let card = try #require(await Self.cardOnceShown(in: window.window))
+        let landings = { () -> [String] in
+            (card.view.accessibilityChildren() ?? []).compactMap { $0 as? MenuCardElement }.map { element in
+                let point = Self.middle(of: element.accessibilityFrame(), in: window.window)
+                let landed = card.view.item(at: card.view.convert(point, from: nil))
+                return "\(element.index) lands on \(landed.map(String.init) ?? "nothing")"
+            }
+        }
+
+        // Act
+        let first = landings()
+        card.view.setFrameOrigin(NSPoint(x: card.view.frame.minX + 13, y: card.view.frame.minY + 41))
+        let moved = landings()
+        Self.close(scene)
+
+        // Assert
+        #expect(first.count > 2, "\(first)")
+        #expect(first.allSatisfy { $0.hasSuffix("on \($0.split(separator: " ")[0])") }, "\(first)")
+        #expect(moved.allSatisfy { $0.hasSuffix("on \($0.split(separator: " ")[0])") }, "after the card moved: \(moved)")
     }
 
     /// The day divider has no menu, so it lists no Show Menu and refuses one.

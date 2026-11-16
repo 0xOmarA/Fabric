@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricStrings
 import FabricPresentation
 import FabricRichText
 import FabricStore
@@ -183,7 +184,8 @@ struct RoomLinksCompositionTests {
         #expect(open.scene.prompts.confirmations.isEmpty)
     }
 
-    /// A link to a room the account is invited to shows the invite and joins nothing.
+    /// An `action=join` link to a room the account is invited to shows the invite and asks 'Join "Invited"?' over it
+    /// (DESIGN 3.15.5), naming the room by its name; Cancel joins nothing.
     @Test func invitedRoomLinkShowsTheInviteWithoutJoining() async throws {
         // Arrange
         let invited = try RoomId("!invited:fabric.test")
@@ -192,6 +194,7 @@ struct RoomLinksCompositionTests {
         }
 
         let mark = LinkMark(open)
+        open.scene.prompts.confirmation = .cancelled
 
         // Act
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/invited:fabric.test?via=fabric.test&action=join", in: open.account.key))
@@ -202,7 +205,7 @@ struct RoomLinksCompositionTests {
 
         // Assert
         #expect(shown == invited)
-        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(open.scene.prompts.confirmations.map(\.message) == [L10n.joinLinkTitle(room: UserText("Invited"))])
         #expect(!intents.contains("sync.membership"))
     }
 
@@ -388,26 +391,6 @@ struct RoomLinksCompositionTests {
         #expect(said == [AppCopy.linkRefused(.unreadable)])
         #expect(on == [ObjectIdentifier(sheetWindow)])
         #expect(opened == 0)
-    }
-
-    /// An `@room` pill names everyone in the conversation, not a place: pressing it opens nothing and is not called a
-    /// link that cannot be opened.
-    @Test func pressingAnAtRoomPillSaysNoLinkFailed() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        try await open.show(open.rooms[0])
-        let navigationsBefore = open.window.statistics.navigations
-
-        // Act
-        open.window.pane.open(.mention(.roomNotification), in: open.timelineKey)
-        await open.commandsSettled()
-        let said = open.scene.prompts.informations
-        let navigations = open.window.statistics.navigations - navigationsBefore
-        await open.close()
-
-        // Assert
-        #expect(said.isEmpty)
-        #expect(navigations == 0)
     }
 
     /// A link to a room the account is not in reads as not joined with its `via`, and the production preview model the

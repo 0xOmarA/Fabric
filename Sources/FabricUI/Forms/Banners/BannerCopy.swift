@@ -34,6 +34,7 @@ nonisolated package enum BannerCopy {
             }
         case .thisMacUnverified: L10n.bannerThisMacUnverified()
         case .recoveryNotSetUp: L10n.bannerRecoveryNotSetUp()
+        case .recoveryKeyNotSaved: L10n.bannerRecoveryKeyNotSaved()
         }
     }
 
@@ -61,6 +62,7 @@ nonisolated package enum BannerCopy {
         case .showNotice: "Show Notice"
         case .verifyThisMac: L10n.bannerVerifyThisMac()
         case .setUpRecovery: L10n.bannerSetUpRecovery()
+        case .showRecoveryKey: L10n.bannerShowRecoveryKey()
         }
     }
 
@@ -131,7 +133,9 @@ nonisolated package enum BannerCopy {
     /// The sentence of a session that needs the user.
     private static func session(_ session: SessionPresentation) -> String {
         switch session {
-        case .softLoggedOut: "Your session ended. Sign in again; your messages and keys stay on this Mac."
+        case .softLoggedOut(.refreshTokenExpired): L10n.bannerSessionRenewalStopped()
+        case .softLoggedOut(.serverRequested): "Your session ended. Sign in again; your messages and keys stay on this Mac."
+        case .softLoggedOut(.upgradeInterrupted): L10n.bannerSessionUpgradeInterrupted()
         case .deviceRevoked: "This device was removed from your account. Your old messages stay readable here."
         case .retired(let reason): retirement(reason)
         case .restricted(.locked): "Your account is locked. Ask the server's administrator."

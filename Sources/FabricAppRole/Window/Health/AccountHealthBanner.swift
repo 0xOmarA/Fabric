@@ -64,6 +64,10 @@ package final class AccountHealthBanner {
     package private(set) var heldHealth = DeliveryHealth.healthy
     /// Called whenever `heldHealth` changed.
     package var heldHealthChanged: () -> Void = {}
+    /// The delivery health of the latest read of the board that landed, before the hold: what the hold is timing now.
+    /// Tests wait for it before they move the clock by the hold, since the hold starts when the read lands, not when the
+    /// board changed.
+    package private(set) var lastRead = DeliveryHealth.healthy
     /// The facts as last shown.
     private var delivery = DeliveryHealth.healthy
     /// Every delivery problem as last read, the ones `delivery` hides included.
@@ -79,6 +83,35 @@ package final class AccountHealthBanner {
     /// Whether the network path is gone: the placing items and Join are disabled (3.25.1).
     package var isOffline: Bool {
         if case .offline = connectivity { true } else { false }
+    }
+
+    /// How the account stands towards a call ringing for it (`RingResponse`): whether it can send and whether it is
+    /// online. Told to `ringStandingChanged` at once whenever it changes, before the window hears of any change.
+    package var ringStanding: RingStanding {
+        RingStanding(sending: sending, connection: isOffline ? .offline : .online)
+    }
+    /// Called when `ringStanding` changed, so the account's ring mirror, the header's Join and Window › Answer Call and
+    /// Decline Call follow it.
+    package var ringStandingChanged: () -> Void = {}
+    /// The standing last told to `ringStandingChanged`.
+    private var toldRingStanding = RingStanding.ready
+
+    /// Whether the account can send anything now (DESIGN.md 3.25.3, 3.29.6): not while the server locked or suspended it
+    /// (as this process's board or the registry last learned), its sign-in ended (signed out, asked to sign in again,
+    /// its device revoked or its store retired, signing in or out), its secrets cannot be read, or a newer Fabric wrote
+    /// its store. A registry that cannot be read leaves the decision to the server.
+    package var sending: AccountSending {
+        guard case .unrestricted = restriction, !storeIsNewer else {
+            return .cannotSend
+        }
+        let presentation: SessionPresentation? =
+            switch session?.state {
+            case .some(.account(let presentation)): presentation
+            case .some(.loading), .none: loadingFact
+            case .some(.notRegistered): nil
+            case .some(.registryUnreadable): .active
+            }
+        return presentation == .active ? .maySend : .cannotSend
     }
     /// Called when `storeIsNewer` changes, so the room pane follows it.
     package var storeStandingChanged: () -> Void = {}
@@ -112,6 +145,12 @@ package final class AccountHealthBanner {
     package private(set) var tiers = HealthTiers.none
     /// The restriction last told to the window.
     private var shownRestriction = RestrictionFact.unrestricted
+    /// The number of the latest read of the delivery facts: the board's changes and the agent's are read by two loops side
+    /// by side, so a read that lands after a later one started is dropped and an older health never replaces a newer one.
+    private var deliveryReading = 0
+    /// Runs once the delivery facts were read and before they land (`readDelivery`); nothing in the app. Tests hold a read
+    /// here, as a busy Mac would, and let a later read land first.
+    package var deliveryRead: @MainActor () async -> Void = {}
 
     /// The banner of `account` over `inputs`, its identity from the overview `security` gives, its button carried out
     /// by `actions`.
@@ -204,8 +243,11 @@ package final class AccountHealthBanner {
     }
 
     /// Reads the account's delivery health and every problem beside it, with the agent's registration problems while
-    /// background delivery is on.
+    /// background delivery is on. Reads run side by side (one at each change of the board, one at each change of the
+    /// agent) and may land in any order: only the latest one started is kept.
     private func readDelivery() async {
+        deliveryReading += 1
+        let reading = deliveryReading
         let health = await inputs.board.health(of: account)
         let boardProblems = await inputs.board.problems(of: account)
         let progress = await inputs.board.catchUp(of: account)
@@ -217,6 +259,11 @@ package final class AccountHealthBanner {
         let facts = DeliveryNoticeFacts(
             health: health, delivery: Self.delivery(health, agent: inputs.agent.reading, preference: preference),
             problems: Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference), catchingUp: progress)
+        await deliveryRead()
+        guard deliveryReading == reading else {
+            return
+        }
+        lastRead = facts.delivery
         deliveryDue = hold.read(facts, at: inputs.time.continuousNow)
         showHeld()
     }
@@ -273,13 +320,14 @@ package final class AccountHealthBanner {
     }
 
     /// Every delivery problem: the board's, and the agent's registration problem while background delivery is on and
-    /// the registrar found the agent unable to run (PN 1.10.1), whatever else the board holds.
+    /// the registrar found the agent unable to run or is putting this build's in place of another build's
+    /// (`agentOutdated`, PN 1.4) (PN 1.10.1), whatever else the board holds.
     package static func problems(_ board: [DeliveryProblem], agent: AgentStatusReading, preference: BackgroundDeliveryPreference) -> [DeliveryProblem] {
         guard case .on = preference, case .state(let state) = agent, case .unavailable(let problem) = state.availability, !board.contains(problem) else {
             return board
         }
         switch state {
-        case .needsApproval, .notRunning: return board + [problem]
+        case .needsApproval, .notRunning, .updating: return board + [problem]
         default: return board
         }
     }
@@ -293,7 +341,8 @@ package final class AccountHealthBanner {
         switch (health, state) {
         case (.degraded, _):
             return health
-        case (.healthy, .needsApproval), (.catchingUp, .needsApproval), (.healthy, .notRunning), (.catchingUp, .notRunning):
+        case (.healthy, .needsApproval), (.catchingUp, .needsApproval), (.healthy, .notRunning), (.catchingUp, .notRunning), (.healthy, .updating),
+            (.catchingUp, .updating):
             guard case .unavailable(let problem) = state.availability else {
                 return health
             }
@@ -359,7 +408,7 @@ package final class AccountHealthBanner {
             case .some(.loading), .some(.failed), .none: nil
             }
         let identity = overview?.identity ?? .loading
-        let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery) : nil }
+        let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved) : nil }
         let opening = openingHold.shown
         let due = openingHold.read(HealthBanner.waitsForOpening(sessionFact), at: inputs.time.continuousNow)
         model.update(
@@ -367,10 +416,21 @@ package final class AccountHealthBanner {
                 session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow, problems: problems,
                 catchingUp: catchingUp, encryption: encryption, opening: openingHold.shown))
         followSelection()
+        tellRingStanding()
         if due != openingDue || openingHold.shown != opening {
             openingDue = due
             wakeHolds()
         }
+    }
+
+    /// Tells `ringStandingChanged` when the account's standing towards its rings changed since it was last told.
+    private func tellRingStanding() {
+        let standing = ringStanding
+        guard standing != toldRingStanding else {
+            return
+        }
+        toldRingStanding = standing
+        ringStandingChanged()
     }
 
     /// Tells the session when the model's selection or tiers changed (the model also re-selects by itself after the

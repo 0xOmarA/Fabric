@@ -12,6 +12,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -28,73 +29,25 @@ DEFECTS = str(kit.REPO / ".build/acceptance-defects/search-native.md")
 
 
 class NioHost:
-    """The repository's nio peer host (Tests/Peers/nio/peer_host.py) in the tools' Python, driven over JSON lines;
-    `peer(user)` signs `user` in on a nio device of its own."""
+    """`peer(user)` signs `user` in on a nio device of its own (`nio_peers`, the rows' one other client); `call(peer,
+    cmd, args)` drives it."""
 
-    PYTHON = kit.TOOLS / "venv" / "bin" / "python"
-    HOST = kit.REPO / "Tests" / "Peers" / "nio" / "peer_host.py"
-
-    def __init__(self, folder):
-        if not self.PYTHON.exists():
-            raise kit.SetupError(f"no tools Python at {self.PYTHON}")
-        folder.mkdir(parents=True, exist_ok=True)
-        self.log = open(folder / "nio-host.log", "w")
-        self.process = subprocess.Popen([str(self.PYTHON), str(self.HOST)], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=self.log, text=True, cwd=str(folder))
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.names = 0
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if "id" in message and "event" not in message:
-                with self.lock:
-                    self.answers[message["id"]] = message
-                    self.lock.notify_all()
+    def __init__(self, t: Row):
+        self.host = nio_peers.NioHost(t, extensions=())
+        self.peers: Dict[str, nio_peers.NioPeer] = {}
 
     def call(self, peer: str, cmd: str, args: Optional[Dict[str, Any]] = None, timeout: float = 90) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            ident = self.next_id
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps({"id": ident, "peer": peer, "cmd": cmd, "args": args or {}}) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while ident not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    raise Fail(f"the nio peer did not answer {cmd} within {timeout:g} s")
-                self.lock.wait(left)
-            answer = self.answers.pop(ident)
-        if not answer.get("ok"):
-            raise Fail(f"the nio peer refused {cmd}: {answer.get('error')}")
-        return answer.get("result", {})
+        return self.peers[peer].call(cmd, timeout, **(args or {}))
 
     def peer(self, user: matrix.User) -> str:
-        self.names += 1
-        name = f"p{self.names}"
-        self.call(name, "open_peer", {})
-        self.call(name, "login", {"homeserver": user.base, "user_id": user.user_id, "password": user.password,
-                                  "device_name": "nio peer"})
-        return name
+        device = self.host.open(user)
+        self.peers[device.name] = device
+        return device.name
 
     def close(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(15)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
-        self.log.close()
+        self.host.stop()
+
+
 
 
 # MARK: The search surfaces, read and driven through Accessibility
@@ -203,7 +156,7 @@ def h1(t: Row) -> None:
     plain_text = f"the {plain_word} leaves at noon"
     plain_event = bob.send_text(plain_room, plain_text)
     bob.send_text(plain_room, "nothing to find here")
-    host = NioHost(t.folder / "nio")
+    host = NioHost(t)
     try:
         peer = host.peer(bob)
         secret_room = host.call(peer, "create_room", {"name": secret_name, "invite": [alice.user_id],
@@ -221,15 +174,15 @@ def h1(t: Row) -> None:
     t.check(not server_search(alice, secret_word) and [r["result"]["event_id"] for r in server_search(alice, plain_word)]
             == [plain_event], f"the server's own search finds “{plain_word}” as {plain_event} and nothing for "
                               f"“{secret_word}”, so a hit for it can only come from the app's own index")
-    steps.wait_shows(t, app, plain_name, 30)
-    steps.wait_shows(t, app, secret_name, 30)
+    steps.wait_shows_anywhere(t, app, plain_name, 30)
+    steps.wait_shows_anywhere(t, app, secret_name, 30)
     open_results(t, app, plain_word)
     found = hits(t, app, plain_text)
     t.check(all(plain_word in f for f in found) and len(found) == 1,
             f"searching “{plain_word}”: {len(found)} result, “{found[0]}”")
     open_results(t, app, secret_word)
     found = hits(t, app, secret_text)
-    note = steps.shows(app, ENCRYPTED_NOTE)
+    note = steps.shows_anywhere(app, ENCRYPTED_NOTE)
     t.check(len(found) == 1 and secret_name in found[0],
             f"searching “{secret_word}”: the decrypted text of nio's Megolm message {secret_event}, “{found[0]}”; the "
             f"card {'says' if note else 'does not say'} “{ENCRYPTED_NOTE}”")
@@ -255,7 +208,7 @@ def h2(t: Row) -> None:
     for name in (match_name, other_name):
         room = server.register(f"host{secrets.token_hex(2)}").create_room(name, invite=[alice.user_id])
         alice.join(room)
-        steps.wait_shows(t, app, name, 30)
+        steps.wait_shows_anywhere(t, app, name, 30)
     rows = type_query(t, app, f"orchard council {tag}")
     shown = [labels(r) for r in suggestion_rows(app)]
     t.check(any(match_name in s for s in shown) and not any(other_name in s for s in shown),
@@ -282,9 +235,9 @@ def h2(t: Row) -> None:
            f"settable: {field.get('valueSettable')})")
     app.set(f"path={field['path']}", f"Marisol Quint {tag}")
     person = app.wait_for("a people suggestion for Marisol", 30, role="AXButton", label=f"Marisol Quint {tag}")
-    t.check(not app.find(role="AXButton", label=f"bertrand{tag}"),
-            f"the people field suggests “{labels(person)}” (actions {person.get('actions')}) for “Marisol Quint {tag}”, "
-            f"whom the server's directory lists and who shares no room with alice; it does not suggest {other.user_id}")
+    steps.find_absent(app, dict(role="AXButton", label=f"Marisol Quint {tag}"), role="AXButton", label=f"bertrand{tag}")
+    t.note(f"the people field suggests “{labels(person)}” (actions {person.get('actions')}) for “Marisol Quint {tag}”, "
+           f"whom the server's directory lists and who shares no room with alice; it does not suggest {other.user_id}")
 
 
 def new_message_sheet(t: Row, app: kit.App) -> None:
@@ -319,7 +272,7 @@ def h3(t: Row) -> None:
                                    f"messages (the app's sync asks for the newest 20 of a room)")
     app = t.launch(agent=False)
     ready(t, app, server, alice)
-    steps.wait_shows(t, app, name, 30)
+    steps.wait_shows_anywhere(t, app, name, 30)
     open_results(t, app, word)
     button = app.wait_for(f"“{SERVER_BUTTON}” in the results", 30, role="AXButton", label=SERVER_BUTTON)
     local = [labels(r) for r in (results(app) or []) if word in labels(r)]

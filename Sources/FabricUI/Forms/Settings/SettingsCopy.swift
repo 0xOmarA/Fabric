@@ -21,6 +21,16 @@ nonisolated package enum SettingsCopy {
     package static let signInFirst = "Sign in to change these settings."
     /// The pane list's line under the account rows while the list of accounts on this Mac cannot be read.
     package static let accountsUnreadable = "Can't read the list of accounts right now. No account was signed out."
+    /// The pane list's notice under the account rows for an account signed out of this Mac whose session the server still
+    /// lists while Fabric keeps trying to end it (H-4).
+    package static let unendedSession =
+        "This Mac is signed out, but the server still lists its session. Fabric keeps trying. You can also remove it from Sessions on another device."
+
+    /// The notice of the user whose address is `user`: the address over the sentence.
+    package static func unendedSession(of user: String) -> String {
+        user + "\n" + unendedSession
+    }
+
     /// The line an account's panes show while its data is opened on this Mac.
     package static let accountLoading = "Loading this account's settings…"
     /// The line an account's panes show when its data cannot be opened on this Mac.
@@ -58,7 +68,7 @@ nonisolated package enum SettingsCopy {
         case .messagesAndMedia: .textBubble
         case .calls: .video
         case .privacyAndSecurity: .lock
-        case .agents: .appConnectedToAppBelowFill
+        case .agents: .point3ConnectedTrianglepathDotted
         case .storage: .internaldrive
         case .advanced: .gearshape
         }

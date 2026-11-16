@@ -4,6 +4,7 @@ import FabricPresentation
 import FabricProtocol
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import Foundation
@@ -65,6 +66,42 @@ struct CallsLifecycleCapabilityTests {
             #expect(media.engine.ended == [session])
             #expect(media.engine.openStreams == 0)
             #expect(try app.callWindowStage(of: room) == .ended(.remoteHangup(.hangup(.userHangup))))
+        }
+    }
+
+    /// Alice calls Bob from her app and quits while it rings at Bob: the quit hangs the call up before the process ends,
+    /// so nio holds Alice's `m.call.hangup` of the call with her party and `user_hangup` once the quit returned, well
+    /// inside the invite's 90 s ring, and the quit took no longer on her clock than `AccountCalls.quitHangUpBound` and
+    /// the teardown's final pass: Bob's phone stops ringing for a call nobody is on.
+    @Test func quitDuringAliceRingingCallHangsItUpAtBob() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Bob and Alice", members: [alice])
+            let media = AnsweringCallMedia()
+            let app = try await scenario.launchApp(calls: media)
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            try await app.choose(.startVoiceCall)
+            let placed = try await app.settleCall(in: room, "Alice's invite sent") { phase in
+                if case .inviting(let invite) = phase, case .delivered = invite.delivery { true } else { false }
+            }
+            let started = app.time.continuous.now.offset
+
+            // Act
+            try await app.quit()
+            let took = app.time.continuous.now.offset - started
+            let hangups = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.type == "m.call.hangup" }
+            let atNio = try await bob.roomEvents(in: room).filter { $0.type == "m.call.hangup" }
+
+            // Assert
+            #expect(hangups.map(\.content["call_id"]) == [placed.call.call.rawValue])
+            #expect(hangups.map(\.content["party_id"]) == [placed.party.rawValue])
+            #expect(hangups.map(\.content["reason"]) == ["user_hangup"])
+            #expect(hangups.map(\.sender) == [alice.userID])
+            #expect(atNio.map(\.event) == hangups.map(\.event))
+            #expect(took <= AccountCalls.quitHangUpBound + .seconds(1), "\(took)")
         }
     }
 

@@ -281,6 +281,10 @@ final class RecordingNavigator: DestinationNavigating {
         case broughtForward(Destination)
         /// Navigated to the destination.
         case navigated(Destination)
+        /// Showed the destination with a reply that was not recorded in its message box.
+        case keptReply(String, Destination)
+        /// Said a reply that was not recorded, with its text.
+        case saidReply(String)
         /// Brought forward to say why a link opened nothing.
         case refused(LinkRefusal)
     }
@@ -308,6 +312,16 @@ final class RecordingNavigator: DestinationNavigating {
     /// Records `destination`.
     func navigate(to destination: Destination) {
         steps.append(.navigated(destination))
+    }
+
+    /// Records the kept reply.
+    func keepUnsentReply(_ text: UserText, at destination: Destination) {
+        steps.append(.keptReply(text.revealForDisplay(), destination))
+    }
+
+    /// Records the reply said.
+    func sayReplyNotKept(_ text: UserText) {
+        steps.append(.saidReply(text.revealForDisplay()))
     }
 
     /// Records the bring-forward for `destination`.

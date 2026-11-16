@@ -32,6 +32,12 @@ package struct SettingsAgentParts {
     package let setScope: (String, AgentScope) async -> Bool
     /// The push options of an approved Claude Code app, by its key: whether its grants were rewritten so.
     package let setPushes: (String, AgentPushes) async -> Bool
+    /// One ask option of an approved app, by its key: whether its grants were rewritten so.
+    package let setAsk: (String, AgentAsk, Bool) async -> Bool
+    /// The asks waiting for the person on the signed-in accounts (AA 4.7).
+    package let steps: ([RegisteredAccount]) async -> [AgentPendingStep]
+    /// Allow or Don't Allow on an ask, by its step id and account: whether the answer was recorded.
+    package let answerStep: (String, AccountKey, Bool) async -> AgentAskAnswer
     /// Remove… on a decided app, by its key, for the signed-in accounts: whether its row and grants were deleted and the
     /// agent asked to delete its request.
     package let remove: (String, [AccountKey]) async -> Bool
@@ -51,6 +57,9 @@ package struct SettingsAgentParts {
         deny: @escaping (String, [AccountKey]) async -> AgentAnswerOutcome = { _, _ in .failed },
         agentStarted: @escaping () async -> Bool = { false }, setScope: @escaping (String, AgentScope) async -> Bool = { _, _ in false },
         setPushes: @escaping (String, AgentPushes) async -> Bool = { _, _ in false },
+        setAsk: @escaping (String, AgentAsk, Bool) async -> Bool = { _, _, _ in false },
+        steps: @escaping ([RegisteredAccount]) async -> [AgentPendingStep] = { _ in [] },
+        answerStep: @escaping (String, AccountKey, Bool) async -> AgentAskAnswer = { _, _, _ in .failed },
         remove: @escaping (String, [AccountKey]) async -> Bool = { _, _ in false }, forgetAll: @escaping ([AccountKey]) async -> Bool = { _ in false },
         clearActivity: @escaping ([AccountKey]) async -> Bool = { _ in false },
         activity: @escaping (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage? = { _, _ in nil }
@@ -65,6 +74,9 @@ package struct SettingsAgentParts {
         self.agentStarted = agentStarted
         self.setScope = setScope
         self.setPushes = setPushes
+        self.setAsk = setAsk
+        self.steps = steps
+        self.answerStep = answerStep
         self.remove = remove
         self.forgetAll = forgetAll
         self.clearActivity = clearActivity
@@ -108,6 +120,9 @@ package struct SettingsAgentParts {
             agentStarted: { await approvals?.agentStarted() ?? false },
             setScope: { client, scope in await approvals?.setScope(of: client, to: scope) ?? false },
             setPushes: { client, pushes in await approvals?.setPushes(of: client, to: pushes) ?? false },
+            setAsk: { client, kind, on in await approvals?.setAsk(of: client, kind: kind, to: on) ?? false },
+            steps: { accounts in await approvals?.pendingSteps(accounts: accounts) ?? [] },
+            answerStep: { step, account, allow in await approvals?.answerStep(step, account: account, allow: allow) ?? .failed },
             remove: { client, accounts in await approvals?.remove(client, accounts: accounts) ?? false },
             forgetAll: { accounts in await approvals?.forgetAll(accounts: accounts) ?? false },
             clearActivity: { accounts in await approvals?.clearActivity(accounts: accounts) ?? false },
@@ -263,8 +278,9 @@ nonisolated package struct AgentAppsReader: Sendable {
 
     /// What a decided client's section shows (DESIGN.md 3.24.13): its measured signer; while it holds verified grants,
     /// their scope (Read and Send when one has it), the accounts they cover by user ID (in `names`, or "Removed account")
-    /// and the earliest time one was granted, and for Claude Code what its channel is pushed (AA 16: the push options only
-    /// for a Claude Code identity; the most any of its grants pushes); and when it last acted.
+    /// and the earliest time one was granted, the ask options every grant turned off, and for Claude Code what its channel
+    /// is pushed (AA 16: the push options only for a Claude Code identity; the most any of its grants pushes); and when it
+    /// last acted.
     static func detail(of client: AccessClientRecord, grants: GrantSetReading, names: [AccountKey: String], lastUsed: ServerInstant?) -> AgentAppDetail {
         var held: [VerifiedGrant] = []
         if case .approved = client.decision, case .verified(let set) = grants {
@@ -278,9 +294,11 @@ nonisolated package struct AgentAppsReader: Sendable {
             let options = held.map(\.body.options.pushes)
             pushes = options.contains(.withNamesAndText) ? .withNamesAndText : options.contains(.referencesOnly) ? .referencesOnly : .off
         }
+        // An ask shows ticked unless every grant turned it off, so the section never claims less asking than a grant does.
+        let notAsked = held.isEmpty ? [] : held.map { AgentAsks.notAsked($0.body.options.asks) }.reduce(Set(AgentAsk.allCases)) { $0.intersection($1) }
         return AgentAppDetail(
             signer: signer(of: client.identity.code), scope: scope, accounts: accounts, approved: approved.map(Self.date), lastUsed: lastUsed.map(Self.date),
-            pushes: pushes)
+            pushes: pushes, notAsked: notAsked)
     }
 
     /// The signer line of `code`, each value from outside Fabric escaped and capped (`SheetText`).
@@ -485,25 +503,27 @@ nonisolated package struct AgentApprovals: Sendable {
     }
 
     /// The Access pop-up of the approved app whose key is `client` (DESIGN.md 3.24.13, AA 4.6): every grant it holds is
-    /// rewritten at `scope`, keeping its account, options and approval time, consenting to the classes the running
-    /// agent's catalog offers at that scope, so the agent's next call honours it. Nothing is written without a published
-    /// catalog, for an app that holds no verified grant, or when the scope is already `scope`.
+    /// rewritten at `scope`, keeping its account, options and approval time as they are stored when the write is made,
+    /// consenting to the classes the running agent's catalog offers at that scope, so the agent's next call honours it.
+    /// Nothing is written without a published catalog or for an app that holds no verified grant. Each grant is changed
+    /// in place (`AccessGrantWriter.editGrants`), so a change made just before is kept (audit T-28).
     package func setScope(of client: String, to scope: AgentScope) async -> Bool {
         guard let summary = await summary(), let held = await verifiedGrants(of: client), !held.grants.isEmpty else {
             return false
         }
         let access: AccessScope = scope == .readAndSend ? .readAndSend : .read
-        var grants: [AccountKey: GrantBody] = [:]
-        for grant in held.grants {
-            grants[grant.account] = GrantBody(
-                scope: access, options: grant.body.options, consentedClasses: summary.offeredClasses(at: access), grantedAt: grant.body.grantedAt)
-        }
-        return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
+        let classes = summary.offeredClasses(at: access)
+        return await write { writer throws(GrantWriteFailure) in
+            try await writer.editGrants(of: held.record.identity.key) { grant in
+                GrantBody(scope: access, options: grant.body.options, consentedClasses: classes, grantedAt: grant.body.grantedAt)
+            }
+        } == .kept
     }
 
     /// The push options of the approved Claude Code app whose key is `client` (AA 4.2, 8.7): every grant it holds is
-    /// rewritten pushing as `pushes` says, keeping its scope, its other options, its consent and its approval time, so the
-    /// agent decides the next push from it, in a running session too. Nothing is written for an app that is not Claude
+    /// rewritten pushing as `pushes` says, keeping its scope, its other options, its consent and its approval time as they
+    /// are stored when the write is made (`editGrants`, audit T-28), so the agent decides the next push from it, in a
+    /// running session too. Nothing is written for an app that is not Claude
     /// Code (the pane offers it no push option) or holds no verified grant.
     package func setPushes(of client: String, to pushes: AgentPushes) async -> Bool {
         guard let held = await verifiedGrants(of: client), !held.grants.isEmpty, ClientHostKinds.isClaudeCode(held.record.identity.code) else {
@@ -515,17 +535,31 @@ nonisolated package struct AgentApprovals: Sendable {
             case .referencesOnly: .referencesOnly
             case .withNamesAndText: .withNamesAndText
             }
-        var grants: [AccountKey: GrantBody] = [:]
-        for grant in held.grants {
-            let options = grant.body.options
-            grants[grant.account] = GrantBody(
-                scope: grant.body.scope,
-                options: GrantOptions(
-                    encrypted: options.encrypted, newPeople: options.newPeople, joining: options.joining, files: options.files, sends: options.sends,
-                    pushes: wanted),
-                consentedClasses: grant.body.consentedClasses, grantedAt: grant.body.grantedAt)
+        return await write { writer throws(GrantWriteFailure) in
+            try await writer.editGrants(of: held.record.identity.key) { grant in
+                GrantBody(
+                    scope: grant.body.scope, options: grant.body.options.with(pushes: wanted), consentedClasses: grant.body.consentedClasses,
+                    grantedAt: grant.body.grantedAt)
+            }
+        } == .kept
+    }
+
+    /// One ask option of the approved app whose key is `client` (AA 4.2): every grant it holds is rewritten asking about
+    /// `kind` first when `on`, not otherwise, keeping its scope, its other options, its consent and its approval time as
+    /// they are stored when the write is made (`editGrants`, audit T-28), so the agent reads the next call under it. Nothing is written for an app that holds no verified grant.
+    package func setAsk(of client: String, kind: AgentAsk, to on: Bool) async -> Bool {
+        guard let held = await verifiedGrants(of: client), !held.grants.isEmpty else {
+            return false
         }
-        return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
+        let ask = AgentAsks.kind(kind)
+        return await write { writer throws(GrantWriteFailure) in
+            try await writer.editGrants(of: held.record.identity.key) { grant in
+                let options = grant.body.options
+                return GrantBody(
+                    scope: grant.body.scope, options: options.with(asks: options.asks.setting(ask, to: on ? .ask : .dontAsk)),
+                    consentedClasses: grant.body.consentedClasses, grantedAt: grant.body.grantedAt)
+            }
+        } == .kept
     }
 
     /// Remove… (AA 4.6) on the decided app whose key is `client`: its row and grants are deleted, re-anchored and
@@ -617,9 +651,10 @@ nonisolated package struct AgentApprovals: Sendable {
         let scope: AccessScope = choice.readAndSend ? .readAndSend : .read
         let defaults = GrantOptions.defaults
         let files: AskFirst = summary.takesFiles(at: scope) == .takesFiles && !choice.askFiles ? .dontAsk : defaults.files
+        // Read Only keeps every ask on: a later widening to Read and Send then starts from asking first.
+        let asks = choice.readAndSend ? AskChoices(notAsked: Set(choice.notAsked.map(AgentAsks.kind))) : AskChoices.everything
         let options = GrantOptions(
-            encrypted: choice.includeEncrypted ? .included : .excluded, newPeople: choice.readAndSend && choice.askNewPeople ? .ask : .dontAsk,
-            joining: choice.readAndSend && choice.askJoining ? .ask : .dontAsk, files: files, sends: defaults.sends, pushes: defaults.pushes)
+            encrypted: choice.includeEncrypted ? .included : .excluded, asks: asks, files: files, sends: defaults.sends, pushes: defaults.pushes)
         let now: ServerInstant? =
             switch clocks.now(on: account) {
             case .known(let instant): instant
@@ -629,7 +664,7 @@ nonisolated package struct AgentApprovals: Sendable {
     }
 
     /// Runs `answer` on the grant writer: kept, already answered (the client has a decision), or failed (logged).
-    private func write(_ answer: (AccessGrantWriter) async throws(GrantWriteFailure) -> Void) async -> AgentAnswerOutcome {
+    func write(_ answer: (AccessGrantWriter) async throws(GrantWriteFailure) -> Void) async -> AgentAnswerOutcome {
         guard let writer = await writer() else {
             return .failed
         }
@@ -736,7 +771,7 @@ nonisolated package struct AgentApprovals: Sendable {
         let options = grants.first?.body.options ?? .defaults
         let current = AgentApprovalChoice(
             readAndSend: grants.contains { $0.body.scope == .readAndSend }, accounts: Set(accounts.map(\.id)), includeEncrypted: options.encrypted == .included,
-            askNewPeople: options.newPeople == .ask, askJoining: options.joining == .ask, understood: false, askFiles: options.files == .ask)
+            notAsked: AgentAsks.notAsked(options.asks), understood: false, askFiles: options.files == .ask)
         return AgentApproval(
             code: AgentAppsReader.hex(client.identity.key), subject: .newAbilities, icon: sheet.icon, title: sheet.title, lines: sheet.lines,
             warning: sheet.warning, needsAcknowledgement: sheet.needsAcknowledgement, accounts: accounts, readOnlySentence: summary.sentence(for: .read),
@@ -814,4 +849,24 @@ nonisolated struct MeasuredSheet: Sendable {
     let warning: String?
     /// Whether Allow waits for "I understand".
     let needsAcknowledgement: Bool
+}
+
+/// The pane's ask options and the grant's choices, one to one (AA 4.2).
+nonisolated enum AgentAsks {
+    /// The grant's kind of `ask`.
+    static func kind(_ ask: AgentAsk) -> AskKind {
+        switch ask {
+        case .newPeople: .newPeople
+        case .creating: .creating
+        case .joining: .joining
+        case .invitations: .invitations
+        case .renaming: .renaming
+        case .displayName: .displayName
+        }
+    }
+
+    /// The pane's options `asks` turns off.
+    static func notAsked(_ asks: AskChoices) -> Set<AgentAsk> {
+        Set(AgentAsk.allCases.filter { asks.notAsked.contains(kind($0)) })
+    }
 }

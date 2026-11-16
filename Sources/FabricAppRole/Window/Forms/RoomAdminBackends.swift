@@ -92,7 +92,7 @@ nonisolated package struct RoomAdminBackends: Sendable {
 
     /// Report.
     package var reporter: any Reporting {
-        CommandReporter(commands: commands, follower: IntentFollower(readers: readers, feed: feed))
+        CommandReporter(commands: commands, follower: IntentFollower(readers: readers, feed: feed), owner: owner)
     }
 
     /// Room Settings' upgrade: the room's plan and its submission (DC 9.8, the A31 repair).
@@ -185,34 +185,67 @@ nonisolated private struct CommandInviter: RoomInviting {
 /// Reports an event, a room or a user to the server's administrators (`report_content.yaml`) as a `sync.roomAdmin`
 /// intent (DC 12.1): durable and `userVisible`, so a report made offline is sent once the account is online again, even
 /// after a relaunch, one whose answer was lost is sent again (`RoomAdminRequests`), and a guest's ends refused at its
-/// request (DC 9.10). The form answers once the server did: sent, or the refusal by its code. An event's blank reason
-/// is left out of the body, where it is optional; a room's and a user's reason is sent as typed, since the
-/// specification requires the member there even when blank.
+/// request (DC 9.10). The form follows the report until the server answered: sent, or the refusal by its code. A report
+/// is taken back only while nothing of it has left this Mac (`IntentControl.cancel`: no committed request bytes, or every
+/// attempt ended before a byte was written); once its request may have left it stands. An event's blank reason is left
+/// out of the body, where it is optional; a room's and a user's reason is sent as typed, since the specification
+/// requires the member there even when blank.
 nonisolated private struct CommandReporter: Reporting {
     /// The account's commands.
     let commands: any CommandSubmitter
     /// Follows the report's intent.
     let follower: IntentFollower
+    /// The account's owner, which takes a report back.
+    let owner: OwnerAccess
 
-    /// Submits the report and answers once the server did.
-    func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
+    /// Records the report.
+    func submit(_ target: ReportTarget, reason: String) async -> ReportSubmission {
         let action: RoomAdminAction =
             switch target {
             case .event(let room, let event): .reportEvent(room, event, reason: reason.isEmpty ? .none : .stated(reason))
             case .room(let room): .reportRoom(room, reason: reason)
             case .user(let user): .reportUser(user, reason: reason)
             }
-        let receipt: CommandReceipt
         do {
-            receipt = try await commands.submit(try RoomCommands.command(RoomAdminCommand(action), lane: .independent))
+            let receipt = try await commands.submit(try RoomCommands.command(RoomAdminCommand(action), lane: .independent))
+            return .recorded(ReportTicket(bytes: receipt.id.bytes))
         } catch {
             Log.ui.error("a report could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
-        switch await follower.end(of: IntentID(receipt.id), shownBy: IntentStateOnly()) {
+    }
+
+    /// How the report ended, once the server answered.
+    func end(of ticket: ReportTicket) async -> ReportOutcome {
+        guard let id = try? CommandID(bytes: ticket.bytes) else {
+            return .failed(.connection(.internalFault))
+        }
+        switch await follower.end(of: IntentID(id), shownBy: IntentStateOnly()) {
         case .accepted: return .sent
         case .failed(let failure): return .failed(failure)
-        case .withdrawn, .stoppedWaiting: return .failed(.connection(.cancelled))
+        case .withdrawn: return .withdrawn
+        case .stoppedWaiting: return .failed(.connection(.cancelled))
+        }
+    }
+
+    /// Removes the report's intent while nothing of it has left this Mac; once its request may have left, or the server
+    /// answered, it stands.
+    func withdraw(_ ticket: ReportTicket) async -> ReportWithdrawal {
+        guard let id = try? CommandID(bytes: ticket.bytes), let runtime = await owner.runtime() else {
+            Log.ui.notice("a report could not be taken back: the account is owned elsewhere")
+            return .failed
+        }
+        let control = IntentControl(kinds: runtime.kinds)
+        do throws(OwnerWriteFailure) {
+            let outcome = try await owner.write { txn throws(StoreFailure) in try control.cancel(IntentID(id), in: &txn) }
+            switch outcome {
+            case .cancelled: return .withdrawn
+            case .bytesFrozen, .attemptInFlight, .alreadySettled: return .alreadyLeft
+            case .notThisBuild, .noRow: return .failed
+            }
+        } catch {
+            Log.ui.error("a report could not be taken back: \(cases: error)")
+            return .failed
         }
     }
 }

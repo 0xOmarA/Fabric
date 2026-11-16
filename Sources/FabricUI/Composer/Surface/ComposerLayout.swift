@@ -5,6 +5,8 @@ package import Foundation
 /// to its box (a notice, the message replied to) and the formatting bar. Uploads are no band: Slack shows them in a pill
 /// above the box (`ComposerUploadPill`, `composer/020`).
 nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
+    /// The trust row: what the conversation says about the trust of the people in it, two or three lines.
+    case trust(lines: Int)
     /// The notice row: one line, or two when its sentence wraps.
     case notice(lines: Int)
     /// The reply row: "Replying to Ava Chen" over a one-line quote.
@@ -15,6 +17,7 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     /// The band's height, its 1 pt rule under a context row included.
     package var height: CGFloat {
         switch self {
+        case .trust(let lines): lines > 2 ? 68 : 52
         case .notice(let lines): lines > 1 ? 52 : 36
         case .reply: 48
         case .formatting: ComposerLayout.formattingBarHeight
@@ -27,12 +30,13 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         self != .formatting
     }
 
-    /// Where the band stacks: notice, reply, formatting.
+    /// Where the band stacks: trust, notice, reply, formatting.
     private var order: Int {
         switch self {
-        case .notice: 0
-        case .reply: 1
-        case .formatting: 2
+        case .trust: 0
+        case .notice: 1
+        case .reply: 2
+        case .formatting: 3
         }
     }
 

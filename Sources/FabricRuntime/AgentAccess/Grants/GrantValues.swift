@@ -56,14 +56,89 @@ package enum PushEvents: String, Sendable, Hashable, CaseIterable, GrantOptionNa
     case withNamesAndText
 }
 
+/// One kind of action a program asks the user about before doing it (agent access 4.2): each is something other people
+/// see. A grant holds one choice per kind; every kind asks unless the user turned it off for that program in Settings.
+package enum AskKind: String, Sendable, Hashable, CaseIterable {
+    /// Messaging a person the user has no chat with ("Ask before messaging someone new").
+    case newPeople = "new_people"
+    /// Creating a room or a direct chat ("Ask before creating conversations").
+    case creating
+    /// Joining a conversation ("Ask before joining conversations").
+    case joining
+    /// Accepting or declining an invitation ("Ask before answering invitations").
+    case invitations
+    /// Renaming a conversation ("Ask before renaming conversations").
+    case renaming
+    /// Changing the user's display name ("Ask before changing your display name").
+    case displayName = "display_name"
+}
+
+/// The ask choices of one grant (agent access 4.2): one `AskFirst` per `AskKind`. Stored as an object with every kind's
+/// name; a missing or unknown value is refused, so a body never asks less than its writer chose.
+package struct AskChoices: Sendable, Hashable, JSONCodable {
+    /// The kinds the user turned off; every other kind asks.
+    package let notAsked: Set<AskKind>
+
+    /// Every kind asks: the default of a new grant, and what a grant written before the choices existed reads as.
+    package static let everything = AskChoices(notAsked: [])
+
+    /// Choices that ask about every kind but `notAsked`.
+    package init(notAsked: Set<AskKind>) {
+        self.notAsked = notAsked
+    }
+
+    /// The choice for `kind`.
+    package subscript(kind: AskKind) -> AskFirst {
+        notAsked.contains(kind) ? .dontAsk : .ask
+    }
+
+    /// Whether the action of any of `kinds` asks first: one step covers an action that is several kinds at once.
+    package func asks(_ kinds: AskKind...) -> Bool {
+        kinds.contains { !notAsked.contains($0) }
+    }
+
+    /// These choices with `kind` set to `choice`.
+    package func setting(_ kind: AskKind, to choice: AskFirst) -> AskChoices {
+        var off = notAsked
+        switch choice {
+        case .ask: off.remove(kind)
+        case .dontAsk: off.insert(kind)
+        }
+        return AskChoices(notAsked: off)
+    }
+
+    /// Decodes `{new_people, creating, joining, invitations, renaming, display_name}`, each `ask` or `dontAsk`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        var off: Set<AskKind> = []
+        for kind in AskKind.allCases where try json.decode(AskFirst.self, at: JSONKey(kind.rawValue)) == .dontAsk {
+            off.insert(kind)
+        }
+        notAsked = off
+    }
+
+    /// Every kind's choice by name.
+    package func jsonValue() -> JSONValue {
+        var object = JSONObject()
+        for kind in AskKind.allCases {
+            object[JSONKey(kind.rawValue)] = self[kind].jsonValue()
+        }
+        return .object(object)
+    }
+}
+
 /// The options of one grant (agent access 4.2's table), sealed in the grant's body with its scope.
+///
+/// The sealed form has two versions. The first (`agent_access` module version 2 and before) held `new_people` and
+/// `joining` beside the other options; it opens with every ask on, whatever it said, because those choices defaulted to
+/// not asking and a program approved then must ask afterwards (the owner's rule: asking first is the default, and an
+/// upgrade turns nothing off). The second holds `asks` instead and no `new_people`: a build of the first form cannot
+/// decode it, so an older build treats such a grant as damaged and serves nothing under it rather than serving it
+/// without the asks, and never rewrites it.
 package struct GrantOptions: Sendable, Hashable, JSONCodable {
     /// "Include encrypted conversations".
     package let encrypted: EncryptedConversations
-    /// "Ask before messaging someone new" (Read and Send only).
-    package let newPeople: AskFirst
-    /// "Ask before joining conversations" (Read and Send only).
-    package let joining: AskFirst
+    /// What the program asks about first (Read and Send only).
+    package let asks: AskChoices
     /// "Ask before sending files from this Mac".
     package let files: AskFirst
     /// "Notify me when it sends".
@@ -71,37 +146,49 @@ package struct GrantOptions: Sendable, Hashable, JSONCodable {
     /// "Push events into Claude Code sessions" and "Include names and message text in pushes".
     package let pushes: PushEvents
 
-    /// The defaults of 4.2: encrypted conversations included, no confirmations, files asked, sends notified, no pushes.
-    package static let defaults = GrantOptions(
-        encrypted: .included, newPeople: .dontAsk, joining: .dontAsk, files: .ask, sends: .notify, pushes: .off)
+    /// The defaults of 4.2: encrypted conversations included, every ask on, files asked, sends notified, no pushes.
+    package static let defaults = GrantOptions(encrypted: .included, asks: .everything, files: .ask, sends: .notify, pushes: .off)
 
     /// Options from their parts.
-    package init(
-        encrypted: EncryptedConversations, newPeople: AskFirst, joining: AskFirst, files: AskFirst, sends: SendNotices, pushes: PushEvents
-    ) {
+    package init(encrypted: EncryptedConversations, asks: AskChoices, files: AskFirst, sends: SendNotices, pushes: PushEvents) {
         self.encrypted = encrypted
-        self.newPeople = newPeople
-        self.joining = joining
+        self.asks = asks
         self.files = files
         self.sends = sends
         self.pushes = pushes
     }
 
-    /// Decodes the sealed form.
+    /// These options with `asks` in place of their own.
+    package func with(asks: AskChoices) -> GrantOptions {
+        GrantOptions(encrypted: encrypted, asks: asks, files: files, sends: sends, pushes: pushes)
+    }
+
+    /// These options with `pushes` in place of their own.
+    package func with(pushes: PushEvents) -> GrantOptions {
+        GrantOptions(encrypted: encrypted, asks: asks, files: files, sends: sends, pushes: pushes)
+    }
+
+    /// Decodes the sealed form, either version: the first opens with every ask on.
     package init(json: JSONView) throws(JSONDecodingError) {
         encrypted = try json.decode(EncryptedConversations.self, at: "encrypted")
-        newPeople = try json.decode(AskFirst.self, at: "new_people")
-        joining = try json.decode(AskFirst.self, at: "joining")
+        if let second = try json.decodeIfPresent(AskChoices.self, at: "asks") {
+            asks = second
+        } else {
+            // The first version: its two choices are read and checked, then replaced by every ask on.
+            _ = try json.decode(AskFirst.self, at: "new_people")
+            _ = try json.decode(AskFirst.self, at: "joining")
+            asks = .everything
+        }
         files = try json.decode(AskFirst.self, at: "files")
         sends = try json.decode(SendNotices.self, at: "sends")
         pushes = try json.decode(PushEvents.self, at: "pushes")
     }
 
-    /// The sealed form.
+    /// The sealed form, second version.
     package func jsonValue() -> JSONValue {
         [
-            "encrypted": encrypted.jsonValue(), "new_people": newPeople.jsonValue(), "joining": joining.jsonValue(), "files": files.jsonValue(),
-            "sends": sends.jsonValue(), "pushes": pushes.jsonValue(),
+            "encrypted": encrypted.jsonValue(), "asks": asks.jsonValue(), "files": files.jsonValue(), "sends": sends.jsonValue(),
+            "pushes": pushes.jsonValue(),
         ]
     }
 }

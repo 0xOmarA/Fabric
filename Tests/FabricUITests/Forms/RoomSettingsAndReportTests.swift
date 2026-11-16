@@ -227,8 +227,9 @@ struct RoomSettingsAndReportTests {
         #expect(gateways.asked == ["report "])
     }
 
-    /// A report nobody answers ends as timed out and can be retried.
-    @Test func silentReportTimesOutAndCanBeRetried() async {
+    /// A report nobody answers says so at the limit and stays on its way: the late answer is thrown away, and nothing
+    /// sends it again.
+    @Test func silentReportSaysItIsStillOnItsWayAtTheLimit() async {
         // Arrange
         let release = Gate()
         let time = ManualTimeSource()
@@ -251,14 +252,13 @@ struct RoomSettingsAndReportTests {
         release.open()
         await model.settled()
         let afterLate = model.state
-        model.reset()
 
         // Assert
         #expect(beforeLimit == .sending)
-        #expect(timedOut == .timedOut)
-        #expect(afterLate == .timedOut)
+        #expect(timedOut == .waiting(withdrawFailed: false))
+        #expect(afterLate == .waiting(withdrawFailed: false))
         #expect(model.discardedResults == 1)
         #expect(time.sleeperCount == 0)
-        #expect(model.state == .editing(nil, nil))
+        #expect(gateways.asked == ["report Spam"])
     }
 }

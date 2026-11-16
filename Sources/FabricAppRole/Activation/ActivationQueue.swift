@@ -51,6 +51,12 @@ package final class ActivationQueue: ActivationHandler {
         await open(target)
     }
 
+    /// The router's Reply that could not be recorded: its conversation opens with the text in the message box and the
+    /// notice that it was not sent, now or once the window is ready. Every queued reply is kept, never only the newest.
+    package func keep(_ reply: UnsentReply) async {
+        await open(QueuedActivation.reply(reply))
+    }
+
     /// Opens `target` now, or queues it until the window is ready.
     package func open(_ target: ActivationTarget) async {
         await open(QueuedActivation.target(target))
@@ -104,12 +110,16 @@ package final class ActivationQueue: ActivationHandler {
             return
         }
         phase = .ready(services)
-        let newest = queued.lastIndex(where: \.namesDestination)
-        if let newest {
+        for case .reply(let reply) in queued {
+            await carryOut(reply, with: services)
+        }
+        // The newest destination opens; a link Fabric could not read that came after it is said too.
+        let newest = queued.lastIndex(where: \.namesDestination) ?? queued.indices.last
+        if let newest, !queued[newest].isReply {
             await carryOut(queued[newest], with: services)
         }
-        if let last = queued.last, newest == nil || last.isRefusal {
-            await carryOut(last, with: services)
+        if let last = queued.indices.last, last != newest, queued[last].isRefusal {
+            await carryOut(queued[last], with: services)
         }
         await checkRequests()
     }
@@ -178,6 +188,8 @@ package final class ActivationQueue: ActivationHandler {
         switch activation {
         case .target(let target):
             await carryOut(target, with: services)
+        case .reply(let reply):
+            await carryOut(reply, with: services)
         case .link(let link):
             guard let account = services.navigator.shownAccount else {
                 Log.launch.error("a matrix: URL arrived with no signed-in account shown")
@@ -203,6 +215,22 @@ package final class ActivationQueue: ActivationHandler {
     /// Says on the window why a link opened from outside Fabric opened nothing, and brings the app forward to show it.
     private func refuse(_ refusal: LinkRefusal, with services: ActivationServices) {
         services.navigator.refuse(refusal)
+        services.activator.activateForDestination()
+    }
+
+    /// Opens `reply`'s conversation with its text in the message box. A conversation the store cannot name now (the
+    /// reason the reply was not recorded) brings the window forward and says the text in a message, so it is still
+    /// there to copy.
+    private func carryOut(_ reply: UnsentReply, with services: ActivationServices) async {
+        statistics.repliesKept += 1
+        switch await services.resolver.destination(of: ActivationURL(.notification(reply.destination))) {
+        case .destination(let destination):
+            services.navigator.bringForward(toShow: destination)
+            services.navigator.keepUnsentReply(reply.text, at: destination)
+        case .lastState:
+            services.navigator.showLastState()
+            services.navigator.sayReplyNotKept(reply.text)
+        }
         services.activator.activateForDestination()
     }
 
@@ -262,6 +290,11 @@ package protocol DestinationNavigating: AnyObject {
     func bringForward(toShow destination: Destination)
     /// Brings the window forward as it was (a click whose destination this build cannot open).
     func showLastState()
+    /// Shows `destination`'s conversation with `text`, a notification's Reply that was not recorded, after its draft in
+    /// the message box, and the box's notice says it was not sent.
+    func keepUnsentReply(_ text: UserText, at destination: Destination)
+    /// Says, with the text, that a notification's Reply was not sent and its conversation cannot be opened now.
+    func sayReplyNotKept(_ text: UserText)
     /// Brings the window forward and says why a link opened from outside Fabric opened nothing (DESIGN 3.0: no press
     /// ends without a word).
     func refuse(_ refusal: LinkRefusal)
@@ -269,7 +302,7 @@ package protocol DestinationNavigating: AnyObject {
 
 /// Why a link opened nothing.
 nonisolated package enum LinkRefusal: Sendable, Equatable {
-    /// The link names nothing Fabric opens: a `matrix:` URI it cannot read, `@room`, or a scheme it does not open.
+    /// The link names nothing Fabric opens: a `matrix:` URI it cannot read, or a scheme it does not open.
     case unreadable
     /// A `matrix:` URI arrived while no signed-in account is shown, so there is no account to open it in.
     case noAccount
@@ -360,6 +393,8 @@ nonisolated package struct ActivationStatistics: Sendable, Equatable {
     /// `x-fabric-open:` URLs refused by the codec, and `matrix:` URLs that name nothing Fabric opens or arrived with no
     /// account to open them in.
     package var refusedURLs = 0
+    /// Notification replies that were not recorded and went back into their conversation (or were said).
+    package var repliesKept = 0
 }
 
 /// Something the queue opens once the window is ready.
@@ -368,6 +403,8 @@ nonisolated private enum QueuedActivation: Sendable {
     case target(ActivationTarget)
     /// A `matrix:` URI opened from outside Fabric.
     case link(MatrixLink)
+    /// A notification's Reply that was not recorded.
+    case reply(UnsentReply)
     /// A `matrix:` URI opened from outside Fabric that Fabric could not read, said once the window is ready.
     case refused(LinkRefusal)
 
@@ -382,9 +419,14 @@ nonisolated private enum QueuedActivation: Sendable {
     /// Whether it names a destination, rather than only bringing the window forward as it was.
     var namesDestination: Bool {
         switch self {
-        case .target(.url), .link: true
+        case .target(.url), .link, .reply: true
         case .target(.lastState), .refused: false
         }
+    }
+
+    /// Whether it is a kept reply, which is carried out whatever came after it.
+    var isReply: Bool {
+        if case .reply = self { true } else { false }
     }
 }
 

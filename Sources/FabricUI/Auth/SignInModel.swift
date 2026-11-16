@@ -214,19 +214,24 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Signs in through the homeserver's single sign-on. Does nothing for a choice the options do not offer.
+    /// Signs in through the homeserver's single sign-on. Does nothing for a choice the options do not offer. A login token
+    /// the server refuses was handed back by the browser moments ago, so it expired on the server's pages or was used
+    /// already: that is said as such, never as a wrong password (audit test-strength-3, B18).
     package func signIn(singleSignOn choice: SingleSignOnChoice) {
         guard let options = currentOptions, options.singleSignOn.contains(choice) else {
             return
         }
         let backend = backend
         let deviceName = deviceName
+        let observer = FinishPresentation(model: self, attempt: attempt + 1, options: options)
         run(.singleSignOn, options: options) {
             do throws(SignInFailure) {
                 return .granted(
                     .member(
                         try await backend.signInWithSSO(
-                            on: options.homeserver, provider: choice.provider, intent: .signIn, deviceName: deviceName)))
+                            on: options.homeserver, provider: choice.provider, intent: .signIn, deviceName: deviceName, observer: observer)))
+            } catch .wrongCredentials {
+                return .failed(.browserSignInExpired)
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -242,10 +247,15 @@ package final class SignInModel: StateModel<SignInState> {
         }
         let backend = backend
         let deviceName = deviceName
+        let observer = FinishPresentation(model: self, attempt: attempt + 1, options: options)
         run(.singleSignOn, options: options) {
             do throws(SignInFailure) {
                 return .granted(
-                    .member(try await backend.signInWithSSO(on: options.homeserver, provider: .homeserverChoice, intent: .signUp, deviceName: deviceName)))
+                    .member(
+                        try await backend.signInWithSSO(
+                            on: options.homeserver, provider: .homeserverChoice, intent: .signUp, deviceName: deviceName, observer: observer)))
+            } catch .wrongCredentials {
+                return .failed(.browserSignInExpired)
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -262,9 +272,11 @@ package final class SignInModel: StateModel<SignInState> {
             return
         }
         let backend = backend
+        let observer = FinishPresentation(model: self, attempt: attempt + 1, options: options)
         run(.oauth(intent), options: options) {
             do throws(OAuthFailure) {
-                return .granted(.member(try await backend.signInWithOAuth(metadata: offer.metadata, on: options.homeserver, intent: intent)))
+                return .granted(
+                    .member(try await backend.signInWithOAuth(metadata: offer.metadata, on: options.homeserver, intent: intent, observer: observer)))
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -713,6 +725,14 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
+    /// Shows how the finishing of a browser sign-in goes, when its attempt is current and still running.
+    fileprivate func presentFinish(_ step: SignInFinishStep, options: SignInOptions, attempt mine: Int) {
+        guard mine == attempt, case .working(_, let work) = state, work != .creatingAccount else {
+            return
+        }
+        show(.working(options, .finishing(step)))
+    }
+
     /// Shows the device grant's prompt, when its attempt is current.
     fileprivate func presentGrant(_ prompt: DeviceGrantPrompt, options: SignInOptions, attempt mine: Int) {
         guard mine == attempt else {
@@ -756,6 +776,35 @@ private final class GrantPresentation: DeviceGrantPresenter {
     @MainActor
     private func present(_ prompt: DeviceGrantPrompt) {
         model?.presentGrant(prompt, options: options, attempt: attempt)
+    }
+}
+
+/// Passes how the finishing of a browser sign-in goes to the model, which shows it as the page's status line.
+@MainActor
+private final class FinishPresentation: SignInFinishObserver {
+    /// The model; weak so a closed sheet frees it.
+    private weak let model: SignInModel?
+    /// The attempt that asked.
+    private let attempt: Int
+    /// The methods screen the sign-in started from.
+    private let options: SignInOptions
+
+    /// An observer for the model's attempt.
+    init(model: SignInModel, attempt: Int, options: SignInOptions) {
+        self.model = model
+        self.attempt = attempt
+        self.options = options
+    }
+
+    /// Shows `step` on the main actor.
+    nonisolated func finishing(_ step: SignInFinishStep) async {
+        await present(step)
+    }
+
+    /// Hands the step to the model.
+    @MainActor
+    private func present(_ step: SignInFinishStep) {
+        model?.presentFinish(step, options: options, attempt: attempt)
     }
 }
 

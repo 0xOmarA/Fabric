@@ -55,6 +55,8 @@ package final class MenuCard {
     private var onClose: ((CloseReason) -> Void)?
     /// The menu change observation.
     private var observation: NotificationObservation?
+    /// The window's closing, which closes the card: nothing it was opened on is shown any more.
+    private var windowClosing: NotificationObservation?
 
     /// A card of `menu` in `window`.
     private init(menu: NSMenu, window: NSWindow, onClose: @escaping (CloseReason) -> Void) {
@@ -86,6 +88,9 @@ package final class MenuCard {
         card.isShown = true
         card.place(from: anchor, placement: placement)
         card.observe(menu)
+        card.windowClosing = NotificationObservation(center: .default, names: [NSWindow.willCloseNotification], object: window, delivery: .duringPost) { [weak card] in
+            card?.close(.cancelled)
+        }
         card.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) {
             [weak card] event in
             card?.handle(event) ?? event
@@ -114,6 +119,8 @@ package final class MenuCard {
         monitor = nil
         observation?.cancel()
         observation = nil
+        windowClosing?.cancel()
+        windowClosing = nil
         if let window, Self.shown[ObjectIdentifier(window)] === self {
             Self.shown[ObjectIdentifier(window)] = nil
         }
@@ -401,9 +408,7 @@ package final class MenuCardView: NSView {
                 return nil
             }
             let item = cardMenu.items[index]
-            return MenuCardElement(
-                card: self, index: index, label: item.accessibilityLabel() ?? MenuCardLayout.words(of: item).title, enabled: item.isEnabled,
-                frame: NSRect(x: 0, y: row.frame.minY, width: fittingSize.width, height: row.frame.height))
+            return MenuCardElement(card: self, index: index, label: item.accessibilityLabel() ?? MenuCardLayout.words(of: item).title, enabled: item.isEnabled)
         }
         needsDisplay = true
     }
@@ -700,6 +705,15 @@ package final class MenuCardView: NSView {
         elements
     }
 
+    /// Where the row of the item at `index` is drawn, in the card's own (flipped) coordinates: across the card's width,
+    /// at the row's height; zero when the card no longer shows that item.
+    func drawnFrame(ofItem index: Int) -> NSRect {
+        guard let row = rows.first(where: { $0.kind == .item(index) }) else {
+            return .zero
+        }
+        return NSRect(x: bounds.minX, y: row.frame.minY, width: bounds.width, height: row.frame.height)
+    }
+
     /// The highlighted row, as VoiceOver's selected child.
     package override func accessibilitySelectedChildren() -> [Any]? {
         elements.filter { $0.index == highlighted }
@@ -707,17 +721,19 @@ package final class MenuCardView: NSView {
 
 }
 
-/// One row of a card as an accessibility element: a menu item named by its title, pressed to choose it.
-/// `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call it on
-/// the main thread, where pressing reaches the card.
+/// One row of a card as an accessibility element: a menu item named by its title, pressed to choose it, framed where the
+/// card draws its row when a client asks (`ViewDrawnFrame`): a frame stored once in the flipped card's space was read
+/// from the card's bottom, so a client's click at a row's middle met another row, and it stayed behind when the card
+/// moved. `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call
+/// it on the main thread, where pressing reaches the card.
 package nonisolated final class MenuCardElement: NSAccessibilityElement {
     /// The card.
     private weak var card: MenuCardView?
     /// The item's index in the card's menu.
     let index: Int
 
-    /// The element of the item at `index`, titled `label`, framed at `frame` in `card`.
-    init(card: MenuCardView, index: Int, label: String, enabled: Bool, frame: NSRect) {
+    /// The element of the item at `index` of `card`, titled `label`.
+    init(card: MenuCardView, index: Int, label: String, enabled: Bool) {
         self.card = card
         self.index = index
         super.init()
@@ -725,8 +741,16 @@ package nonisolated final class MenuCardElement: NSAccessibilityElement {
         setAccessibilityRole(.menuItem)
         setAccessibilityLabel(label)
         setAccessibilityEnabled(enabled)
-        setAccessibilityFrameInParentSpace(frame)
         setAccessibilityParent(card)
+    }
+
+    /// Where the card draws the item's row now, on the screen.
+    package override func accessibilityFrame() -> NSRect {
+        let card = card
+        let index = index
+        return MainActor.assumeIsolated {
+            ViewDrawnFrame.onScreen(card?.drawnFrame(ofItem: index) ?? .zero, of: card)
+        }
     }
 
     /// Pressing the row chooses it.

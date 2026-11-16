@@ -143,9 +143,11 @@ struct InertCallActions: CallActions {
     /// Nothing.
     func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async {}
     /// Nothing.
-    func setHold(_ held: Bool, in room: RoomId) async {}
+    func setHold(_ held: Bool, in room: RoomId) async -> MediaChangeOutcome { .changed }
     /// Nothing.
-    func sendTone(_ tone: DialTone, in room: RoomId) async {}
+    func sendTone(_ tone: DialTone, in room: RoomId) async -> ToneOutcome {
+        .taken
+    }
     /// Nothing.
     func turnOnCamera(in room: RoomId) async {}
     /// Nothing.

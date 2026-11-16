@@ -8,9 +8,10 @@ import time
 import urllib.parse
 from typing import Any, Dict, List, Optional
 
+import kit
 import matrix
 import steps
-from kit import App, Row, row
+from kit import App, Fail, Row, row
 
 
 def member_event(viewer: matrix.User, room: str, user_id: str) -> Optional[Dict[str, Any]]:
@@ -81,6 +82,17 @@ def controls(app: App, words: List[str]) -> List[str]:
 def details(t: Row, app: App, name: str) -> str:
     """Opens the shown conversation's details sheet by the header's room name (a window-level menu item does nothing
     while the app is not frontmost, and the runner never brings it forward); returns the sheet's tree path."""
+    def title() -> Optional[Dict[str, Any]]:
+        return app.find(role="AXButton", exact=name)
+
+    try:
+        t.wait(f"the header's title button “{name}”", title, 20)
+    except Fail:
+        header = next((n for n in app.tree() if n["role"] == "AXGroup" and n.get("description") == "Conversation header"), None)
+        shown = [f"{n['role']} “{n.get('description') or n.get('title') or n.get('value') or ''}”" for n in app.tree()
+                 if header and n["path"].startswith(header["path"] + "/")]
+        raise Fail(f"the header of “{name}” offers no title button to open the details within 20 s; the header shows "
+                   f"{shown if header else 'no group described “Conversation header”'}")
     app.press(f"role=AXButton;exact={name}")
     sheet = t.wait(f"the details of “{name}”", lambda: app.find(role="AXGroup", exact="Conversation Details"), 20)
     return sheet["path"]
@@ -117,6 +129,7 @@ def close_details(t: Row, app: App, path: str) -> None:
 def b13(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     tag = secrets.token_hex(2)
@@ -223,10 +236,10 @@ def b13(t: Row) -> None:
         t.note(f"the old room still has a composer; the message sent there shows in the transcript as “{marked}”")
     else:
         t.note("the old room shows no composer after the upgrade")
-    t.check(not [m for m in bob.texts(old_room) if m["body"] == late],
-            f"the server holds no “{late}” in the old room")
-    leaked = t.log(f'eventMessage CONTAINS "{late}" AND NOT process == "log"')
-    t.check(not leaked, f"the unified log holds no line with the message text ({len(leaked)} found)")
+    absent, why = bob.text_absent(old_room, late)
+    t.check(absent, f"the server holds no “{late}” in the old room: {why}")
+    leaked = scan.leaks([late])
+    t.check(not leaked, f"the app's unified log holds no line with the message text ({len(leaked)} found: {leaked[:3]})")
 
     # The app offers the new room, and joining it through the app works.
     offers = controls(app, ["new room", "New Conversation", "upgraded", "Go to"])

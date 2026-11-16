@@ -56,7 +56,7 @@ final class GalleryItem: NSCollectionViewItem {
         loadViewIfNeeded()
         self.entry = entry
         self.onOpen = onOpen
-        let name = entry.name.revealForDisplay()
+        let name = entry.saveName
         nameLabel.stringValue = name
         picture.image = Self.symbol(of: entry.kind)
         view.setAccessibilityLabel(entry.spokenDescription)

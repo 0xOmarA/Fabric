@@ -17,34 +17,14 @@ import Testing
 /// rows (footprint, dirty memory, restart time) are `AgentBundleGuiReportTests`' (docs/TESTING.md rules 3 and 4; BB
 /// CR-W13-94, CR-W13-136).
 ///
-/// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac); everywhere else they are skipped. The
-/// bundled agent runs on the system clocks, so the waits are `BundledAgentScenario`'s, on the process launchd started.
+/// These two read the agent's heap and threads with `heap` and `sample`, which attach to the running agent (and need a
+/// bundle signed `--debuggable`): no check run while the owner works at the Mac may attach to a process, so they run only
+/// in `scripts/test.sh gui --opt-in` started by him outside the machine queue (docs/ACCEPTANCE.md, "Checks that need the
+/// owner"; scripts/expected-skips.txt). Every other check of the bundled agent runs in the system step
+/// (`BundledAgentTests`). The bundled agent runs on the system clocks, so the waits are `BundledAgentScenario`'s, on the
+/// process launchd started.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AgentBundleGuiTests {
-    /// ES-S6 and PN-P7's window facts (it replaces `headlessRoleFootprintStaysSmall`, whose footprint figures are
-    /// `AgentBundleGuiReportTests/headlessRoleFootprintReport`'s): owning the account and caught up, the bundled agent
-    /// owns no window and is no application LaunchServices knows (it never creates `NSApplication`), so it keeps no Dock
-    /// tile running and receives no Finder, Dock or quit request; the production probe still confirms it as the headless
-    /// role from the kernel. PN-P7's censuses are `headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`.
-    @Test func headlessRoleOwnsNoWindowAndIsNoApplication() async throws {
-        // Arrange
-        let expected = ProbedProcess.headlessRole
-
-        // Act
-        let observed = try await BundledAgentScenario.with { context in
-            try await context.waitUntilCaughtUp()
-            let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
-            return HeadlessFacts(
-                application: NSRunningApplication(processIdentifier: pid) != nil, windows: AgentWindows.count(of: pid),
-                probed: await BundleProbe(app: context.bundle.app).identify(pid: pid))
-        }
-
-        // Assert
-        #expect(!observed.application)
-        #expect(observed.windows == 0)
-        #expect(observed.probed == expected)
-    }
-
     /// PN-P7's censuses, with ES-S6's additions: idle, and again after a 10,000-event catch-up, the headless role's heap
     /// holds no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no thread carries a
     /// WebRTC, media or Core Animation render name (BB-A28's class and thread censuses, BB CR-W13-94). The bundle is
@@ -60,7 +40,7 @@ struct AgentBundleGuiTests {
             try await context.waitUntilCaughtUp()
             let idlePid = try await context.root.waitForPhase(.running, build: context.bundle.build)
             let idle = AppOnlyCensus(objects: try AppOnlyState.heapObjects(of: idlePid), threads: try AppOnlyState.threadNames(of: idlePid))
-            context.job.stop()
+            try await context.stopAgentAwaitingExit()
             let creator = try await context.scenario.instance.registerUser(prefix: "catchup")
             let catchUp = try await CatchUpRooms.create(rooms, scenario: context.scenario, creator: creator, user: context.account.user)
             try await CatchUpRooms.send(perRoom, to: catchUp, scenario: context.scenario, creator: creator)
@@ -81,14 +61,13 @@ struct AgentBundleGuiTests {
     /// BB-A28 `agentRoleOfTheSharedBinaryCreatesNoAppOnlyState`, bundle variant: owning the account while a nio peer sends
     /// 60 messages into an encrypted room, each awaited in the agent's store (no fixed duration), the agent's heap holds
     /// no WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting, window or view object and no thread carries a WebRTC,
-    /// media or Core Animation render name; the bundle's executable started with a malformed role argument exits with
-    /// `EX_USAGE`, logs one fault and shows no window. The bundle is signed `--debuggable` (CR-W12-88): `heap` reads only
+    /// media or Core Animation render name; its refusal of malformed role arguments is
+    /// `BundledAgentTests/bundledExecutableRefusesMalformedRoleArguments`. The bundle is signed `--debuggable` (CR-W12-88): `heap` reads only
     /// the readonly memory of a hardened process without `get-task-allow`, and `AppOnlyState` fails a report that read
     /// nothing of the agent, so an empty answer means the agent holds no such object. The agent's footprint under the same
     /// traffic is `AgentBundleGuiReportTests/agentFootprintUnderTrafficReport`'s.
     @Test func agentRoleOfTheSharedBinaryCreatesNoAppOnlyState() async throws {
         // Arrange
-        let malformed = ["--role agent", "--fabric-role agent", "--fabric-role=Agent"]
         let messages = 60
 
         // Act
@@ -101,107 +80,15 @@ struct AgentBundleGuiTests {
                 _ = try await peer.sendText("traffic \(index)", to: room)
                 try await context.waitUntilStored(encryptedEvents: before + index)
             }
-            let refusals = try malformed.map { try RoleRefusal.run(context.bundle.app, argument: $0) }
             return OwnershipRun(
                 stored: try context.encryptedEventCount() - before, appOnlyObjects: try AppOnlyState.heapObjects(of: pid),
-                appOnlyThreads: try AppOnlyState.threadNames(of: pid), refusals: refusals)
+                appOnlyThreads: try AppOnlyState.threadNames(of: pid))
         }
 
         // Assert
         #expect(observed.stored == messages)
         #expect(observed.appOnlyObjects.isEmpty)
         #expect(observed.appOnlyThreads.isEmpty)
-        #expect(observed.refusals.map(\.status) == [EX_USAGE, EX_USAGE, EX_USAGE])
-        #expect(observed.refusals.map(\.faults) == [1, 1, 1])
-        #expect(observed.refusals.map(\.windows) == [0, 0, 0])
-    }
-
-    /// PN-S36 `agentNoticesAnUpdateOnDisk`, primary branch `restartOnUpdate` (F-PN22): a new `FabricBuildID` installed in
-    /// the bundle on disk makes the running agent exit 0 at once, and launchd's `KeepAlive` starts an agent of the disk
-    /// build, which owns the account again; how long that takes (20 s with the 10 s throttle, F-PN28) is
-    /// `AgentBundleGuiReportTests/agentRestartOnUpdateReport`'s figure. Weaker oracle: whether the old agent posted a
-    /// notice is not observable from the test process, which cannot list the bundle's notifications.
-    @Test func agentNoticesAnUpdateOnDisk() async throws {
-        // Arrange
-        let exitStatus: Int32 = 0
-
-        // Act
-        let observed = try await BundledAgentScenario.with(keepAlive: true) { context in
-            let oldPid = try await context.root.waitForPhase(.running, build: context.bundle.build)
-            let update = try context.bundle.installUpdateInPlace()
-            let newPid = try await context.root.waitForPhase(.running, build: update, timeout: .seconds(60))
-            try await context.waitUntilOwning()
-            return UpdateRun(oldPid: oldPid, newPid: newPid, oldAlive: kill(oldPid, 0) == 0, lastExit: try LaunchdJobs.lastExitCode(context.job))
-        }
-
-        // Assert
-        #expect(observed.newPid != observed.oldPid)
-        #expect(!observed.oldAlive)
-        #expect(observed.lastExit == exitStatus)
-    }
-
-    /// PN-S35 `oldAgentIsReplacedBeforeMigration`: a newer copy's registrar, holding `app.lock`, finds the stamp of the
-    /// old copy, writes its own, unregisters the old job (its agent exits before anything else runs) and registers its
-    /// own, whose agent of the new build is verified `running`; once `app.lock` is released the new agent owns the
-    /// account. Weaker oracle: no migration exists between two assemblies of one source, so "migration runs once" and
-    /// "an old build that acquires fails before writing" are covered by the stores' schema tests, not here.
-    @Test func oldAgentIsReplacedBeforeMigration() async throws {
-        // Arrange
-        let newer = try GuiAgentBundle.assemble()
-
-        // Act
-        let observed = try await BundledAgentScenario.with(keepAlive: true) { context in
-            let oldPid = try await context.root.waitForPhase(.running, build: context.bundle.build)
-            let paths = FabricPaths(root: context.root.root)
-            guard case .acquired(let appLock) = await RoleLock.acquireApp(paths, retryFor: .seconds(5), time: .system) else {
-                throw AgentRigError.tool("app.lock could not be taken")
-            }
-            let newJob = try AgentJob(bundle: newer, root: context.root.root, keychainRun: AgentRoot.keychainRun, keepAlive: true)
-            defer { newJob.stop() }
-            let launchd = LaunchctlRegistration(current: context.job, replacement: newJob)
-            let registrar = AgentRegistrar(
-                registration: launchd, preferences: try await DevicePreferences.open(paths, profile: .host, signals: LocalOnlySignals()),
-                accounts: try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals(), modules: try .registryWithDevicePreference),
-                agentStatus: try await AgentStatusStore.open(paths, profile: .host), probe: BundleProbe(app: newer.app),
-                own: RegistrationStamp(build: newer.build, path: BundlePath(newer.app)), time: .system)
-            let state = try await registrar.reconcile()
-            let oldAliveAfterReplacement = kill(oldPid, 0) == 0
-            appLock.release()
-            try await context.waitUntilOwning()
-            return ReplacementRun(state: state, calls: launchd.calls, oldAlive: oldAliveAfterReplacement, ownerBuild: try await context.root.status())
-        }
-
-        // Assert
-        guard case .running(let instance) = observed.state, case .reported(let row) = observed.ownerBuild else {
-            Issue.record(Comment(rawValue: "the new agent was not verified: " + String(describing: observed.state)))
-            return
-        }
-        #expect(instance.build == newer.build)
-        #expect(row.build == newer.build)
-        #expect(observed.calls == ["unregister", "register"])
-        #expect(!observed.oldAlive)
-    }
-
-    /// DC `agentRunsDataJobInChunksToItsEnd` (DC 2.6, 5.5; R3-PERFORMANCE-09; it replaces `agentRunsDataJobWithinFootprint`,
-    /// whose footprint samples are `AgentBundleGuiReportTests/dataJobFootprintReport`'s): the bundled agent, started with
-    /// `FABRIC_DATA_JOB=footprint` so its accounts register the suite fixture migration (this build releases none), owns a
-    /// store holding a 10,000-event catch-up whose fixture job was started as a schema step starts one, and runs the
-    /// `anyOwner` job in bounded chunks to its end while it owns the account. Weaker oracle: the job is a fixture that
-    /// reads each chunk's events and writes only its cursor, the shape of a released transform's reads.
-    @Test func agentRunsDataJobInChunksToItsEnd() async throws {
-        // Arrange
-        let events: Int64 = 10_000
-
-        // Act
-        let observed = try await BundledAgentScenario.with(environment: ["FABRIC_DATA_JOB": "footprint"]) { context in
-            let start = try await DataJobProbe.prepare(context)
-            try await context.waitUntilDataJobEnds()
-            return DataJobRun(total: start.total, finished: try !DataJobProbe.isRunning(start.store))
-        }
-
-        // Assert
-        #expect(observed.total >= events)
-        #expect(observed.finished)
     }
 }
 
@@ -216,7 +103,7 @@ enum DataJobProbe {
         let rooms = try await CatchUpRooms.create(10, scenario: context.scenario, creator: creator, user: context.account.user)
         try await CatchUpRooms.send(1_000, to: rooms, scenario: context.scenario, creator: creator)
         try await context.waitUntilCaughtUp()
-        context.job.stop()
+        try await context.stopAgentAwaitingExit()
         _ = try ToolRun.require(
             "/usr/bin/sqlite3",
             [context.storePath, "INSERT INTO migration_job (job_id, cursor, processed, total) SELECT 'suite.footprint', x'', 0, count(*) FROM event"])
@@ -227,17 +114,12 @@ enum DataJobProbe {
 
     /// The job's estimate.
     static func total(_ store: String) throws -> Int64 {
-        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", store, "SELECT total FROM migration_job WHERE job_id = 'suite.footprint'"])
-        guard let total = Int64(outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw AgentRigError.tool("the fixture job has no row: \(outcome.standardOutput)")
-        }
-        return total
+        try StoreToolRead.integer("SELECT total FROM migration_job WHERE job_id = 'suite.footprint'", in: store)
     }
 
     /// Whether the job still has its row (the chunk that finishes it deletes it).
     static func isRunning(_ store: String) throws -> Bool {
-        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", store, "SELECT count(*) FROM migration_job WHERE job_id = 'suite.footprint'"])
-        return outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) != "0"
+        try StoreToolRead.integer("SELECT count(*) FROM migration_job WHERE job_id = 'suite.footprint'", in: store) != 0
     }
 }
 
@@ -291,8 +173,6 @@ struct OwnershipRun: Sendable {
     let appOnlyObjects: [String]
     /// App-only thread names.
     let appOnlyThreads: [String]
-    /// The malformed role arguments' outcomes.
-    let refusals: [RoleRefusal]
 }
 
 /// What PN-S36 observed.

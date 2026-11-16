@@ -10,7 +10,10 @@ package import FabricRuntime
 /// `footBanner`. Centred in it: Slack's bell, then the sentence in 15 pt Lato Bold `footBannerInk` and the link in 15 pt
 /// Lato Bold `footBannerLink` (underlined in dark, as Slack's); the close ✕ trailing, centred 20 pt from the band's
 /// trailing edge. The link carries out the fix; the ✕ hides the banner for this launch. It replaces the list pane's
-/// "Notifications are off for Fabric" footer line.
+/// "Notifications are off for Fabric" footer line. The link is the window's shared link (`ContentLinkButton`): the
+/// pointing hand over it, underlined while the pointer is over it in light (always in dark, as Slack's), and it acts on
+/// the first click from another app (asking for notifications shows nothing to anyone else); the ✕ shows its plate and
+/// the hand (`ContentButton`).
 ///
 /// ```swift
 /// let banner = NotificationsBannerView(content: .of(.notificationsNotAuthorized(.denied))!) { … } close: { … }
@@ -33,7 +36,7 @@ package final class NotificationsBannerView: NSView {
     /// The sentence.
     package let sentence = NSTextField(labelWithString: "")
     /// The link, which carries out the fix.
-    package let link = NSButton(title: "", target: nil, action: nil)
+    package let link: ContentLinkButton
     /// The close ✕.
     package let close: ContentButton
     /// The link's press.
@@ -47,6 +50,7 @@ package final class NotificationsBannerView: NSView {
         onLink = link
         onClose = close
         self.close = ContentButton(symbol: SymbolUse(.xmark, 14), label: BannerCopy.closeBanner, ink: .footBannerInk)
+        self.link = ContentLinkButton(title: content.link, font: Self.font, ink: .fixed(.footBannerLink))
         super.init(frame: CGRect(x: 0, y: 0, width: 1_000, height: Self.height))
         wantsLayer = true
         layer?.cornerRadius = FabricMetric[.cardRadius]
@@ -58,10 +62,6 @@ package final class NotificationsBannerView: NSView {
         sentence.lineBreakMode = .byTruncatingTail
         sentence.stringValue = content.sentence
         sentence.hideFromVoiceOver()
-        self.link.isBordered = false
-        self.link.setButtonType(.momentaryChange)
-        (self.link.cell as? NSButtonCell)?.highlightsBy = []
-        self.link.title = content.link
         self.link.target = self
         self.link.action = #selector(linkPressed)
         self.link.identifier = NSUserInterfaceItemIdentifier("notificationsBanner.link")
@@ -119,7 +119,8 @@ package final class NotificationsBannerView: NSView {
         paint()
     }
 
-    /// Whether the link is underlined: in dark, as Slack's white link on its deep blue band.
+    /// Whether the link is underlined at rest: in dark, as Slack's white link on its deep blue band; in light only while
+    /// the pointer is over it.
     package private(set) var linkUnderlined = false
 
     /// The band's fill, the words' and the ✕'s colours.
@@ -128,11 +129,7 @@ package final class NotificationsBannerView: NSView {
         layer?.backgroundColor = FabricColor.resolved(.footBanner, in: appearance).color.cgColor
         sentence.textColor = FabricColor.color(.footBannerInk)
         linkUnderlined = appearance == .dark || appearance == .highContrastDark
-        var attributes: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: FabricColor.color(.footBannerLink)]
-        if linkUnderlined {
-            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
-        }
-        link.attributedTitle = NSAttributedString(string: content.link, attributes: attributes)
+        link.underline = linkUnderlined ? .always : .onHover
         needsLayout = true
     }
 
@@ -170,6 +167,10 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             return content
         case .recoveryNotSetUp:
             var content = NotificationsBannerContent(sentence: L10n.bannerRecoveryNotSetUp(), link: L10n.bannerSetUpRecovery(), fix: .setUpRecovery)
+            content.glyph = "\u{1F512}"
+            return content
+        case .recoveryKeyNotSaved:
+            var content = NotificationsBannerContent(sentence: L10n.bannerRecoveryKeyNotSaved(), link: L10n.bannerShowRecoveryKey(), fix: .showRecoveryKey)
             content.glyph = "\u{1F512}"
             return content
         case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged:

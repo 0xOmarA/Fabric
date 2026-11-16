@@ -15,7 +15,8 @@ process exits when standard input closes, so a crashed test process leaves no pr
 Host commands: open_listener, close_listener, claim_tokens, shutdown. Listener commands (each takes ``listener``):
 add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, log_mark, pending, await_pending,
 await_parked, await_finished, note_write, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
-guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_refresh_token, set_server_time,
+guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_issued_access_tokens, expire_refresh_token,
+set_server_time,
 emulate_threepid, threepid_follow_link, threepid_state, capture_wire, wire. Commands run concurrently, so one test's
 ``await_*`` never delays another test's commands. See ``rules.py`` for rule matching and faults, ``guest_rules.py``
 for the guest rules, ``threepid.py`` for the emulated password reset, ``wire.py`` for the kept request bytes and
@@ -575,6 +576,8 @@ class Listener:
                 request, context, body, target, long_poll, strip_ranges=bool(range_faults))
         self.host.learn_tokens(self, context, status, payload)
         payload = self._rewrite(context, faults, headers, payload)
+        if TOKEN_ISSUING_PATH.match(context.path) is not None:
+            self.expiries.issued(status, payload, self.now_milliseconds())
         for fault in range_faults:
             status, headers, payload = ranges.serve(fault, request.headers, status, headers, payload)
         for fault in faults:
@@ -1356,7 +1359,7 @@ class ControlLoop:
     async def cmd_threepid_follow_link(self, listener, args):
         if listener.threepid is None:
             raise RuleError("no threepid emulation")
-        return listener.threepid.follow_link()
+        return listener.threepid.follow_link(args.get("only"))
 
     async def cmd_threepid_state(self, listener, args):
         if listener.threepid is None:
@@ -1391,6 +1394,11 @@ class ControlLoop:
         at = listener.now_milliseconds() + _delay(args)
         listener.expiries.expire_access(args.get("token"), at, args.get("soft_logout"))
         return {"at_milliseconds": at}
+
+    async def cmd_expire_issued_access_tokens(self, listener, args):
+        """Expires every access token an answer through the listener issues from now on, ``after_milliseconds`` after it."""
+        listener.expiries.expire_issued(args.get("after_milliseconds"), args.get("soft_logout"))
+        return {}
 
     async def cmd_expire_refresh_token(self, listener, args):
         """Expires the refresh token ``token`` once the listener's clock passed ``after_milliseconds`` from now."""

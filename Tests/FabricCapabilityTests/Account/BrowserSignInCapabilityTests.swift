@@ -357,8 +357,9 @@ struct BrowserSignInCapabilityTests {
     /// person presses Deny on tuwunel's approval page, which shows its refusal and never redirects (closing the sheet then
     /// is the same); and an authorisation server that redirects back with `error=access_denied` and the attempt's own
     /// state, which tuwunel never does but MAS does, so the test builds that callback from the attempt's real state (the
-    /// weaker oracle: the app's reading of the error is checked, not a server's sending of it). It ends as the "denied"
-    /// notice. In none of them does the app confirm a token with `whoami`, which follows every code exchange.
+    /// weaker oracle: the app's reading of the error is checked, not a server's sending of it; `BrowserSignInAnswersCapabilityTests`
+    /// has a server send it). It ends as the "declined" notice. In none of them does the app confirm a token with `whoami`,
+    /// which follows every code exchange.
     @Test func closingDenyingOrARefusedCallbackEndsTheOAuthSignInWithoutASession() async throws {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .offered, oauth: .brokered)
@@ -399,7 +400,7 @@ struct BrowserSignInCapabilityTests {
             #expect(!body.contains("oauth/callback"))
             #expect(afterClosing == MethodsShown(notice: nil))
             #expect(afterDenying == MethodsShown(notice: nil))
-            #expect(afterRefusal == MethodsShown(notice: .denied))
+            #expect(afterRefusal == MethodsShown(notice: .declined))
             #expect(confirmations.isEmpty)
             #expect(app.composition.window?.session == nil)
         }

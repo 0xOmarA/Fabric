@@ -91,6 +91,10 @@ class StandInGoogle:
     def log(self) -> List[Dict[str, Any]]:
         return self.command("log", since=0)["entries"]
 
+    def issued(self) -> List[str]:
+        """Every request id and authorization code the provider handed out: each passed through the app's browser."""
+        return self.command("issued")["values"]
+
     def stop(self) -> None:
         if self.process.poll() is None:
             self.process.stdin.close()
@@ -319,10 +323,16 @@ def selected_servers() -> List[str]:
     return names
 
 
-@row("A3", "Sign in through the browser: single sign-on and OAuth, with a stand-in for Google", unlocked=True)
+# The title says what is proven: the sign-in through the suite's loopback browser. The system browser session the
+# owner's Mac uses (ASWebAuthenticationSession, SystemWebAuthSessionStarter.swift) is not driven by any row.
+@row("A3", "Sign in through the loopback browser (not the system browser session): single sign-on and OAuth, with a "
+           "stand-in for Google", unlocked=True)
 def a3(t: Row) -> None:
     servers = selected_servers()
     google = StandInGoogle(t.folder)
+    # One leak scan for the row's copy (`kit.LeakScan`, before the first launch): each sign-in's app writes its debug
+    # marker while it runs, and the end reads every launch's log back.
+    t.leak_scan = kit.LeakScan(t)
     try:
         if "tuwunel" in servers:
             sso(t, google)
@@ -336,6 +346,10 @@ def a3(t: Row) -> None:
         endpoints = [(e["endpoint"], e["status"]) for e in google.log() if e["endpoint"] != "discovery"]
         t.check(all(status in (200, 302) for _, status in endpoints),
                 f"the stand-in provider answered every request of the sign-ins without an error: {endpoints}")
+        issued = google.issued()
+        leaks = t.leak_scan.leaks(issued)
+        t.check(not leaks, f"no request id or authorization code of the {len(issued)} the provider handed out through "
+                           f"the app's browser is in the app's unified log" + (f": FOUND {leaks[:3]}" if leaks else ""))
     finally:
         google.stop()
 
@@ -368,6 +382,7 @@ def synapse_sso(t: Row, google: StandInGoogle, password: bool) -> None:
     app.press("role=AXButton;exact=Google")
     line = signed_in(t, report)
     steps.skip_first_run(t, app)
+    t.leak_scan.mark()
     user_id = f"@ada-{tag}:localhost"
     t.check(server.callback_pages() == pages + 1,
             "Synapse answered its callback from the provider with its “Continue to your account” page, and the "
@@ -380,7 +395,7 @@ def synapse_sso(t: Row, google: StandInGoogle, password: bool) -> None:
     bob = server.register(f"bob{tag}")
     name = f"Synapse {tag}"
     bob.create_room(name, invite=[user_id])
-    steps.wait_shows(t, app, name, 30)
+    steps.wait_shows_anywhere(t, app, name, 30)
     t.note(f"the account syncs on Synapse ({setup}): Bob's invitation to “{name}” shows in the window")
     app.quit()
 
@@ -395,12 +410,13 @@ def sso(t: Row, google: StandInGoogle) -> None:
     continue_to_methods(t, app, server)
     methods = [n for n in app.tree() if n["role"] == "AXButton" and n.get("title") and n["title"] not in
                ("Back", "Create Account…", "Continue")]
-    t.check(not app.find(subrole="AXSecureTextField"),
-            "the methods page of a server without passwords draws no password field")
+    steps.find_absent(app, dict(role="AXButton", exact="Google"), subrole="AXSecureTextField")
+    t.note("the methods page of a server without passwords draws its Google button and no password field")
     t.note(f"the methods page draws the buttons {[n['title'] for n in methods]}")
     app.press("role=AXButton;exact=Google")
     line = signed_in(t, report)
     steps.skip_first_run(t, app)
+    t.leak_scan.mark()
     user_id = f"@ada-{tag}:localhost"
     t.check(line.get("account") is not None, f"the app reported signing in, device {line.get('deviceId')}")
     own = server.login_as(ada)
@@ -411,7 +427,7 @@ def sso(t: Row, google: StandInGoogle) -> None:
     bob = server.register(f"bob{tag}")
     name = f"Welcome {tag}"
     bob.create_room(name, invite=[user_id])
-    steps.wait_shows(t, app, name, 30)
+    steps.wait_shows_anywhere(t, app, name, 30)
     t.note(f"the account syncs: Bob's invitation to “{name}”, sent after the sign-in, shows in the window")
     app.quit()
 
@@ -431,6 +447,7 @@ def oauth(t: Row, google: StandInGoogle) -> None:
     app.press(f"role=AXButton;exact={oauth_button['title']}")
     line = signed_in(t, report)
     steps.skip_first_run(t, app)
+    t.leak_scan.mark()
     user_id = f"@grace-{tag}:localhost"
     own = server.login_as(grace)
     t.check(own.user_id == user_id, f"the row's own sign-in as Grace reaches the same user {own.user_id}")
@@ -440,6 +457,6 @@ def oauth(t: Row, google: StandInGoogle) -> None:
     bob = server.register(f"bob{tag}")
     name = f"After OAuth {tag}"
     bob.create_room(name, invite=[user_id])
-    steps.wait_shows(t, app, name, 30)
+    steps.wait_shows_anywhere(t, app, name, 30)
     t.note(f"the OAuth account syncs: Bob's invitation to “{name}” shows in the window")
     app.quit()
