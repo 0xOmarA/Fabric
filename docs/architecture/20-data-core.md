@@ -1104,7 +1104,8 @@ records `checkpointedCommit`, the `appliedCommit` read just before a pass that c
 which the writer deletes outbox rows), `use_conversation` and `use_person` (R7, R8, R12: last send or
 reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
 the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
-search, and when a person's profile or direct conversation opens; read for a list of names by primary key) and
+search, and when a person's profile or direct conversation opens; read for a list of names by primary key, and for the
+most used through an index on the newest opening, limited to the last 90 days, beyond which an opening weighs nothing) and
 `recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
 recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on). It is
 created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
