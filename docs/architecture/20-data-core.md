@@ -492,7 +492,7 @@ CREATE TABLE room_member (               -- decoded index of m.room.member rows 
 CREATE INDEX room_member_by_user ON room_member (user_nid, membership);
 CREATE INDEX room_member_by_membership ON room_member (room_nid, membership, user_id);  -- heroes in user-ID order (10.2)
 CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership);
-CREATE INDEX room_member_by_fold ON room_member (room_nid, name_fold, membership);  -- members whose names look alike (10.1)
+CREATE INDEX room_member_by_fold ON room_member (room_nid, name_fold, membership, display_name);  -- members whose names look alike (10.1)
 
 CREATE TABLE room_member_count (         -- maintained by the state writer with every room_member row (10.2)
   room_nid  INTEGER PRIMARY KEY,

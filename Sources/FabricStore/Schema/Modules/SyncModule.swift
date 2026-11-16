@@ -173,9 +173,10 @@ package enum SyncModule: SchemaModule {
     ]
 
     /// What version 12 adds (hostile-input A8): the index of members by look-alike key, which finds the members whose
-    /// names collide with a changed one, and the rooms whose members' keys `MemberNameRefoldJob` has still to write.
+    /// names collide with a changed one (covering: it holds the display name the read returns, so a room's members are
+    /// never walked), and the rooms whose members' keys `MemberNameRefoldJob` has still to write.
     private static let versionTwelve: [StaticString] = [
-        "CREATE INDEX room_member_by_fold ON room_member (room_nid, name_fold, membership)",
+        "CREATE INDEX room_member_by_fold ON room_member (room_nid, name_fold, membership, display_name)",
         "CREATE TABLE member_name_refold (room_nid INTEGER PRIMARY KEY) STRICT",
     ]
 
