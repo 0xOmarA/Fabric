@@ -250,6 +250,30 @@ struct SettingsPaneRowsTests {
         #expect(offered.button == .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey))
     }
 
+    /// Reset Key Backup… on an account without recovery says the new backup opens elsewhere once recovery is set up,
+    /// never "Until you enter your recovery key" for a key that does not exist (third audit SE8); with recovery set up
+    /// the confirmation still names the recovery key.
+    @Test func resetWithoutRecoveryNeverAsksForARecoveryKey() {
+        // Arrange
+        let asking = SecurityActionState.confirming(.resetBackup(nil))
+
+        // Act
+        let withoutRecovery = EncryptionStatus(asking, recoveryMissing: true)
+        let withRecovery = EncryptionStatus(asking, recoveryMissing: false)
+
+        // Assert
+        #expect(
+            withoutRecovery
+                == .confirming(
+                    title: SecurityCopy.confirmationTitle(.resetBackup(nil)),
+                    consequences: [SecurityCopy.consequence(.oldBackupUnusable), "Only this Mac can open the new backup until you set up recovery."]))
+        #expect(
+            withRecovery
+                == .confirming(
+                    title: SecurityCopy.confirmationTitle(.resetBackup(nil)),
+                    consequences: [SecurityCopy.consequence(.oldBackupUnusable), "Until you enter your recovery key, only this Mac can open the new backup."]))
+    }
+
     /// The repair sheet's and Reset Key Backup's buttons start nothing while another action runs or a recovery key is
     /// shown (third audit SE6): they are drawn disabled, rather than closing the sheet on a press `begin` drops.
     @Test func repairAndResetSheetsWaitWhileAnotherActionRuns() {

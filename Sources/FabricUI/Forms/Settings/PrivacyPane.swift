@@ -709,13 +709,15 @@ package enum EncryptionStatus: Sendable, Equatable {
     /// offers next (`SecurityActionState.followUp`: the backup reset accepting the loss the server counted).
     case finished(sentence: String, succeeded: Bool, recoveryKey: String?, followUp: SecurityAction?)
 
-    /// The strip of `state`.
-    package init(_ state: SecurityActionState) {
+    /// The strip of `state`; `recoveryMissing` says the account has no recovery yet (its confirmations then never ask
+    /// for a recovery key the user does not have).
+    package init(_ state: SecurityActionState, recoveryMissing: Bool = false) {
         switch state {
         case .idle:
             self = .none
         case .confirming(let action):
-            self = .confirming(title: SecurityCopy.confirmationTitle(action), consequences: action.consequences.map(SecurityCopy.consequence))
+            self = .confirming(
+                title: SecurityCopy.confirmationTitle(action), consequences: action.consequences.map { SecurityCopy.consequence($0, recoveryMissing: recoveryMissing) })
         case .running:
             self = .running
         case .finished(_, let result):
@@ -750,7 +752,8 @@ private struct EncryptionCard: View {
 
     /// The strip and the card.
     var body: some View {
-        let status = model.securityActions.map { EncryptionStatus($0.state) } ?? .none
+        let recoveryMissing = model.encryptionRead.overview?.recovery == .loaded(.notConfigured)
+        let status = model.securityActions.map { EncryptionStatus($0.state, recoveryMissing: recoveryMissing) } ?? .none
         VStack(alignment: .leading, spacing: 0) {
             if let actions = model.securityActions {
                 EncryptionStatusStrip(status: status, actions: actions)

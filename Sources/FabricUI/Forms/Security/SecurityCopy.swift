@@ -60,9 +60,13 @@ nonisolated package enum SecurityCopy {
     /// Explanation shown with a recovery key that is shown once.
     package static let recoveryKeyOnce = "Keep this recovery key somewhere safe. It is shown only now, and it is the only way to recover your encrypted messages if you lose all your devices."
 
-    /// What the user loses, named on the confirmation.
-    package static func consequence(_ consequence: SecurityConsequence) -> String {
-        switch consequence {
+    /// What the user loses, named on the confirmation; `recoveryMissing` says the account has no recovery yet, so the
+    /// new backup is opened elsewhere only once recovery is set up, never by a recovery key the user does not have.
+    package static func consequence(_ consequence: SecurityConsequence, recoveryMissing: Bool = false) -> String {
+        if case .newBackupOnlyOnThisMac = consequence, recoveryMissing {
+            return "Only this Mac can open the new backup until you set up recovery."
+        }
+        return switch consequence {
         case .otherDevicesMustVerifyAgain: "Every other device of your account has to be verified again."
         case .recoveryKeyReplaced: "Your current recovery key stops working; you get a new one."
         case .contactsSeeNewIdentity: "People who verified you will see that your identity changed."
