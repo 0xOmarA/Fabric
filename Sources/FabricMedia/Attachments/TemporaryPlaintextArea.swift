@@ -60,6 +60,31 @@ package struct TemporaryPlaintextArea: Sendable, Equatable {
         return TemporaryPlaintext(url: url, ledger: ledger)
     }
 
+    /// A new `0600` name in the folder for the bytes of `source`: a hard link, so the file outlives a deletion of `source`
+    /// (the cache evicting the entry a viewer reads), or a copy when `source` is on another volume. The consumer closes it.
+    package func link(_ source: URL) throws(MediaStorageFailure) -> TemporaryPlaintext {
+        do {
+            try folders.ensureProcessFolder(processID)
+        } catch {
+            throw MediaStorageFailure(fileError: error)
+        }
+        let url = directory.appending(path: RandomName.make(), directoryHint: .notDirectory)
+        ledger.add(url)
+        do {
+            do {
+                try FileManager.default.linkItem(at: source, to: url)
+            } catch {
+                try FileManager.default.copyItem(at: source, to: url)
+            }
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path(percentEncoded: false))
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            ledger.remove(url)
+            throw MediaStorageFailure(fileError: error)
+        }
+        return TemporaryPlaintext(url: url, ledger: ledger)
+    }
+
     /// Deletes every file this area made that is still there, whoever holds it (its account's media close: sign-out,
     /// removal, the app's quit), and a file a consumer derived from one by adding an extension (`LocationExport`'s
     /// output); returns how many it deleted. A window still showing one shows a file that is gone, which only happens as
