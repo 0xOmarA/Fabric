@@ -22,6 +22,7 @@ struct ToolErrorTests {
         .fabricRestarted, .internalFault(FaultReference(random: 0xDEAD_BEEF)), .noPendingInvite, .serverRefused(.forbidden),
         .requestIdConflict, .notCancellable, .confirmationRequired(.issued(Self.prompt, token: SealedToken(text: "s1.token"))),
         .confirmationDeclined, .tooLarge(bytes: 100), .fileNotAllowed(.library), .fileUnreadable(.changed), .fileNotPrepared(.unreadableImage),
+        .otherServerNotAllowed,
     ]
 
     /// A confirmation prompt.

@@ -273,13 +273,14 @@ package final class AccountHealthBanner {
     }
 
     /// Every delivery problem: the board's, and the agent's registration problem while background delivery is on and
-    /// the registrar found the agent unable to run (PN 1.10.1), whatever else the board holds.
+    /// the registrar found the agent unable to run or is putting this build's in place of another build's
+    /// (`agentOutdated`, PN 1.4) (PN 1.10.1), whatever else the board holds.
     package static func problems(_ board: [DeliveryProblem], agent: AgentStatusReading, preference: BackgroundDeliveryPreference) -> [DeliveryProblem] {
         guard case .on = preference, case .state(let state) = agent, case .unavailable(let problem) = state.availability, !board.contains(problem) else {
             return board
         }
         switch state {
-        case .needsApproval, .notRunning: return board + [problem]
+        case .needsApproval, .notRunning, .updating: return board + [problem]
         default: return board
         }
     }
@@ -293,7 +294,8 @@ package final class AccountHealthBanner {
         switch (health, state) {
         case (.degraded, _):
             return health
-        case (.healthy, .needsApproval), (.catchingUp, .needsApproval), (.healthy, .notRunning), (.catchingUp, .notRunning):
+        case (.healthy, .needsApproval), (.catchingUp, .needsApproval), (.healthy, .notRunning), (.catchingUp, .notRunning), (.healthy, .updating),
+            (.catchingUp, .updating):
             guard case .unavailable(let problem) = state.availability else {
                 return health
             }

@@ -178,7 +178,7 @@ struct OperationFlow {
             return .failed(.concurrentEditing)
         case .concurrentReset, .resetSuperseded, .recoveryCreatedElsewhere, .concurrentRecoveryKeyChange, .crossSigningKeysNotHeld,
             .secretsDoNotMatchIdentity, .backupKeyUnavailable, .noIdentity, .backupVersionChanged, .deviceSignatureNotVisible, .consentRequired,
-            .backupDisabled:
+            .backupDisabled, .publicationUnconfirmed:
             Log.identity.notice("identity operation ended: \(cases: end)")
             return .failed(.preconditionFailed)
         }

@@ -45,7 +45,7 @@ enum SearchPeople: QueryTool {
     static let title: StaticString = "Search People"
     /// What the model reads.
     static let description: ToolDescription =
-        "Find people by name or Matrix ID among the user's contacts and in the server's user directory. Each result says whether there is already a direct chat. The search text is sent to the user's server. Use message_person to message someone."
+        "Find people by name or Matrix ID among the user's contacts and in the server's user directory. Each result says whether there is already a direct chat. The search text is sent to the user's server. With Read Only access, a Matrix ID on another server is looked up only for someone the user already shares a conversation with. Use message_person to message someone."
     /// Read Only.
     static let scope = ScopeRule<Input>.read
     /// Reads people from the open Matrix world.

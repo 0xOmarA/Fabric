@@ -44,7 +44,7 @@ extension EndableSession {
     /// The session's access token, which the server still honours until the session ends.
     var access: AccessToken {
         switch self {
-        case .legacy(let token): token
+        case .legacy(let token, _): token
         case .oauth(let ending): ending.access
         }
     }
