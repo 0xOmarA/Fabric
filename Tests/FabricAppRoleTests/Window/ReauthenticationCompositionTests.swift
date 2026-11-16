@@ -153,7 +153,7 @@ struct ReauthenticationCompositionTests {
         let user = account.userId.rawValue
         let device = account.deviceId.rawValue
         transport.answer(.get, "/.well-known/matrix/client", status: 404, body: unrecognized)
-        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.11","v1.12"]}"#)
+        transport.answer(.get, "/_matrix/client/versions", status: 200, body: SignInCompositionTests.oauthVersions)
         transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: SignInCompositionTests.oauthMetadata)
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
         transport.answer(.post, "/oauth/token", status: 200, body: #"{"access_token":"reauthenticated-token","token_type":"Bearer"}"#)

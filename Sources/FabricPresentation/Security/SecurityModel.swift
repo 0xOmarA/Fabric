@@ -112,7 +112,8 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
             identity: try TrustReader(device: device).ownIdentity(secretStorage: recovery, in: snapshot), recovery: recovery,
             keyStorage: CryptoConfigurationVerdict.judge(configuration), flows: try VerificationFlowReader(device: device).flows(in: snapshot),
             backup: KeyBackupFacts(choice: choice, activity: activity), verifiers: try TrustGraph.verifiers(of: device, in: snapshot),
-            serverBackup: ServerKeyBackup(configuration.backup), recoveryKeyNotSaved: try IdentityOperations.keptRecoveryKey(in: snapshot) != .none)
+            serverBackup: ServerKeyBackup(configuration.backup), recoveryKeyNotSaved: try IdentityOperations.keptRecoveryKey(in: snapshot) != .none,
+            recoveryReadiness: try SecretStorageReadiness.of(device, in: snapshot))
     }
 
     /// Who turned key backup off, as the synced `m.key_backup` says: another device when it reads `enabled: false`
@@ -178,13 +179,18 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// they saved it (`IdentityOperations.keptRecoveryKey`): recovery is set up, but until then the reminders go on and
     /// the Recovery row offers the key again.
     package let recoveryKeyNotSaved: Bool
+    /// Whether this Mac can write recovery now (`SecretStorageReadiness`): `identityNotHeld` when the account's identity
+    /// is published by another device and this Mac does not hold it, where Set Up Recovery could only fail until this
+    /// Mac is verified.
+    package let recoveryReadiness: SecretStorageReadiness
 
     /// An overview from its parts.
     package init(
         identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary],
         backup: KeyBackupFacts = KeyBackupFacts(choice: .unset, activity: .notBackingUp), verifiers: [DeviceId] = [],
-        serverBackup: ServerKeyBackup = .notRead, recoveryKeyNotSaved: Bool = false
+        serverBackup: ServerKeyBackup = .notRead, recoveryKeyNotSaved: Bool = false, recoveryReadiness: SecretStorageReadiness = .ready
     ) {
+        self.recoveryReadiness = recoveryReadiness
         self.recoveryKeyNotSaved = recoveryKeyNotSaved
         self.identity = identity
         self.recovery = recovery

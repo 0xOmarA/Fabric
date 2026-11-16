@@ -18,6 +18,7 @@ package import Foundation
 /// | `FABRIC_DATA_ROOT=<folder>` (required) | the data root and cache root of the run, so a suite never touches the owner's channel root |
 /// | `FABRIC_KEYCHAIN_RUN=<id>` (required) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), whose items live in the run's keychain file in the data root (`RunKeychain`), so a suite never reaches the login keychain |
 /// | `FABRIC_AGENT_LABEL=<label>` | with `FABRIC_DATA_ROOT`, the agent's own job is that launchd job (`AgentJobChoice`), which it removes when dormant, never the bundle's Login Items entry |
+/// | `FABRIC_SUITE_SYSTEM_EVENTS=<prefix>` | the runner's stand-ins for sleep, wake and the network path, distributed notes under a prefix of the test namespace, come in beside the system's own (`SuiteSystemEvents`; rows E14 and G8) |
 /// | `FABRIC_DATA_JOB=footprint` | every account registers the fixture data migration `SuiteFootprintMigration` (DC's gate `AgentBundleGuiTests/agentRunsDataJobInChunksToItsEnd` and its report figure `AgentBundleGuiReportTests/dataJobFootprintReport`) |
 ///
 /// None is role-like, so `LaunchRole.parse` never sees them as a role.
@@ -40,6 +41,8 @@ package struct AgentLaunchOptions: Sendable {
     package let dataJob: AgentDataJob
     /// The agent's own background item.
     package let agentJob: AgentJobChoice
+    /// Whether the runner's stand-ins for sleep, wake and the network path come in beside the system's.
+    package let systemEvents: SuiteSystemEvents
 
     /// The production options on `time`: the channel's root and namespace, this build's data migrations.
     package static func production(time: TimeSource) -> AgentLaunchOptions {
@@ -47,7 +50,11 @@ package struct AgentLaunchOptions: Sendable {
     }
 
     /// Options from their parts.
-    package init(time: TimeSource, root: AgentDataRoot, keychain: AgentKeychainChoice, dataJob: AgentDataJob, agentJob: AgentJobChoice = .bundleItem) {
+    package init(
+        time: TimeSource, root: AgentDataRoot, keychain: AgentKeychainChoice, dataJob: AgentDataJob, agentJob: AgentJobChoice = .bundleItem,
+        systemEvents: SuiteSystemEvents = .none
+    ) {
+        self.systemEvents = systemEvents
         self.time = time
         self.root = root
         self.keychain = keychain
@@ -74,7 +81,9 @@ package struct AgentLaunchOptions: Sendable {
             case .folder(let folder): .suite(environment: environment, root: folder)
             case .channel: .bundleItem
             }
-        return AgentLaunchOptions(time: time, root: root, keychain: keychain, dataJob: dataJob, agentJob: agentJob)
+        return AgentLaunchOptions(
+            time: time, root: root, keychain: keychain, dataJob: dataJob, agentJob: agentJob,
+            systemEvents: SuiteSystemEvents(environment[SuiteSystemEvents.variable]))
     }
 
     /// The data root's paths.

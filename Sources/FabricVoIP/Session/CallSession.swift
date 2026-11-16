@@ -43,6 +43,11 @@ struct CallSession: Sendable {
     var batcher = CandidateBatcher()
     /// Undelivered sends.
     var signalling = SignallingTracker()
+    /// Answers to the peer's offers the engine is making that belong to no negotiation of this device's (an offer
+    /// answered while connecting or connected), oldest first: the engine makes answers in the order they were asked
+    /// for, so the next `answerMade` is one of these while any is owed, and only then the answer of a negotiation
+    /// that is answering the peer (`answeringRemote`). An answer is never taken as another negotiation's.
+    var plainAnswers = 0
     /// The next ticket to hand out.
     private var nextTicket = SignalTicket(1)
 
@@ -112,6 +117,7 @@ struct CallSession: Sendable {
         case .change(let change, let ticket): self.change(change, ticket, at: now, &out)
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
+        case .slept(let duration): slept(duration, &out)
         case .timersDue: timersDue(at: now, &out)
         }
     }
@@ -126,7 +132,7 @@ struct CallSession: Sendable {
             out.append(.report(ticket, .failed(.callEnded)))
         case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.videoAdded),
             .engine(.videoRefused), .engine(.failed), .user, .invite, .remote, .memberLeft, .media, .shareScreen, .signalling,
-            .networkChanged, .timersDue:
+            .networkChanged, .slept, .timersDue:
             return
         }
     }
@@ -142,6 +148,7 @@ struct CallSession: Sendable {
         phase = next
         signalling = SignallingTracker()
         batcher = CandidateBatcher()
+        plainAnswers = 0
     }
 
     /// Submits a send of the current call, tracked for the signalling deadline.
@@ -182,10 +189,10 @@ struct CallSession: Sendable {
             sendUntracked(.hangup(hangup), for: call, &out)
         }
         switch reason {
-        case .signallingFailed:
+        case .signallingFailed, .signallingRefused:
             out.append(.cancelSignalling(call))
         case .localHangup, .declined, .rejected, .inviteTimeout, .inviteExpired, .answeredElsewhere, .declinedElsewhere,
-            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed:
+            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed, .asleep:
             break
         }
         if let media {
@@ -194,6 +201,7 @@ struct CallSession: Sendable {
         phase = .ended(reason)
         signalling = SignallingTracker()
         batcher = CandidateBatcher()
+        plainAnswers = 0
     }
 }
 

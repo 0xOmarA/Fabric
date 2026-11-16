@@ -104,6 +104,143 @@ struct PasswordResetModelTests {
         #expect(phoneBackend.calls == [.resetRequest(.phone(number))])
     }
 
+    /// Resend Email asks for another message of the session on screen (audit once-and-order-3, N-2): the backend is asked to
+    /// resend that session, no new request with a fresh secret goes out, and the page comes back with the session the
+    /// server answered, so the first email's link stays good.
+    @Test func resendKeepsTheSessionOnScreen() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.resetRequest = { contact, hosts in
+            .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
+        }
+        let harness = await Self.signIn(script, profile: Self.passwordServer)
+        let reset = try #require(harness.signIn.makePasswordReset())
+        reset.request(email: "alice@example.org")
+        await reset.settled()
+        let first = reset.state
+
+        // Act
+        reset.resend()
+        await reset.settled()
+
+        // Assert
+        guard case .followingLink(let session, nil) = first else {
+            Issue.record("no link page: \(first)")
+            return
+        }
+        #expect(reset.state == .followingLink(session, nil))
+        #expect(harness.backend.calls.dropFirst(1) == [.resetRequest(.email("alice@example.org")), .resetResend(.email("alice@example.org"))])
+        #expect(harness.backend.resetSends.count == 1)
+    }
+
+    /// The request's answer is lost (outcome unknown); Try Again (Continue with the same address) sends the same client
+    /// secret and the same attempt, a retry the server answers without a second email; a request after a sent one for the
+    /// same address, after Change, sends the same secret with the next attempt, keeping the session.
+    @Test func tryAgainAndTheSameAddressAgainKeepTheSecret() async throws {
+        // Arrange
+        let answers = AnswerQueue([false, true, true])
+        var script = ScriptedSignInBackend.Script()
+        script.resetRequest = { contact, hosts async throws(NetworkFailure) -> PasswordResetRequest in
+            guard await answers.next() else {
+                throw .outcomeUnknown(.connectionLostAfterSend)
+            }
+            return .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
+        }
+        let harness = await Self.signIn(script, profile: Self.passwordServer)
+        let reset = try #require(harness.signIn.makePasswordReset())
+
+        // Act
+        reset.request(email: "alice@example.org")
+        await reset.settled()
+        let lost = reset.state
+        reset.request(email: "alice@example.org")
+        await reset.settled()
+        reset.startOver()
+        reset.request(email: "alice@example.org")
+        await reset.settled()
+        let again = reset.state
+
+        // Assert
+        let sends = harness.backend.resetSends
+        #expect(lost == .askingContact(.connection(.noAnswer)))
+        #expect(sends.count == 3)
+        #expect(Set(sends.map(\.clientSecret)).count == 1)
+        #expect(sends.map(\.attempt) == [1, 1, 2])
+        guard case .followingLink(_, nil) = again else {
+            Issue.record("the same address again said something: \(again)")
+            return
+        }
+    }
+
+    /// After an email was sent to one address, a request for another address must open a new session: its page says the
+    /// email sent earlier no longer works, and the new request carries a fresh secret.
+    @Test func anotherAddressSaysTheEarlierEmailNoLongerWorks() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.resetRequest = { contact, hosts in
+            .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
+        }
+        let harness = await Self.signIn(script, profile: Self.passwordServer)
+        let reset = try #require(harness.signIn.makePasswordReset())
+        reset.request(email: "alice@example.org")
+        await reset.settled()
+
+        // Act
+        reset.startOver()
+        reset.request(email: "alice@work.example")
+        await reset.settled()
+        let page = SetupResetPages.page(
+            reset.state, media: .email, server: SetupServer(name: "example.org"), context: SetupContext(serverName: "example.org", values: [:]), mismatch: false)
+        let lines = page.parts.compactMap { part -> String? in
+            if case .notice(.weather(let line, _)) = part { line } else { nil }
+        }
+
+        // Assert
+        let sends = harness.backend.resetSends
+        guard case .followingLink(_, .earlierNoLongerWorks?) = reset.state else {
+            Issue.record("the new address's page did not say the earlier email no longer works: \(reset.state)")
+            return
+        }
+        #expect(lines == ["An email sent earlier no longer works. Use the newest one."])
+        #expect(sends.count == 2)
+        #expect(sends[0].clientSecret != sends[1].clientSecret)
+    }
+
+    /// The answer to the password change is lost after it left (audit once-and-order-3, N-3): the page says the password
+    /// may already be changed and offers to sign in with the new one, instead of reading as if nothing changed.
+    @Test func aLostResetAnswerSaysThePasswordMayAlreadyBeChanged() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.resetRequest = { contact, hosts in
+            .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
+        }
+        script.reset = { _ async throws(NetworkFailure) -> PasswordResetOutcome in throw .outcomeUnknown(.timedOutAfterSend) }
+        let harness = await Self.signIn(script, profile: Self.passwordServer)
+        let reset = try #require(harness.signIn.makePasswordReset())
+        reset.request(email: "alice@example.org")
+        await reset.settled()
+        reset.continueAfterLink()
+
+        // Act
+        reset.reset(newPassword: "New-secret-1")
+        await reset.settled()
+        var context = SetupContext(serverName: "example.org", values: [:])
+        context.signsOutOtherDevices = true
+        let page = SetupResetPages.page(reset.state, media: .email, server: SetupServer(name: "example.org"), context: context, mismatch: false)
+        let weather = page.parts.compactMap { part -> (String, [SetupLink])? in
+            if case .notice(.weather(let line, let links)) = part { (line, links) } else { nil }
+        }
+
+        // Assert
+        guard case .choosingPassword(_, .answerLost?) = reset.state else {
+            Issue.record("a lost answer read as something else: \(reset.state)")
+            return
+        }
+        #expect(weather.map(\.0) == [SetupCopy.resetAnswerLost])
+        #expect(weather.first?.1.map(\.action) == [.signInAfterReset])
+        #expect(!SetupCopy.resetAnswerLost.contains("didn't change"))
+    }
+
     /// Without a `submit_url` the sheet goes from the address to "Check Your Email", where it waits until the user says
     /// they followed the link; then to the new password, and the reset changes the password, signing the other sessions
     /// out by default; nothing signs in. Continuing anywhere else does nothing.
@@ -135,7 +272,7 @@ struct PasswordResetModelTests {
 
         // Assert
         #expect(beforeRequest == .askingContact(nil))
-        #expect(following == .followingLink(Self.session(Self.linkValidation)))
+        #expect(following == .followingLink(Self.session(Self.linkValidation), nil))
         #expect(resetBeforeContinuing == following)
         #expect(choosing == .choosingPassword(Self.session(Self.linkValidation), nil))
         #expect(finished == .changed)
@@ -308,5 +445,21 @@ private final class Counter: Sendable {
             defer { count += 1 }
             return count
         }
+    }
+}
+
+/// Answers handed out in order, one per call; `true` once they run out.
+final class AnswerQueue: Sendable {
+    /// The answers left.
+    private let left: Mutex<[Bool]>
+
+    /// A queue of `answers`.
+    init(_ answers: [Bool]) {
+        left = Mutex(answers)
+    }
+
+    /// The next answer.
+    func next() async -> Bool {
+        left.withLock { $0.isEmpty ? true : $0.removeFirst() }
     }
 }
