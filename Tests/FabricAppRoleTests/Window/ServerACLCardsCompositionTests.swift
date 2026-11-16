@@ -179,11 +179,8 @@ struct ServerACLCardsCompositionTests {
         // Arrange
         let bot = try UserId("@bot:policy.example")
         let joined = SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: bot, stateKey: bot.rawValue)
-        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.18"])
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), joined]]) { scene, account in
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ServerFactsRecord.record(facts, in: &txn)
-            }
+            try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
             scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
         }
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
