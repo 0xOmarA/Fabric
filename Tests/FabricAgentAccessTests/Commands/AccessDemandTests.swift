@@ -96,7 +96,7 @@ struct AccessDemandTests {
 
         // Assert
         #expect(demanded == [])
-        #expect(sink.published.last == [])
+        #expect(!sink.published.contains { $0.contains(AccessWorld.aliceKey) })
     }
 
     /// A hold demands its account until it is released, and a merely followed account with no call, hold or

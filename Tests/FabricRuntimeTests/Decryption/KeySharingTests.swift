@@ -333,7 +333,8 @@ struct KeySharingTests {
     }
 
     /// A unit store whose own user has a cross-signed device `TRUSTED` and an unsigned device `UNTRUSTED`, with the
-    /// identity's master key verified by this device unless `masterVerified` is false.
+    /// identity's master key verified by this device unless `masterVerified` is false, and the own device list fresh, as
+    /// the own `/keys/query` leaves it.
     static func ownDevices(masterVerified: Bool = true) async throws -> DecryptionUnit {
         let unit = try await DecryptionUnit.make()
         let identity = try UnitCrossSigning.create(for: unit.unit.own.user)
@@ -344,6 +345,12 @@ struct KeySharingTests {
             try identity.install([trusted, untrusted, mac], in: &txn)
             if masterVerified {
                 try identity.markVerifiedHere(in: &txn)
+            }
+            let own = unit.unit.own.user
+            let nid = try txn.intern(own)
+            _ = try TrackedUserStore.track(own, nid: nid, in: &txn)
+            for query in try TrackedUserStore.pendingQueries(limit: 10, in: txn) where query.user == own {
+                _ = try TrackedUserStore.recordQueried(query, validation: .never, in: &txn)
             }
         }
         return unit
