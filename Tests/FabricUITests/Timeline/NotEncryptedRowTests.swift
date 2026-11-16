@@ -83,10 +83,13 @@ struct NotEncryptedRowTests {
 
     /// VoiceOver hears the sentence after the message, and nothing for an unmarked one.
     @Test func voiceOverSaysTheMessageWasSentWithoutEncryption() throws {
+        // Arrange
+        let rows = (message: try Self.row(.sentInClear(.message)), edit: try Self.row(.sentInClear(.ignoredEdit)), plain: try Self.row(.notEncrypted))
+
         // Act
-        let marked = TimelineRowDescription(item: try Self.row(.sentInClear(.message)), context: Self.context).label.filter(Self.isShown)
-        let edit = TimelineRowDescription(item: try Self.row(.sentInClear(.ignoredEdit)), context: Self.context).label.filter(Self.isShown)
-        let plain = TimelineRowDescription(item: try Self.row(.notEncrypted), context: Self.context).label.filter(Self.isShown)
+        let marked = TimelineRowDescription(item: rows.message, context: Self.context).label.filter(Self.isShown)
+        let edit = TimelineRowDescription(item: rows.edit, context: Self.context).label.filter(Self.isShown)
+        let plain = TimelineRowDescription(item: rows.plain, context: Self.context).label.filter(Self.isShown)
 
         // Assert
         #expect(marked.hasSuffix("This message was sent without encryption."), "\(marked)")
@@ -96,9 +99,12 @@ struct NotEncryptedRowTests {
 
     /// The room list's preview of a marked latest message starts "Not encrypted: ", for its text and for media.
     @Test func theRoomListPreviewStartsWithNotEncrypted() {
+        // Arrange
+        let previews = (text: RoomPreview.notEncrypted(.text(UserText("wire it now"))), media: RoomPreview.notEncrypted(.media))
+
         // Act
-        let text = RoomListText.preview(.notEncrypted(.text(UserText("wire it now")))).filter(Self.isShown)
-        let media = RoomListText.preview(.notEncrypted(.media)).filter(Self.isShown)
+        let text = RoomListText.preview(previews.text).filter(Self.isShown)
+        let media = RoomListText.preview(previews.media).filter(Self.isShown)
 
         // Assert
         #expect(text == "Not encrypted: wire it now")
