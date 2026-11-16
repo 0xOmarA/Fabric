@@ -15,8 +15,7 @@ import UniformTypeIdentifiers
 /// side of it, with no drag session and nothing on the screen: it takes the promise the grid gives when a drag starts,
 /// and asks it for the file at a place of the test's own, as a Finder drop does. An encrypted room's file is fetched and
 /// decrypted only then, written where the drop said with the received-file mark, and no decrypted copy stays in the
-/// account's temporary area; a drag
-/// that ends without a drop (cancelled) fetches nothing.
+/// account's temporary area; a drag that ends without a drop (cancelled) fetches nothing.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabDragOutTests {
@@ -110,15 +109,17 @@ struct FilesTabDragOutTests {
         #expect(count == 0)
     }
 
+    /// A file message named `../../` and a right-to-left override before `txt.exe`, of `size` bytes.
+    static func hostile(size: Int) -> String {
+        #"{"msgtype":"m.file","body":"../../\u202Etxt.exe","url":"mxc://fabric.test/hostile","info":{"mimetype":"application/octet-stream","size":\#(size)}}"#
+    }
+
     /// A file whose name is hostile (a path, a direction override) is promised under its safe name, so the drop target
     /// writes it inside the folder it chose and under the name it shows; the plain file is copied there whole.
     @Test func aHostileNameIsPromisedSafe() async throws {
         // Arrange
         let bytes = Array("plain bytes \(UUID().uuidString)".utf8)
-        let message = FilesTabCompositionTests.message(
-            "$hostile:fabric.test",
-            #"{"msgtype":"m.file","body":"../../‮txt.exe","url":"mxc://fabric.test/hostile","info":{"mimetype":"application/octet-stream","size":\#(bytes.count)}}"#,
-            at: 300)
+        let message = FilesTabCompositionTests.message("$hostile:fabric.test", Self.hostile(size: bytes.count), at: 300)
         let open = try await OpenWindow.launch(rooms: 1, extra: [message]) { scene, _ in
             scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/hostile", status: 200, bytes: bytes)
             scene.transport.answer(.get, pathPrefix: "/_matrix/media/v3/download/fabric.test/hostile", status: 200, bytes: bytes)

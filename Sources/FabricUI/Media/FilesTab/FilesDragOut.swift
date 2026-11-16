@@ -1,5 +1,4 @@
 package import AppKit
-internal import UniformTypeIdentifiers
 
 /// Dragging a file out of the Files tab, to the Finder or another app (DESIGN.md 3.26.3): the drag carries a file
 /// promise, not the file. Starting a drag fetches, downloads and decrypts nothing; only when the drop asks for the file
