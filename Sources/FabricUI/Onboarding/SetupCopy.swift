@@ -361,6 +361,16 @@ nonisolated package enum SetupCopy {
     package static let keepSafeBody = "Save your recovery key. It lets you read your messages on a new device if you lose this Mac."
     /// The field asking for the recovery key's last group.
     package static let lastGroupPlaceholder = "Last Group of the Key"
+
+    /// Under the recovery key once Save to File… wrote it, flushed it to disk and read it back equal.
+    package static func recoveryKeySaved(to name: String) -> String {
+        "Saved to \u{201C}\(name)\u{201D}. Keep the file somewhere other than this Mac."
+    }
+
+    /// Under the recovery key when Save to File… failed: the key stays on the page.
+    package static func recoveryKeyNotSaved(to name: String) -> String {
+        "Fabric couldn't save your recovery key to \u{201C}\(name)\u{201D}. Choose another place, or copy the key."
+    }
     /// The recovery key's Copy.
     package static let copyKey = "Copy"
     /// The recovery key's Save to File….

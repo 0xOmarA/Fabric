@@ -433,3 +433,107 @@ private struct AnsweringChooser: FileChoosing {
         chosen(nil)
     }
 }
+
+extension SettingsSheetRenders {
+    /// Privacy & Security after a recovery key was made and not confirmed (A9): the Recovery row says the key is waiting
+    /// to be saved and offers Show Recovery Key…, and the status strip shows the key with the field for its last group,
+    /// Later and I Saved It, light and dark. I Saved It is off, and pressing it as VoiceOver does asks nothing of the
+    /// account, until the field holds the key's last group, filled through Accessibility as an assistive application
+    /// fills it; a wrong group leaves it off. Then it asks to forget exactly the key shown.
+    @Test func keptRecoveryKeyIsConfirmedOnlyWithItsLastGroup() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let folder = try DesignRenders.folder(named: "settings-recovery-key")
+        let shown = "EsTc LW2K PGiF wKEo 5mQn Abcd Efgh Jkmn Pqrs Tuvw Xyz2 3456"
+        let calls = SecurityCalls()
+        let gateway = KeptKeySecurity(key: RecoveryKeyText(shown), calls: calls)
+        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
+        let actions = SecurityActionModel(account: account.key, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let overview = SecurityOverview(identity: .verified, recovery: .loaded(.configured), keyStorage: .consistent, flows: [], serverBackup: .present, recoveryKeyNotSaved: true)
+        let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
+        let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions, encryptionRead: .read(overview)) { _ in }
+        actions.begin(.showKeptRecoveryKey)
+        await actions.settled()
+        let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+        var outputs: [RenderOutput] = []
+        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            outputs.append(try SecurityRender.render(view, surface: "s24", state: "recovery-key-not-saved", appearance: appearance, into: folder))
+        }
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 900), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        let field = try #require(Self.views(AccessibleTextField.self, under: host).first, "no fillable field for the last group")
+
+        // Act
+        let drawn = RenderedText.texts(in: outputs[0].sidecar) + SwiftUIElements.labels(in: host)
+        let emptyPress = SwiftUIElements.press(SecurityCopy.recoveryKeySaved, in: host)
+        await SwiftUIElements.mainQueueTurn()
+        field.setAccessibilityValue("Xyz3")
+        host.layoutSubtreeIfNeeded()
+        await SwiftUIElements.mainQueueTurn()
+        let wrongPress = SwiftUIElements.press(SecurityCopy.recoveryKeySaved, in: host)
+        await SwiftUIElements.mainQueueTurn()
+        let beforeRight = calls.actions
+        field.setAccessibilityValue("3456")
+        host.layoutSubtreeIfNeeded()
+        await SwiftUIElements.mainQueueTurn()
+        let rightPress = SwiftUIElements.press(SecurityCopy.recoveryKeySaved, in: host)
+        await SwiftUIElements.mainQueueTurn()
+        await actions.settled()
+        window.close()
+
+        // Assert
+        #expect(outputs.count == 2)
+        for words in [PrivacyCopy.recoveryKeyNotSaved, PrivacyCopy.showRecoveryKey, shown, SecurityCopy.later, SecurityCopy.recoveryKeySaved] {
+            #expect(RenderedText.contains(words, in: drawn), "\(words) not drawn: \(drawn)")
+        }
+        #expect(!emptyPress && !wrongPress, "I Saved It took a press before the last group was typed")
+        #expect(beforeRight == [.showKeptRecoveryKey])
+        #expect(rightPress)
+        #expect(calls.actions == [.showKeptRecoveryKey, .confirmRecoveryKeySaved(RecoveryKeyText(shown))])
+        #expect(actions.state == .finished(.confirmRecoveryKeySaved(RecoveryKeyText(shown)), .completed(.recoveryKeyConfirmed)))
+    }
+
+    /// Every view of `type` under `view`, depth first.
+    static func views<T: NSView>(_ type: T.Type, under view: NSView) -> [T] {
+        view.subviews.flatMap { subview in [subview as? T].compactMap(\.self) + views(type, under: subview) }
+    }
+}
+
+/// The actions a security gateway was asked for, in order.
+private final class SecurityCalls: Sendable {
+    /// The log.
+    private let log = Mutex<[SecurityAction]>([])
+
+    /// The actions so far.
+    var actions: [SecurityAction] {
+        log.withLock { $0 }
+    }
+
+    /// Records `action`.
+    func record(_ action: SecurityAction) {
+        log.withLock { $0.append(action) }
+    }
+}
+
+/// A gateway that keeps `key` as the made recovery key waiting to be saved: Show Recovery Key… answers it, the
+/// confirmation forgets it.
+private struct KeptKeySecurity: SecurityOperating {
+    /// The kept key.
+    let key: RecoveryKeyText
+    /// Where the calls go.
+    let calls: SecurityCalls
+
+    /// Records and answers.
+    func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
+        calls.record(action)
+        switch action {
+        case .showKeptRecoveryKey: return .completed(.keptRecoveryKey(key))
+        case .confirmRecoveryKeySaved: return .completed(.recoveryKeyConfirmed)
+        default: return .refused(.recoveryNotLoaded)
+        }
+    }
+}

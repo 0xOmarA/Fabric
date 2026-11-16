@@ -112,7 +112,7 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
             identity: try TrustReader(device: device).ownIdentity(secretStorage: recovery, in: snapshot), recovery: recovery,
             keyStorage: CryptoConfigurationVerdict.judge(configuration), flows: try VerificationFlowReader(device: device).flows(in: snapshot),
             backup: KeyBackupFacts(choice: choice, activity: activity), verifiers: try TrustGraph.verifiers(of: device, in: snapshot),
-            serverBackup: ServerKeyBackup(configuration.backup))
+            serverBackup: ServerKeyBackup(configuration.backup), recoveryKeyNotSaved: try IdentityOperations.keptRecoveryKey(in: snapshot) != .none)
     }
 
     /// Who turned key backup off, as the synced `m.key_backup` says: another device when it reads `enabled: false`
@@ -174,13 +174,18 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// Whether the server holds a key backup, as last read. The verdict judges a backup only when one exists, so a
     /// `consistent` verdict says nothing about whether keys are backed up; this does.
     package let serverBackup: ServerKeyBackup
+    /// Whether this Mac keeps the recovery key it made for the current default key because the person has not confirmed
+    /// they saved it (`IdentityOperations.keptRecoveryKey`): recovery is set up, but until then the reminders go on and
+    /// the Recovery row offers the key again.
+    package let recoveryKeyNotSaved: Bool
 
     /// An overview from its parts.
     package init(
         identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary],
         backup: KeyBackupFacts = KeyBackupFacts(choice: .unset, activity: .notBackingUp), verifiers: [DeviceId] = [],
-        serverBackup: ServerKeyBackup = .notRead
+        serverBackup: ServerKeyBackup = .notRead, recoveryKeyNotSaved: Bool = false
     ) {
+        self.recoveryKeyNotSaved = recoveryKeyNotSaved
         self.identity = identity
         self.recovery = recovery
         self.keyStorage = keyStorage

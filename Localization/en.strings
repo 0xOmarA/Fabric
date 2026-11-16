@@ -2443,6 +2443,11 @@
 /* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
 "bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
 
+/* The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it. */
+"bannerRecoveryKeyNotSaved" = "You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices.";
+
+/* The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings. */
+"bannerShowRecoveryKey" = "Show Recovery Key…";
 /* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
 "bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
 

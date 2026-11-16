@@ -16,8 +16,11 @@ package protocol FirstRunHandling: AnyObject {
     func makeRecoveryKey()
     /// Copy: put `key` on the pasteboard.
     func copy(_ key: String)
-    /// Save to File…: write `key` to a file the user chooses.
+    /// Save to File…: write `key` to a file the user chooses; the page hears how it ended (`recoveryKeySaveEnded`).
     func save(_ key: String)
+    /// Keep Your Messages Safe's Continue, once the last group of `key` was typed: the person saved it, so this Mac
+    /// forgets the key it kept and the reminders stop.
+    func recoveryKeySaved(_ key: String)
     /// Get Notified's Turn On.
     func turnOnNotifications()
     /// The Login Items half's Continue.
@@ -32,7 +35,9 @@ package protocol FirstRunHandling: AnyObject {
 /// it was. Keep Your Messages Safe offers Set Up Recovery, which makes the recovery key and shows it once. Every page can be skipped;
 /// the window's foot keeps reminding an unverified Mac or an account without recovery (`HealthBanner`).
 ///
-/// The recovery key is held only while its page shows and is never logged.
+/// The recovery key is held only while its page shows and is never logged. A key that arrives after the page was left,
+/// or that the person leaves with Later, is not lost: the store keeps it sealed until the person confirms they saved it
+/// (`IdentityOperations.keptRecoveryKey`), and the reminders offer it again until then.
 @MainActor
 package final class FirstRunController: NSViewController {
     /// Where a page stands within its step.
@@ -69,6 +74,9 @@ package final class FirstRunController: NSViewController {
     private var recoveryKey = ""
     /// The refusal under the recovery key field, after a key that did not verify this Mac.
     private var refusal: String?
+    /// How the last Save to File… ended, said under the key until the next one: saved (written, flushed to disk and read
+    /// back equal) or not.
+    private var saveNotice: SetupNotice?
     /// Whether Set Up Recovery waits for this Mac's encryption keys, which the making-key page then names.
     package private(set) var waitsForKeys = false
 
@@ -147,6 +155,7 @@ package final class FirstRunController: NSViewController {
         case (.keepSafe, .saveRecoveryKey):
             handler?.save(recoveryKey)
         case (.keepSafe, .keyWasSaved):
+            handler?.recoveryKeySaved(recoveryKey)
             advance()
         case (.notify, .turnOnNotifications):
             handler?.turnOnNotifications()
@@ -241,6 +250,21 @@ package final class FirstRunController: NSViewController {
         redraw()
     }
 
+    /// Save to File… ended: Keep Your Messages Safe says the key was saved to the file only once it was written, flushed
+    /// to disk and read back equal; a failure says so, and the key stays on the page either way. A cancelled panel says
+    /// nothing.
+    package func recoveryKeySaveEnded(_ outcome: RecoveryKeySave) {
+        guard step == .keepSafe, !recoveryKey.isEmpty else {
+            return
+        }
+        switch outcome {
+        case .saved(let name): saveNotice = .done(SetupCopy.recoveryKeySaved(to: name))
+        case .failed(let name): saveNotice = .refusal(SetupCopy.recoveryKeyNotSaved(to: name))
+        case .cancelled: return
+        }
+        redraw()
+    }
+
     /// The recovery key could not be made: Keep Your Messages Safe says so and offers Later.
     package func recoveryKeyFailed() {
         guard step == .keepSafe else {
@@ -265,6 +289,7 @@ package final class FirstRunController: NSViewController {
         stage = .page
         values = [:]
         refusal = nil
+        saveNotice = nil
         if step == .keepSafe {
             stage = .offeringKey
         }
@@ -314,6 +339,8 @@ package final class FirstRunController: NSViewController {
             return SetupPage(
                 layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body, parts: [.notice(.status(waitsForKeys ? L10n.firstRunWaitingForKeys() : L10n.firstRunMakingKey()))],
                 footer: SetupFooter(leading: SetupFooterButton(SetupCopy.later, action: .skipStep)), isBusy: true)
+        case (.keepSafe, .page) where saveNotice != nil && !recoveryKey.isEmpty:
+            return base.adding(.notice(saveNotice ?? .done("")))
         case (.keepSafe, .keyFailed):
             return SetupPage(
                 layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body, parts: [.notice(.refusal(L10n.firstRunKeyFailed()))],
@@ -322,6 +349,16 @@ package final class FirstRunController: NSViewController {
             return base
         }
     }
+}
+
+/// How Save to File… of the recovery key ended.
+nonisolated package enum RecoveryKeySave: Sendable, Equatable {
+    /// The file, named here, holds the key: written, flushed to disk and read back equal.
+    case saved(String)
+    /// The file, named here, could not be written, flushed or read back equal.
+    case failed(String)
+    /// The person cancelled the panel.
+    case cancelled
 }
 
 extension SetupPage {

@@ -374,7 +374,7 @@ package final class AccountHealthBanner {
             case .some(.loading), .some(.failed), .none: nil
             }
         let identity = overview?.identity ?? .loading
-        let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery) : nil }
+        let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved) : nil }
         let opening = openingHold.shown
         let due = openingHold.read(HealthBanner.waitsForOpening(sessionFact), at: inputs.time.continuousNow)
         model.update(

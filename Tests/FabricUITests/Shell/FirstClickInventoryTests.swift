@@ -244,7 +244,7 @@ struct FirstClickInventoryTests {
         "PreferencesControlRows.swift": (1, 0, "the generic button row: each `PrefsButton` carries its own reach"),
         "PreferencesControls.swift": (1, 0, "the plain icon button: a sheet's and the window's close ×, a list's remove × (asks first)"),
         "PreferencesRows.swift": (2, 0, "the status line's and the list card's buttons: each `PrefsButton` carries its own reach"),
-        "PrivacyPane.swift": (14, 7, "Block, every encryption control (Create Identity, Reset…), the repair's Confirm, Reset Without Key, the strip's Confirm and Reset Anyway refuse; Cancel, Not Now, Done and Block Someone… take it"),
+        "PrivacyPane.swift": (16, 7, "Block, every encryption control (Create Identity, Reset…), the repair's Confirm, Reset Without Key, the strip's Confirm and Reset Anyway refuse; Cancel, Not Now, Done, Block Someone… and the shown recovery key's Later and I Saved It (they only tell this Mac whether to keep the key) take it"),
         "ProfilePhotoSheet.swift": (2, 1, "Save of the photo refuses; Cancel takes it"),
         "ReportView.swift": (1, 1, "Send Report refuses; Cancel, Done and Try Again (back to the form) take it"),
         "SecurityEncryptionCard.swift": (3, 1, "the card's action button (set up, reset) refuses; Export Keys… and Import Keys… ask for a file first"),
