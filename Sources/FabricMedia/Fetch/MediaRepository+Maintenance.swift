@@ -45,13 +45,25 @@ extension MediaRepository {
     /// How long a preview's answer is kept before the same URL is asked for again: an hour of continuous time, the
     /// time homeservers keep a page's preview by default (Synapse's `url_preview` cache; tuwunel keeps it longer), so
     /// a repeat never comes while the server would answer from its own cache. An answer with nothing to show and a
-    /// failure are kept as long, so a server with previews turned off is asked once an hour per link at most.
+    /// refusal are kept as long, so a server with previews turned off is asked once an hour per link at most. A failure
+    /// that may pass (`LinkPreviewOutcome.mayPass`) is kept only for `passingFailurePause`.
     static let previewLifetime = Duration.seconds(3_600)
+
+    /// How long a failure that may pass is kept after `failures` such failures of the same URL in a row: the best-effort
+    /// backoff without jitter (2 s, 4 s, 8 s and so on, capped at 600 s), or the server's own delay of a rate limit when
+    /// that is longer. A network change ends the pause (`networkChanged()`), keeping the count.
+    static func passingFailurePause(_ outcome: LinkPreviewOutcome, failures: Int) -> Duration {
+        let backoff = RetryPolicy.backoff(profile: .bestEffort, attempt: (try? RetryAttempt(failures)) ?? .first, jitter: .none)
+        guard case .unavailable(.network(.rateLimited(let retryAfter?))) = outcome else {
+            return backoff
+        }
+        return max(backoff, retryAfter)
+    }
 
     /// The preview of a permitted URL (ES 1.5.8): fetched through the authenticated `preview_url` (the legacy one on a
     /// server that advertises only versions before v1.11, and once more there when a server of unknown versions does not
-    /// recognise the authenticated one), at visible priority, kept for `previewLifetime`. Concurrent asks for one URL
-    /// share one request. A failure renders nothing.
+    /// recognise the authenticated one), at visible priority, kept for `previewLifetime`, a failure that may pass for
+    /// `passingFailurePause`. Concurrent asks for one URL share one request. A failure renders nothing.
     package func linkPreview(_ permit: PreviewPermit) async -> LinkPreviewOutcome {
         let url = permit.url
         if let kept = previews[url], continuous.now < kept.until {
@@ -70,7 +82,13 @@ extension MediaRepository {
         if case .unavailable(.network(.cancelled)) = outcome {
             return outcome
         }
-        previews[url] = KeptPreview(outcome: outcome, until: continuous.now.advanced(by: Self.previewLifetime))
+        guard outcome.mayPass else {
+            previews[url] = KeptPreview(outcome: outcome, until: continuous.now.advanced(by: Self.previewLifetime), passingFailures: 0)
+            return outcome
+        }
+        let failures = min((previews[url]?.passingFailures ?? 0) + 1, 30)
+        let pause = Self.passingFailurePause(outcome, failures: failures)
+        previews[url] = KeptPreview(outcome: outcome, until: continuous.now.advanced(by: pause), passingFailures: failures)
         return outcome
     }
 
@@ -122,4 +140,11 @@ struct KeptPreview: Sendable {
     let outcome: LinkPreviewOutcome
     /// When it expires.
     let until: ClockReading
+    /// The failures that may pass the URL met in a row, this one included; 0 for an answer.
+    let passingFailures: Int
+
+    /// The same failure, asked again from `now` on: a network change ended its pause.
+    func expired(at now: ClockReading) -> KeptPreview {
+        KeptPreview(outcome: outcome, until: min(until, now), passingFailures: passingFailures)
+    }
 }
