@@ -1,9 +1,12 @@
 import AppKit
+import FabricAPI
+import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
