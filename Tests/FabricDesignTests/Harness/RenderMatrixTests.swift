@@ -27,7 +27,7 @@ struct RenderMatrixTests {
         }
         #expect(keys.count == 2 * SetAStates.tables.map(\.states.count).reduce(0, +))
         #expect(Set(keys).count == keys.count)
-        #expect(SetAStates.tables.count == 21)
-        #expect(SetAStates.tables.map(\.states.count).reduce(0, +) == 248)
+        #expect(SetAStates.tables.count == 22)
+        #expect(SetAStates.tables.map(\.states.count).reduce(0, +) == 267)
     }
 }

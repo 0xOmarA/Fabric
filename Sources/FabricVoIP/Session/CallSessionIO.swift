@@ -29,6 +29,8 @@ enum CallSessionInput: Sendable {
     case signalling(SignalTicket, CallSignalProgress)
     /// The network epoch changed (PN's system events through the coordinator).
     case networkChanged
+    /// The Mac slept this long since the registry last looked (the continuous clock moved and the suspending one did not).
+    case slept(Duration)
     /// The clock reached a deadline; the machine checks every one.
     case timersDue
 }

@@ -93,6 +93,12 @@ nonisolated enum CallStrings {
     static var endedMediaFailed: String { L10n.callEndedMedia() }
     /// The status of a call that ended because its messages could not be sent.
     static var endedSignalling: String { L10n.callEndedSignalling() }
+    /// The status of a call that ended because the server refused one of its messages.
+    static var endedRefused: String { L10n.callEndedRefused() }
+    /// The status after the other side's microphone or camera failed.
+    static var endedRemoteMedia: String { L10n.callEndedRemoteMedia() }
+    /// The status of a call that ended while the Mac was asleep.
+    static var endedAsleep: String { L10n.callEndedAsleep() }
     /// The more menu's hold item.
     static var holdCall: String { L10n.callHoldCall() }
     /// The more menu's keypad item.

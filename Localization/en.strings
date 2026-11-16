@@ -682,6 +682,15 @@
 /* The status of a call that ended because its messages could not be sent. */
 "callEndedSignalling" = "Fabric could not reach the server";
 
+/* The status of a call that ended because the server refused one of its messages (the room's or account's rules). */
+"callEndedRefused" = "The server didn't allow this call";
+
+/* The status of a call that ended because the other side's microphone or camera failed. */
+"callEndedRemoteMedia" = "The other person's microphone or camera stopped working";
+
+/* The status of a call the Mac slept through: it ended while the Mac was asleep. */
+"callEndedAsleep" = "The call ended while your Mac was asleep";
+
 /* The word on the call window's red End capsule. */
 "callEnd" = "End";
 

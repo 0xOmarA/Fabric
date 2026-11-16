@@ -112,6 +112,7 @@ struct CallSession: Sendable {
         case .change(let change, let ticket): self.change(change, ticket, at: now, &out)
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
+        case .slept(let duration): slept(duration, &out)
         case .timersDue: timersDue(at: now, &out)
         }
     }
@@ -126,7 +127,7 @@ struct CallSession: Sendable {
             out.append(.report(ticket, .failed(.callEnded)))
         case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.videoAdded),
             .engine(.videoRefused), .engine(.failed), .user, .invite, .remote, .memberLeft, .media, .shareScreen, .signalling,
-            .networkChanged, .timersDue:
+            .networkChanged, .slept, .timersDue:
             return
         }
     }
@@ -182,10 +183,10 @@ struct CallSession: Sendable {
             sendUntracked(.hangup(hangup), for: call, &out)
         }
         switch reason {
-        case .signallingFailed:
+        case .signallingFailed, .signallingRefused:
             out.append(.cancelSignalling(call))
         case .localHangup, .declined, .rejected, .inviteTimeout, .inviteExpired, .answeredElsewhere, .declinedElsewhere,
-            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed:
+            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed, .asleep:
             break
         }
         if let media {
