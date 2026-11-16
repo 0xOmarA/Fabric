@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricTestHarness
 import FabricTestScratchTesting
+import Foundation
 import Testing
 
 /// AA-B3 (agent access 14) as a counted test in the test process (`HostRig`, the production `HostMember` on the manual
