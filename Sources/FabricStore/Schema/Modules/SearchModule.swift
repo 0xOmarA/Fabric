@@ -1,5 +1,7 @@
 /// FabricSearch's schema module `search` (DC 3.6): the blind message index, its pending and coverage rows,
-/// and the plaintext room and people directories.
+/// the plaintext room and people directories, and from version 3 the account store's side of the search file
+/// (`SearchFileModule`): the outbox that redoes a search-file commit lost in a crash, and the state of the move from
+/// the blind index to the search file (search engine options 4.3, 4.4, 4.6).
 ///
 /// Declared in FabricStore beside `SyncModule` so FabricSearch can register it without a FabricSync
 /// dependency (DC 1.3). Only message text goes through the blind index (`search_fts`, whose rowid is
@@ -8,13 +10,14 @@
 package enum SearchModule: SchemaModule {
     /// `search`.
     package static let id = SchemaModuleID.search
-    /// Version 2: version 1 with `search_doc.kind`, which records that a document is an `m.server_notice` message so
-    /// a query hides it outside the server-notices room (DC 14.2, CR-W6-15).
-    package static let currentVersion = SchemaVersion.second
-    /// Every build reads version 2: a build of version 1 never selects the new column.
+    /// Version 3: version 2 with `search_outbox` and `search_state`, the account store's side of the search file
+    /// (search engine options 4.3). The blind tables stay until the search file answers; version 4 drops them.
+    package static let currentVersion = SchemaVersion.third
+    /// Every build reads version 3: a build of version 2 never reads the new tables, and the blind index it reads is
+    /// still written while the search file is built.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 2: a document a version 1 build writes takes the column's default, `message`, and
-    /// is reclassified by the next rebuild, as every version 1 document is by the step's rebuild request.
+    /// Every build writes version 3: a version 2 build writes the blind index only and leaves no outbox row, so the
+    /// search file misses its messages until the next build's move compares the two (search engine options 4.6).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The `sync` version FabricSearch's own statements over `event`, `event_effective`, `room_summary`,
     /// `room_member`, `room_encryption` and `account_data` (a room's `m.tag`, for the server-notices rule) were written
@@ -82,7 +85,33 @@ package enum SearchModule: SchemaModule {
           display_name, user_id, tokenize='unicode61 remove_diacritics 2', prefix='1 2'
         )
         """,
+        searchOutbox,
+        searchState,
     ]
+
+    /// One row per event whose search-file change this store's transaction committed and the search file has not
+    /// been seen to hold yet (search engine options 4.4). A later transaction deletes the row once the search file
+    /// holds `content_version`; a row found at open is applied again (an upsert by version is idempotent).
+    static let searchOutbox: StaticString = """
+        CREATE TABLE search_outbox (
+          event_nid       INTEGER PRIMARY KEY,
+          change          INTEGER NOT NULL,      -- SearchOutboxChange: 1 upsert, 2 removal
+          content_version BLOB    NOT NULL,      -- the version written; empty for a removal
+          written_commit  INTEGER NOT NULL       -- the store commit that wrote the change
+        ) STRICT
+        """
+
+    /// The search file as the account store sees it, one row per key (`SearchStateKey`; a missing key takes its
+    /// default): which index answers during the move (search engine options 4.6), the search file's key generation and
+    /// salt with the pending and the previous ones (DC 2.8.3, 2.8.9), and the search file's last applied commit as this
+    /// store saw it, compared with the file's own at every open (a mismatch rebuilds; sealed-pages review, finding 6).
+    /// `value` is an integer, or the 16 bytes of a salt.
+    static let searchState: StaticString = """
+        CREATE TABLE search_state (
+          key   TEXT PRIMARY KEY,                -- SearchStateKey
+          value ANY  NOT NULL                    -- INTEGER, or BLOB for a salt
+        ) STRICT, WITHOUT ROWID
+        """
     /// Version 1 to 2: `search_doc.kind`, every existing document taking `message`, and a request for the message
     /// index's rebuild (the `searchVerification` job's mark `rebuild(messageIndex)`, item `0x02`), which classifies
     /// every stored event again so the server notices among them get their kind (DC 14.2, 14.8; CR-W6-15). Both
@@ -94,6 +123,9 @@ package enum SearchModule: SchemaModule {
                 "ALTER TABLE search_doc ADD COLUMN kind INTEGER NOT NULL DEFAULT 1",
                 "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES ('searchVerification', x'02', 0)",
             ],
-            followUp: .schemaOnly)
+            followUp: .schemaOnly),
+        // Version 2 to 3: the outbox and the move's state, both empty, so the step is constant time (backbone 3.8).
+        // The search file itself is created when the account store opens at version 3 and the file is missing.
+        MigrationStep(from: .second, statements: [searchOutbox, searchState], followUp: .schemaOnly),
     ]
 }

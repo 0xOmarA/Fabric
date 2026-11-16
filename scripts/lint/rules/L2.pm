@@ -14,6 +14,7 @@ our @ISLAND_FILES = (
     'Sources/FabricSQLite/SQLiteStatement.swift',
     'Sources/FabricSQLite/SQLiteTestVFS.swift',
     'Sources/FabricSQLite/SealedPageVFS.swift',
+    'Sources/FabricSQLite/FTS5Bridge.swift',
     'Sources/FabricStore/Isolation/StoreExecutors.swift',
     'Sources/FabricCrypto/Primitives/CommonCryptoShim.swift',
     'Sources/FabricCrypto/Primitives/SharedSecretBytes.swift',

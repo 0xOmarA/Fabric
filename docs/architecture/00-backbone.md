@@ -528,6 +528,7 @@ says the same).
 | `Sources/FabricSQLite/SQLiteStatement.swift` | SQLite's C API: a prepared `sqlite3_stmt*`, its typed binding, steps and column reads through pointers. | The `sqlite3_stmt*` lives from its prepare until `finalize()`, which runs once and before its connection closes; text and blob columns are copied into Swift values before the next step, and bound text and blobs are passed as `SQLITE_TRANSIENT`, so SQLite copies them before the bind returns. |
 | `Sources/FabricSQLite/SQLiteTestVFS.swift` | The test VFS implements `sqlite3_vfs` and `sqlite3_io_methods` as C callbacks over the unix VFS, lays its context and the wrapped unix file out in the memory SQLite allocates for each file, and reads the loaded image list (`_dyld_get_image_name`) to tell a test process (CR-W13-31). | Each open file's shim context and wrapped unix file lie in the `szOsFile` bytes SQLite allocates for that file, which registration sizes as the shim's header plus the unix VFS's own `szOsFile`, and every callback reaches them only through the `sqlite3_file` SQLite passes for that file. |
 | `Sources/FabricSQLite/SealedPageVFS.swift` | The search file's sealed-page layer (DC 2.8) implements `sqlite3_vfs` and `sqlite3_io_methods` as C callbacks over the default VFS, lays its context and the wrapped file out in the memory SQLite allocates for each file, and copies pages between SQLite's buffers and the Swift arrays the sealing code works on. | Each open file's context and wrapped file lie in the `szOsFile` bytes SQLite allocates for that file, sized at registration as the layer's header plus the base VFS's `szOsFile`; every buffer SQLite passes is read or written only for the `amount` bytes SQLite states (the sealing code returns exactly that many, checked before the copy); every array handed to the base VFS goes with its own count; the page and frame arithmetic and the cipher are safe Swift in `SealedPages.swift`. |
+| `Sources/FabricSQLite/FTS5Bridge.swift` | FTS5's extension API is C only: the search file's tokenizer `fabric` (`fts5_tokenizer` callbacks over the column text's bytes) and auxiliary function `fabric_instances` (`Fts5ExtensionApi.xInstCount`/`xInst`), registered per connection through the `fts5_api` pointer `SELECT fts5(?1)` hands back via `sqlite3_bind_pointer` (search engine options 4.5). | Every pointer FTS5 hands a callback is used only inside that callback; the tokenizer reads at most `nText` bytes of `pText` and gives `xToken` sub-ranges of that same buffer; the function's result is built in a Swift array and handed to SQLite as `SQLITE_TRANSIENT`; the `fts5_api` pointer is used only during registration, whose tokenizer table and names FTS5 copies; the tokenizer instance FTS5 hands back is a constant never dereferenced. |
 | `Sources/FabricStore/Isolation/StoreExecutors.swift` | Custom serial executors for the writer and reader actors (`asUnownedSerialExecutor()`, F13), so blocking SQLite calls never occupy the cooperative pool. | An `UnownedSerialExecutor` does not keep its queue alive, so each store actor holds its `StoreQueue` in a stored constant for its whole life, and the queue holds its dispatch queue. |
 | `Sources/FabricCrypto/Primitives/CommonCryptoShim.swift` | AES-CBC, AES-CTR and PBKDF2 take raw pointers. | Every pointer comes from `withUnsafeBytes` of a Swift array and goes to CommonCrypto with that array's own count, every output array is allocated at the full size the call may write before it runs, and no pointer outlives its closure. |
 | `Sources/FabricCrypto/Primitives/SharedSecretBytes.swift` | CryptoKit `SharedSecret` exposes bytes only through `withUnsafeBytes` (Olm's triple Diffie-Hellman). | The bytes are copied out inside the closure, so the buffer CryptoKit lends never outlives it. |
@@ -1918,7 +1919,13 @@ reading the delivered list (PN 1.8.3, 1.9).
 | Display and diagnostics | `Date`, only in FabricPresentation, FabricUI and log export (lint L4). |
 
 Persisted state never contains a local clock instant: only `ServerInstant`
-values (homeserver clock) and counts. Retry state persists attempt counts and
+values (homeserver clock) and counts. One exception, decided by the lead on
+2026-11-16 for search's frecency (spec R7, R12): the local times this Mac's own
+clock gives when the person opens a conversation or a person, at most the last
+ten per conversation and per person, stored only inside the sealed search file
+(`use_conversation.openings`, `use_person.openings`, DC 3.6), never sent
+anywhere, deleted at sign-out and when the person clears recent searches; they
+only rank results, never decide a deadline or a retry. Retry state persists attempt counts and
 the last failure class; a restarted engine recomputes delays from its own
 clock. Every clock is injected through `TimeSource` from the composition
 root that chose it, and no component has a default clock (lint L18: no
@@ -2804,10 +2811,19 @@ Backoff: delay = jitter × min(cap, 1 s × 2^attempt), jitter uniform in
 | `bestEffort` (typing, prefetch) | 600 s | after 8 attempts | not surfaced |
 | `maintenance` (back-fill, pruning, backup upload) | 3,600 s | never | in settings progress |
 
-Attempts reset when the path becomes satisfied after being unsatisfied, on
-wake, and on ownership acquisition, at most once per 60 s per intent (a
+Attempts reset when the path becomes satisfied after being unsatisfied, when
+a satisfied path's primary interface changes (a VPN connecting, Wi-Fi to
+Ethernet: `WorkConditionEvent.networkChanged`), on wake, and on ownership
+acquisition, at most once per 60 s per intent or loop (`RecoveryResets`; a
 flapping path or VPN rekey must not hold backoff at its first step, attack
-R1-P11). Per-remote-server circuit breakers and
+R1-P11). A reset ends the pause in progress, the pause after a connection
+failure on a satisfied path included, so the work is tried once at once and
+falls back to its growing pace if that fails; a recovery within the minute
+changes nothing, so a burst of recoveries costs each intent or loop at most
+one extra try a minute. The loops that pace themselves outside the intent
+engine follow the same recoveries from the process's conditions: the sync
+engine and the bootstrap job (`SyncStopSwitch.retrySoon()`, which the app's
+activation also sends) and the deferred-job drain (`RecoveryRequests`). Per-remote-server circuit breakers and
 negative caches live in the coordinator (ES): after 3 consecutive failures
 for requests that depend on one remote server (key queries and claims for its
 users, its media), only that server's requests wait (30 s doubling to 1 h);

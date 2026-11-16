@@ -1411,6 +1411,46 @@ CREATE VIRTUAL TABLE people_word USING fts5(display_name, user_id,
 Room and people tables hold names that are already plaintext in room state;
 only message text goes through the blind index.
 
+Version 3 (`search-store-v3`, search engine options 4.3) adds the account store's side of the search file, empty, in a
+constant-time step; the blind tables above keep answering until the search file is built, and version 4 drops them:
+
+```sql
+CREATE TABLE search_outbox (              -- search-file changes this store committed and the search file is not yet
+  event_nid       INTEGER PRIMARY KEY,    --   seen to hold; a row found at open is applied again (idempotent by version)
+  change          INTEGER NOT NULL,       -- SearchOutboxChange: 1 upsert, 2 removal
+  content_version BLOB    NOT NULL,       -- the version written; empty for a removal
+  written_commit  INTEGER NOT NULL
+) STRICT;
+CREATE TABLE search_state (               -- SearchStateKey -> value; a missing key takes its default:
+  key   TEXT PRIMARY KEY,                 --   answering (SearchIndexGeneration, default blind), buildCursor;
+  value ANY  NOT NULL                     --   the page key's generation (default 1) and salt (16 bytes, drawn for each
+) STRICT, WITHOUT ROWID;                  --   file created), their pending and previous values (2.8.3, 2.8.9); and
+                                          --   appliedCommit, the search file's last applied commit as this store saw
+                                          --   it, compared at every open: a mismatch rebuilds the search file
+```
+
+The search file, `search.sqlite` beside the store, sealed page by page (2.8) and attached to the store's connections
+as `search`, has its own module `searchFile` (version 1, `SearchFileModule`): `search_record` (one row per indexed
+message, kept when eviction deletes the event: text, conversation, sender, thread root, kinds, content version, the
+analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless with deletes, over the tokenizer
+`fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
+the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
+`analyzer`, `appliedCommit`, `built`, `sealedWrites`; `value ANY`), `use_conversation` and `use_person` (R7, R8, R12: last send or
+reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
+the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
+search, and when a person's profile or direct conversation opens; read for a list of names by primary key) and
+`recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
+recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on). It is
+created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
+`auto_vacuum = INCREMENTAL` and `journal_mode = WAL`, in that order (`SearchFileModule.creationSettings`, 2.8.1): free
+pages go back in chunks of `incremental_vacuum`, and `VACUUM` is never run on it. A connection that attaches it sets
+`search.synchronous = NORMAL` and `search.cache_size = -32768` (`SearchFileModule.attachedSettings`); the background
+checkpointer follows its log with a pass of its own when its writer attaches it (`SearchCheckpoint.attach`), the WAL
+hook naming the database each commit wrote (`WALSchema`), and after each pass adds the file layer's count of sealed
+writes to `search_meta.sealedWrites` (2.8.4).
+The tokenizer and the function `fabric_instances` (each match's phrase, column and position) are FabricSQLite's
+`FTS5Bridge`; `MatchPlan` (FabricSearch) writes the MATCH expression and turns instances into grades and closeness.
+
 ---
 ## 4. Projections
 
@@ -1871,9 +1911,9 @@ acquisition, or the watchdog's restart of a silent loop), since nothing yet says
 `catchingUp(since:)` the commit at issue while a response with a catch-up window is applied (`continuous` beyond
 twice the poll timeout plus 15 s, or `unobserved`); `live` once any response is applied in full, whatever its request
 (the skeleton, the immediate request after an acquisition, a wake or a reconnect, or a long poll); and `offline` when
-it backs off from connection failures that return within a second. The engine cannot see the other causes of
+it backs off from connection failures, from the third in a row. The engine cannot see the other causes of
 `offline`: with no satisfied path its request waits at the coordinator's connectivity gate without failing (ES
-1.3.1), and a request that fails at the connection after a second or more is retried at once. Whether the homeserver
+1.3.1), and the first two connection failures in a row are retried at once. Whether the homeserver
 answers at all is the coordinator's connectivity model (ES 1.3.7), which counts the connection-level failures of every
 request to it (a connect timeout, a refusal, a reset, a DNS or TLS failure, a first byte that never came) and says
 `serverUnreachable` after two in a row while the path is satisfied, `online` at any HTTP answer (CR-W13-169). So each
@@ -1918,7 +1958,7 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 
 | Response | Decision |
 |----------|----------|
-| `connectivity` | Retry at once: with no satisfied path the coordinator's gate holds the request instead of failing it (ES 1.3.1). From the third in a row that returned within a second, back off under `RetryProfile.userVisible`, `blocked(.offline)`, so a connection that fails at once never spins. No health: the coordinator counts each failure toward the homeserver's `serverUnreachable` (ES 1.3.7), which the lease shows as `offline` until the coordinator's next HTTP answer; the lease ends the engine's own `offline` at any sign of an answer, a 503 included (CR-W13-169). |
+| `connectivity` | With no satisfied path the coordinator's gate holds the request instead of failing it (ES 1.3.1). A network epoch's cancellation (`networkChanged`) is retried at once and not counted. A connection failure that waited out the request's whole first-byte deadline (a long poll never answered, a connect that never completed) is retried at once with a longer deadline and not counted, since that deadline is already its pace. Every other connection failure counts, however long it took (a refusal in a second, a certificate failure in two): the first two in a row are retried at once, so the coordinator's `serverUnreachable` comes as soon as two have failed; from the third, back off under `RetryProfile.userVisible` (2 s doubling to 60 s, `RetryPolicy.backoff`), `blocked(.offline)`, so neither a connection that fails at once nor one that fails after a second or two is retried in a loop. The streak ends at a success or an indexed answer, and when the runtime asks for a retry (`SyncStopSwitch.retrySoon()`: the path returns after being lost, its primary interface changes, the Mac wakes, or the person brings Fabric forward) and the engine admits it: at most one a minute (`RecoveryResets`, backbone 4.6), which ends the pause at once and starts the streak again; a request within the minute changes nothing. The bootstrap job's pause after a failed chunk (`maintenance`, up to an hour) ends the same way. No health: the coordinator counts each failure toward the homeserver's `serverUnreachable` (ES 1.3.7), which the lease shows as `offline` until the coordinator's next HTTP answer; the lease ends the engine's own `offline` at any sign of an answer, a 503 included (CR-W13-169). |
 | `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverTrouble` after 3 attempts in a row, attached only to those backoffs, the streak ended by an indexed answer; never terminal, never `offline`: the homeserver answered (C52, server report mode 5; ES 1.3.7; CR-W13-169). |
 | `outcomeUnknown` | Never for `/sync`, a read, whose lost answer is `connectivity(.lostAfterSend)`; backed off under `RetryProfile.userVisible` with no health. |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |
@@ -2177,7 +2217,9 @@ Nothing is deleted. The next request is `skeleton(.afterContinuityLoss)`
 (6.2, with receipts), whose `SyncPositionDigest` is derived from the new
 `continuity_epoch` (backbone 2.3), so its catch-up episode is new even if an
 older skeleton's episode was never closed (attack R3-INTEGRITY-07): rooms absent from it are reconciled to `left` after
-`GET /joined_rooms` confirms (M3; a guest reads each absent room's own member state instead, 9.10), the room list stays visible throughout (R6),
+`GET /joined_rooms` confirms (M3; a guest reads each absent room's own member state instead, 9.10); when that read fails,
+each absent room's own membership is checked by `sync.verifyOwnMembership`, asked again at its growing pace until
+answered, so a room left on another device is not kept for good; the room list stays visible throughout (R6),
 and a room whose skeleton event is new gains a gap at its live end; a room
 whose skeleton event is already stored merges by overlap and gains no gap. The
 skeleton's new latest events are after the rooms' notification horizons, so
@@ -2950,7 +2992,11 @@ each in the background, so no read of the list waits on a request, and asks
 again for one that answered `unavailable` after the `bestEffort` backoff of its
 attempt (capped at 600 s) on the process's continuous clock: a failed root is
 never left a placeholder for good, and the loader's retry instants still decide
-whether a request goes out.
+whether a request goes out. A read that still wants a root whose fetch waits out
+its backoff asks the loader once more beside the waiting retry, which keeps its
+place in the backoff, so the retries stay 2 s, 4 s, 8 s ... 600 s apart however
+often the list is read. The timeline's reply quotes, the Pins tab and the server
+notices banner fetch what they lack the same way.
 
 ### 8.9 Bundled aggregations
 
@@ -3367,7 +3413,7 @@ never by a check inside a running step.
 | DC work | Member | Guest |
 |---------|--------|-------|
 | Filters (6.2) | inline, never uploaded | the same: `/user/{userId}/filter` is not listed |
-| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed): `left` when the event's membership is not `join`, or when the server answers 403 or 404 (the guest is not in the room); a transient failure leaves the room joined, as a failed `/joined_rooms` read does for a member, and the next continuity loss or the room's own next deltas settle it |
+| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed): `left` when the event's membership is not `join`, or when the server answers 403 or 404 (the guest is not in the room); a transient failure leaves the room joined for now and queues `sync.verifyOwnMembership` for it, as a failed `/joined_rooms` read does for each absent room of a member: the intent asks again at the `mustSucceed` pace until the server answers, and a 403, a 404 or a membership other than `join` leaves the room (a room left elsewhere sends no update that would settle it) |
 | Join (12.1 `sync.membership`), the notification's Accept included | `POST /join/{roomIdOrAlias}` with `via` | `POST /rooms/{roomId}/join` (only that form is listed), which cannot carry `via` servers (EI S12); an alias is resolved first (`GET /directory/room/{roomAlias}`, which needs no token), and the servers it returns are dropped. So a guest joins a room on another server only when its own server can reach the room without help: it is already in it, the guest holds an invite, or the room ID names a server (room versions before 12); on tuwunel only the first, because it checks a guest's join against its own copy of the room's state (EI T6). The intent ends `rejected` as for a member. The code alone cannot say why (tuwunel answers `M_FORBIDDEN`, not `M_GUEST_ACCESS_FORBIDDEN`, and refuses a room its server is not yet in the same way, EI T6), so ES words a guest's failure from the code and from what the account knows of the room's guest access when the failure is shown: `can_join`; another value, or known state without the event; or unknown (ES 1.4.7). A guest's join answered 502 ends at once, as the permanent failure the engine records as `M_UNKNOWN`, instead of being retried as a member's 502 is: without `via` servers its server can only be saying it found no one to join through (tuwunel's "No server available to assist in joining."), which no retry changes (CR-W12-63). An invite's stripped state rarely carries `m.room.guest_access` (the spec's recommended list leaves it out), so accepting an invite usually joins while the guest access is unknown. The spec says the server MUST refuse the join without `can_join` even then, so a 403 leaves the invite row in place and the user can still decline it: importing a change of the user's own membership (a decline, a join tried again) dismisses the room's membership changes that failed for good, which would otherwise hold the room's lane (C54; CR-W12-47) |
 | Leave | `POST /rooms/{roomId}/leave` | the same |
 | Own membership ended by the server (9.1) | as 9.1 | as 9.1: a `leave` this device did not request (no own leave intent for the room) moves the room to `left`. ES words such a leave as the room no longer allowing guests only when its sender is the guest itself and the room's current `m.room.guest_access` is not `can_join` (ES 1.4.7): the module says the server MUST set the guests' membership to `leave` when the event stops allowing them, and a server does that in the guest's name (tuwunel's `users force-leave-room` and Synapse's guest kick both send it with the guest as sender). A leave another user sent is a removal, whatever the guest access, and keeps a member's removal line ("<name> removed you", with its reason). DC never sends a leave of its own on a guest-access change: the duty is the server's, and tuwunel, which leaves the guest joined (EI T6), keeps the room joined in Fabric too |
