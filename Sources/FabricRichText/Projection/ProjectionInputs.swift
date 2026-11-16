@@ -43,15 +43,32 @@ package struct ProjectionVocabulary: Sendable, Hashable {
     package let codeBlock: String
     /// Announces a list item, such as "list item".
     package let listItem: String
+    /// Whether an accessibility projection reads the spoilers' words (the person revealed every spoiler of the message)
+    /// or announces each as hidden.
+    package let spoilers: SpoilerSpeech
 
     /// A vocabulary.
-    package init(spoiler: String, hiddenSpoiler: String, quote: String, codeBlock: String, listItem: String) {
+    package init(spoiler: String, hiddenSpoiler: String, quote: String, codeBlock: String, listItem: String, spoilers: SpoilerSpeech = .hidden) {
         self.spoiler = spoiler
         self.hiddenSpoiler = hiddenSpoiler
         self.quote = quote
         self.codeBlock = codeBlock
         self.listItem = listItem
+        self.spoilers = spoilers
     }
+
+    /// The same words, reading the spoilers as `spoilers` says.
+    package func reading(_ spoilers: SpoilerSpeech) -> ProjectionVocabulary {
+        ProjectionVocabulary(spoiler: spoiler, hiddenSpoiler: hiddenSpoiler, quote: quote, codeBlock: codeBlock, listItem: listItem, spoilers: spoilers)
+    }
+}
+
+/// How an accessibility projection reads a message's spoilers.
+package enum SpoilerSpeech: Sendable, Hashable {
+    /// Each spoiler as the hidden-spoiler words, never its own words.
+    case hidden
+    /// Each spoiler as the spoiler word and then its words: the person revealed every spoiler of the message.
+    case revealed
 }
 
 /// Which surface a plain projection is for, carrying the words the surface inserts (ES 1.7.5).

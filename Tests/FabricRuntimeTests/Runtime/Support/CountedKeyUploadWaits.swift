@@ -33,6 +33,11 @@ final class CountedKeyUploadWaits: BackupProgressWaiting {
     }
 
     /// Production's.
+    func pause(for duration: Duration) async {
+        await base.pause(for: duration)
+    }
+
+    /// Production's.
     func awaitRestore(of version: BackupVersionID) async -> RestoreWaitEnd {
         await base.awaitRestore(of: version)
     }
