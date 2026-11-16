@@ -134,6 +134,11 @@ enum CallPipeline {
                 case .submit(let prepared, let charges):
                     return .started(try await invocation.services.gateway.submit(prepared, charges: charges, call: commandCall))
                 case .afterFabricStep(let fabricStep, let prepared, let charges):
+                    // A retry whose first call submitted with no step: its operation, never a step whose Allow would
+                    // act a second time (6.3).
+                    if let joined = try await invocation.services.gateway.requestCommand(commandCall) {
+                        return .started(joined)
+                    }
                     return .stepped(
                         try await invocation.services.gateway.storeStep(
                             fabricStep, prepared, charges: charges, call: commandCall, request: call.framework.clientRequestID, after: fileStep?.id))
@@ -433,7 +438,8 @@ enum CallPipeline {
                 hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants,
                 reapproval: invocation.reapproval),
             keys: invocation.services.gateway.keys, offers: invocation.services.offers,
-            clock: QueryClock(clock: invocation.services.gateway.time.continuous, assertion: invocation.assertion))
+            clock: QueryClock(clock: invocation.services.gateway.time.continuous, assertion: invocation.assertion),
+            media: MediaHandleClock(epoch: invocation.services.confirmations.epoch, time: invocation.services.gateway.time))
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
 
@@ -500,7 +506,8 @@ enum CallPipeline {
         guard text.count <= ResultBudget.maximumCharacters else {
             throw .resultTooLarge
         }
-        return ToolResultBody(content: [.text(text)], structured: structured, status: .success, meta: [:])
+        let links = MediaLinks.of(structured).map { ContentBlock.resourceLink(uri: $0, name: MediaLinks.name, mimeType: nil) }
+        return ToolResultBody(content: [.text(text)] + links, structured: structured, status: .success, meta: [:])
     }
 
     /// A page stopped at the budget: as many entries as fit, at least one, with the cursor of the last entry kept

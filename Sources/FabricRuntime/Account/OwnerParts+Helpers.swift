@@ -82,6 +82,12 @@ extension OwnerParts {
         if case .agent(let store, _) = crashLoop {
             helpers.append { await owner.publishYieldLiveness(store: store, requested: requested) }
         }
+        // No window runs in the background part, so every live call of this Mac it finds is one no window owns: it is
+        // hung up once per lease (`OrphanCallHangUps`).
+        if case .agent = context.role.behaviour {
+            let orphans = OrphanCallHangUps(readers: readers, submitter: submitter, importPasses: importer.passEnds, mac: environment.time.mac)
+            helpers.append { await orphans.run() }
+        }
         if case .running(let refresher) = refresher {
             let timer = ProactiveRefreshTimer(refresher: refresher, time: environment.time)
             let moments = refreshMoments.subscribe()

@@ -27,6 +27,10 @@ enum IntentWrites {
             try advance(header, source: loaded.source, step: step, payload: payload, state: .pending, kind: kind, in: &txn)
             try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
             return .entered(step: step)
+        case .nextAfter(let step, let payload, let pause):
+            try advance(header, source: loaded.source, step: step, payload: payload, state: .pending, kind: kind, in: &txn)
+            try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+            return .paused(step: step, for: pause)
         case .awaitObservation(let step, let payload, let watch):
             try advance(
                 header, source: loaded.source, step: step, payload: payload, state: .awaitingObservation, kind: kind,
@@ -97,6 +101,7 @@ enum IntentWrites {
             try txn.execute(IntentStateStatement.succeeded, header.id.bytes, effect: visibleEffect(header.lane))
         }
         try IntentTransmission.forget(header.id, in: &txn)
+        try IntentBound.forget(header.id, in: &txn)
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
         try txn.execute(DependencyDeleteStatement.onTarget, header.id.bytes, effect: .bookkeeping)
     }
@@ -111,6 +116,15 @@ enum IntentWrites {
         try IntentTransmission.forget(header.id, in: &txn)
     }
 
+    /// Parks an intent that waited for a connection past its kind's bound (`ParkReason.noConnection`). Unlike `park`,
+    /// it follows no answer, so its transmission marker stays as it is.
+    static func hold(_ header: IntentHeader, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(
+            IntentParkStatement.park, Parameters(StoredReasonText.text(ParkReason.noConnection.jsonValue()), header.id.bytes),
+            effect: visibleEffect(header.lane))
+        try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+    }
+
     /// Fails an intent for good and parks its `mustSucceedFirst` dependents (DC 5.1).
     static func fail(
         _ header: IntentHeader, reason: TerminalReason, kinds: IntentKindRegistry, in txn: inout WriteTransaction
@@ -120,6 +134,7 @@ enum IntentWrites {
             effect: visibleEffect(header.lane))
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
         try IntentTransmission.forget(header.id, in: &txn)
+        try IntentBound.forget(header.id, in: &txn)
         try parkDependents(of: header.id, kinds: kinds, in: &txn)
     }
 
@@ -132,6 +147,7 @@ enum IntentWrites {
         try AgentCommands.recordEnd(of: header, deletion, in: &txn)
         try txn.execute(IntentRowStatement.delete, header.id.bytes, effect: visibleEffect(header.lane))
         try IntentTransmission.forget(header.id, in: &txn)
+        try IntentBound.forget(header.id, in: &txn)
         try txn.execute(DependencyDeleteStatement.ofDependent, header.id.bytes, effect: .bookkeeping)
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
         try parkDependents(of: header.id, kinds: kinds, in: &txn)
@@ -256,6 +272,8 @@ enum IntentWrites {
 enum AppliedTransition: Sendable, Equatable {
     /// Pending at this step.
     case entered(step: String)
+    /// Pending at this step, which runs once the pause has passed.
+    case paused(step: String, for: Duration)
     /// Awaiting observation.
     case awaitingObservation
     /// Done, parked or failed.

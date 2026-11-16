@@ -11,18 +11,21 @@ extension SignInFlows {
     /// `AuthorizationAttempt` with PKCE S256, single-use `state` and `response_mode=query`, the browser sheet with
     /// the bundle-identifier callback, one code exchange (the attempt is consumed by it, so a duplicate callback
     /// can never exchange twice), then `GET /account/whoami` with the new token to confirm the user and the
-    /// device. No `openid` scope and no local-clock validation of anything.
+    /// device. No `openid` scope and no local-clock validation of anything. The exchange and `whoami` are finishing
+    /// requests (`finishing`), tried again on a failure that can pass while the code lives; `observer` hears how they go.
     package func signInWithOAuth(
-        metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent = .signIn
+        metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent = .signIn,
+        observer: any SignInFinishObserver = SilentFinish()
     ) async throws(OAuthFailure) -> SignedInSession {
-        try await authorize(metadata: metadata, on: homeserver, intent: intent, device: try Self.freshDeviceId())
+        try await authorize(metadata: metadata, on: homeserver, intent: intent, device: try Self.freshDeviceId(), observer: observer)
     }
 
     /// Runs the authorisation-code grant for `device`: a fresh device, or the soft-logged-out account's own
     /// device on re-authentication (EI 1.11). Each call is one authorisation flow and registers its own client;
     /// re-presenting the same attempt after a stale callback stays inside the flow and does not register again.
     func authorize(
-        metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent, device: DeviceId
+        metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent, device: DeviceId,
+        checked: CheckedDevice = .new, observer: any SignInFinishObserver = SilentFinish()
     ) async throws(OAuthFailure) -> SignedInSession {
         let clientId = try await registerClient(at: metadata, on: homeserver)
         let attempt: AuthorizationAttempt
@@ -34,18 +37,23 @@ extension SignInFlows {
             throw .attempt(error)
         }
         let code = try await code(for: attempt, presentationsLeft: Self.maximumPresentations)
+        await observer.finishing(.finishing)
+        let deadline = finishingDeadline()
         let request = attempt.tokenRequest(exchanging: code)
         let received: Received<OAuthTokenResponse>
         do throws(NetworkFailure) {
-            received = try await sender.send(
-                OAuthToken(endpoint: metadata.tokenEndpoint, request: request), scope: .anonymous(homeserver),
-                options: options())
+            received = try await finishing(until: deadline, observer: observer) { () async throws(NetworkFailure) in
+                try await sender.send(
+                    OAuthToken(endpoint: metadata.tokenEndpoint, request: request), scope: .anonymous(homeserver),
+                    options: options())
+            }
         } catch {
-            throw .exchange(error)
+            throw error == .cancelled ? .cancelled : .exchange(error)
         }
         let tokens = IssuedTokens(oauth: received.value, issuedAt: issueInstant(of: received))
         return try await confirmed(
-            tokens, device: device, api: .oauth(OAuthSession(metadata: metadata, clientId: clientId)), on: homeserver)
+            tokens, device: device, api: .oauth(OAuthSession(metadata: metadata, clientId: clientId)), on: homeserver,
+            until: deadline, checked: checked, observer: observer)
     }
 
     /// A new client registration at the authorisation server of `metadata`, made at the start of every
@@ -68,21 +76,46 @@ extension SignInFlows {
     }
 
     /// `GET /account/whoami` with the new access token: the session's user, and a check that the server granted
-    /// the device the scope asked for. Tokens that end in neither a session nor a known owner (whoami failed, or
-    /// the server granted another device) are revoked before the failure is thrown, so no unwanted device and
-    /// token pair stays live on the server.
+    /// the device the scope asked for. It is a finishing request: a failure that can pass sends it again, for a new
+    /// device until `deadline`, for the account's own device as `checked` says.
+    ///
+    /// A server that granted another device proves the session is not the one asked for, and its tokens are revoked.
+    /// Otherwise what happens to tokens nobody could confirm depends on whose device they are (`CheckedDevice`): a new
+    /// device's are revoked (whoami failed for good, or the person cancelled), so no unused device and token pair stays
+    /// live on the server, and a cancelled sign-in revokes them in a task of its own, which the cancellation does not
+    /// stop; the account's own device's are never ended for that, since ending them would delete this Mac's device and
+    /// its keys at the server (audit once-and-order-4, A-4): they are dropped unused.
     func confirmed(
-        _ tokens: IssuedTokens, device: DeviceId, api: CredentialAPI, on homeserver: HomeserverURL
+        _ tokens: IssuedTokens, device: DeviceId, api: CredentialAPI, on homeserver: HomeserverURL, until deadline: ClockReading? = nil,
+        checked: CheckedDevice = .new, observer: any SignInFinishObserver = SilentFinish()
     ) async throws(OAuthFailure) -> SignedInSession {
         let owner: GetTokenOwnerResponse
         do throws(NetworkFailure) {
-            let received = try await sender.read(
-                GetTokenOwner(), scope: .provisional(ProvisionalCredential(homeserver: homeserver, token: tokens.access)),
-                options: readOptions())
+            let received = try await finishing(
+                until: Self.deadline(for: checked, from: deadline ?? finishingDeadline()), tries: Self.tries(for: checked), observer: observer
+            ) { () async throws(NetworkFailure) in
+                try await sender.read(
+                    GetTokenOwner(), scope: .provisional(ProvisionalCredential(homeserver: homeserver, token: tokens.access)),
+                    options: readOptions())
+            }
             estimate.observe(received.serverDate)
             owner = received.value
         } catch {
-            await discard(tokens, issuedBy: api, on: homeserver)
+            switch checked {
+            case .new:
+                guard error != .cancelled else {
+                    await activity.root("signIn.discardCancelled") { [self] in
+                        await discard(tokens, issuedBy: api, on: homeserver)
+                    }.value
+                    throw .cancelled
+                }
+                await discard(tokens, issuedBy: api, on: homeserver)
+            case .own:
+                Log.identity.notice("the own device's new session could not be confirmed; its tokens are dropped unused and the device is kept")
+                if error == .cancelled {
+                    throw .cancelled
+                }
+            }
             throw .identity(error)
         }
         guard owner.deviceId == device else {
@@ -90,6 +123,17 @@ extension SignInFlows {
             throw .deviceMismatch(requested: device, granted: owner.deviceId)
         }
         return SignedInSession(homeserver: homeserver, userId: owner.userId, deviceId: device, api: api, tokens: tokens, signIn: .withoutPassword)
+    }
+
+    /// The deadline a check of `checked` is tried until: `deadline` for a new device or a bounded check, none for a check
+    /// tried until it is answered.
+    static func deadline(for checked: CheckedDevice, from deadline: ClockReading) -> ClockReading? {
+        checked == .own(.untilAnswered) ? nil : deadline
+    }
+
+    /// How many times a check of `checked` is sent: a few, or with no limit for a check tried until it is answered.
+    static func tries(for checked: CheckedDevice) -> Int? {
+        checked == .own(.untilAnswered) ? nil : finishingTries
     }
 
     /// Opens the attempt's URL until a callback for it arrives. A callback with another attempt's `state` (a

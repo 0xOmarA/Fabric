@@ -45,7 +45,7 @@ struct StoredCallEvents: Sendable {
             return nil
         }
         let age = document.root[JSONKey("unsigned")].flatMap { unsigned in
-            try? unsigned.decodeIfPresent(Int64.self, at: "age")
+            (try? unsigned.decodeIfPresent(Int64.self, at: "age"))?.map(WireNumber.integer)
         }
         return StoredCallEvent(event: event, row: row, signal: signal, reportedAge: age)
     }

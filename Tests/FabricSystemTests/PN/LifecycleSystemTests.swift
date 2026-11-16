@@ -371,6 +371,84 @@ struct LifecycleSystemTests {
         }
     }
 
+    /// A call's hang-up the quitting app could not send in time is sent by the agent, once: the app placed a call (its
+    /// invite went out from this device), the call's `m.call.hangup` is in the account's inbox on the call's own lane (as
+    /// the app's calls record it) and the app has not heard of it (its signals are paused), the app quits, and the agent
+    /// standing by takes the account over, imports the inbox at once and sends the hang-up. The server holds exactly one
+    /// hang-up, with the app's party: the agent's own pass over calls no window owns leaves this call to the queued one.
+    @Test func callHangUpTheQuittingAppLeftInTheInboxIsSentOnceByTheAgent() async throws {
+        try await HostRig.with(named: "quit-hangup") { rig in
+            // Arrange
+            let (app, agent, account, room, alice) = try await Self.placedCall("quit-call", on: rig)
+            let hangUp = Self.callEvent("m.call.hangup", in: room, call: "quit-call", content: [
+                "call_id": "quit-call", "version": "1", "party_id": "alice-party", "reason": "user_hangup",
+            ])
+
+            // Act
+            rig.signals.pause(app.identity.pid)
+            _ = try await agent.command("submit", ["account": .string(account.rawValue), "event": hangUp])
+            _ = try await app.quit()
+            rig.signals.resume(app.identity.pid)
+            _ = try await agent.waitForOwning(account)
+            try await rig.time.settle()
+            let hangUps = rig.model.timeline(of: room).filter { $0.type == "m.call.hangup" }
+
+            // Assert
+            #expect(hangUps.map(\.callID) == ["quit-call"])
+            #expect(hangUps.map(\.sender) == [alice.userId.rawValue])
+            #expect(agent.ownership(of: account).contains { $0.state == "owning" })
+        }
+    }
+
+    /// The background part hangs up a call no window owns: the app placed a call and ended without hanging it up (as a
+    /// crash or a kill leaves it; here the in-process app has no call window, so its quit sends nothing), and the agent
+    /// that takes the account over finds the call this device placed unsettled and sends its `m.call.hangup`, once, with
+    /// the app's party and `user_hangup`, so the other side's ring ends.
+    @Test func theAgentHangsUpACallThisMacPlacedThatNoWindowOwns() async throws {
+        try await HostRig.with(named: "orphan-call") { rig in
+            // Arrange
+            let (app, agent, account, room, alice) = try await Self.placedCall("orphan-call", on: rig)
+
+            // Act
+            _ = try await app.quit()
+            _ = try await agent.waitForOwning(account)
+            try await rig.time.settle()
+            let hangUps = rig.model.timeline(of: room).filter { $0.type == "m.call.hangup" }
+
+            // Assert
+            #expect(hangUps.map(\.callID) == ["orphan-call"])
+            #expect(hangUps.map(\.sender) == [alice.userId.rawValue])
+            #expect(hangUps.map { $0.content.field("party_id")?.textValue } == ["alice-party"])
+            #expect(hangUps.map { $0.content.field("reason")?.textValue } == ["user_hangup"])
+        }
+    }
+
+    /// An app and an agent standing by on one rig, alice signed in through the app, and alice's call `call` to bob placed
+    /// from the app's device: its invite sent and synced back, so the store holds the call with its transaction.
+    private static func placedCall(_ call: String, on rig: HostRig) async throws -> (RigHost, RigHost, AccountKey, RoomId, ModelAccount) {
+        IdleServer.answer(rig.server)
+        let twin = InProcessTwin(rig: rig)
+        let bob = try rig.model.registerUser("bob")
+        let alice = try rig.model.registerUser("alice")
+        let room = try await twin.room(createdBy: bob, joining: [alice])
+        let agent = try await rig.launch(.agent)
+        try await rig.time.settle()
+        let app = try await rig.launch(.app)
+        let account = try await rig.signIn(alice, through: app)
+        _ = try await app.waitForOwning(account.key)
+        try await rig.time.settle()
+        let invite = callEvent("m.call.invite", in: room, call: call, content: CallEvents.invite(callID: call, lifetime: 90_000, partyID: "alice-party"))
+        _ = try await app.command("submit", ["account": .string(account.key.rawValue), "event": invite])
+        try await rig.time.settle()
+        #expect(rig.model.timeline(of: room).filter { $0.type == "m.call.invite" }.map(\.callID) == [call])
+        return (app, agent, account.key, room, alice)
+    }
+
+    /// The `submit` form of a call event of `call` in `room`, on the call's own lane, as the app's calls send it.
+    private static func callEvent(_ type: String, in room: RoomId, call: String, content: JSONValue) -> JSONValue {
+        ["room": .string(room.rawValue), "type": .string(type), "kind": "callSignal", "call": .string(call), "content": content]
+    }
+
     /// C66 on the in-process rig: the agent stands by on `app.lock` while the app owns the account and has posted a
     /// notification of bob's message (its reconciler's pass runs once the coalescing window passed); the user signs out
     /// in the app (the host's `logout` line) and the app quits at once. Once the rig settled, the agent never owned the

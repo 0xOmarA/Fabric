@@ -3,14 +3,20 @@
 #
 # Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [--print-calls] [-- extra swift test arguments]
 #        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
-#        scripts/test.sh design|cost design [--shard NAME] [options as above]
+#        scripts/test.sh design [--shard NAME]... [--keep-renders] [options as above]
+#        scripts/test.sh cost design [--shard NAME] [options as above]
 #        scripts/test.sh report [--opt-in] [--scratch-path DIR] [-- [--filter PATTERN] [bench.sh options]]
 #
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
 #                       FABRIC_SCRATCH_PATH environment value does the same, the option wins
-#   --shard NAME        the one shard of the design suite to run (scripts/design-shards.txt), for `design` and
-#                       `cost design` only: each shard is its own machine-queue job, so the queue runs them side by side
+#   --shard NAME        a shard of the design suite to run (scripts/design-shards.txt), for `design` and
+#                       `cost design` only: each shard is its own machine-queue job, so the queue runs them side by side;
+#                       `design` takes the option more than once and runs the shards named, `cost design` takes one
+#   --keep-renders      `design` only, off by default: every render the run writes goes to
+#                       .build/design-renders/<short commit>/ of the checkout (FABRIC_DESIGN_RENDERS, unless the caller
+#                       set it), which the run's end does not delete, and scripts/design-render-index.py writes its
+#                       index.md there (each picture, its screen, size and appearance)
 #   --print-calls       print the `swift test` calls the run would make instead of making them, one line each: the
 #                       call's label, then its selection arguments (the serial flag, --filter and --skip patterns as
 #                       `narrow` builds them, the extra arguments), separated by tabs; exits 0
@@ -111,7 +117,7 @@
 #                the filter already narrows it. Not part of `all`, since the whole matrix renders for minutes
 #                (DESIGN.md 5.1)
 #   all          every suite above except design, after `scripts/lint.sh` over the whole tree (every rule but L6
-#                before the build; L6 on the symbol graphs of the build right after it). `report` is not part of it
+#                and L49 before the build; L6 and L49 on the symbol graphs and modules of the build right after it). `report` is not part of it
 #   cost         each test's own duration: the named suite, or every suite of `all` but
 #                lint, each run serially; `cost design` measures one shard of the design suite (`--shard NAME`, the
 #                scene shard when none is named), the figure DESIGN.md 5.1 asks for; each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
@@ -124,7 +130,11 @@
 # each case's started and ended events. The run fails on a failed test; on an issue recorded outside any test; on a
 # missing stream, a stream without a run or with fewer ended than started events (a crash or a kill); on a call that
 # exited non-zero or whose xUnit report names more failures than its stream; and, for `cost` only, on a test (each
-# case of a parameterized one) over its class ceiling or that no class row covers. Durations of the ordinary, parallel runs include the time a test waited for the others:
+# case of a parameterized one) over its class ceiling or that no class row covers. A skipped test is reported as
+# "not run", never as passed, and the run fails, naming it, when scripts/expected-skips.txt (one test ID, a tab and the
+# reason per line) does not allow it: a test that switches itself off is never a silent pass. The runs that hold the
+# bundle checks (`system`, `gui`, `all`, `cost`) first assemble the gui-suite bundle they copy from the run's own
+# debug build (scripts/lib/gui-bundle.sh, FABRIC_GUI_BUNDLE). Durations of the ordinary, parallel runs include the time a test waited for the others:
 # the report shows them as queue-inclusive and never fails on them, and shows each suite's total beside
 # scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow and unfinished tests) and
 # <run>/test-report.json.
@@ -225,6 +235,11 @@ SWIFTPM_CACHE="$TOOLS/swiftpm-cache"
 
 fail() { echo "test.sh: $*" >&2; exit 1; }
 
+# Every build this script makes is the tests channel, the default of every build. Only scripts/bundle.sh names
+# another channel, through FABRIC_BUILD_CHANNEL and FABRIC_BUILD_BENCHMARKS in the environment of its own `swift build`
+# alone; with either set here, the tests would be compiled under a real app's names.
+[[ -z "${FABRIC_BUILD_CHANNEL+set}${FABRIC_BUILD_BENCHMARKS+set}" ]] || fail "FABRIC_BUILD_CHANNEL or FABRIC_BUILD_BENCHMARKS is set in the environment; only scripts/bundle.sh sets them, for its own build of a bundle, and a test, check or lint build must be the tests channel: unset them and run again"
+
 # runner_sleep SECONDS: every pause of the runner (the platform driver's ticks, the grace before a kill at the end of
 # a run) goes through FABRIC_SLEEP, `/bin/sleep` unless the runner's own tests name a stand-in that records the pause
 # and returns at once, so none of them waits on a clock.
@@ -260,8 +275,10 @@ SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
 # The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
 COST_SUITES=()
-# The one design shard `--shard` names (scripts/design-shards.txt); empty runs every shard.
+# The design shards `--shard` names (scripts/design-shards.txt), separated by spaces; empty runs every shard.
 DESIGN_SHARD=""
+# Whether the design run keeps its renders (--keep-renders).
+KEEP_RENDERS=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         unit | integration | interop | calls | system | ui | locale | design)
@@ -269,7 +286,9 @@ while [[ $# -gt 0 ]]; do
             COST_SUITES=("$1"); shift ;;
         --shard)
             [[ $# -ge 2 ]] || fail "--shard needs a shard name"
-            DESIGN_SHARD="$2"; shift 2 ;;
+            [[ "$2" =~ ^[a-z0-9-]+$ ]] || fail "unknown design shard $2"
+            DESIGN_SHARD="${DESIGN_SHARD:+$DESIGN_SHARD }$2"; shift 2 ;;
+        --keep-renders) KEEP_RENDERS=1; shift ;;
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
         --print-calls) PRINT_CALLS=1; shift ;;
@@ -315,13 +334,22 @@ if [[ "$SUITE" == design || ( "$SUITE" == cost && "${COST_SUITES[*]-}" == design
     [[ ${#DESIGN_SHARDS[@]} -gt 0 ]] || fail "scripts/design-shards.txt names no shard"
     # `cost design` measures one shard: the one --shard names, or the scene shard.
     [[ "$SUITE" == cost && -z "$DESIGN_SHARD" ]] && DESIGN_SHARD=scene
-    if [[ -n "$DESIGN_SHARD" ]]; then
+    [[ "$SUITE" == cost && "$DESIGN_SHARD" == *" "* ]] && fail "\`cost design\` measures one shard; --shard names $DESIGN_SHARD"
+    for chosen in $DESIGN_SHARD; do
         known=0
-        for entry in "${DESIGN_SHARDS[@]}"; do [[ "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] && known=1; done
-        [[ $known -eq 1 ]] || fail "unknown design shard $DESIGN_SHARD; scripts/design-shards.txt names: $(printf '%s ' "${DESIGN_SHARDS[@]%%$'\t'*}")"
-    fi
+        for entry in "${DESIGN_SHARDS[@]}"; do [[ "${entry%%$'\t'*}" == "$chosen" ]] && known=1; done
+        [[ $known -eq 1 ]] || fail "unknown design shard $chosen; scripts/design-shards.txt names: $(printf '%s ' "${DESIGN_SHARDS[@]%%$'\t'*}")"
+    done
 elif [[ -n "$DESIGN_SHARD" ]]; then
     fail "--shard names a shard of the design suite; it is an option of \`design\` and \`cost design\` only"
+fi
+[[ $KEEP_RENDERS -eq 0 || "$SUITE" == design ]] || fail "--keep-renders is an option of \`design\` only"
+if [[ $KEEP_RENDERS -eq 1 && $PRINT_CALLS -eq 0 && -z "${FABRIC_DESIGN_RENDERS:-}" ]]; then
+    FABRIC_DESIGN_RENDERS="$REPO_ROOT/.build/design-renders/$(/usr/bin/python3 "$SCRIPT_DIR/design-render-index.py" --run-name "$REPO_ROOT")" \
+        || fail "cannot name the renders' folder for the commit"
+    mkdir -p "$FABRIC_DESIGN_RENDERS" || fail "cannot create $FABRIC_DESIGN_RENDERS"
+    export FABRIC_DESIGN_RENDERS
+    echo "test.sh: the design renders go to $FABRIC_DESIGN_RENDERS"
 fi
 
 if [[ -n "$SCRATCH_PATH" ]]; then
@@ -571,6 +599,11 @@ wait_for_processors() {
 # design suite's, read from the label's first word).
 swift_test_shard() {
     swift_test "design-$1" --filter "$2"
+}
+
+# design_shard_chosen SHARD: whether the run takes SHARD: every shard when --shard named none.
+design_shard_chosen() {
+    [[ -z "$DESIGN_SHARD" || " $DESIGN_SHARD " == *" $1 "* ]]
 }
 
 # design_suite: the design suite as the caller asked for it: every shard (or the --shard one) in calls of their own,
@@ -1176,7 +1209,7 @@ run_suite() {
             local entry status=0 labels=() names=() bundles=() arguments=()
             if [[ $PRINT_CALLS -eq 0 && $PLAN -eq 0 ]] && direct_apply; then
                 for entry in "${DESIGN_SHARDS[@]}"; do
-                    [[ -z "$DESIGN_SHARD" || "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] || continue
+                    design_shard_chosen "${entry%%$'\t'*}" || continue
                     direct_entries "design-${entry%%$'\t'*}" "" --filter "${entry#*$'\t'}"
                     labels+=(${ENTRY_LABELS[@]+"${ENTRY_LABELS[@]}"})
                     names+=(${ENTRY_LABELS[@]+"${ENTRY_LABELS[@]#design-}"})
@@ -1189,7 +1222,7 @@ run_suite() {
                 return
             fi
             for entry in "${DESIGN_SHARDS[@]}"; do
-                [[ -z "$DESIGN_SHARD" || "${entry%%$'\t'*}" == "$DESIGN_SHARD" ]] || continue
+                design_shard_chosen "${entry%%$'\t'*}" || continue
                 swift_test_shard "${entry%%$'\t'*}" "${entry#*$'\t'}" || status=1
             done
             return $status ;;
@@ -1444,8 +1477,8 @@ MCP_SDK_VERSION="$("$FABRIC_PYTHON" -c 'import importlib.metadata as m; print(m.
 "$FABRIC_PYTHON" -I "$SCRIPT_DIR/mcp-spec.py" "$TOOLS/mcp-spec" || fail "the pinned MCP schemas are not available in $TOOLS/mcp-spec"
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
 
-# A run that lints and then builds lints in two halves: every rule but L6 before the build (seconds, so a finding
-# stops the run before minutes of compiling), and L6 right after the build, on the symbol graphs that build wrote
+# A run that lints and then builds lints in two halves: every rule but L6 and L49 before the build (seconds, so a finding
+# stops the run before minutes of compiling), and L6 and L49 right after the build, on the symbol graphs that build wrote
 # LINT_AFTER_BUILD says the second half is due.
 LINT_AFTER_BUILD=0
 LINT_SECONDS=""
@@ -1453,7 +1486,7 @@ LINT_SECONDS=""
 case "$SUITE" in
     all)
         lint_started="$(runner_clock "lint start")"
-        "$SCRIPT_DIR/lint.sh" --skip-rules L6 || fail "lint failed"
+        "$SCRIPT_DIR/lint.sh" --skip-rules L6,L49 || fail "lint failed"
         LINT_SECONDS=$(($(runner_clock "lint end") - lint_started))
         LINT_AFTER_BUILD=1 ;;
     lint)
@@ -1493,6 +1526,10 @@ cleanup() {
     fi
     if [[ "$SUITE" == platform ]]; then
         scratch_sweep_run || status=1
+    fi
+    # The bundle checks' agent jobs a stopped test left loaded (scripts/lib/gui-bundle.sh).
+    if declare -F gui_bundle_jobs_sweep >/dev/null; then
+        gui_bundle_jobs_sweep "$RUN_TMP"
     fi
     detach_volumes_under "$RUN_TMP"
     rm -rf "$RUN_TMP"
@@ -1539,12 +1576,23 @@ if [[ "$SUITE" != report ]]; then
     fi
     BIN_PATH="$(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
     export FABRIC_HOST_BIN="$BIN_PATH/FabricHost"
+    # The gui-suite bundle the bundle checks of FabricSystemTests copy (scripts/lib/gui-bundle.sh): assembled once from
+    # this run's debug build, before any test process starts, for the runs that hold those checks.
+    case "$SUITE" in
+        system | gui | all | cost)
+            # shellcheck source=lib/gui-bundle.sh
+            source "$SCRIPT_DIR/lib/gui-bundle.sh" || fail "cannot read scripts/lib/gui-bundle.sh"
+            FABRIC_GUI_BUNDLE="$(gui_bundle_assemble "$SCRATCH_PATH" "$FABRIC_RUN_DIR/gui-bundle")" \
+                || fail "assembling the gui-suite bundle the bundle checks copy failed"
+            export FABRIC_GUI_BUNDLE ;;
+    esac
 fi
 
-# The second half of the run's lint (see section 1): L6 on the symbol graphs the build above just wrote.
+# The second half of the run's lint (see section 1): L6 and L49 on the symbol graphs the build above just wrote (L49
+# also compiles against that build's modules).
 if [[ $LINT_AFTER_BUILD -eq 1 ]]; then
     lint_started="$(runner_clock "lint start")"
-    "$SCRIPT_DIR/lint.sh" --rules L6 --symbol-graphs "$SYMBOL_GRAPHS" || fail "lint failed (L6)"
+    "$SCRIPT_DIR/lint.sh" --rules L6,L49 --symbol-graphs "$SYMBOL_GRAPHS" || fail "lint failed (L6, L49)"
     LINT_SECONDS=$((${LINT_SECONDS:-0} + $(runner_clock "lint end") - lint_started))
 fi
 
@@ -1705,7 +1753,7 @@ report_run() {
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
         --classes "$SCRIPT_DIR/test-classes.txt" --budgets "$SCRIPT_DIR/test-budgets.txt" \
         --json "$FABRIC_RUN_DIR/test-report.json" --markdown "$REPO_ROOT/build/test-report.md" \
-        --work-items "$REPO_ROOT/build/test-work-items.json" "${timing[@]}"
+        --work-items "$REPO_ROOT/build/test-work-items.json" --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
 }
 
 # 4. Suites, then the report over their event streams (`report` runs no `swift_test` and is judged by its exit
@@ -1727,6 +1775,10 @@ case "$SUITE" in
     design) suite_timed design || OVERALL=1 ;;
     *) suite_timed "$SUITE" || OVERALL=1 ;;
 esac
+# --keep-renders: the index of the kept renders (see the header).
+if [[ $KEEP_RENDERS -eq 1 && $PRINT_CALLS -eq 0 ]]; then
+    /usr/bin/python3 "$SCRIPT_DIR/design-render-index.py" "$FABRIC_DESIGN_RENDERS" || OVERALL=1
+fi
 # The whole run's figures (see the header): from the runner's start, lint and build included.
 processor_snapshot run-end
 timing_line "run" "$(($(runner_clock "run end") - RUN_STARTED))" "$(processor_seconds run-end)"

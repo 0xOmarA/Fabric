@@ -18,27 +18,33 @@ extension SignInFlows {
     /// account has now. Fail (the server
     /// dropped or replaced the device): the new session is ended and the account retires with
     /// `deviceRevoked(.keysMissingAfterReauth)`; the store stays byte-identical for salvage. A sign-in as another
-    /// user, a continuity check that could not run and a pair the store could not take are ended too and change
-    /// nothing. Every discarded session is ended with the API that issued it (`logOut(_:)`).
+    /// user is ended too and changes nothing. Every discarded session is ended with the API that issued it (`logOut(_:)`).
+    ///
+    /// The new session is this Mac's own device, so nothing else ends it (audit once-and-order-4, A-4; the lead's rule
+    /// that a failure that can pass never logs anything out): the continuity check is tried on the app's growing pause
+    /// until it is answered or the person cancels, `observer` hearing `.finishing` while it checks and `.retrying` while
+    /// it waits to go again; a check the server refuses, a cancelled check and a pair the store could not take drop the
+    /// new tokens unused, leaving the device, its keys and the store as they were.
     package func reauthenticate(
         _ account: RegisteredAccount, with method: ReauthMethod, keys: DeviceIdentityKeys, refresher: TokenRefresher,
-        registry: AccountRegistry
+        registry: AccountRegistry, observer: any SignInFinishObserver = SilentFinish()
     ) async throws(ReauthFailure) -> ReauthOutcome {
         guard case .softLoggedOut = account.stage else {
             throw .notSoftLoggedOut(account.stage)
         }
-        let session = try await sameDeviceSession(for: account, with: method)
+        let session = try await sameDeviceSession(for: account, with: method, observer: observer)
         guard session.userId == account.userId else {
             await logOut(session)
             throw .differentUser(session.userId)
         }
-        switch try await continuity(of: session, expecting: account.deviceId, keys: keys) {
+        await observer.finishing(.finishing)
+        switch try await continuity(of: session, expecting: account.deviceId, keys: keys, patience: .untilAnswered, observer: observer) {
         case .intact:
             let generation: CredentialGeneration
             do throws(StoreFailure) {
                 generation = try await refresher.adopt(session.tokens, api: session.api)
             } catch {
-                await logOut(session)
+                Log.identity.error("the re-authenticated pair could not be stored; it is dropped unused and the device is kept")
                 throw .store(error)
             }
             try await move(account.key, in: registry, to: .active, signedInBy: session.signIn)
@@ -57,7 +63,7 @@ extension SignInFlows {
     /// ask for a refresh token (owner decision 11), which the refresher adopts with the pair, so the resumed
     /// session renews silently instead of ending at the next expiry.
     private func sameDeviceSession(
-        for account: RegisteredAccount, with method: ReauthMethod
+        for account: RegisteredAccount, with method: ReauthMethod, observer: any SignInFinishObserver
     ) async throws(ReauthFailure) -> SignedInSession {
         switch method {
         case .password(let password):
@@ -73,12 +79,15 @@ extension SignInFlows {
             } catch {
                 throw .signIn(error)
             }
+            await observer.finishing(.finishing)
             return try await sameDeviceLogin(
                 LoginRequest(type: .token, token: token, deviceId: account.deviceId, refreshToken: true),
-                on: account.homeserver)
+                on: account.homeserver, observer: observer)
         case .oauth(let metadata):
             do throws(OAuthFailure) {
-                return try await authorize(metadata: metadata, on: account.homeserver, intent: .signIn, device: account.deviceId)
+                return try await authorize(
+                    metadata: metadata, on: account.homeserver, intent: .signIn, device: account.deviceId, checked: .own(.untilAnswered),
+                    observer: observer)
             } catch {
                 throw .oauth(error)
             }
@@ -86,9 +95,11 @@ extension SignInFlows {
     }
 
     /// `POST /login` with a request that names the account's device.
-    private func sameDeviceLogin(_ request: LoginRequest, on homeserver: HomeserverURL) async throws(ReauthFailure) -> SignedInSession {
+    private func sameDeviceLogin(
+        _ request: LoginRequest, on homeserver: HomeserverURL, observer: any SignInFinishObserver = SilentFinish()
+    ) async throws(ReauthFailure) -> SignedInSession {
         do throws(SignInFailure) {
-            return try await login(request, on: homeserver)
+            return try await login(request, on: homeserver, observer: observer)
         } catch {
             throw .signIn(error)
         }
@@ -96,21 +107,33 @@ extension SignInFlows {
 
     /// The continuity check: whether the own `/keys/query`, read with the new token, lists `device` with
     /// exactly `keys`. A server that granted another device fails it without a query.
+    ///
+    /// The query is a finishing request (`finishing`): a failure that can pass sends it again on the app's growing pause,
+    /// for as long as `patience` says, `observer` hearing how it goes. A check that cannot be made (a final answer, the
+    /// patience spent, the caller cancelled) throws `continuityUnchecked` and ends nothing: the session is this Mac's own
+    /// device, and ending it would delete the device and its keys at the server (audits once-and-order-4 A-4 and -5 G-1).
+    /// Its tokens are dropped unused.
     func continuity(
-        of session: SignedInSession, expecting device: DeviceId, keys: DeviceIdentityKeys
+        of session: SignedInSession, expecting device: DeviceId, keys: DeviceIdentityKeys, patience: CheckPatience,
+        observer: any SignInFinishObserver = SilentFinish()
     ) async throws(ReauthFailure) -> Continuity {
         guard session.deviceId == device else {
             return .broken
         }
+        let checked = CheckedDevice.own(patience)
         let response: QueryKeysResponse
         do throws(NetworkFailure) {
-            response = try await sender.send(
-                QueryKeys(request: QueryKeysRequest(deviceKeys: JSONMap([JSONKey(session.userId.rawValue): [device.rawValue]]))),
-                scope: .provisional(ProvisionalCredential(homeserver: session.homeserver, token: session.tokens.access)),
-                options: options()
-            ).value
+            response = try await finishing(
+                until: Self.deadline(for: checked, from: finishingDeadline()), tries: Self.tries(for: checked), observer: observer
+            ) { () async throws(NetworkFailure) in
+                try await sender.send(
+                    QueryKeys(request: QueryKeysRequest(deviceKeys: JSONMap([JSONKey(session.userId.rawValue): [device.rawValue]]))),
+                    scope: .provisional(ProvisionalCredential(homeserver: session.homeserver, token: session.tokens.access)),
+                    options: options()
+                ).value
+            }
         } catch {
-            await logOut(session)
+            Log.identity.notice("the continuity check could not be made (\(cases: error.failureClass)); the device is kept and the new tokens are dropped unused")
             throw .continuityUnchecked(error)
         }
         let listed = response.deviceKeys?.entries[JSONKey(session.userId.rawValue)]?.entries[JSONKey(device.rawValue)]
@@ -206,10 +229,10 @@ package enum ReauthFailure: Error, Sendable, Equatable {
     case oauth(OAuthFailure)
     /// The user signed in as someone else; that session was ended.
     case differentUser(UserId)
-    /// The continuity check could not be made; the new session was ended and the account stays soft logged
-    /// out, so the user can try again.
+    /// The continuity check could not be made (refused, or cancelled); nothing was ended, the new tokens were dropped
+    /// unused, and the account stays soft logged out with its device and keys, so the user can try again.
     case continuityUnchecked(NetworkFailure)
-    /// The new pair could not be stored.
+    /// The new pair could not be stored; nothing was ended and the new tokens were dropped unused.
     case store(StoreFailure)
     /// The registry could not record the outcome.
     case registry(RegistryFailure)

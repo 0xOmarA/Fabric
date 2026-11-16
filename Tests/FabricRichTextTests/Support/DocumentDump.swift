@@ -65,7 +65,7 @@ enum DocumentDump {
         case .text(let text): quoted(text.revealForDisplay())
         case .styled(let style, let children): "\(styleName(style))(\(inlines(children)))"
         case .link(let target, let children):
-            "a<\(target.url.rawValue)\(target.disclosure == .destinationDiffers ? "|differs" : "")>(\(inlines(children)))"
+            "a<\(target.url.rawValue)\(target.disclosure.differs ? "|differs" : "")>(\(inlines(children)))"
         case .mention(let target, let children, let action): "@<\(mention(target))\(action.map { "!" + $0.rawValue } ?? "")>(\(inlines(children)))"
         case .colored(let colors, let children):
             "color<\(colors.foregroundColor?.hexString ?? "-")/\(colors.backgroundColor?.hexString ?? "-")>(\(inlines(children)))"

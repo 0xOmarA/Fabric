@@ -144,7 +144,7 @@ struct IdentityServerSection: View {
             PrefsText(L10n.identityServerLearns(), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4).padding(.bottom, 10)
             if facts.termsMissing {
                 PrefsText(L10n.identityServerTermsMissing(), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.bottom, 8)
-                PrefsButtonRow([PrefsButton(L10n.identityServerAcceptTerms()) { model.perform(.identityServer(.acceptTerms)) }]).padding(.bottom, 10)
+                PrefsButtonRow([PrefsButton(L10n.identityServerAcceptTerms(), reach: .others) { model.perform(.identityServer(.acceptTerms)) }]).padding(.bottom, 10)
             }
             if let failure = facts.failure {
                 PrefsErrorLine(failure).padding(.bottom, 10)
@@ -258,7 +258,7 @@ struct IdentityServerSheet: View {
         } footer: {
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(AccountFormCopy.cancel)
-            Button(L10n.identityServerUse()) { model.perform(.identityServer(.use(address))) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+            Button(L10n.identityServerUse()) { model.perform(.identityServer(.use(address))) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.identityServerUse())
                 .disabled(checking || address.trimmingCharacters(in: .whitespaces).isEmpty)
         }

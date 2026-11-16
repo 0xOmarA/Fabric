@@ -1,6 +1,6 @@
 """A stand-in for tuwunel that the harness's readiness and template tests launch in its place (ES 1.13.1).
 
-Usage: python fake_tuwunel.py --versions-status <status> [--registration] -c <configuration>
+Usage: python fake_tuwunel.py --versions-status <status> [--registration] [--drop-reused-connections] -c <configuration>
 
 Binds an ephemeral port on 127.0.0.1, logs tuwunel's listening line ``Listening on ["tcp:127.0.0.1:PORT"]`` once the
 socket listens, and answers every GET with ``versions-status`` and an empty JSON object. Each request is logged
@@ -15,6 +15,11 @@ With ``--registration`` it also stands in for the server a template is built on 
 for a request without ``auth``, then 200 with the account), exits with status 0 on ``SIGTERM`` as tuwunel's clean
 stop does, and appends what it did to ``journal`` beside the configuration file (``launch`` when it listens,
 ``register <username>`` when it registers), so a test reads every start of every process in that folder in order.
+
+With ``--drop-reused-connections`` it keeps each connection open after an answer (HTTP/1.1 keep-alive, one thread per
+connection) and closes a connection, without an answer, when a second request arrives on it, logging ``DROPPED
+<method> <path>``: what a client meets when it sends on a pooled connection the server closed as idle (tuwunel's,
+after 30 seconds), at once and on every reuse, so the harness's handling of it is checked without waiting.
 """
 
 import argparse
@@ -38,12 +43,31 @@ def journal_writer(configuration):
     return write
 
 
-def handler_for(status, journal):
+def handler_for(status, journal, drop_reused=False):
     """A request handler class that logs each request, answers GETs with ``status`` and, with a ``journal``,
-    registration requests as tuwunel does (a stray 421)."""
+    registration requests as tuwunel does (a stray 421); with ``drop_reused``, it keeps connections open and drops the
+    second request of each without an answer."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         """Logs and answers every request."""
+
+        protocol_version = "HTTP/1.1" if drop_reused else "HTTP/1.0"
+
+        def setup(self):
+            super().setup()
+            self.answered = 0
+
+        def handle_one_request(self):
+            if not drop_reused or self.answered == 0:
+                super().handle_one_request()
+                self.answered += 1
+                return
+            # A request on a connection that already carried one: read its request line, log it and close.
+            line = self.rfile.readline(65537).decode("iso-8859-1").split()
+            if line:
+                sys.stderr.write("DROPPED %s\n" % " ".join(line[:2]))
+                sys.stderr.flush()
+            self.close_connection = True
 
         def do_GET(self):
             own = self._own()
@@ -95,12 +119,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--versions-status", type=int, required=True)
     parser.add_argument("--registration", action="store_true")
+    parser.add_argument("--drop-reused-connections", action="store_true")
     parser.add_argument("-c", dest="configuration", required=True)
     arguments = parser.parse_args()
     journal = journal_writer(arguments.configuration) if arguments.registration else None
     if journal is not None:
         signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
-    server = http.server.HTTPServer(("127.0.0.1", 0), handler_for(arguments.versions_status, journal))
+    handler = handler_for(arguments.versions_status, journal, arguments.drop_reused_connections)
+    server_class = http.server.ThreadingHTTPServer if arguments.drop_reused_connections else http.server.HTTPServer
+    server = server_class(("127.0.0.1", 0), handler)
     if journal is not None:
         journal("launch")
     print('INFO tuwunel_router::serve: Listening on ["tcp:127.0.0.1:%d"]' % server.server_address[1], flush=True)

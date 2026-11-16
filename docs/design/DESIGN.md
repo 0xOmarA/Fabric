@@ -5207,7 +5207,7 @@ of the message's More actions menu [C65].
 - Failure ([S12] owns the phases, strings and fixes): every failed message shows the failure line, the one line a
   message can have under it, 4 pt under its last block and 16 pt tall, so the row grows by 20 pt when it fails: a red `exclamationmark.circle.fill` (16 pt,
   `failure`) centred in the avatar column, then in the text column [S12]'s words ("Not delivered", "Not sent · Too
-  large", "Not delivered · Limit reached", "Not sent · Ava Chen and Ben Ortiz have new devices") in 13 pt `failure`
+  large", "Not delivered · Limit reached", "Not sent · Ava Chen and Ben Ortiz changed identity") in 13 pt `failure`
   (`failureLine`), then 8 pt after them the row's one inline fix in `link` where [S12] lists one (Try Again, else its
   first fix) and Delete, a quiet `metaText` dot between the two, as Slack offers retry and delete. The fix and Delete
   keep their width and the words give way: in a narrow column (the thread card) long words end in an ellipsis, so
@@ -5242,7 +5242,13 @@ of the message's More actions menu [C65].
     verified" over "Ask them to verify their devices. Your next messages will reach them."; "…: their app doesn't use
     verification" over "To share with them, choose Also people who don't verify in this conversation's details.";
     "…: you share only with people you've verified" over "Verify them to share your next messages with them.";
-    "…on one of their devices yet" over "Fabric sends the key as soon as it can reach them." At most five people, then
+    "…on one of their devices yet" over "Fabric couldn't set up a secure connection to them yet, and sends the key as
+    soon as it can."; "…yet: their server didn't answer" over "Fabric sends the key when their server answers.";
+    "…yet: Fabric is still getting their devices" over "Fabric sends the key as soon as their devices arrive." The
+    reason is the one recorded when the key was withheld (`withheld_share.reason`), and a device counts against a
+    message only from the message it was entitled to the key from (`from_index`): a device added later never had the
+    earlier messages to miss; and a device given the key later (its owner signed it) is named on the messages before the
+    one it got the key from (`readable_from`), since a late share starts at the next message. At most five people, then
     "3 more people can't read this on some of their devices". The row in the transcript stays an ordinary sent message:
     a send never alarms. The account's own devices are not listed (Settings speaks of them).
   - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
@@ -10675,7 +10681,7 @@ shows, whatever the server, the room or the account's power, and only the action
 | Link previews | [C42] | unencrypted rooms only, and only while Settings > General allows them (ES 1.5.8, a privacy rule); never fetched or drawn in an encrypted room |
 | Emoji, custom emotes and inline images (`image_packs.md`, `img`) | [C41] | only `mxc` sources are ever fetched; a broken emote reads as its `alt` or `:shortcode:` |
 | Maths (`data-mx-maths`) | [C41] | typeset after W12.6, the sender's HTML before; the LaTeX source on hover and in VoiceOver |
-| Spoilers (`data-mx-spoiler`) | [C41] | hidden until clicked; revealed for as long as the conversation stays open |
+| Spoilers (`data-mx-spoiler`) | [C41] | hidden until clicked; revealed for as long as the conversation stays open. A click on a covered spoiler reveals it and opens nothing, even over a link inside it; only a click on the revealed link opens it. While covered, a link inside has no underline, no Open Link in the message's menu and no VoiceOver element; VoiceOver hears "spoiler, hidden", never the words, and the message offers Reveal Spoiler, as Space does on the message the arrows chose; once every spoiler of the message is revealed its words are read |
 | Images and video (`m.image`, `m.video`) | [C42] | a click or Space opens Quick Look with the conversation's media [S26]; the caption (`filename` differing from `body`) is the row's body, above the file name |
 | Animated images and stickers | [C42] | `AnimationPolicy`: plays only while visible, key and active, autoplay on and Reduce Motion off; the play circle, Return and Play once otherwise |
 | Several photos from one sender | [C43] | grouped within `TranscriptRules.photoStackWindow` (60 s); a rich reply or a captioned item stands alone; the photo grid replaces the list until Back |
@@ -11535,11 +11541,12 @@ What changed from revision 2:
 | `queued`, `sending` | normal for 2 s, then the pending look | after 2 s "Sending…" | | |
 | `waiting(Prerequisite)` | the pending look after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | | never red |
 | `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the delivery row stays plain text with the sentence under it, and the message's accessibility label carries W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
+| Held: it waited for a connection for an hour of wall-clock time since the act, across quits and sleeps (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act |
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
 | `sent` | normal | "Delivered 9:14 AM" (accepted by your server), then 3.10's Seen by | | |
 | A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | no line under any message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
 | `blocked(.contentTooLarge / .fileTooLarge)` | normal | (the failure line) | "Not sent · Too large"; inline Send as File (text only) | first item "This message is longer than example.org accepts." or "This file is larger than example.org accepts (100 MB)." (without the size when the limit is unknown); Send as File (text), Delete Message, Copy. Send as File sends one file per message, also across a relaunch: the file's send carries a transaction ID made from the message's, so once it is recorded Send as File only removes the message again |
-| `blocked(.trustPolicy)` | normal | (the failure line) | "Not sent · Ava Chen has a new device" ("Ava Chen and Ben Ortiz have new devices", "3 people have new devices"); inline Review Devices… | first item "Ava Chen has a new device, so Fabric paused this message until you review their devices."; Review Devices…, Send Anyway, Delete Message; the composer's pause row [C56] ([C60]'s trust-policy state). The line names everyone holding the message, people whose verified identity changed first. Send Anyway accepts the changed identities of exactly the people the row names (someone whose identity changed after the row was drawn is not accepted, and the row then names them); when one of them was verified it first asks "You verified Ava Chen, but their identity has changed." with Send Anyway and Cancel, and Cancel accepts no one (`end_to_end_encryption.md`'s more aggressive warning for a verified user). With no one named it runs the message again |
+| `blocked(.trustPolicy)` | normal | (the failure line) | "Not sent · Ava Chen's identity changed" ("Not sent · Ava Chen and Ben Ortiz changed identity", "Not sent · 3 people changed identity"); inline Review Devices… | first item "Ava Chen's identity changed, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."; Review Devices…, Send Anyway, Delete Message; the composer's pause row [C56] ([C60]'s trust-policy state). The line names everyone holding the message, people whose verified identity changed first. Send Anyway accepts the changed identities of exactly the people the row names (someone whose identity changed after the row was drawn is not accepted, and the row then names them); when one of them was verified it first asks "You verified Ava Chen, but their identity has changed." with Send Anyway and Cancel, and Cancel accepts no one (`end_to_end_encryption.md`'s more aggressive warning for a verified user). With no one named it runs the message again |
 | `failed(.rejected(code))` | normal | (the failure line) | "Not delivered"; inline Try Again | first item the sentence from the RoomAdminCopy-style table; Try Again, Delete Message, Copy |
 | `failed(.rejected(M_USER_LIMIT_EXCEEDED))` (v1.18, `_index.md` 151 to 176) | normal | (the failure line) | "Not delivered · Limit reached"; inline Try Again | disabled "You've reached a limit on your account at example.org.", a second disabled line "Your server says this limit can be raised." only when `can_upgrade` is true, Learn More (opens `info_uri` in the default browser; present only when `info_uri` is an `http` or `https` URL), Try Again, Delete Message, Copy |
 | `failed(.rejected(M_RESOURCE_LIMIT_EXCEEDED))` (`_index.md` 120 to 130; the `adminContact` the W6.1 repair keeps) | normal | (the failure line) | "Not delivered"; inline Try Again | disabled "example.org has reached a usage limit.", then the contact by W14.13's rule for its resource-limit card [S20], with the same labels: Contact Administrator… (opens `admin_contact` through `NSWorkspace.open` when it is a `mailto:` or `https:` URI); any other value as a second disabled line "Administrator: …" with no item; with no `admin_contact` and a support document that lists a contact or page, Contact Server Support… (opens [S30]'s sheet); then Try Again, Delete Message, Copy |
@@ -11558,9 +11565,13 @@ What changed from revision 2:
 - "Delete Message" removes a message that never left (the local echo); it is not a local delete of a sent message.
 - While a message has no event ID ([S8.5]): during `queued`, `sending`, `waiting` and `uploading` the items that need
   one (Copy Link, Forward…, Pin, reactions, replies) are shown and disabled; once it failed or was blocked its menu is
-  the fix menu and those items are absent.
+  the fix menu and those items are absent. A message still waiting to be sent (`queued`, `waiting`, `sending`) has
+  "Delete message" last in its menu, in `destructive`, and Delete Message among its VoiceOver actions, while nothing of
+  it can have left this Mac (`OutgoingWithdrawal`): it leaves the queue at once and nothing reaches the server. A file
+  still uploading keeps Cancel Upload in its place.
 - Messages queued behind a failed one keep "Sending…" or their waiting reason until it is retried or deleted (ES C54). A
-  message waiting for the network never turns Not delivered. Try Again returns a row to "Sending…" and then, once the
+  message waiting for the network never turns Not delivered; after an hour without a connection it is held ("Not
+  sent", the table's held row) and goes only through Send Now. Try Again returns a row to "Sending…" and then, once the
   server accepts it, "Delivered".
 - Federation failures never produce Not delivered (MAP §12). Red appears only on `blocked` and `failed` and on
   destructive items; every wait is grey.
@@ -12054,9 +12065,13 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   own role needs [S18]'s question, which the Roles card does not offer either); it is absent for a creator in room
   version 12 or later, whose power is fixed. Each role is present only when `RoomCapabilities.powerLevelChange`
   accepts giving it to that member, so no one is offered a role above their own (rooms v12). Choosing one writes
-  through `SharedDocumentEdit.powerLevels`, the backend [S18] uses, and the trailing role text moves on the echo;
-  lowering the user's own role first asks with [S18]'s alert for that case, its wording and buttons unchanged, so the
-  two surfaces never differ.
+  through `SharedDocumentEdit.powerLevels`, the backend [S18] uses, and the trailing role text moves on the echo.
+  A change the user could not undo is asked about first, with the one alert the Roles card asks with too
+  (`confirmLevelChange`), so the two surfaces never differ: a role at exactly the user's own level asks "You won't be
+  able to undo this.", "Alice will have the same power as you in this conversation.", Cancel and "Make Admin" (the
+  role's name); lowering the user's own level (the Roles card's Make Someone a Moderator or Admin… naming the user)
+  asks "You won't be able to raise it again yourself.", "Your role in this conversation will be Moderator.", Cancel
+  and Change My Role. Cancel sends nothing. A creator in room version 12 or later, above every level, is never asked.
 - Remove From Conversation… asks with an alert ([C68], [S30]) over the sheet (`states/055`): "Remove Alice from
   “Design Review”?", "Alice can join again if the conversation allows it.", an optional Reason field (sent as the
   `reason`), Cancel and Remove. Cancel Invitation… sends the same kick and asks "Cancel Alice's invitation to “Design
@@ -12766,8 +12781,8 @@ sits in the transcript at the position where the change was seen, so later messa
   `localNoticeNeverTakesReturn`).
 - The band is content: no glass, no shadow (DIR §5.3). Reduce Transparency changes nothing.
 - Trust-policy pause (C69): while the room's trust policy blocks sending, the composer shows [C60]'s pause caption
-  "Sending is paused until you verify Ava Chen or choose Send Anyway", and failed rows carry 3.12's "Not sent · Ava
-  Chen has a new device" with the Review Devices sheet.
+  "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." (the
+  trust row, 3.11.8), and held rows carry 3.12's "Not sent · Ava Chen's identity changed" with Review Devices….
 - Own identity changes take the account status card (tier 3) [S20].
 - VoiceOver: [C47]'s group, read "Only visible to you, Ava Chen's identity changed, This can happen when…"; its two
   buttons are also custom actions on the group.
@@ -13739,6 +13754,14 @@ directory page.
   rows' facts (a hierarchy page loading, or `/capabilities` not yet read), it is drawn disabled, the same temporary
   state as a waiting row, and once enabled it joins the rows that offer Join. Joined rows then take the per-row states
   above.
+- Join All asks first (lead's decision on the third audit's SB1, 2026-11-15). It loads the space's remaining pages,
+  joining nothing, in a card over the page ("Finding every room in Engineering…", "Nothing is joined until you say so.",
+  Cancel; Cancel, Escape and a click on the dimmed page stop the loading); then the same card asks "Join 23 rooms in
+  Engineering?" with "People in these rooms will see you join.", the rooms' names in a bordered list that scrolls past
+  eight, the rooms that take a request named apart ("Not joined, as they take a request to join: …"), and Cancel and
+  Join (green; it refuses a first click). Join joins exactly the listed rooms, never one listed later, and the band's
+  notice ends it: "Joined 20 rooms. 1 more will be joined shortly. Couldn't join Builds, Ops." A space with nothing to
+  join without asking says so and asks nothing. Slack has no such action; the card is Slack's confirm dialog.
 
 #### 3.16.4 Networks and Find a Room on This Network
 
@@ -14840,6 +14863,15 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   needs one, the sheet explains it and offers "Create Account…" (3.22).
 - Settings > Accounts lists the accounts with + and − and shows the chosen
   account's details [S24].
+- An account signed out of this Mac whose session the server has not ended yet
+  (the sign-out's server step failed at least once and keeps trying, EI 1.11)
+  gets a notice under the account rows, before Add Account…: its user ID over
+  "This Mac is signed out, but the server still lists its session. Fabric keeps
+  trying. You can also remove it from Sessions on another device." in the
+  pane list's note style, never chosen, read by VoiceOver as text, and gone once
+  the session ended. Slack has no counterpart; the notice follows the line that
+  says the accounts cannot be read. Check:
+  `aSignedOutAccountWhoseSessionTheServerStillListsGetsANotice`.
 
 Keyboard: the tile is in the key-view loop; Space or Return opens the menu;
 type-select works in the menu. VoiceOver: the tile reads "Account, Noor
@@ -15751,7 +15783,12 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   `ASWebAuthenticationSession`, which the system presents as its own sheet on the window. While it is open the page is
   in its busy state with the status line "Continue in the browser." (AuthCopy's sentence) and Cancel; when the session
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
-  weather line). The OAuth flow is unchanged (ES-S1 in W13.2).
+  weather line). The OAuth flow is unchanged (ES-S1 in W13.2). Once the browser hands back, the status line reads
+  "Finishing sign-in…" while the last requests run (the login token's exchange; OAuth's code exchange and `whoami`).
+  When one of them fails for a reason that can pass (no connection, a timeout, a 5xx, the server's limit) it goes again
+  on the app's growing pause, a few times and only while the token or code lives (60 s), and the line reads "Couldn't
+  reach example.org. Trying again…" until a request answers; Cancel works throughout. A final answer, or the last try,
+  ends it with the failure's sentence.
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
@@ -15789,7 +15826,12 @@ Again's Cancel closing the sheet once).
   methods as on the method page (3.22.5): the browser buttons, the "OR" divider and the password field. Primary: Sign
   In, which over an empty password refuses it ("Enter your password.") and sends nothing; Cancel at its foot closes
   the sheet (also on a server that offers no method) and leaves the account soft logged out with its banner, and
-  while an attempt runs the page is busy and Cancel stops the attempt. Check: `escapeClosesEveryFormSheet`. When an
+  while an attempt runs the page is busy and Cancel stops the attempt. Once the server accepted, the status line reads
+  "Checking that this is still your Mac's session…" while Fabric checks that the session is still this Mac's device;
+  when that check fails for a reason that can pass it reads "Couldn't reach example.org. Trying again…" and the check
+  goes again on the app's growing pause until it is answered, and Cancel still stops it. Nothing ends this Mac's
+  session except an answer that proves another account or another device (EI 1.11 in 30-e2ee-and-identity.md). Check:
+  `checkingTheDeviceIsShownAndCancelStopsIt`, `escapeClosesEveryFormSheet`. When an
   app's request started it (an intent of agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
   the user knows an app asked before typing a password (CR-W14-30). A refused password is a refusal of input under the
   field. Check: `reauthAndVerificationSheetsSayWhichAppAsked`; renders with and without the block.
@@ -16359,8 +16401,12 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   `rowHover` plate while hovered, darker while pressed (Slack's chip, `preferences/025`). A quiet link and a terms
   sheet's policy link are the shared link: underlined while hovered or pressed, acting on the first click. A
   checkbox's or radio's mark draws the system's focus ring round its own shape while it has keyboard focus, and it does
-  not act on the first click from another app (some of these switches change what other people see). Hovering changes
-  nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
+  not act on the first click from another app (some of these switches change what other people see). A button whose
+  action other people see at once (Save of the profile photo, Sign Out and Sign Out of All Devices, a device's Sign Out,
+  Deactivate, Create Identity and the other encryption actions, Allow for a connected program, Use and Accept Terms of
+  an identity server, Find Me's Continue, Report's Send Report) does not act on it either; the other buttons do, as
+  AppKit's hosting lets a SwiftUI button (`FirstClick.swift`, `FirstClickInventoryTests` counts every button). Hovering
+  changes nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
   `SettingsHoverReadingTests`.
 - Every change is applied when it is made (Settings has no Apply and no Save), and its effect reaches the main window
   at once. Writes that go to a server show their progress in the row (a small spinner after the control while the
@@ -16602,7 +16648,8 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   accepts." shows under the photo); failed (an inline error line (2.11 part 1) with Try Again under the photo). This is the
   Matrix profile; Messages' "Name and Photo Sharing" stays excluded (1.4). VoiceOver: one button "Profile photo" with
   the action Choose Photo, and Remove Photo while a photo is set; in the Photo sheet the image is an adjustable element
-  whose arrow keys move it, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
+  ("Photo position": VoiceOver's adjust zooms) whose arrow keys move it, with the actions Move Up, Move Down, Move Left
+  and Move Right moving it by the arrow keys' step, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
   `photoOverTheUploadLimitShowsTooLarge`.
 - Name: a field row that commits on Return or when it loses focus and reverts on Escape (`setProfileField`
   `displayname`; an emptied field sends `deleteProfileField`). Matrix ID: a value row, selectable.
@@ -17366,7 +17413,8 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   ─────────────────────────────────────────────────────────────────────────────────
   Logs
   [ Export Logs… ]
-  Saves the last 24 hours of Fabric's logs to a file you choose. Recovery keys and tokens are removed first.
+  Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people,
+  conversations and messages. It does not contain message text, names, keys or tokens.
 ```
 
 - Return key (ES 1.8.6 rule 2): a radio group headed "When writing a message, press Return to": "Send the message" (the
@@ -17386,7 +17434,9 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   row's menu (3.8.3). Check: `viewSourceFollowsTheDeveloperSetting` (the menu item is present exactly while the box is
   checked).
 - Logs: Export Logs… (also in the Help menu, 3.29), a push button with the help line "Saves the last 24 hours of
-  Fabric's logs to a file you choose. Recovery keys and tokens are removed first." It opens the export panel of [S30]
+  Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not
+  contain message text, names, keys or tokens." (On a Mac set to keep private log data, an administrator's export shows
+  user, room and event IDs in clear; the line says so rather than promise only that keys are removed.) It opens the export panel of [S30]
   (PN 1.14: the last 24 hours of the bundle's subsystem, the agent's entries merged for a non-admin user, the
   recovery-key and token scan before writing). Check: PN 1.14's export tests; render of the section.
 
@@ -17814,8 +17864,10 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   reaches its buttons; it never makes Fabric active. Answering from it changes neither the main window's account nor
   its selection.
 - Keyboard and VoiceOver: Full Keyboard Access reaches Decline and Accept, and Return activates Accept while the
-  mirror has focus. When the mirror appears VoiceOver announces once "Video call from Ava Chen" ("Voice call from",
-  "Screen sharing from"); the mirror is a group labelled the same way.
+  mirror has focus; Window › Answer Call ⌃⌘A and Decline Call ⌃⌘X do the same from anywhere in the app (3.29.6). When
+  the mirror appears VoiceOver announces once, at high priority, "Video call from Ava Chen" ("Voice call from",
+  "Screen sharing from"); the mirror returning after Fabric was in the background, or its content changing, announces
+  nothing more for the same call. The mirror is a group labelled the same way.
 - Motion: it slides up 12 pt and fades in over `standard`; under Reduce Motion it fades over `quick`.
 
 Checks: `ringMirrorLayout` (kept, extended: frames at 1440 x 900 with the list pane shown, with footer lines, with
@@ -17985,8 +18037,10 @@ Ended (both layouts):
   `NSGlassEffectContainerView` with `spacing = 0` in region `call-ended-actions` (2.9.2's "Ended call window actions"
   row, Appendix C, C.4.3). Call Back follows the placing fact (3.25.5, first row) and is not drawn where it fails; Close
   then sits alone, centred. Escape and Close close the window. Return activates Call Back where
-  it is drawn.
-- Check: `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
+  it is drawn. A click on Call Back while another app is in front only brings the window forward: it would ring the
+  other person (`FirstClick.swift`). Close, and a live call's Mute, Camera, Share Screen, More and Leave, act on that
+  click (the lead's decision: the window floats over other apps and is made to be used while another app is in front).
+- Check: `callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst`; `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
 
 Transcript call events are [C46]'s (3.8.8). This section decides one of their words: a call placed by sharing reads
 "Screen sharing · 12 min" (3.25.7).
@@ -18950,7 +19004,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
 | Conversation | Reply ⌘R, Reply in Thread ⇧⌘R, Add Reaction… ⌘T, Edit Last Message ⌘E \| Add to Favourites, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M \| Move to Low Priority, Tags › \| Copy Link to Conversation \| Start Video Call, Start Voice Call, Share My Screen… \| Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Favourite › \| Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Jump to Date… ⇧⌘T \| Back ⌘[, Forward ⌘] \| Verify Ava Chen… \| Leave Conversation…, or over a held conversation Forget Conversation… or Remove from List… |
-| Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window \| Bring All to Front |
+| Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window, Answer Call ⌃⌘A, Decline Call ⌃⌘X \| Bring All to Front |
 | Help | the Help search field (system) \| Fabric Help, Keyboard Shortcuts ⌘/ \| Export Logs…, Report a Problem… \| Contact Server Support… |
 
 What each item does, when it is shown and when it is disabled is in the subsections below, in 3.3 to 3.5 for the
@@ -19205,8 +19259,17 @@ all (3.3.5). Over a preview, an invite or a held conversation it is hidden.
 While a call rings, connects or is live, the split button's states are 3.25.1's table, which replaces revision 2's
 [D26] table: the button reads Join while the conversation's call rings for the user and the answering fact holds,
 and shows the in-call state while the call is under way. Join, the in-call state and the docked call bar's Show Call
-Window call one action (3.25.1). The menu bar needs no Join item: its counterparts are the ring mirror's Accept and
-Window › Call Window. The placing items, in the split button's menu and in the Conversation menu, are enabled only
+Window call one action (3.25.1). The menu bar's counterparts are Window › Answer Call ⌃⌘A, Decline Call ⌃⌘X and Call
+Window. Answer Call and Decline Call do what the ring mirror's Accept and Not Now do, from any window of the app and
+whatever conversation is shown, so a keyboard user reaches a ring without the ringing conversation open and without
+moving to the mirror. They sit in the Window menu, with Call Window, because they act on the app rather than on the
+main window: they keep working under a sheet and from the Settings and call windows (3.29.2). Each is enabled while a
+call of a signed-in account offered calls rings for the user, Answer Call only where the room lets the user answer
+(3.25.5); otherwise disabled. With several rings, they act on the shown account's call in the shown conversation, then
+the shown account's, then another account's, in room order. Answering opens the call window and changes neither the
+main window's account nor its conversation. The keys: ⌃⌘A and ⌃⌘X mean nothing in macOS, the text system or Slack, and
+neither is a Slack habit that would answer or decline by surprise (⇧⌘A is Slack's unreads, ⇧⌘D its sidebar; ⌃⌘D is the
+system's Look Up). The placing items, in the split button's menu and in the Conversation menu, are enabled only
 while none of the account's calls rings, connects, is live or is held, and they are disabled offline.
 
 - The header and the menu bar never disagree: a placing item is enabled in one exactly when it is enabled in the
@@ -19282,6 +19345,7 @@ path. Nothing else is rebound, and Slack's single-key shortcuts on a selected me
 | ⇧⌘T, threads | the header's Threads tab, no key | ⇧⌘T is Jump to Date… (CR-W14-26) |
 | ⌘1 to ⌘9, switch workspace | ⌘1 to ⌘9 go to favourites; space tiles ⌃⌘2 to ⌃⌘6; accounts through View > Account › | revision 2's favourites keys stand (3.4.10, 3.5.9) |
 | Escape marks the channel read; ⇧Escape marks everything read | not adopted. Escape closes the innermost transient surface (ES 1.8.7); opening a conversation reads it, and ⇧⌘U marks it read or unread | Fabric has no mark-everything-read command |
+| answering a huddle invitation with the pointer | Window › Answer Call ⌃⌘A and Decline Call ⌃⌘X, from any window while a call rings (3.29.6) | a ring must be reachable from the keyboard wherever the person is; ⌃⌘A and ⌃⌘X have no macOS or Slack meaning, so no habit answers or declines by surprise |
 
 Keys that are not menu items:
 
@@ -19956,7 +20020,10 @@ the card never shows a state for several rows. Check: `conversationListSelectsOn
   only the account tile, so another account can be chosen [S19]. Symbol `externaldrive.badge.exclamationmark`;
   headline "Fabric Can't Read This Account" (new wording, for every case); the sentence and the actions are
   `BannerCopy`'s for the account's `StorageHealth` case (damaged, or written by a newer Fabric), the first action
-  tinted. Never an empty window.
+  tinted. Never an empty window. An older copy opened after a newer one changed the Mac's data (PN 1.2.3,
+  `NewerStoreCheck`) shows the same page before any account opens, with no account tile, the sentence "This is an
+  older version of Fabric. Your account was opened by a newer one. Open the newer Fabric." and Quit as its one
+  (tinted) button; check `anOlderCopyChangesNothingAndAsksToBeQuit`.
 
 Checks: [C38]'s `cardStatesAreTextOnly` and `fullPageOnlyForLockedAndStoreFailure`; 3.3's
 `storeCannotOpenShowsTheFullPage`; `emptyStatesUseTheirLayout` (new: every row of 3.31.4 rendered and its frames
@@ -20553,7 +20620,7 @@ to be replaced by measurement:
 
 | Part | Estimate |
 |------|----------|
-| Renders in the full matrix (5.3) | about 2,000: the 249 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 996 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
+| Renders in the full matrix (5.3) | about 2,000: the 248 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 992 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
 | Main-thread time per render: layout, two cache passes, sRGB conversion, sidecar, audits | target 1 s |
 | Full matrix on one main thread | about 75 minutes |
 | Full matrix in 8 shards (separate `swift test` processes, `--filter` by surface, through the machine's test queue) | about 10 minutes of wall time |
@@ -20833,7 +20900,7 @@ A state table of section 3 is one whose rows are states a surface draws: its fir
 the name of the state it lists (3.6.4's server search progress, 3.8.3's shield cases, 3.8.6's focus states, 3.11.6's
 composer modes, 3.12.2's outgoing phases, 3.14.9's verification steps, 3.15.5's room states, 3.25.1's call states and
 3.30.5's departure outcomes). The pointer tables (a "Specified in" column) list states specified elsewhere. That makes
-21 tables of 249 rows (`SetAStates`, CR-W14-58).
+21 tables of 248 rows (`SetAStates`, CR-W14-58).
 
 The component gallery (W14.1's `ComponentGallery` and `GalleryRenderer`, 2.1) renders every state of every component
 of 2.11, C28 to C70, in the four appearances, plus Reduce Transparency and the inactive window for every component

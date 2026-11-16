@@ -174,6 +174,7 @@ package final class HealthLinesView: NSView {
             }
         }
         surface.hostWindow = window
+        surface.returnTo = HealthDetailSurface.owner(of: window.firstResponder) ?? row
         surface.runsDown = host.isFlipped
         surface.frame = host.bounds
         surface.autoresizingMask = [.width, .height]
@@ -226,6 +227,9 @@ package final class HealthDetailSurface: NSView {
     package private(set) var isClosed = false
     /// The window the card shows in, whose first responder it is while it shows.
     weak var hostWindow: NSWindow?
+    /// What had the keyboard before the card took it (the line's Details… pressed from the keyboard), given it back when
+    /// the card closes, so the next Tab goes on from the footer line and VoiceOver's cursor is not left on nothing.
+    weak var returnTo: NSResponder?
     /// Whether the card's coordinates run down, as its host's do, so a point in the host is a point in the card's layer.
     var runsDown = false
 
@@ -282,10 +286,26 @@ package final class HealthDetailSurface: NSView {
         }
         isClosed = true
         if let hostWindow, hostWindow.firstResponder === self {
-            hostWindow.makeFirstResponder(nil)
+            // A view that left the window since cannot take the keyboard back; the window keeps it then.
+            let back = returnTo.flatMap { responder -> NSResponder? in
+                guard let view = responder as? NSView else {
+                    return responder
+                }
+                return FormKit.window(of: view) === hostWindow && !view.isHiddenOrHasHiddenAncestor && !view.isDescendant(of: self) ? view : nil
+            }
+            hostWindow.makeFirstResponder(back)
         }
         removeFromSuperview()
         closed(self)
+    }
+
+    /// The responder to give the keyboard back to for `responder`: a text field's, not the window's shared field editor
+    /// it was editing through.
+    static func owner(of responder: NSResponder?) -> NSResponder? {
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSResponder {
+            return field
+        }
+        return responder
     }
 
     /// Clicks on the card go to it; any other click lands here and closes it.

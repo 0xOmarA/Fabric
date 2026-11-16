@@ -24,6 +24,8 @@ struct IntentTracking: Sendable {
     /// longer holds the intent's row, so a step whose intent was cancelled, deleted or withdrawn ends its request at once
     /// instead of running it to the server's answer for a result it can no longer record.
     var stepStop: WakeSignal?
+    /// Its connectivity bound's deadline, gate and work (`IntentEngine.boundAdmits`); unused by a kind without a bound.
+    var bound = BoundTracking()
 }
 
 /// A timer of the engine that can be cancelled (`IntentEngine.startCancellableTimer`): its token, which the event it
@@ -176,6 +178,10 @@ enum EngineEvent: Sendable {
     case observationChecked(IntentID, StepCompletion)
     /// A retry or observation timer fired.
     case timerFired(IntentID, token: UInt64)
+    /// A connectivity bound's read or hold finished (`IntentEngine.boundAnswered`).
+    case boundAnswered(IntentID, BoundAnswer)
+    /// The bound timer with `token` fired.
+    case boundDue(IntentID, token: UInt64)
     /// The backoff of the scheduling retry timer with `token`, started after a scheduling snapshot that could not be
     /// read, ended.
     case schedulingRetryDue(token: UInt64)

@@ -52,6 +52,9 @@ package final class RoomPaneController: NSViewController {
     package var accountUI: () -> AccountUIScope? = { nil }
     /// Opens destinations a link or pill names.
     package var navigate: (LinkResolution) -> Void = { _ in }
+    /// Opens a web link of a message (a click, the link's Open Link, VoiceOver's press), asking first when its text shows
+    /// another address than the one it goes to; the window sets it.
+    var openLink: (LinkTarget) -> Void = { _ in }
     /// Hands a URL to the window's opener (the system's in the shipping app, a recorder in a test copy and in tests):
     /// Open in Maps' Apple Maps link.
     package var openExternal: (URL) -> Void = { _ in }
@@ -431,7 +434,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
+        case .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -504,7 +507,7 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .report:
             reportEvent(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+        case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             break
         }
@@ -543,15 +546,26 @@ extension RoomPaneController: TimelineActionHandling {
     }
 
     /// A fix of an unsent message (DESIGN 3.12.2, 3.12.3), acting on its transaction: Try Again sends it again, Delete
-    /// Message drops it, Send as File sends its text as a text file in its timeline and drops the message, Learn More
+    /// Message drops it, Send Now sends a message held for want of a connection, Send as File sends its text as a text file in its timeline and drops the message, Learn More
     /// and Contact Administrator open the page or address the server's refusal named, and on a message the trust policy
     /// holds back Review Devices… shows the person holding it and Send Anyway accepts their changed identity.
     private func fix(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
+        // A message whose reaction, edit or deletion was held for want of a connection: Send Now and Delete act on that
+        // held item, never on the message.
+        if SendingFixes.heldWords(of: item) != nil, let held = SendingFixes.transaction(of: item) {
+            switch action {
+            case .sendNow: retryOutgoing(held, timeline)
+            case .deleteUnsent: discardOutgoing(held, timeline)
+            default: break
+            }
+            return
+        }
         guard case .outgoing(let echo) = item.content else {
             return
         }
         switch action {
-        case .tryAgain:
+        case .tryAgain, .sendNow:
+            // Send Now on a message held after an hour without a connection reopens it as Try Again does, with a new hour.
             retryOutgoing(echo.transaction, timeline)
         case .deleteUnsent, .dismissNotice:
             // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
@@ -613,7 +627,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .mention(let mention, let action):
             navigate(DestinationParser.resolve(MatrixLink(target: mention, action: action), in: timeline.account))
         case .link(let link):
-            navigate(.external(link.url))
+            openLink(link)
         case .spoiler, .disclosure:
             break
         }

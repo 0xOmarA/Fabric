@@ -47,6 +47,8 @@ package actor IntentEngine {
     let time: TimeSource
     /// The continuous clock of delays and deadlines.
     let clock: OpenedClock
+    /// The clock connectivity bounds are read on (`IntentBound`).
+    let wallClock: IntentWallClock
     /// Backoff jitter.
     let jitter: JitterSource
     /// Concurrency limits of remote steps.
@@ -93,8 +95,9 @@ package actor IntentEngine {
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, kinds: IntentKindRegistry,
         conditions: any WorkConditions, time: TimeSource, jitter: JitterSource = .random,
         context: WriteContextSource = .withoutAttention, limits: RemoteStepLimits = .standard,
-        census: ResourceCensus = .standalone()
+        census: ResourceCensus = .standalone(), wallClock: IntentWallClock? = nil
     ) {
+        self.wallClock = wallClock ?? .mac(of: time)
         self.writer = writer
         self.readers = readers
         self.feed = feed
@@ -325,6 +328,10 @@ package actor IntentEngine {
                 }
             default: break
             }
+        case .boundAnswered(let id, let answer):
+            boundAnswered(id, answer, mailbox: mailbox, group: &group)
+        case .boundDue(let id, let token):
+            boundDue(id, token: token, mailbox: mailbox, group: &group)
         case .schedulingRetryDue(let token):
             if schedulingRetry.timer?.token == token {
                 schedulingRetry.timer = nil
@@ -364,6 +371,14 @@ package actor IntentEngine {
         tracking[id]?.connectionWait = false
         switch completion {
         case .advanced, .awaitingObservation:
+            // The intent moved on by itself: its next step follows without meeting the bound again.
+            break
+        case .retry, .localRetry, .waitForPath, .waitForConnectivity, .waitForCredentials, .settled, .notObserved, .superseded,
+            .ownershipLost:
+            closeBoundGate(id)
+        }
+        switch completion {
+        case .advanced, .awaitingObservation:
             tracking[id]?.activity = .due(.runStep)
             tracking[id]?.localAttempt = .first
         case .retry(let delay, let action):
@@ -374,9 +389,13 @@ package actor IntentEngine {
             startTimer(id, after: delay, then: action, mailbox: mailbox, group: &group)
         case .waitForPath(let action):
             tracking[id]?.activity = path == .satisfied ? .due(action) : .waitingForPath(then: action)
+            if path != .satisfied {
+                boundWaitsForPath(id, bound: tracking[id]?.bound.length, mailbox: mailbox, group: &group)
+            }
         case .waitForConnectivity(let backoff, let action):
             guard case .satisfied = path else {
                 tracking[id]?.activity = .waitingForPath(then: action)
+                boundWaitsForPath(id, bound: tracking[id]?.bound.length, mailbox: mailbox, group: &group)
                 break
             }
             let next = (tracking[id]?.localAttempt ?? .first).next
@@ -400,6 +419,7 @@ package actor IntentEngine {
     /// request its step issued before the park counts as possibly delivered when the user reopens it.
     func settle(_ id: IntentID, _ outcome: IntentOutcome) {
         dropCheckRetry(of: id)
+        dropBound(of: id)
         switch outcome {
         case .succeeded, .failed, .cancelled, .removed, .engineStopped:
             tracking[id] = nil

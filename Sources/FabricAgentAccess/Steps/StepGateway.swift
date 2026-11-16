@@ -96,7 +96,7 @@ extension CommandGateway {
         if current.state == .pending {
             let answer: StepAnswer?
             do {
-                answer = try await steps.answers.answer(to: current.id, on: current.account)
+                answer = try await steps.answers.answer(to: StepAnswerTerms(row: current))
             } catch {
                 throw ToolError(store: error)
             }
@@ -300,7 +300,7 @@ extension CommandGateway {
     }
 
     /// The row of step `id`, when one exists.
-    private func storedStep(_ id: StepID) async throws(ToolError) -> AccessStepRow? {
+    func storedStep(_ id: StepID) async throws(ToolError) -> AccessStepRow? {
         do {
             return try await steps.store.step(id)
         } catch {

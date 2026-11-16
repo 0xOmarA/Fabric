@@ -2,9 +2,10 @@ internal import FabricAccount
 package import FabricAPI
 package import FabricCallMedia
 package import FabricCore
+internal import FabricNet
 internal import FabricNotify
 package import FabricPresentation
-internal import FabricRuntime
+package import FabricRuntime
 internal import FabricStore
 internal import FabricSync
 package import FabricUI
@@ -36,7 +37,8 @@ internal import os
 ///
 /// ```swift
 /// let calls = AccountCalls(surface: surface, media: parts.calls.media(), display: .onScreen, activity: parts.appActivity, time: environment.time,
-///                          sender: sender, recording: recording, start: await CallIntake.start(of: surface.readers), capabilities: capabilities)
+///                          sender: sender, networkChanges: environment.network.changes, recording: recording,
+///                          start: await CallIntake.start(of: surface.readers), capabilities: capabilities)
 /// group.addTask { await calls.runner.run() }
 /// try await calls.start(.voice, in: room)
 /// ```
@@ -86,8 +88,12 @@ package final class AccountCalls {
     private let picker: any ScreenSharePicking
     /// The account's reader pool.
     private let readers: ReaderPool
+    /// The process's continuous clock, on which a quit or a sign-out waits for its hang-ups.
+    package let clock: OpenedClock
     /// Where call phase changes are reported.
     private let recording: any LaunchRecording
+    /// The process's network epochs, which the runner hands to the registry.
+    private let networkChanges: any NetworkChangeSource
     /// Follows the registry.
     private let tasks: ModelTasks
     /// The other side of each call seen, by room, kept past the call's end for its ended window.
@@ -108,12 +114,13 @@ package final class AccountCalls {
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
     /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`), placing calls only while
-    /// `capabilities` offer them; TURN credentials come through `sender`. The call window's device menu lists `cameras`
+    /// `capabilities` offer them; TURN credentials come through `sender`, and every network epoch of `networkChanges` (the
+    /// process's request coordinator: a wake, a network back, another interface) reaches the registry as a network change. The call window's device menu lists `cameras`
     /// (`InterfaceParts.capture`), never the Mac's by default.
     package init(
         surface: AccountSurface, media: CallMediaParts, cameras: any CameraListing, display: SurfaceDisplay, activity: any AppActivitySource,
         time: TimeSource,
-        sender: any RequestSender,
+        sender: any RequestSender, networkChanges: any NetworkChangeSource,
         recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities,
         poster: any AccessibilityPosting = SystemAccessibilityPoster()
     ) {
@@ -123,7 +130,9 @@ package final class AccountCalls {
         screens = media.screens
         picker = media.picker
         readers = surface.readers
+        clock = OpenedClock.continuous(of: time)
         self.recording = recording
+        self.networkChanges = networkChanges
         turnRequests =
             switch surface.account.access {
             case .member: .asked
@@ -162,9 +171,10 @@ package final class AccountCalls {
         }
     }
 
-    /// What runs after the first frame: the registry's own work, the intake, the launch rings and the signalling follower.
+    /// What runs after the first frame: the registry's own work, the intake, the launch rings, the signalling follower and
+    /// the network changes.
     package var runner: AccountCallRunner {
-        AccountCallRunner(registry: registry, intake: intake, launchRings: launchRings, signals: signals)
+        AccountCallRunner(registry: registry, intake: intake, launchRings: launchRings, signals: signals, networkChanges: networkChanges)
     }
 
     /// Whether a call is placed, answered or held anywhere on the account (only one can be, ES 1.6.4).
@@ -427,13 +437,55 @@ package final class AccountCalls {
         coordinator.shutDown()
     }
 
-    /// Ends every call of the account that has not ended: a placed, answered or held call is hung up and an invite still
-    /// ringing is declined (`CallSessionRegistry.hangUp(in:)`), so no call of an account that left goes on.
+    /// Ends every call of the account that has not ended, for a quit or a departure: a placed, answered or held call is
+    /// hung up (`CallSessionRegistry.hangUp(in:)`), and an invite still ringing here, which nobody here answered, stops
+    /// ringing here and sends nothing (`stopRinging`), so it rings on on the person's other devices: leaving this Mac is
+    /// not declining the call.
     package func hangUpAll() async {
-        let rooms = Set(await registry.sessions().filter { $0.phase.activity != .finished }.map(\.call.room))
-        for room in rooms.sorted(by: { $0.rawValue < $1.rawValue }) {
-            await registry.hangUp(in: room)
+        await Self.endForLeaving(registry)
+    }
+
+    /// `hangUpAll()` over `registry`.
+    package static func endForLeaving(_ registry: CallSessionRegistry) async {
+        let open = await registry.sessions().filter { $0.phase.activity != .finished }.sorted { $0.call.room.rawValue < $1.call.room.rawValue }
+        for session in open {
+            if case .incoming = CallPhaseName(session.phase) {
+                await registry.stopRinging(session.call)
+            } else {
+                await registry.hangUp(in: session.call.room)
+            }
         }
+    }
+
+    /// How long Quit (and a log out, restart or shutdown) waits for the hang-ups it sent: what is not sent by then stays
+    /// in the account's outbox, and the next owner, the background part when it runs, sends it once it owns the account
+    /// (p95 1 s after the quit, process doc 1.8). Quit never waits longer than this for a call.
+    package static let quitHangUpBound: Duration = .seconds(2)
+    /// How long Sign Out… and Remove Guest Account… wait for the hang-ups they sent before the account stops: after
+    /// that nothing sends for the account again, so an unsent hang-up is lost, and the departure goes on.
+    package static let departureHangUpBound: Duration = .seconds(3)
+
+    /// Ends every call of `calls` (`hangUpAll()`), then waits until every call signal they submitted is delivered
+    /// or refused, at most `bound` of the clock in all, however many accounts are in a call; how many were still
+    /// unsent then.
+    package static func hangUp(_ calls: [AccountCalls], waitingAtMost bound: Duration) async -> Int {
+        for account in calls {
+            await account.hangUpAll()
+        }
+        guard let clock = calls.first?.clock else {
+            return 0
+        }
+        let deadline = clock.now.advanced(by: bound)
+        var unsent = 0
+        for account in calls {
+            if case .unsent(let count) = await account.signals.allSent(by: deadline, on: clock) {
+                unsent += count
+            }
+        }
+        if unsent > 0 {
+            Log.voip.notice("call signals were still unsent at the hang-up's bound: \(unsent, privacy: .public)")
+        }
+        return unsent
     }
 
     /// Window › Call Window: the window of the shown room's call, or of the account's active call.
@@ -638,18 +690,29 @@ nonisolated package struct AccountCallRunner: Sendable {
     let launchRings: LaunchRings
     /// The signalling follower.
     let signals: RoomCallSignals
+    /// The process's network epochs.
+    let networkChanges: any NetworkChangeSource
 
-    /// Runs the four until the calling task is cancelled.
+    /// Runs the five until the calling task is cancelled. The network epochs are subscribed to before any of them starts,
+    /// so no change between the start and the first wait is lost; each reaches the registry, which restarts ICE of a
+    /// connected call (`CallSessionRegistry.networkChanged()`).
     package func run() async {
         let registry = registry
         let intake = intake
         let launchRings = launchRings
         let signals = signals
+        let changes = networkChanges.epochAdvances()
         await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
             group.addTask("calls.registry") { await registry.run() }
             group.addTask("calls.intake") { await intake.run() }
             group.addTask("calls.launchRings") { await launchRings.run() }
             group.addTask("calls.signals") { await signals.run() }
+            group.addTask("calls.network") {
+                for await advance in changes {
+                    Log.voip.info("network epoch \(advance.epoch, privacy: .public) reaches the calls")
+                    await registry.networkChanged()
+                }
+            }
             await group.waitForAll()
         }
     }
