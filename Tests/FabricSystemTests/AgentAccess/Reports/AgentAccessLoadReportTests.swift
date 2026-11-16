@@ -41,8 +41,11 @@ struct AgentAccessLoadReportTests {
     /// AA-B4 `access.footprint`: the agent's largest footprint sampled during the load, its share over the no-client
     /// baseline, and its distance from that baseline a minute after the clients disconnected, in bytes.
     @Test func footprintUnderLoadReport() async throws {
+        // Arrange
+        let clients = 8
+
         // Act
-        let load = try await AccessLoadReportRun.footprint(clients: 8, calls: 1_000)
+        let load = try await AccessLoadReportRun.footprint(clients: clients, calls: 1_000)
 
         // Assert
         #expect(load.mediaBytes == AccessLoadReportRun.mediaSize)
