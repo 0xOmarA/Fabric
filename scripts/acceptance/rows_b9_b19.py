@@ -340,11 +340,12 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     app.ax("focus", field, check=False)
     app.set(field, status)
     confirmed = app.ax("action", field, "AXConfirm", check=False)
-    # The field also saves when it loses the focus: hand it to the Name field.
-    moved = app.ax("focus", "role=AXTextField;label=Name", check=False)
+    # Everyone sees the status, so it is saved only on Return or with Save beside the field (DESIGN 3.24); leaving the
+    # field keeps the draft. Save shows while the text differs from the server's: press it if Return left it there.
+    saved = app.ax("press", "role=AXButton;exact=Save", check=False)
     shown_field = (app.find(role="AXTextField", label=status) or {}).get("value")
-    t.note(f"the Status field reads “{shown_field}” after it was set, confirmed (exit {confirmed.returncode}) and left "
-           f"(exit {moved.returncode})")
+    t.note(f"the Status field reads “{shown_field}” after it was set, confirmed (exit {confirmed.returncode}) and "
+           f"Save pressed where it still showed (exit {saved.returncode})")
     shown = t.wait("the server to show alice's status", lambda: (
         lambda p: p if p.get("status_msg") == status else None)(presence(bob, alice.user_id)), 30)
     t.check(shown.get("presence") == "online", f"after the Status field was set the server shows alice as {shown}")
