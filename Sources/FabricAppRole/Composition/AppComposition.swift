@@ -1272,6 +1272,15 @@ nonisolated private enum EarlyActivation: Sendable, Equatable {
     case heard
 }
 
+
+extension AppComposition {
+    /// The acts the person confirmed that every account's window scope is still recording (`AccountUIScope.record`),
+    /// which Quit asks about first (`QuitPreparing`).
+    package func confirmedActsBeingSaved() -> Int {
+        sessions.values.map { $0.ui.recordsInProgress }.reduce(0, +)
+    }
+}
+
 /// What a quit request found.
 nonisolated package enum QuitProgress: Sendable, Equatable {
     /// No runtime runs: the app can terminate now.

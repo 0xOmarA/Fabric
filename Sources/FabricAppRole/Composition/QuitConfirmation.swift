@@ -136,11 +136,6 @@ extension AppComposition: QuitPreparing {
         parts.prompts.confirm(question, on: sheet) { answer($0 == .confirmed) }
     }
 
-    /// The acts the person confirmed that every account's window scope is still recording (`AccountUIScope.record`).
-    package func confirmedActsBeingSaved() -> Int {
-        sessions.values.map(\.ui.recordsInProgress).reduce(0, +)
-    }
-
     /// Asks on the main window whether to quit while a confirmed act is still being saved: "Quit Fabric?", that it may
     /// be lost and not sent, Cancel and Quit Anyway.
     package func askToQuitLosingActs(answer: @escaping @MainActor (Bool) -> Void) {
