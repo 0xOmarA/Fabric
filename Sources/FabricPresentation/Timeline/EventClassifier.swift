@@ -387,16 +387,19 @@ nonisolated struct EventClassifier {
         return event.authenticity
     }
 
+    /// The types whose edits fold into their original: a message, and a poll's start in either spelling (MSC3381).
+    private static let editableTypes: Set<String> = ["m.room.message", "m.poll.start", "org.matrix.msc3381.poll.start"]
+
     /// Whether `event` is an edit that folds into its original (DC 8.3): a message whose cleartext relation is
     /// `m.replace` and that the relations index did not refuse. Its payload type decides once it decrypts; before
-    /// that the cleartext relation alone folds it, as the index does.
+    /// that the cleartext relation alone folds it, as the index does. A poll's start is edited like a message.
     private static func foldsAsEdit(_ event: SourceEvent) -> Bool {
         guard case .folded = event.replacement else {
             return false
         }
         switch event.decryption {
-        case .notEncrypted: return event.type.rawValue == "m.room.message"
-        case .decrypted(let contents): return contents.type.rawValue == "m.room.message"
+        case .notEncrypted: return editableTypes.contains(event.type.rawValue)
+        case .decrypted(let contents): return editableTypes.contains(contents.type.rawValue)
         case .pending, .defective, .undecryptable: return true
         }
     }
