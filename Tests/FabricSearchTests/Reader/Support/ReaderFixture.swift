@@ -65,9 +65,9 @@ struct ReaderFixture {
     /// One page.
     func page(
         _ query: StructuredQuery, sort: SearchSort = .relevance, scope: SearchScope = .account, cursor: EngineCursor? = nil,
-        pageSize: Int = 30, use: UseFacts = noUse, now: Int64 = now
+        pageSize: Int = 30, use: UseFacts = noUse, now: Int64 = now, authority: any SearchAuthority = StoreAgrees()
     ) throws -> RankedPage {
-        let reader = SearchFileReader(store: file, clock: StillClock(now: now))
+        let reader = SearchFileReader(store: file, authority: AnyAuthority(base: authority), clock: StillClock(now: now))
         return try reader.page(EngineRequest(query: try engine(query, sort: sort, scope: scope), cursor: cursor, pageSize: pageSize), use: use)
     }
 
@@ -113,4 +113,39 @@ extension RankedPage {
     var texts: [String] { hits.map { $0.record.text.revealForDisplay() } }
     /// The keys of the hits, in order.
     var keys: [SearchDocKey] { hits.map(\.record.key) }
+}
+
+/// An account store that agrees with every hit.
+struct StoreAgrees: SearchAuthority {
+    func standing(of records: [SearchRecord]) throws(StoreFailure) -> AuthorityAnswer {
+        AuthorityAnswer(standings: records.map { _ in .current }, reads: Int64(records.count))
+    }
+}
+
+/// An account store that refuses the events it is told to, and records what it was asked.
+final class StoreRefuses: SearchAuthority {
+    /// The events refused, with why.
+    let refusals: [EventId: WithheldReason]
+    /// Every event asked about, in order.
+    private(set) var asked: [EventId] = []
+
+    /// A store refusing `refusals`.
+    init(_ refusals: [EventId: WithheldReason]) {
+        self.refusals = refusals
+    }
+
+    func standing(of records: [SearchRecord]) throws(StoreFailure) -> AuthorityAnswer {
+        asked += records.map(\.event)
+        return AuthorityAnswer(standings: records.map { refusals[$0.event].map(HitStanding.withheld) ?? .current }, reads: Int64(records.count))
+    }
+}
+
+/// Any authority behind one concrete type.
+struct AnyAuthority: SearchAuthority {
+    /// The authority asked.
+    let base: any SearchAuthority
+
+    func standing(of records: [SearchRecord]) throws(StoreFailure) -> AuthorityAnswer {
+        try base.standing(of: records)
+    }
 }

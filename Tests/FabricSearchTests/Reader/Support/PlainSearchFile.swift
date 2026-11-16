@@ -147,18 +147,23 @@ final class PlainSearchFile: SearchMatchStore {
 
     // MARK: SearchMatchStore
 
-    func matches(_ probe: MatchProbe) throws(StoreFailure) -> [MatchedRow] {
+    func matches(_ probe: MatchProbe) throws(StoreFailure) -> MatchBatch {
         let order = probe.newestFirst ? "DESC" : "ASC"
         let keys = try rows(
             "SELECT rowid FROM search_text WHERE search_text MATCH ? AND rowid BETWEEN ? AND ? ORDER BY rowid \(order) LIMIT ?",
             [.text(probe.plan.expression), .integer(probe.lowest.rawValue), .integer(probe.highest.rawValue), .integer(Int64(probe.limit))]
         ).compactMap { row -> Int64? in if case .integer(let key) = row[0] { key } else { nil } }
         var matched: [MatchedRow] = []
+        var orphans: [SearchDocKey] = []
         for key in keys {
             let found = try rows(
                 "SELECT r.room_id, r.sender_id, r.kinds, s.tokens FROM search_record r JOIN standin_tokens s ON s.doc_id = r.doc_id WHERE r.doc_id = ?",
                 [.integer(key)])
-            guard let row = found.first, case .text(let room) = row[0], case .text(let sender) = row[1], case .integer(let kinds) = row[2],
+            guard let row = found.first else {
+                orphans.append(SearchDocKey(rawValue: key))
+                continue
+            }
+            guard case .text(let room) = row[0], case .text(let sender) = row[1], case .integer(let kinds) = row[2],
                 case .text(let tokens) = row[3], let roomID = try? RoomId(room), let senderID = try? UserId(sender)
             else {
                 throw .corrupt
@@ -168,7 +173,7 @@ final class PlainSearchFile: SearchMatchStore {
                     key: SearchDocKey(rawValue: key), room: roomID, sender: senderID, kinds: SearchMessageKinds(rawValue: kinds),
                     instances: Self.instances(of: probe.plan, in: Self.decode(tokens))))
         }
-        return matched
+        return MatchBatch(rows: matched, orphans: orphans)
     }
 
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {

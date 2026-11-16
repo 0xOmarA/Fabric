@@ -206,12 +206,15 @@ package struct EnginePageWork: Sendable, Hashable {
     package let pageRequests: Int64
     /// Matches scored by the walk.
     package let matchesScored: Int
+    /// Point reads of the account store that checked the page's hits (`SearchAuthority`).
+    package let authorityReads: Int64
 
     /// Work from its parts.
-    package init(statementSteps: Int64, pageRequests: Int64, matchesScored: Int) {
+    package init(statementSteps: Int64, pageRequests: Int64, matchesScored: Int, authorityReads: Int64) {
         self.statementSteps = statementSteps
         self.pageRequests = pageRequests
         self.matchesScored = matchesScored
+        self.authorityReads = authorityReads
     }
 }
 
@@ -225,13 +228,17 @@ package struct RankedPage: Sendable, Equatable {
     package let ranked: RankingBound
     /// The page's counted work.
     package let work: EnginePageWork
+    /// Hits the account store refused, by reason (review of the sealed file layer, finding 6). Any at all means the
+    /// search file disagrees with the store: the caller marks it for a rebuild.
+    package let withheld: [WithheldReason: Int]
 
     /// A page from its parts.
-    package init(hits: [RankedHit], next: EngineCursor?, ranked: RankingBound, work: EnginePageWork) {
+    package init(hits: [RankedHit], next: EngineCursor?, ranked: RankingBound, work: EnginePageWork, withheld: [WithheldReason: Int]) {
         self.hits = hits
         self.next = next
         self.ranked = ranked
         self.work = work
+        self.withheld = withheld
     }
 }
 

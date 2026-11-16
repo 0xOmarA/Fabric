@@ -84,14 +84,14 @@ struct ReaderWorkTests {
     /// Every measured query's first page on `file`, and its brute-force answer.
     static func measure(_ file: PlainSearchFile) throws -> [Measured: Measurement] {
         let builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: FixedWith())
-        let reader = SearchFileReader(store: file, clock: StillClock(now: ReaderFixture.now))
+        let reader = SearchFileReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now))
         var results: [Measured: Measurement] = [:]
         for measured in Measured.allCases {
             let query = try builder.query(measured.query, sort: measured.sort, scope: .account)
             let page = try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: use)
             let plan = try #require(MatchPlan(query))
             let every = try file.matches(
-                MatchProbe(plan: plan, lowest: SearchDocKey(rawValue: 0), highest: SearchDocKey(rawValue: .max), newestFirst: true, limit: 1_000_000))
+                MatchProbe(plan: plan, lowest: SearchDocKey(rawValue: 0), highest: SearchDocKey(rawValue: .max), newestFirst: true, limit: 1_000_000)).rows
             let best: [SearchDocKey]
             if measured.sort == .newest {
                 best = Array(every.prefix(30).map(\.key))

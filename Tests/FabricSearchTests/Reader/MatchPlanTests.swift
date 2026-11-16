@@ -87,7 +87,7 @@ struct MatchPlanTests {
                         clause: .term(AnalyzedTerm(alternatives: [TermAlternative(token: token, beginning: false, grade: .folded)], parts: [])))
                 ])
             }, keys: nil, order: .newest)
-        let reader = SearchFileReader(store: fixture.file, clock: StillClock(now: ReaderFixture.now))
+        let reader = SearchFileReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now))
 
         // Act
         let plan = try #require(MatchPlan(query))

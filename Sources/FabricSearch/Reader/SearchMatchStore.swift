@@ -44,10 +44,34 @@ package struct SearchFileWork: Sendable, Hashable {
 package protocol SearchMatchStore {
     /// The matching rows of `probe.plan.expression` within the probe's keys, in key order, each with the
     /// instances of the plan's phrases (`xInst`: phrase number and word position of its first token, in the
-    /// phrase's column; none for phrases of an exclusion).
-    func matches(_ probe: MatchProbe) throws(StoreFailure) -> [MatchedRow]
+    /// phrase's column; none for phrases of an exclusion), and apart the matching keys that have no record.
+    func matches(_ probe: MatchProbe) throws(StoreFailure) -> MatchBatch
     /// The records of `keys`, in any order; a key with no record is left out.
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord]
     /// The work done on this snapshot so far.
     var work: SearchFileWork { get }
+}
+
+/// What one probe read: the rows with their records' facts, and the matching keys whose record is missing (postings
+/// and records of different times, review of the sealed file layer, finding 6).
+package struct MatchBatch: Sendable, Hashable {
+    /// The rows, in the probe's order.
+    package let rows: [MatchedRow]
+    /// Matching keys with no record.
+    package let orphans: [SearchDocKey]
+
+    /// A batch from its parts.
+    package init(rows: [MatchedRow], orphans: [SearchDocKey]) {
+        self.rows = rows
+        self.orphans = orphans
+    }
+
+    /// Matching keys read, with or without a record.
+    package var examined: Int { rows.count + orphans.count }
+
+    /// The last key read in the probe's order.
+    package func lastKey(newestFirst: Bool) -> SearchDocKey? {
+        let keys = rows.map(\.key) + orphans
+        return newestFirst ? keys.min() : keys.max()
+    }
 }
