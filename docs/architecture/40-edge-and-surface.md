@@ -4229,9 +4229,11 @@ the local query cannot match (a "Search Older Messages on the Server" button
 under the results while a searched unencrypted room's stored history does not
 reach its start, DC 14.9; each press asks for one page, CR-W6-11, CR-W6-14,
 CR-W6-15); queries carry sequence numbers and only current results apply;
-opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). The UI
-offers no relevance order: results are newest message first (DC 14.5, where
-`bm25()` carries no information, D23).
+opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). Since
+2026-11-16 the window is DESIGN.md 3.6 as rewritten to the owner's order on
+search: relevance order by default with Newest and Oldest, Slack's query
+language and filters, and the server searched by itself in place of the button
+above (DC 14.5, 14.9).
 
 Composition in the app role (W12.1, CR-W12-8): every pane, the banner, the
 quit sheet and the sheets are views over FabricUI's models, and their backends

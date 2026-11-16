@@ -5,6 +5,10 @@ a person can check, in the order of the bar's nine rules (the search brief of 20
 says whether the rule is kept, sharpened or replaced, and why. What Slack does, with sources, is in
 `search-slack.md` (cited as "Slack §n"). The resolved choices are recorded below
 
+Since 2026-11-16 the product documents carry these statements, with their IDs: DESIGN.md 3.6, C63, C64 and C.3 (the
+window), `docs/architecture/20-data-core.md` 14.5.0 (what a query means), `docs/architecture/50-agent-access.md` 15.17
+(`search_messages`). Where wording differs, those documents win; this file keeps the reasons.
+
 How to read a statement:
 
 - "must" is a requirement a test checks. Each statement has an ID (`M3`, `Q12`) for the yardstick (part E) and the tests.
@@ -240,8 +244,10 @@ space      = any Unicode white space
   that list by M26's name rules.
 - **Q16.** When the clause at the caret is the beginning of a modifier name (`fr`, `has`), and at least two letters long,
   the panel offers the modifier ("from: messages from a person").
-- **Q17.** In the focused, empty field the panel offers the modifiers as a row of short hints under the recent searches
-  (S2): "from:", "in:", "has:", "before:", "mentions:".
+- **Q17.** In the focused, empty field the panel offers a row of quick filters, each writing its clause: "In This
+  Conversation" (`in:` the open conversation), "From Me" (`from:me`), "Mentions Me" (`mentions:me`), "Has a Link"
+  (`has:link`), "In a Thread" (`is:thread`), and "More", which lists every modifier with its meaning and syntax
+  (Slack's quick filters and "More options", `search-slack.md` §4.1 and DESIGN 3.6.2).
 
 ---
 
@@ -345,8 +351,8 @@ The coverage note is the first row of every tab (DESIGN 3.6.3's place and look, 
 | State | Words |
 |---|---|
 | Everything in scope is searched | (no note) |
-| Some history not yet on this Mac | "Searched back to March 2024 in 3 conversations. Older messages are still downloading." with "Show conversations" |
-| Messages waiting for keys | "12 messages in 2 conversations can't be read yet, so they weren't searched." with "Show conversations" |
+| Some history not yet on this Mac | "Searched back to March 2024 in 3 conversations. Older messages are still downloading." with "Show Conversations" |
+| Messages waiting for keys | "12 messages in 2 conversations can't be read yet, so they weren't searched." with "Show Conversations" |
 | Messages that will never be readable (keys withheld or lost) | "40 messages in 1 conversation can't be decrypted, so they weren't searched." |
 | Indexing after an upgrade or a repair | "Still preparing search: 62% of messages are searchable so far." |
 | Server search running | "Searching older messages on example.org…" |
@@ -355,7 +361,7 @@ The coverage note is the first row of every tab (DESIGN 3.6.3's place and look, 
 | Server that does not search | "example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched." |
 | Ranking bounded (R11) | "Ranked among the newest 5,000 matches." |
 
-- **C4.** "Show conversations" lists each incomplete conversation with its limit: "Searched back to 12 March 2024",
+- **C4.** "Show Conversations" lists each incomplete conversation with its limit: "Searched back to 12 March 2024",
   "History not downloaded", "12 messages can't be read yet". The list is complete, not a sample.
 - **C5.** A note never says "all" or "everything" while any part of the scope is incomplete, and "Nothing turned up"
   (S11) is never shown alone while coverage is incomplete: the note stays above it.
@@ -417,9 +423,10 @@ preview; the results gain a People tab, a filter row and a sort menu; scope beco
 
 ### 6.2 The suggestions panel, state by state
 
-- **S2. Focused, empty:** "Recent Searches", up to 5 queries, newest first, each a `clock` row whose Return or click
-  runs it; a trailing "Clear" on the header removes them all (choice O6). Then a row of modifier hints (Q17). Then
-  "Recent Conversations" and "Recent Photos" as DESIGN 3.6.2 has them. With no recent searches the section is absent.
+- **S2. Focused, empty:** the quick-filter row (Q17); then "Recent Searches", up to 5 queries, newest first, each a
+  `clock` row whose Return or click runs it, with an `xmark` on the selected row that removes it and a trailing "Clear"
+  on the header that removes them all (choice O6); then "Recent Conversations" and "Recent Photos" as DESIGN 3.6.2 has
+  them; then a footer of key hints. With no recent searches the section is absent.
 - **S3. Typing a term** (not at a modifier): top to bottom, (1) the parsed address row (DESIGN, kept); (2) the query row
   "Search for “text”" with Return; (3) "Filters": up to two rows that turn a term into a filter when it names a person
   or a conversation by M26 ("from: Ava Chen", "in: #design-review"); choosing one rewrites that term as the modifier
@@ -522,7 +529,7 @@ back.
 - **T2.** A correction is a word that exists in this account's indexed messages; it is never invented.
 - **T3.** When the query as typed finds at least one message, it is shown as typed; corrected forms are not mixed in.
 - **T4.** When the query as typed finds nothing and a correction finds something, the results are the corrected query's,
-  under the line "Showing results for **seach** → **search**." with a link "Search for “seach” instead".
+  under the line "Showing results for **search** instead of seach." with a link "Search for “seach” instead".
 - **T5.** When the query as typed finds fewer than 3 messages and a correction finds at least three times as many, the
   typed results show, under the line "Did you mean **search**?", which runs the corrected query.
 - **T6.** Corrected matches rank last among quality grades (R4).

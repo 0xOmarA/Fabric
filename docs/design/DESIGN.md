@@ -543,7 +543,7 @@ exclusions of 1.4, is a defect for the rubric.
 | Health (ES 1.8.11, PN) | Tiers 1 and 2 are 28 pt lines at the bottom of the list pane; tier 3 is a banner across the top of the conversation card, under the header [C36 Health line], [C37 Banner], [S20], [D27]. | Slack has one service. Fabric watches several servers, a local store and a background agent. |
 | Locked account, or a store that cannot open (account locking, v1.12; DC) | Slack's full-page failure layout on the conversation card: a 48 pt symbol, a 22 pt headline, one sentence, one primary button. The account tile still switches accounts [S31]. | Slack signs you out instead. |
 | Public room directory and space browser (`directory.yaml`, `list_public_rooms.yaml`, `spaces.md`) | Slack's channel browser page with server and network chips. Unjoined rooms are found only here, never in search [S16]. | Matrix directories are per server and can cover bridged networks. |
-| Search (`search.md`, W6.3) | Master-detail in the content area with the scope Everywhere or In #room, the tabs All, Messages, Conversations and Files, the coverage note "Encrypted conversations are searched on this Mac.", and "Search Older Messages on the Server" with the server's coverage sentence [S6], [D15], [D52]. | Slack searches its own servers. Fabric searches encrypted conversations on this Mac, and the server sees only unencrypted history. |
+| Search (`search.md`, W6.3; the owner's order of 2026-11-16) | Master-detail in the content area: the field's text holds Slack's query language, quick filters and recent searches in the panel, the tabs All, Messages, Files, Conversations and People with counts, the filter row (From, In, Date, Has or Type) and the sort (Most Relevant, Newest, Oldest), and a coverage note that says exactly what was not searched; the server is searched by itself for unencrypted history [S6], [D15], [D52], 3.6. | Slack searches its own servers. Fabric searches encrypted conversations on this Mac, and the server sees only unencrypted history. |
 | Matrix-only settings (`admin.md` with `m.account_moderation`; EI 1.18 and 1.30; `third_party_invites.md`; `invite_permission.md`, v1.18; account management APIs) | Account moderation, shared history, key sharing and pending third-party invitations are sections of the right card and the details sheet's Settings tab, as Slack's labelled cards with Edit links [S13], [S18]. Account management, invitation blocking and the key sharing policy are Settings panes; on OAuth servers the server's account page opens in the browser [S24]. | Slack's account and admin settings live on Slack's own servers. |
 
 | Tuned for macOS 27 and Liquid Glass | Tuning | Why |
@@ -567,6 +567,10 @@ disabled stand-in for them, and the critic fails any render that shows one
 labels and symbols, as whole words and in the context given; what follows
 "allowed:" is Fabric's own and passes.
 
+Search's modifiers, filter chips, sort menu, recent searches and People tab
+left this table on 2026-11-16: the owner ordered Slack-level search that day
+(C.3 item 7, 3.6). Slack AI's search answers stay below.
+
 | Slack feature | Seen in | `FeatureAudit` matches |
 |---------------|---------|------------------------|
 | Workflows, Workflow Builder, the Tools tab, workflow badges and steps | `shell/034` | "Workflow", "Workflow Builder", "Tools" as a tab |
@@ -588,7 +592,6 @@ labels and symbols, as whole words and in the context given; what follows
 | "Also send to #channel" and "replied to a thread:" rows | `threads/016`, `composer/017` | "Also send to" |
 | The Drafts & sent view (Fabric keeps drafts per conversation and thread and lists none) | `composer/025` | "Drafts & sent" |
 | Activity's tabs, filters, saved views, the Dense and Detailed toggle, bulk selection, Clear and snooze, reaction notifications | `activity/002`, `activity/006`, `activity/008`, `activity/012` | "Activity" for mentions (allowed: the activity log in Settings > Agents), "Dense", "Detailed", "Snooze" |
-| Search modifiers and filter chips (from:, in:, has:, during:), the Filter By modal, the sort menu, recent searches, the People tab | `search/008`, `search/010`, `search/039`, `search/016` | "from:", "in:", "has:", "during:", "Recent searches", "People" as a search tab |
 | Channel templates, naming prefixes, the description field, archive and unarchive, delete channel, channel IDs | `channel-management/003`, `channel-management/008`, `channel-management/035`, `channel-management/036` | "Archive" or "Unarchive" as an action, "Delete channel", "Channel ID", "Template" in room creation |
 | The bookmarks bar, folder tabs, custom tabs and the add-tab menu | `channel-header/024`, `channel-header/025`, `channel-header/053` | "Bookmark", "Add a bookmark", "Add tab" |
 | Mark unread on one message (Fabric's Mark as Unread is per conversation, `m.marked_unread`) | `message-actions/048` | "Mark unread" in the message menu (allowed: Mark as Unread on a conversation) |
@@ -1865,7 +1868,7 @@ white rim), as Slack's dark results are; in light they are white with a hairline
 | `prefsNavFocusRing` | #2E629E | #2A9BC2 | #0B4F84 | #5CC0E6 | the Settings window's pane list, on `cardBackground`, `prefsNavHover` and `prefsNavFocusHalo` | ring 3:1. L 6.26, D 5.29, L IC 8.52, D IC 8.16; on `prefsNavHover` L 5.69, D 4.22, L IC 7.14, D IC 5.79; on `prefsNavFocusHalo` L 4.53, D 3.18 | 3.24 the keyboard's 1 pt focus line round Add Account…'s pill, Slack's focus line: #2E629E in light (`channel-management/032`) and #2A9BC2 in dark (`channel-management/042`, on #1A1D21), each measured; it is not `prefsNavSelected`'s #1264A3, so the focus never reads as a second selection beside the chosen row (new role, 2.6.15) |
 | `prefsNavFocusHalo` | #C2E0EF | #1F4655 | #C2E0EF | #1F4655 | the Settings window's pane list, on `cardBackground` | decorative; the line carries the 3:1 | 3.24 the 3 pt halo round that line, Slack's focus halo: #C2E0EF in light (`channel-management/032`, 7 px at 2x) and #1F4655 in dark (`channel-management/042`, 3 px at 1x) (new role, 2.6.15) |
 | `securityMark` | #1264A3 | #1D9BD1 | #0B4F84 | #5CC0E6 | card | glyph 3:1. L 6.22, D 5.37, L IC 8.52, D IC 8.16 | 3.14.13 the devices list's verified seal and 3.24 the pane list's unverified-Mac dot: Slack's own blues (#1264A3 light, #1D9BD1 dark), never the system accent (new role, 2.6.15) |
-| `spinnerArc` | #1D9BD1 | #1D9BD1 | #1264A3 | #5CC0E6 | card | glyph 3:1. L 3.15, D 5.37, L IC 6.22, D IC 8.16 | C69, the forms and the searches that wait on the server (C63's people search, C64's server row): the arc of Slack's spinner (`SlackSpinner`, `search/030`, `search/031`: a 16 pt blue arc, #1D9BD1), never the system's spinner (new role, 2.6.15) |
+| `spinnerArc` | #1D9BD1 | #1D9BD1 | #1264A3 | #5CC0E6 | card | glyph 3:1. L 3.15, D 5.37, L IC 6.22, D IC 8.16 | C69, the forms and the searches that wait on the server (C63's people search, C64's count spinners and the coverage note while the server is searched): the arc of Slack's spinner (`SlackSpinner`, `search/030`, `search/031`: a 16 pt blue arc, #1D9BD1), never the system's spinner (new role, 2.6.15) |
 | `prefsNavHover` | #F4F4F4 | #2B2F32 | #EBEBEB | #33373B | the Settings window's pane list, on `cardBackground` | decorative; `nameText` on it L 15.64, D 12.81, L IC 17.62, D IC 12.00; the `prefsNavGlyph` glyphs L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane list's hover pill: Slack's Preferences hover grey, which measures #F4F4F4 and #2B2F32 (`preferences/003`, `004`); `rowHover` is plum-tinted and darker in dark (new role, 2.6.15) |
 | `prefsNavGlyph` | #575757 | #B4B7BB | #404040 | #CCCFD3 | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | glyph 3:1. L 7.23, D 8.40, L IC 10.37, D IC 10.82; on `prefsNavHover` L 6.57, D 6.71, L IC 8.70, D IC 7.67 | 3.24 the pane rows' symbols: Slack's Preferences glyph grey, a neutral grey whose stroke cores measure #545454 to #5A5A5A in light (`preferences/003`, `026`, `028`, `040`) and #B1B5B8 to #B6B7BB in dark (`004`, `027`); `metaText` is plum-tinted, lighter in light and darker in dark (new role, 2.6.15) |
 | `prefsNavText` | #0F0F0F | #FFFFFF | #000000 | #FFFFFF | the Settings window's pane list, on `cardBackground` and `prefsNavHover` | 4.5:1. L 19.17, D 16.91, L IC 21.00, D IC 16.91; on `prefsNavHover` L 17.43, D 13.50, L IC 17.62, D IC 12.00 | 3.24 the pane list's labels (pane names, account names, Add Account…): Slack's Preferences row ink, whose cores measure #0F0F0F in light and #FFFFFF in dark (`preferences/003`, `004`); `nameText` is plum-tinted (#1D1C1D) and greyer in dark (new role, 2.6.15) |
@@ -2280,7 +2283,7 @@ What changed when B became the shipped light values:
 | Composer placeholder | `tertiaryLabelColor` ([Dir 6.2]) | `secondaryLabelColor` | see 2.6.10 |
 | Dark IC values | only the a11y render's | every role | four values per role; derived here and computed above |
 | Ring gap | `#5C2066`, `#340C38` | dropped | C28 cuts marks out, so the gap shows the field itself |
-| Menu highlight | painted in the mockups | system | `NSMenu` draws its own; the search scope control is Fabric's own chips (3.6.3) |
+| Menu highlight | painted in the mockups | system | `NSMenu` draws its own; the search filter row is Fabric's own chips (3.6.3); its Date, Has, Type and sort menus are the system's |
 | Dark `listSelectedText` | #FFFFFF, 7.55:1 | #EDBBF7, 4.69:1 m; D IC keeps #FFFFFF | round 1 of the Slack match (2026-11-09): Slack's selected row text is pink-white and never white (owner-02's brightest #F8D8F9, sidebar/042 #FFD6FF, 046 #FED7FF); it is text, not a surface, so [D42]'s no-pink rule for surfaces does not bar it. Round 1 drew #FCD3FF; round 2 measured the text cores again (owner-02 a flat #EDBBF7 over 68 of 82 core pixels; 042 #FAD7FD, 046 #FDD4FE, dark-extra/001 #FAD6FE) and drew #F5CFF9, nearer the owner's capture; round 3 (2026-11-10) draws the owner's capture's core #EDBBF7 itself, since the owner's own captures are the strongest evidence. The fill stays Slack's #7D3886 (2.6.12) |
 | Rail dots | `railBadge`, #CC9ED6 in dark, in C29 | `railDot`, #FBEFFF in dark | [Pal]'s own table gives the unread-elsewhere dot #FBEFFF; a dot carries no count, so it does not take the badge's lilac |
 | Dark `syntaxKeyword` | Xcode's #FF7AB2, D IC #FF9CC6 | #FD8F3F, D IC #FFAE70 | the last hot-pink value on the dark screen; red is kept for failure (2.6.9) |
@@ -2423,7 +2426,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Job | Symbol | Where | Size, weight and rendering | Source |
 |-----|--------|-------|----------------------------|--------|
 | Back, Forward | `arrow.left`, `arrow.right` | the band, plain arrows | 15.5 regular (14 x 11.5 pt of ink, Slack's 14 x 12, a 1.5 pt stroke) in `railGlyph`; at 42 percent when unavailable | 3.3.2; owner/02, shell/063 |
-| Search | `magnifyingglass` | the band's field (13.5 regular, 13 pt square of ink as Slack's, `railLabel`), Find in Conversation in the header (17.5, 17 pt of ink as Slack's), Search Older Messages on the Server (12.5 semibold), a picker's search field | template | 3.3.2, [C35], [C64] |
+| Search | `magnifyingglass` | the band's field (13.5 regular, 13 pt square of ink as Slack's, `railLabel`), Find in Conversation in the header (17.5, 17 pt of ink as Slack's), the suggestions' query row (13.5 regular), a picker's search field | template | 3.3.2, [C35], [C64] |
 | Clear search | `xmark.circle.fill` | the toolbar field while it holds text | 13 regular | [C63] |
 | Help | `questionmark.circle` | the band's trailing end, a plain button that opens Fabric Help | 18 regular (18 pt of ink, as Slack's) in `railGlyph` | 3.3.2; owner/02 |
 | Rail Home | none: Slack's house, 17 x 17 pt vectors (SlackGlyph.home, an outline with a dot for the window; SlackGlyph.homeFilled when selected, the window cut out), as SF Symbols has no match | rail tab | in `railGlyph` | [C31]; shell/002, shell/017 |
@@ -2636,7 +2639,7 @@ tiles, badges, + circle and own avatar, the account tile, sidebar rows and
 section headers, the selected row, the list header and its Filter and New
 Message buttons, health lines, the channel title, topic, star, badge slot
 (including "Not encrypted"), tab row and buttons (the facepile, the call split
-button, the bell, Find and More: [C35]), the search scope control and result
+button, the bell, Find and More: [C35]), the search filter row, sort and result
 tabs, result cards, code blocks and their copy button, attachments, link
 previews, polls, stickers, banners and the "Only visible to you" band, the
 room intro, empty, loading and locked states, and the contents of sheets,
@@ -7119,7 +7122,7 @@ Additions of CR-W14-22:
   container, no glass on glass);
   `reduceTransparencyLeavesNoFabricTranslucency` (2.9).
 
-#### C63 Search field and suggestions panel (owner W14.18; replaces 3.6's revision 2 sidebar field)
+#### C63 Search field and suggestions panel (owner W14.18; revised 2026-11-16 to the owner's order on search)
 
 - The field is the toolbar's centred `NSSearchToolbarItem` (D15), a 28 pt
   capsule of toolbar glass whose width and place 3.3 gives; the system draws
@@ -7131,103 +7134,108 @@ Additions of CR-W14-22:
   search field in the window.
 - Placeholder: "Search all of example.org", naming the server of this
   window's account; with two signed-in accounts on that server, the full user
-  ID, "Search @noor:example.org". Scoped to a conversation (Find in
-  Conversation ⌥⌘F, or the header's Find button): "Search in
-  #design-review", written as the composer's placeholder writes the room.
-  While the field holds text, its trailing side, before the clear button,
-  names the scope in 12.5 pt: "example.org" or "in #design-review". The
-  scope words and the clear cross take the band field's secondary ink
-  (`BandSearchField.secondaryInk`): `railLabel`, at 88 percent in light as
-  Slack's are slightly translucent on its aubergine field (the gallery's
-  search), never solid white. AppKit's search field has no token API, so the scope is
-  never drawn as a token.
+  ID, "Search @noor:example.org".
+- The text is the query (Q9): modifier clauses are text, drawn token-like
+  through the field editor's temporary attributes (`searchTokenFill` behind
+  `searchTokenText`, radius 3; an unresolved clause with a dotted `metaText`
+  underline instead), never as a separate token object. Find in Conversation
+  (⌥⌘F) and the header's Find button write `in:` and the conversation at the
+  start of the text (Q14).
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
-- Suggestions panel (`search/005`, `search/006`): 2.9.1 layer 4's menu-style panel, a
-  borderless child panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge on the
-  field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt
-  inside the window, as tall as its rows up to 480 pt, radius 12, no scrim
-  and no arrow. Rows are 32 pt with 12 pt horizontal insets; section headers
-  12 pt Semibold `metaText`, 24 pt tall; the selected row is a full-bleed
-  `prefsNavSelected` bar with `prefsNavSelectedText` words (Slack's #1163A2
-  with white, `search/007`), never the system accent. ↑, ↓, Return and Escape reach it through the field's
+- Suggestions panel: 2.9.1 layer 4's menu-style panel, a borderless child
+  panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge
+  on the field's, 6 pt below it, as wide as the field but at least 560 pt,
+  kept 8 pt inside the window, as tall as its rows up to 480 pt, radius 12,
+  no scrim and no arrow. Rows are 32 pt with 12 pt horizontal insets (message
+  rows 52 pt); section headers 12 pt Semibold `metaText`, 24 pt tall; the
+  selected row is a full-bleed `prefsNavSelected` bar with
+  `prefsNavSelectedText` words (Slack's #1163A2 with white), never the system
+  accent. ↑, ↓, Return, Tab and Escape reach it through the field's
   `doCommand(by:)`.
-  - Focused and empty: "Recent Conversations", up to six rows (a 20 pt
-    avatar, or the room's glyph on a 20 pt `tileFill` tile, and the name in
-    13.5 pt); "Recent Photos" with "Show More" (12 pt Semibold `link`): one
-    line of up to six 72 pt square thumbnails (radius 8, 6 pt apart), each
-    with the sender's 20 pt avatar at its top trailing corner. No Links
-    section (1.4), no recent searches and no People section (Slack's,
-    excluded). With neither section there is no panel.
-  - With text: a parsed address first ("Open #room:server" with `number`,
-    "Message @user:server" with `bubble.left`); then the query row
-    (`magnifyingglass`, the query in 13.5 pt Semibold, "Search messages,
-    conversations and files" in `metaText`), whose Return opens the results
-    [C64]; then "Conversations", up to eight matches from DC's local index
-    with the matched characters on `searchMatchFill` (the quick switcher). In
-    a scoped search only the query row shows.
+  - Focused and empty (S2): the quick-filter row (30 pt chips "In This
+    Conversation", "From Me", "Mentions Me", "Has a Link", "In a Thread",
+    "More"); "Recent Searches" (up to five, `clock`, "Clear" trailing the
+    header, `xmark` on the selected row); "Recent Conversations" (up to six);
+    "Recent Photos" with "Show More"; the key-hint footer (28 pt keycaps and
+    words in `metaText`).
+  - With text (S3): the parsed address row; the query row ("Search for" and
+    the query in Semibold) and, with a conversation open, "Search in
+    #design-review"; "Filters" (a term that names a person or conversation
+    offered as `from:` or `in:`); "Conversations" (up to five); "People" (up
+    to three); "Messages" (up to three 52 pt rows: 28 pt avatar, Bold name,
+    context and time in `metaText`, one line of body with matches on
+    `searchMatchFill`).
+  - At a modifier (S5): that modifier's values only. Starting a modifier name
+    (S6): the modifier first. The filter list ("More"): every modifier with
+    its meaning and its syntax trailing in `metaText`. Unresolved (S7),
+    missing (S8) and too-short prefix (S9) rows: one `metaText` row with its
+    sentence (3.6.2 gives every word).
 - Escape clears the field, closes the panel and the results, and restores
   the content area as it was before search opened (3.6.6).
-- VoiceOver: the panel is a list with section headings; its result count is
-  announced after typing stops for 1 s.
+- VoiceOver: the panel is a list with section headings and a group of quick
+  filter buttons; its result count is announced after typing stops for 1 s.
 - Checks (3.6 names them): `searchFieldIsTheToolbarsCentredItem`;
   `windowTitleAndSearchPlaceholderNameTheAccount`;
-  `twentyFastKeysAfterCommandFAllReachTheSearchField` (replaces
-  `twentyFastKeysAfterCommandFAllReachSidebarSearch`);
-  `findInConversationScopesTheField`; `searchSuggestionsShowRecentsAndPhotos`;
+  `twentyFastKeysAfterCommandFAllReachTheSearchField`;
+  `findInConversationWritesInClause`; `modifierClausesDrawAsTokensAndStayText`;
+  `searchSuggestionsShowQuickFiltersRecentSearchesAndRecents`;
+  `quickFilterWritesItsClause`; `recentSearchesKeepFiveSealedAndClear`;
   `parsedAddressRowComesFirst`; `conversationSuggestionsFollowEachKeystroke`;
+  `messageSuggestionsUseTheLastTermAsABeginning`; `modifierValuesFollowTheColon`;
+  `unresolvedFilterSaysSoAndOffersMatches`; `oneLetterShowsNoMessageSuggestions`;
   `fiveThousandRoomSuggestionQueryStaysWithinItsWorkCount`;
   `searchFromMentionsReturnsToMentionsOnEscape`.
 
-#### C64 Search results card and rows (owner W14.18; replaces 3.6's revision 2 result rows)
+#### C64 Search results card and rows (owner W14.18; revised 2026-11-16 to the owner's order on search)
 
 ```
- ╭───────────────────────────────────────────╮
+ ╭─────────────────────────────────────────────╮
  │ Results for "glass"                         │  50 pt title row
- │ All 25  Messages 18  Conversations 3  Files │  36 pt tab row, hard edge at 87 pt
+ │ All 25  Messages 18  Files 4  Conversa… 3 … │  36 pt tab row, hard edge at 87 pt
  │─────────────────────────────────────────────│
- │ [Everywhere] [In #d…]                       │  scope chips' row, under the edge
- │ ⛉ Encrypted conversations are searched on   │  coverage note
- │   this Mac.                                  │
- │ [#] glass-experiments                        │  conversation row, 46 pt
- │     Not encrypted · 48 members               │
- │ ╭ # glass-experiments                     ╮  │  message card, radius 10
- │ │ (BO) Ben Ortiz  10:02 AM                │  │
- │ │      The composer is one [glass] shape… │  │
- │ ╰─────────────────────────────────────────╯  │
- │ [ ⌕ Search Older Messages on the Server ]    │  server row, 34 pt
- │   example.org searches the history of…       │  footnote
- ╰───────────────────────────────────────────╯
+ │ [From ⌄] [In ⌄] [Date ⌄] [Has ⌄] [Most R… ⌄]│  filter row, 28 pt chips, sort trailing
+ │ ⛉ Searched back to March 2024 in 3 conv…    │  coverage note
+ │ ╭ # glass-experiments          Oct 28th ╮   │  message card, radius 10
+ │ │ (BO) Ben Ortiz                        │   │
+ │ │      The composer is one [glass] sha… │   │
+ │ │      (●●) 3 replies  Last reply 2 da… │   │  thread line
+ │ ╰───────────────────────────────────────╯   │
+ ╰─────────────────────────────────────────────╯
 ```
 
 - The results card sits in the content area as D52 and 3.6.3 place it
   (master-detail; below 980 pt it replaces the conversation and Back
   returns; it also does so while a list pane the person showed leaves too
   little room for the results card and the conversation card at their 400 pt
-  minimums beside it, since the list pane keeps its 200 pt, 3.3.3; revised
-  2026-11-13). Content layer; nothing in it is glass.
+  minimums beside it, since the list pane keeps its 200 pt, 3.3.3). Content
+  layer; nothing in it is glass.
 - Header, 131 pt: the title row (50 pt, 18 pt leading inset) with 'Results
-  for "glass"' in 16.5 pt Bold `labelColor` (`searchTitle`); the tab row (36
-  pt, tabs 20 pt apart): All, Messages, Conversations and Files, each a 13 pt
-  Semibold label and its count in 13 pt Medium `metaText`, the selected tab
-  in `labelColor` with the 2 pt `tabUnderline` bar on the hard edge, which
-  ends at 87 pt as the conversation header's does, so the two edges meet in
-  one line when a result opens beside the results; then, 12 pt under the
-  edge from the title's inset in a row of their own as Slack's filter row
-  sits under its tabs (`search/021`), the scope, two of Slack's filter chips
-  drawn by Fabric (28 pt, not glass, the chosen one filled with
-  `filterChipChosen`, 3.6.3) with "Everywhere" and "In #design-review" (the
-  second only when a conversation was open or the search was scoped), with 4
-  pt under them. Tabs never hide; an empty
-  one reads "0". The tabs and the scope are the only filters: no from:, in:,
-  has: or date chips, no sort menu, no People tab, no recent searches
-  (`search/020` shows Slack's; Fabric draws none).
-- Coverage note, the first row of every tab: `checkmark.shield` at 13 pt and
-  12.5 pt `metaText` (`searchCoverage`), 10 pt above, 18 pt side insets:
-  "Encrypted conversations are searched on this Mac." when the scope holds an
-  encrypted conversation, with "2 are still being indexed." while indexing
-  runs, and offline "Server results appear when you're back online." (3.6.3
-  gives every variant).
+  for "glass"' in 16.5 pt Bold `labelColor` (`searchTitle`), the whole query
+  with its clauses; the tab row (36 pt, tabs 20 pt apart): All, Messages,
+  Files, Conversations, People, each a 13 pt Semibold label and its count in
+  13 pt Medium `metaText` ("2,408", "1,000+", or a 14 pt `spinnerArc` spinner
+  until known), the selected tab in `labelColor` with the 2 pt `tabUnderline`
+  bar on the hard edge, which ends at 87 pt as the conversation header's
+  does; then, 12 pt under the edge, the filter row.
+- Filter row: chips 28 pt, radius 6, 10 pt side padding, 8 pt apart, a 12 pt
+  symbol, the words in 13 pt Semibold and a 9 pt `chevron.down`; unchosen on
+  `cardBackground` with a 1 pt `controlEdge`; chosen filled `filterChipChosen`
+  with `filterChipChosenText` words naming the value and an `xmark` in place of
+  the chevron. Messages and All: From, In, Date, Has; Files: From, In, Date,
+  Type; none on Conversations and People. "Clear Filters" in 13 pt Semibold
+  `link` after the chips when any is chosen. The sort chip ("Most Relevant",
+  "Newest", "Oldest", a pop-up button over a system menu) trails the row on
+  Messages, Files and All, and drops to its own trailing line when the row is
+  too narrow. From and In open a 260 pt popover (search field, "Recent" and
+  "Suggestions", 26 pt checkbox rows); Date, Has and Type are system menus.
+- Coverage note, the first row of every tab under the filter row:
+  `checkmark.shield` at 13 pt (or a 12 pt `spinnerArc` while the server is
+  searched) and 12.5 pt `metaText` (`searchCoverage`) with its link in 12.5 pt
+  Semibold `link`, 10 pt above, 18 pt side insets, at most three lines; its
+  sentences are 3.6.3's table, word for word.
+- Correction line above the first hit (T4, T5): 13.5 pt `bodyText`, the
+  corrected word Bold, the way back in `link`.
 - Group headers (All tab): 13 pt Bold `labelColor` (`searchGroup`), with
   "Show All 5" in 12.5 pt Semibold `link` trailing where a group is cut.
 - Conversation row, 46 pt, 18 pt side insets: a 32 pt tile (radius 8) with
@@ -7236,69 +7244,68 @@ Additions of CR-W14-22:
   with matches on `searchMatchFill` behind `searchMatchText`; under it a 12
   pt `metaText` line (`searchRowDetail`): "Not encrypted · 48 members" (with
   an 11 pt `shield.slash`), "48 members", "12 members ·
-  matrix.example.net" for a room on another server, "Space · 6
-  conversations", "Invitation from Ava Chen". Only conversations and spaces
-  the account is in or invited to; rooms it is not in belong to Browse
-  Public Rooms [S16] (D52).
-- Message card: 14 pt side margins, 6 pt apart, radius 10, a 1 pt `hairline`
-  edge on `cardBackground`, padding 9 pt top, 12 pt sides, 10 pt bottom. The
-  context line in 12 pt `metaText` (`searchCardContext`) with an 11 pt
-  symbol: `number` or `lock` and the room; `text.bubble` and "Thread in
-  #design-review"; `bubble.left` and the person for a direct conversation;
+  matrix.example.net", "Space · 6 conversations", "Invitation from Ava
+  Chen". Only conversations and spaces the account is in or invited to;
+  rooms it is not in belong to Browse Public Rooms [S16] (D52).
+- Person row, 46 pt, 18 pt side insets: a 32 pt avatar (radius 8), 10 pt, the
+  display name in 14 pt Semibold with matches marked, under it the user ID in
+  12 pt `metaText` and " · Direct message" where one exists.
+- Message card: 14 pt side margins, 6 pt apart, radius 10, on `resultCard`
+  with a 1 pt `resultCardEdge`, padding 9 pt top, 12 pt sides, 10 pt bottom.
+  The context line in 12 pt `metaText` (`searchCardContext`) with an 11 pt
+  symbol: `number` or `lock` and the room; `text.bubble` and "Reply in thread
+  in #design-review"; `bubble.left` and the person for a direct conversation;
   a hit only the server found adds the "On Server" chip (a 16 pt capsule on
-  `tileFill`, `globe` at 9 pt, 10.5 pt Semibold `metaText`); the time
-  trailing in 11.5 pt `metaText` (`searchCardTime`, `RelativeTimeStyle
-  .resultTime`, the date in words). 6 pt below: the sender's 28 pt avatar (radius 6), 10 pt, the
-  name in 13.5 pt Bold, and the body in 13.5/19, at most four lines, drawn
-  by the transcript's row renderer [C40] at the card's width (SEARCH-04), so
-  it shows the current text, pills and [S8.3]'s placeholders. Matched words
-  (the server's `highlights` for server hits) sit on `searchMatchFill` behind
-  `searchMatchText`, Semibold. A name or topic change the server found is a
-  card whose body is its system row [C46]. The chosen card takes
-  `selectedCardTint` and a 1.5 pt `accent` edge.
+  `tileFill`, `globe` at 9 pt, 10.5 pt Semibold `metaText`); the time trailing
+  in 11.5 pt `metaText` (`searchCardTime`, `RelativeTimeStyle.resultTime`).
+  6 pt below: the sender's 28 pt avatar (radius 6), 10 pt, the name in 13.5 pt
+  Bold, and the body in 13.5/19, at most four lines (the four around the first
+  match, with a leading "…", when it lies lower), drawn by the transcript's
+  row renderer [C40] at the card's width (SEARCH-04). Every word that matched,
+  in the form the message has it, sits on `searchMatchFill` behind
+  `searchMatchText`, Semibold (the server's `highlights` for server hits). A
+  thread root or reply adds a 20 pt line 6 pt under the body: up to four 16 pt
+  avatars, "4 replies" in 12.5 pt Semibold `link`, "Last reply 3 days ago" in
+  12 pt `metaText`. A name or topic change the server found is a card whose
+  body is its system row [C46]. The chosen card takes `selectedCardTint` and a
+  1.5 pt `accent` edge.
 - Files: photos and videos as 96 pt square thumbnails (radius 8, a 1 pt
   `hairline`, 6 pt gaps) with the sender's 20 pt avatar at the top trailing
   corner; documents as 52 pt rows with a 36 pt `QLThumbnailGenerator`
   thumbnail (radius 6), the name in 13.5 pt Semibold with matches marked and
-  "Ava Chen · #design-review · Oct 12" in 12 pt `metaText`.
-- Server row: the last row of the Messages group and tab, an outlined row
-  button 34 pt tall, the card's width less 28 pt, radius 9, 12 pt below the
-  last card, holding `magnifyingglass` at 12.5 pt Semibold and the title in
-  13 pt Semibold (`serverSearchButton`); under it the server's footnote in
-  11.5 pt `metaText` (`searchFootnote`), centred. Its states and gating
-  (offered, searching, failed, finished, unsupported; a full account only; a
-  scope with an unencrypted room whose coverage is `gapsRemain`;
-  `M_UNRECOGNIZED` as not searching until relaunch; offline disabled) are
-  3.6.4's, unchanged from revision 2's CR-W14-18 rules.
+  "Ava Chen · #design-review · Oct 12th" in 12 pt `metaText`.
 - Opening a result (3.6.5): the chosen conversation opens beside the
   results at the event (focus, [S8.6]); the row flashes `jumpFlashTint` with
   its `jumpFlashBar` for 1 s [C40] and keeps its matched words on
   `searchMatchFill` until another result is chosen.
-- States (3.6.6): loading (the header at once, then skeleton cards after
-  150 ms, no shimmer); no results ([C38]'s symbol state: `magnifyingglass`,
-  "Nothing turned up", "You may want to try using different keywords,
-  checking for typos, or adjusting filters.", then the server row where
-  offered), the same on every tab; offline; indexing; error ("Search isn't available right now."
-  in 13 pt `metaText` with an outline `exclamationmark.triangle` and an
-  outlined Try Again, never red, never a toast). Increase Contrast: cards gain
-  the 1 pt IC `hairline` edge; match and selection roles take their IC
-  values.
+- States (3.6.6): loading (the header at once with count spinners, then
+  skeleton cards after 150 ms, no shimmer); no results ("Nothing turned up"
+  and "You may want to try using different keywords, checking for typos, or
+  adjusting filters.", under the coverage note when coverage is incomplete,
+  with "Clear Filters" when filters are chosen), the same on every tab;
+  unresolved filter; offline; indexing; error ("Search isn't available right
+  now." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an
+  outlined Try Again, never red, never a toast). Increase Contrast: cards and
+  chips gain their IC edges; match and selection roles take their IC values.
 - VoiceOver: results are a list with group headings; "25 results" is
-  announced when the card opens; a message card reads context, sender, time,
-  body, then "on server" where it applies; the server row is a button, and
-  "Searching the server" and the new count are announced.
-- Checks (3.6 names them): `searchHasNoFilterChips`;
-  `messageResultsAreMessageCards` (replaces `messageResultsAreMiniBubbles`);
-  `conversationResultsListOnlyJoinedAndInvited`;
-  `coverageNoteFollowsScopeAndIndexing`;
-  `serverSearchRowFollowsOfferedSearchingFailedFinished`;
-  `encryptedOnlyScopeShowsNoServerSearchRow`; `serverSearchRowAbsentForAGuest`;
-  `serverThatDoesNotSearchHidesTheRowAndSaysSo`;
+  announced when the card opens and the new count when a filter or the sort
+  changes it; chips and the sort are pop-up buttons that read their value; a
+  message card reads context, sender, time, body, replies, then "on server"
+  where it applies.
+- Checks (3.6 names them): `resultsTabsAreAllMessagesFilesConversationsPeople`;
+  `tabCountsShowSpinnerUntilKnownAndThousandPlus`; `filterRowFollowsTheTab`;
+  `chosenFilterChipNamesItsValueAndRemoves`; `filterChipAndFieldAreOneState`;
+  `sortMenuOffersRelevantNewestOldest`; `sortChangesOrderNotMembership`;
+  `coverageNoteWordsFollowEachState`;
+  `coverageShowConversationsListsEveryIncompleteConversation`;
+  `correctionLinesFollowZeroAndFewResults`; `messageResultsAreMessageCards`;
+  `matchedWordsMarkTheFormThatMatched`; `threadLineShowsRepliesAndLastReply`;
+  `peopleRowsOpenTheProfileBeside`; `conversationResultsListOnlyJoinedAndInvited`;
   `serverOnlyHitShowsOnServerInMetaAndVoiceOver`; `serverHitBoldsItsHighlights`;
   `roomNameChangeResultRendersAsSystemLine`;
   `openingAResultFlashesTheEventBesideTheResults`;
-  `searchResultsAreMasterDetailAndNarrowWindowsStack`; renders per tab, no
-  results, offline, indexing, error and a server page.
+  `searchResultsAreMasterDetailAndNarrowWindowsStack`; renders per tab,
+  filtered, sorted, corrected, no results, offline, indexing and error.
 
 #### C65 Menus (owner W14.1 for the wrapper, W14.6 for the message menu)
 
@@ -9481,14 +9488,27 @@ selection.
 
 ### 3.6 Search
 
-References: `search/004`, `search/005`, `search/006`, `search/007`, `search/009`, `search/013`, `search/021`,
-`search/029`, `search/035`, `search/050`, `search/051`, `states/070`; S4 light, dark and the a11y pair.
+References: `search/006`, `search/008`, `search/009`, `search/010`, `search/013`, `search/016`, `search/020`,
+`search/021`, `search/022`, `search/023`, `search/029`, `search/030`, `search/031`, `search/034`, `search/035`,
+`search/036`, `search/038`, `search/051`, `states/070`; S4 light, dark and the a11y pair.
 
-Search has one place: the toolbar's centred field. Revision 2's sidebar search field is gone, and the list pane has no
-search field (its header holds Filter and New Message, [S4]). Results open in the content area as a results card with
-the chosen conversation beside it. `SearchModel` is unchanged: the local index first for every conversation, encrypted
-ones included, and server search for unencrypted history, merged by event ID (SEARCH-08). This section places and
-draws it.
+Revised 2026-11-16 to the owner's order on search ("a slack-level search capability which is equally as excellent and
+which allows people to get the context which they need very quickly"). What search does is the search spec,
+`docs/research/search-spec-proposal.md`, whose statement IDs this section keeps so tests cite them: M matching, Q the
+query language, R order, C coverage, P speed, S the window, T typing mistakes, V privacy at rest. The lead decided its
+open choices on 2026-11-16 (`docs/research/search-spec-proposal.md#the-search-engine-contract`, O1 to O11, all as picked). Where this section
+and the proposal differ, this section wins for the window and DC 14 for the engine. What Slack does is
+`docs/research/search-slack.md`.
+
+How Slack's look is cited here: **documented** when the capture or page is Slack's own (slack.com, slack.design, Slack's
+official videos, an image Slack supplied to the press); **inferred** when it is a third party's capture of Slack, or a
+measurement of a video frame read at layout level only. Sizes taken from captures are points, rounded, and are the
+starting point; renders are judged against the captures by 5.6's rubric. Where no capture shows a part, the text says
+"not seen" and the part is Fabric's design in Slack's idiom.
+
+Search has one place: the toolbar's centred field. Results open in the content area as a results card with the chosen
+conversation beside it. The local index answers first for every conversation, encrypted ones included, and the server
+is searched automatically for unencrypted history this Mac lacks (C2, O3); results are merged by event ID (SEARCH-08).
 
 #### 3.6.1 The field
 
@@ -9498,301 +9518,413 @@ draws it.
   sets no width, tint, blur or shadow on it. The glass sits on the dark band, so it takes its dark look in both
   appearances: the 13.5 pt semibold `magnifyingglass`, the typed text (13.5 pt) and the clear button
   (`xmark.circle.fill`, 13 pt) are `toolbarGlassInk`, the placeholder `toolbarPlaceholder`. Its focus ring is the
-  system's. Check: `searchFieldIsTheToolbarsCentredItem` (the identifier is in `centeredItemIdentifiers`); the frames
-  are 3.3's `toolbarGeometryMatchesSpec`.
-- Placeholder: "Search all of example.org", naming the server of this window's account. When two signed-in accounts
-  share that server, it names the full user ID instead: "Search @noor:example.org" (DIR §4.3). These are the words
-  3.19 uses. Check: 3.19's `windowTitleAndSearchPlaceholderNameTheAccount`.
-- While the field holds text, its trailing side, before the clear button, says what is searched, in 12.5 pt in the
-  band field's secondary ink (`railLabel`, at 88 percent in light, as the clear cross; Slack's words and cross are
-  slightly translucent on its aubergine field): the server ("example.org") when the scope is Everywhere, or "in #design-review" when it is one
-  conversation. The conversation is written as the composer's placeholder writes it ([S11]).
+  system's. Check: `searchFieldIsTheToolbarsCentredItem`; the frames are 3.3's `toolbarGeometryMatchesSpec`.
+  Slack: a centred title-bar field about 45% of the window wide, radius 6, translucent white on aubergine, magnifier
+  leading (`search/002`, documented; `search/022`, inferred); Fabric keeps the system's field (1.3).
+- Placeholder: "Search all of example.org", naming the server of this window's account; with two signed-in accounts on
+  that server, the full user ID, "Search @noor:example.org" (DIR §4.3; 3.19's
+  `windowTitleAndSearchPlaceholderNameTheAccount`).
+- **The text is the query (Q9).** Every filter is a clause of the field's text (`from:@ava:example.org`,
+  `in:#design-review`); a filter chosen in the panel's quick filters or the results' filter row is written into the
+  text, and a clause typed in the text sets that filter. There is no hidden filter state, no scope label and no
+  placeholder scope.
+- Modifier clauses (Q10 to Q13) are drawn token-like inside the text: the clause's characters keep their place and stay
+  editable as text, on `searchTokenFill` with `searchTokenText` ink, radius 3, set as the field editor's temporary
+  attributes (`NSLayoutManager`), so the string itself never changes. A clause whose value does not resolve (S7) is
+  drawn the same with a dotted `metaText` underline instead of the fill. Slack draws modifiers as chips inside its
+  field: light blue fill, blue text, radius about 3 (`search/015`, documented, 2020; `search/010`, `search/016`,
+  inferred, current). `searchTokenFill` and `searchTokenText` are new roles of 2.6, measured from `search/016` (light)
+  and `search/010` (dark) when a builder adds them, [Design] until then.
 - ⌘F focuses the field from anywhere. The field becomes first responder inside the shortcut handler (ES guarantee,
-  DESKTOP-05), so no key typed after ⌘F is lost. Check: `twentyFastKeysAfterCommandFAllReachTheSearchField` (replaces
-  `twentyFastKeysAfterCommandFAllReachSidebarSearch`; the twenty key events are posted in the same main-actor turn as
-  ⌘F, with no wait).
-- Edit > Find > Find in Conversation (⌥⌘F) and the header's Find button (3.7.2) focus the field scoped to the open
-  conversation. The placeholder reads "Search in #design-review", and results stay in that conversation (ES 1.8.8
-  "Find in Room"). The scope lasts until the field is cleared or the results card's scope control changes it. AppKit's
-  search field has no token API, so the scope shows as the placeholder, the trailing label and the scope control,
-  never as a drawn token. Check: `findInConversationScopesTheField`.
-- Search covers this window's account only ([S19]: one account per window).
+  DESKTOP-05), so no key typed after ⌘F is lost. Check: `twentyFastKeysAfterCommandFAllReachTheSearchField`.
+- Find in Conversation (⌥⌘F, Edit > Find) and the header's Find button (3.7.2) focus the field with `in:` and the open
+  conversation written at its start, then a space, the caret after it (Q14, S21): `in:#design-review ` (the alias
+  where the room has one, else the quoted name, `in:"Design review" `). Deleting the clause widens the search to
+  everywhere. Slack's ⌘F does the same and its suggestion reads "Search in" the conversation (`search/009`, inferred;
+  `search/013`, documented). Check: `findInConversationWritesInClause` (replaces `findInConversationScopesTheField`).
+- Search covers this window's account only ([S19]).
 - Results never reset the field. Each query carries a sequence number and only the newest query's results apply
-  (SEARCH-05). Check: `staleQueryResultsNeverApply` (the first query's response is held, the second query is answered,
-  then the first is released: nothing on screen changes).
+  (SEARCH-05). Check: `staleQueryResultsNeverApply`.
 
-#### 3.6.2 Suggestions
+#### 3.6.2 The suggestions panel
 
-The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
-child panel of the window, its leading edge on the field's, 6 pt below the field, as wide as the field but at least
-560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is a
-layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.1
-layer 4's menu-style panel; R12 in 4.2, CR-W14-57); rows are plain content, never vibrant; the selected row is a
-full-bleed `prefsNavSelected` bar with `prefsNavSelectedText` words, Slack's #1163A2 with white (`search/007`), never
-the system accent, as the add-people suggestions' (3.17). There is no scrim and no arrow. Rows are 32 pt with 12 pt
-horizontal insets; section headers are 12 pt Semibold `metaText`, 24 pt tall. The panel never becomes key: the field
-keeps focus, and ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)` (the recipe 3.11.9's
-autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSVisualEffectView` in the panel.
+The panel ([C63]) drops from the field: a borderless child panel of the window, its leading edge on the field's, 6 pt
+below the field, as wide as the field but at least 560 pt, kept 8 pt inside the window, as tall as its rows up to 480
+pt, corner radius 12, in 2.9.9's opaque form (`floatingPillOpaque`, a 1 pt `hairline` edge; R12 in 4.2). Rows are 32 pt
+with 12 pt horizontal insets unless a row below says otherwise; section headers are 12 pt Semibold `metaText`, 24 pt
+tall; the selected row is a full-bleed `prefsNavSelected` bar with `prefsNavSelectedText` words, Slack's #1163A2 with
+white (`search/006`, documented; `search/007`). There is no scrim and no arrow. The panel never becomes key: the field
+keeps focus, and ↑, ↓, Return, Tab and Escape reach the panel through the field's `doCommand(by:)`. Check:
+`MaterialAudit` and the 5.5 lint find no `NSVisualEffectView` in the panel.
 
-- Focused and empty:
-  - "Recent Conversations": up to six rows of this account's most recently opened conversations, each a 20 pt [C28 Avatar and monogram] avatar or the room's `number` or `lock` glyph on a 20 pt `tileFill` tile, then the name in 13.5 pt.
-  - "Recent Photos" with "Show More" (12 pt Semibold `link`) trailing: one row of up to six 72 pt square thumbnails
-    (radius 8, 6 pt apart) from the gallery query (ES 5.1), each with the sender's 20 pt [C28 Avatar and monogram] avatar
-    at its top trailing corner. Show More grows the section in place to four rows (24 photos); the panel scrolls past
-    480 pt. A click or Space on a photo opens Quick Look over the section's photos.
-  - No Links section (Fabric has no link collection, 1.4), no recent searches and no People section (Slack's,
-    excluded). With no photos there is no Photos section; with neither section there is no panel.
-- With text, top to bottom:
-  1. A parsed address. A query that parses as `#room:server` offers "Open #room:server" (`number`), which opens the
-     room, or its preview when the account is not in it [S15]. One that parses as `@user:server` offers "Message
-     @user:server" (`bubble.left`), which follows the person page's Message rule (3.13.3): it selects the account's
-     direct conversation with that person, or enters New Message with them [S17]; it is absent for a guest with no
-     direct conversation with them.
-  2. The query row: `magnifyingglass`, the query in 13.5 pt Semibold, then "Search messages, conversations and files"
-     in `metaText`. Return on it opens the results card (3.6.3).
-  3. "Conversations": up to eight matches from DC's local index of joined and invited conversations and spaces,
-     matched on name, address, topic and the members of direct conversations (SEARCH-06), recomputed on each keystroke
-     off the main actor, with the matched characters in `searchMatchFill`. This replaces ES's quick switcher, as in
-     revision 2. A click or Return opens the conversation as the window's conversation, closes the panel and clears
-     the field.
-  The first row is selected when the text changes. In a scoped search (Find in Conversation) only the query row shows.
-- ↑ and ↓ move the selection; Return acts on it. A click outside closes the panel and keeps the text. Where Recent
-  Photos offers Show More, ↓ from the last conversation stops on it (a 2 pt `focusRing` edge round the link) before the
-  photos, and Return there grows the section and puts the keyboard on the first photo.
-- Pointer (`search/007`): the row under the pointer becomes the selected row, so Return acts on what the pointer chose;
-  rows rebuilt under a resting pointer (typing) keep the keyboard's selection, and a scroll under it selects the row now
-  under it. Rows and Recent Photos show the pointing hand; each photo's tooltip is its VoiceOver label ("Photo from Ava
-  Chen"). Show More is the shared link: underlined under the pointer, the hand, the first click. The hover goes through
-  the shared tracker (`HoverTracker`) and selecting a row this way opens and sends nothing.
-- Checks: `searchSuggestionsShowRecentsAndPhotos` (kept); `parsedAddressRowComesFirst`;
-  `conversationSuggestionsFollowEachKeystroke`; `fiveThousandRoomSuggestionQueryStaysWithinItsWorkCount` (SEARCH-07 in
-  decision 18's form: the name-index query over 5,000 rooms reads at most a fixed number of statement steps, counted
-  by `ReadTransaction.statementSteps`, and none of its work runs on the main actor; it replaces revision 2's "filter
-  under one frame").
+Slack's panel today is a floating card at the field, about 720 pt wide, with an input row, a row of quick-filter chips,
+suggestion rows, a "Recent messages" section of message cards and, at its right, a 340 pt column of filters with their
+syntax trailing ("from:", "in:", …) and a footer of key hints (`search/008`, inferred, 2026). Fabric keeps the field in
+the toolbar and the panel under it, and carries the same parts in one column.
 
-#### 3.6.3 The results card
+The panel's states, top to bottom:
+
+- **Focused, empty (S2).**
+  1. The quick-filter row (Q17): 30 pt chips in one row, 12 pt from the leading edge, 6 pt apart, 8 pt above and below:
+     "In This Conversation" (only while a conversation is open), "From Me", "Mentions Me", "Has a Link", "In a Thread",
+     then a 30 pt square "More" chip (`plus`). Each chip is DESIGN C64's filter chip (3.6.3) at 30 pt: a 13 pt symbol
+     (`number`, `person`, `at`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
+     (`in:#design-review`, `from:me`, `mentions:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
+     "More" shows the filter list (below) in the panel. Slack: chips 30 pt, radius 6, 1 pt outline, glyph and words
+     "In this channel", "From me", "Includes me", "Has a link", "Threads only", "+" (`search/008`, inferred). Fabric
+     says "Mentions Me" because `mentions:me` is what it means (Q, 2.3).
+  2. "Recent Searches" (O6, V4): up to five rows, newest first: `clock` 13 pt, 10 pt, the query in 13.5 pt with its
+     modifier clauses token-drawn as in the field. The header has "Clear" trailing (12 pt Semibold `link`), which
+     removes them all. The selected row shows a trailing `xmark` (12 pt, the row's ink) that removes that one search.
+     Return or a click runs the search. Absent when there are none or "Remember recent searches" is off (Settings >
+     Privacy & Security). Slack: rows about 40 pt, clock 16 pt, the query 15 pt with modifier chips, trailing
+     actions on the selected row (`search/016`, inferred).
+  3. "Recent Conversations" (up to six rows) and "Recent Photos" with "Show More", as revision 3 had them: a 20 pt
+     [C28] avatar or the room's `number` or `lock` glyph on a 20 pt `tileFill` tile and the name in 13.5 pt; one row of
+     up to six 72 pt thumbnails (radius 8, 6 pt apart) with the sender's 20 pt avatar at the top trailing corner; Show
+     More grows the section to four rows (24 photos) and the panel scrolls past 480 pt; a click or Space opens Quick
+     Look over the section's photos. With no photos there is no Photos section.
+  4. The key-hint footer, 28 pt: `↑` `↓` "Select", `↩` "Open", `⇥` "Complete", each key a 16 pt `tileFill` keycap with
+     11 pt Semibold `metaText`, the words 11.5 pt `metaText` (Slack's footer: `search/008`, `search/016`, inferred;
+     Slack's "Give feedback" link is left out).
+- **Typing a term (S3),** not at a modifier:
+  1. The parsed address row: a query that parses as `#room:server` offers "Open #room:server" (`number`), which opens
+     the room or its preview [S15]; one that parses as `@user:server` offers "Message @user:server" (`bubble.left`),
+     following 3.13.3's Message rule; absent for a guest with no direct conversation with them.
+  2. The query row: `magnifyingglass`, "Search for" in 13.5 pt, then the query in 13.5 pt Semibold. Return opens the
+     results. While a conversation is open and the query holds no `in:`, a second row "Search in #design-review" (the
+     query with the `in:` clause token-drawn after it) runs it in that conversation (`search/013`, documented;
+     `search/009`, inferred).
+  3. "Filters": up to two rows that turn a term into a filter when it names a person or a conversation by M26:
+     `person.crop.circle` "From Ava Chen", `number` "In #design-review", each with the clause it writes
+     (`from:@ava:example.org`) trailing in 12 pt `metaText`. Choosing one replaces that term with the clause (M8).
+     Slack offers its filters the same way (`search/008`, inferred); the exact rows Slack shows here are not seen.
+  4. "Conversations": up to five matches (M25, M26, R12), the matched letters on `searchMatchFill`.
+  5. "People": up to three, a 20 pt avatar, the name in 13.5 pt Semibold, the user ID in 12 pt `metaText`, the matched
+     letters marked; Return opens the person's profile (3.13).
+  6. "Messages": up to three of the best messages under Most Relevant (R4 to R10), the last term also matching as a
+     word's beginning from its third letter (M16, O1). Each is a 52 pt row: the sender's 28 pt avatar (radius 6), 10 pt,
+     the name in 13.5 pt Bold, then the context in 12 pt `metaText` ("in #design-review", "Thread in #design-review",
+     "Direct message"), the time trailing in 11.5 pt `metaText` ([C45] `resultTime`); under them one line of the body in
+     13 pt, tail-truncated, starting at the first match when the match would fall past the line, with the matched
+     words on `searchMatchFill` behind `searchMatchText`. Return or a click opens the results with that message chosen
+     beside them (3.6.5). Slack's "Recent messages" cards: avatar, bold name, grey context, time at the right, one
+     line with the match marked (`search/008`, inferred).
+  Sections with no rows are absent. A field holding only one or two letters of an alphabetic script shows rows 1, 2,
+  4 and 5 only (M17). The first row is selected when the text changes.
+- **At a modifier (S5, Q15).** When the clause at the caret is a modifier name and its colon, only that modifier's
+  values show, up to eight, filtered by what follows the colon: people (as row 5) for `from:`, `with:` and
+  `mentions:`, with "Me" first; conversations and spaces (as row 4) for `in:`; for dates "Today", "Yesterday", "Last 7
+  Days", "Last 30 Days" and the last six months by name; the `has:` values ("Link", "File", "Image", "Video", "Audio",
+  "Poll", "Location", "Pinned", "Reaction"); the `type:` kinds. Return, Tab or a click completes the clause and a space,
+  and the caret follows it. Slack lists people with a 20 pt avatar, bold name and grey second name after `from:`
+  (`search/011`, inferred).
+- **Starting a modifier name (S6, Q16).** Two or more letters that begin a modifier name (`fr`, `has`, `ment`) put that
+  modifier first, as a row "from: Messages from a person" with the name in 13.5 pt Semibold and the meaning in
+  `metaText`; Tab completes it.
+- **The filter list ("More", S6).** Every modifier as a row, Slack's "More options" (`search/008`, inferred): the
+  symbol, the meaning in 13.5 pt ("From someone", "Mentions someone", "With someone", "In a conversation", "Message
+  has", "Message is", "Before a date", "After a date", "On a date", "During a month", "File type", "My reaction"), and
+  its syntax trailing in 12 pt `metaText` (`from:` …). Choosing one writes the name and colon and shows its values.
+- **Unresolved filter (S7, Q6).** One row in `metaText` with `exclamationmark.circle`: "No person named “Avva”", "No
+  conversation named “desgn”", "Can't read the date “someday”", "“Ava” could be several people"; under it up to five
+  closest matches to choose, which rewrite the clause.
+- **A modifier Fabric does not have (S8, Q13).** One row in `metaText` while the clause is typed: `to:` "Fabric has no
+  to:. Use with: or mentions:", `is:saved` and `has:star` "Fabric has no saved messages.", `creator:` "Fabric has no
+  canvases."
+- **Too few letters before `*` (S9, M15).** One row: "Type at least 3 letters before *".
+- ↑ and ↓ move the selection; Return acts on it; Tab completes a modifier or its value; a click outside closes the
+  panel and keeps the text; Escape clears the field and closes the panel (3.6.6). In the quick-filter row ← and → move
+  between chips. Where Recent Photos offers Show More, ↓ from the last conversation stops on it (a 2 pt `focusRing`
+  edge) before the photos.
+- Pointer: the row under the pointer becomes the selected row; rows rebuilt under a resting pointer keep the keyboard's
+  selection; a scroll under it selects the row now under it. Rows, chips and photos show the pointing hand. The hover
+  goes through `HoverTracker`, and selecting a row this way opens and sends nothing.
+- Speed (P1): rows 4 to 6 follow every keystroke within 50 ms at 5,000 conversations, 20,000 people and a million
+  messages, proven by counted statement steps, none on the main actor.
+- Checks: `searchSuggestionsShowQuickFiltersRecentSearchesAndRecents` (replaces `searchSuggestionsShowRecentsAndPhotos`);
+  `quickFilterWritesItsClause`; `recentSearchesKeepFiveSealedAndClear`; `parsedAddressRowComesFirst`;
+  `searchInConversationRowFollowsTheOpenConversation`; `termNamingAPersonOffersTheFromFilter`;
+  `conversationSuggestionsFollowEachKeystroke`; `messageSuggestionsUseTheLastTermAsABeginning`;
+  `modifierValuesFollowTheColon`; `unresolvedFilterSaysSoAndOffersMatches`; `missingModifierSaysWhatToUse`;
+  `oneLetterShowsNoMessageSuggestions`; `fiveThousandRoomSuggestionQueryStaysWithinItsWorkCount`.
+
+#### 3.6.3 The results page
 
 ```
  x 340                                       872 880                                                       1432
  ╭───────────────────────────────────────────╮ ╭──────────────────────────────────────────────────────────╮ y 40
  │ Results for “glass”                       │ │ ☆ # glass-experiments ⌄ [Not encrypted] (bell ⌕ ⋯) (×)   │ 50 pt
- │ All 25  Messages 18  Conversations 3  …   │ │ Messages  Threads •  Pins 2  Files                       │ 36 pt
- │ ───────────────────────────────────────── │ │ ──────────────────────────────────────────────────────── │ y 127, hard edges in one line
- │ [Everywhere] [In #d…]                     │ │                                                          │
- │ (shield) Encrypted conversations are…     │ │ # glass-experiments                                      │
- │ Conversations                             │ │ Messages here are not encrypted.                         │
- │ [#] glass-experiments                     │ │                                                          │
- │     Not encrypted · 48 members            │ │ (BO) Ben Ortiz  9:52 AM                                  │
- │ Messages                                  │ │      The composer is one glass shape now…                │ <- jumpFlashTint, 1 s
- │ ╭ # glass-experiments                  ╮  │ │                                                          │
- │ │ (BO) Ben Ortiz  10:02 AM             │  │ │                                                          │
- │ │      The composer is one glass sha…  │  │ │ ╭ Message #glass-experiments (not encrypted)   ╮         │
- │ ╰──────────────────────────────────────╯  │ │ ╰──────────────────────────────────────────────╯         │
- │ [ Search Older Messages on the Server ]   │ │                                                          │
- │   example.org searches the history of…    │ │                                                          │
+ │ All 25  Messages 18  Files 4  Conver… 3 … │ │ Messages  Threads •  Pins 2  Files                       │ 36 pt
+ │ ───────────────────────────────────────── │ │ ──────────────────────────────────────────────────────── │ y 127
+ │ [From ⌄] [In ⌄] [Date ⌄] [Has ⌄]  [Most…⌄]│ │                                                          │ filter row
+ │ (shield) Searched back to March 2024 in … │ │ (BO) Ben Ortiz  9:52 AM                                  │ coverage note
+ │ Messages                                  │ │      The composer is one glass shape now…                │ <- jumpFlashTint
+ │ ╭ # glass-experiments          Oct 28th ╮ │ │                                                          │
+ │ │ (BO) Ben Ortiz                         │ │ │                                                          │
+ │ │      The composer is one [glass] sha…  │ │ │ ╭ Message #glass-experiments (not encrypted)   ╮         │
+ │ │      3 replies  Last reply 2 days ago  │ │ │ ╰──────────────────────────────────────────────╯         │
+ │ ╰────────────────────────────────────────╯ │ │                                                          │
  ╰───────────────────────────────────────────╯ ╰──────────────────────────────────────────────────────────╯ y 892
 ```
 
-- Return on the query row opens the results. They are a navigation destination: Back (⌘[) leaves them as Escape does,
-  and Forward returns to them with the query, tab, selection and scroll.
-- Layout (DIR §4.2): as current Slack's results (`search/021`, `gallery-2026-11` search), the results take the list
-  pane's place as well as the conversation's: while they are open the list pane is hidden, so the results card starts
-  at the rail's edge and meets it as the conversation card meets the rail with the list pane collapsed, and the list
-  pane comes back as it was when search closes (Show Sidebar shows it beside the results meanwhile, and a pane the
-  person hid stays hidden). The toolbar's field keeps its place. Until a result is chosen the results fill the area;
-  then the results card takes half of the content area, clamped to 400 to 600 pt, and the chosen result's conversation
-  opens beside it, the two cards meeting with the hairline of a card after a card. The
-  thread card and the profile panel close while the results are open and come back as they were when search closes.
-  Below a 980 pt window width the results card replaces the conversation card, a chosen result replaces the results,
-  and Back returns to them (DIR §4.4). Check: `searchResultsAreMasterDetailAndNarrowWindowsStack`.
-- Header, 131 pt: the title row and the tab row with the hard edge, which ends at 87 pt as the conversation header's
-  does (`ConversationHeaderView.height`), so the two cards' edges meet in one line when a result opens beside the
-  results; then the scope chips' row under the edge:
-  - Title row (50 pt, the conversation header's, 18 pt leading inset): 'Results for “glass”' in 16.5 pt Bold `bodyText`,
-    one line, tail-truncated 14 pt before the trailing edge. Under the hard edge, in their own row from the title's
-    leading inset (top 99 pt, 12 pt under the edge, as Slack's filter row sits under its tabs, `search/020`,
-    `search/021`; 4 pt under the chips): the scope control, two of Slack's filter chips
-    drawn by Fabric (Slack draws its own filters, `search/021`, `search/023`, `search/024`; no system control),
-    "Everywhere" and "In #design-review", 8 pt apart: each 28 pt tall, radius 6, 10 pt side padding, its words in 13 pt
-    Semibold; the unchosen chip on `cardBackground` with a 1 pt `controlEdge` and `bodyText` words (hover `rowHover`),
-    the chosen one filled with `filterChipChosen` and its words in `filterChipChosenText`, as Slack fills an active
-    filter. Together they are a radio group for VoiceOver. The second chip exists only when a conversation was open when
-    search started, or the search was scoped; its words are tail-truncated at 160 pt. Changing the scope runs the query
-    again.
-  - Tab row (36 pt, 18 pt leading inset, tabs 20 pt apart, between the title row and the edge): All, Messages, Conversations, Files, each a 13 pt Semibold
-    label and its count in 13 pt Medium `metaText`; the selected tab in `bodyText` with the 2 pt `tabUnderline`
-    underline, as the conversation header's tabs (3.7.3). Tabs never hide; an empty one reads "0" (`search/050`,
-    `search/051`). Counts are of the results listed so far and grow as server pages merge.
-  - The tabs and the scope control are the only filters. There are no from:, in:, has: or date chips, no Filter By
-    sheet, no sort menu, no People tab and no recent searches (Slack's, excluded). Check: `searchHasNoFilterChips`
-    (kept: the results card holds no chip, pop-up or sort control beyond the scope control and the four tabs).
-- The coverage note is the first row of every tab: `checkmark.shield` 13 pt, then 12.5 pt `metaText`, 10 pt above, 18
-  pt side insets. Its first sentence, "Encrypted conversations are searched on this Mac.", shows when the scope holds
-  at least one encrypted conversation. While conversations in the scope are still being indexed it adds "2 are still
-  being indexed." ("1 is still being indexed."), or, without the first sentence, "2 conversations are still being
-  indexed." Offline it adds "Server results appear when you're back online."
-- Group headers (All tab): 13 pt Bold `bodyText`, 10 pt above, 4 pt below, 18 pt leading inset; where a group is cut,
-  "Show All 5" in 12.5 pt Semibold `link` trails it and chooses that group's tab.
-- All tab order: Conversations (up to three), Files (one row of up to six), Messages (every result, newest first,
-  loaded in pages as the list scrolls), then the server search row and the server's footnote (3.6.4). Each other tab
-  lists its own kind in full, the Messages tab ending with the server row and the footnote.
-- Conversation rows [C64], 46 pt, 18 pt side insets: a 32 pt tile (radius 8) holding the room's [C28 Avatar and monogram]
-  avatar, or its `number` or `lock` glyph (15 pt) on `tileFill`, or the space's avatar; 10 pt; the name in 14 pt
-  Semibold with matches in `searchMatchFill` behind `searchMatchText`; under it a 12 pt `metaText` line: "Not
-  encrypted · 48 members" (with `shield.slash` 11 pt, 3.14's size for search rows) for an unencrypted room, "48
-  members" for an encrypted one, "12 members · matrix.example.net" for a room on another server, "Space · 6
-  conversations" for a space, "Invitation from Ava Chen" for an invite. Only conversations and spaces the account is
-  in or invited to are listed; rooms it is not in are found in Browse Public Rooms [S16].
-- Message cards [C64], 14 pt side margins, 6 pt apart, radius 10, on `resultCard` with a 1 pt `resultCardEdge`, padding
-  9 pt top, 12 pt sides, 10 pt bottom:
+- Return in the field or on the query row opens the results (S11). They are a navigation destination: Back (⌘[) leaves
+  them as Escape does, and Forward returns to them with the query, tab, filters, sort, selection and scroll.
+- Layout (DIR §4.2, unchanged): the results take the list pane's place as well as the conversation's (`search/021`,
+  documented; `search/033`, inferred); the list pane comes back as it was when search closes. Until a result is chosen
+  the results fill the area; then the results card takes half of the content area, clamped to 400 to 600 pt, and the
+  chosen result's conversation opens beside it (`search/021`, documented, about 430 and 460 pt; `search/035`,
+  inferred). The thread card and the profile panel close while the results are open and come back as they were. Below a
+  980 pt window width the results card replaces the conversation card, a chosen result replaces the results, and Back
+  returns to them (DIR §4.4). Check: `searchResultsAreMasterDetailAndNarrowWindowsStack`.
+- **Header** (unchanged geometry): the title row (50 pt, 18 pt leading inset) with 'Results for “glass”' in 16.5 pt Bold
+  `bodyText`, one line, tail-truncated; the whole query is the title, modifier clauses included ('Results for “glass
+  in:#design-review”'). Slack: "Results for:" regular and the query bold, about 20 pt (`search/022`, `search/023`,
+  inferred); the 2023 window had no title and put the field in the pane (`search/021`, documented).
+- **Tabs (S12):** the tab row (36 pt, 18 pt leading inset, tabs 20 pt apart, between the title row and the hard edge at
+  87 pt, which meets the conversation header's edge in one line): All, Messages, Files, Conversations, People, each a
+  13 pt Semibold label then, 4 pt after, its count in 13 pt Medium `metaText`; the selected tab in `bodyText` with the 2
+  pt `tabUnderline` under it, as the conversation header's tabs (3.7.3). Tabs never hide; an empty one reads "0"
+  (`search/050`, `search/051`, documented, 2019). When the results card is too narrow for all five, the row scrolls
+  sideways with the selected tab kept in view. Slack 2023: "Messages 2,408" with the label bold, the count regular
+  grey, a 2 pt underline, tabs Messages, Files, Channels, People (`search/021`, documented); with Canvases
+  (`search/020`, documented). Slack 2026 replaces the tabs with a "Messages ⌄" category chip at the start of its filter
+  row (`search/022`, `search/023`, inferred); Fabric keeps tabs, as the owner's bar names them. "Conversations" is
+  Fabric's word for Slack's "Channels".
+- **Counts (S16, P3):** the exact number with the locale's grouping ("2,408") when known; "1,000+" when counting
+  stopped at its bound; while a count is not known, Slack's 14 pt arc spinner (`SlackSpinnerView`, `spinnerArc`) in
+  the count's place (`search/030`, `search/031`, documented). Counts cover what was searched and nothing else (C5); they
+  grow as server pages merge.
+- **Filter row (S13):** under the hard edge, from the title's leading inset, 12 pt under the edge, chips 8 pt apart, 28
+  pt tall, radius 6, 10 pt side padding: a 12 pt symbol, 6 pt, the words in 13 pt Semibold, 4 pt, a 9 pt
+  `chevron.down`. The unchosen chip is on `cardBackground` with a 1 pt `controlEdge` and `bodyText` words (hover
+  `rowHover`); a chosen chip is filled `filterChipChosen` with `filterChipChosenText` words and names its value ("From
+  Ava Chen", "In #design-review", "Last 7 Days", "Has Link", "From 2 People"), with an `xmark` (9 pt) in place of the
+  chevron that removes the filter. Slack fills an active filter solid blue and keeps the rest outlined (`search/024`,
+  documented, #1264A3; `search/023`, inferred, #499FCD with near-black words; `search/037`, documented, the chip
+  turning blue the moment a value is picked).
+  - Messages and All: "From" (`person`), "In" (`number`), "Date" (`calendar`), "Has" (`paperclip`). Files: "From",
+    "In", "Date", "Type" (`doc`). Conversations and People: no filter row; the coverage note moves up.
+  - After the chips, when any filter is chosen: "Clear Filters" in 13 pt Semibold `link`, which removes every filter
+    clause from the field (Slack's "Reset", `search/023`, inferred).
+  - The sort button (S15, R1), at the trailing end of the row on the Messages, Files and All tabs: an outlined chip with
+    the chosen sort's name, "Most Relevant", "Newest" or "Oldest", and the chevron (Slack 2023: "Most Relevant ⌄" as an
+    outlined button at the row's trailing end, `search/021`, documented; Slack 2026 moves it under the chips as "Sorted
+    by Most relevant (default) ⌄", `search/022`, inferred). It is a pop-up button over a system menu of the three. The
+    sort lasts for the window until changed, and is the same inside one conversation (O4).
+  - When the row lacks room, the sort chip moves to a line of its own under the chips, trailing, 6 pt below.
+  - "From" and "In" open a popover under the chip, 260 pt wide: a search field at the top ("e.g. Ava Chen", "e.g.
+    #design-review"), then "Recent" and "Suggestions" sections of 26 pt rows with a checkbox, a 18 pt avatar or glyph
+    and the name; checking a row applies at once and the popover stays open; several checked values are ORed (Q5).
+    Slack's popovers: a search input, "Recent" and "Suggestions", checkbox rows, multi-select, applied at once
+    (`search/036`, `search/038`, documented). "Date" is a system menu: Any Time, Today, Yesterday, Last 7 Days, Last 30
+    Days, This Year, Custom Range…, which opens a sheet with two date pickers (After, Before) whose clauses follow Q12
+    (Slack's date presets, `search/048`, documented, 2020). "Has" and "Type" are system menus of checkable items, the
+    values of 3.6.2's modifier list; several checked are ANDed for "Has" and ORed for "Type".
+  - The chips and the field are one state (S14, Q9): a chip rewrites the field's text, a clause typed in the field sets
+    its chip, and either runs the query again.
+- **Coverage note** (C4 to C6), the first row of every tab under the filter row: `checkmark.shield` 13 pt, then 12.5 pt
+  `metaText`, 10 pt above, 18 pt side insets, at most three lines, with its link in 12.5 pt Semibold `link`. Its
+  words, exactly:
+
+  | State | Words |
+  |---|---|
+  | Everything in scope is searched | no note |
+  | History not yet on this Mac | "Searched back to March 2024 in 3 conversations. Older messages are still downloading." + "Show Conversations" |
+  | Messages waiting for keys | "12 messages in 2 conversations can't be read yet, so they weren't searched." + "Show Conversations" |
+  | Messages never readable | "40 messages in 1 conversation can't be decrypted, so they weren't searched." |
+  | Indexing (an upgrade, a repair) | "Still preparing search: 62% of messages are searchable so far." |
+  | Server search running | "Searching older messages on example.org…" with the 12 pt arc spinner leading instead of the shield |
+  | Server search failed | "Couldn't search older messages on example.org." + "Try Again" (once per query) |
+  | Offline, unencrypted gaps | "Older messages on example.org will be searched when you're back online." |
+  | The server does not search | "example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched." |
+  | Ranking bounded (R11, O9) | "Ranked among the newest 5,000 matches." |
+
+  Several states join in this order, one sentence each. "Show Conversations" opens a popover listing every incomplete
+  conversation of the scope with its limit ("Searched back to 12 March 2024", "History not downloaded", "12 messages
+  can't be read yet"), complete, never a sample (C4). The note never says "all" or "everything" while any part is
+  incomplete (C5). Its date is the oldest message held in the least-covered conversation, month and year before this
+  year, day and month this year (C6). Slack has no such note (not seen); it is Fabric's, for end-to-end encryption.
+- **Corrections (T4, T5)** sit above the first hit, 13.5 pt `bodyText`, 18 pt insets, 8 pt below the note: "Showing
+  results for **search** instead of seach." then "Search for “seach” instead" in `link`; or "Did you mean **search**?"
+  whose word is a link that runs it. Not seen in Slack's captures.
+- **Group headers** (All tab): 13 pt Bold `bodyText`, 10 pt above, 4 pt below, 18 pt leading inset; where a group is
+  cut, "Show All 5" in 12.5 pt Semibold `link` trails it and chooses that group's tab. All tab order: Conversations (up
+  to three), People (up to three), Files (one row of up to six), Messages (every result, in the chosen sort, in pages
+  as the list scrolls).
+- **Message cards** [C64], 14 pt side margins, 6 pt apart, radius 10, on `resultCard` with a 1 pt `resultCardEdge`,
+  padding 9 pt top, 12 pt sides, 10 pt bottom (S17):
   - Context line, 12 pt `metaText` with an 11 pt symbol: `number` or `lock` and the room's name; `text.bubble` and
-    "Thread in #design-review"; `bubble.left` and the person for a direct conversation. A hit only the server found
-    adds the "On Server" chip after it (16 pt capsule on `tileFill`, `globe` 9 pt, 10.5 pt Semibold `metaText`).
-  - 6 pt below: the sender's 28 pt [C28 Avatar and monogram] avatar (radius 6), 10 pt, the name in 13.5 pt Bold with
-    the date right after it in 12 pt `metaText` on the name's baseline, 8 pt between their inks, as Slack's results
-    set "Lisa Zhang  Jan 5th" (`search/021`), in [C45]'s `RelativeTimeStyle.resultTime`: the time today,
-    "Yesterday", then the date in words ("Oct 28th", and "Oct 28th, 2025" before this year; the locale's abbreviated
-    month and day outside English or the Gregorian calendar), never a numeric date (file results take the same
-    words); and the
-    body in 13.5 / 19 pt, at most four lines, tail-truncated. The body is drawn by the transcript's row renderer [C40]
-    at the card's width (SEARCH-04), so a result shows the event's current text (its latest valid edit), mentions as
-    pills, and the decryption placeholder of [S8.3] when it cannot be decrypted. Matched words sit on
-    `searchMatchFill` behind `searchMatchText`, Semibold.
-  - A hit the server found puts the server's `highlights` words on `searchMatchFill` instead of the query terms, so a
-    stemmed match ("planning" for "plans") marks the word that matched.
-  - A name or topic change the server found is a card whose body is the change as a [C46] system row ("Alice named the
-    conversation “Budget 2027”", "Alice changed the topic to “Q3 planning”") in place of a message.
-  - The chosen card takes `selectedCardTint` over `resultCard` and a 1.5 pt `accent` edge; match, meta and body
-    contrast is measured against `resultCard` and `selectedCardTint` (the pairs 2.6 lists).
-- Files tab and the All tab's Files group: media and files whose name or caption matches, from the gallery query (ES
-  5.1). Photos and videos are 96 pt square thumbnails (radius 8, 1 pt `hairline`, 6 pt gaps) with the sender's 20 pt
-  avatar at the top trailing corner; documents are 52 pt rows: a 36 pt `QLThumbnailGenerator` thumbnail (radius 6),
-  the name in 13.5 pt Semibold with matches marked, and "Ava Chen · #design-review · Oct 12" in 12 pt `metaText`.
-- Server results (W6.3 repair): every result of a server page is listed, merged with the local hits by event ID,
-  newest first. A hit found both ways, or only on this Mac, shows nothing more. A hit only the server found carries
-  the "On Server" chip and "on server" in its VoiceOver label.
-- Checks: `messageResultsAreMessageCards` (replaces `messageResultsAreMiniBubbles`: card geometry, the row renderer,
-  four-line cap, match marking, the context line for a room, a thread and a direct conversation);
-  `serverOnlyHitShowsOnServerInMetaAndVoiceOver` (kept: the chip and the label); `serverHitBoldsItsHighlights` (kept);
-  `roomNameChangeResultRendersAsSystemLine` (kept); `conversationResultsListOnlyJoinedAndInvited`;
-  `coverageNoteFollowsScopeAndIndexing`; renders of the results card per tab, scoped and unscoped.
-- Pointer: the card or row under the pointer (a message card, a conversation or document row) takes `rowHover` with the
-  pointing hand, the chosen one keeping its tint; a photo or video tile shows the hand and its file's name as a
-  tooltip. The hover goes through the shared tracker (`HoverTracker`), so after a scroll under a resting pointer the
-  result now under it is the one lit, and it is a look only: it chooses and opens nothing, so a result only looked at
-  sends nothing. A conversation or document row the arrows or a click chose shows `selectedCardTint`, as a chosen card
-  does. Show All is the shared link (underlined under the pointer, the hand, the first click); the outlined buttons
-  (the server row's, Try Again) take `rowHover` under the pointer and the hand.
+    "Reply in thread in #design-review"; `bubble.left` and the person for a direct conversation; the time trailing in
+    11.5 pt `metaText` ([C45] `RelativeTimeStyle.resultTime`: the time today, "Yesterday", then "Oct 28th", "Oct 28th,
+    2025" before this year). A hit only the server found adds the "On Server" chip after the context (16 pt capsule on
+    `tileFill`, `globe` 9 pt, 10.5 pt Semibold `metaText`).
+  - 6 pt below: the sender's 28 pt [C28] avatar (radius 6), 10 pt, the name in 13.5 pt Bold; the body under the name in
+    13.5/19 pt, at most four lines, drawn by the transcript's row renderer [C40] at the card's width (SEARCH-04): the
+    current text, pills, [S8.3]'s placeholder. When the first match lies below the fourth line, the four lines
+    shown are those around it, with a leading "…".
+  - Matched words sit on `searchMatchFill` behind `searchMatchText`, Semibold: every word that matched, in the form the
+    message has it, an inflection, a compound part, a beginning or a corrected word included (S17); for a server hit,
+    the server's `highlights`. Slack marks matches with an amber fill (`search/021`, documented; `search/022`,
+    inferred).
+  - A root with replies, and a reply in a thread, add a 20 pt line 6 pt under the body: up to four 16 pt avatars of the
+    thread's last repliers, "4 replies" in 12.5 pt Semibold `link` (opens the thread beside the results), "Last reply
+    3 days ago" in 12 pt `metaText`. Slack: a facepile, "N replies" in link blue and "Last reply …" grey
+    (`search/022`, `search/023`, inferred).
+  - A file message shows its file under the body as the transcript draws it (Slack: file cards inside the result,
+    `search/022`, inferred).
+  - A name or topic change the server found is a card whose body is its [C46] system row.
+  - The chosen card takes `selectedCardTint` over `resultCard` and a 1.5 pt `accent` edge (Slack fills the chosen
+    result lavender, `search/021`, documented).
+- **Conversation rows** [C64], 46 pt, 18 pt side insets, as revision 3: a 32 pt tile (radius 8) with the room's avatar,
+  or its `number` or `lock` glyph (15 pt) on `tileFill`, or the space's avatar; 10 pt; the name in 14 pt Semibold with
+  matches marked; under it a 12 pt `metaText` line ("Not encrypted · 48 members" with an 11 pt `shield.slash`, "48
+  members", "12 members · matrix.example.net", "Space · 6 conversations", "Invitation from Ava Chen"). Only
+  conversations and spaces the account is in or invited to (D52); rooms it is not in are found in Browse Public Rooms
+  [S16]. Slack's channel results carry the name bold, the purpose and a member count, matches marked in both
+  (`search/052`, `search/054`, documented, 2019).
+- **People rows** (S12), 46 pt, 18 pt side insets: a 32 pt [C28] avatar (radius 8); 10 pt; the display name in 14 pt
+  Semibold with matches marked; under it the user ID in 12 pt `metaText`, then " · Direct message" where one exists.
+  People of this account's conversations first (R12), then, once the results opened, the server's user directory
+  (DC 14.6), labelled by nothing more. A click chooses the row and shows the profile panel beside the results (3.13);
+  Return opens the direct conversation where one exists. Slack's People results are not seen in the captures.
+- **Files**: media and files whose name or caption matches (O5: not the text inside them), from the gallery query
+  (ES 5.1), in the chosen sort. Photos and videos are 96 pt square thumbnails (radius 8, 1 pt `hairline`, 6 pt gaps)
+  with the sender's 20 pt avatar at the top trailing corner; documents are 52 pt rows: a 36 pt `QLThumbnailGenerator`
+  thumbnail (radius 6), the name in 13.5 pt Semibold with matches marked, and "Ava Chen · #design-review · Oct 12th" in
+  12 pt `metaText`. Slack: file cards with a 36 pt thumbnail, the name with the match marked, uploader and date grey
+  (`search/049`, documented, 2019).
+- Server results: merged with local ones by event ID, ranked by the same rules (DC 14.9). A hit found both ways or only
+  on this Mac shows nothing more; one only the server found carries "On Server" and "on server" in its VoiceOver label.
+  There is no server row: the server is searched by itself (C2, O3) and the coverage note says how it went.
+- Pointer: the card or row under the pointer takes `rowHover` with the pointing hand, the chosen one keeping its tint;
+  a photo shows the hand and its file's name as a tooltip. The hover goes through `HoverTracker` and is a look only:
+  it chooses and opens nothing. Chips, links and the sort button show the hand.
+- Speed (P2): the first page, 30 hits ranked as 3.6.4 says, within 100 ms at a million messages, proven by counted
+  work.
+- Checks: `resultsTabsAreAllMessagesFilesConversationsPeople`; `tabCountsShowSpinnerUntilKnownAndThousandPlus`;
+  `filterRowFollowsTheTab`; `chosenFilterChipNamesItsValueAndRemoves`; `filterChipAndFieldAreOneState` (replaces
+  `searchHasNoFilterChips`); `sortMenuOffersRelevantNewestOldest`; `sortChangesOrderNotMembership` (R2);
+  `coverageNoteWordsFollowEachState`; `coverageShowConversationsListsEveryIncompleteConversation`;
+  `correctionLinesFollowZeroAndFewResults`; `messageResultsAreMessageCards`; `matchedWordsMarkTheFormThatMatched`;
+  `threadLineShowsRepliesAndLastReply`; `peopleRowsOpenTheProfileBeside`; `conversationResultsListOnlyJoinedAndInvited`;
+  `serverOnlyHitShowsOnServerInMetaAndVoiceOver`; `serverHitBoldsItsHighlights`;
+  `roomNameChangeResultRendersAsSystemLine`; renders of the results card per tab, filtered, sorted, corrected, scoped
+  and unscoped.
 
-#### 3.6.4 Server search
+#### 3.6.4 What matches, and in which order
 
-Server search (CR-W14-18; DC 14.9, `search.md`) is the last row of the Messages group and of the Messages tab: an
-outlined row button 34 pt tall, full width minus 28 pt, radius 9, 12 pt below the last card, holding `magnifyingglass`
-12.5 pt semibold and the title in 13 pt Semibold `bodyText`. Under it, the server's footnote in 11.5 pt `metaText`,
-centred, 7 pt above and below. Both follow `SearchModel`'s server progress:
+This is the window's summary of the spec; the statements are the requirement.
 
-| Progress | Row | Footnote |
-|----------|-----|----------|
-| `.offered`, `.more` | "Search Older Messages on the Server"; a click or Return asks for the next page | "example.org searches the history of unencrypted conversations." |
-| `.searching` | Slack's 16 pt arc spinner (`SlackSpinnerView`, `spinnerArc`, `search/031`), never the system's, and "Searching the Server…" in `metaText`, in the row's place | the same |
-| `.failed` | "Couldn't search the server." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again, shown once per query | the same |
-| `.finished` | no row; when the server added no result, "No older messages found on the server." in the row's place, `metaText` | the same |
-| `.unsupported` | no row | "example.org doesn't search older messages." |
-
-Gating facts, unchanged:
-
-- The account is a full account (`AccountCapabilities` `.serverSearch`). A guest has no server search (DC 9.10), so a
-  guest never sees the row or the footnote.
-- The searched scope holds at least one unencrypted room whose coverage is `gapsRemain`. The server does not search
-  encrypted rooms (`search.md`; the W6.3 repair gives the model this rule), so a scope of encrypted rooms only shows
-  just the coverage note.
-- The server searches. `search.yaml` is in every version Fabric speaks, but a server that answers the request with
-  `M_UNRECOGNIZED` (404 or 405) is taken as not searching, and the row is gone for that account until Fabric
-  relaunches (`.unsupported`). `.unsupported` is W14.4's addition to `ServerSearchProgress`
-  (`Sources/FabricPresentation/Search/SearchModel.swift`). It is set from `ServerSearchFailure.unrecognized`, a case
-  the W6.3 repair adds (a request of 4.4, which W14.4 depends on) in `Sources/FabricSearch/Server/ServerSearch.swift`
-  for FabricNet's existing classification `NetworkFailure.rejected(.unrecognized, status:)` (`M_UNRECOGNIZED`, a 404
-  or 405 with no Matrix error body, or a 501), which today's `ServerSearchFailure.failed(FailureClass)` cannot tell
-  from other rejections. Every other failure stays `.failed`.
-- Offline is temporary: the row stays, disabled, and the coverage note's line "Server results appear when you're back
-  online." says why.
-
-Checks (kept, now reading the row and footnote in the results card):
-`serverSearchRowFollowsOfferedSearchingFailedFinished`; `encryptedOnlyScopeShowsNoServerSearchRow`;
-`serverSearchRowAbsentForAGuest`; `serverThatDoesNotSearchHidesTheRowAndSaysSo` (`MemoryHomeserver` answers `/search`
-with 404 `M_UNRECOGNIZED`, and in a second case with 405 and no body: the row goes and the footnote says so); a render
-of results with a server page.
+- **A term matches whole words (M9),** the same word in another form (M12: "searching" for `search`; derived words such
+  as "searcher" do not), whole parts of identifiers and links (M2, M4, M11: `user` finds "getUserName", `1234` finds
+  "PR-1234"), and never the inside of a word: `search` never lists "research". One or two letters match whole words
+  only (M17); no query lists a message only because a word of it holds a letter of the query (M24). Chinese and
+  Japanese match by character sequence (M20), Korean by a word's beginning (M22). Case and accents never decide a match
+  (M18, M19).
+- **The query language** is Slack's (Q1 to Q17): words (all must match), `"phrases"`, `-excluded`, `prefix*` (three
+  letters or more), uppercase `OR`, `from:`, `in:`, `with:`, `mentions:`, `before:`, `after:` (both leave out the date
+  typed, O2), `on:`, `during:`, `has:`, `hasmy:`, `is:thread`, `is:dm`, `type:`. Parsing never fails (Q6); an unknown
+  modifier is text (Q4).
+- **Order (R1 to R12).** "Most Relevant" by default, then "Newest" and "Oldest", which list the same messages
+  (R2). Most Relevant puts first: the better match of the weakest term (R4: the same word with the same accents, folded,
+  a part, another form, a beginning, a corrected word), then words close together and in order (R5), then newer (R6),
+  then conversations this person uses (R7) and people they talk to (R8); R10's weights and worked pairs are the
+  starting point the yardstick tunes. The target is to rank every match (O9).
+- **Typing mistakes (T1 to T7):** nothing found as typed and a correction finds something: the correction's results
+  under "Showing results for …"; fewer than three found and a correction finds three times as many: "Did you mean …?".
+- **Freshness (P5):** a message is findable when it is shown, an edit by its new text when it is shown, and a deleted
+  message is gone when it is deleted.
 
 #### 3.6.5 Opening a result
 
-- A click on a result, or ↑ and ↓ in the list, chooses it and shows it in the card beside the results:
+- A click on a result, or ↑ and ↓ in the list, chooses it and shows it in the card beside the results (S18):
   - A message: its conversation on a focused window around the event (DC 7.5, [S8.6]). The row sits in the middle of
     the visible rows and flashes `jumpFlashTint` with its 3 pt `jumpFlashBar` for 1 s; the matched words keep
-    `searchMatchFill` until another result is chosen. Server-only hits open the same way.
-  - A conversation: the conversation where [S8] opens a conversation.
-  - An invitation: its invite preview [S15].
-  - A space: closes search and chooses the space's rail tile ([S5]).
-  - A file: its message, as a message result. Space or a double-click opens Quick Look over the tab's files.
+    `searchMatchFill` until another result is chosen. Slack opens the conversation beside the results at the message,
+    tinted (`search/021`, documented; `search/035`, inferred). Server-only hits open the same way.
+  - "4 replies" under a card: the thread card beside the results, scrolled to that reply.
+  - A conversation: the conversation where [S8] opens one. An invitation: its preview [S15]. A space: closes search and
+    chooses the space's rail tile ([S5]). A person: the profile panel (3.13). A file: its message; Space or a double
+    click opens Quick Look over the tab's files.
 - The card beside the results is the real conversation: its header (3.7) with a 28 pt glass close circle after the
-  header's buttons, its messages and its composer, which sends as usual. The close circle closes that card, and the
-  results card widens to the content area. In a right-to-left language the circle mirrors with the header: at its left
-  end, More to its right (`besideCardsCloseCircleMirrorsForRightToLeft`).
-- Return or a double-click on a message or conversation result makes that conversation the window's conversation at
-  that event: the list pane selects its row and search closes. Back returns to the results as they were.
+  header's buttons, its messages and its composer, which sends as usual. The close circle closes that card and the
+  results card widens to the content area; in a right-to-left language the circle mirrors with the header
+  (`besideCardsCloseCircleMirrorsForRightToLeft`).
+- Return or a double-click on a message or conversation result makes that conversation the window's conversation at that
+  event: the list pane selects its row and search closes. Back returns to the results as they were.
 - When the event cannot be placed, [S8.6]'s alert and its rules apply over the card beside the results.
-- Checks: `openingAResultFlashesTheEventBesideTheResults` (replaces revision 2's flash check: the focused window, the
-  centred row, the flash over 1 s on the test clock, the match kept); `returnOnAResultOpensItAndBackReturnsToResults`;
-  `spaceResultChoosesTheSpaceTile`.
+- Checks: `openingAResultFlashesTheEventBesideTheResults`; `repliesLinkOpensTheThreadBeside`;
+  `returnOnAResultOpensItAndBackReturnsToResults`; `spaceResultChoosesTheSpaceTile`.
 
 #### 3.6.6 States, keyboard, VoiceOver
 
 | State | Shows |
 |-------|-------|
-| Loading | The header at once; nothing for 150 ms, then [C38 Empty, loading and locked states] cards (a 28 pt rounded block and 8 pt bars at 210 and 420 pt, `skeleton`, no shimmer); tab counts appear as they resolve (`search/029`). |
-| No results | Slack's empty search (`states/070`, the 2026 gallery's search) under the coverage note: no symbol; "Nothing turned up" in 17 pt Bold `nameText`, its top 48 pt under the note, then "You may want to try using different keywords, checking for typos, or adjusting filters." in 15 pt `bodyText` on 22 pt lines, at most 460 pt wide, both centred (Slack's "Give feedback" sentence is Slack's own feature and is left out); then the server row and footnote where offered. |
-| A tab with no results | The same title and sentence, as Slack's every tab. |
-| Offline | Local results only; the note adds "Server results appear when you're back online."; the server row stays, disabled. |
-| Indexing | The note's indexing sentence. |
+| Loading | The header at once (title, tabs with spinners for counts, the filter row); nothing for 150 ms, then [C38] skeleton cards (a 28 pt rounded block and 8 pt bars at 210 and 420 pt, `skeleton`, no shimmer). Slack: the header first, then counts resolving one by one with arc spinners (`search/029` to `search/031`, documented). |
+| No results, coverage complete | Slack's empty search (`states/070`): "Nothing turned up" in 17 pt Bold `nameText`, 48 pt under the note, then "You may want to try using different keywords, checking for typos, or adjusting filters." in 15 pt `bodyText` on 22 pt lines, at most 460 pt wide, both centred. |
+| No results, coverage incomplete | The coverage note stays above the same two lines (C5). |
+| No results, filters chosen | The same, then an outlined "Clear Filters" button, 12 pt under the sentence, centred. |
+| A tab with no results | The same title and sentence. |
+| Unresolved filter (S7) | Its sentence ("No person named “Avva”") in 15 pt `bodyText` where the title would be, and the closest matches as links under it; no results are listed. |
+| Corrected query | The correction line above the hits (3.6.3). |
+| Offline | Local results; the note's offline sentence where unencrypted gaps exist. |
+| Indexing | Results so far, and the note's indexing sentence. |
 | Error | Where the local index cannot answer: "Search isn't available right now." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again, in place of the results. Never red, never a toast. |
-| Reduce Transparency, Increase Contrast | The system draws the field and the panel opaque; under Increase Contrast message cards take `resultCard`'s and `resultCardEdge`'s IC values, match and selection roles take their IC values. |
+| Reduce Transparency, Increase Contrast | The system draws the field and the panel opaque; under Increase Contrast cards take `resultCard`'s and `resultCardEdge`'s IC values, chips their `controlEdge` IC value, match and selection roles their IC values. |
 
 - Escape in the field, the panel or the results list clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened: the same cards, tab, scroll position and focus (SEARCH-05). The
-  rail tab and the list pane do not change, so a search started from the Mentions tab returns to the Mentions tab and
-  list untouched. Check: `searchFromMentionsReturnsToMentionsOnEscape` (kept, restated for the rail tab). With focus
-  inside the card beside the results, Escape follows 3.0's innermost-surface rule there; once that card has nothing
-  left to close, Escape moves focus to the results list.
-- Keyboard: the results list is in the key-view loop; ↑ ↓ move through cards and rows and choose them; the server row
-  is reached by the arrows like any result, and so is the unavailable state's row: its button shows a 2 pt `focusRing`
-  edge and Return presses it (Search Older Messages on the Server, or Try Again); ← → move between tabs when the tab row has focus; Tab moves among field,
-  scope control, tabs, list and the card beside it.
-- VoiceOver: the panel is a list with section headings; its result count is announced after typing stops for 1 s (on
-  the injected clock in tests). The results are a list with group headings; "25 results" is announced when the card
-  opens. The server row is a button with its title; "Searching the server" and the new count ("3 more results") are
-  announced. A message card reads context, sender, time, body, then "on server" where it applies.
+  the content area as it was before search opened: the same cards, tab, scroll position and focus (SEARCH-05); the rail
+  tab and the list pane do not change (`searchFromMentionsReturnsToMentionsOnEscape`). With focus inside the card
+  beside the results, Escape follows 3.0's innermost-surface rule there; once that card has nothing left to close,
+  Escape moves focus to the results list.
+- Keyboard (S20, O11): ⌘F focuses the field; ⌥⌘F focuses it scoped to the open conversation. In the field: ↑ ↓ move in
+  the panel, Return acts, Tab completes, Escape clears and closes. The results list is in the key-view loop; ↑ ↓ move
+  through cards and rows and choose them; Return opens; ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous) choose the
+  next and previous result from anywhere in the window while results are open; ← → move between tabs when the tab row
+  has focus; Tab moves among field, tabs, filter chips, sort, list and the card beside it; Space on a chip opens its
+  menu or popover. ⌘1 to ⌘9 stay Go to Favourite (3.3). Slack starts a search with ⌘G and searches the conversation
+  with ⌘F (Help: Shortcuts, documented); Fabric follows the Mac's Find keys (1.3).
+- VoiceOver: the panel is a list with section headings; the quick filters are a group of buttons; its result count is
+  announced after typing stops for 1 s (on the injected clock in tests). The field's modifier clauses read as text.
+  The results are a list with group headings; "25 results" is announced when the card opens, and the new count when a
+  filter or the sort changes it. Filter chips are pop-up buttons that read their value ("From, Ava Chen"); the sort is a
+  pop-up button. A message card reads context, sender, time, body, "4 replies", then "on server" where it applies. The
+  coverage note is static text read before the first result.
 - Motion: the panel uses the system's presentation; the results card and the card beside it crossfade in over `quick`
   (0.15 s), instantly under Reduce Motion.
 
 #### 3.6.7 Checks
 
-All named above, plus: `searchFieldIsTheToolbarsCentredItem`; renders of the field idle, focused empty with the panel,
-typing with an address row, scoped; of the results card per tab with the card beside it, no results, offline,
-indexing, error, a server page; S4's a11y pair; the narrow-window stack at 960 pt; rubric "search reads as Slack's
-master-detail search and draws no Slack-only filter".
+All named above, plus: `searchFieldIsTheToolbarsCentredItem`; `modifierClausesDrawAsTokensAndStayText`; renders of the
+field idle, focused empty with the panel, typing with an address row, a person filter row and message rows, at a
+modifier, scoped; of the results card per tab with the card beside it, with chosen filters, each sort, no results, a
+correction, an unresolved filter, offline, indexing, each coverage sentence and error; S4's a11y pair; the narrow-window
+stack at 960 pt; rubric "search reads as Slack's master-detail search: field, quick filters, tabs with counts, filter
+chips and sort, message cards with marked matches".
 
-Retired with the sidebar field: the sidebar search placement and its `soft` edge; `messageResultsAreMiniBubbles` and
-`twentyFastKeysAfterCommandFAllReachSidebarSearch` under their old names.
+Retired on 2026-11-16: the server search row and its footnote (the server is searched by itself, C2) with
+`serverSearchRowFollowsOfferedSearchingFailedFinished`, `encryptedOnlyScopeShowsNoServerSearchRow`,
+`serverSearchRowAbsentForAGuest` and `serverThatDoesNotSearchHidesTheRowAndSaysSo`, whose facts move to the coverage
+note's checks (`coverageNoteWordsFollowEachState` covers a guest, an encrypted-only scope, a server answering
+`M_UNRECOGNIZED` and a failed request); the scope chips Everywhere and In #x (the "In" filter); `searchHasNoFilterChips`.
 
 #### Feature trace
 
 | Feature | Source | Drawn as |
 |---------|--------|----------|
-| Local search of every conversation, encrypted ones on this Mac | `search.md`, W6.3, ES 5.x, SEARCH-04 to 08 | results card, coverage note |
-| Server search of unencrypted history | `search.md`, `search.yaml`, W6.3, CR-W14-18 | server row and footnote |
-| Conversation matches (quick switcher) | ES, SEARCH-06 | suggestions, Conversations tab |
-| Opening a room or person by address | the Matrix spec's identifier grammar (room aliases, user IDs), DC 9.5 | parsed address row |
-| Photos and documents | ES 5.1 gallery query | Recent Photos, Files tab |
-| Find in Room | ES 1.8.8 | scope |
+| Local search of every conversation, encrypted ones on this Mac | `search.md`, W6.3, ES 5.x, SEARCH-04 to 08; spec C1, C7 | results card, coverage note |
+| Server search of unencrypted history, automatic | `search.md`, `search.yaml`; spec C2, O3 | coverage note, "On Server" chip |
+| Whole words, word forms, identifiers; never inside a word | owner's order 2026-11-16; spec M1 to M26 | matches marked in cards |
+| The query language and filters | owner's order 2026-11-16; spec Q1 to Q17 | field tokens, quick filters, filter row |
+| Most Relevant, Newest, Oldest | owner's order 2026-11-16 (replaces owner decision 16); spec R1 to R12 | sort button |
+| Recent searches | owner's order 2026-11-16; spec S2, O6, V4 | panel section, Settings > Privacy & Security |
+| Typing mistakes | owner's order 2026-11-16 (the bar's rule 8); spec T1 to T7 | correction lines |
+| People | DC 14.6; spec S12 | panel section, People tab |
+| Conversation matches (quick switcher) | ES, SEARCH-06; spec M25, M26, R12 | panel section, Conversations tab |
+| Opening a room or person by address | the identifier grammar (room aliases, user IDs), DC 9.5 | parsed address row |
+| Photos and documents | ES 5.1 gallery query; spec O5 | Recent Photos, Files tab |
+| Find in Room | ES 1.8.8; spec Q14, S21 | `in:` clause |
 | Opening an event in its context | `event_context.md`, DC 7.5 | the card beside the results |
 
 ### 3.7 Conversation header and tabs
@@ -20105,8 +20237,8 @@ that owns the state's facts and checks.
 | No threads | Threads tab | card text state: "No Threads", "Replies in threads appear here." | [C54] |
 | No pins | Pins tab | card text state: "No Pinned Messages", "Pin a message from its menu to keep it here." where the user may pin, otherwise "Pinned messages appear here." | 3.13.7 |
 | No files | Files tab | card text state: "No Photos", "Photos and videos shared here appear here."; "No Documents", "Documents shared here appear here." | 3.13.8 |
-| No search results | search results card | card text state under the coverage note: "No Results", "Check the spelling or try a new search.", never the query; then the server row where offered. A tab with none: "No Messages", "No Conversations" or "No Files" with the same sentence | 3.6.6 |
-| Search loading, offline, indexing, error | search results card | skeleton cards; "Server results appear when you're back online."; the indexing sentence; "Search isn't available right now." as a weather line with Try Again | 3.6.6 |
+| No search results | search results card | under the coverage note: "Nothing turned up", "You may want to try using different keywords, checking for typos, or adjusting filters."; with filters chosen, a "Clear Filters" button. A tab with none: the same | 3.6.6 |
+| Search loading, offline, indexing, error | search results card | the header with count spinners, then skeleton cards; the coverage note's offline, indexing and server sentences; "Search isn't available right now." with Try Again | 3.6.3, 3.6.6 |
 | Members partial | details sheet | "Loading all members…" under the count | 3.13 |
 | Directory empty | Browse Public Rooms | "No Public Rooms on example.org" | 3.16.1 |
 | A poll without votes | Poll Details | "No Votes" | [C44] |
@@ -21685,15 +21817,25 @@ owns the section brings its text in line in its change record (4.5).
 ### C.3 Search, header and details (3.6, 3.7, 3.13)
 
 1. The components these sections cite are 2.11's. C63 and C64 carry 3.6's metrics; where they differ, 3.6 wins on
-   behaviour and the component on drawing (2.11's rule). C63 and C64 are W14.18's.
+   behaviour and the component on drawing (2.11's rule). C63 and C64 are W14.18's, revised 2026-11-16.
 2. `favouriteStar`, `toolbarGlassInk` and `toolbarPlaceholder` are roles of 2.6; the dark `tabUnderline`,
-   `jumpFlashTint` and `selectedCardTint` are 2.6.7's and 2.6.8's.
+   `jumpFlashTint` and `selectedCardTint` are 2.6.7's and 2.6.8's. `searchTokenFill` and `searchTokenText` (3.6.1's
+   token-drawn modifier clauses) are new roles of 2.6, measured from `search/016` (light) and `search/010` (dark) by the
+   builder who adds them, [Design] until measured.
 3. The Members tab has no "Find members" field. No Fabric document asks for member search; AppKit's type-select
    serves.
 4. Search lists conversations the account has joined or is invited to, invitations with "Invitation from …", since
    DC's index holds them (SEARCH-06). [D52] and W14.18's `conversationResultsListOnlyJoinedAndInvited` read so.
 5. Spaces get no Members tab in revision 3; a space shows its member count only, as in revision 2.
 6. The search placeholder is "Search all of example.org" (3.3, 3.6, C63).
+7. On 2026-11-16 the owner ordered Slack-level search ("Search is essential for enterprises and for companies. […] The
+   final outcome: a slack-level search capability which is equally as excellent and which allows people to get the
+   context which they need very quickly and which also allows LLMs connected through the MCP server to conduct
+   efficient searches."). It replaces owner decision 16 ("Search order: newest first everywhere") and 1.4's row that
+   excluded Slack's search modifiers, filter chips, Filter By modal, sort menu, recent searches and People tab. 3.6 was
+   rewritten to the search spec (`docs/research/search-spec-proposal.md`) the same day. Slack's Filter By modal
+   (`search/039` to `search/042`) is not drawn: the filter row's popovers and menus and the panel's filter list carry
+   the same filters. Slack AI's search answers stay out (1.4; open choice O10).
 
 ### C.4 Calls, media, notifications and the Dock (3.25 to 3.28)
 
