@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricProtocol
 import FabricRichText
 import FabricSync
+import FabricTestScratchTesting
 import FabricTestTime
 import Testing
 
@@ -135,8 +136,9 @@ struct DirectoryKeyboardTests {
         window.makeFirstResponder(header)
         let headerRing = !header.focusRing.isHidden
         header.keyDown(with: Self.key(.downArrow, in: window))
-        let onRow = (window.firstResponder === rows[0], Self.ring(of: rows[0]), header.focusRing.isHidden)
-        rows[0].keyDown(with: Self.key(.upArrow, in: window))
+        let firstRow = try checked(0, of: rows, "the directory's rows")
+        let onRow = (window.firstResponder === firstRow, Self.ring(of: firstRow), header.focusRing.isHidden)
+        firstRow.keyDown(with: Self.key(.upArrow, in: window))
         let backOnHeader = window.firstResponder === header
         header.keyDown(with: Self.key(.carriageReturn, in: window))
         let collapsed = (page.roomRows.isEmpty, window.firstResponder === page.groupHeaderView, page.groupHeaderView.map { !$0.focusRing.isHidden })

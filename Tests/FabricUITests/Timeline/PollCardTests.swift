@@ -5,6 +5,7 @@ import FabricProtocol
 import FabricRichText
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import FabricTextLayout
 import Foundation
 import Testing
@@ -95,7 +96,7 @@ struct PollCardTests {
         #expect(drawing.lines.filter { $0.style == .pollOptionChosen }.map(\.text) == ["Wednesday"])
         let bars = drawing.marks.filter { $0.shape == .rounded(radius: 6, fill: .pollShareFill, edge: nil) }.map(\.frame.width)
         let rows = drawing.pollOptions.map(\.frame.width)
-        #expect(bars == [(rows[0] / 3).rounded(), (rows[1] * 2 / 3).rounded()])
+        #expect(try bars == [(checked(0, of: rows, "the options' widths") / 3).rounded(), (checked(1, of: rows, "the options' widths") * 2 / 3).rounded()])
         #expect(drawing.marks.contains { $0.shape == .rounded(radius: 8, fill: .accent, edge: nil) })
         #expect(drawing.pollOptions.map(\.state) == [.pressable, .pressable, .pressable])
         let card = try #require(drawing.marks.first { $0.shape == .rounded(radius: 8, fill: .cardBackground, edge: .hairline) })
