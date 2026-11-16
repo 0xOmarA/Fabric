@@ -255,10 +255,9 @@ package struct PrefsFieldRow: View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
             HStack(spacing: PrefsButtonRow.spacing) {
-                TextField(placeholder ?? label, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
+                PrefsTextField(label: label, placeholder: placeholder ?? label, text: $draft.text, focused: $focused, submit: save, exit: cancel)
+                    .prefsField(focused: focused)
                     .frame(maxWidth: .infinity)
-                    .onSubmit(save)
-                    .onExitCommand(perform: cancel)
                     .onChange(of: value) { _, newValue in
                         if newValue != draft.stored {
                             draft.storedChanged(to: newValue)
@@ -266,7 +265,6 @@ package struct PrefsFieldRow: View {
                         }
                     }
                     .onChange(of: draft.text) { _, _ in asking = false }
-                    .accessibilityLabel(label)
                 if draft.isEdited && !asking {
                     PrefsDraftButtons(save: save, cancel: cancel)
                 }
@@ -506,7 +504,7 @@ struct PrefsBanner: NSViewRepresentable {
     }
 }
 
-/// An example card (C69, 3.24): "Here's an example:" in `prefsHelp`, 6 pt, then a card of radius 8 on
+/// An example card (C69, 3.24): "Here's an example:" in `prefsCaption`, 6 pt, then a card of radius 8 on
 /// `cardBackground` with a 1 pt `hairline` edge and 12 pt padding, drawing real components at the setting's value.
 package struct PrefsExampleCard<Content: View>: View {
     /// The caption ("Here's an example:").
@@ -535,7 +533,7 @@ package struct PrefsExampleCard<Content: View>: View {
     /// The caption and the card.
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            PrefsText(caption, role: .prefsHelp, colour: .fixed(.metaText))
+            PrefsText(caption, role: .prefsCaption, colour: .fixed(.metaText))
             content.padding(Self.padding).frame(maxWidth: PreferencesRows.measure, alignment: .leading)
                 .background(colour(.cardBackground))
                 .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))

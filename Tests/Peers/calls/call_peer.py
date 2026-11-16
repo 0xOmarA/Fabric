@@ -5,8 +5,12 @@ signalling is the v1.19 VoIP module, written here from the spec and nothing of F
 ``answer``, ``candidates``, ``select_answer``, ``reject``, ``hangup`` and ``negotiate`` with ``version`` "1" and
 a ``party_id``, the glare rule (the call with the lesser ``call_id``, compared by bytes, survives), and the
 callee ending when ``select_answer`` names another party. aiortc gathers every candidate before it writes a
-description, so its invites and answers embed them in the SDP (non-trickle); candidates Fabric trickles in
-``m.call.candidates`` are added as they arrive, and buffered until a remote description exists.
+description, so its invites and answers embed them in the SDP (non-trickle) unless ``configure`` sets ``trickle``: the
+description then goes out without its ``a=candidate`` lines, and its candidates follow in ``m.call.candidates`` events,
+one per media section and the last with the end-of-candidates marker (an empty ``candidate``), as a client that trickles
+sends them (v1.19 ``m.call.candidates``: "This event is sent by callers after sending an invite and by the callee after
+answering. Its purpose is to give the other party additional ICE candidates to try using to communicate."). Candidates
+Fabric trickles in ``m.call.candidates`` are added as they arrive, and buffered until a remote description exists.
 
 Two signalling transports:
 
@@ -298,6 +302,7 @@ class CallPeer:
         self.send_video = True
         self.describe_streams = False
         self.accept_tones = False
+        self.trickle = False
         self.commands = {name[4:]: getattr(self, name) for name in dir(self) if name.startswith("cmd_")}
 
     # Commands
@@ -323,6 +328,7 @@ class CallPeer:
         self.auto_answer = bool(args.get("auto_answer", self.auto_answer))
         self.send_video = bool(args.get("send_video", self.send_video))
         self.describe_streams = bool(args.get("describe_streams", self.describe_streams))
+        self.trickle = bool(args.get("trickle", self.trickle))
         if args.get("accept_tones") and not self.accept_tones:
             self.accept_tones = True
             ToneReader.install(self._tone_packet)
@@ -331,6 +337,7 @@ class CallPeer:
             "send_video": self.send_video,
             "describe_streams": self.describe_streams,
             "accept_tones": self.accept_tones,
+            "trickle": self.trickle,
         }
 
     async def cmd_call(self, args):
@@ -585,14 +592,16 @@ class CallPeer:
         offer = await call.pc.createOffer()
         await call.pc.setLocalDescription(offer)
         local = call.pc.localDescription
+        sdp, trickled = self._signalled(local.sdp)
         content = {
             "lifetime": args.get("lifetime_ms", INVITE_LIFETIME_MS),
-            "offer": {"type": local.type, "sdp": local.sdp},
+            "offer": {"type": local.type, "sdp": sdp},
         }
         if args.get("invitee"):
             content["invitee"] = args["invitee"]
         await self._send(call, "m.call.invite", content)
         self._phase(call, "inviting")
+        await self._trickle(call, trickled)
         return call.describe()
 
     async def _answer(self, call):
@@ -610,9 +619,46 @@ class CallPeer:
         answer = await call.pc.createAnswer()
         await call.pc.setLocalDescription(answer)
         local = call.pc.localDescription
-        await self._send(call, "m.call.answer", {"answer": {"type": local.type, "sdp": local.sdp}})
+        sdp, trickled = self._signalled(local.sdp)
+        await self._send(call, "m.call.answer", {"answer": {"type": local.type, "sdp": sdp}})
         self._phase(call, "connecting")
+        await self._trickle(call, trickled)
         await self._flush_candidates(call)
+
+    def _signalled(self, sdp):
+        """The description to send for the local ``sdp`` and the candidates to trickle after it: ``sdp`` itself and none
+        unless ``trickle`` is set, else ``sdp`` without its ``a=candidate`` and ``a=end-of-candidates`` lines and, per
+        media section in order, ``(mid, index, [candidate lines])``."""
+        if not self.trickle:
+            return sdp, []
+        kept, sections = [], []
+        for line in sdp.splitlines():
+            if line.startswith("m="):
+                sections.append({"mid": None, "index": len(sections), "lines": []})
+            elif sections and line.startswith("a=mid:"):
+                sections[-1]["mid"] = line[len("a=mid:"):]
+            if line.startswith("a=candidate:"):
+                sections[-1]["lines"].append(line[2:])
+                continue
+            if line.startswith("a=end-of-candidates"):
+                continue
+            kept.append(line)
+        return "\r\n".join(kept) + "\r\n", [(section["mid"], section["index"], section["lines"]) for section in sections]
+
+    async def _trickle(self, call, trickled):
+        """Sends ``trickled`` (``_signalled``) in ``m.call.candidates`` events, one per media section with candidates,
+        the last also carrying the end-of-candidates marker."""
+        events = [
+            [{"candidate": line, "sdpMid": mid, "sdpMLineIndex": index} for line in lines]
+            for mid, index, lines in trickled
+            if lines
+        ]
+        if not events:
+            return
+        last_mid, last_index, _ = [item for item in trickled if item[2]][-1]
+        events[-1].append({"candidate": "", "sdpMid": last_mid, "sdpMLineIndex": last_index})
+        for candidates in events:
+            await self._send(call, "m.call.candidates", {"candidates": candidates})
 
     def _peer_connection(self, call):
         pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))

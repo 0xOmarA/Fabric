@@ -128,7 +128,7 @@ struct SettingsPaneListLookTests {
         #expect(outside == [], "\(cores.map { String($0, radix: 16) })")
     }
 
-    /// Every row is 32 pt but the 17 pt hairline; a label's first letter is 32 to 34 pt inside the selection and its
+    /// Every row is 32 pt, Add Account… with the hairline's 17 pt band under it; a label's first letter is 32 to 34 pt inside the selection and its
     /// glyph centres 16.5 pt in, as Slack's do, drawn in white on the chosen row; an account row shows its 20 pt avatar
     /// on the glyph column and then its name and user ID, so two accounts named alike read apart.
     @Test func rowsSitOnSlacksLines() throws {
@@ -155,7 +155,7 @@ struct SettingsPaneListLookTests {
         let avatar = Self.descendants(of: table.view(atColumn: 0, row: 0, makeIfNecessary: true) ?? NSView()).first { $0 is AvatarView }?.frame
 
         // Assert
-        #expect(heights == [32, 32, 32, 17, 32, 32, 32, 32, 32, 32, 32, 32])
+        #expect(heights == [32, 32, 49, 32, 32, 32, 32, 32, 32, 32, 32])
         #expect((glyph.min() ?? 0) >= 24 && (glyph.max() ?? 0) <= 41, "\(glyph)")
         #expect(abs(((glyph.min() ?? 0) + (glyph.max() ?? 0)) / 2 - 32.5) <= 1, "\(glyph)")
         #expect((label.min() ?? 0) >= 48 && (label.min() ?? 0) <= 50, "\(label)")
@@ -163,7 +163,7 @@ struct SettingsPaneListLookTests {
         #expect(accountTexts == [["Ava Chen", "@ava:example.org"], ["Ava Chen", "@ava:work.example.com"]])
     }
 
-    /// Up and Down choose the next or previous account or pane row at once, passing over the hairline and stopping on
+    /// Up and Down choose the next or previous account or pane row at once, stopping on
     /// Add Account…, which takes Slack's focus look (a 1 pt `prefsNavFocusRing` line inside a 3 pt `prefsNavFocusHalo`
     /// halo) and leaves the selection as it was; they stay at either end. The line as drawn stands at least 3:1 off the
     /// card, in dark as in light, where the selection's dark blue would not, and neither the line nor the halo is the
@@ -279,7 +279,7 @@ struct SettingsPaneListLookTests {
     /// The keyboard resting on Add Account… stays on Add Account… when an account signs in or out above it: the ring
     /// draws on Add Account… in its new place and never on the account that took its old one, Up from there chooses the
     /// account just above it and Return on that account does not open sign-in (a key nobody takes, which AppKit answers
-    /// with its beep, recorded by the beep guard), and after a sign-out the keyboard is on Add Account…, not the hairline.
+    /// with its beep, recorded by the beep guard), and after a sign-out the keyboard is on Add Account….
     /// The moved ring stands at least 3:1 off the card in light and dark.
     @Test(arguments: [DesignAppearance.light, .dark])
     func keyboardOnAddAccountFollowsItWhenAccountsChange(in appearance: DesignAppearance) throws {
@@ -438,8 +438,39 @@ struct SettingsPaneListLookTests {
         #expect(capsuleInk.contains { Self.near($0, capsuleBlue, within: 3) }, "\(Set(capsuleInk).map { String($0, radix: 16) })")
     }
 
+    /// The hairline between the accounts and the panes is drawn in the 17 pt band at the foot of Add Account…, 8 pt under
+    /// its 32 pt, and is no row: every row of the table, as AppKit lists the rows to an assistive application out of
+    /// process, has an element that reads something (a hairline row read as an empty row and cell, row K6). The band takes
+    /// no hover: Add Account…'s pill stays the row's top 32 pt.
+    @Test(arguments: [DesignAppearance.light, .dark])
+    func theHairlineIsDrawnUnderAddAccountAndIsNoRow(in appearance: DesignAppearance) throws {
+        // Arrange
+        let model = Self.model(accounts: [ava], choosing: .notifications)
+        let hosted = Hosted(model: model, appearance: appearance)
+        defer { hosted.window.close() }
+        let table = hosted.columns.list.table
+        let addAccount = try hosted.row(.addAccount)
+        let card = FabricColor.resolved(.cardBackground, in: appearance).hex
+
+        // Act
+        let image = try hosted.snapshot()
+        let top = hosted.top(of: addAccount)
+        let line = image.colour(at: CGPoint(x: 120, y: top + 32 + 8.25))
+        let above = image.colour(at: CGPoint(x: 120, y: top + 32 + 4))
+        let below = image.colour(at: CGPoint(x: 120, y: top + 32 + 13))
+        let read = (0..<table.numberOfRows).map { row in
+            table.element(ofRow: row).map { $0.isAccessibilityElement() && $0.accessibilityLabel()?.isEmpty == false } ?? false
+        }
+
+        // Assert
+        #expect(!Self.near(line, card, within: 8), "no hairline drawn: its pixel \(String(line, radix: 16)) is the card's")
+        #expect(Self.near(above, card, within: 12) && Self.near(below, card, within: 12), "\(above) \(below)")
+        #expect(!read.contains(false), "rows that read nothing: \(read.enumerated().filter { !$0.element }.map { $0.offset })")
+        #expect(table.numberOfRows == 10)
+    }
+
     /// VoiceOver reads the list as "Settings sections" with one row for each account, Add Account… and each pane, in
-    /// order and never the hairline; exactly the chosen row reads as selected, and pressing Add Account… opens sign-in
+    /// order; exactly the chosen row reads as selected, and pressing Add Account… opens sign-in
     /// and keeps the selection.
     @Test func voiceOverReadsEveryAccountAndPaneInTheList() throws {
         // Arrange
@@ -588,7 +619,7 @@ private struct Hosted {
     }
 
     /// The elements an assistive application reads inside AppKit's row elements, in row order: one per row that says
-    /// something, never the hairline.
+    /// something.
     var elements: [NSView] {
         let table = columns.list.table
         return (0..<table.numberOfRows).compactMap { table.element(ofRow: $0) }.filter { $0.isAccessibilityElement() }

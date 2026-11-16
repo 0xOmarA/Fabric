@@ -106,12 +106,32 @@ package struct DownloadRequest: Sendable, Hashable {
     package let download: MediaDownload
     /// Priority, breaker and trace options.
     package let options: SendOptions
+    /// The most the download may hold: the server's advertised upload limit when known (`ResponseBounds`).
+    package let limit: DownloadLimit
 
-    /// A download.
-    package init(scope: RequestScope, download: MediaDownload, options: SendOptions) {
+    /// A download of at most `limit`.
+    package init(scope: RequestScope, download: MediaDownload, options: SendOptions, limit: DownloadLimit = .unadvertised) {
         self.scope = scope
         self.download = download
         self.options = options
+        self.limit = limit
+    }
+}
+
+/// The server's limit on what one download may hold (hostile-input audit A11): nobody can have uploaded more than the
+/// server's `m.upload.size`, so an answer longer than that (and a little slack) is not the file.
+package enum DownloadLimit: Sendable, Hashable {
+    /// The server advertised `m.upload.size` of this many bytes.
+    case advertised(bytes: Int64)
+    /// The server advertised none, or its media configuration is not known yet: FabricNet's own ceiling applies.
+    case unadvertised
+
+    /// The limit `config` advertises, `unadvertised` when it states none or is unknown.
+    package init(_ config: Knowledge<MediaConfig>) {
+        switch config {
+        case .known(let config): self = config.uploadSize.map { .advertised(bytes: $0) } ?? .unadvertised
+        case .confirmedAbsent, .unknown, .unavailable: self = .unadvertised
+        }
     }
 }
 

@@ -99,7 +99,7 @@ struct LocalEngine: Sendable {
                 device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: room,
                 release: BlockedSendRelease(
                     context: EncryptionContext(
-                        device: own, facts: SyncRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless),
+                        device: own, facts: DataCoreRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless),
                         homeserverClock: FixedHomeserverClock(), time: time.timeSource),
                     kinds: kinds)),
             server: server, time: time)
@@ -108,16 +108,20 @@ struct LocalEngine: Sendable {
     /// The engine's parts for `role` (the app unless a test checks the agent's rules) on the store's manual clocks,
     /// with the attention facts of `contexts`, publishing typing and presence to `ephemeral`, stamping receipts with
     /// `machine`, segmenting by `budget` and logging to `log` (both the production values unless a test lowers a bound
-    /// or records the lines), metering its cursors in `census` (one nobody reads unless a test counts them).
+    /// or records the lines), metering its cursors in `census` (one nobody reads unless a test counts them), settling
+    /// rooms a continuity loss's skeleton leaves out as `absentRooms` says (a full account's list unless a test is a
+    /// guest's).
     func parts(
         role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), contexts: CommitContextSource = .withoutAttention,
         ephemeral: EphemeralState = EphemeralState(), machine: MachineClock = .unavailable, budget: SegmentBudget = .standard,
-        log: SyncLogSink = .unified, census: ResourceCensus = .standalone(), attendance: PresenceAttendance = .fixed(.present)
+        log: SyncLogSink = .unified, census: ResourceCensus = .standalone(), attendance: PresenceAttendance = .fixed(.present),
+        absentRooms: AbsentRoomReconciliation = .joinedRoomsList
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,
             verification: verification, kinds: kinds, user: Self.me, role: role, time: time.timeSource, observer: observer, contexts: contexts,
-            ephemeral: ephemeral, jitter: .none, machine: machine, budget: budget, log: log, census: census, attendance: attendance)
+            ephemeral: ephemeral, jitter: .none, machine: machine, absentRooms: absentRooms, budget: budget, log: log, census: census,
+            attendance: attendance)
     }
 
     /// The engine's parts of the app role sending through `sender` instead of the scripted server, on `time`, publishing

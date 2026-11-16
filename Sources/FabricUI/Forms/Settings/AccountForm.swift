@@ -591,8 +591,26 @@ package final class AccountFormModel: Observable {
     private var storedUpgradeSheet: GuestUpgradeSheetState?
     /// The Identity Server sheet, while it shows.
     private var storedIdentityServerSheet: IdentityServerSheetState?
+    /// The question before leaving an identity server, while it shows.
+    private var storedIdentityServerLeave: IdentityServerLeaveState?
     /// The identity server's terms sheet, while it shows.
     private var storedTermsSheet: IdentityTermsShown?
+    /// The question before leaving an identity server that may find the account, while it shows.
+    package var identityServerLeave: IdentityServerLeaveState? {
+        registrar.access(self, keyPath: \.identityServerLeave)
+        return storedIdentityServerLeave
+    }
+
+    /// Shows the question in `state`, or closes it.
+    package func showIdentityServerLeave(_ state: IdentityServerLeaveState?) {
+        guard state != storedIdentityServerLeave else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.identityServerLeave) {
+            storedIdentityServerLeave = state
+        }
+    }
+
     /// The find-me confirmation sheet, while it shows.
     private var storedFindMeSheet: FindMeSheetState?
     /// Carries out an action.
@@ -1017,16 +1035,17 @@ package struct StatusFieldRow: View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
             HStack(spacing: PrefsButtonRow.spacing) {
-                TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
-                    .frame(maxWidth: .infinity)
-                    .onSubmit(save)
-                    .onExitCommand { draft.revert() }
+                PrefsTextField(
+                    label: AccountFormCopy.status, placeholder: AccountFormCopy.statusPlaceholder, text: $draft.text, focused: $focused, submit: save,
+                    exit: { draft.revert() }
+                )
+                .prefsField(focused: focused)
+                .frame(maxWidth: .infinity)
                     .onChange(of: value) { _, newValue in
                         if newValue != draft.stored {
                             draft.storedChanged(to: newValue)
                         }
                     }
-                    .accessibilityLabel(AccountFormCopy.status)
                 if draft.isEdited && enabled {
                     PrefsDraftButtons(save: save) { draft.revert() }
                 }
@@ -1208,11 +1227,20 @@ struct ServerSettingsTab: View {
         }
         .sheet(
             isPresented: Binding(
-                get: { model.identityServerSheet != nil || model.termsSheet != nil },
-                set: { if !$0 { model.perform(.identityServer(model.termsSheet != nil ? .declineTerms : .closeSheet)) } })
+                get: { model.identityServerSheet != nil || model.termsSheet != nil || model.identityServerLeave != nil },
+                set: { if !$0 { model.perform(.identityServer(Self.dismissal(of: model))) } })
         ) {
             IdentityServerSheets(model: model)
         }
+    }
+
+    /// What closing the sheet slot means for the sheet it shows: the question stays on the server, the terms are
+    /// declined, the address sheet closes.
+    static func dismissal(of model: AccountFormModel) -> IdentityServerAction {
+        if model.identityServerLeave != nil {
+            return .stay
+        }
+        return model.termsSheet != nil ? .declineTerms : .closeSheet
     }
 }
 
@@ -1280,14 +1308,22 @@ package enum SettingsPaneViews {
         AnyView(ServerSettingsTab(model: form))
     }
 
+    /// The question before leaving an identity server, as Server Settings' sheet shows it (renders and window tests).
+    package static func identityServerLeave(_ form: AccountFormModel, _ state: IdentityServerLeaveState) -> AnyView {
+        AnyView(IdentityServerLeaveSheet(model: form, state: state))
+    }
+
     /// Devices.
     package static func devices(_ sessions: SessionsModel, open: @escaping (URL) -> Void) -> AnyView {
         AnyView(SessionsView(model: sessions, open: open))
     }
 
     /// Storage.
-    package static func storage(_ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void) -> AnyView {
-        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll))
+    package static func storage(
+        _ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void,
+        remeasure: @escaping (AccountKey) -> Void = { _ in }
+    ) -> AnyView {
+        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure))
     }
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).

@@ -90,7 +90,7 @@ enum RespondToInvite: CommandTool {
                 try DeclineInvitationStep.step(room: room.id, invitedBy: try await JoiningStep.inviter(of: room.id, account: account)), leave)
         case .accept:
             let join = try context.drafts.prepare(MembershipCommand(room: room.id, action: .join(via: []), answersInvitation: true), in: room)
-            guard account.grant.asks.asks(.invitations, .joining) else {
+            guard account.grant.asks.asks(.newPeople, .invitations, .joining) else {
                 return .submit(join)
             }
             return .afterFabricStep(try JoiningStep.step(room: room.id, invitedBy: try await JoiningStep.inviter(of: room.id, account: account)), join)
