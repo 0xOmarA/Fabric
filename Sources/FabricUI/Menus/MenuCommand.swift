@@ -90,6 +90,10 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case showMainWindow
     /// Window › Call Window.
     case showCallWindow
+    /// Window › Answer Call.
+    case answerCall
+    /// Window › Decline Call.
+    case declineCall
     /// Help › Fabric Help.
     case help
     /// Help › Export Logs….

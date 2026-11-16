@@ -139,7 +139,7 @@ private enum ShareRig {
         switch result {
         case .next(let step, _): .next(step)
         case .succeeded: .succeeded
-        case .awaitObservation, .park, .failed: .other
+        case .nextAfter, .awaitObservation, .park, .failed: .other
         }
     }
 

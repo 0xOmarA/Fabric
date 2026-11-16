@@ -47,21 +47,38 @@ package enum ResourceMIMEType: Sendable, Hashable {
 /// How a resource is read (agent access 9): most resources mirror a tool body with fixed arguments, so a resource is
 /// never a second code path and inherits the tool's gates, scope (read), audit, rate class and result budget.
 package struct ResourceRead: Sendable {
-    /// The tool whose body the read runs.
+    /// The tool whose body the read runs, or, for a media read, the tool whose scope and rate class it takes.
     package let tool: ToolName
     /// The tool's arguments for the template's parameters.
     let arguments: @Sendable ([String: String]) -> JSONObject
+    /// How the read answers.
+    package let kind: ResourceReadKind
 
     /// A read through `tool`'s body with `arguments` built from the template's parameters. Only a query or paged tool,
     /// which has no interaction and submits nothing, can be mirrored, so no read raises a confirmation.
     package static func mirroring<Tool: QueryTool>(_ tool: Tool.Type, arguments: @escaping @Sendable ([String: String]) -> JSONObject) -> ResourceRead {
-        ResourceRead(tool: Tool.name, arguments: arguments)
+        ResourceRead(tool: Tool.name, arguments: arguments, kind: .mirroring)
     }
 
     /// The same for a paged tool, whose first page the read answers.
     package static func mirroring<Tool: PagedTool>(_ tool: Tool.Type, arguments: @escaping @Sendable ([String: String]) -> JSONObject) -> ResourceRead {
-        ResourceRead(tool: Tool.name, arguments: arguments)
+        ResourceRead(tool: Tool.name, arguments: arguments, kind: .mirroring)
     }
+
+    /// A media read (9): the bytes of the attachment a `{handle}` names, as a blob, under the scope and rate class of
+    /// `tool`, the query tool whose answers issue the handles. It runs no tool body: `MediaReads` resolves the handle
+    /// and the event under the grant now and fetches the file.
+    package static func media<Tool: QueryTool>(issuedBy tool: Tool.Type) -> ResourceRead {
+        ResourceRead(tool: Tool.name, arguments: { _ in [:] }, kind: .media)
+    }
+}
+
+/// How a resource read answers (agent access 9).
+package enum ResourceReadKind: Sendable, Hashable {
+    /// The JSON output of the tool it mirrors.
+    case mirroring
+    /// An attachment's bytes as a blob.
+    case media
 }
 
 /// A resource or resource template agents can read (agent access 9). Registered in the catalog like a tool: a
