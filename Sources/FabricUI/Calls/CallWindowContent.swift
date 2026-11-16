@@ -409,19 +409,29 @@ nonisolated package struct RingMirrorContent: Sendable, Equatable {
     package let kind: RingKind
     /// The display name of the called account, with two or more signed-in accounts.
     package let account: UserText?
-    /// The buttons, Decline then Accept; Accept is absent where the room refuses the user `m.call.answer`.
+    /// The buttons, Decline then Accept, as `RingResponse` offers them: Accept is absent where the room refuses the user
+    /// `m.call.answer` and disabled offline, and neither is there for an account that cannot send.
     package let controls: [CallControlState]
 
     /// The content of a ringing call of `kind` (by default the invite's: "Screen Sharing" for a call placed by sharing,
     /// else its media); `account` names the called account while two or more are signed in, and `answerable` says
-    /// whether the answering fact holds.
+    /// whether the answering fact holds, for an account that can send and is online.
     package init(_ facts: CallFacts, kind: RingKind? = nil, account: UserText? = nil, answerable: Bool = true) {
+        self.init(facts, kind: kind, account: account, response: RingResponse(answering: answerable, standing: .ready))
+    }
+
+    /// The content of a ringing call of `kind` whose buttons are `response`'s.
+    package init(_ facts: CallFacts, kind: RingKind? = nil, account: UserText? = nil, response: RingResponse) {
         self.facts = facts
         self.kind = kind ?? (facts.streams.ringsBySharing ? .screenSharing : facts.media == .video ? .video : .voice)
         self.account = account
-        controls =
-            [CallControlState(control: .decline, availability: .available, reading: .notAToggle)]
-            + (answerable ? [CallControlState(control: .answer, availability: .available, reading: .notAToggle)] : [])
+        controls = [CallControl.decline, .answer].compactMap { control in
+            switch response.button(for: control) {
+            case .absent: nil
+            case .enabled: CallControlState(control: control, availability: .available, reading: .notAToggle)
+            case .disabled(let reason): CallControlState(control: control, availability: .unavailable(reason), reading: .notAToggle)
+            }
+        }
     }
 }
 

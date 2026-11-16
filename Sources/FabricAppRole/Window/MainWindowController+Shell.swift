@@ -61,8 +61,9 @@ extension MainWindowController: MenuBarFacts {
         return MessageSends(messageRefused: !room.allows(.reply), reactionRefused: !room.allows(.react))
     }
 
-    /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
-    /// (3.25.5's second row) as the ring mirror does, so where the room refuses `m.call.answer` the header shows no Join.
+    /// The account's calls as 3.29's call states read them; a call ringing for the user carries what the ring offers
+    /// (`CallSurfaceCoordinator.response(for:)`, the rule the ring mirror and Window › Answer Call read), so where the room
+    /// refuses `m.call.answer` or the account cannot send the header shows no Join, and offline its Join is disabled.
     package var callActivity: AccountCallActivity {
         guard let session else {
             return .none
@@ -71,8 +72,7 @@ extension MainWindowController: MenuBarFacts {
         if let room = shown, let call = session.calls.live[room] {
             switch call.phase.activity {
             case .waiting:
-                let refused = session.calls.coordinator.roomFacts(of: room)?.answering == false
-                return .inThisConversation(.ringingForUser(refused ? .mayNotAnswer : .mayAnswer))
+                return .inThisConversation(.ringingForUser(session.calls.coordinator.response(for: room)))
             case .active: return .inThisConversation(.underWay)
             case .finished: break
             }

@@ -84,6 +84,35 @@ package final class AccountHealthBanner {
     package var isOffline: Bool {
         if case .offline = connectivity { true } else { false }
     }
+
+    /// How the account stands towards a call ringing for it (`RingResponse`): whether it can send and whether it is
+    /// online. Told to `ringStandingChanged` at once whenever it changes, before the window hears of any change.
+    package var ringStanding: RingStanding {
+        RingStanding(sending: sending, connection: isOffline ? .offline : .online)
+    }
+    /// Called when `ringStanding` changed, so the account's ring mirror, the header's Join and Window › Answer Call and
+    /// Decline Call follow it.
+    package var ringStandingChanged: () -> Void = {}
+    /// The standing last told to `ringStandingChanged`.
+    private var toldRingStanding = RingStanding.ready
+
+    /// Whether the account can send anything now (DESIGN.md 3.25.3, 3.29.6): not while the server locked or suspended it
+    /// (as this process's board or the registry last learned), its sign-in ended (signed out, asked to sign in again,
+    /// its device revoked or its store retired, signing in or out), its secrets cannot be read, or a newer Fabric wrote
+    /// its store. A registry that cannot be read leaves the decision to the server.
+    package var sending: AccountSending {
+        guard case .unrestricted = restriction, !storeIsNewer else {
+            return .cannotSend
+        }
+        let presentation: SessionPresentation? =
+            switch session?.state {
+            case .some(.account(let presentation)): presentation
+            case .some(.loading), .none: loadingFact
+            case .some(.notRegistered): nil
+            case .some(.registryUnreadable): .active
+            }
+        return presentation == .active ? .maySend : .cannotSend
+    }
     /// Called when `storeIsNewer` changes, so the room pane follows it.
     package var storeStandingChanged: () -> Void = {}
 
@@ -387,10 +416,21 @@ package final class AccountHealthBanner {
                 session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow, problems: problems,
                 catchingUp: catchingUp, encryption: encryption, opening: openingHold.shown))
         followSelection()
+        tellRingStanding()
         if due != openingDue || openingHold.shown != opening {
             openingDue = due
             wakeHolds()
         }
+    }
+
+    /// Tells `ringStandingChanged` when the account's standing towards its rings changed since it was last told.
+    private func tellRingStanding() {
+        let standing = ringStanding
+        guard standing != toldRingStanding else {
+            return
+        }
+        toldRingStanding = standing
+        ringStandingChanged()
     }
 
     /// Tells the session when the model's selection or tiers changed (the model also re-selects by itself after the

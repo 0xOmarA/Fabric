@@ -103,6 +103,8 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
     case startingShare
     /// The share the control stopped is being removed from the call (3.25.6).
     case stoppingShare
+    /// The account is offline: a ringing call's Join answers nothing then (3.25.3).
+    case offline
 
     /// The help text.
     package var help: String {
@@ -114,6 +116,7 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
         case .anotherCall: CallStrings.anotherCallReason
         case .startingShare: CallStrings.shareStarting
         case .stoppingShare: CallStrings.shareStopping
+        case .offline: CallStrings.offlineReason
         }
     }
 }

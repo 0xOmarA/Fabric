@@ -17,12 +17,14 @@ internal import os
 /// (3.25.6, CR-W14-24): the privacy setting's refusal asks to open System Settings, any other failure says "Couldn't
 /// share your screen", and neither places a call.
 extension MainWindowController {
-    /// Whether the call command `command` applies now. Answer Call and Decline Call apply while a call of any signed-in
-    /// account rings for the user, whatever the window shows, so the keyboard reaches a ring from anywhere in the app.
+    /// Whether the call command `command` applies now. Answer Call and Decline Call apply to the call `ringingCall()`
+    /// names, whatever the window shows, so the keyboard reaches a ring from anywhere in the app, and each is enabled
+    /// exactly when that call's own button would act: the ring mirror's Join or Not Now and the header's Join pill, all
+    /// three read from one rule (`RingResponse`), so an account that cannot send is offered neither.
     func canPerformCall(_ command: MenuCommand) -> Bool {
         switch command {
-        case .answerCall: return ringingCall(answerable: true) != nil
-        case .declineCall: return ringingCall(answerable: false) != nil
+        case .answerCall: return ringingCall()?.response.answer.isEnabled == true
+        case .declineCall: return ringingCall()?.response.decline.isEnabled == true
         default: break
         }
         guard let session else {
@@ -57,18 +59,20 @@ extension MainWindowController {
         }
     }
 
-    /// The call ringing for the user that Answer Call or Decline Call acts on, with its account: the shown account's
-    /// call in the shown conversation first, then the shown account's, then another signed-in account's, each in room
-    /// order. `answerable` keeps only calls the room lets the user answer. Only accounts offered calls ring (ES 1.4.7).
-    func ringingCall(answerable: Bool) -> (session: AccountSession, room: RoomId, call: CallID)? {
+    /// The call ringing for the user that Answer Call and Decline Call act on, with its account and what it offers
+    /// (`CallSurfaceCoordinator.response(for:)`): the shown account's call in the shown conversation first, then the
+    /// shown account's, then another signed-in account's, each in room order. Both items name the same call, and each is
+    /// enabled only where that call's button would act. Only accounts offered calls ring (ES 1.4.7).
+    func ringingCall() -> (session: AccountSession, room: RoomId, call: CallID, response: RingResponse)? {
         var sessions = session.map { [$0] } ?? []
         sessions += openedSessions().filter { opened in !sessions.contains { $0 === opened } }
         for session in sessions where session.calls.offersCalls {
-            let rooms = session.calls.coordinator.ringingRooms(answerable: answerable)
+            let coordinator = session.calls.coordinator
+            let rooms = coordinator.ringingRooms
             let preferred = session.shownRoom.flatMap { rooms.contains($0) ? $0 : nil }
             for room in [preferred].compactMap(\.self) + rooms {
                 if let call = session.calls.live[room]?.call.call {
-                    return (session, room, call)
+                    return (session, room, call, coordinator.response(for: room))
                 }
             }
         }
@@ -76,10 +80,10 @@ extension MainWindowController {
     }
 
     /// Window › Answer Call and Decline Call: answers or declines the call `ringingCall` names, as the ring mirror's
-    /// Accept and Not Now do, as work of its account's scope. Answering opens the call window; neither changes the main
-    /// window's account or conversation.
+    /// Join and Not Now do, as work of its account's scope, and only where the rule offers that button enabled now.
+    /// Answering opens the call window; neither changes the main window's account or conversation.
     private func answerRingingCall(_ action: CallAction) {
-        guard let ringing = ringingCall(answerable: action == .answer) else {
+        guard let ringing = ringingCall(), ringing.response.button(for: action == .answer ? .answer : .decline).isEnabled else {
             return
         }
         handleCall(action, call: ringing.call, in: ringing.room, of: ringing.session)

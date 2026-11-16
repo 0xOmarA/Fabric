@@ -12353,6 +12353,11 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
 - Keyboard: the switch, the filter button and the grid are stops of the key-view loop after the header's tabs (the
   switch and the filter button with Keyboard Navigation on, as the window's buttons). In the grid the arrow keys move
   the selection and the bar with it; Tab from the grid walks the selected item's bar and then leaves the tab.
+- VoiceOver: the grid, a group named "Files", lists every item of the tab in the shown order, not only the ones it
+  has laid out: an item off screen is a button named as its tile or row reads (`GalleryEntry.spokenDescription`),
+  framed where the grid lays it out, whose press scrolls to it, selects it and opens it, with the item's menu
+  actions. The arrow keys keep the selected item on screen. Checks: `everyFileIsReachableAndNamedAndTheLastOneOpens`
+  and `theArrowKeysKeepTheSelectedFileOnScreen` (`FilesTabAccessibilityTests`).
 - Loading: nothing for 150 ms, then skeleton tiles or rows. Empty: the text-only state, "No Photos" with "Photos and
   videos shared here appear here.", or "No Documents" with "Documents shared here appear here."
 - Checks: `filesTabShowsPhotosAndVideosThenDocuments` (replaces `photosTabIsThreeColumnsWithBottomBar` and
@@ -16220,8 +16225,10 @@ password is too weak.", "The passwords don't match.", "Enter an email address." 
 
 #### 3.22.14 VoiceOver and checks
 
-VoiceOver: each page's title is the window title and is announced when the page changes; notices are announced when
-they appear and read as the field's help; each terms checkbox reads "I agree to the" and the policy name, and the link
+VoiceOver: each page's title is the window title and a heading, and is announced when the page changes (a page that
+keeps its title but changes its body, as Get Notified's Login Items half does, is announced by its new body); notices
+are announced when they appear and read as the field's help, each announcement once at medium priority while
+VoiceOver runs (`SetupPageView.announceChange`, checked by `everyPageIsReadAndAnnouncedAsItComes`); each terms checkbox reads "I agree to the" and the policy name, and the link
 is its own element; the server's tile reads "example.org"; the busy state's status line is a polite live region; the
 QR code reads "Sign-in QR code" and the code reads digit by digit.
 
@@ -16286,7 +16293,8 @@ its title 55 pt after the button before it. Escape presses the skip and Return t
   skeleton rows, "Loading conversations…" in the footer), never a blocking progress screen (ES 1.4.3 segments). The
   sign-in window stays in front until Done or until the user closes it; closing it counts as skipping the remaining
   pages.
-- VoiceOver: the kicker is read after the title ("Get notified, step 3 of 3").
+- VoiceOver: the kicker is read after the title, as the title's heading and in the page's announcement ("Get notified,
+  Step 3 of 3"); the kicker itself is not read on its own.
 Check: `firstRunStepsAreSkippableAndLeaveFooterLines` (each page skipped leaves its line or badge; with every gate
 off, only Get Notified and Done show); `guestSignInPagesFollowTheOptionsAndFirstRunShowsOnlyNotifications`;
 `firstRunKickerCountsOnlyItsPages` (new; accounts with and without other devices and recovery: the kicker reads the
@@ -18075,6 +18083,14 @@ notification is the only ringing sound. It takes the place and anatomy of Slack'
   where the room lets the user send it, with no failure shown. A power change while the call rings adds or removes
   Accept at once, with no new ring. An answer the server still refuses (the levels changed after the ring began)
   ends the attempt in the ended window with the reason "Couldn't answer the call".
+- One rule decides both buttons, the header's Join pill and Window › Answer Call and Decline Call (`RingResponse`,
+  read from `CallSurfaceCoordinator.response(for:)`): Accept where the answering fact holds, drawn disabled offline
+  with the help "You're offline, so the call can't be answered", since no answer can be sent then; Decline whenever
+  the account can send. An account that cannot send (the server locked or suspended it, its sign-in ended, its secrets
+  cannot be read, or a newer Fabric wrote its store) is offered neither, and no mirror shows for its ring: a card with
+  nothing the server could honour. A change of the account's standing redraws the mirror at once, with no new ring.
+  Check: `answerAndDeclineCallFollowTheRingsButtons` (`RingRuleCompositionTests`: in each state the mirror's buttons,
+  the header's Join and the two menu items are read together and must agree) and `ringOffersWhatTheServerCanHonour`.
 - Placement. While the main window is open, not minimised and on the active Space, the mirror is a child panel of
   the main window (`addChildWindow(_:ordered: .above)`), so it moves with it: its leading edge 8 pt after the rail
   (x 80), its bottom 8 pt above the list pane's footer lines [C36 Health line] when they show, else 8 pt above the list pane's
@@ -19505,10 +19521,12 @@ Window call one action (3.25.1). The menu bar's counterparts are Window › Answ
 Window. Answer Call and Decline Call do what the ring mirror's Accept and Not Now do, from any window of the app and
 whatever conversation is shown, so a keyboard user reaches a ring without the ringing conversation open and without
 moving to the mirror. They sit in the Window menu, with Call Window, because they act on the app rather than on the
-main window: they keep working under a sheet and from the Settings and call windows (3.29.2). Each is enabled while a
-call of a signed-in account offered calls rings for the user, Answer Call only where the room lets the user answer
-(3.25.5); otherwise disabled. With several rings, they act on the shown account's call in the shown conversation, then
-the shown account's, then another account's, in room order. Answering opens the call window and changes neither the
+main window: they keep working under a sheet and from the Settings and call windows (3.29.2). Both act on one call:
+with several rings, the shown account's call in the shown conversation, then the shown account's, then another
+account's, in room order. Each is enabled exactly when that call's own button would act, by the rule the ring mirror
+and the header's Join read (3.25.3, `RingResponse`): Answer Call where the room lets the user answer (3.25.5) and the
+account is online, Decline Call whenever the account can send; an account that cannot send (locked, suspended, signed
+out or asked to sign in again) gets neither. Answering opens the call window and changes neither the
 main window's account nor its conversation. The keys: ⌃⌘A and ⌃⌘X mean nothing in macOS, the text system or Slack, and
 neither is a Slack habit that would answer or decline by surprise (⇧⌘A is Slack's unreads, ⇧⌘D its sidebar; ⌃⌘D is the
 system's Look Up). The placing items, in the split button's menu and in the Conversation menu, are enabled only
@@ -20533,6 +20551,8 @@ the presenter announces at medium priority in its component test, and the depart
 | Frozen list moves applied | medium | once: "Conversation list updated" | 3.32.5 |
 | A sheet's progress turning into an outcome | medium | once, the outcome sentence | 3.30.10 |
 | A field's error line appearing | medium | once per line | 3.22 |
+| A sign-in or first-run page changing, and a notice appearing on it | medium | once per page or notice: the title and its kicker, a new body under the same title, the notice's sentence | 3.22.14, 3.23 |
+| Export Logs ending | medium | once, the result sentence ("Wrote 120 log lines to fabric-logs.txt.") | 3.24.12 |
 | An alert or sheet opening | none | VoiceOver reads a dialog by itself | 3.30.10 |
 
 Every announcement goes through `AccessibilityPosting.announce(_:priority:from:)` with its row's priority, and an
