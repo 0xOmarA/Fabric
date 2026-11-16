@@ -498,6 +498,92 @@ struct SignInFlowsTests {
         #expect(credential.token == AccessToken("access-1"))
     }
 
+    /// The scope an OAuth sign-in asks for follows the versions the server's discovery advertised (audit test-strength-3,
+    /// B21): a server advertising up to v1.14 gets MSC2967's names in the authorisation URL and in the device grant's
+    /// request, one advertising v1.15 the specification's; a server this executor never discovered gets the
+    /// specification's.
+    @Test(arguments: [(["v1.14"], "urn:matrix:org.matrix.msc2967.client:"), (["v1.15"], "urn:matrix:client:")])
+    func theScopeFollowsTheVersionsDiscoveryFound(versions: [String], prefix: String) async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let device = LastDevice()
+        sender.script(.getVersions, .value(SupportedVersions(versions: versions)))
+        sender.script(.getAuthMetadata, .value(try Self.metadata()))
+        sender.script(.getLoginFlows, .failure(.rejected(.unrecognized, status: 404)))
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")), times: 2)
+        sender.script(.oauthToken, .value(OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer")))
+        sender.script(.getTokenOwner, Self.owner(of: device))
+        sender.script(
+            .oauthDeviceAuthorization,
+            .value(
+                DeviceAuthorizationResponse(
+                    deviceCode: DeviceCode("device-code-1"), userCode: "BCDFG-HJKLM", verificationURI: "https://auth.example.org/device",
+                    expiresIn: 600, interval: 1)))
+        sender.script(.oauthToken, .failure(.rejected(.oauth(.accessDenied), status: 400)))
+        let browser = await ScriptedBrowser { request, index in Self.codeCallback(answering: request, index: index, device: device) }
+        let time = ManualTimeSource()
+        let flows = await Self.flows(sender: sender, browser: browser, time: time)
+        let undiscovered = await Self.flows(sender: ScriptedSender(), browser: browser, time: time)
+
+        // Act
+        let metadata = try Self.metadata()
+        let discovered = await flows.discover(.url(Self.homeserver))
+        _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
+        let grant = Task { () async -> OAuthFailure? in
+            do throws(OAuthFailure) {
+                _ = try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter())
+                return nil
+            } catch {
+                return error
+            }
+        }
+        await time.continuous.sleepers(atLeast: 1)
+        await time.advance(by: .seconds(1))
+        let grantEnd = await grant.value
+        let presented = await browser.presented.compactMap { ScriptedBrowser.query("scope", of: $0.url) }
+        let grantScope = sender.requests(.oauthDeviceAuthorization).first.flatMap { URLComponents(string: "form:?" + $0.text) }?.queryItems?
+            .first { $0.name == "scope" }?.value
+        let fallback = await undiscovered.scopeNames(on: Self.homeserver)
+
+        // Assert
+        guard case .ready = discovered else {
+            Issue.record("discovery did not reach a profile: \(discovered)")
+            return
+        }
+        #expect(presented.count == 1)
+        #expect(presented.allSatisfy { $0.split(separator: " ").allSatisfy { $0.hasPrefix(prefix) } })
+        #expect(grantScope?.split(separator: " ").allSatisfy { $0.hasPrefix(prefix) } == true)
+        #expect(grantEnd == .denied(.accessDenied))
+        #expect(fallback == .stable)
+    }
+
+    /// Only callbacks of other attempts come back, three times: the sign-in ends as answers meant for another sign-in,
+    /// not as a callback Fabric cannot read, and no code is exchanged (audit test-strength-3, B19).
+    @Test func onlyCallbacksOfAnotherAttemptEndAsAnswersForAnotherSignIn() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
+        let browser = await ScriptedBrowser { _, index in
+            .success(.callback(URL(string: "\(Channel.tests.bundleIdentifier):/oauth/callback?state=stale-\(index)&code=code-\(index)")!))
+        }
+        let flows = await Self.flows(sender: sender, browser: browser)
+        let metadata = try Self.metadata()
+
+        // Act
+        let failure: OAuthFailure?
+        do throws(OAuthFailure) {
+            _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
+            failure = nil
+        } catch {
+            failure = error
+        }
+
+        // Assert
+        #expect(failure == .callbackOfAnotherAttempt)
+        #expect(await browser.presented.count == 3)
+        #expect(sender.requests(.oauthToken).isEmpty)
+    }
+
     /// Every authorisation flow registers a new client at its start (client-server API, "Client registration"),
     /// so a second sign-in on the same executor does not reuse the first flow's `client_id`: its attempt, its token
     /// request and its session carry the second registration's.
