@@ -205,6 +205,16 @@ From Eng: Quick Switcher (2016), all **documented**:
 - Whether modifiers are offered while typing (for example `from:` completing a person): **not found** in a Slack
   source. Zulip and Discord document it (section 8).
 - With Slack AI on, Slack "automatically add[s] relevant filters to your searches". **documented** (Help: Search).
+- Added 2026-11-16 from the design captures (`.build/design-refs/slack/search/`, public images cited by number as
+  DESIGN.md's rules allow): while typing, Slack's panel shows the query row first and selected, then channel and
+  person matches, then "Recent messages" as cards with the match marked; under the input a row of quick-filter chips
+  (in this channel, from me, includes me, has a link, threads only, more); and a column listing every filter with its
+  syntax trailing (`from:`, `with:`, `in:`, `has:`, `is:`, `during:`, `type:`, `hasmy:`) (`search/008`, **inferred**,
+  a third party's 2026 capture). With a conversation open, a "search in" that conversation row is offered
+  (`search/013`, **documented**, Slack's video; `search/009`, **inferred**). After `from:` the panel lists people
+  (`search/011`, **inferred**). Typed modifiers become chips inside the field (`search/010`, `search/016`,
+  **inferred**). Recent searches show with their modifiers as chips, and the selected one offers edit and remove
+  (`search/016`, **inferred**). How many rows of each kind Slack shows and how it orders them is still not seen.
 
 ### 4.2 The results page
 
@@ -375,7 +385,8 @@ Only cases with a public source.
 
 ## 10. What I could not find a source for
 
-- What the desktop suggestions list holds while typing, in what order, and whether modifiers are completed as you type.
+- How many suggestion rows of each kind Slack shows while typing and how it orders them (what the panel holds is now
+  seen in the design captures, 4.1).
 - Whether today's desktop sort menu offers "Oldest"; the exact sort words.
 - How Slack handles case, accents, numbers, code identifiers (`snake_case`, `PR-1234`), links and emoji written in text.
 - Whether the desktop field accepts `OR` (the API does, the skill file says no).
