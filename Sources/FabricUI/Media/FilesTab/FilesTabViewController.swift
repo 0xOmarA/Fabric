@@ -463,10 +463,15 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     }
 
     /// The menu of `entry`, which ⋯ and a secondary click open: Open in Quick Look, Save…, Copy Image for an image, Copy
-    /// Link, Forward… while a conversation qualifies, and Show in Conversation.
+    /// Link, Forward… while a conversation qualifies, the Share submenu (the system's sharing services over the original,
+    /// which is fetched and decrypted only when a service asks for it) and Show in Conversation. Share is the menu's
+    /// alone: a submenu is no VoiceOver action, and VoiceOver reaches it through the menu.
     package func mediaMenu(for entry: GalleryEntry) -> NSMenu {
         let menu = NSMenu()
         for action in menuActions(for: entry) {
+            if action == .showInConversation, let share = actions.shareItem(entry) {
+                menu.addItem(share)
+            }
             let item = NSMenuItem(title: action.name, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = FilesMenuPick(entry: entry, action: action)
@@ -713,6 +718,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 package struct FilesTabActions {
     /// Quick Look over the items from the one at an index.
     package var open: ([GalleryEntry], Int) -> Void
+    /// The Share submenu over the original (DESIGN.md 3.26.3), whose file is fetched and decrypted only when a service
+    /// asks for it; nil where the window cannot share it.
+    package var shareItem: (GalleryEntry) -> NSMenuItem?
     /// Save… the original.
     package var save: (GalleryEntry) -> Void
     /// Forward… the message.
@@ -731,11 +739,13 @@ package struct FilesTabActions {
 
     /// Actions from their parts.
     package init(
-        open: @escaping ([GalleryEntry], Int) -> Void, save: @escaping (GalleryEntry) -> Void, forward: @escaping (GalleryEntry) -> Void,
+        open: @escaping ([GalleryEntry], Int) -> Void, shareItem: @escaping (GalleryEntry) -> NSMenuItem?, save: @escaping (GalleryEntry) -> Void,
+        forward: @escaping (GalleryEntry) -> Void,
         show: @escaping (GalleryEntry) -> Void, copyImage: @escaping (GalleryEntry) -> Void, copyLink: @escaping (GalleryEntry) -> Void,
         canForward: @escaping () -> Bool, writeFile: @escaping FileWriter
     ) {
         self.open = open
+        self.shareItem = shareItem
         self.save = save
         self.forward = forward
         self.show = show
