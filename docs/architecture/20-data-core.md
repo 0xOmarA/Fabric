@@ -4065,6 +4065,15 @@ package enum HistoryReach: Sendable, Equatable {
 }
 ```
 
+How far back a room is searched (search spec C4, C6) is read apart from the counters, in a snapshot, by
+`SearchedHistoryReading.of(rooms, in:)` (FabricSearch, `Index/SearchedHistory.swift`): `all(.roomStart)` or
+`all(.visibilityLimit)` when the main timeline has no gap and that boundary is on top; `back(to:)` the origin time of
+the first event above the newest gap of the main timeline, since search covers exactly the stored events and nothing
+between that event and the live end is missing; `nothing` when no event lies above the newest gap or the room has no
+main timeline. Three index seeks per room (the main sequence, its newest gap through `timeline_gap_sequence` and
+`timeline_item_gap`, the first event item above it by the item's primary key), whatever the room's history; the
+joins are `CROSS JOIN` because SQLite's own plan walked every item above the gap.
+
 | Stage | Rule |
 |-------|------|
 | Parse | Split the text into terms on whitespace; a double-quoted span is one phrase term. Nothing from the input becomes FTS syntax: operators, column filters, `*`, `NEAR` and quotes are ordinary characters (SEARCH-03). |

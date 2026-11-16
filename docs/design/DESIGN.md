@@ -6640,7 +6640,7 @@ of the message's More actions menu [C65].
 | Situation | Bar |
 |-----------|-----|
 | No permission to post | caption naming who may post (below): "Only admins can send messages", "Only admins and moderators can send messages" or "You can't send messages in this conversation" |
-| Invite | caption "Sam Taylor invited you"; Decline, Block Sam…, and Join |
+| Invite | caption "Sam Taylor (@sam:example.org) invited you": the inviter's display name in Semibold, then their user ID in `glassSecondary`, always, since the name is theirs to choose and can copy anyone's ("@sam:example.org invited you" when the invitation gives no name; a name longer than 32 characters is cut with an ellipsis so the ID stays); under it in 13 pt, when they apply, the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." after `exclamationmark.triangle.fill` in `warningGlyph`, when the inviter's display name or picture is that of someone else the account shares a joined conversation with or has verified, and "You have no conversations with this person." in `glassSecondary` when the account shares no joined conversation with the inviter; such a bar is its lines' height plus 12 pt above and below, 64 pt at least, and VoiceOver reads every line (3.15.7, hostile-input A6); Decline, Block Sam…, and Join |
 | Preview of a room not joined | Join (or "Ask to Join" for knock rooms; then "Request sent"), as the join conditions below allow |
 | Writing a request | Cancel, the field "Add a message (optional)", Send Request; Return sends, Escape or Cancel goes back to Ask to Join (CR-W14-22) |
 | Request pending (own membership `knock`) | caption "Request sent" and Cancel Request (CR-W14-22) |
@@ -6659,7 +6659,7 @@ of the message's More actions menu [C65].
 | You left (a held conversation the user left from this Mac) | caption "You left this conversation"; Rejoin or Ask to Join where the join conditions give Join or Ask to Join, or Go to New Room in that place in an upgraded room; Forget Conversation… under the forget fact below, and no other button where it isn't offered (CR-W14-18) |
 | Sending paused by trust policy (ES C69) | the composer stays; its notice row [C56] reads "Sending is paused until you verify Alice or choose Send Anyway" with Review Devices… and Send Anyway |
 
-Every caption in this table is one sentence with no closing period.
+Every caption in this table is one sentence with no closing period; an invitation's warning and first-contact lines under its caption are sentences of their own, with theirs.
 
 Which row shows: the bar reads the user's own membership and the room's
 state in this order, and the first match wins (owner decision 16, answer 18,
@@ -11877,6 +11877,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
 | Someone has devices they have not verified (cross-signed), which never get the conversation's keys | the same trust row, while no identity changed: "Ava Chen has a device they haven't verified, so it can't read what you send here. Ask them to verify it." ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "3 people here have devices…"); no link, since only the owner can verify their device. A person who publishes no cross-signing identity is not named here |
+| Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
 nothing sent); `submitFailureRestoresTheText` (the submitter answers `diskFull`: the text and chips return, the echo
@@ -12049,7 +12050,7 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
 |-------|-------|
 | Encrypted | placeholder per 3.11.5, no marker anywhere |
 | Not encrypted | the same placeholder ending "(not encrypted)" |
-| Draft restored | opening a conversation or thread restores its draft (ES rule 8, saved 2 s after the last change) with the caret at its end; the sidebar row shows its pencil [C34] |
+| Draft restored | opening a conversation or thread restores its draft (ES rule 8, saved 2 s after the last change and at once when another conversation is shown; a draft that cannot be saved stays in the box with the notice "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.") with the caret at its end; the sidebar row shows its pencil [C34] |
 | Thread card | "Reply…"; two rows below 480 pt |
 | Rich reply | reply row; "Reply…" |
 | Editing a message | composer live, draft kept; the edit's own box in the row [C61] |
@@ -13961,8 +13962,16 @@ join banner (map §2.15). Look: DIR §4.3, §11.7. Features: `inviting.yaml`, `r
 - Each row is Bold at full ink (`listTextUnread`) with an 8 pt `listCountPill` dot in the trailing slot (3.4.4). The
   leading slot holds `number` or `lock` from the invite's stripped `m.room.join_rules` (`number` when none is given),
   the inviter's 20 pt [C28 Avatar and monogram] for a direct invite, or the space's 20 pt tile for a space invite. In standard
-  density and in the DMs tab the row's preview line is 3.4.4's invitation preview, from DC 9.2's inviter (revision 2
-  wrote "Sam invited you"; 3.4.4 now writes "Sam Taylor invited you").
+  density and in the DMs tab the row's preview line is 3.4.4's invitation preview, from DC 9.2's inviter, with their user
+  ID after their name ("Sam Taylor (@sam:example.org) invited you"; revision 2 wrote "Sam invited you"); a compact row,
+  which has no preview line, ends its name with the inviter's user ID in the grey of a held row's suffix. VoiceOver
+  reads the preview, the ID with it, at every density (hostile-input A6).
+- A direct-chat invitation (`is_direct`) is titled by its inviter, "Invitation from Sam Taylor" (their display name,
+  else their user ID), whatever `m.room.name` its stripped state carries, and its picture is the inviter's own: a chat named or pictured after
+  someone else would pass for them (hostile-input A6).
+- An invitation's picture (the room's, or the inviter's for a direct invite) is drawn only when the account's own
+  server holds it; any other shows the monogram until Accept, since fetching it would tell that server, and so the
+  inviter, that the account listed the invitation and when (hostile-input B18).
 - Invites from ignored users or blocked by `m.invite_permission_config` never appear (DC hides them).
 - A space invite stays in the Invitations section; the space becomes a rail tile only once joined.
 
@@ -13982,7 +13991,8 @@ no row, no count); `spaceInviteIsNotARailTileUntilJoined`.
   - For a world-readable room, the peeked history under the intro, dimmed to 60 percent and read-only
     (`room_previews.md`, 3.15.8).
   - The composer replaced by the invite bar [C60]: Decline, Block Sam…, and Join in `primaryGreen`.
-- Avatars and topics show as the server sends them. Fabric adds no screening that its documents do not define.
+- Avatars and topics show as the server sends them, an invitation's avatar under 3.15.1's own-server rule. Fabric adds
+  no screening that its documents do not define.
 - Encryption marks in invites and previews come only from a source that settles the fact. Encrypted: any of the
   invite's stripped `m.room.encryption`, the summary's `encryption` or the peeked state's `m.room.encryption` gives the
   intro's "Messages here are end-to-end encrypted.". Not encrypted: only a peek's full state without
@@ -14122,10 +14132,24 @@ group (3.13, CR-W14-19).
 - Preview failed: the [S21] wording with Try Again, centred where the intro would be, in 3.21's idiom (13 pt
   `metaText`, an outline `exclamationmark.triangle`, a small outlined Try Again), never red.
 - Invite withdrawn: [C60]'s caption "This invitation was withdrawn" with Remove.
+
+An invitation's bar names who sent it ([C60]'s Invite row, hostile-input A6). The standing is read with the bar's own
+reads (a change of the room's membership, state or outgoing lane), so a conversation joined with the inviter elsewhere
+meanwhile shows at the room's next change or the next time it is shown.
+
+| State | The bar says |
+|-------|--------------|
+| Invitation from a known person | "Sam Taylor (@sam:example.org) invited you": the account shares a joined conversation with the inviter, and nobody else it knows has their name or picture. |
+| Invitation from a stranger | The caption, then "You have no conversations with this person." |
+| Invitation posing as a known person | The caption, then the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." (the inviter carries the display name or the picture of someone else the account shares a joined conversation with or has verified), then the first-contact line where it applies. |
 - A link's join sheet never appears over a loading preview (it waits for the preview's first answer or failure), nor
   over a destination the user chose meanwhile.
 
-Checks: renders of an invite, a world-readable preview, a knock, and of every knock row of [C60], light and dark.
+Checks: renders of an invite, a world-readable preview, a knock, and of every knock row of [C60], light and dark;
+`invitationBarNamesItsSender` (render of the three invitation states above, light and dark: the ID drawn beside the
+name, the warning and the first-contact line); `everyInvitationShowsWhoSentItByID` (the composed window over a table
+of hostile invitations: the bar's lines and what VoiceOver reads, the compact row's ID, a direct invitation's title, no
+picture fetched from another server); `aSecondAccountUnderAContactsNameIsShownByItsID` (tuwunel).
 W14.3 checks the links' routing with the checks of 4.3: the destination and its intent, the row of the table chosen
 (the sheet, or none), and the requests sent; it renders the two sheets on its window, light and dark. What the preview
 draws under a link (the bar, its captions, the guest line) comes from W14.10, W14.7 and W14.11, which follow W14.3. So
@@ -16489,7 +16513,13 @@ password fields is probed like any other, because the password it resets is the 
      sent a code there.", one text field in `recoveryKey` type, centred, `.textContentType(.oneTimeCode)`, whose text
      is passed through unchanged, and Resend Code as a 13 pt link button right-aligned 6 pt under it. A phone number
      whose response has no `submit_url` reads "If example.org has an account with **+44 7700 900123**, it sent a text
-     message there. Follow its link, then click Continue." with no field.
+     message there. Follow its link, then click Continue." with no field. Resend Email and Resend Code send `requestToken`
+     again with the same `client_secret` and a `send_attempt` one higher, so the server keeps the session and the
+     earlier email or code stays good; Try Again after a request whose answer was lost, and Continue with the same address
+     again, send the same secret (the same attempt after a lost answer, which the server answers without a second
+     message). Only an address or number different from the one already sent to opens a new session; its page then
+     says "An email sent earlier no longer works. Use the newest one." (or "A text sent earlier…", or "A code sent earlier
+     no longer works. Use the one just sent.") as a weather line.
   3. "Choose a new password": New Password and Verify Password with the Create Account page's help line, and a
      checkbox "Sign out of your other devices" (3.24.2's wording), 16 pt under the fields, on by default
      (`logout_devices`); while it is checked a line under it says "Encryption keys that only those devices hold go with
@@ -16508,7 +16538,10 @@ password fields is probed like any other, because the password it resets is the 
   contact option, so the sentence names the address, as the phone stage's does); "example.org can't reset a password
   by phone number." or "… by email address." (`M_THREEPID_MEDIUM_NOT_SUPPORTED`, which the probe makes rare: it
   remains for a server whose flows change between the probe and the request); "Open the link in the email first."
-  under Continue while the server still refuses the stage, as a weather line; "That code isn't right."; a weak
+  under Continue while the server still refuses the stage, as a weather line; when the answer to step 3's password
+  change is lost after the request left, "Fabric didn't hear back from the server, so your password may already be
+  changed. Try signing in with the new one, or click Continue to change it again." as a weather line with the link
+  "Sign In with the New Password", which goes to step 4's sign-in; "That code isn't right."; a weak
   password as on the Create Account page; offline as step 1. "Enter an email address.", "Enter a phone number.", "That
   code isn't right.", a weak password and the not-matching passwords are refusals of input; the others are weather
   lines, because the user typed a well-formed address the server answered about. Fallback only: when the 401 that step
@@ -16742,8 +16775,18 @@ On step 2:
   link), and, when `can_upgrade` is true, the second sentence "example.org may let you raise this limit." Refusing a
   registration, under the Create Account page's Continue or a stage's: no account exists yet, so the sentence is
   "example.org can't create more accounts right now." with the same Learn More link and no second sentence.
+- A single sign-on whose login token the server refuses (`M_FORBIDDEN`: it expired while the person was on the
+  server's pages, or was used already) is never a wrong password: "That sign-in took too long. Sign in again." as a
+  weather line with Try Again, on a page with or without the password field (a page without one never draws a
+  password sentence), and on Sign In Again.
+- An OAuth refusal says which kind it is: the person declined (`access_denied`): "You declined the sign-in."; the
+  authorisation server is having trouble (`server_error`, `temporarily_unavailable`): "The sign-in server is having
+  trouble right now. Try again in a moment." with Try Again; the server refused for a reason of its own (any other
+  code): "The server refused this sign-in (invalid_scope). Ask the server's administrator."; only answers meant for
+  another sign-in came back (another `state`): "The browser came back with an answer meant for another sign-in. Try
+  again." with Try Again.
 - Every other `SignInNotice` (a deactivated account, an account restriction, a method no longer offered, a browser
-  that could not open or failed, an invalid callback, a denied consent, a device mismatch, an expired grant, a
+  that could not open or failed, an invalid callback, a device mismatch, an expired grant, a
   connection notice, an account not created, an abandoned registration, an internal fault): AuthCopy's sentence as a
   weather line in the notice slot, with Try Again where the same request can work.
 
@@ -17915,7 +17958,10 @@ sections with full-width hairlines and never box a section's contents.
   Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11), "Recovery"
   (W14.11's key storage line and its repair button, 3.14.12), "Key backup" (W14.11's "Back up message keys" checkbox and
   help line, 3.14.12) and "Message keys" (W14.11's Export Keys… and Import Keys…, each with its passphrase sheet,
-  `end_to_end_encryption.md` "Key exports"), all in slots W14.9 builds (CR-W14-23); then "Send message keys to"
+  `end_to_end_encryption.md` "Key exports"; a passphrase being made, Export Keys… and Set Up Recovery… or Change
+  Recovery Key… with "Use a passphrase", is typed twice, Passphrase then Repeat passphrase, with "The passphrases don't
+  match." under the second while they differ and Continue off until they match, because one typo would leave a file or
+  a recovery nobody can open; a passphrase that is entered, Import Keys… and Enter Recovery Key…, is typed once), all in slots W14.9 builds (CR-W14-23); then "Send message keys to"
   (below). For a guest the This Mac, Recovery and Key backup slots report nothing and take no space, and Message keys
   stays (3.24.1). This Mac comes first because 3.14's Settings badge for an unverified Mac leads to this pane and must
   land on a row that fixes it; Recovery follows because its repair button is the other one the user may need;
@@ -18817,6 +18863,42 @@ Ended (both layouts):
   click (the lead's decision: the window floats over other apps and is made to be used while another app is in front).
 - Check: `callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst`; `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
 
+What the status line says. Each state and each ending says what happened; the words are the string catalogue's
+(`CallStrings`). The duration counts only connected time: it stops while the call reconnects and goes on from where
+it stopped once the connection is back, in the window and in the in-call item (3.25.2). Renders: `s25` with the
+state's key: `audio-reconnecting`, `ended-connection-failed`, `ended-peer-media-failed`, `ended-server-refused` and
+`ended-slept-through` for the rows whose words this table changed or added, the earlier renders of 3.25.12 for the
+others.
+
+| State | When | Status line | Duration |
+|-------|------|-------------|----------|
+| Calling | the invite is out | "Calling…" | none |
+| Connecting | answered; the connection is being made | "Connecting…" | none |
+| Connected | media flows | the duration, "12:04" | counts |
+| Reconnecting | the connection was lost: from the moment ICE reports it until it connects again, through every restart | "Reconnecting…" | held |
+| Held here | this side's hold was answered | "On hold" | counts |
+| Held by the peer | the peer's offer holds the call | "Ava Chen put the call on hold" | counts |
+| Ended here | the user hung up | "Call ended" | gone |
+| Declined here | the user declined | "Call declined" | gone |
+| Declined by the peer | the peer rejected the invite | "The call was declined" | gone |
+| No answer | the invite's lifetime passed | "No answer" | gone |
+| Missed | the incoming invite's lifetime passed | "Missed call" | gone |
+| Answered elsewhere | another device of the account answered or declined | "Answered on another device" | gone |
+| Connection failed | no connection for 30 s, or ICE failed, here or at the peer (its hangup's `ice_timeout` or `ice_failed`) | "The connection failed" | gone |
+| Ended by the peer | the peer hung up or left the room | "The other person ended the call" | gone |
+| Peer media failed | the peer's hangup says `user_media_failed` | "The other person's microphone or camera stopped working" | gone |
+| Media failed here | this Mac's capture or engine failed | "The microphone or camera stopped working" | gone |
+| Server not reached | a call event was not answered in time | "Fabric could not reach the server" | gone |
+| Server refused | the server refused a call event (a power level, a membership, a limit) | "The server didn't allow this call" | gone |
+| Slept through | the Mac slept 30 s or more of the call, which the peer has given up; it hangs up with `ice_timeout` at wake | "The call ended while your Mac was asleep" | gone |
+
+A known limit: an answer of the other side is matched to this Mac's change by when the server says it was sent (the
+specification gives a negotiation no identifier). When the server does not report an event's age, a late answer to a
+change this Mac already gave up (a hold, a resume or a restart whose answer did not come within its lifetime) can be
+taken as the answer to the next one. A person may then see that next change as done ("On hold", or the call resumed
+or reconnected) while the other side is still answering it, and in the worst case hear the call one way until the
+following change.
+
 Transcript call events are [C46]'s (3.8.8). This section decides one of their words: a call placed by sharing reads
 "Screen sharing · 12 min" (3.25.7).
 
@@ -19538,7 +19620,10 @@ an Open button. PN's table with that change:
   the conversation, where the ring mirror shows Decline alone, and sends nothing; Call Back opens the conversation
   and places nothing; neither shows an alert.
 - With two or more accounts, acting on a notification first switches the window to its account (3.19).
-- Check: `notificationActionsFollowTheHIGTable` (kept, with `agentAccessCategoriesHaveNoActions`).
+- Every action above sends, answers, joins or changes something, so each requires an unlocked Mac (the system's
+  authentication-required option): nobody at a locked Mac acts for the account from the lock screen. Dismissing a
+  notification needs no unlock. What a locked screen shows of the text follows the system's own preview setting.
+- Check: `everyNotificationActionNeedsAnUnlockedMac`, `notificationActionsFollowTheHIGTable` (kept, with `agentAccessCategoriesHaveNoActions`).
 
 #### 3.27.3 Verification requests without a supported method
 
@@ -21419,7 +21504,7 @@ to be replaced by measurement:
 
 | Part | Estimate |
 |------|----------|
-| Renders in the full matrix (5.3) | about 2,000: the 248 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 992 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
+| Renders in the full matrix (5.3) | about 2,000: the states of set A's tables (5.3; about 250 states, each in the four appearances of sets A and C, about 1,000 renders; `RenderMatrixTests` counts them from this document), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
 | Main-thread time per render: layout, two cache passes, sRGB conversion, sidecar, audits | target 1 s |
 | Full matrix on one main thread | about 75 minutes |
 | Full matrix in 8 shards (separate `swift test` processes, `--filter` by surface, through the machine's test queue) | about 10 minutes of wall time |
@@ -21698,8 +21783,9 @@ Four named states, the approved renders' (DIR §2), recur in sets B, D, I, J, K 
 A state table of section 3 is one whose rows are states a surface draws: its first column is headed "State", or with
 the name of the state it lists (3.6.4's server search progress, 3.8.3's shield cases, 3.8.6's focus states, 3.11.6's
 composer modes, 3.12.2's outgoing phases, 3.14.9's verification steps, 3.15.5's room states, 3.25.1's call states and
-3.30.5's departure outcomes). The pointer tables (a "Specified in" column) list states specified elsewhere. That makes
-21 tables of 248 rows (`SetAStates`, CR-W14-58).
+3.30.5's departure outcomes). The pointer tables (a "Specified in" column) list states specified elsewhere. `SetAStates` lists
+every one of these tables and rows (CR-W14-58), and `RenderMatrixTests` fails when this document and that list differ; no
+count is written here, so a change that adds a state edits no number.
 
 The component gallery (W14.1's `ComponentGallery` and `GalleryRenderer`, 2.1) renders every state of every component
 of 2.11, C28 to C70, in the four appearances, plus Reduce Transparency and the inactive window for every component

@@ -2,8 +2,8 @@ package import FabricCore
 package import FabricJSON
 package import FabricProtocol
 
-/// An OAuth error code of the token and registration endpoints (RFC 6749, RFC 7591, RFC 8628); the set is
-/// open.
+/// An OAuth error code of the authorisation, token and registration endpoints (RFC 6749 4.1.2.1 and 5.2, RFC 7591, RFC
+/// 8628); the set is open.
 package enum OAuthErrorCode: OpenStringEnum {
     /// `invalid_request`.
     case invalidRequest
@@ -23,6 +23,14 @@ package enum OAuthErrorCode: OpenStringEnum {
     case expiredToken
     /// `access_denied`: the user or server denied the request.
     case accessDenied
+    /// `unauthorized_client`: the client may not ask for an authorisation code this way.
+    case unauthorizedClient
+    /// `unsupported_response_type`: the server does not issue codes this way.
+    case unsupportedResponseType
+    /// `server_error`: the authorisation server met an unexpected condition (RFC 6749 4.1.2.1).
+    case serverError
+    /// `temporarily_unavailable`: the authorisation server is overloaded or under maintenance (RFC 6749 4.1.2.1).
+    case temporarilyUnavailable
     /// A code this build does not know, kept verbatim.
     case unknown(String)
 
@@ -30,7 +38,8 @@ package enum OAuthErrorCode: OpenStringEnum {
     package static var knownCases: [OAuthErrorCode] {
         [
             .invalidRequest, .invalidClient, .invalidGrant, .unsupportedGrantType, .invalidScope,
-            .authorizationPending, .slowDown, .expiredToken, .accessDenied,
+            .authorizationPending, .slowDown, .expiredToken, .accessDenied, .unauthorizedClient, .unsupportedResponseType,
+            .serverError, .temporarilyUnavailable,
         ]
     }
 
@@ -46,6 +55,10 @@ package enum OAuthErrorCode: OpenStringEnum {
         case .slowDown: "slow_down"
         case .expiredToken: "expired_token"
         case .accessDenied: "access_denied"
+        case .unauthorizedClient: "unauthorized_client"
+        case .unsupportedResponseType: "unsupported_response_type"
+        case .serverError: "server_error"
+        case .temporarilyUnavailable: "temporarily_unavailable"
         case .unknown(let value): value
         }
     }

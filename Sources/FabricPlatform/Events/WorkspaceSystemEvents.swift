@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricRuntime
+internal import FabricNet
 internal import Network
 internal import Synchronization
 internal import os
@@ -22,6 +23,7 @@ internal import os
 /// | `screensDidSleepNotification`, `screensDidWakeNotification` | `displaysAsleep`, `displaysAwake` |
 /// | `sessionDidResignActiveNotification`, `sessionDidBecomeActiveNotification`, screen lock and unlock | `sessionInactive`, `sessionActive` |
 /// | `NWPathMonitor` | `path(_:)` |
+/// | a test copy's runner notes (`SuiteSystemEvents`, suite bundles only) | `willSleep`, `didWake`, the path lost and restored |
 ///
 /// ```swift
 /// let events = WorkspaceSystemEvents()
@@ -92,14 +94,17 @@ package final class WorkspaceSystemEvents: SystemEvents {
                     autoreleasepool { deliver(change) }
                 })
         }
-        let lockObservers = lock.map { name, change in
+        let suite: [(Notification.Name, ObservedChange)] = SuiteSystemEvents.Note.allCases.compactMap { note in
+            sources.suite.name(note).map { ($0, ObservedChange(suite: note)) }
+        }
+        let distributedObservers = (lock + suite).map { name, change in
             ObserverRegistration(
                 center: .distributed(sources.distributed),
                 token: sources.distributed.addObserver(forName: name, object: nil, queue: queue) { _ in
                     autoreleasepool { deliver(change) }
                 })
         }
-        return workspaceObservers + lockObservers
+        return workspaceObservers + distributedObservers
     }
 }
 
@@ -115,15 +120,24 @@ package struct SystemEventSources: Sendable {
     package let screenLocked: Notification.Name
     /// The note posted when the screen unlocks.
     package let screenUnlocked: Notification.Name
+    /// A test copy's stand-ins for sleep, wake and the network path, posted on `distributed`; none in production.
+    package let suite: SuiteSystemEvents
 
     /// Sources from their parts.
     package init(
-        workspace: NotificationCenter, distributed: DistributedNotificationCenter, screenLocked: Notification.Name, screenUnlocked: Notification.Name
+        workspace: NotificationCenter, distributed: DistributedNotificationCenter, screenLocked: Notification.Name, screenUnlocked: Notification.Name,
+        suite: SuiteSystemEvents = .none
     ) {
         self.workspace = workspace
         self.distributed = distributed
         self.screenLocked = screenLocked
         self.screenUnlocked = screenUnlocked
+        self.suite = suite
+    }
+
+    /// These sources and a test copy's stand-ins `suite`.
+    package func adding(_ suite: SuiteSystemEvents) -> SystemEventSources {
+        SystemEventSources(workspace: workspace, distributed: distributed, screenLocked: screenLocked, screenUnlocked: screenUnlocked, suite: suite)
     }
 
     /// The real sources: `NSWorkspace.shared.notificationCenter` and the system's `com.apple.screenIsLocked` and
@@ -187,19 +201,23 @@ final class SystemEventHub: Sendable {
 }
 
 /// The subscribers and the state the events are computed from.
-struct SystemEventState: Sendable {
+package struct SystemEventState: Sendable {
     /// The live streams by subscription number.
     var subscribers: [Int: TrackedStream<SystemEvent>.Continuation] = [:]
+    /// A state with no subscriber, no session change and no path reported yet.
+    package init() {}
     /// The next subscription number.
     var nextSubscriber = 0
     /// The combined session state.
     var session = SessionPresence()
     /// The last reported path status; none before the monitor's first update.
     var path: PathStatus?
+    /// The primary interface of the last satisfied path reported, which a test copy's restored path goes through.
+    var lastInterface: PrimaryInterface?
 
     /// The event `change` produces: workspace events always, session events when the combined answer changes,
     /// path events when the status changes.
-    mutating func event(for change: ObservedChange) -> SystemEvent? {
+    package mutating func event(for change: ObservedChange) -> SystemEvent? {
         switch change {
         case .event(let event):
             return event
@@ -213,19 +231,41 @@ struct SystemEventState: Sendable {
                 return nil
             }
             path = status
+            if case .satisfied(let interface) = status {
+                lastInterface = interface
+            }
             return .path(status)
+        case .pathRestored:
+            guard path == .unsatisfied, let interface = lastInterface else {
+                return nil
+            }
+            path = .satisfied(interface)
+            return .path(.satisfied(interface))
         }
     }
 }
 
 /// One change a source observed.
-enum ObservedChange: Sendable {
+package enum ObservedChange: Sendable {
     /// A workspace notification that maps to one event.
     case event(SystemEvent)
     /// A change of the session's state.
     case session(SessionChange)
     /// A path monitor update.
     case path(PathStatusReading)
+    /// A test copy's stand-in for the network coming back: the path satisfied through the last primary interface, only
+    /// while it is unsatisfied.
+    case pathRestored
+
+    /// The change a test copy's runner note stands for.
+    package init(suite note: SuiteSystemEvents.Note) {
+        switch note {
+        case .willSleep: self = .event(.willSleep)
+        case .didWake: self = .event(.didWake)
+        case .pathLost: self = .path(.report(.unsatisfied))
+        case .pathRestored: self = .pathRestored
+        }
+    }
 }
 
 /// One registered observer and the center it is registered with.

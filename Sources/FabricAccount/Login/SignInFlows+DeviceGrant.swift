@@ -22,7 +22,7 @@ extension SignInFlows {
             authorization = try await sender.send(
                 OAuthDeviceAuthorization(
                     endpoint: endpoint,
-                    request: DeviceAuthorizationRequest(clientId: clientId, scope: OAuthScope.matrix(deviceId: device))),
+                    request: DeviceAuthorizationRequest(clientId: clientId, scope: OAuthScope.matrix(deviceId: device, names: scopeNames(on: homeserver)))),
                 scope: .anonymous(homeserver), options: options()
             ).value
         } catch {
