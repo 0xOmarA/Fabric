@@ -34,7 +34,7 @@ package final class TimelineRowView: NSTableRowView {
     private let fixButton = RowFixButton()
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
     /// the failure glyph (DESIGN 3.12.5), framed where the row draws the line now.
-    private lazy var failureLine = DrawnGroupElement(view: self) { [weak self] in self?.failureLineFrame ?? .zero }
+    private lazy var failureLine = DrawnGroupElement(view: self) { ($0 as? TimelineRowView)?.failureLineFrame ?? .zero }
     /// The failure line's frame in the row's coordinates.
     private var failureLineFrame = NSRect.zero
     /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08); not an element of its own either.

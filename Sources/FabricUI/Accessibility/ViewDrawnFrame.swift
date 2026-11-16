@@ -60,11 +60,11 @@ package nonisolated final class DrawnImageElement: NSAccessibilityElement {
 package nonisolated final class DrawnGroupElement: NSAccessibilityElement {
     /// The view that draws the part.
     private weak var view: NSView?
-    /// Where the view draws the part now, in its own coordinates.
-    private let rect: @MainActor () -> NSRect
+    /// Where the view draws the part now, in its own coordinates, read from the view.
+    private let rect: @MainActor (NSView) -> NSRect
 
-    /// The part of `view` at `rect`, read when asked.
-    package init(view: NSView, rect: @escaping @MainActor () -> NSRect) {
+    /// The part of `view` at `rect`, read from the view when asked.
+    package init(view: NSView, rect: @escaping @MainActor (NSView) -> NSRect) {
         self.view = view
         self.rect = rect
         super.init()
@@ -77,7 +77,7 @@ package nonisolated final class DrawnGroupElement: NSAccessibilityElement {
         let view = view
         let rect = rect
         return MainActor.assumeIsolated {
-            ViewDrawnFrame.onScreen(rect(), of: view)
+            ViewDrawnFrame.onScreen(view.map(rect) ?? .zero, of: view)
         }
     }
 }
