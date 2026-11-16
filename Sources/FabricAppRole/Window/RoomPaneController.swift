@@ -82,6 +82,9 @@ package final class RoomPaneController: NSViewController {
     package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Send… on a message held while turning the room's encryption on failed and kept unencrypted (DC 9.4): the window
+    /// asks first whether to send it unencrypted, then sends it as Try Again does.
+    package var sendUnencrypted: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Delete Message on an unsent message: the window drops it and its echo (DESIGN 3.12.3).
     package var discardOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
@@ -434,7 +437,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
+        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -507,7 +510,7 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .report:
             reportEvent(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+        case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             break
         }
@@ -567,6 +570,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .tryAgain, .sendNow:
             // Send Now on a message held after an hour without a connection reopens it as Try Again does, with a new hour.
             retryOutgoing(echo.transaction, timeline)
+        case .sendUnencrypted:
+            sendUnencrypted(echo.transaction, timeline)
         case .deleteUnsent, .dismissNotice:
             // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
             discardOutgoing(echo.transaction, timeline)

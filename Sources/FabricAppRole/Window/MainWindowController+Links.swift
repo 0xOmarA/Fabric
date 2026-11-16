@@ -43,6 +43,22 @@ extension MainWindowController {
             ?? MessagePreview(sender: "", senderID: "", time: "", text: "")
     }
 
+    /// Send… on a message held while turning encryption on failed and the person kept the conversation unencrypted
+    /// (DC 9.4): nothing goes in clear without the person choosing it, so the window says first that the conversation is
+    /// not encrypted; Send sends it as Try Again does, Cancel keeps it not sent.
+    func sendUnencrypted(_ transaction: TransactionId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let question = Confirmation(message: L10n.sendUnencryptedQuestion(), detail: L10n.sendUnencryptedDetail(), confirmTitle: L10n.sendUnencryptedConfirm())
+        session.ui.confirm(question, on: window) { [weak self] answer in
+            guard case .confirmed = answer else {
+                return
+            }
+            self?.retryOutgoing(transaction, in: timeline)
+        }
+    }
+
     /// Try Again on an unsent message: its send runs again with the same transaction ID, and the row returns to
     /// "Sending…" (DESIGN 3.12.3).
     func retryOutgoing(_ transaction: TransactionId, in timeline: TimelineKey) {

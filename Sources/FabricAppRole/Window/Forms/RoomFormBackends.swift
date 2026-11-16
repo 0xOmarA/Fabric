@@ -157,7 +157,10 @@ nonisolated package struct RoomFormBackends: Sendable {
                     case .known(.canJoin): .allowed
                     case .known(.forbidden), .known(.unrecognised), .confirmedAbsent, .unknown, .unavailable: .notAllowed
                     }
-                return .settings(RoomSettings(name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests))
+                let failedChange = try FailedEncryptionChange.failure(in: room, in: snapshot) != nil
+                return .settings(
+                    RoomSettings(
+                        name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: failedChange))
             }.value
         } catch {
             Log.ui.error("a room's settings could not be read: \(cases: error)")
@@ -557,6 +560,10 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             return await setJoinRule(rule, in: room)
         case .name, .history, .enableEncryption, .guests:
             break
+        case .retryEncryptionChange:
+            return await queue(RetryEncryptionChangeCommand(room: room))
+        case .keepUnencrypted:
+            return await queue(KeepUnencryptedCommand(room: room))
         }
         do {
             let command = try Self.state(of: change, in: room)
@@ -648,6 +655,17 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         }
     }
 
+    /// Queues one of the choices on a failed change of the room's encryption (DC 9.4), which are not state writes.
+    private func queue<Payload: CommandPayload>(_ payload: Payload) async -> RoomSettingOutcome {
+        do {
+            _ = try await commands.submit(try RoomCommands.command(payload, lane: .independent))
+            return .applied
+        } catch {
+            Log.ui.error("a choice on a failed encryption change could not be recorded: \(cases: error)")
+            return .failed(.storage)
+        }
+    }
+
     /// The state event of `change`; guest access is DC's own command (`RoomGuestAccess.command(in:)`).
     private static func state(of change: RoomSettingChange, in room: RoomId) throws(CommandSubmitFailure) -> SetStateCommand {
         let type: String
@@ -663,7 +681,8 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         case .history(.joined): (type, member, value) = ("m.room.history_visibility", "history_visibility", "joined")
         case .history(.shared): (type, member, value) = ("m.room.history_visibility", "history_visibility", "shared")
         case .history(.worldReadable): (type, member, value) = ("m.room.history_visibility", "history_visibility", "world_readable")
-        case .enableEncryption: (type, member, value) = ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
+        case .enableEncryption, .retryEncryptionChange: (type, member, value) = ("m.room.encryption", "algorithm", "m.megolm.v1.aes-sha2")
+        case .keepUnencrypted: throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "Keep Unencrypted writes no state")))
         }
         return try RoomSettingsStates.textCommand(type, member: member, value: value, in: room)
     }

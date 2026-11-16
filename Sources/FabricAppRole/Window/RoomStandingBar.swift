@@ -32,6 +32,10 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     /// Join New Room (a replaced room's successor the account may join and is not in): the bar's forward action, which
     /// joins it, so its tooltip and VoiceOver help say the people there will see the join.
     package let joinNewRoomButton = ComposerBarButton(title: L10n.standingJoinNewRoom(), forward: true)
+    /// Keep Unencrypted (a failed change turning encryption on, DC 9.4): releases the hold for what is sent afterwards.
+    package let keepUnencryptedButton = ComposerBarButton(title: L10n.encryptionChangeKeepUnencrypted(), forward: false)
+    /// Try Again (a failed change turning encryption on): sends the change again; the bar's forward action.
+    package let retryEncryptionButton = ComposerBarButton(title: L10n.encryptionChangeTryAgain(), forward: true)
     /// What the buttons do.
     private let actions: RoomStandingActions
     /// What the bar shows.
@@ -64,12 +68,18 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         joinNewRoomButton.action = #selector(joinNewRoom(_:))
         joinNewRoomButton.toolTip = L10n.standingJoinNewRoomHelp()
         joinNewRoomButton.setVoiceOverHelp(L10n.standingJoinNewRoomHelp())
+        keepUnencryptedButton.target = self
+        keepUnencryptedButton.action = #selector(keepUnencrypted(_:))
+        retryEncryptionButton.target = self
+        retryEncryptionButton.action = #selector(retryEncryption(_:))
         addSubview(line)
         addSubview(declineButton)
         addSubview(acceptButton)
         addSubview(askAgainButton)
         addSubview(goToNewRoomButton)
         addSubview(joinNewRoomButton)
+        addSubview(keepUnencryptedButton)
+        addSubview(retryEncryptionButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
@@ -102,6 +112,9 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
             .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.goToNewRoom]))
         case .readOnly:
             .bar(StandingBarContent(line: L10n.standingReadOnlyLine(), buttons: []))
+        case .encryptionChangeFailed:
+            // Nothing is sent until the person chooses (DC 9.4): the composer gives its place to the two choices.
+            .bar(StandingBarContent(line: L10n.encryptionChangeFailed(), buttons: [.keepUnencrypted, .retryEncryption]))
         }
     }
 
@@ -140,6 +153,8 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         askAgainButton.isHidden = !content.buttons.contains(.askAgain)
         goToNewRoomButton.isHidden = !content.buttons.contains(.goToNewRoom)
         joinNewRoomButton.isHidden = !content.buttons.contains(.joinNewRoom)
+        keepUnencryptedButton.isHidden = !content.buttons.contains(.keepUnencrypted)
+        retryEncryptionButton.isHidden = !content.buttons.contains(.retryEncryption)
         line.alignment = content.buttons.isEmpty ? .center : .natural
         needsLayout = true
     }
@@ -151,7 +166,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
 
     /// The buttons shown, in their order on the trailing side: Decline, then the forward action.
     private var shownButtons: [ComposerBarButton] {
-        [declineButton, acceptButton, askAgainButton, goToNewRoomButton, joinNewRoomButton].filter { !$0.isHidden }
+        [declineButton, acceptButton, askAgainButton, goToNewRoomButton, joinNewRoomButton, keepUnencryptedButton, retryEncryptionButton].filter { !$0.isHidden }
     }
 
     /// The caption's width in a bar `barWidth` wide, beside the buttons.
@@ -227,6 +242,16 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     @objc package func joinNewRoom(_ sender: Any?) {
         actions.joinNewRoom()
     }
+
+    /// Try Again on a failed change turning encryption on.
+    @objc package func retryEncryption(_ sender: Any?) {
+        actions.retryEncryption()
+    }
+
+    /// Keep Unencrypted after a failed change turning encryption on.
+    @objc package func keepUnencrypted(_ sender: Any?) {
+        actions.keepUnencrypted()
+    }
 }
 
 /// What the pane shows below the timeline.
@@ -263,6 +288,10 @@ package enum StandingBarButton: Hashable {
     case goToNewRoom
     /// Join the room that replaced this one, which the account is not in.
     case joinNewRoom
+    /// Send a failed change turning encryption on again.
+    case retryEncryption
+    /// Keep the room unencrypted after turning encryption on failed.
+    case keepUnencrypted
 }
 
 /// What the standing bar's buttons do.
@@ -278,16 +307,23 @@ package struct RoomStandingActions {
     package let goToNewRoom: () -> Void
     /// Joins the room that replaced this one and goes there.
     package let joinNewRoom: () -> Void
+    /// Sends a failed change turning encryption on again.
+    package let retryEncryption: () -> Void
+    /// Keeps the room unencrypted after turning encryption on failed.
+    package let keepUnencrypted: () -> Void
 
     /// Actions from their closures.
     package init(
         accept: @escaping (@escaping @MainActor () -> Void) -> Void, decline: @escaping () -> Void, askAgain: @escaping (NSView) -> Void = { _ in },
-        goToNewRoom: @escaping () -> Void = {}, joinNewRoom: @escaping () -> Void = {}
+        goToNewRoom: @escaping () -> Void = {}, joinNewRoom: @escaping () -> Void = {}, retryEncryption: @escaping () -> Void = {},
+        keepUnencrypted: @escaping () -> Void = {}
     ) {
         self.accept = accept
         self.decline = decline
         self.askAgain = askAgain
         self.goToNewRoom = goToNewRoom
         self.joinNewRoom = joinNewRoom
+        self.retryEncryption = retryEncryption
+        self.keepUnencrypted = keepUnencrypted
     }
 }

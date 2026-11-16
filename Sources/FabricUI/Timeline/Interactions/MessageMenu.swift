@@ -66,7 +66,7 @@ nonisolated package enum MessageMenu {
         case .deleteUnsent:
             // A message still waiting to be sent: it goes from the queue at once, and nothing reaches the server.
             Entry(action: action, title: L10n.messageMenuDeleteUnsent(), symbol: .trash, key: "\u{8}", modifiers: [], destructive: true)
-        case .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .dismissNotice:
+        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .dismissNotice:
             // An unsent message's fixes sit in its own fix menu, never in the message menu's groups.
             Entry(action: action, title: action.title, symbol: .exclamationmarkCircle, key: "", modifiers: [], destructive: false)
         }

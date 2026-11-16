@@ -253,6 +253,18 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await commands.submit(try RoomCommands.command(RetryOutgoingCommand(room: room, item: item), lane: .independent))
     }
 
+    /// Try Again on a change turning `room`'s encryption on that failed at the server (DC 9.4): the change is sent again
+    /// and the room stays held.
+    package func retryEncryptionChange(in room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(RetryEncryptionChangeCommand(room: room), lane: .independent))
+    }
+
+    /// Keep Unencrypted after a change turning `room`'s encryption on failed (DC 9.4): the hold is released for what is
+    /// sent afterwards, and what it held stays not sent.
+    package func keepUnencrypted(in room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(KeepUnencryptedCommand(room: room), lane: .independent))
+    }
+
     /// Delete Message on an unsent message ([S12]): the item and its echo go (`sync.cancelOutgoing`, DC 12.7), and the room's
     /// later items move up; it also dismisses a refused redaction (CR-W14-20). An item whose bytes may have reached the
     /// server is left for a redaction.

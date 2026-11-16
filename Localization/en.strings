@@ -1426,6 +1426,36 @@
 /* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
 "moderationReasonPlaceholder" = "Reason (optional)";
 
+/* The Encryption row's value, and the line of the bar in the composer's place, when this account's change turning encryption on failed at the server. */
+"encryptionChangeFailed" = "Couldn't turn on encryption.";
+
+/* The line under the Encryption row when turning encryption on failed: the conversation is held. */
+"encryptionChangeFailedLine" = "Nothing is sent until you try again or keep it unencrypted.";
+
+/* The button that sends a failed change turning encryption on again. */
+"encryptionChangeTryAgain" = "Try Again";
+
+/* The button that keeps the conversation unencrypted after turning encryption on failed: what is sent afterwards goes unencrypted; what was held stays not sent. */
+"encryptionChangeKeepUnencrypted" = "Keep Unencrypted";
+
+/* The line under a message held while turning encryption on failed and kept unencrypted. */
+"timelineNotSentKeptUnencrypted" = "Not sent. This conversation is not encrypted.";
+
+/* The line under a message the last check refused to send in clear in an encrypted conversation. */
+"timelineNotSentCouldNotEncrypt" = "Not sent. This conversation is encrypted and the message could not be encrypted.";
+
+/* The fix of a message held while turning encryption on failed and kept unencrypted: it asks first, then sends. */
+"timelineFixSendUnencrypted" = "Send…";
+
+/* The question before sending a message that was held while turning encryption on failed. */
+"sendUnencryptedQuestion" = "Send without encryption?";
+
+/* What sending a held message into an unencrypted conversation means. */
+"sendUnencryptedDetail" = "This conversation is not encrypted. The server and everyone in it can read this message.";
+
+/* The confirming button of the question before sending a held message without encryption. */
+"sendUnencryptedConfirm" = "Send";
+
 /* Message menu item that reports another person's message to the server's administrators. */
 "messageMenuReport" = "Report Message…";
 
