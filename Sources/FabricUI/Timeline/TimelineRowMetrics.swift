@@ -99,7 +99,8 @@ nonisolated package enum TimelineRowMetrics {
         case .media(let media): .media(MediaReservation.box(for: media.media.info?.size ?? .absent))
         // A location whose `geo_uri` reads as a position is a card like a file's; any other shows its description alone.
         case .location(let location) where LocationCard(location) != nil: .file
-        case .location, .poll, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
+        case .poll: .poll
+        case .location, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
         case .gap: .gap
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
@@ -133,17 +134,22 @@ nonisolated package enum TimelineRowMetrics {
     /// The largest box media take in a row (DESIGN C42): images and video fit inside 360 x 360 pt.
     package static let mediaBox: CGFloat = 360
 
-    /// The size `box` takes in a row: scaled down to fit inside the 360 pt square, keeping its aspect; never scaled up.
-    package static func fitted(_ box: DisplayBox) -> CGSize {
-        let scale = min(1, mediaBox / CGFloat(max(box.width, box.height, 1)))
-        return CGSize(width: (CGFloat(box.width) * scale).rounded(), height: (CGFloat(box.height) * scale).rounded())
+    /// The size `box` takes in a row whose text column is `textWidth` wide: scaled down to fit inside the 360 pt square and
+    /// inside the column, keeping its aspect; never scaled up. A thread card or a narrow window narrows the column, and the
+    /// picture follows it, as Slack's does, instead of running past the card's edge.
+    package static func fitted(_ box: DisplayBox, textWidth: CGFloat) -> CGSize {
+        let width = CGFloat(max(box.width, 1))
+        let height = CGFloat(max(box.height, 1))
+        let widest = max(min(mediaBox, textWidth.rounded(.down)), 1)
+        let scale = min(1, mediaBox / max(width, height), widest / width)
+        return CGSize(width: min(max((width * scale).rounded(), 1), widest), height: max((height * scale).rounded(), 1))
     }
 
-    /// The frame an echo's media reserves (DESIGN C42): a picture's box fitted to 360 pt, as its placed row will draw it,
-    /// or a file's 360 x 60 pt chip, within the text column.
+    /// The frame an echo's media reserves (DESIGN C42): a picture's box fitted to 360 pt and to the text column, as its
+    /// placed row will draw it, or a file's 360 x 60 pt chip, within the text column.
     package static func echoMediaSize(of media: EchoMedia, textWidth: CGFloat) -> CGSize {
         switch media {
-        case .visual(let size): fitted(MediaReservation.box(for: size))
+        case .visual(let size): fitted(MediaReservation.box(for: size), textWidth: textWidth)
         case .file: CGSize(width: min(fileCardWidth, textWidth), height: fileCardHeight)
         }
     }
@@ -195,9 +201,14 @@ nonisolated package enum TimelineRowMetrics {
         case .roomChange:
             return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
         case .media(let box):
-            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height, textWidth: textWidth)
+            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height, textWidth: textWidth)
         case .file:
             return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
+        case .poll:
+            guard case .poll(let poll) = item.content else {
+                return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
+            }
+            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth), textWidth: textWidth)
         case .compact:
             if case .call(let call) = item.content, isCallStart(call) {
                 // A call's start is Slack's call row: its 36 pt tile from the avatar's top, as a run's first row.
@@ -282,8 +293,11 @@ nonisolated package enum TimelineRowKind: Hashable {
     case media(DisplayBox)
     /// A file, an audio clip or a location, drawn as a card.
     case file
-    /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location or a poll.
+    /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location without a
+    /// position this app reads.
     case notice
+    /// A poll's card (DESIGN C44).
+    case poll
     /// A room change, as Slack draws one (`messages/029`, `033`, `034`): the actor's avatar, name and time, and the
     /// change in grey at the body's size, wrapping as a message's text does.
     case roomChange
@@ -306,6 +320,7 @@ nonisolated package enum TimelineRowKind: Hashable {
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
         case .file: NSUserInterfaceItemIdentifier("timeline.file")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")
+        case .poll: NSUserInterfaceItemIdentifier("timeline.poll")
         case .roomChange: NSUserInterfaceItemIdentifier("timeline.roomChange")
         case .compact: NSUserInterfaceItemIdentifier("timeline.compact")
         case .intro: NSUserInterfaceItemIdentifier("timeline.intro")

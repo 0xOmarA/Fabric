@@ -33,6 +33,9 @@
 /* @args owner:user */
 "notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";
 
+/* First line of a notification body for a message that arrived without encryption in an encrypted conversation. */
+"notificationNotEncrypted" = "Not encrypted";
+
 /* Body of a notification for a message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
 "notificationFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
@@ -682,6 +685,15 @@
 /* The status of a call that ended because its messages could not be sent. */
 "callEndedSignalling" = "Fabric could not reach the server";
 
+/* The status of a call that ended because the server refused one of its messages (the room's or account's rules). */
+"callEndedRefused" = "The server didn't allow this call";
+
+/* The status of a call that ended because the other side's microphone or camera failed. */
+"callEndedRemoteMedia" = "The other person's microphone or camera stopped working";
+
+/* The status of a call the Mac slept through: it ended while the Mac was asleep. */
+"callEndedAsleep" = "The call ended while your Mac was asleep";
+
 /* The word on the call window's red End capsule. */
 "callEnd" = "End";
 
@@ -736,6 +748,18 @@
 /* The call's status while this side holds it, in the call window's status line and held label. */
 "callOnHold" = "On hold";
 
+/* The call's status from the moment Hold Call is chosen until the other side answers the hold, in the call window's status line and held label; never "On hold" before the hold is known to have worked. */
+"callHolding" = "Putting the call on hold…";
+
+/* The call's status from the moment Resume Call is chosen until the other side answers the resume. */
+"callResuming" = "Resuming the call…";
+
+/* The call window's failure text when a hold did not work: the call goes on as it was and the other side hears this side. */
+"callHoldFailed" = "Couldn't put the call on hold";
+
+/* The call window's failure text when a resume did not work: the call stays on hold. */
+"callResumeFailed" = "Couldn't resume the call";
+
 /* The call's status while the other side holds it. */
 /* @args person:user */
 "callPeerHeld" = "%1$@ put the call on hold";
@@ -768,8 +792,20 @@
 /* Help text of a call control that is disabled until the call connects. */
 "callAvailableOnConnect" = "Available when the call connects";
 
+/* Help text of a ringing call's Join that is disabled while the account is offline: no answer can be sent then (DESIGN 3.25.3). */
+"callOfflineReason" = "You're offline, so the call can't be answered";
+
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
+
+/* Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1). */
+"callNotOneToOne" = "This conversation isn't with one other person now, so no call was placed";
+
+/* Said when a call the person asked for was not placed because the conversation's settings now refuse the user the call invite (DESIGN 3.25.1, 3.25.5). */
+"callBelowInviteLevel" = "This conversation's settings don't let you start a call";
+
+/* Said when a call the person asked for could not start on this Mac (its microphone or camera, or Fabric itself), and nothing was sent (DESIGN 3.25.1). */
+"callNotStarted" = "Couldn't start the call";
 
 /* Help text of the call window's screen share control while the share it started is being added to the call. */
 "callShareStarting" = "Starting screen sharing…";
@@ -2486,6 +2522,11 @@
 /* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
 "bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
 
+/* The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it. */
+"bannerRecoveryKeyNotSaved" = "You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices.";
+
+/* The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings. */
+"bannerShowRecoveryKey" = "Show Recovery Key…";
 /* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
 "bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
 
@@ -2580,6 +2621,15 @@
 
 /* VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed. */
 "a11yAuthenticityUnconfirmedKey" = "Fabric can't confirm who sent this message: its key came from a backup or another device.";
+
+/* The red mark on the name row of a message that arrived without encryption in an encrypted conversation. */
+"timelineNotEncryptedMark" = "Not encrypted";
+
+/* The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation. */
+"timelineNotEncryptedMessage" = "This message was sent without encryption.";
+
+/* The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied. */
+"timelineNotEncryptedEdit" = "This edit was sent without encryption and was ignored.";
 
 /* VoiceOver's warning on a message sent from a device that has since been removed. */
 "a11yAuthenticityDeletedDevice" = "Sent from a device that has since been removed.";
@@ -2800,6 +2850,18 @@
 /* The composer's trust row while three or more people's identities changed (DESIGN 3.11.8, 3.14.6). */
 /* @args count:int */
 "composerTrustIdentityChangedMany" = "%1$d people here changed identity. Messages you send here wait until you verify them again or choose Send Anyway.";
+
+/* The composer's trust row while Fabric could not get one person's devices from their server (the device query failed). */
+/* @args person:user */
+"composerTrustUnreadDevicesOne" = "Fabric couldn't get %1$@'s devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers.";
+
+/* The composer's trust row while Fabric could not get two people's devices from their servers. */
+/* @args first:user, second:user */
+"composerTrustUnreadDevicesTwo" = "Fabric couldn't get the devices of %1$@ and %2$@ from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
+
+/* The composer's trust row while Fabric could not get three or more people's devices from their servers. */
+/* @args count:int */
+"composerTrustUnreadDevicesMany" = "Fabric couldn't get the devices of %1$d people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
 
 /* The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
 /* @args person:user */
@@ -3089,7 +3151,7 @@
 
 /* Timeline row of encryption being turned on. */
 /* @args sender:user */
-"stateEncryptionEnabled" = "%1$@ turned on encryption";
+"stateEncryptionEnabled" = "%1$@ turned on encryption. Earlier messages are not encrypted.";
 
 /* Timeline row of the room's creation. */
 /* @args sender:user */
@@ -3237,7 +3299,7 @@
 "eventAvatarChanged" = "changed the room picture";
 
 /* A room change's sentence under the name of the person who made it: encryption was turned on. */
-"eventEncryptionEnabled" = "turned on encryption";
+"eventEncryptionEnabled" = "turned on encryption. Earlier messages are not encrypted.";
 
 /* A room change's sentence under the name of the person who made it: the room was created. */
 "eventRoomCreated" = "created the room";
@@ -3773,6 +3835,10 @@
 /* Room preview of a latest message that is an attachment without text. */
 "roomPreviewAttachment" = "Attachment";
 
+/* The room list's preview of a latest message that arrived without encryption in an encrypted conversation. */
+/* @args preview:user */
+"roomPreviewNotEncrypted" = "Not encrypted: %1$@";
+
 /* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
 "roomPreviewFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
@@ -3780,6 +3846,17 @@
 /* Room list preview of a pending invitation, naming who sent it ("Sam Taylor invited you"). */
 /* @args inviter:user */
 "roomPreviewInvitation" = "%1$@ invited you";
+
+/* Room list preview and invitation bar caption of a pending invitation whose inviter has a display name: the name, then their user ID, which the name alone could hide ("Sam Taylor (@sam:example.org) invited you"). */
+/* @args inviter:user, id:user */
+"roomPreviewInvitationWithId" = "%1$@ (%2$@) invited you";
+
+/* Line on an invitation's bar when the account shares no conversation with the person who sent it. */
+"invitationFirstContact" = "You have no conversations with this person.";
+
+/* Warning on an invitation's bar when its sender carries the name or picture of someone the account knows, under another user ID. */
+/* @args name:user, id:user */
+"invitationNotWhoYouKnow" = "This is not the %1$@ you know. Their ID is %2$@.";
 
 /* Part of a room's VoiceOver label: how many mentions are unread. */
 /* @args count:int */
@@ -4655,6 +4732,21 @@
 /* The identity server sheet's error when the text is not an address. */
 "identityServerAddressInvalid" = "Enter the identity server's address, starting with https://.";
 
+/* The title of the question before leaving an identity server that may find the account by its email or phone. */
+"identityServerLeaveTitle" = "Stop people finding you first?";
+
+/* The body of that question. */
+/* @args server:text */
+"identityServerLeaveBody" = "People can find you on %1$@ by these addresses. Once you change identity server, Fabric can't stop that any more. Checked addresses stop being findable there first.";
+
+/* One box of that question: stop people finding the account by this address at the server it leaves. */
+/* @args address:text */
+"identityServerLeaveStop" = "Stop people finding me by %1$@";
+
+/* Under the question's boxes when one stop failed: nothing was switched. */
+/* @args address:text, server:text */
+"identityServerLeaveStopFailed" = "Fabric couldn't stop people finding you by %1$@ on %2$@. Your identity server wasn't changed.";
+
 /* The identity server sheet's error when the server answered but is not an identity server Fabric can use. */
 /* @args server:text */
 "identityServerNotAnIdentityServer" = "%1$@ isn't an identity server.";
@@ -5064,3 +5156,71 @@
 /* The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created. */
 /* @args person:user */
 "verifyChatChanged" = "Your direct chat with %1$@ changed before the request was sent, so nothing was sent. Choose Verify again.";
+/* The hint under a poll's question when one answer may be chosen. */
+"pollChooseOne" = "Choose one";
+
+/* The hint under a poll's question when several answers may be chosen; the argument is how many, at least 2. */
+/* @args count:int */
+"pollChooseUpTo" = "Choose up to %1$d";
+
+/* The footer of an open poll: how many people voted. */
+/* @args count:int */
+"pollVoteCount" = "%1$d votes";
+
+/* The footer of an ended poll: how many people voted. */
+/* @args count:int */
+"pollEndedVoteCount" = "Poll ended · %1$d votes";
+
+/* The footer of an open poll whose results are hidden until it ends (an undisclosed poll). */
+"pollResultsWhenEnded" = "Results show when the poll ends";
+
+/* Added to a poll's footer while the user's vote has not reached the server yet. */
+"pollSendingVote" = "Sending your vote…";
+
+/* A line under a poll's footer when the user's newest vote could not be sent; the poll shows the vote the server has. */
+"pollVoteNotSent" = "Your vote wasn't sent. Choose an answer to try again.";
+
+/* The message menu's item and VoiceOver action on a poll that ends it for everyone. */
+"actionEndPoll" = "End Poll…";
+
+/* Title of the alert that confirms ending a poll. */
+"pollEndConfirmTitle" = "End this poll?";
+
+/* Message of the alert that confirms ending a poll. */
+"pollEndConfirmMessage" = "Everyone will see the final results, and no one can vote after it ends.";
+
+/* The confirming button of the alert that ends a poll. */
+"pollEndConfirmButton" = "End Poll";
+
+/* The text sent with a poll's end for apps that do not show polls; other people read it. */
+"pollEndFallback" = "The poll has ended.";
+
+/* Said when a vote or the end of a poll could not be saved to be sent. */
+"pollNotRecorded" = "Fabric couldn't save that to send. Try again.";
+
+/* A poll's VoiceOver label after the sender and time; the argument is the question. */
+/* @args question:user */
+"a11yPoll" = "Poll, %1$@";
+
+/* Part of a poll's VoiceOver label: how many answers it offers. */
+/* @args count:int */
+"a11yPollAnswerCount" = "%1$d options";
+
+/* Part of a poll's VoiceOver label: one answer and how many voted for it. */
+/* @args answer:user, count:int */
+"a11yPollAnswerVotes" = "%1$@, %2$d votes";
+
+/* Part of a poll's VoiceOver label: what the user voted for; the argument lists the answers. */
+/* @args answers:user */
+"a11yPollYouVoted" = "you voted %1$@";
+
+/* Part of a poll's VoiceOver label when the poll has ended. */
+"a11yPollEnded" = "ended";
+
+/* A poll answer's VoiceOver action that votes for it; the argument is the answer. */
+/* @args answer:user */
+"actionVoteFor" = "Vote for %1$@";
+
+/* A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer. */
+/* @args answer:user */
+"actionRemoveVote" = "Remove Vote for %1$@";

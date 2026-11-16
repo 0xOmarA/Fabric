@@ -94,6 +94,8 @@ final class AppScene {
     let browser = ScriptedBrowser()
     /// The answers to the window's questions.
     let prompts = ScriptedPrompts()
+    /// The Share submenu's stand-in: it records each shared file and opens nothing.
+    let sharing = StandInSharing()
     /// Where the window's sheets begin, held as AppKit holds them without the window server (`QueuedSheets`): a question
     /// `prompts` holds open begins its stand-in alert here once a test sets `prompts.sheets`.
     let sheets = QueuedSheets()
@@ -220,7 +222,7 @@ final class AppScene {
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts, appActivity: activity, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
-            menuTracking: menuTracking, attention: attention)
+            menuTracking: menuTracking, attention: attention, sharing: sharing)
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones
@@ -306,7 +308,7 @@ final class AppScene {
             recording: recording, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
-            menuTracking: menuTracking)
+            menuTracking: menuTracking, sharing: sharing)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -319,7 +321,7 @@ final class AppScene {
             recording: milestones, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
-            menuTracking: menuTracking)
+            menuTracking: menuTracking, sharing: sharing)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,
@@ -800,6 +802,12 @@ final class AppScene {
             #"{"type":"m.room.join_rules","state_key":"","sender":"@alice:fabric.test","content":{"join_rule":"invite"}}"#,
             #"{"type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"@alice:fabric.test","content":{"membership":"invite"}}"#,
         ] + extra
+        try await invite(to: room, stripped: stripped, in: account)
+    }
+
+    /// Stores an invite of the account to `room` whose stripped state is exactly `stripped` (JSON texts, the account's
+    /// own member event among them, its sender the inviter), as a sync's `invite` section leaves it.
+    func invite(to room: RoomId, stripped: [String], in account: AccountKey) async throws {
         let events = try stripped.map { text in Decoded<StrippedStateEvent>.decode(from: try JSONDocument.parse(Array(text.utf8)).root) }
         let delta = RoomDelta(
             room: room, section: .invite(StrippedRoomState(events: events)), state: .after(StateBlock(events: []), scope: .delta),

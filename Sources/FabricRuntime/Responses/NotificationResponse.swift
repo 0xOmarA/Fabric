@@ -193,6 +193,10 @@ extension NotificationResponse {
         case .defaultClick, .action(.open), .action(.verify), .action(.reply):
             return .response(.open(destination))
         case .reply(let text):
+            // A reply with nothing in it is no message: it opens the conversation instead of sending an empty one.
+            guard !ReplyContent.isBlank(text) else {
+                return .response(.open(destination))
+            }
             return .response(.reply(destination, text))
         case .action(.markRead):
             return .response(.markRead(destination, category == .summary ? .room : .event))

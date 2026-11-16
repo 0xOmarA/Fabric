@@ -73,12 +73,15 @@ package enum NotificationAuthenticity: Sendable, Equatable {
     case otherUsersDevice(SessionOwner)
     /// The sending device is not cross-signed by its owner (`MessageAuthenticity.notCrossSigned`).
     case notCrossSigned
+    /// The message arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): no device vouches for it.
+    case sentInClear
 
     /// The stricter of two: a message whose original or shown edit is from an unverified device is never previewed,
     /// and one carried by another user's session warns, the original's owner named first.
     func combined(with other: NotificationAuthenticity) -> NotificationAuthenticity {
         switch (self, other) {
         case (.notCrossSigned, _), (_, .notCrossSigned): .notCrossSigned
+        case (.sentInClear, _), (_, .sentInClear): .sentInClear
         case (.otherUsersDevice, _): self
         case (.standard, _): other
         }
@@ -109,6 +112,7 @@ extension NotificationText {
         case .message: .posted(.standard)
         case .messageViaOtherUsersDevice(_, _, let owner, _): .posted(.otherUsersDevice(owner))
         case .messageFromUnverifiedDevice: .posted(.notCrossSigned)
+        case .messageNotEncrypted: .posted(.sentInClear)
         case .newMessage, .invite, .incomingCall, .callWaiting, .missedCall, .unsupportedCall, .summary, .activity, .verificationRequest,
             .responseNotSent, .quarantinedActivity:
             .fresh
