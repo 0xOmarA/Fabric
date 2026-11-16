@@ -105,15 +105,7 @@ extension E2EETables {
         ) STRICT
         """,
         "CREATE INDEX undecryptable_by_session ON undecryptable (session_id)",
-        """
-        CREATE TABLE withheld_notice (
-          session_id     TEXT    NOT NULL,
-          sender_curve   BLOB    NOT NULL,
-          code           TEXT    NOT NULL,     -- WithheldCode raw value
-          received_seq   INTEGER NOT NULL,
-          PRIMARY KEY (session_id, sender_curve)
-        ) STRICT, WITHOUT ROWID
-        """,
+        withheldNoticeTable,
         """
         CREATE TABLE redecrypt_mark (
           session_id     TEXT    PRIMARY KEY,
@@ -122,5 +114,28 @@ extension E2EETables {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX redecrypt_mark_order ON redecrypt_mark (priority, marked_seq)",
+    ]
+
+    /// `withheld_notice` as version 11 defines it: the `m.room_key.withheld` notices received, one per session, to-device
+    /// sender (`sender_nid`, the user ID the server attaches) and channel (`via`). A notice is read only for the events of
+    /// that user, so another member's notice about someone else's session labels nothing (EI 1.20).
+    static let withheldNoticeTable: StaticString = """
+        CREATE TABLE withheld_notice (
+          session_id     TEXT    NOT NULL,
+          sender_nid     INTEGER NOT NULL,     -- the to-device sender
+          via            INTEGER NOT NULL,     -- WithheldVia: 1 in clear or another device's Olm channel, 2 the creating device's
+          code           TEXT    NOT NULL,     -- WithheldCode raw value
+          received_seq   INTEGER NOT NULL,
+          PRIMARY KEY (session_id, sender_nid, via)
+        ) STRICT, WITHOUT ROWID
+        """
+
+    /// Version 10 to 11: no notice kept before recorded who sent it, so none is known to come from its session's sender;
+    /// they are dropped and the table is rebuilt with `sender_nid` and `via`. The events labelled withheld go back to
+    /// waiting for their key (reason 1), which the key requests' and the backup's retries ask for.
+    static let withheldNoticeFromSenderStep: [StaticString] = [
+        "DROP TABLE withheld_notice",
+        withheldNoticeTable,
+        "UPDATE undecryptable SET reason = 1, reason_detail = NULL WHERE reason = 4",
     ]
 }

@@ -71,34 +71,47 @@ struct DecryptionServiceTests {
         #expect(!pass.isEmpty)
     }
 
-    /// EI 1.20: a withheld notice re-classifies the session's waiting events without decrypting; an event whose
-    /// held copy starts too late keeps `ratchetedPastIndex`.
-    @Test func withheldNoticeReclassifiesWaitingEventsWithoutDecrypting() async throws {
+    /// EI 1.20: a withheld notice in clear, from the events' own sender or from another member, is ignored: the waiting event keeps waiting
+    /// for its key, and a message of the session that arrives after it opens the key request as any other (the notices
+    /// that count arrive over Olm from the session's creator, `WithheldNoticeSenderInteropTests`).
+    @Test func withheldNoticeInClearChangesNoReason() async throws {
         // Arrange
-        let unit = try await DecryptionUnit.make()
+        let unit = try await KeySharingTests.ownDevices()
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
         let missing = try Megolm.newOutbound()
         var missingSession = missing
         let waiting = try await unit.events(["$w:fabric.test"], from: bob, session: &missingSession)
-        let late = try Megolm.newOutbound()
-        var lateSession = late
-        let ratcheted = try await unit.events(["$r:fabric.test", "$r2:fabric.test"], from: bob, session: &lateSession)
-        _ = try await unit.deliver(late, at: 1, creator: creator, provenance: .backup(try BackupVersion("1")))
-        _ = try await unit.decrypt(waiting + ratcheted)
-        let notices = try [missing, late].map { session in
-            Self.withheld(session: try MegolmSessionIdText.of(session), room: unit.room, sender: creator, from: bob)
-        }
-        let decryptions = unit.decryption.meter.megolmDecryptions
+        _ = try await unit.decrypt(waiting)
+        let mallory = try UserId("@mallory:fabric.test")
+        let session = try MegolmSessionIdText.of(missing)
+        let notices = [bob, mallory].map { from in Self.withheld(session: session, room: unit.room, sender: creator, from: from) }
 
         // Act
         let summary = try await Self.applyToDevice(notices, in: unit)
+        let later = try await unit.events(["$l:fabric.test"], from: bob, session: &missingSession)
+        let decrypted = try await unit.decrypt(later)
 
         // Assert
-        #expect(summary.withheldNotices == 2)
-        #expect(try await unit.reason(of: waiting[0]) == .withheld(.unverified))
-        #expect(try await unit.reason(of: ratcheted[0]) == .ratchetedPastIndex(firstKnown: MessageIndex(1)))
-        #expect(unit.decryption.meter.megolmDecryptions == decryptions)
+        #expect(summary.withheldNotices == 0)
+        #expect(summary.discarded == 2)
+        let reason = try await unit.reason(of: waiting[0])
+        #expect(reason == .askingOtherDevices(.keyNotYetReceived))
+        #expect(decrypted.undecryptable == [.keyNotYetReceived: 1])
+        #expect(try await unit.unit.intents(of: RequestKeyKind.id) == 1)
+    }
+
+    /// A withheld notice never stops the backup lookup: another of the sender's devices may have backed the key up, so a
+    /// message withheld from this device asks the backup as a message whose key never came.
+    @Test func backupIsAskedForAWithheldMessage() {
+        // Arrange
+        let reasons = [UndecryptableReason.withheld(.unverified), .withheld(.unauthorised), .keyNotYetReceived, .sentBeforeJoin]
+
+        // Act
+        let asks = reasons.map(DecryptionService.backupCanHelp)
+
+        // Assert
+        #expect(asks == [true, true, true, false])
     }
 
     #if DEBUG
@@ -124,12 +137,12 @@ struct DecryptionServiceTests {
 
         // Assert
         #expect(!lines.contains(zeros))
-        #expect(lines.contains { $0.hasSuffix(", 2 withheld notices") })
+        #expect(lines.contains { $0.contains(" 2 discarded, ") && $0.hasSuffix(", 0 withheld notices") })
     }
     #endif
 
-    /// EI 1.20: an unencrypted withheld notice from another user than the events' sender is recorded but
-    /// re-classifies none of the waiting events, so nobody can relabel someone else's messages as withheld.
+    /// EI 1.20: an unencrypted withheld notice from another user than the events' sender is ignored and re-classifies
+    /// none of the waiting events, so nobody can relabel someone else's messages as withheld.
     @Test func withheldNoticeFromAnotherUserLeavesWaitingEventsAlone() async throws {
         // Arrange
         let unit = try await DecryptionUnit.make()
@@ -147,7 +160,7 @@ struct DecryptionServiceTests {
         let summary = try await Self.applyToDevice([notice], in: unit)
 
         // Assert
-        #expect(summary.withheldNotices == 1)
+        #expect(summary.withheldNotices == 0)
         #expect(try await unit.reason(of: waiting[0]) == .keyNotYetReceived)
     }
 
