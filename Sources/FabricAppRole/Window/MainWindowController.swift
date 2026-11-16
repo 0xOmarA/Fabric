@@ -715,6 +715,15 @@ package final class MainWindowController: NSWindowController {
         session.list.rowMenu = { [weak self] row in
             self?.sidebarMenu(for: row)
         }
+        session.list.rowSwipes = { [weak self] row in
+            self?.sidebarSwipes(for: row) ?? []
+        }
+        session.list.rowsMayMove = { [weak self] in
+            self?.sidebarRowsMayMove() ?? false
+        }
+        session.list.onDrop = { [weak self] drop in
+            self?.performDrop(drop)
+        }
         showRail(of: session)
         configureSearch(for: session)
         clearInspector()
@@ -1425,6 +1434,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
+    /// Drops of a sidebar row between sections whose tag edits were submitted (3.4.7).
+    package var dropsRecorded = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

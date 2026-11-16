@@ -1346,6 +1346,16 @@
 /* Sidebar row menu item that opens the conversation with its details. */
 "sidebarViewDetails" = "View Details";
 
+/* The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it. */
+/* @args name:text */
+"sidebarRemoveFromListQuestion" = "Remove “%1$@” from the List?";
+
+/* What removing such a conversation from the list does. */
+"sidebarRemoveFromListDetail" = "Its messages are removed from this Mac. Your server has already forgotten this conversation.";
+
+/* The button that removes such a conversation from the list. */
+"sidebarRemoveFromListConfirm" = "Remove";
+
 /* Sidebar section header menu item that marks every unread conversation of the section read. */
 "sidebarMarkAllAsRead" = "Mark All as Read";
 

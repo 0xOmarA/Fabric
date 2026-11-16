@@ -1272,6 +1272,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sidebar row menu item that opens the conversation with its details.
     case sidebarViewDetails
 
+    /// The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it.
+    case sidebarRemoveFromListQuestion
+
+    /// What removing such a conversation from the list does.
+    case sidebarRemoveFromListDetail
+
+    /// The button that removes such a conversation from the list.
+    case sidebarRemoveFromListConfirm
+
     /// Sidebar section header menu item that marks every unread conversation of the section read.
     case sidebarMarkAllAsRead
 
@@ -6423,6 +6432,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .sidebarViewDetails:
             L10nTemplate(segments: [
                 .literal("View Details"),
+            ])
+        case .sidebarRemoveFromListQuestion:
+            L10nTemplate(segments: [
+                .literal("Remove “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” from the List?"),
+            ])
+        case .sidebarRemoveFromListDetail:
+            L10nTemplate(segments: [
+                .literal("Its messages are removed from this Mac. Your server has already forgotten this conversation."),
+            ])
+        case .sidebarRemoveFromListConfirm:
+            L10nTemplate(segments: [
+                .literal("Remove"),
             ])
         case .sidebarMarkAllAsRead:
             L10nTemplate(segments: [
@@ -15207,6 +15230,31 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func sidebarViewDetails(resolver: L10nResolver = .main) -> String {
         resolver.render(.sidebarViewDetails, arguments: [])
+    }
+
+    /// The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRemoveFromListQuestion(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRemoveFromListQuestion, arguments: [.plain(name)])
+    }
+
+    /// What removing such a conversation from the list does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRemoveFromListDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRemoveFromListDetail, arguments: [])
+    }
+
+    /// The button that removes such a conversation from the list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRemoveFromListConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRemoveFromListConfirm, arguments: [])
     }
 
     /// Sidebar section header menu item that marks every unread conversation of the section read.
