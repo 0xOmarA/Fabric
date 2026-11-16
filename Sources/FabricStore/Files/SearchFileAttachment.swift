@@ -240,14 +240,20 @@ package enum SearchFileKeyChange {
     }
 
     /// The open rule of DC 2.8.9: page 1 of `current` and of `next` tried under every candidate (the stored, pending
-    /// and previous generation and salt); the newest generation that opens wins. A `next` that wins is renamed into
-    /// place (it was complete: its page 1 is written only by the checkpoint after its one backup commit); a `next` that
-    /// does not is deleted with its WAL and `-shm`.
+    /// and previous generation and salt); the newest generation that opens wins. A `next` wins only when it was closed
+    /// cleanly (no WAL or `-shm` of its own left, so its one backup commit is wholly in its database file) and nothing
+    /// holds `current` (no WAL or `-shm` beside it); it is then renamed into place. A `next` that does not win is
+    /// deleted with its WAL and `-shm`.
     package static func settle(current: URL, next: URL, candidates: [PageKey]) throws(StoreFailure) -> SearchFileSettled {
         let newestFirst = candidates.sorted { $0.generation > $1.generation }
         let currentKey = key(of: current, among: newestFirst)
         let nextKey = key(of: next, among: newestFirst)
-        if let nextKey, nextKey.generation > (currentKey?.generation ?? 0) {
+        let manager = FileManager.default
+        let closed = { (file: URL) in
+            let path = SealedPageVFS.resolvedPath(file)
+            return !manager.fileExists(atPath: path + "-wal") && !manager.fileExists(atPath: path + "-shm")
+        }
+        if let nextKey, closed(next), closed(current), nextKey.generation > (currentKey?.generation ?? 0) {
             try swap(next: next, into: current)
             return .file(nextKey)
         }

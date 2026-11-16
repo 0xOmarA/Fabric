@@ -577,10 +577,11 @@ the two:
 6. The account store records `generation g + 1, salt s'`, clears `pending`, and the writer resumes; the kept outbox
    rows are re-applied.
 
-On every open, the owner decides the file with `SearchFileKeyChange.choose`: it reads page 1 of `search.sqlite` and of
+On every open, the owner decides the file with `SearchFileKeyChange.settle`: it reads page 1 of `search.sqlite` and of
 `search.sqlite.next` (never through SQLite, 2.8.7) and tries the stored, the pending and the previous `(generation,
-salt)`. The newest that opens wins; a `.next` that opens is renamed into place first (step 5); a `.next` that does not
-is deleted. So a store that recorded step 6 while the rename was lost still finds the complete `.next`. At every
+salt)`. The newest that opens wins. A `.next` wins only when it was closed cleanly (no `-wal` or `-shm` of its own, so
+its one backup commit is wholly in its database file) and nothing holds `search.sqlite` (no `-wal` or `-shm` beside
+it); it is then renamed into place first (step 5). A `.next` that does not win is deleted. So a store that recorded step 6 while the rename was lost still finds the complete `.next`. At every
 instant each file on disk is wholly under one key. The test world gives the rename, the deletions and the folder sync
 I/O ordinals of their own, and the power-loss model loses a rename that no folder sync covered, so the cut test
 reaches every one of them.
@@ -618,7 +619,7 @@ extension SQLiteFileSystem { case sealedPages }                            // th
 package enum DerivedKeyPurpose { case searchPages(generation: UInt32, salt: SearchFileSalt) /* … */ }
 extension PageKey { package init?(_ key: DerivedKey) }                     // nil unless derived for searchPages
 package struct SearchFileAttachment   // registers, opens with NOFOLLOW on the layer, attaches as `search`, creates (2.8.1)
-package enum SearchFileKeyChange      // build, swap, key(of:among:), choose (2.8.9)
+package enum SearchFileKeyChange      // build, swap, key(of:among:), settle (2.8.9)
 ```
 
 `ConnectionOpener` takes an optional `SearchFileAttachment`; with one, the connection opens on `sealedPages`, and its
@@ -652,9 +653,16 @@ connection changes.
 | two connections and a checkpoint connection through `ConnectionOpener` | state kept per connection |
 | the page key per generation and salt, from the sealing key | a generation or salt left out of the derivation |
 
-Deliberate mistakes, each reverted after it fails its test: a fixed nonce; the page number dropped from the associated
-data; journal reads forwarded; zeros returned for a page read alone; the checksum left unmasked; the identity check
-skipped; the open's page-1 check skipped.
+Deliberate mistakes, each reverted after it fails its test: 1 a fixed nonce; 2 the page number dropped from the
+associated data; 3 the journal handled as an ordinary file (answered present, opened, not deleted); 4 an unsealed page
+inside a larger WAL write; 5 zeros returned for a page read alone; 6 the checksum left unmasked; 7 the identity checks
+and `SQLITE_OPEN_NOFOLLOW` removed; 8 the opening check removed.
+
+Three defences overlap, and the tests are built so that each mistake meets a case only its own defence stops: the
+attach's layout check (28 reserved bytes, `auto_vacuum = INCREMENTAL`, WAL) refuses a link to a non-empty store and an
+emptied file before SQLite reads further, and the opening check refuses a wrong key wherever page 1 exists. So the link
+test includes a hard link, made after registration, to a store that is still empty, and the wrong-key test includes a
+database file emptied to 0 bytes under a full log, attached by a plain `ATTACH`.
 
 Not proven here, and whose:
 - the reader's check of hits against the store, and a page-level rollback with a current `appliedCommit` (finding 6):
