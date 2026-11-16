@@ -326,6 +326,32 @@ struct FirstClickReachesOthersTests {
         #expect(pressed == [.emoji("👍"), .addReaction, .replyInThread, .more])
     }
 
+    /// A poll's answer in a row of a window that is not key votes on the second click only: the first meets the answer's
+    /// button and only brings the window forward, and nothing is voted.
+    @Test func aPollAnswerVotesOnlyOnTheSecondClick() throws {
+        // Arrange
+        let item = try PollCardTests.poll(tally: PollCardTests.tally([0, 0, 0]))
+        let handler = PollRowHandler()
+        let row = PollCardTests.row(item, room: try PollCardTests.room(), handler: handler)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: PollCardTests.width, height: row.bounds.height), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(row)
+        row.layoutSubtreeIfNeeded()
+        let answer = try #require(row.pollOptionButtons.first { $0.answer == "wed" })
+
+        // Act
+        let first = InactiveWindowClick.first("Wednesday", on: answer)
+        let afterFirst = handler.interactions
+        let second = InactiveWindowClick.second("Wednesday", on: answer)
+        window.close()
+
+        // Assert
+        #expect(first.refused, "\(first)")
+        #expect(afterFirst.isEmpty)
+        #expect(second.acted, "\(second)")
+        #expect(handler.interactions == [.vote(["wed"])])
+    }
+
     // MARK: Details rows
 
     /// A details row laid out 512 pt wide in a window, with the commands it sent.
