@@ -1723,7 +1723,7 @@ class DriverCheck:
 
 
 # The driver's commands that act on an element of a window (axdrive.swift's `case "press", "action", ...`).
-ACTIONS = ("press", "action", "set", "focus", "insert", "select", "click", "right-click", "drag")
+ACTIONS = ("press", "action", "set", "focus", "insert", "select", "click", "right-click", "drag", "scroll")
 # The modifiers a real click may hold (`App.click`).
 CLICK_MODIFIERS = ("command", "shift", "option", "control")
 # Seconds an action that met no window waits for the next one (`App.ax`).
@@ -2004,6 +2004,44 @@ class App:
         options = ([("--from" if command == "drag" else "--at"), self.point(at)] if at is not None else [])
         options += ["--modifiers", ",".join(modifiers)] if modifiers else []
         self.ax(command, query, *options, *rest)
+
+    def scroll(self, query: str, by: int, times: int = 1, at: Optional[Tuple[float, float]] = None) -> None:
+        """Real scrolling over the element `query` finds: `times` scroll-wheel events of `by` points each (positive
+        moves the content up, towards the end of a transcript), posted to this app's own process at the element's middle
+        or at `at`, as a real click is; the pointer does not move. The outside driver's (a locked screen skips the row)."""
+        if self.row.driver == backends.IN_APP:
+            raise WindowsUnreachable()
+        if not isinstance(by, int) or by == 0 or abs(by) > 2000 or not 1 <= times <= 200:
+            raise SetupError(f"scroll takes a distance of 1 to 2000 points and 1 to 200 events, not {by!r} x {times!r}")
+        options = ["--by", str(by), "--times", str(times)] + (["--at", self.point(at)] if at is not None else [])
+        self.ax("scroll", query, *options)
+
+    def resize(self, width: int, height: int) -> str:
+        """Sets the app's standard window to `width` by `height` points through Accessibility, inside the built-in
+        display's visible area; returns the driver's line (the size it took)."""
+        if self.row.driver == backends.IN_APP:
+            raise WindowsUnreachable()
+        result = drive(["resize", str(self.pid), str(int(width)), str(int(height))], timeout=30)
+        if result.returncode != 0:
+            raise Fail(f"axdrive resize {width} {height}: {result.stderr.strip()}")
+        return result.stdout.strip()
+
+    def drawn(self, query: str, what: str) -> Dict[str, Any]:
+        """What the view of the element `query` finds draws, read in the app from its layers, never from pixels: its
+        layer's background colour, its sublayers' fills and their path boxes (`SuiteDrawnState`). `what` names it in the
+        evidence. An in-app read."""
+        if self.socket is None:
+            raise SetupError(f"read what {what} draws: an in-app read needs a process the row launched")
+        result = self.ax("drawn", query, check=False, backend=backends.IN_APP)
+        if result.returncode != 0:
+            raise Fail(f"read in-app what {what} draws: {result.stderr.strip()}")
+        step = "drawn states read from the views' layers"
+        if step not in self.row.in_app_steps:
+            self.row.in_app_steps.append(step)
+        lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+        if not lines:
+            raise Fail(f"the app answered no drawn state for {what}")
+        return json.loads(lines[0])
 
     @staticmethod
     def point(at: Tuple[float, float]) -> str:

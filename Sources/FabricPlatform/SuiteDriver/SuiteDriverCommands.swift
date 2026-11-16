@@ -16,6 +16,7 @@ internal import Foundation
 /// | `popup-items <pid> <query>` | the items of the menu the element carries (`MenuCapture`), one JSON line each: path, title, enabled, state, separator, submenu, hidden, alternate; validated by the app, never shown |
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
+/// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, and each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `log-marker <pid> <text>` | in-app only: logs `text` once at debug level as a private value under the platform category, the marker a leak check of the real-app rows reads back before it trusts a log read that found no secret (`scripts/acceptance/kit.py`, `LeakScan`) |
@@ -89,6 +90,15 @@ package enum SuiteDriverCommands {
         case "popup-items", "popup-pick":
             guard let query = rest.first else { return usage(command) }
             return popup(command, query: query, arguments: Array(rest.dropFirst()), application: application)
+        case "drawn":
+            guard let query = rest.first else { return usage(command) }
+            guard let node = find(Query(query), in: application) else {
+                return Outcome(answer: noMatch(query, application), then: nil)
+            }
+            guard let line = SuiteDrawnState.read(node.element.object) else {
+                return Outcome(answer: .failed(3, "the element \(query) matches is drawn by no view"), then: nil)
+            }
+            return Outcome(answer: .done(json(line) + "\n"), then: nil)
         case "first-click":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
@@ -134,7 +144,10 @@ package enum SuiteDriverCommands {
 
     /// The commands that read or act on the accessibility tree, the only ones that tell the application a client reads
     /// it: `attention` and `onscreen` read nothing of the tree.
-    nonisolated package static let treeCommands: Set<String> = ["tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick", "first-click"]
+    nonisolated package static let treeCommands: Set<String> = [
+        "tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick", "first-click",
+        "drawn",
+    ]
 
     /// The most main-queue turns the request that announces the client waits for SwiftUI's tree.
     static let treeTurns = 200
