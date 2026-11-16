@@ -361,7 +361,8 @@ package actor EventHub {
     }
 
     /// One push pass over `account` (8.6): the events since the last pass, derived once, as the resources they touched;
-    /// the ignore list applies, the grant view is the router's (per feed). An account no feed covers answers nothing.
+    /// the ignore list applies, the grant view is the router's (per feed). An account no feed covers answers nothing;
+    /// one whose position could not be taken when its feed started takes it here and answers nothing this pass.
     ///
     /// Every event a read of the account's events resource returns changes that resource (9: "changed by every kind"),
     /// whatever its kind touches besides, so it comes first in each change's touches: a kind added later reaches the
@@ -369,6 +370,10 @@ package actor EventHub {
     /// `include_my_own`, 8.3), so they do not change it.
     package func pushPass(_ account: AccountKey, user: UserId) async -> [PushedChange] {
         guard var position = pushPositions[account] else {
+            // A feed covers the account but its push position was never taken (the journal could not be read when the
+            // feed started): it is taken now, so pushes resume from this change on, instead of never for the life of
+            // the connection.
+            await startPushing([account])
             return []
         }
         // A position taken before the journal was written takes its epoch once it is, as a wait's does (`collect`), so

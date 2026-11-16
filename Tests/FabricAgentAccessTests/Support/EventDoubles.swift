@@ -56,9 +56,27 @@ final class MemoryJournal: ArrivalJournalSource {
         limits.withLock { $0 }
     }
 
+    /// How many reads of the journal's state still fail.
+    private let failingStates = Mutex(0)
+
+    /// Fails the next `count` reads of a journal's state, as a busy store would.
+    func failStateReads(_ count: Int) {
+        failingStates.withLock { $0 = count }
+    }
+
     /// The journal's epoch and oldest row.
     func state(of account: AccountKey) async throws(ToolError) -> ArrivalJournalState {
-        state.withLock { journals in
+        let fails = failingStates.withLock { remaining -> Bool in
+            guard remaining > 0 else {
+                return false
+            }
+            remaining -= 1
+            return true
+        }
+        if fails {
+            throw ToolError.accountUnavailable(.storage)
+        }
+        return state.withLock { journals in
             guard let table = journals[account] else {
                 return .notWritten
             }
