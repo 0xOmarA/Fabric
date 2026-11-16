@@ -145,6 +145,19 @@ nonisolated package struct RoomActions: Sendable {
         try await edit(room, [.remove(.lowPriority)])
     }
 
+    /// A drag between the sidebar's sections (DESIGN.md 3.4.7): `patches` of `room`'s tags in order, each on the tag
+    /// document's lane, as the menu's tag edits are.
+    package func editTags(_ room: RoomId, _ patches: [TagPatch]) async throws(CommandSubmitFailure) {
+        try await edit(room, patches)
+    }
+
+    /// Remove from List… on a removed or banned row where Forget is not offered (DESIGN.md 3.4.6, DC 10.5): drops the
+    /// held room from the list with no request to the server and schedules its history for the forgotten-room
+    /// compaction. Submitted only after the person confirmed the remove alert.
+    package func removeFromList(_ room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(RemoveHeldRoomCommand(room: room), lane: .independent))
+    }
+
     /// The standing bar's Accept: joins the room the account is invited to, by room ID (a guest's join can carry no
     /// `via` servers, DC 9.10), on the room's lane so it works offline; returns the join's intent, which the bar follows
     /// to its end.
@@ -330,6 +343,19 @@ nonisolated package struct RoomActions: Sendable {
             content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: .object(relation))]), kind: .reaction,
             target: .event(event))
         _ = try await sends.submit(send, origin: .ui)
+    }
+
+    /// A vote in the poll `poll` of `room`: the response with `selections`, the whole vote as it stands (empty takes it
+    /// back), on the room's lane like any message (MSC3381; `SendRoomEventCommand.pollResponse`). The poll shows it at
+    /// once as the account's vote, marked as being sent until the server has it, and says so if its send fails.
+    package func vote(in poll: EventId, of room: RoomId, selections: [String]) async throws(CommandSubmitFailure) {
+        _ = try await sends.submit(try SendRoomEventCommand.pollResponse(room: room, poll: poll, selections: selections), origin: .ui)
+    }
+
+    /// Ends the poll `poll` of `room` for everyone (`SendRoomEventCommand.pollEnd`), with `fallback` for apps that do
+    /// not show polls.
+    package func endPoll(_ poll: EventId, of room: RoomId, fallback: String) async throws(CommandSubmitFailure) {
+        _ = try await sends.submit(try SendRoomEventCommand.pollEnd(room: room, poll: poll, fallback: fallback), origin: .ui)
     }
 
     /// Queues the redaction of `target` on the room's lane without a reason.

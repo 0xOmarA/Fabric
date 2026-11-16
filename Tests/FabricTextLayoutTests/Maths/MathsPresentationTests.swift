@@ -74,8 +74,9 @@ struct MathsPresentationTests {
     }
 
     /// Every formula, typeset or fallen back, inline or a block, yields its exact source for its range; a typeset
-    /// formula copies as its source, a fallen-back one as its fallback; the accessibility text reads every formula as
-    /// its source in place; and the region under a formula's rectangle is that formula's.
+    /// formula copies as its source, a fallen-back one as its fallback; the accessibility text reads what is drawn, a
+    /// typeset formula as its source and a fallen-back one as its fallback, in place; and the region under a formula's
+    /// rectangle is that formula's.
     @Test func latexSourceIsAvailableForEveryFormula() throws {
         // Arrange
         let sources = [#"x^2 + \alpha"#, #"\foo{1}"#, #"\frac{1}{2}"#, #"\bar{ x"#]
@@ -91,9 +92,9 @@ struct MathsPresentationTests {
         let regions = prepared.maths
         #expect(regions.map { $0.source.revealForDisplay() } == sources)
         #expect(regions.map(\.presentation) == [.typeset, .fallback, .typeset, .source])
-        #expect(regions.map { prepared.accessibilityText(in: $0.range) } == sources)
+        #expect(regions.map { prepared.accessibilityText(in: $0.range) } == [sources[0], "fb", sources[2], sources[3]])
         #expect(regions.map { prepared.text(in: $0.range) } == [sources[0], "fb", sources[2], sources[3]])
-        #expect(prepared.accessibilityText(in: prepared.fullRange) == "A \(sources[0]) B \(sources[1]) C\n\(sources[2])\n\(sources[3])")
+        #expect(prepared.accessibilityText(in: prepared.fullRange) == "A \(sources[0]) B fb C\n\(sources[2])\n\(sources[3])")
         for region in regions {
             let rect = try #require(region.rects.first)
             #expect(prepared.mathsRegion(at: LayoutPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)) == region)

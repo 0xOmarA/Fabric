@@ -72,10 +72,20 @@ package final class LogExportModel: StateModel<LogExportState> {
     private let exporter: any LogExporting
     /// Bounds the export.
     private let runner: AttemptRunner<LogExportOutcome>
+    /// Where the outcome is announced.
+    private let poster: any AccessibilityPosting
+    /// Whether VoiceOver runs, read before the announcement.
+    private let screenReader: any ScreenReaderStatus
 
-    /// A model exporting through `exporter`.
-    package init(exporter: any LogExporting, time: TimeSource) {
+    /// A model exporting through `exporter`, announcing its outcome through `poster` while `screenReader` says VoiceOver
+    /// runs.
+    package init(
+        exporter: any LogExporting, time: TimeSource, poster: any AccessibilityPosting = SystemAccessibilityPoster(),
+        screenReader: any ScreenReaderStatus = SystemScreenReaderStatus()
+    ) {
         self.exporter = exporter
+        self.poster = poster
+        self.screenReader = screenReader
         runner = AttemptRunner(time: time)
         super.init(.idle)
         settles(on: runner)
@@ -114,11 +124,23 @@ package final class LogExportModel: StateModel<LogExportState> {
         let exporter = exporter
         runner.start(limit: Self.limit, operation: { await exporter.export(to: destination) }) { [weak self] end in
             switch end {
-            case .finished(.written(let summary)): self?.move(to: .finished(destination, .written(summary)))
-            case .finished(.failed(let error)): self?.move(to: .finished(destination, .failed(error)))
-            case .timedOut: self?.move(to: .finished(destination, .timedOut))
+            case .finished(.written(let summary)): self?.finish(destination, .written(summary))
+            case .finished(.failed(let error)): self?.finish(destination, .failed(error))
+            case .timedOut: self?.finish(destination, .timedOut)
             }
         }
+    }
+
+    /// Shows how the export to `destination` ended and tells VoiceOver once, at medium priority (DESIGN.md 3.32.6: a
+    /// sheet's progress turning into an outcome): Export Logs… gave way to the progress line and then to the result, so
+    /// the control VoiceOver was on is gone, and without the announcement a VoiceOver user would never hear whether the
+    /// file was written.
+    private func finish(_ destination: URL, _ result: LogExportResult) {
+        move(to: .finished(destination, result))
+        guard screenReader.state == .running else {
+            return
+        }
+        poster.announce(LogExportCopy.result(result, file: destination.lastPathComponent), priority: .medium, from: NSApplication.shared)
     }
 
     /// The user saw the result.

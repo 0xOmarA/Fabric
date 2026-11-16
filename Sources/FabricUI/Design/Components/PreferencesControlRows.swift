@@ -83,6 +83,20 @@ nonisolated package struct PrefsFieldDraft: Sendable, Hashable {
         return text
     }
 
+    /// Whether the shown text differs from the stored value: Save and Cancel show beside the field.
+    package var isEdited: Bool {
+        text != stored
+    }
+
+    /// What Save does with the shown text: nothing when it is the stored value, ask first when it is empty and an empty
+    /// value removes something everyone sees (`asksWhenEmpty`), save it otherwise.
+    package func saving(asksWhenEmpty: Bool) -> PrefsDraftSave {
+        guard isEdited else {
+            return .nothing
+        }
+        return text.isEmpty && asksWhenEmpty ? .ask : .save(text)
+    }
+
     /// Escape: the field shows the stored value again.
     package mutating func revert() {
         text = stored
@@ -93,6 +107,80 @@ nonisolated package struct PrefsFieldDraft: Sendable, Hashable {
         stored = value
         text = value
     }
+}
+
+/// What a field row's Save does with its draft.
+nonisolated package enum PrefsDraftSave: Sendable, Equatable {
+    /// The text is the stored value: nothing.
+    case nothing
+    /// Empty where emptying removes what everyone sees: ask first.
+    case ask
+    /// Write this text.
+    case save(String)
+}
+
+/// The question a field row asks before it saves an empty text, and its confirming button.
+package struct PrefsEmptyQuestion {
+    /// The question ("Remove your display name? People will see your user ID instead.").
+    let sentence: String
+    /// The confirming button ("Remove").
+    let confirm: String
+
+    /// A question `sentence` confirmed by `confirm`.
+    package init(_ sentence: String, confirm: String) {
+        self.sentence = sentence
+        self.confirm = confirm
+    }
+}
+
+/// Save and Cancel beside a field whose text differs from the stored value (C69; DESIGN 3.24's typed text that others
+/// see): Save writes it, Cancel puts the stored text back; leaving the field keeps both and the draft. Save writes what
+/// everyone sees, so it refuses a click that only brings Fabric forward; Cancel takes it.
+struct PrefsDraftButtons: View {
+    /// Save.
+    let save: () -> Void
+    /// Cancel.
+    let cancel: () -> Void
+
+    /// The two buttons, Cancel first, the primary trailing.
+    var body: some View {
+        HStack(spacing: PrefsButtonRow.spacing) {
+            Button(PrefsDraftCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(PrefsDraftCopy.cancel)
+            Button(PrefsDraftCopy.save, action: save).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
+                .accessibilityLabel(PrefsDraftCopy.save)
+        }
+    }
+}
+
+/// The question under a field before an empty text is saved, with Cancel and the confirming button.
+struct PrefsEmptyQuestionLine: View {
+    /// The question.
+    let question: PrefsEmptyQuestion
+    /// The confirming button's action.
+    let confirm: () -> Void
+    /// Cancel's action.
+    let cancel: () -> Void
+
+    /// The sentence and the buttons.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PrefsText(question.sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            HStack(spacing: PrefsButtonRow.spacing) {
+                Button(PrefsDraftCopy.cancel, action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(PrefsDraftCopy.cancel)
+                Button(question.confirm, action: confirm).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
+                    .accessibilityLabel(question.confirm)
+            }
+        }
+        .padding(.top, 6)
+    }
+}
+
+/// The words of a field row's own buttons.
+package enum PrefsDraftCopy {
+    /// Writes the typed text.
+    package static let save = "Save"
+    /// Puts the stored text back.
+    package static let cancel = "Cancel"
 }
 
 /// What shows under a field row's field (C69).
@@ -110,8 +198,10 @@ package struct PrefsFieldNotes {
 }
 
 /// A field row (C69): a `prefsLabel` line, 6 pt, a field in Slack's 36 pt input chrome (`PrefsFieldChrome`) as wide as
-/// the measure or the width the row states, then an entry error and the help under it. It commits on Return or when it loses focus and
-/// reverts on Escape (`PrefsFieldDraft`).
+/// the measure or the width the row states, then an entry error and the help under it. Its text is what others see (a
+/// display name), so it is saved only on Return or with Save, which appears beside the field with Cancel while the text
+/// differs from the stored value; Cancel or Escape puts the stored text back, and leaving the field keeps the draft and
+/// the two buttons (`PrefsFieldDraft`; DESIGN 3.24). With `emptyQuestion`, saving an empty text asks first.
 package struct PrefsFieldRow: View {
     /// The label line, also the field's accessibility label.
     let label: String
@@ -119,22 +209,38 @@ package struct PrefsFieldRow: View {
     let width: CGFloat
     /// The help and the entry error.
     let notes: PrefsFieldNotes
-    /// The stored value, written on each commit.
+    /// The question before an empty text is saved, when emptying removes what everyone sees.
+    let emptyQuestion: PrefsEmptyQuestion?
+    /// The field's placeholder; the label when nil.
+    let placeholder: String?
+    /// The stored value, written on each save.
     @Binding var value: String
-    /// The text between commits.
+    /// The text between saves.
     @State private var draft: PrefsFieldDraft
+    /// Whether the question before saving an empty text shows.
+    @State private var asking = false
     /// Whether the field has focus.
     @FocusState private var focused: Bool
     /// The display options' contrast, for the error's glyph.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A row editing `value`, the field `width` wide (the measure when not given).
-    package init(_ label: String, value: Binding<String>, width: CGFloat = PreferencesRows.measure, notes: PrefsFieldNotes = PrefsFieldNotes()) {
+    /// A row editing `value`, the field `width` wide (the measure when not given), asking `emptyQuestion` before an empty
+    /// text is saved; `draft` starts it with typed text (renders and window tests).
+    package init(
+        _ label: String, value: Binding<String>, width: CGFloat = PreferencesRows.measure, notes: PrefsFieldNotes = PrefsFieldNotes(),
+        emptyQuestion: PrefsEmptyQuestion? = nil, placeholder: String? = nil, draft: String? = nil
+    ) {
         self.label = label
+        self.placeholder = placeholder
         self.width = min(width, PreferencesRows.measure)
         self.notes = notes
+        self.emptyQuestion = emptyQuestion
         _value = value
-        _draft = State(initialValue: PrefsFieldDraft(stored: value.wrappedValue))
+        var start = PrefsFieldDraft(stored: value.wrappedValue)
+        if let draft {
+            start.text = draft
+        }
+        _draft = State(initialValue: start)
     }
 
     /// The entry error's glyph (C69): Slack's 12 × 10 pt field error triangle (`RefusalTriangle`), as every error line of
@@ -148,21 +254,26 @@ package struct PrefsFieldRow: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            TextField(label, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
-                .frame(width: width).padding(.top, 6)
-                .onSubmit(commit)
-                .onExitCommand { draft.revert() }
-                .onChange(of: focused) { _, isFocused in
-                    if !isFocused {
-                        commit()
+            HStack(spacing: PrefsButtonRow.spacing) {
+                PrefsTextField(label: label, placeholder: placeholder ?? label, text: $draft.text, focused: $focused, submit: save, exit: cancel)
+                    .prefsField(focused: focused)
+                    .frame(maxWidth: .infinity)
+                    .onChange(of: value) { _, newValue in
+                        if newValue != draft.stored {
+                            draft.storedChanged(to: newValue)
+                            asking = false
+                        }
                     }
+                    .onChange(of: draft.text) { _, _ in asking = false }
+                if draft.isEdited && !asking {
+                    PrefsDraftButtons(save: save, cancel: cancel)
                 }
-                .onChange(of: value) { _, newValue in
-                    if newValue != draft.stored {
-                        draft.storedChanged(to: newValue)
-                    }
-                }
-                .accessibilityLabel(label)
+            }
+            .frame(width: width, alignment: .leading)
+            .padding(.top, 6)
+            if asking, let emptyQuestion {
+                PrefsEmptyQuestionLine(question: emptyQuestion, confirm: write, cancel: { asking = false })
+            }
             if let error = notes.error {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(nsImage: Self.errorGlyph()).renderingMode(.template)
@@ -178,11 +289,27 @@ package struct PrefsFieldRow: View {
         .padding(.bottom, 10)
     }
 
-    /// Writes the typed text when it changed.
-    private func commit() {
+    /// Return or Save: writes the typed text, or asks first when it is empty and the row asks.
+    private func save() {
+        switch draft.saving(asksWhenEmpty: emptyQuestion != nil) {
+        case .nothing: return
+        case .ask: asking = true
+        case .save: write()
+        }
+    }
+
+    /// Writes the typed text.
+    private func write() {
+        asking = false
         if let committed = draft.commit() {
             value = committed
         }
+    }
+
+    /// Cancel or Escape: the stored text again.
+    private func cancel() {
+        asking = false
+        draft.revert()
     }
 }
 
@@ -377,7 +504,7 @@ struct PrefsBanner: NSViewRepresentable {
     }
 }
 
-/// An example card (C69, 3.24): "Here's an example:" in `prefsHelp`, 6 pt, then a card of radius 8 on
+/// An example card (C69, 3.24): "Here's an example:" in `prefsCaption`, 6 pt, then a card of radius 8 on
 /// `cardBackground` with a 1 pt `hairline` edge and 12 pt padding, drawing real components at the setting's value.
 package struct PrefsExampleCard<Content: View>: View {
     /// The caption ("Here's an example:").
@@ -406,7 +533,7 @@ package struct PrefsExampleCard<Content: View>: View {
     /// The caption and the card.
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            PrefsText(caption, role: .prefsHelp, colour: .fixed(.metaText))
+            PrefsText(caption, role: .prefsCaption, colour: .fixed(.metaText))
             content.padding(Self.padding).frame(maxWidth: PreferencesRows.measure, alignment: .leading)
                 .background(colour(.cardBackground))
                 .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))

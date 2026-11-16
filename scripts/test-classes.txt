@@ -47,6 +47,7 @@ FabricPushTests                          unit
 FabricRichTextTests                      unit
 FabricRuntimeTests                       unit
 FabricSQLiteTests                        unit
+FabricSearchQualityTests                 process
 FabricSearchTests                        unit
 FabricStoreTests                         unit
 FabricStringsTests                       unit

@@ -92,7 +92,7 @@ struct FileIntakeTests {
         }
         let beforeAllow = world.trace.all
         let row = try #require(await world.steps.store.all.first)
-        world.steps.answers.answer(row.id, .allowed)
+        world.steps.answers.answer(row, .allowed)
         let sent = try await StepTrace.$current.withValue(world.trace) {
             await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/a.txt"), line: 2), for: AccessWorld.peer())
         }
@@ -117,7 +117,7 @@ struct FileIntakeTests {
         let server = try Self.server(world)
         world.files.bridge.put(Data("hello".utf8), at: "/Users/alice/Documents/a.txt")
         _ = await server.callTool(try AccessWorld.call("upload_probe", Self.path("/Users/alice/Documents/a.txt"), line: 1), for: AccessWorld.peer())
-        world.steps.answers.answer(try #require(await world.steps.store.all.first).id, .allowed)
+        world.steps.answers.answer(try #require(await world.steps.store.all.first), .allowed)
         world.files.bridge.put(Data("hello, changed".utf8), at: "/Users/alice/Documents/a.txt", modified: 1_700_000_100)
 
         // Act

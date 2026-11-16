@@ -20,8 +20,12 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case questionmarkCircle = "questionmark.circle"
     /// 2.8: Rail DMs.
     case bubbleLeftAndBubbleRight = "bubble.left.and.bubble.right"
-    /// 2.8: Rail Mentions.
+    /// 2.8: the "@" of count pills, marks and the Mention tool.
     case at = "at"
+    /// 2.8: Rail Mentions, at rest.
+    case atCircle = "at.circle"
+    /// 2.8: Rail Mentions, selected.
+    case atCircleFill = "at.circle.fill"
     /// 2.8: Create.
     case plus = "plus"
     /// 2.8: Filter, New Message.
@@ -286,7 +290,7 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     /// 2.8: Settings panes.
     case internaldrive = "internaldrive"
     /// 2.8: Settings panes.
-    case appConnectedToAppBelowFill = "app.connected.to.app.below.fill"
+    case point3ConnectedTrianglepathDotted = "point.3.connected.trianglepath.dotted"
     /// 2.8: Settings panes.
     case paintbrush = "paintbrush"
     /// 2.8: Settings panes.

@@ -54,6 +54,10 @@ package actor BootstrapJob {
     private var attempt = 0
     /// Consecutive failed chunks, for the maintenance backoff.
     private var failures = 0
+    /// How many of the runtime's retry requests (`SyncStopSwitch.retrySoon()`) the job has taken.
+    private var retriesSeen: Int
+    /// The retry requests that ended a pause and started `failures` again, at most one a minute.
+    private var resets = RecoveryResets()
     /// Consecutive tries of the chunk the server did not answer in time (`ChunkFailure.unanswered`).
     private var unanswered = 0
     /// The chunk to ask again, unchanged, after a failure outside it.
@@ -70,6 +74,7 @@ package actor BootstrapJob {
         applier = BatchApplier(
             account: parts.user, crypto: parts.crypto, verification: parts.verification, kinds: parts.kinds, acceptance: parts.directAcceptance)
         clock = OpenedClock.continuous(of: parts.time)
+        retriesSeen = stop.retryRequests
     }
 
     /// Runs chunks until no pending room is left (or a stop or a typed exit), returning what it applied. A task
@@ -298,7 +303,10 @@ package actor BootstrapJob {
         }
     }
 
-    /// Waits out the maintenance backoff after a failed chunk, or until a stop.
+    /// Waits out the maintenance backoff after a failed chunk (up to an hour), until a stop, or until a retry request of
+    /// the runtime (the path returned or changed, the Mac woke, the person acted) that the job admits, at most one a
+    /// minute (`RecoveryResets`): then the chunk is asked again at once and the count of failed chunks starts again, so
+    /// a failure that follows waits the first step of the pace.
     private func backoff(after failure: JobFailure) async throws(SyncEngineFailure) {
         guard case .classified(let failureClass) = failure else {
             return
@@ -308,7 +316,18 @@ package actor BootstrapJob {
         }
         let attempt = (try? RetryAttempt(max(failures, 1))) ?? .first
         let delay = RetryPolicy.backoff(profile: .maintenance, attempt: attempt, jitter: parts.jitter.next())
-        _ = await stop.sleep(for: delay, on: clock)
+        let deadline = clock.now.advanced(by: delay)
+        while case .signalled = await stop.sleep(until: deadline, on: clock, retriesAfter: retriesSeen) {
+            if case .stopping = stop.current {
+                return
+            }
+            let requested = stop.retryRequests
+            retriesSeen = requested
+            if resets.admit(at: clock.elapsed()) {
+                failures = 0
+                return
+            }
+        }
     }
 
     /// One fenced write of the job.

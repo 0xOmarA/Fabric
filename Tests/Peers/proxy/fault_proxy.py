@@ -1359,7 +1359,7 @@ class ControlLoop:
     async def cmd_threepid_follow_link(self, listener, args):
         if listener.threepid is None:
             raise RuleError("no threepid emulation")
-        return listener.threepid.follow_link()
+        return listener.threepid.follow_link(args.get("only"))
 
     async def cmd_threepid_state(self, listener, args):
         if listener.threepid is None:

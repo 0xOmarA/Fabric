@@ -12,6 +12,7 @@ the conversation header's Join, which is the same action, and its ring is checke
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import re
 import hmac
@@ -250,6 +251,14 @@ class TurnStub:
         return False
 
     @staticmethod
+    def issued_password(secret: str, username: str) -> str:
+        """The password a homeserver issues with a time-limited TURN `username` under the shared `secret`: the base64
+        HMAC-SHA1 of the username (the TURN REST credentials tuwunel and Synapse both hand out). Each request to
+        /voip/turnServer gets a username with its own expiry, so Fabric's and the row's differ by the seconds between
+        them, and each username has its own password."""
+        return base64.b64encode(hmac.new(secret.encode(), username.encode(), hashlib.sha1).digest()).decode()
+
+    @staticmethod
     def _encode(kind: int, value: bytes) -> bytes:
         return struct.pack("!HH", kind, len(value)) + value + b"\x00" * (-len(value) % 4)
 
@@ -269,11 +278,18 @@ def turn_settings(t: Row, uri: str, secret: str, lifetime: int) -> List[str]:
 @row("G4", "TURN servers from the homeserver", unlocked=True)
 def g4(t: Row) -> None:
     port = t.instance.port_base + 9
+    secret = "acceptance-turn"
     stub = TurnStub(port)
     t.cleanups.append(stub.stop)
-    server = t.server(extra_config=turn_settings(t, f"turn:127.0.0.1:{port}?transport=udp", "acceptance-turn", 86400))
+    server = t.server(extra_config=turn_settings(t, f"turn:127.0.0.1:{port}?transport=udp", secret, 86400))
     alice, bob = server.register("alice"), server.register("bob")
     issued = alice.call("GET", "/_matrix/client/v3/voip/turnServer")
+    # Fabric asks /voip/turnServer itself, later, and gets a username with a later expiry and that username's own
+    # password: the row checks each Allocate against the password the homeserver issues for the username it carries,
+    # derived as the server derives it, once that derivation is seen to give the server's own answer.
+    t.check(issued["password"] == TurnStub.issued_password(secret, issued["username"]),
+            f"the homeserver's /voip/turnServer password for “{issued['username']}” is the base64 HMAC-SHA1 of that "
+            f"username under the shared secret, so the row can tell the password issued for any username of Alice's")
     peer = callpeer.start(t, server, bob, auto_answer=True)
     app = t.launch(agent=False)
     sign_in(t, app, server, alice)
@@ -289,11 +305,12 @@ def g4(t: Row) -> None:
             f"challenges, as no TURN server is among the test tools")
     # The username alone does not show WebRTC got the password: each authenticated Allocate must carry a
     # MESSAGE-INTEGRITY made with the homeserver's password for that username.
-    signed = [(name, TurnStub.integrity_holds(data, name, issued["password"])) for name, data in stub.authenticated]
+    signed = [(name, TurnStub.integrity_holds(data, name, TurnStub.issued_password(secret, name)))
+              for name, data in stub.authenticated]
     t.check(bool(signed) and all(ok for _, ok in signed),
             f"each of the {len(signed)} authenticated Allocates carries a MESSAGE-INTEGRITY made with the password the "
-            f"homeserver issued for its username (HMAC-SHA1 under MD5(username:fabric:password)): "
-            f"{[ok for _, ok in signed]}")
+            f"homeserver issues for its username (HMAC-SHA1 under MD5(username:fabric:password)): "
+            f"{[(name, ok) for name, ok in signed]}; the row's own request was issued “{issued['username']}”")
     callpeer.wait_phase(t, peer, "connected", 30)
     app.press("role=AXButton;id=hangUp")
 

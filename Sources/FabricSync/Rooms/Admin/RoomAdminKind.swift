@@ -251,9 +251,15 @@ struct RoomAdminHandler: CommandHandler {
     /// Creates the intent; its registry holds `RoomAdminKind`.
     let creator: IntentCreator
 
-    /// Creates the intent.
+    /// Creates the intent; a report's is tracked from its creation, so the report form's Don't Send can take it back
+    /// while none of its request has left this Mac.
     func handle(_ command: ImportedCommand<RoomAdminCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         let payload = RoomAdminPayload(command: command.payload, stage: .requested)
-        _ = try creator.insert(NewIntent<RoomAdminKind>(command: command.context, payload: payload), in: &txn)
+        let transmission: CreationTransmission =
+            switch command.payload.action {
+            case .reportEvent, .reportRoom, .reportUser: .trackedFromCreation
+            default: .untracked
+            }
+        _ = try creator.insert(NewIntent<RoomAdminKind>(command: command.context, payload: payload), transmission: transmission, in: &txn)
     }
 }

@@ -9,6 +9,11 @@ package import FabricMedia
 package final class MediaBoxView: NSView {
     /// The reserved box.
     private var box: DisplayBox?
+    /// What a click on the box does (Quick Look, C42 and 3.26.1); nil where the message has no Open, which leaves the
+    /// click to the row.
+    package var onOpen: (() -> Void)?
+    /// The hand where a click opens the box, and the click on release.
+    package let click = RowClickTarget()
 
     /// An empty box.
     package override init(frame frameRect: NSRect) {
@@ -20,6 +25,32 @@ package final class MediaBoxView: NSView {
         layer?.borderWidth = 1
         layer?.contentsGravity = .resizeAspect
         setAccessibilityElement(false)
+        click.acts = { [weak self] in self?.onOpen != nil && self?.box != nil }
+        click.attach(to: self)
+    }
+
+    /// Tracks the pointer for its shape.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        click.install(on: self)
+    }
+
+    /// A press on a box that opens takes the click; on any other box it goes to the row, as before.
+    package override func mouseDown(with event: NSEvent) {
+        guard click.acts() else {
+            super.mouseDown(with: event)
+            return
+        }
+        click.press(event, in: self)
+    }
+
+    /// A release over the box after a press on it opens the picture or video in Quick Look: one click, as Slack's.
+    package override func mouseUp(with event: NSEvent) {
+        guard click.pressed else {
+            super.mouseUp(with: event)
+            return
+        }
+        click.release(event, in: self) { onOpen?() }
     }
 
     /// Views are built in code only.

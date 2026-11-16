@@ -47,6 +47,7 @@ package enum SetAStates {
         ]),
         StateTableKeys(section: "3.8.3", states: [
             "notcrosssigned", "identitylessdevice", "unauthenticatedsource", "deleteddevice", "otherusersdevice", "senderidentitychanged",
+            "sentinclear-message", "sentinclear-ignorededit",
         ]),
         StateTableKeys(section: "3.8.5", states: [
             "loading-a-cold-room", "empty-conversation", "offline", "encrypted", "not-encrypted", "unverified-sender", "identity-changed",
@@ -103,15 +104,24 @@ package enum SetAStates {
             "knock-restricted-in-a-version-with-knock-1", "knock-restricted-in-a-version-with-knock-2",
             "a-knock-restricted-or-knock-restricted-rule", "join-rule-invite-or-private-a-rule-fabric-does",
         ]),
+        StateTableKeys(section: "3.15.7", states: [
+            "invitation-from-a-known-person", "invitation-from-a-stranger", "invitation-posing-as-a-known-person",
+        ]),
         StateTableKeys(section: "3.24", states: [
             "loading-values", "no-account-signed-in", "background-delivery-needs-approval", "notification-permission-denied",
-            "agent-access-off", "no-apps-yet", "a-pending-agent-request", "this-mac-unverified", "server-facts-not-read-yet", "offline",
+            "agent-access-off", "no-apps-yet", "a-pending-agent-request", "this-mac-unverified", "recovery-key-not-saved", "server-facts-not-read-yet", "offline",
             "account-restricted",
+            "name-or-status-edited-not-saved", "removing-the-display-name",
         ]),
         StateTableKeys(section: "3.25.1", states: [
             "none-ringing-connecting-live-or-held", "a-call-in-this-conversation-rings-for-the-user-1",
             "a-call-in-this-conversation-rings-for-the-user-2", "a-call-in-this-conversation-rings-for-the-peer",
             "a-call-of-the-account-in-another-conversation-in",
+        ]),
+        StateTableKeys(section: "3.25.4", states: [
+            "calling", "connecting", "connected", "reconnecting", "held-here", "held-by-the-peer", "ended-here", "declined-here",
+            "declined-by-the-peer", "no-answer", "missed", "answered-elsewhere", "connection-failed", "ended-by-the-peer",
+            "peer-media-failed", "media-failed-here", "server-not-reached", "server-refused", "slept-through",
         ]),
         StateTableKeys(section: "3.30.5", states: [
             "journalentered", "journalenteredunconfirmed", "sessionendedelsewhere", "refused-sessionalreadyended", "journalnotentered",
