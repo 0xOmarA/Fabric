@@ -20,7 +20,8 @@ struct KeyRequestAnswerCapabilityTests {
     /// key. The Mac then verifies one of them by SAS. Her verified device, her unverified device and Bob's device each
     /// ask the Mac for that session: only the verified device receives `m.forwarded_room_key` for it, from Alice, over
     /// Olm, starting at index 0; the unverified device receives no key and one `m.room_key.withheld` with
-    /// `m.unauthorised` for the session; Bob's device receives neither a key nor a notice from Alice.
+    /// `m.unauthorised` for the session; Bob's device receives neither a key nor a notice from Alice. The notices are
+    /// those the requests brought: the send itself told every device it kept the key from `m.unverified`, which is true.
     @Test(arguments: HomeserverKind.allCases) func onlyAVerifiedOwnDeviceIsSentTheKeyItAsksFor(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
@@ -46,6 +47,7 @@ struct KeyRequestAnswerCapabilityTests {
             let session = try await KeyRequests.session(of: sent, in: room, as: alice, on: scenario.server)
             try await KeyRequests.verify(verified, by: app, of: alice, mac: mac)
             let sharedBefore = try await KeyRequests.keys(sentTo: [verified, unverified, bob], session: session, from: alice.userID)
+            let noticesBefore = [verified, unverified, bob].map { $0.withheldNotices().filter { $0.sender == alice.userID }.count }
 
             // Act
             for device in [verified, unverified, bob] {
@@ -55,9 +57,9 @@ struct KeyRequestAnswerCapabilityTests {
             let toVerified = try await KeyRequests.received(by: verified, session: session, from: alice.userID)
             let toUnverified = try await KeyRequests.received(by: unverified, session: session, from: alice.userID)
             let toBob = try await KeyRequests.received(by: bob, session: session, from: alice.userID)
-            let noticesToUnverified = unverified.withheldNotices().filter { $0.sender == alice.userID }
-            let noticesToVerified = verified.withheldNotices().filter { $0.sender == alice.userID }
-            let noticesToBob = bob.withheldNotices().filter { $0.sender == alice.userID }
+            let noticesToVerified = verified.withheldNotices().filter { $0.sender == alice.userID }.dropFirst(noticesBefore[0])
+            let noticesToUnverified = unverified.withheldNotices().filter { $0.sender == alice.userID }.dropFirst(noticesBefore[1])
+            let noticesToBob = bob.withheldNotices().filter { $0.sender == alice.userID }.dropFirst(noticesBefore[2])
 
             // Assert
             #expect(sharedBefore.isEmpty, "a device had the key before it asked: \(sharedBefore)")
