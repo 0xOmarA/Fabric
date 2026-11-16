@@ -11,8 +11,11 @@ struct ServerTrustTests {
     /// Under the system's settings alone no host has an authority of the test's: the system decides every chain.
     @Test(arguments: ["127.0.0.1", "localhost", "id.example.org"])
     func systemTrustNamesNoAuthority(_ host: String) {
+        // Arrange
+        let trust = ServerTrust.system
+
         // Act
-        let authorities = ServerTrust.system.authorities(for: host)
+        let authorities = trust.authorities(for: host)
 
         // Assert
         #expect(authorities.isEmpty)
