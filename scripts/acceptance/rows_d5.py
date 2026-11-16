@@ -290,6 +290,13 @@ def press_titled(t: Row, app: kit.App, title: str, timeout: float = 60, role: Op
     return found
 
 
+def secure_fields_in_sheet(app: kit.App) -> List[Dict[str, Any]]:
+    """Every secure field of the sheet, in tree order."""
+    tree = app.tree()
+    sheet = scope_of(tree, "sheet")
+    return [n for n in tree if sheet and n["path"].startswith(sheet + "/") and n["subrole"] == "AXSecureTextField"]
+
+
 def secure_field_in_sheet(app: kit.App) -> Optional[Dict[str, Any]]:
     tree = app.tree()
     sheet = scope_of(tree, "sheet")
@@ -636,6 +643,9 @@ def d5_steps(t: Row) -> None:
     t.check(steps.shows_anywhere(app, "Export message keys"), "Export Keys… opened the sheet “Export message keys”")
     secure = t.wait("the passphrase field of the export sheet", lambda: secure_field_in_sheet(app), 30)
     app.set(f"path={secure['path']}", passphrase)
+    # A passphrase being made is typed twice (DESIGN 3.24): Repeat passphrase is the sheet's second secure field.
+    repeat = t.wait("the Repeat passphrase field of the export sheet", lambda: secure_fields_in_sheet(app)[1:2] or None, 30)[0]
+    app.set(f"path={repeat['path']}", passphrase)
     proceed = t.wait("Continue in the export sheet", lambda: node_titled(app, "Continue", "AXButton", within="sheet"), 30)
     t.check(not proceed.get("enabled"), "with the passphrase typed and no file chosen, Continue is disabled")
     press_titled(t, app, "Choose File…", 30, role="AXButton", within="sheet")
