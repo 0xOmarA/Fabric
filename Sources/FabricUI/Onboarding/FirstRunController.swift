@@ -241,6 +241,18 @@ package final class FirstRunController: NSViewController {
         redraw()
     }
 
+    /// Whether the controller still holds the recovery key's words (only while Keep Your Messages Safe shows them).
+    package var holdsRecoveryKey: Bool {
+        !recoveryKey.isEmpty
+    }
+
+    /// The pages closed (Done, or the account left): the recovery key and anything typed are dropped, so no secret stays
+    /// with a controller nobody shows.
+    package func forgetSecrets() {
+        recoveryKey = ""
+        values = [:]
+    }
+
     /// The recovery key could not be made: Keep Your Messages Safe says so and offers Later.
     package func recoveryKeyFailed() {
         guard step == .keepSafe else {
@@ -264,6 +276,8 @@ package final class FirstRunController: NSViewController {
         step = index < steps.count ? steps[index] : .done
         stage = .page
         values = [:]
+        // The recovery key's words are shown only on Keep Your Messages Safe; once it is left they are dropped.
+        recoveryKey = ""
         refusal = nil
         if step == .keepSafe {
             stage = .offeringKey

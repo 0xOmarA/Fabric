@@ -7,7 +7,7 @@ import FabricTestScratchTesting
 import Testing
 
 /// What the window shows for an account is let go when it closes, not only when the account leaves: a closed View Source
-/// window and the event's text it holds.
+/// window and the event's text it holds, and first run with its pages once it ended.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ClosedWindowsLetGoCompositionTests {
@@ -31,5 +31,25 @@ struct ClosedWindowsLetGoCompositionTests {
         // Assert
         #expect(shown == (1, 1))
         #expect(after == (0, 0))
+    }
+
+    /// First run that ended (Done) is let go with its pages: the window no longer keeps it and it keeps no pages, so the
+    /// recovery key they showed is not kept for the rest of the session.
+    @Test func firstRunThatEndedIsLetGoWithItsPages() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        let firstRun = FirstRunCoordinator(window: window, session: open.session)
+        window.firstRun = firstRun
+        firstRun.start()
+        await open.scene.settle { firstRun.controller != nil }
+
+        // Act
+        firstRun.finished()
+        let kept = (window.firstRun == nil, firstRun.controller == nil, firstRun.ended)
+        await open.close()
+
+        // Assert
+        #expect(kept == (true, true, true))
     }
 }
