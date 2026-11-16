@@ -9,10 +9,10 @@ internal import os
 /// MAC'd under every registered account's request key, and the request notice that carries the activation token. The
 /// agent's composition backs it with `AgentStoreRequests` and posts `fab1.a.request` from it (W12.7e).
 package protocol AccessRequestSink: Sendable {
-    /// Records `fields`, measured by this process, as the client's request row.
-    func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async
-    /// Marks the client's row the most recently seen.
-    func touch(_ client: ClientKey) async
+    /// Records `fields`, measured by this process, as the client's request row; whether the row was written.
+    func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async -> Bool
+    /// Marks the client's row the most recently seen; whether a row was there to mark.
+    func touch(_ client: ClientKey) async -> Bool
 }
 
 /// What step 2 answers an unapproved call (agent access 4.4 step 2, 12.1).
@@ -87,7 +87,10 @@ package actor UnapprovedCalls {
             if known.writtenAt.duration(to: now) >= AccessLimits.requestRefresh {
                 known.writtenAt = now
                 requests[key] = known
-                await sink.touch(key)
+                if !(await sink.touch(key)), requests[key]?.code == known.code {
+                    // No row was there to mark (the store lost or dropped it): the next call writes it again.
+                    requests[key] = nil
+                }
             }
             return .notApproved(known.code)
         }
@@ -98,7 +101,10 @@ package actor UnapprovedCalls {
             identity: ClientIdentity(code: client.code, kind: client.kind, displayName: Self.displayName(of: client), iconPath: client.bundlePath),
             teamName: nil, declaredName: declaredName, code: code, activationHash: SHA256Digest.hash(token))
         remember(RecordedRequest(code: code, writtenAt: now), for: key)
-        await sink.record(fields, activationToken: token)
+        if !(await sink.record(fields, activationToken: token)), requests[key]?.code == code {
+            // The row was not written (a busy or failing store): nothing remembers it, so the next call writes it.
+            requests[key] = nil
+        }
         return .notApproved(code)
     }
 
@@ -263,9 +269,11 @@ package actor AgentStoreRequests {
         self.accounts = accounts
     }
 
-    /// Writes `fields` with one MAC per registered account; a failure is logged and the call still answers. At most
-    /// `AccessLimits.accessRequests` clients' fields are kept, the least recently recorded or refreshed dropped first.
-    package func record(_ fields: AccessRequestFields) async {
+    /// Writes `fields` with one MAC per registered account; whether the row was written (a failure is logged and the
+    /// call still answers). At most `AccessLimits.accessRequests` clients' fields are kept, the least recently recorded
+    /// or refreshed dropped first.
+    @discardableResult
+    package func record(_ fields: AccessRequestFields) async -> Bool {
         let key = fields.identity.key
         recordedOrder.removeAll { $0 == key }
         if measured[key] == nil, measured.count >= AccessLimits.accessRequests, !recordedOrder.isEmpty {
@@ -275,8 +283,10 @@ package actor AgentStoreRequests {
         measured[key] = fields
         do {
             try await store.recordAccessRequest(fields, macs: fields.macs(under: await accounts()))
+            return true
         } catch {
             Log.agentAccess.error("an agent-access request row could not be written: \(cases: error)")
+            return false
         }
     }
 
@@ -286,17 +296,19 @@ package actor AgentStoreRequests {
     }
 
     /// Marks `client`'s row the most recently seen, and its measured fields the most recently recorded, so the client
-    /// dropped past the bound is the one whose row the store drops. The order moves before the write, as `record`'s
+    /// dropped past the bound is the one whose row the store drops; whether a row was there to mark. The order moves before the write, as `record`'s
     /// does, so a record that runs while this write waits drops the same client the store's write order does.
-    package func touch(_ client: ClientKey) async {
+    @discardableResult
+    package func touch(_ client: ClientKey) async -> Bool {
         if measured[client] != nil {
             recordedOrder.removeAll { $0 == client }
             recordedOrder.append(client)
         }
         do {
-            _ = try await store.touchAccessRequest(client)
+            return try await store.touchAccessRequest(client)
         } catch {
             Log.agentAccess.error("an agent-access request row could not be refreshed: \(cases: error)")
+            return false
         }
     }
 

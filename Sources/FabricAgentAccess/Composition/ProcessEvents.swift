@@ -161,27 +161,34 @@ package struct NoticedRequests: AccessRequestSink {
         caps = RequestNoticeCaps(time: time)
     }
 
-    /// Records `fields`, tells the app, and posts the notice of its activation `token` when the caps allow.
-    package func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async {
-        await requests.record(fields)
+    /// Records `fields`, tells the app, and posts the notice of its activation `token` when the caps allow; a row that
+    /// could not be written posts nothing (its notice would open Settings with nothing to allow) and answers false, so
+    /// the next call of the client writes it again.
+    @discardableResult
+    package func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async -> Bool {
+        guard await requests.record(fields) else {
+            return false
+        }
         await recorded()
         guard let token = try? ActivationToken(bytes: activationToken) else {
             Log.agentAccess.fault("a request's activation token was not 16 bytes")
-            return
+            return true
         }
         let notice = AccessRequestNotice(fields: fields, token: token)
         guard await accessOn() else {
-            return
+            return true
         }
         guard await caps.admit(notice) else {
             Log.agentAccess.notice("a request notice was held back by the prompt caps")
-            return
+            return true
         }
         await notices.post(.request(notice))
+        return true
     }
 
-    /// Refreshes the client's row.
-    package func touch(_ client: ClientKey) async {
+    /// Refreshes the client's row; whether a row was there.
+    @discardableResult
+    package func touch(_ client: ClientKey) async -> Bool {
         await requests.touch(client)
     }
 }
