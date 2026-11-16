@@ -33,12 +33,15 @@ struct YieldDuringStartTests {
         try await unit.beginLogout(account.key)
         await coordinator.yield(account.key, reason: .loggingOut)
         let leased = Mutex<WipeLeaseOrigin?>(nil)
+        let refused = Mutex<WipeLeaseFailure?>(nil)
         let wipe = time.activity.root("test.wipe") {
-            guard let lease = try? await coordinator.acquireForWipe(account.key) else {
-                return
+            do throws(WipeLeaseFailure) {
+                let lease = try await coordinator.acquireForWipe(account.key)
+                leased.withLock { $0 = (lease as? CoordinatorWipeLease)?.origin }
+                await lease.release()
+            } catch {
+                refused.withLock { $0 = error }
             }
-            leased.withLock { $0 = (lease as? CoordinatorWipeLease)?.origin }
-            await lease.release()
         }
         await time.settle()
         let stillStarting = await coordinator.state(of: account.key)
@@ -47,6 +50,7 @@ struct YieldDuringStartTests {
         gate.open()
         await time.settle()
         let origin = leased.withLock { $0 }
+        let refusal = refused.withLock { $0 }
         wipe.cancel()
         await wipe.value
         await coordinator.yieldAll(.terminating)
@@ -55,7 +59,7 @@ struct YieldDuringStartTests {
         // Assert
         #expect(stillStarting == .acquiring)
         #expect(heldAtStart == 1, "\(heldAtStart) grant reads were held when the account entered loggingOut; history \(recorder.history)")
-        #expect(origin == .ownLockHandedOver, "the wipe did not get the lock: \(String(describing: origin)); history \(recorder.history)")
+        #expect(origin == .ownLockHandedOver, "the wipe did not get the lock: \(String(describing: origin)), refused \(String(describing: refusal)); history \(recorder.history)")
     }
 }
 
