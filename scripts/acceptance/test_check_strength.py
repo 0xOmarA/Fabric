@@ -579,6 +579,17 @@ class TurnPassword(unittest.TestCase):
         self.assertFalse(rows_g.TurnStub.integrity_holds(message, "1763337600:alice", ""))
         self.assertFalse(rows_g.TurnStub.integrity_holds(message, "1763337600:alice", "stale-password"))
 
+    def test_a_later_username_is_checked_with_its_own_issued_password(self) -> None:
+        # G4 failed on develop e6cc887e9: the row fetched /voip/turnServer before Fabric did, so Fabric's username had a
+        # later expiry, and the row checked Fabric's Allocate with the password issued for the row's own username.
+        import rows_g
+        secret = "acceptance-turn"
+        rows, fabrics = "1794911755:@alice:localhost", "1794911761:@alice:localhost"
+        message = self.allocate(fabrics, rows_g.TurnStub.issued_password(secret, fabrics))
+        self.assertFalse(rows_g.TurnStub.integrity_holds(message, fabrics, rows_g.TurnStub.issued_password(secret, rows)))
+        self.assertTrue(rows_g.TurnStub.integrity_holds(message, fabrics, rows_g.TurnStub.issued_password(secret, fabrics)))
+        self.assertFalse(rows_g.TurnStub.integrity_holds(message, fabrics, rows_g.TurnStub.issued_password("other", fabrics)))
+
     def test_a_request_without_message_integrity_fails(self) -> None:
         import struct
         import rows_g
