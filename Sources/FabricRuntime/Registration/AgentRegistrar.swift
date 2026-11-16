@@ -147,12 +147,12 @@ package actor AgentRegistrar {
         switch await registration.status() {
         case .notRegistered, .notFound:
             let before = try await registerAfterStamp(replacing: .nothing)
-            return try await verifyRegistration(freshAfter: before, as: live)
+            return try await verifyRegistration(freshAfter: before, as: live, waiting: .verifying(attempt: .first))
         case .enabled where stamp != .present(own):
             Log.platform.notice(
                 "the background part registered is \(RegistrationTakeover(stamp: stamp, own: self.own).name, privacy: .public): this copy registers its own in its place")
             let before = try await registerAfterStamp(replacing: .previousItem)
-            return try await verifyRegistration(freshAfter: before, as: live)
+            return try await verifyRegistration(freshAfter: before, as: live, waiting: waiting(replacing: stamp))
         case .enabled:
             return try await verifyAndRetry(as: live)
         case .requiresApproval:
@@ -210,7 +210,8 @@ package actor AgentRegistrar {
         return before
     }
 
-    /// Step 6 after this pass's own `register()`, and step 7: the item is waited for, never removed. Its agent is looked
+    /// Step 6 after this pass's own `register()`, and step 7: the item is waited for, never removed, with `waiting`
+    /// published meanwhile (`updating` after replacing another build's item). Its agent is looked
     /// for during `timing.afterRegistration`; a start launchd made late or held for its throttle is merely slow, and the
     /// state stays `verifying` meanwhile, which the window and the quit question never call "not running". During the
     /// first `timing.bound` only an instance other than the one seen before `register()` is accepted; after it, any live
@@ -218,13 +219,13 @@ package actor AgentRegistrar {
     /// item already had (Service Management had loaded it while its status lagged, and `register()` left it running).
     /// None by the end is `notRunning(.noLiveAgent)`; an agent that starts later posts `agentStatusChanged`, which asks for
     /// another pass.
-    private func verifyRegistration(freshAfter before: InstanceBaseline, as live: LiveStanding) async throws(RegistrarFailure)
+    private func verifyRegistration(freshAfter before: InstanceBaseline, as live: LiveStanding, waiting: RegistrationState) async throws(RegistrarFailure)
         -> RegistrationState
     {
         if case .registerFailed(let code) = before {
             return publish(.notRunning(.registerFailed(code: code)))
         }
-        _ = publish(.verifying(attempt: .first))
+        _ = publish(waiting)
         if case .verified(let instance) = try await verify(freshAfter: before, within: timing.bound) {
             return publish(live.state(of: instance))
         }
@@ -313,6 +314,15 @@ package actor AgentRegistrar {
             return false
         }
         return await probe.identify(pid: row.pid) == .headlessRole
+    }
+
+    /// The state published while step 4 waits for this build's agent: `updating` when the item replaced was another
+    /// build's (stamped, of another build), `verifying(.first)` when it was this build's at another path or unstamped.
+    private func waiting(replacing stamp: StampReading) -> RegistrationState {
+        guard case .present(let named) = stamp, named.build != own.build else {
+            return .verifying(attempt: .first)
+        }
+        return .updating
     }
 
     /// Whether `phase` is one a live agent of this build reports: running or serving.
