@@ -222,7 +222,8 @@ struct ServerACLCardsCompositionTests {
                 .put, pathPrefix: "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.server_acl", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
         }
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
-        let unblock = try #require(Self.button(L10n.roomAdminUnblock(), in: try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))))
+        let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
+        let unblock = try #require(Self.button(L10n.roomAdminUnblock(), in: card))
 
         // Act
         let firstClick = unblock.acceptsFirstMouse(for: nil)
