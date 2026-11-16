@@ -319,6 +319,8 @@ struct LaunchWork: Equatable {
             """: 1,
             spacesRail: 1,
             "SELECT DISTINCT tag_name FROM room_user_tag ORDER BY tag_name": 1,
+            // The rooms expected encrypted, once for the page: a clear latest message in one is previewed as not encrypted.
+            "SELECT r.room_id FROM room_expected_encryption AS x CROSS JOIN room_ref AS r ON r.room_nid = x.room_nid": 1,
             """
             SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
                    u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
