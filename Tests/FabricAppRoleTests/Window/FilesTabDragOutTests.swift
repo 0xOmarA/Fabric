@@ -14,7 +14,8 @@ import UniformTypeIdentifiers
 /// Dragging a file out of the Files tab (DESIGN.md 3.26.3): the drag carries a file promise. The test plays the drop's
 /// side of it, with no drag session and nothing on the screen: it takes the promise the grid gives when a drag starts,
 /// and asks it for the file at a place of the test's own, as a Finder drop does. An encrypted room's file is fetched and
-/// decrypted only then, written where the drop said, and no decrypted copy stays in the account's temporary area; a drag
+/// decrypted only then, written where the drop said with the received-file mark, and no decrypted copy stays in the
+/// account's temporary area; a drag
 /// that ends without a drop (cancelled) fetches nothing.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -64,6 +65,7 @@ struct FilesTabDragOutTests {
         let destination = folder.appending(path: name, directoryHint: .notDirectory)
         let written = await Self.drop(promise, at: destination, in: open)
         let dropped = try? Data(contentsOf: destination)
+        let agent = ReceivedFileSafetyCompositionTests.quarantineAgent(of: destination)
         await open.scene.settle { FilesTabActionsTests.copies(in: area).isEmpty }
         let copiesAfter = FilesTabActionsTests.copies(in: area)
         let downloads = Self.downloads(of: "plan", in: open).count
@@ -77,6 +79,7 @@ struct FilesTabDragOutTests {
         #expect(copiesBeforeTheDrop == 0)
         #expect(written)
         #expect(dropped == FilesTabActionsTests.original)
+        #expect(agent == ReceivedFileMark.agentName)
         #expect(copiesAfter.isEmpty)
         #expect(downloads == 1)
         #expect(count == 1)

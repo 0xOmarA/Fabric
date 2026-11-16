@@ -71,9 +71,17 @@ nonisolated package struct HeldSendNames: Sendable {
         guard case .known(let recipients) = try RoomFacts(account: account).recipients(of: room, in: snapshot) else {
             return []
         }
+        return try changed(among: recipients.joined + recipients.invited, account: account, in: snapshot)
+    }
+
+    /// Those of `users` other than `account` whose identity changed: verified ones first, then pinned ones changed
+    /// unacknowledged, each in `users`' order.
+    static func changed(among users: [UserId], account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> [(user: UserId, verified: Bool)]
+    {
         var verifiedChanged: [UserId] = []
         var unacknowledged: [UserId] = []
-        for user in recipients.joined + recipients.invited where user != account {
+        for user in users where user != account {
             guard case .interned(let nid) = try snapshot.lookup(user), case .found(let pin) = try IdentityPins.pin(of: nid, in: snapshot) else {
                 continue
             }

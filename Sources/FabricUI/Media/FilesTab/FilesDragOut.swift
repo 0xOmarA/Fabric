@@ -1,11 +1,11 @@
 package import AppKit
-internal import FabricProtocol
 internal import UniformTypeIdentifiers
 
 /// Dragging a file out of the Files tab, to the Finder or another app (DESIGN.md 3.26.3): the drag carries a file
 /// promise, not the file. Starting a drag fetches, downloads and decrypts nothing; only when the drop asks for the file
 /// does `write` fetch the original (decrypted for an encrypted room into the account's private temporary area), write it
-/// at the place the drop target names, and delete the decrypted copy, so none stays anywhere of Fabric's. A drag that is
+/// at the place the drop target names with the received-file mark (`ReceivedFileMark`), and delete the decrypted copy,
+/// so none stays anywhere of Fabric's. A drag that is
 /// cancelled never asks, and nothing is fetched. A drag that starts while the file is still downloading writes it when it
 /// arrives.
 ///
@@ -19,8 +19,8 @@ internal import UniformTypeIdentifiers
 nonisolated package final class FilesFilePromise: NSFilePromiseProvider, NSFilePromiseProviderDelegate {
     /// The file the drag carries.
     package let entry: GalleryEntry
-    /// The name the drop target writes it under: the file name line as sent, made safe (no path, no hidden name, no
-    /// direction override).
+    /// The name the drop target writes it under: the one name the card shows (`GalleryEntry.saveName`: no path, no hidden
+    /// name, no direction override or invisible character).
     package let fileName: String
     /// Writes the original of an entry at a destination and says how that ended; called only when the drop asks.
     private let write: FileWriter
@@ -28,7 +28,7 @@ nonisolated package final class FilesFilePromise: NSFilePromiseProvider, NSFileP
     /// A promise of `entry`'s original, which `write` writes when a drop asks for it.
     package init(entry: GalleryEntry, write: @escaping FileWriter) {
         self.entry = entry
-        let name = SafeFileName(untrusted: entry.saveName, sniffedExtension: .unknown).value
+        let name = entry.saveName
         fileName = name
         self.write = write
         super.init()

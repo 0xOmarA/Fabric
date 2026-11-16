@@ -167,7 +167,7 @@ package final class DeleteMessageCardView: NSView {
     /// Cancel.
     package let cancelButton: SlackModalButton
     /// ✕.
-    package let closeButton: NSButton = ModalCloseButton()
+    package let closeButton = ModalCloseButton()
     /// The sender's avatar in the preview.
     private let avatar = AvatarView(side: 20, surface: .card)
     /// Hears the answer.
@@ -362,21 +362,80 @@ package final class DeleteMessageCardView: NSView {
     }
 }
 
-/// The modal's ✕, which takes the keyboard as the modal's other buttons do.
+/// The modal's ✕, which takes the keyboard as the modal's other buttons do: a quiet button (C67's plain), a `rowHover`
+/// plate while the pointer is over it where a click reaches it and one step more while it is pressed
+/// (`ContentButtonLook`), and the pointing hand.
 @MainActor
-private final class ModalCloseButton: NSButton {
+package final class ModalCloseButton: NSButton, PointerHoverable {
+    /// The hover: only where the pointer is over the button and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand where a click on the button acts.
+    package let pointerHand = PointerHand()
+    /// Whether the pointer is over the button where a click would reach it.
+    package private(set) var isHovered = false {
+        didSet { if isHovered != oldValue { applyLook() } }
+    }
+    /// Whether the mouse is down on the button.
+    package private(set) var isPressed = false {
+        didSet { if isPressed != oldValue { applyLook() } }
+    }
+
+    /// A ✕ with no image yet.
+    override package init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
     /// It takes the keyboard whether or not the Mac's keyboard navigation is on.
-    override var acceptsFirstResponder: Bool {
+    override package var acceptsFirstResponder: Bool {
         isEnabled
+    }
+
+    /// The state it draws: pressed over hovered over rest.
+    package var lookState: ContentButtonState {
+        isPressed ? .pressed : isHovered ? .hovered : .rest
+    }
+
+    /// Shows or drops the plate as the pointer hover changed; a disabled ✕ takes none.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered && isEnabled
+    }
+
+    /// The cell's tracking highlights or unhighlights the button: the pressed plate follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+    }
+
+    /// Re-resolves the plate.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyLook()
+    }
+
+    /// The plate of the state, radius 6.
+    private func applyLook() {
+        layer?.cornerRadius = 6
+        layer?.backgroundColor = ContentButtonLook.fill(of: .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
     }
 }
 
 /// A button of Slack's modal: 36 pt tall with 4 pt corners and Lato Bold 15, outlined (Cancel: `menuCardFill` with a
 /// `controlEdge` edge and `bodyText`) or destructive (Delete: `destructiveButton` with white text). The button's own
 /// font and attributed title are the same Lato run it draws, so nothing of it (its title as AppKit and the render's
-/// sidecar read it) is left in the system font.
+/// sidecar read it) is left in the system font. Cancel takes `rowHover` over its fill while the pointer is over it where
+/// a click reaches it and one step more while pressed; Delete darkens a step on hover and two while pressed
+/// (`ContentButtonLook`); both show the pointing hand. Delete, which takes the keyboard when the modal opens, draws
+/// Slack's focus ring (`SlackFocus`) in place of the system's while it holds the keyboard; Cancel keeps the system's.
 @MainActor
-package final class SlackModalButton: NSButton {
+package final class SlackModalButton: NSButton, PointerHoverable {
     /// The button's look.
     package enum Style: Sendable {
         /// Cancel.
@@ -387,6 +446,26 @@ package final class SlackModalButton: NSButton {
 
     /// The look.
     package let style: Style
+    /// The hover: only where the pointer is over the button and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand where a click on the button acts.
+    package let pointerHand = PointerHand()
+    /// Whether the pointer is over the button where a click would reach it.
+    package private(set) var isHovered = false {
+        didSet { if isHovered != oldValue { needsDisplay = true } }
+    }
+    /// Whether the mouse is down on the button.
+    package private(set) var isPressed = false {
+        didSet { if isPressed != oldValue { needsDisplay = true } }
+    }
+    /// Whether Slack's focus ring shows: Delete's, while it holds the keyboard.
+    package private(set) var showsSlackFocus = false {
+        didSet { if showsSlackFocus != oldValue { placeFocusRing() } }
+    }
+    /// The ring's 1 pt line.
+    private let ringLayer = CAShapeLayer()
+    /// The ring's halo.
+    private let haloLayer = FocusHaloLayer()
 
     /// A button titled `title` in `style`.
     package init(title: String, style: Style) {
@@ -395,9 +474,76 @@ package final class SlackModalButton: NSButton {
         font = Self.font
         attributedTitle = NSAttributedString(string: title, attributes: [.font: Self.font, .foregroundColor: ink])
         isBordered = false
-        focusRingType = .exterior
+        focusRingType = style == .destructive ? .none : .exterior
         setButtonType(.momentaryPushIn)
         setVoiceOverLabel(title)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        ringLayer.fillColor = nil
+        ringLayer.lineWidth = SlackFocus.edge
+        ringLayer.isHidden = true
+        ringLayer.actions = ["path": NSNull(), "strokeColor": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+        layer?.addSublayer(haloLayer)
+        layer?.addSublayer(ringLayer)
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
+    }
+
+    /// The state it draws: pressed over hovered over rest.
+    package var lookState: ContentButtonState {
+        isPressed ? .pressed : isHovered ? .hovered : .rest
+    }
+
+    /// Shows or drops the hover look as the pointer hover changed; a disabled button takes none.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered && isEnabled
+    }
+
+    /// The cell's tracking highlights or unhighlights the button: the pressed look follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+    }
+
+    /// Taking the keyboard shows Delete's ring.
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became {
+            showsSlackFocus = style == .destructive
+        }
+        return became
+    }
+
+    /// Giving the keyboard up hides it.
+    override package func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            showsSlackFocus = false
+        }
+        return resigned
+    }
+
+    /// The ring follows the bounds.
+    override package func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        placeFocusRing()
+    }
+
+    /// The ring follows the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        placeFocusRing()
+    }
+
+    /// Slack's focus ring just outside the button's 4 pt corners, or none.
+    private func placeFocusRing() {
+        let link = FabricColor.resolved(.link, in: DesignAppearance(effectiveAppearance)).color.cgColor
+        let line = SlackFocus.edge
+        ringLayer.isHidden = !showsSlackFocus
+        ringLayer.frame = bounds
+        ringLayer.path = Shapes.continuousRoundedRect(bounds.insetBy(dx: -line / 2, dy: -line / 2), radius: 4 + line / 2)
+        ringLayer.strokeColor = link
+        haloLayer.place(around: bounds.insetBy(dx: -line, dy: -line), radius: 4 + line, link: link, shown: showsSlackFocus)
     }
 
     /// Views are built in code only.
@@ -424,19 +570,23 @@ package final class SlackModalButton: NSButton {
     /// Draws the button.
     package override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+        let appearance = DesignAppearance(effectiveAppearance)
+        let state = isEnabled ? lookState : .rest
         switch style {
         case .outlined:
             FabricColor.color(.menuCardFill).setFill()
             shape.fill()
+            if state != .rest, let plate = ContentButtonLook.fill(of: .outlined, in: state, appearance: appearance) {
+                plate.setFill()
+                shape.fill()
+            }
             FabricColor.color(.controlEdge).setStroke()
             shape.lineWidth = 1
             shape.stroke()
         case .destructive:
-            FabricColor.color(.destructiveButton).setFill()
-            shape.fill()
-        }
-        if isHighlighted {
-            NSColor.black.withAlphaComponent(0.1).setFill()
+            let base = FabricColor.resolved(.destructiveButton, in: appearance).color
+            let steps: CGFloat = state == .pressed ? 2 : state == .hovered ? 1 : 0
+            (base.blended(withFraction: ContentButtonLook.filledStep * steps, of: .black) ?? base).setFill()
             shape.fill()
         }
         let text = NSAttributedString(string: title, attributes: [.font: Self.font, .foregroundColor: ink])

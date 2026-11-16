@@ -40,7 +40,7 @@ extension MainWindowController {
                 }
                 defer { file.close() }
                 do {
-                    try Self.write(file, to: destination)
+                    try Self.write(file, to: destination, marking: opener.mark)
                     self?.statistics.mediaSaved += 1
                 } catch {
                     Log.media.error("a file could not be saved: \(cases: error)")
@@ -52,7 +52,8 @@ extension MainWindowController {
 
     /// Writes the original of `entry` of `account` at `destination`, the place a drop of the Files tab's file promise
     /// names (DESIGN.md 3.26.3): fetched as opening it fetches it, at that moment and not before, decrypted for an
-    /// encrypted room into the private temporary area, copied there, and the decrypted copy deleted whatever the outcome.
+    /// encrypted room into the private temporary area, copied there with the received-file mark (`ReceivedFileMark`), and
+    /// the decrypted copy deleted whatever the outcome.
     /// A fetch or a write that fails is said, and the drop is told it failed.
     func writeMedia(_ entry: GalleryEntry, account: AccountKey, to destination: URL, finished: @escaping @Sendable (FileWriteOutcome) -> Void) {
         guard let session, session.surface.key == account, session.ui.isLive else {
@@ -71,7 +72,7 @@ extension MainWindowController {
             }
             defer { file.close() }
             do {
-                try Self.write(file, to: destination)
+                try Self.write(file, to: destination, marking: opener.mark)
                 self?.statistics.mediaDraggedOut += 1
                 finished(.written)
             } catch {
@@ -82,19 +83,27 @@ extension MainWindowController {
         }
     }
 
-    /// Writes the bytes of `file` to `destination`, replacing the file there, which the save panel asked about.
-    private static func write(_ file: OpenedFile, to destination: URL) throws {
+    /// Writes the bytes of `file` to `destination`, replacing the file there, which the save panel asked about, and marks
+    /// it as received (`ReceivedFileMark`, hostile-input audit A5): a file that cannot take the mark is removed again, so
+    /// nothing received lies where the person or another app opens it without the mark.
+    static func write(_ file: OpenedFile, to destination: URL, marking mark: ReceivedFileMark) throws {
+        let manager = FileManager.default
         if case .memory(let data) = file.plaintext {
             try data.write(to: destination, options: .atomic)
-            return
+        } else {
+            guard let source = file.url else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            if manager.fileExists(atPath: destination.path) {
+                try manager.removeItem(at: destination)
+            }
+            try manager.copyItem(at: source, to: destination)
         }
-        guard let source = file.url else {
-            throw CocoaError(.fileNoSuchFile)
+        do throws(MediaStorageFailure) {
+            try mark.apply(to: destination)
+        } catch {
+            try? manager.removeItem(at: destination)
+            throw error
         }
-        let manager = FileManager.default
-        if manager.fileExists(atPath: destination.path) {
-            try manager.removeItem(at: destination)
-        }
-        try manager.copyItem(at: source, to: destination)
     }
 }

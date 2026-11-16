@@ -73,6 +73,32 @@ struct UnignoreRefetchLedgerTests {
         await fixture.release()
     }
 
+    /// The unignore's `Date` names a whole second: a message of Bob's sent 999 ms into that second may have been sent
+    /// before the server computed the response, so it is never presented, even from the live stream; one sent in the
+    /// next second is presented.
+    @Test func aMessageSentInTheSecondOfTheUnignoresDateIsNeverPresented() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        let date: Int64 = 1_700_000_100_000
+        try await fixture.write(.intent(.random(), .random())) { txn throws(StoreFailure) in
+            try UnignoredSenders.record(try txn.intern(Self.bob), before: .known(ServerInstant(milliseconds: date)), in: &txn)
+        }
+        let sameSecond = Self.message("$sameSecond", sentAt: date + 999)
+        let nextSecond = Self.message("$nextSecond", sentAt: date + 1_000)
+
+        // Act
+        try await fixture.sync(Self.room, [sameSecond], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.room, [nextSecond], origin: LedgerOrigins.live(since: "s2"))
+        let first = try await fixture.candidate(Self.room, try EventId("$sameSecond"))?.state
+        let second = try await fixture.candidate(Self.room, try EventId("$nextSecond"))?.state
+
+        // Assert
+        #expect(first == .suppressed(.missedWhileIgnored))
+        #expect(second == .shown(.individual))
+        await fixture.release()
+    }
+
     /// A one-second-old text message of Bob's with `origin_server_ts` `sentAt`.
     static func message(_ id: String, sentAt: Int64) -> TestEvent {
         var event = TestEvent.text(id, from: bob, "while ignored")
