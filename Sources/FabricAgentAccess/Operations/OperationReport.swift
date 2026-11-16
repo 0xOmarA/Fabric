@@ -26,11 +26,13 @@ package struct OperationReport<Outcome: SchemaValue>: ToolOutput {
     package let needsYouInFabric: Bool?
     /// `done` of `total` units for long work.
     package let progress: OperationProgress?
+    /// Where the user's approval stands, for an operation Fabric asked the user about (4.7).
+    package let approval: ApprovalReport?
 
     /// A report from its parts; the framework builds reports (`OperationReports`), tools never do.
     package init(
         operation: OperationHandle?, tool: ToolName, state: OperationState, alreadyDone: Bool?, outcome: Outcome?, failure: OperationFailure?,
-        waiting: OperationCode?, needsYouInFabric: Bool?, progress: OperationProgress?
+        waiting: OperationCode?, needsYouInFabric: Bool?, progress: OperationProgress?, approval: ApprovalReport? = nil
     ) {
         self.operation = operation
         self.tool = tool
@@ -41,12 +43,20 @@ package struct OperationReport<Outcome: SchemaValue>: ToolOutput {
         self.waiting = waiting
         self.needsYouInFabric = needsYouInFabric
         self.progress = progress
+        self.approval = approval
+    }
+
+    /// This report with `approval`.
+    func with(approval: ApprovalReport) -> OperationReport {
+        OperationReport(
+            operation: operation, tool: tool, state: state, alreadyDone: alreadyDone, outcome: outcome, failure: failure, waiting: waiting,
+            needsYouInFabric: needsYouInFabric, progress: progress, approval: approval)
     }
 
     /// The fields, in the order of 6.3.
     package static var shape: ObjectShape<OperationReport> {
         ObjectShape(
-            OperationReport.init(operation:tool:state:alreadyDone:outcome:failure:waiting:needsYouInFabric:progress:),
+            OperationReport.init(operation:tool:state:alreadyDone:outcome:failure:waiting:needsYouInFabric:progress:approval:),
             Field("operation", \.operation, doc: "The operation's handle; pass it to get_operation or cancel_operation."),
             Field("tool", \.tool, doc: "The tool that started the operation."),
             Field("state", \.state, doc: "queued, running, waiting, succeeded, failed or cancelled."),
@@ -55,10 +65,11 @@ package struct OperationReport<Outcome: SchemaValue>: ToolOutput {
             Field("failure", \.failure, doc: "Why the operation failed."),
             Field(
                 "waiting", \.waiting,
-                doc: "Why the operation waits: for_owner, for_network, for_you_in_fabric, for_sign_in, rate_limited_by_server, or another reason Fabric names."
+                doc: "Why the operation waits: for_owner, for_network, for_you_in_fabric, held (a send that waited over an hour without a connection, which goes only if the person chooses Send Now in Fabric), for_sign_in, rate_limited_by_server, or another reason Fabric names."
             ),
             Field("needs_you_in_fabric", \.needsYouInFabric, doc: "True when the user must answer in Fabric; tell them."),
-            Field("progress", \.progress, doc: "How far long work got."))
+            Field("progress", \.progress, doc: "How far long work got."),
+            Field("approval", \.approval, doc: "Where the user's approval stands, when Fabric asked the user first."))
     }
 }
 

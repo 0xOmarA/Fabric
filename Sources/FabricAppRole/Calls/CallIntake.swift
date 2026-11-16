@@ -134,7 +134,14 @@ nonisolated package struct CallIntake: Sendable {
         await admission(room)
     }
 
-    /// Hands one item to the registry; an invite only when `admission` admits it.
+    /// Starts fetching the TURN credentials for an invite about to be presented outside the intake (a ring still open at
+    /// launch, `LaunchRings`), as the intake does for the invites it presents; returns at once.
+    package func ringArrived() async {
+        await turn?.ringArrived()
+    }
+
+    /// Hands one item to the registry; an invite only when `admission` admits it. Telling the TURN cache of the ring only
+    /// starts its fetch, so nothing after the invite waits for the credentials.
     private func deliver(_ item: IntakeItem) async {
         switch item {
         case .signal(let signal, let room, let age, let sinceReceipt, let joinRule):
@@ -197,7 +204,7 @@ nonisolated package struct CallIntake: Sendable {
         else {
             return .nothing
         }
-        let reported = document.root[JSONKey("unsigned")].flatMap { try? $0.decodeIfPresent(Int64.self, at: "age") }
+        let reported = document.root[JSONKey("unsigned")].flatMap { (try? $0.decodeIfPresent(Int64.self, at: "age"))?.map(WireNumber.integer) }
         switch row.type {
         case "m.room.member":
             guard let target = row.stateKey.flatMap({ try? UserId($0) }),

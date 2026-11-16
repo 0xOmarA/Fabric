@@ -38,6 +38,9 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
     package let keypadAllowed: Bool
     /// Whether the call's audio carries telephone tones, as its media last reported (spec "DTMF").
     package let keypadReported: KeypadAvailability
+    /// How many times the call's audio did not carry keypad tones the call had taken: the window tells the person each
+    /// time it grows.
+    package let toneRefusals: Int
     /// Whether the more menu offers Show Keypad by the last report: the call allows a keypad and its audio carries
     /// telephone tones because the peer negotiated them. A peer that cannot receive tones is never offered a keypad.
     package var offersKeypad: Bool {
@@ -66,6 +69,7 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
             case .preparing, .calling, .incoming, .answering, .connecting, .reconnecting, .ended: false
             }
         keypadReported = streams.keypad
+        toneRefusals = streams.toneRefusals
         switch facts.stage {
         case .ended:
             endedActions =

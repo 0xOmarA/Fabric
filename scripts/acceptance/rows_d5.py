@@ -329,13 +329,13 @@ def open_encryption(t: Row, app: kit.App) -> str:
 
     found = t.wait("Settings to list its sections", pane_row, 60)
     app.select(f"path={found['path']}")
-    t.wait("the Privacy & security pane", lambda: steps.shows(app, "Encryption") and steps.shows(app, "Key backup"), 60)
+    t.wait("the Privacy & security pane", lambda: steps.shows_anywhere(app, "Encryption") and steps.shows_anywhere(app, "Key backup"), 60)
     if not found.get("description") and not found.get("title"):
         t.note("Settings' section rows expose no label through Accessibility; Privacy & security was chosen as the "
                "fifth of the last eight rows")
     window = t.wait("the Encryption section with its Message keys buttons", lambda: settings_window(app), 90)
     t.wait("the Recovery group to finish loading",
-           lambda: not steps.shows(app, "Loading your recovery settings") and not steps.shows(app, "Checking your"), 120)
+           lambda: not steps.shows_anywhere(app, "Loading your recovery settings") and not steps.shows_anywhere(app, "Checking your"), 120)
     return window
 
 
@@ -392,7 +392,7 @@ def timeline_shows(app: kit.App, text: str) -> bool:
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
     t.wait(f"the timeline of “{name}”", lambda: timeline_cells(app), 60)
@@ -524,7 +524,7 @@ def d5_steps(t: Row) -> None:
     open_encryption(t, app)
     press_titled(t, app, "Set Up Recovery…", 120, role="AXButton")
     t.wait("the Set up recovery sheet", lambda: sheet_path(app), 30)
-    t.check(steps.shows(app, "Set up recovery") and steps.shows(app, "Make a recovery key for me"),
+    t.check(steps.shows_anywhere(app, "Set up recovery") and steps.shows_anywhere(app, "Make a recovery key for me"),
             "Set Up Recovery… opened the sheet “Set up recovery” offering “Make a recovery key for me”")
     press_titled(t, app, "Continue", 30, role="AXButton", within="sheet")
 
@@ -538,7 +538,7 @@ def d5_steps(t: Row) -> None:
     recovery_key = t.wait("the recovery key in the status strip", key_or_password, 180, interval=1)
     key_material += [recovery_key, recovery_key.replace(" ", "")]
     t.note(f"the window showed a recovery key in {len(recovery_key.split())} groups and "
-           f"“{'Recovery is set up.' if steps.shows(app, 'Recovery is set up.') else 'no result sentence'}”")
+           f"“{'Recovery is set up.' if steps.shows_anywhere(app, 'Recovery is set up.') else 'no result sentence'}”")
     decoded = ssss.call("recovery_decode", text=recovery_key)
     t.check(decoded.get("accepted"), f"the spec's recovery-key codec decodes the shown key (prefix 0x8B01, parity, "
                                      f"35 bytes): {decoded.get('error', 'accepted')}")
@@ -633,7 +633,7 @@ def d5_steps(t: Row) -> None:
     # Export: Export Keys… writes the file the chooser folder names; nio's importer opens it outside the app.
     press_titled(t, app, "Export Keys…", 60, role="AXButton", within="settings")
     t.wait("the Export message keys sheet", lambda: sheet_path(app), 30)
-    t.check(steps.shows(app, "Export message keys"), "Export Keys… opened the sheet “Export message keys”")
+    t.check(steps.shows_anywhere(app, "Export message keys"), "Export Keys… opened the sheet “Export message keys”")
     secure = t.wait("the passphrase field of the export sheet", lambda: secure_field_in_sheet(app), 30)
     app.set(f"path={secure['path']}", passphrase)
     proceed = t.wait("Continue in the export sheet", lambda: node_titled(app, "Continue", "AXButton", within="sheet"), 30)
@@ -702,7 +702,7 @@ def d5_steps(t: Row) -> None:
     press_titled(t, second_mac, "Continue", 30, role="AXButton", within="sheet")
     accepted = t.wait("the result of entering the recovery key", lambda: next(
         (x for x in ("Your recovery key was accepted.", "Your backup key was accepted.", "That does not open",
-                     "That is not a recovery key", "Something went wrong") if steps.shows(second_mac, x)), None), 180)
+                     "That is not a recovery key", "Something went wrong") if steps.shows_anywhere(second_mac, x)), None), 180)
     t.check("accepted" in accepted, f"after Enter Recovery Key… the strip says “{accepted}…”")
     signed = t.wait("the new Mac to be signed by the self-signing key on the server",
                     lambda: published_device_signed(alice, new_device), 120, interval=2)
@@ -722,7 +722,7 @@ def d5_steps(t: Row) -> None:
     open_encryption(t, second_mac)
     press_titled(t, second_mac, "Import Keys…", 60, role="AXButton", within="settings")
     t.wait("the Import message keys sheet", lambda: sheet_path(second_mac), 30)
-    t.check(steps.shows(second_mac, "Import message keys"), "Import Keys… opened the sheet “Import message keys”")
+    t.check(steps.shows_anywhere(second_mac, "Import message keys"), "Import Keys… opened the sheet “Import message keys”")
     press_titled(t, second_mac, "Choose File…", 30, role="AXButton", within="sheet")
     t.wait(f"the sheet to name the chosen file {nio_export.name}",
            lambda: node_titled(second_mac, nio_export.name, "AXButton", within="sheet"), 30)

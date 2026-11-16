@@ -1,6 +1,7 @@
 """Row A16, the basic path, with a person's own clicks: sign in, open a conversation, click the message box, type and
 send, click another conversation and send there, edit and react to that message (reported), right-click a conversation
-and a message, quit and read the Dock at 2, 10 and 60 s.
+and a message, quit and read the Dock at 2, 10 and 60 s. Row A17 holds the clicks from another app on Try Again and on
+Save Changes.
 
 Every click is a real one (`app.click`, `app.right_click`): mouse-down and mouse-up posted to the test copy's own process
 at the middle of the element, so the app's own hit testing decides what is reached, as for the owner's mouse. A test copy
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import steps
@@ -295,6 +296,39 @@ def menu_items(app: kit.App) -> List[Dict[str, Any]]:
             if result.returncode == 0 and line.startswith("{") and json.loads(line).get("title")]
 
 
+# Seconds an open menu's items are read again while a read returns none.
+MENU_READ_WAIT = 10
+
+
+def open_menu_items(t: Row, app: kit.App, what: str) -> List[Dict[str, Any]]:
+    """The items of the menu that just opened on `what`, read until a read returns some. A read that returns none while
+    the menu is on screen is a read that did not happen (03:45 on 2026-11-16: one empty read on a loaded Mac failed A16
+    with “a menu without Add reaction… ([])” while the menu held every item), never an empty menu: it is read again for
+    up to MENU_READ_WAIT seconds. Fails, saying which, when the menu closed before a read returned its items or stayed
+    open and unreadable; a menu that truly holds nothing cannot be told apart from an unreadable one, so no row passes
+    or fails on it."""
+    reads = [0]
+
+    def answered() -> Optional[Tuple[str, List[Dict[str, Any]]]]:
+        reads[0] += 1
+        items = menu_items(app)
+        if items:
+            return ("items", items)
+        return None if open_menus(app) else ("gone", [])
+
+    try:
+        how, items = t.wait(f"the open menu of {what} to answer with its items", answered, MENU_READ_WAIT, interval=0.25)
+    except Fail:
+        raise Fail(f"the menu of {what} stayed on screen and {reads[0]} reads of its items in {MENU_READ_WAIT} s returned "
+                   f"none: a failed read, not an empty menu") from None
+    if how == "gone":
+        raise Fail(f"the menu of {what} closed before a read returned its items ({reads[0]} reads): what it held is "
+                   f"unknown")
+    if reads[0] > 1:
+        t.note(f"the menu of {what} answered with its items on read {reads[0]}; the reads before returned none")
+    return items
+
+
 def menu_closed(t: Row, app: kit.App, how: str, timeout: float = 5) -> Optional[float]:
     """Waits for the copy's context menu to have closed after `how`, as far as anything outside the app can see its
     tracking end: the menu's window (pop-up menu level) gone from the app's window list and no AXMenu left in its
@@ -353,7 +387,7 @@ def menu_after_right_click(t: Row, app: kit.App, target: str, what: str) -> None
         t.wait(f"the menu of {what} after a right-click", lambda: open_menus(app), 10)
     except Fail:
         raise Fail(f"A person who right-clicked {what} would see no menu") from None
-    shown = [n.get("title") for n in menu_items(app)]
+    shown = [n.get("title") for n in open_menu_items(t, app, what)]
     if not close_menu(t, app):
         raise Fail(f"The menu of {what} stayed open: neither AXCancel nor a click on the window's title bar closed it, "
                    f"so a person would have to press Escape")
@@ -400,7 +434,8 @@ def reopen_picker(t: Row, app: kit.App, text: str) -> None:
         raise Fail(f"the row could not find the message “{text}” in the transcript to open the picker again")
     app.right_click(f"path={cell['path']}")
     t.wait("the message's menu after a right-click", lambda: open_menus(app), 10)
-    choice = next((n for n in menu_items(app) if n["title"].lower().startswith(ADD_REACTION)), None)
+    choice = next((n for n in open_menu_items(t, app, f"the message “{text}”")
+                   if n["title"].lower().startswith(ADD_REACTION)), None)
     if choice is None or not press_menu_item(t, app, choice):
         close_menu(t, app)
         raise Fail("the row could not open the emoji picker again for the click after a search")
@@ -464,7 +499,7 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
         t.wait("the message's menu after a right-click", lambda: open_menus(app), 10)
     except Fail:
         raise Fail(f"A person who right-clicked the message “{text}” to react would see no menu") from None
-    items = menu_items(app)
+    items = open_menu_items(t, app, f"the message “{text}”")
     choice = next((n for n in items if n["title"].lower().startswith(ADD_REACTION)), None)
     if choice is None:
         close_menu(t, app)
@@ -567,7 +602,7 @@ def a16(t: Row) -> None:
     first = steps.open_room(t, app, alice, bob, FIRST)
     second = bob.create_room(SECOND, invite=[alice.user_id])
     alice.join(second)
-    steps.wait_shows(t, app, SECOND, timeout=30)
+    steps.wait_shows_anywhere(t, app, SECOND, timeout=30)
     t.note(f"signed in; “{FIRST}” is open and “{SECOND}” is in the sidebar")
 
     failures: List[str] = []

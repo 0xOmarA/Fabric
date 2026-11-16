@@ -59,6 +59,10 @@ package final class WindowHealth {
         card.dismissed = { [weak self] card in
             self?.dismiss(card)
         }
+        footer.dismissed = { [weak self] fact in
+            self?.session?.health.dismiss(fact)
+            self?.refresh()
+        }
     }
 
     /// Shows `session`'s trouble, or none when no account shows.

@@ -131,6 +131,8 @@ nonisolated enum CallStrings {
     static var shareStopping: String { L10n.callShareStopping() }
     /// The failure text of a share that could not start.
     static var shareFailed: String { L10n.callShareFailed() }
+    /// The failure text of a keypad tone the call could not take.
+    static var toneNotSent: String { L10n.callToneNotSent() }
     /// The screen recording alert's title.
     static var screenAccessTitle: String { L10n.callScreenAccessTitle() }
     /// The screen recording alert's informative text.

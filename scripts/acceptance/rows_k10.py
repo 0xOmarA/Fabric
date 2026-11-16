@@ -33,7 +33,7 @@ def k10(t: Row) -> None:
     steps.sign_in(t, app, server, alice)
     room = steps.open_room(t, app, alice, bob, ROOM)
     bob.send_text(room, "a first message")
-    steps.wait_shows(t, app, "a first message", timeout=60)
+    steps.wait_transcript_shows(t, app, ROOM, "a first message", timeout=60)
     t.note(f"signed in; “{ROOM}” ({room}) is open with bob's message; a test copy is never the active app, so each "
            f"real click below is a first click from another app")
     failures: List[str] = []

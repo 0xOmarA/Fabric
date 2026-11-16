@@ -254,6 +254,11 @@ extension KindStatus {
                 NeedsUserReason(
                     wait: .forYouInFabric, sentence: "Fabric needs you to resolve a conflicting change.", destination: .parkedIntent(command),
                     answer: .parkSheet(reason)))
+        case .noConnection:
+            .needsUser(
+                NeedsUserReason(
+                    wait: .held, sentence: "Fabric held this because there was no connection for over an hour. It goes out only if you choose Send Now in Fabric.",
+                    destination: .parkedIntent(command), answer: .parkSheet(reason)))
         case .signedOut: .waiting(.forSignIn)
         case .accountRestricted, .storageUnavailable, .dependencyFailed: .waiting(.forOwner)
         }

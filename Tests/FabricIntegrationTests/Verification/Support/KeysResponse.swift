@@ -25,6 +25,14 @@ struct TestIdentity: Sendable {
         userSigning = try Ed25519PrivateKey.generate()
     }
 
+    /// An identity of `user` from these keys: a test that swaps one key of a published identity for another builds it so.
+    init(user: UserId, master: Ed25519PrivateKey, selfSigning: Ed25519PrivateKey, userSigning: Ed25519PrivateKey) {
+        self.user = user
+        self.master = master
+        self.selfSigning = selfSigning
+        self.userSigning = userSigning
+    }
+
     /// The secret `m.secret.send` carries for `key`: its seed, unpadded Base64.
     static func secret(of key: Ed25519PrivateKey) -> String {
         key.seed.withSecretBytes { Base64.encode($0) }

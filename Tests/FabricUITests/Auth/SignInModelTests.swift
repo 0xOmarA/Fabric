@@ -378,6 +378,70 @@ struct SignInModelTests {
         #expect(harness.accounts.sessions.isEmpty)
     }
 
+    /// After the browser handed back, the page says what the sign-in does: "Finishing sign-in…" while the last requests
+    /// run and "Couldn't reach example.org. Trying again…" while one waits to go again; Cancel still works then and
+    /// returns to the methods with no notice, and the attempt's late answer is discarded. Both browser ways in (single
+    /// sign-on and OAuth) pass the page's observer to the executor.
+    @Test(arguments: [BrowserWay.singleSignOn, .oauth])
+    func finishingABrowserSignInIsShownAndCancelStopsIt(way: BrowserWay) async throws {
+        // Arrange
+        let finishing = Gate()
+        let retrying = Gate()
+        var script = ScriptedSignInBackend.Script()
+        let watched: @Sendable (any SignInFinishObserver) async -> Void = { observer in
+            await observer.finishing(.finishing)
+            await finishing.wait()
+            await observer.finishing(.retrying)
+            await retrying.wait()
+        }
+        script.watchedSingleSignOn = { observer async throws(SignInFailure) -> SignedInSession in
+            await watched(observer)
+            throw .network(.serverUnavailable(status: 502))
+        }
+        script.watchedOAuth = { observer async throws(OAuthFailure) -> SignedInSession in
+            await watched(observer)
+            throw .exchange(.serverUnavailable(status: 502))
+        }
+        let profile = try AuthFixtures.oauthProfile(
+            createsAccounts: false, deviceGrant: false,
+            legacy: [LoginFlow(type: .password), LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub"))])])
+        let harness = await Self.harness(script, profile: profile)
+        let model = harness.model
+        let options = Self.shown(profile)
+        let context = SetupContext(serverName: "example.org", values: [.server: "example.org"])
+
+        // Act
+        switch way {
+        case .singleSignOn: model.signIn(singleSignOn: .provider(id: "github", name: UserText("GitHub")))
+        case .oauth: model.signInWithOAuth(.signIn)
+        }
+        await model.awaitHeld(at: finishing)
+        let first = model.state
+        let firstLine = SetupPages.page(for: first, context: context).parts.compactMap(Self.status(of:))
+        finishing.open()
+        await model.awaitHeld(at: retrying)
+        let second = model.state
+        let secondLine = SetupPages.page(for: second, context: context).parts.compactMap(Self.status(of:))
+        model.cancel()
+        let cancelled = model.state
+        retrying.open()
+        await model.settled()
+
+        // Assert
+        #expect(first == .working(options, .finishing(.finishing)))
+        #expect(firstLine == [SetupCopy.finishingSignIn])
+        #expect(second == .working(options, .finishing(.retrying)))
+        #expect(secondLine == ["Couldn't reach example.org. Trying again…"])
+        #expect(cancelled == .choosing(options, nil))
+        #expect(model.state == .choosing(options, nil))
+        #expect(model.discardedResults == 1)
+    }
+
+    /// The status line a page part shows, if it is one.
+    nonisolated private static func status(of part: SetupPart) -> String? {
+        if case .notice(.status(let line)) = part { line } else { nil }
+    }
+
     /// Once the server issued a session, cancelling does nothing: the account is created and becomes the result.
     @Test func cancellingWhileTheAccountIsCreatedIsRefused() async throws {
         // Arrange
@@ -825,4 +889,12 @@ private struct SignInHarness {
     let backend: ScriptedSignInBackend
     /// The sessions the model completed.
     let accounts: ScriptedAccountCompletion
+}
+
+/// The browser ways into a sign-in.
+enum BrowserWay: Sendable {
+    /// Single sign-on (`m.login.sso`).
+    case singleSignOn
+    /// OAuth 2.0.
+    case oauth
 }

@@ -53,7 +53,7 @@ package struct AnyAccessTool: Sendable {
             return OperationReport(
                 operation: report.operation, tool: report.tool, state: report.state, alreadyDone: report.alreadyDone,
                 outcome: report.outcome.map { CatalogOutcome(Tool.Outcome.shape.encode($0)) }, failure: report.failure, waiting: report.waiting,
-                needsYouInFabric: report.needsYouInFabric, progress: report.progress)
+                needsYouInFabric: report.needsYouInFabric, progress: report.progress, approval: report.approval)
         }
     }
 
@@ -131,7 +131,8 @@ private struct Declarations {
         }
         let hints = raises.first.map(\.effect.hints) ?? Tool.effect.hints
         descriptor = AccessToolDescriptor(
-            name: Tool.name, title: Tool.title.description, description: Tool.description.text, kind: kind, baseScope: Tool.scope.base,
+            name: Tool.name, title: Tool.title.description, description: OthersSee.description(Tool.description.text, effects: Tool.othersSee, asks: !Tool.asksAbout.isEmpty),
+            authoredDescription: Tool.description.text, othersSee: Tool.othersSee, asksAbout: Tool.asksAbout, kind: kind, baseScope: Tool.scope.base,
             raises: raises, actionClass: Tool.actionClass, alsoActsIn: Tool.alsoActsIn, effect: Tool.effect, rate: Tool.rate,
             latency: Tool.latency, deadline: Tool.deadline, accountGates: Tool.gate.accountGates,
             listingReadsAccountFacts: Tool.gate.listingReadsAccountFacts, roomGates: roomGates,

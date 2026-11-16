@@ -6,7 +6,8 @@ package import FabricSync
 /// The process's network as the runtime uses it (ES 1.3): the one request coordinator's sender and transfers, its
 /// received-byte board (backbone 6.4: bytes are liveness), the controls the runtime drives (network epochs from
 /// `SystemEvents`, the yield's cancellation of byte-less `/sync`, the attempt reset at acquisition), and its
-/// connectivity of each homeserver, which each lease's stream freshness follows (ES 1.3.7, CR-W13-169).
+/// connectivity of each homeserver, which each lease's stream freshness follows (ES 1.3.7, CR-W13-169), and its network
+/// epochs, which a call follows to restart ICE.
 package struct RuntimeNetwork: Sendable {
     /// Requests.
     package let sender: any RequestSender
@@ -18,24 +19,49 @@ package struct RuntimeNetwork: Sendable {
     package let control: any NetworkControl
     /// Whether requests reach each homeserver.
     package let connectivity: any ConnectivitySource
+    /// The network epochs: each wake, network restored and change of primary interface.
+    package let changes: any NetworkChangeSource
 
-    /// A network from its parts; nothing reports connectivity unless the caller names a source (runtime tests of other
-    /// parts, whose doubles answer or stay silent and never stand for a lost server).
+    /// A network from its parts; nothing reports connectivity or a network change unless the caller names a source
+    /// (runtime tests of other parts, whose doubles answer or stay silent and never stand for a lost server).
     package init(
         sender: any RequestSender, transfers: any TransferSender, bytes: any ResponseByteSource, control: any NetworkControl,
-        connectivity: any ConnectivitySource = UnreportedConnectivity()
+        connectivity: any ConnectivitySource = UnreportedConnectivity(), changes: any NetworkChangeSource = UnreportedNetworkChanges()
     ) {
         self.sender = sender
         self.transfers = transfers
         self.bytes = bytes
         self.control = control
         self.connectivity = connectivity
+        self.changes = changes
     }
 
     /// The network of one `RequestCoordinator`.
     package init(coordinator: RequestCoordinator) {
         let network = CoordinatorNetwork(coordinator: coordinator)
-        self.init(sender: coordinator, transfers: coordinator, bytes: network, control: network, connectivity: network)
+        self.init(
+            sender: coordinator, transfers: coordinator, bytes: network, control: network, connectivity: network, changes: network)
+    }
+}
+
+/// The network epochs of the process's one request coordinator (ES 1.3.7): the same wakes, restored paths and primary
+/// interface changes the requests and the sync loop follow, so a part that reacts to a network change itself (a call's
+/// ICE restart) needs no monitor of its own.
+package protocol NetworkChangeSource: Sendable {
+    /// Each epoch advance from now on; a tracked stream (backbone 3.7) that ends with the source.
+    func epochAdvances() -> TrackedStream<EpochAdvance>
+}
+
+/// No network change is reported: the stream ends at once.
+package struct UnreportedNetworkChanges: NetworkChangeSource {
+    /// The source.
+    package init() {}
+
+    /// A stream that has already ended.
+    package func epochAdvances() -> TrackedStream<EpochAdvance> {
+        let pair = TrackedStream<EpochAdvance>.makeStream()
+        pair.continuation.finish()
+        return pair.stream
     }
 }
 
@@ -68,7 +94,7 @@ package protocol NetworkControl: Sendable {
 }
 
 /// `RequestCoordinator` as the runtime's network control, byte source and connectivity source.
-package struct CoordinatorNetwork: NetworkControl, ResponseByteSource, ConnectivitySource {
+package struct CoordinatorNetwork: NetworkControl, ResponseByteSource, ConnectivitySource, NetworkChangeSource {
     /// The coordinator.
     private let coordinator: RequestCoordinator
 
@@ -90,6 +116,11 @@ package struct CoordinatorNetwork: NetworkControl, ResponseByteSource, Connectiv
     /// Resets attempts.
     package func ownershipAcquired() async {
         await coordinator.ownershipAcquired()
+    }
+
+    /// The coordinator's epoch advances.
+    package func epochAdvances() -> TrackedStream<EpochAdvance> {
+        coordinator.epochAdvances()
     }
 
     /// Whether the coordinator's request carrying `trace` has received its head or body bytes.

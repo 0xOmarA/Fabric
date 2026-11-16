@@ -1,10 +1,14 @@
+internal import AppKit
 internal import FabricE2EE
 internal import Foundation
 internal import SwiftUI
 
 /// The verification sheet (ES 1.8.11, EI 1.24): the screen of the flow's phase, the symbols or numbers to compare,
 /// the QR code to show or the camera to scan with, and the buttons each phase allows. Every phase and every typed end
-/// of a flow has its words; no screen has a button the phase would refuse.
+/// of a flow has its words; no screen has a button the phase would refuse. The buttons are C67's content buttons
+/// (`FormButton`): the answer that cancels, refuses or chooses a method outlined, the one that goes forward green, each
+/// with its hover and pressed look and the pointing hand, dimmed and still while an answer waits; none answers Return,
+/// as none did.
 ///
 /// ```swift
 /// VerificationSheetView(model: sheet, cameras: parts.capture.qrCameras) { dismiss() }
@@ -26,6 +30,11 @@ struct VerificationSheetView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let notice = model.state.notice {
                 NoticeRow(text: VerificationCopy.notice(notice))
+            }
+            if let waiting = model.waitingLine {
+                Text(waiting)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             content
             if case .failed = model.state.camera {
@@ -87,27 +96,27 @@ struct VerificationSheetView: View {
                     if index > 0 {
                         Spacer()
                     }
-                    button(VerificationCopy.label(of: answer)) { model.perform(answer.action) }
+                    button(VerificationCopy.label(of: answer), style: answer == .accept ? .green : .outlined) { model.perform(answer.action) }
                 }
             case .choosingMethod(let choices):
-                button(VerificationCopy.cancel) { model.perform(.cancel) }
+                button(VerificationCopy.cancel, style: .outlined) { model.perform(.cancel) }
                 Spacer()
                 if choices.canScan {
-                    button(VerificationCopy.scan) { model.openCamera() }
+                    button(VerificationCopy.scan, style: .outlined) { model.openCamera() }
                 }
                 if choices.canCompare {
-                    button(VerificationCopy.compare) { model.perform(.startSas) }
+                    button(VerificationCopy.compare, style: .outlined) { model.perform(.startSas) }
                 }
             case .comparing:
-                button(VerificationCopy.mismatch) { model.perform(.rejectSas) }
+                button(VerificationCopy.mismatch, style: .outlined) { model.perform(.rejectSas) }
                 Spacer()
-                button(VerificationCopy.match) { model.perform(.confirmSas) }
+                button(VerificationCopy.match, style: .green) { model.perform(.confirmSas) }
             case .peerScanned:
-                button(VerificationCopy.cancel) { model.perform(.cancel) }
+                button(VerificationCopy.cancel, style: .outlined) { model.perform(.cancel) }
                 Spacer()
-                button(VerificationCopy.scanned) { model.perform(.confirmQRScanned) }
+                button(VerificationCopy.scanned, style: .green) { model.perform(.confirmQRScanned) }
             case .waitingForPeer, .negotiating, .waitingForPeerToConfirm, .finishing:
-                button(VerificationCopy.cancel) { model.perform(.cancel) }
+                button(VerificationCopy.cancel, style: .outlined) { model.perform(.cancel) }
                 Spacer()
             case .finished(let result):
                 finishedButtons(result)
@@ -121,17 +130,69 @@ struct VerificationSheetView: View {
     @ViewBuilder private func finishedButtons(_ result: VerificationResult) -> some View {
         Spacer()
         if let restart = model.restart, !result.verifiedThisDevice {
-            button(VerificationCopy.retry) { restart() }
+            button(VerificationCopy.retry, style: .outlined) { restart() }
         }
-        button(VerificationCopy.done) { close() }
+        button(VerificationCopy.done, style: .green) { close() }
     }
 
-    /// A button with a text label.
-    private func button(_ title: String, action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-        } label: {
-            Text(title)
-        }
+    /// A content button reading `title` in `style`, doing `action`; a new title is a new button, as AppKit's button is
+    /// made with its title.
+    private func button(_ title: String, style: ContentButtonStyle, action: @escaping () -> Void) -> some View {
+        VerificationButton(title: title, style: style, action: action)
+            .fixedSize()
+            .id(title)
+    }
+}
+
+/// One of the verification sheet's buttons: a `FormButton` (C67) in SwiftUI, its hover through `PointerHover` and its
+/// pointing hand through `PointerHand`, enabled as the sheet's environment says. It answers no key: the sheet never had a
+/// default button, and Return must never confirm a comparison.
+private struct VerificationButton: NSViewRepresentable {
+    /// The title, which VoiceOver reads.
+    let title: String
+    /// The style.
+    let style: ContentButtonStyle
+    /// What a press does.
+    let action: () -> Void
+
+    /// The button.
+    func makeNSView(context: Context) -> FormButton {
+        let button = FormButton(title: title, style: style)
+        button.target = context.coordinator
+        button.action = #selector(VerificationButtonTarget.pressed)
+        return button
+    }
+
+    /// Follows the title's action and the sheet's enabled state.
+    func updateNSView(_ button: FormButton, context: Context) {
+        context.coordinator.action = action
+        button.isEnabled = context.environment.isEnabled
+    }
+
+    /// The button's size.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: FormButton, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+
+    /// The target the button sends its press to.
+    func makeCoordinator() -> VerificationButtonTarget {
+        VerificationButtonTarget(action: action)
+    }
+}
+
+/// Hands a verification button's press to its action.
+@MainActor
+private final class VerificationButtonTarget: NSObject {
+    /// What a press does.
+    var action: () -> Void
+
+    /// A target doing `action`.
+    init(action: @escaping () -> Void) {
+        self.action = action
+    }
+
+    /// The button was pressed.
+    @objc func pressed() {
+        action()
     }
 }

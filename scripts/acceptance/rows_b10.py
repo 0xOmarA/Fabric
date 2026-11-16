@@ -1,7 +1,9 @@
 """B10: create a room, a direct chat with a new person and a group chat through the window, each read back on the
 server (creation settings, invitations, `m.direct`, encryption against what the composer says), each invitation
 received and joined by a matrix-nio peer, and a message each way; then New Message to the same person again, which must
-open the existing chat and create nothing.
+open the existing chat and create nothing. A direct chat starts as a draft: choosing a person in New Message creates
+nothing and invites nobody, even with text typed in the draft, and the first message sent creates the one chat, invites
+the person and reaches the server encrypted.
 
 The nio peer helper (`NioHost`, `NioPeer`) is a trimmed copy of the one in rows_d1_d2.py: it runs
 Tests/Peers/nio/peer_host.py in the tools' Python environment with the EI and sync extensions. Fabric's default
@@ -151,14 +153,48 @@ class NioPeer:
                     and e["event"] == "to_device" and e["data"].get("event_type") == "m.room_key.withheld"
                     and e["data"].get("content", {}).get("room_id") == room]
 
+    def history(self, room: str) -> List[Dict[str, Any]]:
+        """The room's latest events read backwards (`/messages` from the latest sync), as a client reads a conversation
+        it opens: a message sent before this device joined may be in no sync of it (tuwunel starts a newly joined room's
+        timeline at the client's `since`). nio decrypts what it can with the keys it holds."""
+        return self.call("room_messages", room=room, limit=50).get("events", [])
+
+    def received_messages(self, room: str) -> List[Dict[str, Any]]:
+        """Every message of `room` this device read, from its sync or from the room's history."""
+        synced = self.messages(room)
+        seen = {m.get("event_id") for m in synced}
+        return synced + [e for e in self.history(room) if e.get("body") is not None and e.get("event_id") not in seen]
+
+    def received_undecryptable(self, room: str) -> List[Dict[str, Any]]:
+        """The Megolm events of `room` this device could not decrypt, from its sync or from the room's history."""
+        synced = self.undecryptable(room)
+        seen = {e.get("event_id") for e in synced}
+        return synced + [e for e in self.history(room) if e.get("type") == "m.room.encrypted" and not e.get("decrypted")
+                         and e.get("event_id") not in seen]
+
     def wait_invited(self, t: Row, room: str) -> None:
         t.wait(f"{self.user_id}'s nio to receive the invitation to {room} in its sync",
                lambda: room in self.invited or (self.sync() is not None and room in self.invited), 60, interval=0.5)
 
     def wait_text(self, t: Row, room: str, text: str, sender: str) -> Dict[str, Any]:
+        """The message `text` from `sender` in `room` as this device reads it: from its sync, or else from the room's
+        history read backwards (`/messages` from the latest sync), as a client does when it opens a conversation. A room
+        joined after the message was sent may carry only state in the join's sync: tuwunel starts a newly joined room's
+        timeline at the client's `since`, so a message sent before the join (readable to the member under `shared`
+        history) is reached only by paging back. nio decrypts the paged events with the keys it holds. The answer's
+        `read_from` says which."""
+        def matching(events: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+            return next((m for m in events if m.get("body") == text and m.get("sender") == sender), None)
+
         def found() -> Optional[Dict[str, Any]]:
             self.sync()
-            return next((m for m in self.messages(room) if m.get("body") == text and m.get("sender") == sender), None)
+            synced = matching(self.messages(room))
+            if synced is not None:
+                return {**synced, "read_from": "its sync"}
+            history = matching(self.call("room_messages", room=room, limit=50).get("events", []))
+            if history is not None:
+                return {**history, "read_from": "the room's history, paged back"}
+            return None
         return t.wait(f"{self.user_id}'s nio to read “{text}”", found, 60, interval=0.5)
 
 
@@ -217,7 +253,7 @@ def composer_words(app: kit.App) -> str:
 
 
 def open_conversation(t: Row, app: kit.App, list_name: str) -> str:
-    steps.wait_shows(t, app, list_name, timeout=60)
+    steps.wait_shows_anywhere(t, app, list_name, timeout=60)
     app.select(f"role=AXCell;label={list_name}")
     return t.wait(f"the composer of “{list_name}”", lambda: list_name in composer_words(app) and composer_words(app), 30)
 
@@ -264,17 +300,67 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     app.press(f"role=AXButton;exact=Create;within={sheet['path']}")
 
 
-def new_message(t: Row, app: kit.App, person: str) -> None:
-    """File › New Message: the pane it opens over the conversation (an AXGroup “New Message”), the Matrix ID into its
-    To field, then its Start Chat."""
+def new_message(t: Row, app: kit.App, person: matrix.User) -> str:
+    """File › New Message: the pane it opens over the conversation (an AXGroup “New Message”), then the person's Matrix
+    ID typed into its To field with a comma after it, which makes it a chip as typing the comma does. The window then
+    shows the conversation with that person under the pane: the existing one, or a draft whose first message creates
+    it. Returns what the composer says of itself once it names the person."""
     app.menu("File/New Message")
     pane = t.wait(f"the New Message pane after File › New Message{NOT_FRONTMOST}", lambda: next(
         (n for n in app.tree() if n["role"] == "AXGroup" and n.get("description") == "New Message"), None), 30)
     field = f"role=AXTextField;label=Name or Matrix ID;within={pane['path']}"
     app.wait_for("the New Message pane's To field", 20, role="AXTextField", label="Name or Matrix ID",
                  within=pane["path"])
-    app.set(field, person)
-    app.press(f"role=AXButton;exact=Start Chat;within={pane['path']}")
+    app.set(field, person.user_id + ",")
+    return t.wait(f"a composer naming {person.localpart} under New Message",
+                  lambda: person.localpart in composer_words(app).lower() and composer_words(app), 30)
+
+
+def created_since(alice: matrix.User, peer: "NioPeer", rooms: Set[str], invites: Set[str]) -> Optional[Set[str]]:
+    """Rooms alice joined since `rooms`, or invitations `peer`'s sync shows since `invites`; None while there are none."""
+    joined = joined_rooms(alice) - rooms
+    if joined:
+        return joined
+    peer.sync()
+    return (set(peer.invited) - invites) or None
+
+
+def first_message_creates(t: Row, app: kit.App, alice: matrix.User, person: matrix.User, peer: "NioPeer",
+                          text: str) -> str:
+    """New Message to `person`, with whom alice has no chat: the draft creates nothing and invites nobody, with text
+    typed in it and left unsent for 10 s; then `text` sent from it creates exactly one room, which the function
+    returns, holding `text` as alice's first message, encrypted on the server."""
+    peer.sync()
+    rooms, invites, direct = joined_rooms(alice), set(peer.invited), direct_chats(alice)
+    words = new_message(t, app, person)
+    app.set("role=AXTextArea;label=Message", f"typed, not sent {secrets.token_hex(3)}")
+    early = None
+    try:
+        early = t.wait("a room or an invitation before the first message",
+                       lambda: created_since(alice, peer, rooms, invites), 10)
+    except Fail:
+        pass
+    t.check(not early and direct_chats(alice) == direct,
+            f"New Message to {person.user_id} opened a draft (composer: “{words}”); with text typed in it and not sent, "
+            f"in 10 s the server shows " + (f"{early}, made before any message" if early else
+                                           f"no new room, no invitation to {person.localpart} and m.direct unchanged"))
+    sent = time.monotonic()
+    send(app, text)
+    room = new_room(t, alice, rooms, f"the chat with {person.localpart} on the server after the first message")
+    t.note(f"the first message created {room} {time.monotonic() - sent:.1f} s after Send")
+    held = t.wait(f"alice's first message in the chat with {person.localpart} on the server", lambda: [
+        e for e in alice.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/messages?dir=b&limit=50")["chunk"]
+        if e.get("sender") == alice.user_id and e.get("type") in ("m.room.encrypted", "m.room.message")] or None, 30)
+    t.check(all(e["type"] == "m.room.encrypted" for e in held) and len(held) == 1,
+            f"the server holds alice's first message in {room} as {[e['type'] for e in held]} ({held[0]['event_id']}): "
+            f"encrypted, and no clear message of hers")
+    try:
+        t.wait("a second room after the first message", lambda: joined_rooms(alice) - rooms - {room} or None, 5)
+        raise Fail(f"the first message to {person.user_id} made more than one room: {sorted(joined_rooms(alice) - rooms)}")
+    except Fail as failure:
+        if "more than one room" in str(failure):
+            raise
+    return room
 
 
 def both_ways(t: Row, app: kit.App, mac: matrix.User, room: str, list_name: str, peers: List[NioPeer],
@@ -294,8 +380,8 @@ def both_ways(t: Row, app: kit.App, mac: matrix.User, room: str, list_name: str,
     for peer in peers:
         reply = f"from {peer.user.localpart} in {list_name} {secrets.token_hex(3)}"
         sent = peer.call("send_text", room=room, body=reply)["event_id"]
-        took = steps.wait_shows(t, app, reply, timeout=60)
-        t.note(f"{peer.user_id} -> Mac: {sent} shows in the window as “{reply}” ({took:.1f} s)")
+        took = steps.wait_transcript_shows(t, app, list_name, reply, timeout=60)
+        t.note(f"{peer.user_id} -> Mac: {sent} shows in the transcript of “{list_name}” as “{reply}” ({took:.1f} s)")
 
 
 # MARK: The row
@@ -355,10 +441,9 @@ def b10(t: Row) -> None:
     t.note(f"bob's nio received the invitation in its sync and joined through {alias}")
     both_ways(t, app, alice, room, name, [bobs], encrypted=False)
 
-    # A direct chat with carol, who shares nothing with alice yet.
-    before = joined_rooms(alice)
-    new_message(t, app, carol.user_id)
-    dm = new_room(t, alice, before, "the direct chat with carol on the server")
+    # A direct chat with carol, who shares nothing with alice yet: a draft until the first message.
+    first = f"first to carol {secrets.token_hex(3)}"
+    dm = first_message_creates(t, app, alice, carol, carols, first)
     state = room_state(alice, dm)
     invite = content(state, "m.room.member", carol.user_id)
     t.check(state[("m.room.create", "")]["sender"] == alice.user_id
@@ -372,6 +457,9 @@ def b10(t: Row) -> None:
     carols.wait_invited(t, dm)
     carols.call("join", room=dm)
     t.wait("carol's join of the direct chat", lambda: alice.membership(dm, carol.user_id) == "join", 30)
+    got = carols.wait_text(t, dm, first, alice.user_id)
+    t.check(bool(got.get("decrypted")), f"carol's nio, after joining, read the first message “{first}” decrypted "
+                                        f"({got['event_id']}), from {got['read_from']}")
     words = open_conversation(t, app, "carol")
     t.check("not encrypted" not in words, f"the window says of the direct chat: “{words}” (no “not encrypted”)")
     both_ways(t, app, alice, dm, "carol", [carols], encrypted=True)
@@ -400,22 +488,18 @@ def b10(t: Row) -> None:
     both_ways(t, app, alice, gid, group, [bobs, carols], encrypted=True)
 
     # A direct chat with dave, whose device no identity of his signs: under the default sharing choice it gets no key.
-    before = joined_rooms(alice)
-    new_message(t, app, dave.user_id)
-    ddm = new_room(t, alice, before, "the direct chat with dave on the server")
+    text = f"from the Mac to dave {secrets.token_hex(3)}"
+    ddm = first_message_creates(t, app, alice, dave, daves, text)
     daves.wait_invited(t, ddm)
     daves.call("join", room=ddm)
     t.wait("dave's join of the direct chat", lambda: alice.membership(ddm, dave.user_id) == "join", 30)
-    open_conversation(t, app, "dave")
-    text = f"from the Mac to dave {secrets.token_hex(3)}"
-    send(app, text)
     notice = t.wait("dave's nio to receive a withheld notice for the chat's room key",
                     lambda: (daves.sync() is not None and daves.withheld(ddm)) or None, 60, interval=0.5)[0]
     locked = t.wait("dave's nio to receive the Mac's message, which it cannot decrypt",
-                    lambda: (daves.sync() is not None and daves.undecryptable(ddm)) or None, 60, interval=0.5)[0]
+                    lambda: (daves.sync() is not None and daves.received_undecryptable(ddm)) or None, 60, interval=0.5)[0]
     session = locked.get("source", {}).get("content", {}).get("session_id")
     t.check(notice.get("code") == "m.unverified" and notice.get("session_id") == session
-            and not any(m.get("body") == text for m in daves.messages(ddm)),
+            and not any(m.get("body") == text for m in daves.received_messages(ddm)),
             f"Mac -> {dave.user_id} (device not cross-signed): nio got m.room_key.withheld with code "
             f"“{notice.get('code')}” for session {session}, the session of the Mac's message {locked.get('event_id')}, "
             f"and never its text")
@@ -428,9 +512,7 @@ def b10(t: Row) -> None:
     rooms_before, invites_before = joined_rooms(alice), set(carols.invited)
     direct_before = direct_chats(alice)
     open_conversation(t, app, group)
-    new_message(t, app, carol.user_id)
-    shown = t.wait("the window to show the existing direct chat with carol",
-                   lambda: "carol" in composer_words(app) and composer_words(app), 30)
+    shown = new_message(t, app, carol)
     created = None
     try:
         created = t.wait("a second room", lambda: (joined_rooms(alice) - rooms_before)

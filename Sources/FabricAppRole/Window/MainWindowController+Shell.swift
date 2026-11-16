@@ -200,8 +200,8 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
-    /// The menu's facts are cleared at once, so no item acts on the conversation shown before with its facts; the header
-    /// and the title keep what they show until the new conversation's facts are read. Find in Conversation's scope
+    /// The menu's facts are cleared at once when another conversation is shown, so no item acts on the conversation shown
+    /// before with its facts; the header and the title keep what they show until the new conversation's facts are read. Find in Conversation's scope
     /// lasts only while its conversation is shown: another conversation or none puts the search field back on the whole
     /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
@@ -215,7 +215,10 @@ extension MainWindowController: MenuBarFacts {
         showMessagesTab()
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
-        conversation = .none
+        // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts
+        // it was read with while they are read again: clearing them refused View › Show Details and every other
+        // conversation item without a word until the read ended, so the first ⌥⌘I after a draft closed did nothing.
+        conversation = shownFacts.flatMap { $0.room == session?.shownRoom ? $0.menu : nil } ?? .none
         if search?.isOpen != true, case .conversation(let scoped) = searchField.scope, scoped != session?.shownRoom {
             searchField.choose(.everywhere, name: nil)
         }
@@ -720,13 +723,20 @@ extension MainWindowController: MenuBarFacts {
         guard let raw = sender.representedObject as? String, let row = signedInAccounts.first(where: { $0.key.rawValue == raw }) else {
             return
         }
+        // Choosing the shown account is a choice too: a switch to another account still waiting for its session lands
+        // nowhere after it.
+        let ticket = startNavigation()
         guard row.key != session?.surface.key else {
             return
         }
         let opener = openAccount
         tasks.spawn { [weak self] in
             let opened: AccountSession
-            switch await opener(row.key) {
+            let opening = await opener(row.key)
+            guard self?.isLatestNavigation(ticket) != false else {
+                return
+            }
+            switch opening {
             case .opened(let session):
                 opened = session
             case .notSignedIn:

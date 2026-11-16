@@ -147,3 +147,34 @@ package struct UserText: Sendable, Hashable, CustomReflectable, JSONDecodable {
     /// An empty mirror: reflection shows only the type name.
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
+
+/// An encrypted attachment's AES key as the text of its JSON Web Key `k` (spec `encrypted_file.yaml`; backbone 7.3): the
+/// key that opens a shared file, held from the event content that carries it to the decryptor. Unloggable: no
+/// printable conformance and an empty mirror, so a logger refuses it and `\(cases:)` of a file description prints only
+/// this type's name. The text is reachable through `revealForAttachmentKey()` (FabricCrypto's attachment decryptor and
+/// the content encoders on the reveal allowlist, lint L5) and leaves as the `k` member of the event content it came in.
+package struct AttachmentKeyText: Sendable, Hashable, CustomReflectable, JSONCodable {
+    /// The key's text, URL-safe or standard Base64 as the sender wrote it.
+    private let text: String
+
+    /// Wraps a key's text.
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    /// Decodes the `k` member's string.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        text = try json.string()
+    }
+
+    /// The `k` member as the content carries it.
+    package func jsonValue() -> JSONValue {
+        .string(text)
+    }
+
+    /// The text, for the attachment decryptor.
+    package func revealForAttachmentKey() -> String { text }
+
+    /// An empty mirror: reflection shows only the type name.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}

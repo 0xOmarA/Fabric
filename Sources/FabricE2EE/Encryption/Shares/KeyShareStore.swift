@@ -16,7 +16,8 @@ internal import FabricWork
 /// The `CHECK`s of the table tie `batch_id` to the encrypted and sent states (and allow it on the withheld ones,
 /// where it names the notice) and `withheld_code` to the two withheld states; `ShareProgress` makes the same
 /// combinations the only ones Swift can write. Every write marks `outgoing` at the room, because the send's
-/// visible state ("encrypting for 3 devices, retrying") reads these rows.
+/// visible state ("encrypting for 3 devices, retrying") reads these rows. Every insert and update also keeps
+/// `withheld_share` (`WithheldShareRecord`), which outlives these rows at rotation.
 ///
 /// ```swift
 /// let rows = try KeyShareStore.rows(of: session, in: txn)
@@ -37,6 +38,7 @@ package enum KeyShareStore {
             ShareWrite.insert,
             Parameters(session.rawValue, row.user, row.device.rawValue, columns.state, Int64(row.fromIndex), columns.batch, columns.code),
             effect: .changes([.outgoing: [.room(room)]]))
+        try WithheldShareRecord.follow(row, session: session, in: &txn)
     }
 
     /// Replaces the progress and first index of one share of `session`.
@@ -48,6 +50,7 @@ package enum KeyShareStore {
             ShareWrite.update,
             Parameters(session.rawValue, row.user, row.device.rawValue, columns.state, Int64(row.fromIndex), columns.batch, columns.code),
             effect: .changes([.outgoing: [.room(room)]]))
+        try WithheldShareRecord.follow(row, session: session, in: &txn)
     }
 
     /// Removes one share of `session` (a device that never received the key and no longer qualifies).
@@ -103,6 +106,15 @@ package enum ShareProgress: Sendable, Equatable {
     /// No Olm session was possible within the bound: an `m.no_olm` notice went out and the key follows once a
     /// session exists.
     case withheldRetrying(notice: NoticeBatch)
+
+    /// Whether the device is still owed the key and has not got it: planned and not yet encrypted to it, or told by an
+    /// `m.no_olm` notice that it follows. A replaced session that owes any device is kept for it (`RetiredOutboundStore`).
+    var isOwed: Bool {
+        switch self {
+        case .pending, .withheldRetrying: true
+        case .encrypted, .sent, .withheld: false
+        }
+    }
 
     /// Whether the device may already hold the key (or will once its request goes out): a device in this state
     /// that stops qualifying forces rotation (EI 1.19).

@@ -93,9 +93,13 @@ final class RecordingActions: CallActions {
         keypadNow
     }
 
-    /// Records a keypad tone.
-    func sendTone(_ tone: DialTone, in room: RoomId) async {
+    /// What the call answers to the next keypad tones, in order; it takes every tone after these.
+    var toneOutcomes: [ToneOutcome] = []
+
+    /// Records a keypad tone and answers the next of `toneOutcomes`.
+    func sendTone(_ tone: DialTone, in room: RoomId) async -> ToneOutcome {
         sink.yield(.sendTone(tone, room))
+        return toneOutcomes.isEmpty ? .taken : toneOutcomes.removeFirst()
     }
 
     /// Records Turn On Camera.
@@ -182,9 +186,10 @@ final class CompletingActions: CallActions {
     }
 
     /// Sends a keypad tone through `inner`, then records it.
-    func sendTone(_ tone: DialTone, in room: RoomId) async {
-        await inner.sendTone(tone, in: room)
+    func sendTone(_ tone: DialTone, in room: RoomId) async -> ToneOutcome {
+        let outcome = await inner.sendTone(tone, in: room)
         sink.yield(.sendTone(tone, room))
+        return outcome
     }
 
     /// Turns the camera on through `inner`, then records it.

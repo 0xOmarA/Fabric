@@ -58,6 +58,11 @@ package final class TimelineModel: Observable {
     private let seenBy: MessageReadersReading
     /// The conversation intro's facts at the top of the main timeline's history (DESIGN 3.8.1); none in a thread.
     package let intro: TranscriptIntroModel?
+    /// What the conversation says about the trust of the people in it, in the composer's notice row; nil in a thread's
+    /// view, whose conversation's own composer shows it.
+    package let trust: ConversationTrustModel?
+    /// Who cannot read a message the account sent, for the message menu.
+    private let unreadable: UnreadableDevicesRead
     /// The window's live query.
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
@@ -163,6 +168,9 @@ package final class TimelineModel: Observable {
             ? TranscriptIntroModel(
                 room: room, own: context.ownUser, locale: context.formatter.locale, reader: context.reader, feed: context.feed, start: .whenAsked)
             : nil
+        trust =
+            thread == .main ? ConversationTrustModel(room: room, own: context.own, reader: context.reader, feed: context.feed, start: .whenAsked) : nil
+        unreadable = UnreadableDevicesRead(room: room, own: context.own, reader: context.reader)
         echoClock = context.clock
         ownUser = context.ownUser
         reader = context.reader
@@ -352,10 +360,17 @@ package final class TimelineModel: Observable {
         return result
     }
 
-    /// The timeline's first rows are on screen: the intro starts reading now, so a cold room's first rows wait for no
-    /// read but the window's (ES-B3). Later calls do nothing.
+    /// The timeline's first rows are on screen: the intro and the trust statement start reading now, so a cold room's
+    /// first rows wait for no read but the window's (ES-B3). Later calls do nothing.
     package func rowsShown() {
         intro?.start()
+        trust?.start()
+    }
+
+    /// Who cannot read `event`, a message the account sent, read from the store now: the people whose devices this Mac
+    /// withheld its key from, which the message's More actions menu lists under its delivery row.
+    package func unreadable(of event: EventId) async -> [UnreadablePerson] {
+        await unreadable.people(of: event)
     }
 
     /// The thread's root as the thread window's last read shows it (DESIGN.md C54: the card's first row, live with its
@@ -1191,6 +1206,7 @@ package final class TimelineModel: Observable {
             var echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
             echo.media = EchoMedia.of(kind: item.kind, content: item.content)
             echo.placement = MessagePlacement.of(outgoing: item.content)
+            echo.withdrawal = item.withdrawal
             return echo
         case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
             return nil

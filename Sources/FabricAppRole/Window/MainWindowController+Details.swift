@@ -42,6 +42,9 @@ package final class WindowDetails {
     var cardPresentation: AccountPresentation?
     /// The card's photo subscription, with the source to release it to.
     var cardPhoto: (any RoomAvatarImages, MediaInterestToken)?
+    /// The number of the latest profile card asked for: the store read of a card that lands after a later card was asked
+    /// for shows nothing, so a quick second click never ends on the first person's card.
+    var cardReading = 0
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
     /// The account the open or opening details belong to.
@@ -300,6 +303,8 @@ extension MainWindowController {
             [weak self] command in
             self?.handleDetails(command, room: room)
         }
+        let toasts = Self.toastSchedule(on: tasks, time: parts.time)
+        sheet.schedule = { duration, fire in toasts(duration, fire) }
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
         let sheetWindow = sheet.makeWindow(windowHeight: height)
         _ = sheet.view
