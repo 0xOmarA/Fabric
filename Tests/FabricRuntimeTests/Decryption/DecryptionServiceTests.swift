@@ -96,7 +96,7 @@ struct DecryptionServiceTests {
         #expect(summary.withheldNotices == 0)
         #expect(summary.discarded == 2)
         let reason = try await unit.reason(of: waiting[0])
-        #expect(reason == .keyNotYetReceived || reason == .askingOtherDevices)
+        #expect(reason == .askingOtherDevices(.keyNotYetReceived))
         #expect(decrypted.undecryptable == [.keyNotYetReceived: 1])
         #expect(try await unit.unit.intents(of: RequestKeyKind.id) == 1)
     }
