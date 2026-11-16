@@ -1787,6 +1787,14 @@ forgot the account (`ProcessAccess.forget`) ends its change source and agent
 access's relay over it, so nothing the account started runs on after its
 sign-out, in the app or the background part (PN 1.3.2).
 
+What the app keeps of an account outside its folders goes when it hears the
+account leave, and at the next launch for an account whose sign-out finished
+while the app was closed: its drafts and the last selection in `ui.sqlite`
+(each names its room), its conversations' switches and Settings' tab and row in
+user defaults (`AppComposition.forgetDeparted`). `agent.sqlite`'s
+`agent_account` row (the key and a position digest, no room) is not removed
+yet.
+
 Before Sign Out… or Remove Guest Account… starts the journal, the app ends
 every call of the account and waits for the hang-ups to be sent, at most 3 s
 (`AccountCalls.departureHangUpBound`): from `stoppingOwners` on nothing sends
