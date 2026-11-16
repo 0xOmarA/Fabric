@@ -1,0 +1,108 @@
+import FabricAccount
+import FabricCore
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricTestTime
+import Foundation
+import Synchronization
+import Testing
+
+/// A yield that arrives while the process is still starting to own an account (B-7, PN 1.3.2): between its stage check
+/// under the lock and its runtime's start there is no runtime to tear down, and the yield used to be dropped, so the
+/// runtime then owned an account that was signing out, kept syncing, and the logout journal's wipe waited for its lock
+/// for good. The start is held at the coordinator's read of the account's agent grants, the last await before the
+/// runtime starts, while the account enters `loggingOut`, the yield comes and the wipe asks for the lease.
+@Suite(.serialized, .scratchDirectory)
+struct YieldDuringStartTests {
+    /// The yield is kept and applied once the runtime exists: it tears down, hands its held lock to the waiting wipe, and
+    /// the wipe gets the lease without a second open.
+    @Test func aYieldThatLandsWhileTheRuntimeStartsTearsItDownAndTheWipeGetsTheLock() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let gate = GrantGate()
+        let unit = try await RuntimeUnit.make(time: time.timeSource, grantPresence: gate)
+        let account = try await unit.signIn()
+        let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
+        let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
+        await time.settle()
+        let heldAtStart = gate.arrivals
+        try await unit.beginLogout(account.key)
+        await coordinator.yield(account.key, reason: .loggingOut)
+        let leased = Mutex<WipeLeaseOrigin?>(nil)
+        let wipe = time.activity.root("test.wipe") {
+            guard let lease = try? await coordinator.acquireForWipe(account.key) else {
+                return
+            }
+            leased.withLock { $0 = (lease as? CoordinatorWipeLease)?.origin }
+            await lease.release()
+        }
+
+        // Act
+        gate.open()
+        await time.settle()
+        let origin = leased.withLock { $0 }
+        wipe.cancel()
+        await wipe.value
+        await coordinator.yieldAll(.terminating)
+        await running.value
+
+        // Assert
+        #expect(heldAtStart == 1)
+        #expect(origin == .ownLockHandedOver, "the wipe did not get the lock: \(String(describing: origin))")
+    }
+}
+
+/// The account's agent grants as a gate: the first read waits, as a tracked wait of the caller, until `open()`;
+/// every read answers that nothing is recorded.
+private final class GrantGate: AgentGrantPresence {
+    /// Whether it opened, the reads so far and the parked reader.
+    private let state = Mutex(GrantGateState())
+
+    /// A closed gate.
+    init() {}
+
+    /// How many reads reached the gate.
+    var arrivals: Int {
+        state.withLock { $0.arrivals }
+    }
+
+    /// Lets every parked and later read through.
+    func open() {
+        let waiters = state.withLock { state -> [TrackedResumer<Void, Never>] in
+            state.open = true
+            defer { state.waiters = [] }
+            return state.waiters
+        }
+        waiters.forEach { $0.resume(returning: ()) }
+    }
+
+    /// Waits while the gate is closed, then answers `off`.
+    func journal(for account: AccountKey) async -> ArrivalRecordingState {
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            let pass = state.withLock { state -> Bool in
+                state.arrivals += 1
+                guard state.open else {
+                    state.waiters.append(resumer)
+                    return false
+                }
+                return true
+            }
+            if pass {
+                resumer.resume(returning: ())
+            }
+        }
+        return .off
+    }
+}
+
+/// A `GrantGate`'s state.
+private struct GrantGateState {
+    /// Whether it opened.
+    var open = false
+    /// The reads so far.
+    var arrivals = 0
+    /// The parked reads.
+    var waiters: [TrackedResumer<Void, Never>] = []
+}
