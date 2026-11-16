@@ -58,7 +58,7 @@ struct SealedPagePowerLossTests {
                     wrong.append("\(image.lastPathComponent): \(rows.count) rows, intact \(intact)")
                 }
             } catch {
-                wrong.append("\(image.lastPathComponent): \(error)")
+                wrong.append("\(image.lastPathComponent): \(error) \(Self.describe(image))")
             }
         }
 
@@ -81,6 +81,7 @@ struct SealedPagePowerLossTests {
         let writer = try SearchFileScratch.writer(files.store, search: search)
         try writer.execute("CREATE TABLE main.notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)")
         try SealedSearchFolder.createSchema(on: writer)
+        try writer.execute("PRAGMA search.wal_checkpoint(TRUNCATE)")
 
         // Act
         let images = try Self.imagesAtEveryCall(world: world, name: "pair-images") {
@@ -116,7 +117,7 @@ struct SealedPagePowerLossTests {
                     wrong.append("\(image.lastPathComponent): store \(notes), search \(rows.count)")
                 }
             } catch {
-                wrong.append("\(image.lastPathComponent): \(error)")
+                wrong.append("\(image.lastPathComponent): \(error) \(Self.describe(image))")
             }
         }
         let superJournals = world.ledger.events.filter { $0.role == .superJournal || $0.file.contains("-mj") }
@@ -174,7 +175,7 @@ struct SealedPagePowerLossTests {
                     wrong.append("\(image.lastPathComponent): \(rows.count) rows, intact \(intact)")
                 }
             } catch {
-                wrong.append("\(image.lastPathComponent): \(error)")
+                wrong.append("\(image.lastPathComponent): \(error) \(Self.describe(image))")
             }
         }
 
@@ -220,7 +221,7 @@ struct SealedPagePowerLossTests {
                 let settled = try SearchFileKeyChange.settle(
                     current: copy.search, next: copy.folder.appending(path: "search.sqlite.next"), candidates: [current, next])
                 guard case .file(let key) = settled else {
-                    wrong.append("\(image.lastPathComponent): undecided")
+                    wrong.append("\(image.lastPathComponent): undecided \(Self.describe(image))")
                     continue
                 }
                 generations.insert(key.generation)
@@ -232,7 +233,7 @@ struct SealedPagePowerLossTests {
                     wrong.append("\(image.lastPathComponent): \(rows.count) rows under generation \(key.generation)")
                 }
             } catch {
-                wrong.append("\(image.lastPathComponent): \(error)")
+                wrong.append("\(image.lastPathComponent): \(error) \(Self.describe(image))")
             }
         }
         let after = SearchFileKeyChange.key(of: files.search, among: [current, next])?.generation
@@ -278,6 +279,15 @@ struct SealedPagePowerLossTests {
 
     // MARK: Helpers
 
+    /// The files of an image with their sizes, for a failure's message.
+    static func describe(_ image: URL) -> String {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: image.path(percentEncoded: false))) ?? []
+        return names.sorted().map { name in
+            let size = (try? FileManager.default.attributesOfItem(atPath: image.appending(path: name).path(percentEncoded: false))[.size] as? Int) ?? -1
+            return "\(name)=\(size)"
+        }.joined(separator: " ")
+    }
+
     /// Images of the world's root before every counted call `operation` makes and after its last, under each model,
     /// in fresh folders; images with equal bytes are kept once.
     static func imagesAtEveryCall(world: SQLiteTestWorld, name: String, operation: () throws -> Void) throws -> [URL] {
@@ -316,8 +326,15 @@ final class ImageCollector: Sendable {
         self.root = root
     }
 
-    /// Images `instant` under every model whose outcome differs from the ones already imaged at this instant.
+    /// Images `instant` as a process kill leaves it (every returned write kept), then under every power-loss model
+    /// whose outcome differs from the ones already imaged at this instant.
     func image(_ instant: SQLiteWorldInstant) {
+        let killed = images.withLock { images -> URL in
+            let url = root.appending(path: "image-\(images.count)")
+            images.append(url)
+            return url
+        }
+        try? instant.clone(into: killed)
         var outcomes: Set<PowerLossOutcome> = []
         for model in SealedPagePowerLossTests.models where outcomes.insert(instant.outcome(of: model)).inserted {
             let destination = images.withLock { images -> URL in

@@ -81,7 +81,8 @@ struct SealedPageConnectionsTests {
         #expect(fromIndexKey == nil)
         #expect(SearchFileSalt(bytes: [UInt8](repeating: 1, count: 15)) == nil)
         #expect(salt.bytes.count == 16)
-        #expect(String(describing: first) == "PageKey()")
+        #expect(Mirror(reflecting: first).children.isEmpty)
+        #expect(!String(describing: first).contains("generation"))
     }
 }
 

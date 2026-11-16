@@ -523,6 +523,14 @@ log as empty and, at the last close, truncates or deletes it, losing every commi
 - the owner's trial of generations reads page 1 itself (`SearchFileKeyChange.key(of:among:)`) and never opens the file
   through SQLite to try a key.
 
+**A torn page 1.** A power cut during a checkpoint can tear page 1 in the database file while the WAL still holds it
+whole (the WAL is truncated only after the database file's sync). Plain SQLite survives that, because the only part of
+page 1 it reads from the database file is the header at open, whose fields (page size, reserved bytes, WAL) never
+change; a sealed page is all or nothing. So when page 1 in the database file does not open, the layer takes the newest
+copy of page 1 in the WAL that opens under the key (frames read while they carry the WAL header's salts): for the
+opening check, for the header read, and for `key(of:among:)`. A wrong key opens neither copy. Found by the power-loss
+test of 2.8.12 on 2026-11-16, before the fallback existed.
+
 | Damage | Database file | WAL |
 |---|---|---|
 | Wrong key, generation or salt | the open is refused; nothing read, nothing changed | not reached |
@@ -641,7 +649,7 @@ connection changes.
 | every nonce in the database file and the WAL after heavy writing, all distinct | a fixed or resetting nonce (deliberate mistake 1) |
 | the checksum mask recomputed from the documented construction for every frame | a checksum in clear (deliberate mistake 6) |
 | a damaged frame: recovery ends the log there; a page read alone fails; a checkpoint refuses | zeros for a page read alone (deliberate mistake 5) |
-| power loss: every call of a transaction and its checkpoint, five models; and with `cache_size = 2` and rewrites after a spill; and with every frame arriving as header then page | a torn or misordered frame, a wrong mask after recovery (finding 10) |
+| power loss: every call of a transaction and its checkpoint, imaged as a process kill leaves it and under five power-loss models; and with `cache_size = 2` and rewrites after a spill; and with every frame arriving as header then page | a torn or misordered frame, a wrong mask after recovery, a torn page 1 (finding 10, 2.8.7) |
 | the attached pair under the same model: store prefix ⊇ search prefix, no super-journal | the order of the two commits |
 | key change cut at every call, the rename, the deletions and the folder sync: one key opens the file chosen by `choose`, all rows; refused while another connection holds the file | a window under no key or two; a change beside another connection (finding 5) |
 | injected limit of 1,000: `keyChangeDue`, then refusal at the limit with reads going on, then a key change resets the count | a layer that passes the limit |

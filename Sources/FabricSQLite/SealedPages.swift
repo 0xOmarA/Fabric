@@ -45,6 +45,23 @@ package struct PageKey: Sendable, CustomReflectable {
         return SealedLayout.isSealedLayout(firstPage: plain)
     }
 
+    /// Whether the database file at `path` is sealed under this key: its page 1 opens, or, when page 1 there does not
+    /// (torn by a power cut during a checkpoint, while the WAL still holds it), a copy of page 1 in the WAL beside it
+    /// does (DC 2.8.7).
+    package func opensFile(at path: String) -> Bool {
+        if let handle = FileHandle(forReadingAtPath: path), let data = try? handle.read(upToCount: SealedLayout.pageSize),
+            data.count == SealedLayout.pageSize, opensFirstPage(Array(data))
+        {
+            try? handle.close()
+            return true
+        }
+        guard var copy = SealedLog.newestFirstPage(besideDatabase: path, key: self) else {
+            return false
+        }
+        SealedBuffer.wipe(&copy)
+        return true
+    }
+
     /// Whether `fingerprint` names the same key bytes and generation as this key.
     func sameKey(as other: PageKey) -> Bool {
         generation == other.generation && fingerprint == other.fingerprint
@@ -318,6 +335,40 @@ struct FileIdentity: Equatable {
     }
 }
 
+/// Reading the WAL beside a database file directly, for the rare paths where the database file's page 1 does not open.
+enum SealedLog {
+    /// The newest copy of page 1 in the WAL beside the database file at `path` that opens under `key` with the sealed
+    /// layout, opened; nil when there is none. Frames are read in order while they carry the WAL header's salts.
+    static func newestFirstPage(besideDatabase path: String, key: PageKey) -> [UInt8]? {
+        guard let handle = FileHandle(forReadingAtPath: path + "-wal") else {
+            return nil
+        }
+        defer { try? handle.close() }
+        guard let header = try? handle.read(upToCount: SealedLayout.walHeader), header.count == SealedLayout.walHeader else {
+            return nil
+        }
+        let salts = Array(header)[16 ..< 24]
+        let cipher = PageCipher(key: key)
+        var newest: [UInt8]?
+        while let data = try? handle.read(upToCount: SealedLayout.frame), data.count == SealedLayout.frame {
+            let frame = Array(data)
+            guard Array(frame[8 ..< 16]) == Array(salts) else {
+                break
+            }
+            if SealedLayout.number(in: frame, at: 0) == 1,
+                let plain = cipher.open(Array(frame[SealedLayout.frameHeader...]), role: .wal, number: 1),
+                SealedLayout.isSealedLayout(firstPage: plain)
+            {
+                if var previous = newest {
+                    SealedBuffer.wipe(&previous)
+                }
+                newest = plain
+            }
+        }
+        return newest
+    }
+}
+
 /// A WAL frame whose header the layer wrote alone before its page (stock SQLite's order, DC 2.8.6): the clear
 /// header and the nonce its checksum was masked with, which the page is sealed under when it arrives.
 struct PendingFrame: Sendable {
@@ -433,8 +484,14 @@ package final class SealedFile: Sendable {
             guard page.code == SQLITE_OK, var plain = cipher.open(page.bytes, role: .database, number: 1),
                 SealedLayout.isSealedLayout(firstPage: plain)
             else {
-                closeOnFailure()
-                return false
+                // Page 1 torn by a power cut during a checkpoint is still whole in the WAL; a wrong key opens neither.
+                guard var copy = SealedLog.newestFirstPage(besideDatabase: path, key: key) else {
+                    closeOnFailure()
+                    return false
+                }
+                SealedBuffer.wipe(&copy)
+                count { $0.pagesOpened += 1 }
+                return true
             }
             SealedBuffer.wipe(&plain)
             count { $0.pagesOpened += 1 }
@@ -495,8 +552,12 @@ package final class SealedFile: Sendable {
         for page in first ... last {
             let start = Int(page - first) * SealedLayout.pageSize
             let sealed = Array(raw.bytes[start ..< start + SealedLayout.pageSize])
-            guard var plain = cipher.open(sealed, role: .database, number: UInt32(truncatingIfNeeded: page + 1)),
-                page != 0 || SealedLayout.isSealedLayout(firstPage: plain)
+            let opened = cipher.open(sealed, role: .database, number: UInt32(truncatingIfNeeded: page + 1))
+                .flatMap { page != 0 || SealedLayout.isSealedLayout(firstPage: $0) ? $0 : nil }
+            // Page 1 torn in the database file during a checkpoint: SQLite reads it from the WAL, which holds it, except
+            // for the header it reads at open, whose fields (page size, reserve, WAL) never change; it comes from the
+            // WAL's newest copy (DC 2.8.7).
+            guard var plain = opened ?? (page == 0 ? SealedLog.newestFirstPage(besideDatabase: path, key: key) : nil)
             else {
                 closeOnFailure()
                 SealedBuffer.wipe(&out)

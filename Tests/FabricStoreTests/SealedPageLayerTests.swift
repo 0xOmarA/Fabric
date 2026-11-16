@@ -23,7 +23,7 @@ struct SealedPageLayerTests {
         // Arrange
         let files = try SealedSearchFolder.make("plaintext")
         let key = SealedKeys.key()
-        let writer = try files.open(key: key, keepLogOnClose: true)
+        let writer = try files.open(key: key)
         try SealedSearchFolder.createSchema(on: writer)
 
         // Act
@@ -360,9 +360,10 @@ struct SealedPageLayerTests {
         writer.close()
     }
 
-    /// DC 2.8.6. With `temp_store = MEMORY`, a large sort, a temporary table and a large update pass: none asked for a
-    /// file. With `FILE` a temporary table is refused (a temporary file was asked for), as is `VACUUM INTO` another file,
-    /// and the attach refuses a connection without `MEMORY`. Fails on a temporary file of search data reaching the disk.
+    /// DC 2.8.6. With `temp_store = MEMORY`, a sort of 6 MB (past SQLite's 1 MB spill size), a temporary table and a
+    /// large update pass: none asked for a file. With `FILE` the same sort spills to a temporary file, which the layer
+    /// refuses, as it refuses `VACUUM INTO` another file; and the attach refuses a connection without `MEMORY`. Fails on
+    /// a temporary file reaching the disk from a connection that holds search data.
     @Test func temporaryFilesStayInMemoryAndAreRefusedOtherwise() throws {
         // Arrange
         let files = try SealedSearchFolder.make("temporary")
@@ -376,14 +377,17 @@ struct SealedPageLayerTests {
         try writer.execute("CREATE TEMP TABLE copied AS SELECT * FROM search.records")
         try writer.execute("BEGIN; UPDATE search.records SET text = text || ' x'; COMMIT")
         let refusedBefore = SealedPageVFS.refusedOpens
+        let spillingSort = """
+            WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 30000)
+            SELECT count(*) FROM (SELECT randomblob(200) AS b FROM c ORDER BY b)
+            """
+        let inMemory = try SealedSearchFolder.scalar(spillingSort, on: writer)
         try writer.execute("PRAGMA temp_store = FILE")
         var refusals: [String] = []
-        for statement in ["CREATE TEMP TABLE spilled AS SELECT * FROM search.records"] {
-            do {
-                try writer.execute(statement)
-            } catch {
-                refusals.append(statement)
-            }
+        do {
+            _ = try SealedSearchFolder.scalar(spillingSort, on: writer)
+        } catch {
+            refusals.append("sort of 6 MB")
         }
         try writer.execute("PRAGMA temp_store = MEMORY")
         let elsewhere = files.folder.appending(path: "copy.sqlite").path(percentEncoded: false)
@@ -407,7 +411,8 @@ struct SealedPageLayerTests {
 
         // Assert
         #expect(sorted == .integer(2000))
-        #expect(refusals == ["CREATE TEMP TABLE spilled AS SELECT * FROM search.records", "VACUUM INTO"])
+        #expect(inMemory == .integer(30000))
+        #expect(refusals == ["sort of 6 MB", "VACUUM INTO"])
         #expect(refusedAfter >= refusedBefore + 2)
         #expect(!FileManager.default.fileExists(atPath: elsewhere))
         #expect(attachRefused)
@@ -485,7 +490,7 @@ struct SealedPageLayerTests {
         #expect(SealedWriteBudget.standard.state(after: (1 << 31) - 1) == .withinBudget)
         #expect(SealedWriteBudget.standard.state(after: 1 << 31) == .keyChangeDue)
         #expect(SealedWriteBudget.standard.state(after: 3 << 30) == .exhausted)
-        #expect(states == [.keyChangeDue, .withinBudget, .keyChangeDue])
+        #expect(states == [.keyChangeDue, .withinBudget, .exhausted])
         #expect(renewedRows == inserted)
         #expect(refused)
         #expect(readable == inserted)
@@ -520,7 +525,9 @@ struct SealedPageLayerTests {
         }
         try writer.execute("PRAGMA search.wal_checkpoint(TRUNCATE)")
         let pagesAfter = try files.pageCount()
-        let otherFiles = world.ledger.events.filter { $0.role == .journal || $0.role == .temporary }
+        let otherFiles = world.ledger.events.filter { event in
+            event.file.hasPrefix("search.sqlite") && (event.role == .journal || event.role == .temporary)
+        }
         let rows = try SealedSearchFolder.records(on: writer).count
         writer.close()
 

@@ -225,18 +225,12 @@ package enum SearchFileKeyChange {
         }
     }
 
-    /// The key whose page 1 of the database file `file` opens among `candidates`, read without SQLite (DC 2.8.7: a
-    /// trial through SQLite could lose the log); nil when none does.
+    /// The key whose page 1 of the database file `file` opens among `candidates` (or, when page 1 there is torn, its
+    /// copy in the WAL beside it), read without SQLite (DC 2.8.7: a trial through SQLite could lose the log); nil when
+    /// none does.
     package static func key(of file: URL, among candidates: [PageKey]) -> PageKey? {
-        guard let handle = try? FileHandle(forReadingFrom: file) else {
-            return nil
-        }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: 4096), data.count == 4096 else {
-            return nil
-        }
-        let page = Array(data)
-        return candidates.first { $0.opensFirstPage(page) }
+        let path = SealedPageVFS.resolvedPath(file)
+        return candidates.first { $0.opensFile(at: path) }
     }
 
     /// The open rule of DC 2.8.9: page 1 of `current` and of `next` tried under every candidate (the stored, pending
