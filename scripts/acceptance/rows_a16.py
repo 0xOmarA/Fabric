@@ -605,11 +605,13 @@ def fix_point(app: kit.App, line: Dict[str, Any]) -> Optional[tuple]:
     """Where on the failure line the inline fix (Try Again) is, found in the app: the point, from the line's top-left, at
     which the window's own hit test meets the fix's button (`first-click`, in-app). The inline fix is not an
     Accessibility element of its own (VoiceOver reaches it through the line's Options), so its place is found this way."""
-    width, height = float(line.get("width") or 0), float(line.get("height") or 0)
+    # A tree node carries its frame ([x, y, width, height] in screen points), not a width and height of its own.
+    frame = line.get("frame") or [0, 0, 0, 0]
+    width, height = float(frame[2]), float(frame[3])
+    query = f"role={line['role']};label=Not delivered"
     x = 4.0
     while x < width:
-        result = app.ax("first-click", f"path={line['path']}", f"{x:.0f},{height / 2:.0f}", check=False,
-                        backend=kit.backends.IN_APP)
+        result = app.ax("first-click", query, f"{x:.0f},{height / 2:.0f}", check=False, backend=kit.backends.IN_APP)
         lines = [json.loads(out) for out in result.stdout.splitlines() if out.startswith("{")]
         if lines and lines[0].get("hit") == "RowFixButton":
             return (x + 6, height / 2)
@@ -634,7 +636,7 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
     point = fix_point(app, line)
     if point is None:
         raise Fail(f"step 7: the failure line of “{text}” has no Try Again where the window's hit test meets it "
-                   f"(probed across its {line.get('width')} pt in the app)")
+                   f"(probed across its {(line.get('frame') or [0, 0, 0])[2]} pt in the app)")
     before = proxy.message_puts
     app.click(f"path={line['path']}", at=point)
     refused_until = time.monotonic() + 3
@@ -658,6 +660,36 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
     t.note(f"step 7: Try Again pressed after the refused click sent “{text}”; it is at the server")
 
 
+def leave_nothing_failed(t: Row, app: kit.App, text_prefix: str) -> None:
+    """A message step 7 left failed holds its conversation's serial lane (a failed send waits for the person, and
+    everything after it in that conversation waits behind it), so it is deleted before the row goes on: Delete Message
+    from the message's actions, only where its failure line shows."""
+    table = messages_table(app)
+    tree = app.tree()
+    cells = [n for n in tree if n["role"] == "AXCell" and table and n["path"].startswith(table + "/")
+             and text_prefix in (n.get("title", "") + n.get("description", "") + str(n.get("value", "")))]
+    for cell in cells:
+        failed = any(n["path"].startswith(cell["path"] + "/")
+                     and (n.get("title") or n.get("description") or "").startswith("Not delivered") for n in tree)
+        if failed and "Delete Message" in cell.get("actions", []):
+            app.ax("action", f"path={cell['path']}", "Delete Message", check=False)
+            t.note(f"a message step 7 left failed was deleted (Delete Message) so its conversation's lane goes on")
+
+
+def open_settings_tab(t: Row, app: kit.App, name: str) -> None:
+    """Details › Settings of `name`, as row B11 opens them, with waits long enough for a loaded Mac."""
+    app.select(f"role=AXCell;label={name}")
+    app.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
+    try:
+        b11.open_details(t, app, name)
+    except Fail:
+        app.menu("View/Show Details")
+        app.wait_for("the Details sheet's About tab", 60, role="AXRadioButton", exact="About")
+    app.wait_for("the Settings tab", 60, role="AXRadioButton", exact="Settings")
+    app.press("role=AXRadioButton;exact=Settings")
+    t.wait("the Settings tab's Who can join row", lambda: b11.setting_row(app, "Who can join"), 60)
+
+
 def save_changes_after_refusal(t: Row, app: kit.App, room: str, name: str, admin: Any, author: Any) -> None:
     """Step 8: Room Settings' Save Changes. `admin` makes the account an administrator of `room`; in Details › Settings,
     Edit on the Name row and a new name typed in; a real click on Save Changes, from another app, saves nothing (the
@@ -665,9 +697,8 @@ def save_changes_after_refusal(t: Row, app: kit.App, room: str, name: str, admin
     levels = b11.state(admin, room, "m.room.power_levels") or {}
     levels.setdefault("users", {})[author.user_id] = 100
     b11.put_state(admin, room, "m.room.power_levels", levels)
-    b11.open_details(t, app, name)
-    b11.open_settings_tab(t, app)
-    edit = t.wait("Edit on the Name row once the account may rename the room", lambda: b11.edit_of(app, "Name"), 20)
+    open_settings_tab(t, app, name)
+    edit = t.wait("Edit on the Name row once the account may rename the room", lambda: b11.edit_of(app, "Name"), 60)
     app.press(f"path={edit['path']}")
     app.wait_for("the Name sheet's Save Changes", 15, role="AXButton", exact="Save Changes")
     renamed = f"Basic Path Renamed {int(time.time())}"
@@ -686,7 +717,7 @@ def save_changes_after_refusal(t: Row, app: kit.App, room: str, name: str, admin
     app.press("role=AXButton;exact=Save Changes")
     try:
         t.wait("m.room.name at the server to hold the new name",
-               lambda: (b11.state(admin, room, "m.room.name") or {}).get("name") == renamed, 20)
+               lambda: (b11.state(admin, room, "m.room.name") or {}).get("name") == renamed, 60)
     except Fail:
         raise Fail("step 8: Save Changes pressed after the refused click did not rename the room") from None
     t.note(f"step 8: Save Changes pressed after the refused click renamed the room to “{renamed}” at the server")
@@ -805,12 +836,16 @@ def a16(t: Row) -> None:
 
     # 7. A failed message's Try Again and 8. Room Settings' Save Changes: a real click from another app acts for nobody,
     # the press after it does. Reported, not must-pass. They come after every must-pass click: step 7 reads in the app.
+    # Step 8 renames the first conversation, not the one step 7 used: a message that failed there would hold that
+    # conversation's lane, and the rename behind it, until the person tries it again or deletes it.
     for step, body in (("7", lambda: try_again_after_refusal(t, app, proxy, second, alice)),
-                       ("8", lambda: save_changes_after_refusal(t, app, second, SECOND, bob, alice))):
+                       ("8", lambda: save_changes_after_refusal(t, app, first, FIRST, bob, alice))):
         try:
             body()
         except Fail as failure:
             failures.append(f"step {step}: {failure}" if not str(failure).startswith("step") else str(failure))
+        if step == "7":
+            leave_nothing_failed(t, app, "basic path refused")
 
     # 6. Quit from the menu: the process ends, nothing of the copy runs but the background agent, and the Dock shows the
     # app as not running 10 s after (read at 2, 10 and 60 s, as row A14 reads it).
