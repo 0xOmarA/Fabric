@@ -119,6 +119,9 @@ struct BannedPeopleCompositionTests {
         let bobs = try #require(rows.first { $0.user == Self.bob.rawValue }, "\(spoken)")
         let button = try #require(bobs.button)
         let firstClick = button.acceptsFirstMouse(for: nil)
+        // The card sits below the tab's own cards: the row scrolls into view first, as a person scrolls to it.
+        button.scrollToVisible(button.bounds)
+        sheetWindow.layoutIfNeeded()
         let hit = sheetWindow.contentView?.hitTest(button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil))
         (hit as? NSButton)?.performClick(nil)
         await open.scene.settle { !open.scene.transport.requests(.post, Self.unbanPath).isEmpty }
