@@ -288,6 +288,8 @@ package final class MainWindowController: NSWindowController {
         host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// The names the timeline's pills show (`TimelineMentionNames`), taught by the conversations and the room list shown.
+    let mentionNames = TimelineMentionNames()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
     /// being handled: nil reads that event (the app); a test gives the point its click would have.
     package var personClick: (@MainActor () -> CGPoint?)?
@@ -347,7 +349,7 @@ package final class MainWindowController: NSWindowController {
         let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
-            heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
+            heights: HeightCache(), prepared: PreparedTextCache(), names: mentionNames,
             style: .transcript(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
         textLayout = layout
         let actions = TimelineActionRelay()
@@ -1374,6 +1376,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var verificationSheets = 0
     /// Account-management links opened.
     package var externalLinksOpened = 0
+    /// Questions an `action=join` link asked over its preview (DESIGN 3.15.5).
+    package var joinLinkSheets = 0
     /// Links whose text shows another address, asked about before opening.
     package var mismatchedLinksAsked = 0
     /// Authentication sheets shown.
