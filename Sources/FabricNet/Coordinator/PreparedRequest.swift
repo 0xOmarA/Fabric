@@ -77,7 +77,7 @@ struct PreparedRequest: Sendable {
         default: pathRule = .anyPath
         }
         destination = E.rateClass == .sync ? .spillSync : .memory
-        bound = ResponseBounds.bound(profile: endpoint.timeout, destination: destination, download: nil)
+        bound = ResponseBounds.bound(profile: endpoint.timeout, destination: destination, download: nil, sent: Self.sentBytes(of: body))
         transfer = nil
         extraHeaders = []
         guestAdmission = GuestAdmission.of(endpoint)
@@ -105,6 +105,15 @@ struct PreparedRequest: Sendable {
         self.transfer = transfer
         extraHeaders = headers
         guestAdmission = GuestAdmission.of(operation: operation, auth: auth, effect: .read, profileField: nil)
+    }
+
+    /// The bytes `body` sends, which an exchange's total bound gives time for (`ResponseBounds`).
+    private static func sentBytes(of body: TransportBody) -> Int {
+        switch body {
+        case .none: 0
+        case .bytes(let bytes): bytes.count
+        case .file(let file): Int(clamping: file.byteCount)
+        }
     }
 
     /// Where a request at `location` goes in `scope`: an identity family path goes to the identity server of an

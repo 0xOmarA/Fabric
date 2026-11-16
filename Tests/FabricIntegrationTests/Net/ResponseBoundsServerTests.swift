@@ -18,7 +18,7 @@ import Testing
 struct ResponseBoundsServerTests {
     /// The discovery request whose bound is 1 MiB.
     static let versions = RequestPattern(.get, "/_matrix/client/versions")
-    /// The standard read whose bound is 64 MiB and ten minutes.
+    /// The standard read whose bound is 64 MiB and 3,307 s (30 s and 64 MiB at 20 KiB/s).
     static let capabilities = RequestPattern(.get, "/_matrix/client/v3/capabilities")
 
     /// A `/versions` answer of exactly 1 MiB decodes; the same answer one byte longer fails as too large, unread.
@@ -55,8 +55,8 @@ struct ResponseBoundsServerTests {
         #expect(peak >= 64 << 20)
     }
 
-    /// A server that sends one byte a second never lets the 30 s idle deadline pass, and the read still ends ten
-    /// minutes after it started, as a lost read; a second before, it is still waiting. The clock then runs past the
+    /// A server that sends one byte a second never lets the 30 s idle deadline pass, and the read still ends at its
+    /// total bound, 3,307 s after it started, as a lost read; a second before, it is still waiting. The clock then runs past the
     /// whole body's 4,000 seconds, so a read the bound did not end completes instead of hanging the test.
     @Test func answerTrickledAByteASecondEndsAtTheTotalBound() async throws {
         // Arrange
@@ -67,7 +67,7 @@ struct ResponseBoundsServerTests {
         _ = await world.server.awaitRequest(Self.capabilities)
 
         // Act
-        await world.time.advance(by: .seconds(599))
+        await world.time.advance(by: .seconds(3_306))
         let onTheWireBefore = world.coordinator.exchangesInFlight
         await world.time.advance(by: .seconds(1))
         let onTheWireAfter = world.coordinator.exchangesInFlight

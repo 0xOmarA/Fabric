@@ -15,7 +15,8 @@ import Testing
 /// it.
 @Suite(.scratchDirectory)
 struct ResponseBoundsTests {
-    /// Every row of the table, as `ResponseBounds` documents it.
+    /// Every row of the table, as `ResponseBounds` documents it: each total is the kind's first-byte deadline plus its
+    /// largest answer, and an upload's body, at the 20 KiB/s of the slowest link (C82).
     @Test func eachKindOfRequestHasItsBound() {
         // Arrange
         let mebibyte = 1 << 20
@@ -36,15 +37,16 @@ struct ResponseBoundsTests {
 
         // Assert
         #expect(bounds == [
-            ResponseBound(bytes: 512 * mebibyte, total: .seconds(45 + 1_200)),
-            ResponseBound(bytes: 256 * mebibyte, total: .seconds(120 + 1_200)),
-            ResponseBound(bytes: 64 * mebibyte, total: .seconds(600)),
-            ResponseBound(bytes: mebibyte, total: .seconds(30 + 120)),
-            ResponseBound(bytes: mebibyte, total: .seconds(120 + 120)),
-            ResponseBound(bytes: mebibyte, total: .seconds(7_200)),
-            ResponseBound(bytes: 51 * mebibyte, total: .seconds(7_200)),
-            ResponseBound(bytes: 4_096 * mebibyte, total: .seconds(7_200)),
+            ResponseBound(bytes: 256 * mebibyte, total: .seconds(45 + 13_108)),
+            ResponseBound(bytes: 256 * mebibyte, total: .seconds(120 + 13_108)),
+            ResponseBound(bytes: 64 * mebibyte, total: .seconds(30 + 3_277)),
+            ResponseBound(bytes: mebibyte, total: .seconds(30 + 52)),
+            ResponseBound(bytes: mebibyte, total: .seconds(120 + 52)),
+            ResponseBound(bytes: mebibyte, total: .seconds(60 + 52)),
+            ResponseBound(bytes: 51 * mebibyte, total: .seconds(60 + 2_612)),
+            ResponseBound(bytes: 4_096 * mebibyte, total: .seconds(60 + 209_716)),
         ])
+        #expect(ResponseBounds.bound(profile: .transfer, destination: .memory, download: nil, sent: 100 * mebibyte).total == .seconds(60 + 5_172))
     }
 
     /// A read's body of exactly 64 MiB keeps going; one byte more ends it as an unreadable answer, which the sync engine
@@ -73,7 +75,7 @@ struct ResponseBoundsTests {
         #expect(failure == .protocolViolation(.tooLarge(limit: 64 << 20)))
     }
 
-    /// A `/sync` body is bounded at 512 MiB: just at it the exchange runs, past it the answer is dropped.
+    /// A `/sync` body is bounded at 256 MiB: just at it the exchange runs, past it the answer is dropped.
     @Test func syncPastItsBoundFailsAsTooLarge() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
@@ -84,7 +86,7 @@ struct ResponseBoundsTests {
         exchange.head()
 
         // Act
-        for _ in 0..<512 {
+        for _ in 0..<256 {
             exchange.bytes(1 << 20)
         }
         let endingAtTheBound = exchange.ending
@@ -94,7 +96,7 @@ struct ResponseBoundsTests {
 
         // Assert
         #expect(endingAtTheBound == .running)
-        #expect(failure == .protocolViolation(.tooLarge(limit: 512 << 20)))
+        #expect(failure == .protocolViolation(.tooLarge(limit: 256 << 20)))
     }
 
     /// A download is bounded by the server's advertised upload limit and a mebibyte of slack.
@@ -127,8 +129,8 @@ struct ResponseBoundsTests {
         #expect(failure == .protocolViolation(.tooLarge(limit: limit)))
     }
 
-    /// A read that trickles a byte every 29 s never meets its 30 s idle deadline, and still ends at its total bound of
-    /// ten minutes from its start, as a lost read; just before, it runs.
+    /// A read that trickles a byte every 29 s never meets its 30 s idle deadline, and still ends at its total bound
+    /// (30 s + 64 MiB at 20 KiB/s, 3,307 s) from its start, as a lost read; just before, it runs.
     @Test func trickledReadEndsAtItsTotalBound() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
@@ -139,11 +141,11 @@ struct ResponseBoundsTests {
         exchange.head()
 
         // Act
-        for _ in 0..<20 {
+        for _ in 0..<114 {
             await fixture.advance(by: .seconds(29))
             exchange.bytes(1)
         }
-        await fixture.advance(by: .seconds(20) - .nanoseconds(1))
+        await fixture.advance(by: .seconds(3_307 - 114 * 29) - .nanoseconds(1))
         let endingBeforeTheBound = exchange.ending
         await fixture.advance(by: .nanoseconds(1))
         exchange.fail(.networkConnectionLost, start: .started)
@@ -156,7 +158,7 @@ struct ResponseBoundsTests {
     }
 
     /// A long poll keeps its long first-byte deadline (45 s for a 30 s server timeout) and its 60 s idle deadline, and
-    /// a body trickled inside both still ends 20 minutes after that first-byte deadline.
+    /// a body trickled inside both still ends at its total bound: that deadline plus 256 MiB at 20 KiB/s (13,153 s).
     @Test func trickledLongPollEndsAtItsTotalBound() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
@@ -171,11 +173,11 @@ struct ResponseBoundsTests {
         // Act
         await fixture.advance(by: .seconds(44))
         exchange.head()
-        for _ in 0..<20 {
+        for _ in 0..<222 {
             await fixture.advance(by: .seconds(59))
             exchange.bytes(1)
         }
-        await fixture.advance(by: .seconds(1_245 - 44 - 20 * 59) - .nanoseconds(1))
+        await fixture.advance(by: .seconds(13_153 - 44 - 222 * 59) - .nanoseconds(1))
         let endingBeforeTheBound = exchange.ending
         await fixture.advance(by: .nanoseconds(1))
         let endingAtTheBound = exchange.ending
