@@ -19931,8 +19931,9 @@ only. Cancel is the default (Return) and trails; the destructive button sits bef
 
 - Sign Out of All Devices: title "Sign Out of All Devices?", the text "This signs @you:example.org out everywhere,
   including this Mac. Devices that sign in again need your recovery key to read earlier encrypted messages.", then,
-  when this Mac holds message keys that are in no trusted backup, the keys-at-risk line of the Sign Out… consent (EI
-  1.11) in a warning card (radius 8, `bannerWarningFill`, 12 pt padding, a 16 pt outline `exclamationmark.triangle` in
+  when this Mac holds message keys that are in no trusted backup, or when Fabric could not read whether they are (then
+  "Fabric couldn't check whether your message keys are backed up. If they are not, you will lose access to your
+  encrypted messages."), the keys-at-risk line of the Sign Out… consent (EI 1.11) in a warning card (radius 8, `bannerWarningFill`, 12 pt padding, a 16 pt outline `exclamationmark.triangle` in
   `bannerWarningGlyph`, the sentence in 13/18 `bodyText`); Sign Out of All Devices (destructive) and Cancel (default).
   The request is `POST /logout/all`, which takes no further authentication.
 - Deactivate: title "Deactivate @you:example.org?", the text "You can't use this account or get its Matrix ID back.

@@ -9,6 +9,7 @@ internal import FabricVoIP
 internal import FabricSync
 package import FabricPresentation
 package import FabricRuntime
+package import FabricStore
 package import FabricUI
 internal import os
 internal import Foundation
@@ -244,6 +245,7 @@ extension MainWindowController {
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
             unendedSessions: process.unendedSessions,
+            signOutRisk: process.signOutRisk,
             openSession: process.openSession,
             linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
@@ -433,6 +435,9 @@ package struct WindowProcessParts {
     package let accounts: () async -> AccountsReading
     /// The users of the accounts this Mac signed out of whose session the server still lists (`AppProcess.unendedSessions`).
     package let unendedSessions: () async -> [UserId]
+    /// Reads which message keys a sign-out would lose from an account's store (`SignOutRisk.read`), nil when the store
+    /// cannot answer; a test makes the read fail here.
+    package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
     /// Reads the registry's signed-in accounts into the window, as at a change of the registry (its rows, its UI scopes,
     /// the departures it finds), and says whether the registry could be read.
     package let refreshAccounts: () async -> AccountsRefresh
