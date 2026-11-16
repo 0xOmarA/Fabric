@@ -104,9 +104,11 @@ struct DecryptionServiceTests {
     /// A withheld notice never stops the backup lookup: another of the sender's devices may have backed the key up, so a
     /// message withheld from this device asks the backup as a message whose key never came.
     @Test func backupIsAskedForAWithheldMessage() {
+        // Arrange
+        let reasons = [UndecryptableReason.withheld(.unverified), .withheld(.unauthorised), .keyNotYetReceived, .sentBeforeJoin]
+
         // Act
-        let asks = [UndecryptableReason.withheld(.unverified), .withheld(.unauthorised), .keyNotYetReceived, .sentBeforeJoin].map(
-            DecryptionService.backupCanHelp)
+        let asks = reasons.map(DecryptionService.backupCanHelp)
 
         // Assert
         #expect(asks == [true, true, true, false])
