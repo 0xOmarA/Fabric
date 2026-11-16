@@ -227,6 +227,48 @@ struct SettingsPaneRowsTests {
         #expect(EncryptionRows.messageKeys.map(\.accountAction) == [.exportKeys, .importKeys])
     }
 
+    /// A recovery key "shown only now" stays until Done (third audit SE2): while the strip shows it, the card's controls
+    /// wait and the model starts nothing, so pressing Back up message keys right under it neither wipes the key nor
+    /// runs; Done takes the key away and the controls work again. A finished action without a key keeps nothing back.
+    @Test func aShownRecoveryKeyHoldsTheCardUntilDone() async throws {
+        // Arrange
+        let key = try AccountKey("0123456789abcdef0123456789abcdef")
+        let gateway = ScriptedSecurityGateway { action, _ in
+            if case .setUpRecovery = action {
+                return .completed(.recoveryKeyCreated(RecoveryKeyText("EsTc aaaa bbbb")))
+            }
+            return .completed(.done)
+        }
+        let actions = SecurityActionModel(account: key, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        actions.begin(.setUpRecovery(.randomKey))
+        await actions.settled()
+        let shown = EncryptionStatus(actions.state)
+
+        // Act
+        actions.begin(.enableBackup)
+        await actions.settled()
+        let afterPress = EncryptionStatus(actions.state)
+        let busyWithKey = actions.isBusy
+        actions.dismiss()
+        actions.begin(.enableBackup)
+        await actions.settled()
+        let afterDone = actions.state
+
+        // Assert
+        guard case .finished(_, true, let words?, nil) = shown else {
+            Issue.record("no recovery key shown: \(shown)")
+            return
+        }
+        #expect(shown.isBusy)
+        #expect(busyWithKey)
+        #expect(afterPress == shown)
+        #expect(words.contains("EsTc"))
+        #expect(gateway.calls.map(\.action) == [.setUpRecovery(.randomKey), .enableBackup])
+        #expect(afterDone == .finished(.enableBackup, .completed(.done)))
+        #expect(!EncryptionStatus(afterDone).isBusy)
+        #expect(!actions.isBusy)
+    }
+
     /// The status strip says how an action ended, also when it was refused or failed, and waits for confirmation with
     /// what a destructive action loses; the card's controls wait while it does.
     @Test func statusStripSaysEveryEnd() {

@@ -94,6 +94,14 @@ nonisolated package enum SecurityResult: Sendable, Equatable {
         return self
     }
 
+    /// Whether the result holds a recovery key made for the user, which the status strip shows only that once.
+    package var showsRecoveryKey: Bool {
+        if case .completed(.recoveryKeyCreated(.some)) = normalised {
+            return true
+        }
+        return false
+    }
+
     /// Whether the action changed what it was asked to change.
     package var succeeded: Bool {
         if case .completed = normalised {

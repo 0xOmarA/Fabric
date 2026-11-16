@@ -718,11 +718,13 @@ package enum EncryptionStatus: Sendable, Equatable {
         }
     }
 
-    /// Whether the card's controls wait: an action waits for confirmation or runs.
+    /// Whether the card's controls wait: an action waits for confirmation or runs, or a recovery key made for the user
+    /// is shown, which the next action would wipe before the user wrote it down (Done takes it away).
     package var isBusy: Bool {
         switch self {
         case .confirming, .running: true
-        case .none, .finished: false
+        case .finished(_, _, let recoveryKey, _): recoveryKey != nil
+        case .none: false
         }
     }
 }

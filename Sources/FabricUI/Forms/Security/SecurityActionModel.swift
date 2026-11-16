@@ -94,12 +94,10 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     }
 
     /// Starts `action`, or asks for confirmation first when it loses something. Ignored while another action runs or
-    /// waits for confirmation.
+    /// waits for confirmation, and while a recovery key made for the user is shown: it is shown only that once, so it
+    /// stays until the user presses Done.
     package func begin(_ action: SecurityAction) {
-        switch state {
-        case .idle, .finished:
-            break
-        case .confirming, .running:
+        guard !isBusy else {
             return
         }
         guard case .offered = availability(of: action) else {
@@ -113,11 +111,14 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
     }
 
-    /// Whether an action runs or waits for its confirmation: `begin` ignores every action meanwhile, so the pane's
-    /// controls and the input sheets' Continue wait too, rather than take input that would be dropped.
+    /// Whether an action runs or waits for its confirmation, or a recovery key made for the user is shown: `begin`
+    /// ignores every action meanwhile, so the pane's controls and the input sheets' Continue wait too, rather than take
+    /// input that would be dropped or, the next action's state replacing the finished one, wipe the key before the user
+    /// wrote it down.
     package var isBusy: Bool {
         switch state {
-        case .idle, .finished: false
+        case .idle: false
+        case .finished(_, let result): result.showsRecoveryKey
         case .confirming, .running: true
         }
     }
