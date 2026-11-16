@@ -2,9 +2,11 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricNet
 import FabricTestHarness
 import FabricTestTime
+import FabricUI
 import Foundation
 import Testing
 
@@ -19,7 +21,8 @@ import Testing
 struct SignInFinishRetryIntegrationTests {
     /// tuwunel: the first `POST /login` of the single sign-on is answered 502 at the proxy (the server never sees it), and
     /// the same token goes again 2 s later and signs in; then OAuth, whose first code exchange is answered 502 and whose
-    /// first `whoami` is forwarded and its answer dropped, signs in after 2 s each. tuwunel's `whoami` confirms both
+    /// first `whoami` reaches tuwunel but is answered 502 (a dropped answer would not do: the system's URL loading sends a
+    /// `GET` again by itself when its connection drops), signs in after 2 s each. tuwunel's `whoami` confirms both
     /// sessions, the browser was opened once per sign-in, and no token was revoked.
     @Test func singleSignOnAndOAuthOnTuwunelFinishAfterTheServerFailsOnce() async throws {
         let google = try await StandInIdentityProvider.shared()
@@ -38,15 +41,16 @@ struct SignInFinishRetryIntegrationTests {
                 .exactPath(Self.loginPath, method: .post), .replace(Self.badGateway, forward: .never), times: 1)
             _ = try await env.proxy.addRule(
                 ProxyMatch(method: .post, path: "^/_tuwunel/oidc/token$"), .replace(Self.badGateway, forward: .never), times: 1)
-            _ = try await env.proxy.addRule(.exactPath(Self.whoamiPath, method: .get), .dropAfterForward, times: 1)
+            _ = try await env.proxy.addRule(.exactPath(Self.whoamiPath, method: .get), .replace(Self.badGateway, forward: .after), times: 1)
 
             // Act
-            let sso = try await Self.finishing(env.clocks, pauses: [.seconds(2)]) {
-                try await Self.flows(env, continuingAs: ada.subject)
+            let pauses = ManualTimeSource()
+            let sso = try await Self.finishing(pauses, pauses: [.seconds(2)]) {
+                try await Self.flows(env.coordinator, pauses, continuingAs: ada.subject)
                     .signInWithSSO(on: env.homeserver, provider: .identityProvider(StandInProvider.google.clientID))
             }
-            let oauth = try await Self.finishing(env.clocks, pauses: [.seconds(2), .seconds(2)]) {
-                try await Self.flows(env, continuingAs: grace.subject).signInWithOAuth(metadata: metadata, on: env.homeserver)
+            let oauth = try await Self.finishing(pauses, pauses: [.seconds(2), .seconds(2)]) {
+                try await Self.flows(env.coordinator, pauses, continuingAs: grace.subject).signInWithOAuth(metadata: metadata, on: env.homeserver)
             }
             let log = try await env.proxy.log(since: mark)
             let ssoOwner = try await env.rawWhoami(sso.tokens.access)
@@ -55,7 +59,7 @@ struct SignInFinishRetryIntegrationTests {
             // Assert
             #expect(log.filter { $0.method == "POST" && $0.path == Self.loginPath }.map(\.status) == [502, 200])
             #expect(log.filter { $0.method == "POST" && $0.path == "/_tuwunel/oidc/token" }.map(\.status) == [502, 200])
-            #expect(log.filter { $0.method == "GET" && $0.path == Self.whoamiPath }.count == 2)
+            #expect(log.filter { $0.method == "GET" && $0.path == Self.whoamiPath }.map(\.status) == [502, 200])
             #expect(log.filter { $0.path.contains("revoke") || $0.path.hasSuffix("/logout") }.isEmpty)
             #expect(sso.userId.rawValue == ada.userID(on: server))
             #expect(ssoOwner == DeviceOwner(user: ada.userID(on: server), device: sso.deviceId.rawValue))
@@ -76,10 +80,11 @@ struct SignInFinishRetryIntegrationTests {
             try await google.addAccount(ada, to: .google)
             let mark = try await env.proxy.logMark()
             _ = try await env.proxy.addRule(.exactPath(Self.loginPath, method: .post), .replace(Self.badGateway, forward: .never))
-            let flows = Self.flows(env, continuingAs: ada.subject)
+            let pauses = ManualTimeSource()
+            let flows = await Self.flows(env.coordinator, pauses, continuingAs: ada.subject)
 
             // Act
-            let failure = await Self.failing(env.clocks, pauses: [.seconds(2), .seconds(4), .seconds(8), .seconds(16)]) { () async throws(SignInFailure) in
+            let failure = await Self.failing(pauses, pauses: [.seconds(2), .seconds(4), .seconds(8), .seconds(16)]) { () async throws(SignInFailure) in
                 _ = try await flows.signInWithSSO(on: env.homeserver, provider: .identityProvider(StandInProvider.google.clientID))
             }
             let logins = try await env.proxy.log(since: mark).filter { $0.method == "POST" && $0.path == Self.loginPath }
@@ -122,7 +127,7 @@ struct SignInFinishRetryIntegrationTests {
         try await google.addAccount(ada, to: .google)
         try await google.addAccount(grace, to: .google)
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
-        let clocks = TestTimeSource()
+        let clocks = ManualTimeSource()
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: try AccountKey("c54c54c54c54c54c54c54c54c54c54c5"), homeserver: homeserver),
@@ -133,13 +138,14 @@ struct SignInFinishRetryIntegrationTests {
         _ = try await proxy.addRule(.exactPath(Self.loginPath, method: .post), .replace(Self.badGateway, forward: .never), times: 1)
 
         // Act
-        let session = try await Self.finishing(clocks, pauses: [.seconds(2)]) {
-            try await Self.flows(coordinator, clocks, continuingAs: ada.subject).signInWithSSO(on: homeserver, provider: provider)
+        let pauses = ManualTimeSource()
+        let session = try await Self.finishing(pauses, pauses: [.seconds(2)]) {
+            try await Self.flows(coordinator, pauses, continuingAs: ada.subject).signInWithSSO(on: homeserver, provider: provider)
         }
         let afterFirst = try await proxy.logMark()
         _ = try await proxy.addRule(.exactPath(Self.loginPath, method: .post), .dropAfterForward, times: 1)
-        let refused = await Self.failing(clocks, pauses: [.seconds(2)]) { () async throws(SignInFailure) in
-            _ = try await Self.flows(coordinator, clocks, continuingAs: grace.subject).signInWithSSO(on: homeserver, provider: provider)
+        let refused = await Self.failing(pauses, pauses: [.seconds(2)]) { () async throws(SignInFailure) in
+            _ = try await Self.flows(coordinator, pauses, continuingAs: grace.subject).signInWithSSO(on: homeserver, provider: provider)
         }
         let first = try await proxy.log(since: mark).filter { $0.method == "POST" && $0.path == Self.loginPath }.prefix(2)
         let second = try await proxy.log(since: afterFirst).filter { $0.method == "POST" && $0.path == Self.loginPath }
@@ -166,17 +172,11 @@ struct SignInFinishRetryIntegrationTests {
     /// A proxy's 502 page.
     private static let badGateway = ReplacementResponse(status: 502, body: .text("<html>Bad Gateway</html>"), contentType: "text/html")
 
-    /// Sign-in flows over the environment's coordinator whose browser sheet is the loopback browser continuing as `account`,
-    /// with exact pauses.
+    /// Sign-in flows over `coordinator` whose browser sheet is the loopback browser continuing as `account`, with exact
+    /// pauses on `clocks`: a manual clock of the executor's own, apart from the coordinator's, so that the only sleeps on
+    /// it are the sign-in's pauses (the coordinator's request timeouts sleep on its own clock, which never moves).
     @MainActor
-    private static func flows(_ env: LoginEnvironment, continuingAs account: String) -> SignInFlows {
-        flows(env.coordinator, env.clocks, continuingAs: account)
-    }
-
-    /// Sign-in flows over `coordinator` on `clocks` whose browser sheet is the loopback browser continuing as `account`,
-    /// with exact pauses.
-    @MainActor
-    private static func flows(_ coordinator: RequestCoordinator, _ clocks: TestTimeSource, continuingAs account: String) -> SignInFlows {
+    private static func flows(_ coordinator: RequestCoordinator, _ clocks: ManualTimeSource, continuingAs account: String) -> SignInFlows {
         SignInFlows(
             sender: coordinator, authenticator: SystemWebAuthenticator(starter: LoopbackBrowser(account: account)), channel: .tests,
             estimate: ServerClockEstimate(time: clocks.timeSource), time: clocks.timeSource, jitter: .none)
@@ -184,7 +184,7 @@ struct SignInFinishRetryIntegrationTests {
 
     /// Runs `body` while moving `clocks` through `pauses`, each once the sign-in sleeps; returns its value.
     private static func finishing<Value: Sendable>(
-        _ clocks: TestTimeSource, pauses: [Duration], _ body: @escaping @Sendable () async throws -> Value
+        _ clocks: ManualTimeSource, pauses: [Duration], _ body: @escaping @Sendable () async throws -> Value
     ) async throws -> Value {
         try await run(clocks, pauses: pauses) { () async -> Result<Value, any Error> in
             do {
@@ -197,7 +197,7 @@ struct SignInFinishRetryIntegrationTests {
 
     /// Runs `body`, which must fail, while moving `clocks` through `pauses`; returns its failure.
     private static func failing<Failure: Error & Sendable>(
-        _ clocks: TestTimeSource, pauses: [Duration], _ body: @escaping @Sendable () async throws(Failure) -> Void
+        _ clocks: ManualTimeSource, pauses: [Duration], _ body: @escaping @Sendable () async throws(Failure) -> Void
     ) async -> Failure? {
         let result = await run(clocks, pauses: pauses) { () async -> Result<Void, Failure> in
             do throws(Failure) {
@@ -217,7 +217,7 @@ struct SignInFinishRetryIntegrationTests {
     /// that is not the one expected cancels `body`, so a sign-in that does not pause as expected ends the test instead of
     /// leaving it waiting.
     private static func run<Value: Sendable>(
-        _ clocks: TestTimeSource, pauses: [Duration], _ body: @escaping @Sendable () async -> Value
+        _ clocks: ManualTimeSource, pauses: [Duration], _ body: @escaping @Sendable () async -> Value
     ) async -> Value {
         let work = Task { await body() }
         let driver = Task {
@@ -239,7 +239,7 @@ struct SignInFinishRetryIntegrationTests {
     /// Waits for the sign-in to sleep before each of `pauses` and moves the clock to its wake-up, which must be exactly
     /// the pause; `false` (recorded as an issue) when the clock's next sleeper waits for anything else, and `false`
     /// without an issue when the driver is cancelled because the sign-in ended.
-    private static func advance(_ clocks: TestTimeSource, through pauses: [Duration]) async -> Bool {
+    private static func advance(_ clocks: ManualTimeSource, through pauses: [Duration]) async -> Bool {
         for pause in pauses {
             guard await clocks.continuous.sleepers(atLeast: 1) == .reached else {
                 return false
