@@ -63,19 +63,26 @@ extension MainWindowController {
             }
             self.askToAdminister(action, on: on, user: user, name: name, sheet: sheet)
         }
-        sheet.onCancel = { [weak self, weak sheet] in
-            if let sheet, let host = self?.details.sheet, host.presentedViewControllers?.contains(sheet) == true {
-                host.dismiss(sheet)
+        // One of the account's sheets, over the details sheet: it ends when the account leaves (`AccountUIScope.attach`).
+        let holder = Self.topmostSheet(of: details.sheetWindow ?? window)
+        let sheetWindow = Self.formSheet(for: sheet, titled: L10n.serverAdminTitle())
+        let presentation = session.ui.attach(sheetWindow, to: holder, as: .form) { [weak self, weak sheet] in
+            if let sheet, self?.details.administration === sheet {
+                self?.details.administration = nil
             }
+        }
+        guard let presentation else {
+            return
+        }
+        sheet.onCancel = { [weak self, weak presentation, weak sheetWindow, weak holder] in
             self?.details.administration = nil
+            presentation?.end()
+            if let sheetWindow, let holder {
+                AccountUIScope.end(sheetWindow, on: holder)
+            }
+            sheetWindow?.close()
         }
         details.administration = sheet
-        // Presented only over a details sheet on screen, as the Settings tab's stacked sheets are (`presentSheet`).
-        if let host = details.sheet, FormKit.window(of: host.view)?.isVisible == true {
-            host.presentSheet(sheet)
-        } else {
-            _ = sheet.view
-        }
         readAdministration(of: user, into: sheet, session: session)
     }
 

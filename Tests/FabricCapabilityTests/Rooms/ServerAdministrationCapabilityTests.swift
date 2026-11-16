@@ -1,6 +1,7 @@
 import AppKit
 @testable import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
