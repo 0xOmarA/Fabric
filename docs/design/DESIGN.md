@@ -16061,7 +16061,9 @@ In the sign-in window after the account exists, one page each, in this order, ea
    on the button row: "Use Another Device" (`laptopcomputer.and.iphone`, added to 2.8, only when another device of the
    account can verify this one) and "Use Recovery Key" (`key.fill`, only when the account has recovery), which run 3.14's Verify This Mac flow in this window. Skip for
    Now after them; no primary, because the choice is one of the two method buttons.
-2. Keep Your Messages Safe, only without recovery. Set Up Recovery's failure says the action's own reason, then "You
+2. Keep Your Messages Safe, only without recovery, and only where Set Up Recovery can work: not on a Mac that does not
+   hold an identity another device published, unless Verify This Mac comes first (an identity this Mac is still
+   publishing counts as its own). Set Up Recovery's failure says the action's own reason, then "You
    can set it up later in Settings › Privacy & security.", with Try Again and Later. A key backup's own key entered on
    the recovery key page opens the backup and verifies nothing: the page returns with "Your backup key was accepted.
    Fabric is restoring your messages from the key backup." and its ways. The recovery key display of 3.14 (the key in groups of four, Copy
