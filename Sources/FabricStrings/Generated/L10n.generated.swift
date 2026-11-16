@@ -1086,6 +1086,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Window menu item that shows the call window.
     case menuCallWindow
 
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    case menuAnswerCall
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    case menuDeclineCall
+
     /// Title of the Help menu.
     case menuHelp
 
@@ -6137,6 +6143,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuCallWindow:
             L10nTemplate(segments: [
                 .literal("Call Window"),
+            ])
+        case .menuAnswerCall:
+            L10nTemplate(segments: [
+                .literal("Answer Call"),
+            ])
+        case .menuDeclineCall:
+            L10nTemplate(segments: [
+                .literal("Decline Call"),
             ])
         case .menuHelp:
             L10nTemplate(segments: [
@@ -14627,6 +14641,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuCallWindow(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuCallWindow, arguments: [])
+    }
+
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAnswerCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAnswerCall, arguments: [])
+    }
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuDeclineCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuDeclineCall, arguments: [])
     }
 
     /// Title of the Help menu.
