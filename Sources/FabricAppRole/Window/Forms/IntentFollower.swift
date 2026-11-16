@@ -93,6 +93,9 @@ nonisolated package struct IntentFollower: Sendable {
                     switch header.state {
                     case .failed: return .ended(Self.failure(of: header.terminalReason))
                     case .cancelled: return .ended(.connection(.cancelled))
+                    case .parked where header.parkReason == .known(.noConnection):
+                        // Held after an hour without a connection: nothing was made, and nothing will be by itself.
+                        return .ended(.heldNoConnection)
                     case .pending, .awaitingObservation, .parked, .succeeded: return .running
                     }
                 }
