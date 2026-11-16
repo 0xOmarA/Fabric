@@ -346,16 +346,18 @@ struct Tuning {
         other = getter + "00000001000e1860\tadrp\tx8, 1 ; 0x1\n00000001000e1864\tldrb\tw0, [x8]\n"
         self.assertEqual([check.compiled_index(t) for t in (release, tests, other)], [0, 2, None])
         names = ("app.fabric.mac.tests", "Fabric Tests")
+        asked = ("app.fabric.mac", "Fabric")
         real = {"CFBundleIdentifier": "app.fabric.mac", "CFBundleDisplayName": "Fabric"}
-        self.assertEqual(check.channel_problems(real, 0, cases, "release", names), [])
+        self.assertEqual(check.channel_problems(real, 0, cases, "release", names, asked), [])
         copy = {"CFBundleIdentifier": "app.fabric.mac.acceptance.shared", "CFBundleDisplayName": "Fabric Tests",
                 "FabricBuildChannel": "tests"}
-        problems = check.channel_problems(copy, 2, cases, "release", names)
-        self.assertEqual(len(problems), 3, problems)
-        self.assertIn("compiled as the tests channel", problems[0])
-        self.assertEqual(check.channel_problems(real, 1, cases, "release", names),
+        problems = check.channel_problems(copy, 2, cases, "release", names, asked)
+        self.assertEqual(len(problems), 4, problems)
+        self.assertIn("not the release channel's app.fabric.mac", problems[0])
+        self.assertIn("compiled as the tests channel", problems[1])
+        self.assertEqual(check.channel_problems(real, 1, cases, "release", names, asked),
                          ["the executable was compiled as the development channel"])
-        self.assertIn("cannot be read", check.channel_problems(real, None, cases, "release", names)[0])
+        self.assertIn("cannot be read", check.channel_problems(real, None, cases, "release", names, asked)[0])
 
     def test_an_executable_that_cannot_be_read_fails_the_check(self) -> None:
         before = len(check.failures)
