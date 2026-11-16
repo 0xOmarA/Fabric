@@ -90,7 +90,7 @@ package struct GetTurnServerResponse: JSONCodable, Equatable {
         username = try json.decode(String.self, at: "username")
         password = try json.decode(Passphrase.self, at: "password")
         uris = try json.decode([String].self, at: "uris")
-        ttl = try json.decode(Int64.self, at: "ttl")
+        ttl = WireNumber.integer(try json.decode(Int64.self, at: "ttl"))
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

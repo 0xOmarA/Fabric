@@ -70,6 +70,7 @@ package actor AgentLifecycle {
         if case .exitDuplicate = await machine.runAgent(startup) {
             return .duplicateInstance
         }
+        await parts.updateNotice.withdraw()
         let pair = TrackedStream<LifecycleInput>.makeStream()
         let inbox = pair.stream
         let sink = pair.continuation
@@ -99,6 +100,9 @@ package actor AgentLifecycle {
                     update = await serving.apply(.lingerElapsed)
                 case .event(.diskChanged), .event(.safetyPassRan):
                     if case .updated = await checkDisk() {
+                        if delivers {
+                            await parts.updateNotice.schedule()
+                        }
                         await stop(episode, in: &group)
                         return .updated
                     }
@@ -118,6 +122,15 @@ package actor AgentLifecycle {
     /// The phase last recorded.
     package var currentPhase: AgentPhase {
         phase
+    }
+
+    /// Whether the agent delivers notifications now: an episode of the standard posting profile (PN 1.4's update notice
+    /// is only for an agent whose stop leaves notifications missing).
+    private var delivers: Bool {
+        guard case .plan(.own(let plan)) = planned, case .standard = plan.posting else {
+            return false
+        }
+        return true
     }
 
     /// Moves `episode` to the plan `update` reports; an unchanged `own` plan whose runtime could not be built is tried

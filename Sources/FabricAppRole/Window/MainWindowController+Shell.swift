@@ -720,13 +720,20 @@ extension MainWindowController: MenuBarFacts {
         guard let raw = sender.representedObject as? String, let row = signedInAccounts.first(where: { $0.key.rawValue == raw }) else {
             return
         }
+        // Choosing the shown account is a choice too: a switch to another account still waiting for its session lands
+        // nowhere after it.
+        let ticket = startNavigation()
         guard row.key != session?.surface.key else {
             return
         }
         let opener = openAccount
         tasks.spawn { [weak self] in
             let opened: AccountSession
-            switch await opener(row.key) {
+            let opening = await opener(row.key)
+            guard self?.isLatestNavigation(ticket) != false else {
+                return
+            }
+            switch opening {
             case .opened(let session):
                 opened = session
             case .notSignedIn:

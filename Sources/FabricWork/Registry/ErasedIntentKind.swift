@@ -18,6 +18,8 @@ protocol ErasedIntentKind: Sendable {
     var permittedLanes: Set<LaneKind> { get }
     /// What happens to a succeeded row.
     var succeededRetention: SucceededRetention { get }
+    /// How long an intent on a lane of `lane` may wait for a connection before it is held.
+    func connectivityBound(on lane: LaneKind) -> Duration?
     /// The raw value of the first step.
     var initialStep: String { get }
     /// The placement of a stored step; `nil` when this build does not know the raw value.
@@ -115,6 +117,8 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
     var permittedLanes: Set<LaneKind> { Kind.permittedLanes }
     /// `Kind.succeededRetention`.
     var succeededRetention: SucceededRetention { Kind.succeededRetention }
+    /// `Kind.connectivityBound(on:)`.
+    func connectivityBound(on lane: LaneKind) -> Duration? { Kind.connectivityBound(on: lane) }
     /// `Kind.initialStep`'s raw value.
     var initialStep: String { Kind.initialStep.rawValue }
 

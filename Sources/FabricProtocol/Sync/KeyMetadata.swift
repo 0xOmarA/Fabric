@@ -59,7 +59,7 @@ extension OneTimeKeyCounts: JSONDecodable {
         var counts: [String: Int64] = [:]
         for member in try json.members() {
             do {
-                counts[member.key.rawValue] = try member.value.int64()
+                counts[member.key.rawValue] = WireNumber.count(try member.value.int64())
             } catch {
                 throw error.prefixed(with: .key(member.key))
             }
