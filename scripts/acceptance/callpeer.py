@@ -109,5 +109,7 @@ def wait_phase(t: kit.Row, peer: CallPeer, phase: str, timeout: float, call_id: 
 
 
 def call_events(user: matrix.User, room: str, kind: str) -> List[Dict[str, Any]]:
-    """Every `m.call.<kind>` event of `room` the server serves `user`, oldest first."""
-    return [e for e in reversed(user.messages(room, limit=100)) if e.get("type") == f"m.call.{kind}"]
+    """Every `m.call.<kind>` event of `room` the server serves `user`, oldest first, from the room's whole history (not
+    its newest page). The rows' call rooms are unencrypted, so a call event reads as its own type; a row checking that
+    one is absent also finds one it knows is there in the same read."""
+    return [e for e in user.history(room) if e.get("type") == f"m.call.{kind}"]

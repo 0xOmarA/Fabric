@@ -1,5 +1,6 @@
 internal import FabricAPI
 internal import FabricCore
+internal import FabricStrings
 package import FabricWork
 
 /// Why a room administration request did not take effect, as the room forms show it: the request's own failure, or the
@@ -9,6 +10,8 @@ nonisolated package enum RoomAdminFailure: Sendable, Equatable {
     case connection(ConnectionNotice)
     /// The account's store could not take the queued work.
     case storage
+    /// It waited an hour without a connection and was held: nothing was done, and nothing will be by itself.
+    case heldNoConnection
 
     /// What a queued command's terminal reason tells the user: the server's refusal keeps its code, and a request the
     /// server's facts withheld before it was sent reads as the refusal the server would have given (`M_FORBIDDEN`).
@@ -32,6 +35,7 @@ nonisolated package enum RoomAdminCopy {
     package static func failure(_ failure: RoomAdminFailure) -> String {
         switch failure {
         case .storage: "Fabric could not save this on your Mac."
+        case .heldNoConnection: L10n.roomAdminHeldNoConnection()
         case .connection(.refused(let kind)): refusal(kind)
         case .connection(let notice): AuthCopy.connection(notice)
         }
