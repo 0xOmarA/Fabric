@@ -269,7 +269,36 @@ extension TimelineViewController {
             return false
         }
         menuCard = card
+        menuCardItem = item.id
+        menuCardTimeline = model?.key
         return true
+    }
+
+    /// Opens the message menu of the shown row `id` as Slack's card from `anchor` (the thread card's ⋯ opens its root's),
+    /// kept by this timeline so it closes with its conversation and its message (`closeMenuCard`). False when the row is
+    /// not shown or offers nothing.
+    @discardableResult
+    package func openMessageMenuCard(of id: TimelineRowID, from anchor: NSView) -> Bool {
+        guard let menu = messageMenu(of: id), let card = MenuCard.show(menu, from: anchor, onClose: { [weak self] _ in self?.itemMenuClosed() }) else {
+            return false
+        }
+        menuCard = card
+        menuCardItem = id
+        menuCardTimeline = model?.key
+        return true
+    }
+
+    /// Closes the message menu card this timeline opened, if one shows: its conversation was replaced or hidden, or its
+    /// message left the transcript.
+    package func closeMenuCard() {
+        menuCard?.close(.cancelled)
+    }
+
+    /// The card `openMessageMenuCard` opened closed.
+    private func itemMenuClosed() {
+        menuCard = nil
+        menuCardItem = nil
+        menuCardTimeline = nil
     }
 
     /// A secondary click on `row` at `point`: its message menu opens there.
@@ -283,6 +312,8 @@ extension TimelineViewController {
     private func messageMenuClosed() {
         menuItem = nil
         menuCard = nil
+        menuCardItem = nil
+        menuCardTimeline = nil
         hoverBar.pressMore(false)
         let place = pointerReport.map { pointerPlace(at: $0.point, crossing: $0.crossing) } ?? .nothing
         pointerOver = place
@@ -359,11 +390,14 @@ extension TimelineViewController {
     /// scrolled into view and has a row view (the thread card's ⋯ opens the root's while the card shows its newest
     /// replies); nil when the row is not shown or offers nothing.
     package func messageMenu(of id: TimelineRowID) -> NSMenu? {
-        guard let item = displayed.first(where: { $0.id == id }) else {
+        guard let model, let item = displayed.first(where: { $0.id == id }) else {
             return nil
         }
         let actions = TimelineRowAction.available(for: item, in: rowContext)
-        let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(itemMenuAction(_:))) { ItemMenuChoice(action: $0, item: item) } ?? NSMenu()
+        let timeline = model.key
+        let menu =
+            MessageMenu.menu(of: actions, target: self, selector: #selector(itemMenuAction(_:))) { ItemMenuChoice(action: $0, item: item, timeline: timeline) }
+            ?? NSMenu()
         addReceipts(to: menu, for: item)
         return menu.items.isEmpty ? nil : menu
     }
@@ -417,8 +451,10 @@ extension TimelineViewController {
     }
 
     /// An item of a menu `messageMenu(of:)` built was chosen.
+    /// It acts only while the timeline shows the conversation the menu was opened in: a menu that outlived it (opened in
+    /// one room, chosen after another took its place) does nothing rather than pair a message of one room with another.
     @objc func itemMenuAction(_ sender: NSMenuItem) {
-        guard let choice = sender.representedObject as? ItemMenuChoice else {
+        guard let choice = sender.representedObject as? ItemMenuChoice, model?.key == choice.timeline else {
             return
         }
         perform(choice.action, on: choice.item)
@@ -516,17 +552,20 @@ package enum PointerPlace: Equatable {
     case nothing
 }
 
-/// A message menu item's action and the item it acts on.
+/// A message menu item's action, the item it acts on and the timeline the menu was opened in.
 private final class ItemMenuChoice: NSObject {
     /// The action.
     let action: TimelineRowAction
     /// The item.
     let item: TimelineItem
+    /// The timeline (account, room and thread) shown when the menu was built.
+    let timeline: TimelineKey
 
-    /// A choice of `action` on `item`.
-    init(action: TimelineRowAction, item: TimelineItem) {
+    /// A choice of `action` on `item`, opened in `timeline`.
+    init(action: TimelineRowAction, item: TimelineItem, timeline: TimelineKey) {
         self.action = action
         self.item = item
+        self.timeline = timeline
     }
 }
 
