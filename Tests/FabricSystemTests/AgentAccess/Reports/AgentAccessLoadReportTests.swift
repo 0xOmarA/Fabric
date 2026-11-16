@@ -70,7 +70,7 @@ enum AccessLoadReportRun {
 
     /// Four clients each in `wait_for_events` (50 s, with a progress token), each renewed when it answers, for `window`.
     static func waiting(clients: Int, window: Duration) async throws -> AccessWaitingReport {
-        try await withAgent(clients: clients, beforeClients: { _, _, _ in Int64(0) }) { scenario, agent, peers, _ in
+        try await withAgent(clients: clients, lifted: false, beforeClients: { _, _, _ in Int64(0) }) { scenario, agent, peers, _ in
             let ended = ContinuousClock.now.advanced(by: window)
             let measuring = Task { try await IdleMeasurement.measure(agent.pid, proxy: scenario.proxy, for: window) }
             let answers = try await withThrowingTaskGroup(of: Int.self) { group in
@@ -96,7 +96,7 @@ enum AccessLoadReportRun {
     /// reads with a wait pending, one 4 MiB media read among them, the footprint sampled every second; then, a minute
     /// after they disconnected, the footprint again.
     static func footprint(clients: Int, calls: Int) async throws -> AccessFootprintReport {
-        try await withAgent(clients: clients, beforeClients: { _, agent, _ in
+        try await withAgent(clients: clients, lifted: true, beforeClients: { _, agent, _ in
             try await Task.sleep(for: .seconds(60))
             return try await agent.footprintReading().bytes
         }) { scenario, agent, peers, baseline in
@@ -149,16 +149,17 @@ enum AccessLoadReportRun {
     }
 
     /// Runs `body` with an agent owning alice's account and `clients` clients approved Read Only through an app host that
-    /// then quits, connected through the shipped relay; `beforeClients` runs once the agent owns the account again and
-    /// before any client connects.
+    /// then quits, connected through the shipped relay, the per-client rate limits lifted when `lifted` (12.1: the
+    /// footprint mix makes its 1,000 calls per client as fast as they answer, as AA-B8's throughput run does);
+    /// `beforeClients` runs once the agent owns the account again and before any client connects.
     private static func withAgent<Value: Sendable, Result: Sendable>(
-        clients: Int, beforeClients: @escaping @Sendable (SystemScenario, SystemHost, SystemAccount) async throws -> Value,
+        clients: Int, lifted: Bool, beforeClients: @escaping @Sendable (SystemScenario, SystemHost, SystemAccount) async throws -> Value,
         _ body: @escaping @Sendable (SystemScenario, SystemHost, [MCPClientPeer], Baseline<Value>) async throws -> Result
     ) async throws -> Result {
         try await SystemScenario.with { scenario in
             let preferences = try await DevicePreferences.open(FabricPaths(root: scenario.root), profile: .host, signals: SilentSignals())
             try await preferences.setAgentAccess(.on)
-            let agent = try await scenario.launch(.agent, arguments: IdleAccess.on.arguments)
+            let agent = try await scenario.launch(.agent, arguments: IdleAccess.on.arguments + (lifted ? ["--rate-limits", "lifted"] : []))
             let account = try await scenario.signIn("alice", through: agent)
             let owned = try await agent.waitForOwning(account.key)
             let listening = try await agent.next(event: "accessListening") { _ in true }
