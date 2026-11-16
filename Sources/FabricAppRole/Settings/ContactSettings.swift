@@ -49,6 +49,8 @@ package final class ContactSettings {
     package private(set) var findMe = FindMeOffer.unknown
     /// Whether the chosen identity server finds the account by each listed address, as last looked up.
     package internal(set) var findable: [String: FindMeLookup] = [:]
+    /// The number of the last find-me lookup started: an older one that ends later is dropped.
+    var findableReads = 0
 
     /// The backend over `parts`.
     package init(parts: ContactParts) {

@@ -331,6 +331,42 @@ struct IdentityServerCapabilityTests {
         }
     }
 
+    /// Alice's address is bound and its box checked. Account Information is opened again, and its lookup waits at the
+    /// identity server; meanwhile she unchecks the box, the address is unbound and the read-back's lookup finds nobody.
+    /// The older lookup, answered last, does not check the box again: it stays unchecked, as the identity server holds
+    /// it. Before, the box ticked itself again though the address was unbound.
+    @Test(.timeLimit(.minutes(3)))
+    func anOlderFindMeLookupThatLandsLastDoesNotCheckTheBoxAgain() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            try await scenario.giveEmail("alice@example.org", to: alice)
+            try await scenario.setAccountData("m.identity_server", to: ["base_url": .string("https://id.capability.test")], of: alice)
+            let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice)
+            _ = try await app.signIn(alice)
+            let first = try await app.openAccountInformation()
+            try await app.settle("the find-me box") { first.facts.findMe?.boxes["alice@example.org"] != nil }
+            await app.perform(.findMe("alice@example.org", true), on: first)
+            try await app.settle("the confirmation sheet") { first.findMeSheet != nil }
+            await app.perform(.submitFindMeCode(IdentityServerStandIn.code), on: first)
+            try await app.settle("the box checked") { first.facts.findMe?.boxes["alice@example.org"] == .checked }
+            identity.holdNext("/lookup")
+
+            // Act
+            let form = try await app.openAccountInformation()
+            try await app.settle("the reopened pane's lookup held") { identity.heldCount == 1 }
+            await app.perform(.findMe("alice@example.org", false), on: form)
+            try await app.settle("the box unchecked") { form.facts.findMe?.boxes["alice@example.org"] == .unchecked }
+            identity.releaseHeld()
+            try await app.settle("the older lookup's answer") { identity.heldCount == 0 }
+            let shown = form.facts.findMe?.boxes["alice@example.org"]
+
+            // Assert
+            #expect(identity.bindings.isEmpty)
+            #expect(shown == .unchecked)
+        }
+    }
+
     /// Defect B23-1: on tuwunel's own answer, which disables `m.3pid_changes`, Account Information draws no Add Email or
     /// Phone Number pull-down (it could only fail) and says in its place that the server does not allow it; the same
     /// account behind an answer that allows it gets the pull-down.

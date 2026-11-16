@@ -10,8 +10,12 @@ internal import os
 /// sends nothing to an identity server the account has not used from this Mac.
 extension ContactSettings {
     /// Looks the listed addresses up at the chosen identity server; every address is `unknown` when the lookup cannot
-    /// run on those terms or fails, and nothing is kept while "Let people find me" is not offered.
+    /// run on those terms or fails, and nothing is kept while "Let people find me" is not offered. A lookup that ends
+    /// after a later one started (opening Settings, then the read-back after an unbind) is dropped, so the boxes never
+    /// show an answer older than the newest asked.
     package func readFindable() async {
+        findableReads += 1
+        let number = findableReads
         guard case .offered = findMe, case .loaded(let list) = contacts else {
             publishFindable([:])
             return
@@ -21,7 +25,7 @@ extension ContactSettings {
         do throws(AccountIdentityUnavailable) {
             lookup = try await parts.identity.lookup()
         } catch {
-            publishFindable(Dictionary(addresses.map { ($0.0, .unknown) }, uniquingKeysWith: { first, _ in first }))
+            publishFindable(Dictionary(addresses.map { ($0.0, .unknown) }, uniquingKeysWith: { first, _ in first }), of: number)
             return
         }
         let found: IdentityLookupResult
@@ -29,12 +33,13 @@ extension ContactSettings {
             found = try await lookup.lookUp(addresses.map(\.1), interaction: .passive, trace: TraceID.random())
         } catch {
             Log.ui.notice("the find-me lookup did not run: \(cases: error)")
-            publishFindable(Dictionary(addresses.map { ($0.0, .unknown) }, uniquingKeysWith: { first, _ in first }))
+            publishFindable(Dictionary(addresses.map { ($0.0, .unknown) }, uniquingKeysWith: { first, _ in first }), of: number)
             return
         }
         let user = parts.user
         publishFindable(
-            Dictionary(addresses.map { ($0.0, found.user(for: $0.1) == user ? FindMeLookup.found : .notFound) }, uniquingKeysWith: { first, _ in first }))
+            Dictionary(addresses.map { ($0.0, found.user(for: $0.1) == user ? FindMeLookup.found : .notFound) }, uniquingKeysWith: { first, _ in first }),
+            of: number)
     }
 
     /// The lookup address of a listed contact: an email address, or a phone number in international form.
@@ -46,9 +51,10 @@ extension ContactSettings {
         }
     }
 
-    /// Publishes `next` when it differs.
-    private func publishFindable(_ next: [String: FindMeLookup]) {
-        guard next != findable else {
+    /// Publishes `next`, the answer of lookup `number` (the newest when none is named), when it differs and no later
+    /// lookup started.
+    private func publishFindable(_ next: [String: FindMeLookup], of number: Int? = nil) {
+        guard number.map({ $0 == findableReads }) ?? true, next != findable else {
             return
         }
         findable = next
