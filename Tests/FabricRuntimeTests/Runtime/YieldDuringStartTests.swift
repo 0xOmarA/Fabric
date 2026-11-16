@@ -13,7 +13,9 @@ import Testing
 /// under the lock and its runtime's start there is no runtime to tear down, and the yield used to be dropped, so the
 /// runtime then owned an account that was signing out, kept syncing, and the logout journal's wipe waited for its lock
 /// for good. The start is held at the coordinator's read of the account's agent grants, the last await before the
-/// runtime starts, while the account enters `loggingOut`, the yield comes and the wipe asks for the lease.
+/// runtime starts, while the account enters `loggingOut`, the yield comes and the wipe asks for the lease. The test waits
+/// for the wipe itself (its hand-over ends after the runtime's teardown, which closes files outside the clock's count);
+/// without the fix it never returns, and the test runner's stall report ends the test and names it.
 @Suite(.serialized, .scratchDirectory)
 struct YieldDuringStartTests {
     /// The yield is kept and applied once the runtime exists: it tears down, hands its held lock to the waiting wipe, and
@@ -48,11 +50,9 @@ struct YieldDuringStartTests {
 
         // Act
         gate.open()
-        await time.settle()
+        await wipe.value
         let origin = leased.withLock { $0 }
         let refusal = refused.withLock { $0 }
-        wipe.cancel()
-        await wipe.value
         await coordinator.yieldAll(.terminating)
         await running.value
 
