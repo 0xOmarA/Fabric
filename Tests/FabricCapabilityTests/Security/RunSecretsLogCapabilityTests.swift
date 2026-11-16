@@ -16,7 +16,7 @@ import Testing
 #if DEBUG
 /// No secret a whole encrypted session held reaches a log line, at any level, private values included (requirement 8,
 /// "Logging"; backbone 7.3), through the app as it ships against tuwunel and Synapse: the run-time half of what
-/// lint L48 (`scripts/check-unloggable.sh`) proves at compile time, for the values themselves, whatever type carried them.
+/// lint L49 (`scripts/check-unloggable.sh`) proves at compile time, for the values themselves, whatever type carried them.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RunSecretsLogCapabilityTests {

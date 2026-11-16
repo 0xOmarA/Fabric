@@ -37,10 +37,10 @@
 #   --sources-root DIR   the folder whose Sources the graphs' locations are under (default: this repository; lint
 #                        passes its --root, a fixture's copy in lint's tests)
 #   --graphs-only        judge every holder by its conformances in the graphs and compile nothing: lint's own fixtures,
-#                        which have graphs and no modules (lint L48 passes it only for a root without Package.swift)
+#                        which have graphs and no modules (lint L49 passes it only for a root without Package.swift)
 #
 # Every failure names the type and, when the table came from the graphs, its declaration (`(<file>:<line>)`), which
-# lint L48 reports the finding at.
+# lint L49 reports the finding at.
 #   --modules-dir DIR    a folder holding compiled .swiftmodule files, given once per folder: the table's modules and
 #                        FabricCore, whose facade every snippet logs through (default: the SwiftPM build of the
 #                        table's modules and FabricCore)

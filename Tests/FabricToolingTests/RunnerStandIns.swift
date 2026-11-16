@@ -19,7 +19,7 @@ import Foundation
 /// when set; each `swift test` call also records, in
 /// `eventFieldsLog`, the value it was given for `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` (`unset` without one),
 /// and in `widthLog` the one for `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`. `scripts/lint.sh` exits with
-/// `FAKE_LINT_STATUS` (default 0), or, when called with `--rules L6,L48` (the runner's second lint, after its build), with
+/// `FAKE_LINT_STATUS` (default 0), or, when called with `--rules L6,L49` (the runner's second lint, after its build), with
 /// `FAKE_LINT_L6_STATUS` when that is set. For the
 /// platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and the
 /// driver is the scripted one of `driverOverrides` (`FABRIC_DRIVER_TEST_OVERRIDES`, which replaces the seams of
@@ -224,7 +224,7 @@ struct RunnerStandIns {
                 >> "$LINT_LOG"
             \(recordEnvironment("lint"))
             status="${FAKE_LINT_STATUS:-0}"
-            case " $* " in *" --rules L6,L48 "*) status="${FAKE_LINT_L6_STATUS:-$status}" ;; esac
+            case " $* " in *" --rules L6,L49 "*) status="${FAKE_LINT_L6_STATUS:-$status}" ;; esac
             exit "$status"
             """,
             to: scripts.appending(path: "lint.sh"))
