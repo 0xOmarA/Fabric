@@ -1179,7 +1179,9 @@ file on the reveal allowlist (backbone 7.3). No URL ever carries a token
 #### 1.3.4 Classification
 
 `FailureClassifier.classify(_ outcome: TransportOutcome, effect: EffectClass, generation: CredentialGeneration) -> NetworkFailure`
-is a pure function; every rule is a unit test with a recorded `TransportOutcome`.
+is a pure function; every rule is a unit test with a recorded `TransportOutcome`. Its rows for an HTTP answer that is
+not a success live in FabricAPI's `AnswerClassifier`, which it calls, so the in-memory test server
+(`ServerAnswerClassification`) classifies its error answers by the same rule instead of a copy.
 
 | Observation | Rule | `NetworkFailure` |
 |-------------|------|------------------|

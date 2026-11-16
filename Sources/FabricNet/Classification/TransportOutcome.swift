@@ -43,16 +43,6 @@ package struct TransportResponse: Sendable {
     }
 }
 
-/// Whether the request that produced an answer carried the `Authorization` Fabric put on it (ES 1.3.3).
-///
-/// Authenticated media may be redirected (307/308) to a content delivery network; the transport removes the token
-/// from every hop that leaves the homeserver's origin, and the answer then comes from a server that never saw it.
-package enum CredentialDelivery: Sendable, Hashable {
-    /// Every hop carried what Fabric set: the token, or nothing for a request sent without one.
-    case asSent
-    /// A redirect left the request's origin, so `Authorization` was removed from that hop and every later one.
-    case withheldOnRedirect
-}
 
 /// Whether a request left the machine, read from URLSession's task metrics (`requestStartDate`, E10).
 package enum RequestStart: Sendable, Hashable {

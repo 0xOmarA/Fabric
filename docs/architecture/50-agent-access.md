@@ -5113,8 +5113,9 @@ try await MCPScenario.with(owner: .app, era: .modern, fixtures: .off) { kit in
   `Sources/FabricHostKit/Probes/HostProbe.swift` and `ProbeQueries.swift` (probes), each package of the chain adding its
   own named part (PLAN 0): W12.10 the `--mcp-relay` mode and the protocol-only host mode over a fake `MCPHandler`,
   which `sdkSpeaksToTheProtocolLayerInBothEras` runs against; W12.11 the probes `agentOperations`, `servingPlan`,
-  `arrivalJournal` and `parkedAgentWork` and the test-only control line `setAccessDemand {accounts}`, which feeds
-  `ServingStanding` the demand `AccessDemand` will publish, so W12.11's own system checks run before W12.7 exists;
+  `arrivalJournal` and `parkedAgentWork` (its test-only control line `setAccessDemand {accounts}`, which fed
+  `ServingStanding` a demand by hand before `AccessDemand` existed, was removed on 2026-11-16: a host's demand now comes
+  only from agent access's own `AccessDemand`, through `HostDemandSink`);
   W12.7e everything else below, except `--agent-access fixtures`, which comes with W12.7f's fixtures (CR-W12-105),
   `--registrations fixtures`, which comes with W12.7g's fixture kinds, and `approveAgentClient`'s `consented`, which
   comes with W12.7i (CR-W12-113). The options: `--agent-access off|on|fixtures`, `--access-port <port>|any` (`any`: a port the system picks, named in `accessListening`), `--mcp-relay
