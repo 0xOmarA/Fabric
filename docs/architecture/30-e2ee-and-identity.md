@@ -1766,7 +1766,13 @@ not depend on FabricAccount (backbone G1).
 
 Logout journal (C10, C66). The user confirms in a dialog that shows the keys
 at risk: inbound sessions with `backed_up_gen IS NULL OR backed_up_gen <
-current` and whether a trusted backup exists (backup report mode 12).
+current` and whether a trusted backup exists (backup report mode 12). The
+wipe also discards the send queue, so the dialog first says how many
+messages, edits, files, reactions and removals have not reached the server
+("3 messages haven't been sent yet. Signing out discards them."), from the
+outgoing repository's own count (`OutgoingRepository.unsentCount`), read when
+the dialog shows and again at the press: a larger count at the press asks
+again with it, and a count that cannot be read is said, never read as none.
 Confirmation constructs `DestructiveConsent`; dismissal changes nothing.
 
 | Step | Effect | Idempotence | Executor |
