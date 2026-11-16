@@ -64,14 +64,15 @@ extension MainWindowController {
             self.askToAdminister(action, on: on, user: user, name: name, sheet: sheet)
         }
         sheet.onCancel = { [weak self, weak sheet] in
-            if let sheet, let presenter = sheet.presentingViewController {
-                presenter.dismiss(sheet)
+            if let sheet, let host = self?.details.sheet, host.presentedViewControllers?.contains(sheet) == true {
+                host.dismiss(sheet)
             }
             self?.details.administration = nil
         }
         details.administration = sheet
+        // Presented only over a details sheet on screen, as the Settings tab's stacked sheets are (`presentSheet`).
         if let host = details.sheet, host.view.window?.isVisible == true {
-            host.presentAsSheet(sheet)
+            host.presentSheet(sheet)
         } else {
             _ = sheet.view
         }
