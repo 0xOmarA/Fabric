@@ -230,7 +230,7 @@ struct ServerACLCardsCompositionTests {
         let leftAtOnce = open.window.details.unblocking.contains("bad.example")
         await open.scene.settle(untilAsync: { (try? await Self.edits(open))?.isEmpty == false })
         let edits = try await Self.edits(open)
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty && open.window.details.unblocking.isEmpty }
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         await open.commandsSettled()
         let said = open.scene.prompts.informations
         let words = Self.card(L10n.roomAdminBlockedServersTitle(), in: tab).map { Self.words(in: $0) } ?? []
