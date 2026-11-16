@@ -1,12 +1,11 @@
 package import AppKit
 internal import FabricCore
-package import FabricUI
 internal import QuartzCore
 
 /// The window's display link as every bundle has it, and beside it a second display link that times every refresh of
 /// the window's display (`FrameWatch`): only a suite bundle that asks for it (`FABRIC_SUITE_FRAMES=watched`,
 /// `SuiteFramesChoice.watchedDisplay`), so row I2 can read frame time from the unified log without a tool that attaches
-/// to the process. The window's own source still pauses when it has nothing to draw; the watch never pauses.
+/// to the process (`SuiteFramesChoice`, FabricAppRole). The window's own source still pauses when it has nothing to draw; the watch never pauses.
 package final class WatchedDisplayLinkFrames: FrameSourceMaking {
     /// One watch per window, kept for the window's life.
     private var watches: [FrameWatch] = []
@@ -63,11 +62,17 @@ nonisolated package struct FrameTally: Sendable, Equatable {
 
 /// One log line of a watch.
 nonisolated package struct FrameWatchLine: Sendable, Equatable {
+    /// Intervals counted.
     package let intervals: Int
+    /// Intervals over one and a half periods.
     package let late: Int
+    /// Intervals over 16.7 ms.
     package let overBudget: Int
+    /// The longest interval, in microseconds.
     package let longestMicroseconds: Int
+    /// The display's period, in microseconds.
     package let periodMicroseconds: Int
+    /// The display time the line covers, in milliseconds.
     package let spanMilliseconds: Int
 
     /// A line of these figures.
@@ -84,7 +89,7 @@ nonisolated package struct FrameWatchLine: Sendable, Equatable {
 /// Times every refresh of one window's display with a display link of its own that never pauses, and logs a tally
 /// every two seconds of display time: "frame watch: N intervals in S ms, period P µs, L late, B over 16.7 ms, longest
 /// X µs". A refresh's `timestamp` is the display time of the frame it prepares, so a main thread busy for three
-/// refreshes shows as one interval of four periods.
+/// refreshes shows as one interval of four periods. The watch ends at the first refresh after its window has gone.
 @MainActor
 final class FrameWatch: NSObject {
     /// Seconds of display time each log line covers.
@@ -98,26 +103,25 @@ final class FrameWatch: NSObject {
     private var spanStart: CFTimeInterval?
     /// The current line's tally.
     private var tally = FrameTally()
-    /// The window's close notice.
-    private var closing: (any NSObjectProtocol)?
+    /// The window watched; the watch ends once it is gone.
+    private weak var window: NSWindow?
 
-    /// A running watch on `window`'s display, ended when the window closes.
+    /// A running watch on `window`'s display.
     init(window: NSWindow) {
+        self.window = window
         super.init()
         let link = window.displayLink(target: self, selector: #selector(refresh(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
-        closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
-            [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.end()
-            }
-        }
         Log.ui.notice("frame watch: timing every refresh of the window's display (suite setting)")
     }
 
     /// One refresh.
     @objc private func refresh(_ link: CADisplayLink) {
+        guard window != nil else {
+            end()
+            return
+        }
         let now = link.timestamp
         let period = max(link.targetTimestamp - link.timestamp, 0.001)
         if let previous {
@@ -144,9 +148,5 @@ final class FrameWatch: NSObject {
     private func end() {
         link?.invalidate()
         link = nil
-        if let closing {
-            NotificationCenter.default.removeObserver(closing)
-        }
-        closing = nil
     }
 }
