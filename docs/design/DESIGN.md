@@ -6350,6 +6350,11 @@ of the message's More actions menu [C65].
   sticker sent in reply mode carries the reply's relation [C56]. Recents
   lists only stickers whose pack is available in this conversation (a room's
   pack is offered only in that room unless it is used in all conversations).
+  While a room whose packs are offered here is loaded with only part of its
+  state (`ImagePackSet.incompleteRooms`), the picker asks for that room's
+  state (`sync.requestRoomState`), shows the packs it has, and with none
+  shows "Loading packs…" in 13 pt Semibold in the grid's place; the packs
+  appear in the open picker as they land.
   With no pack available, the grid's place shows "No Sticker Packs" in 13 pt
   Semibold and, under it in 12 pt `metaText`, "Packs from this conversation,
   its space, or that you use in all conversations appear here." Gating: the
@@ -6444,7 +6449,11 @@ of the message's More actions menu [C65].
   height="32">`. The editor of [C61] is the same `ComposerTextView`, so
   editing a message that holds emotes keeps them; `ComposerDocumentWriter`
   stops writing an emote as its alt text and `ComposerSerializer`'s comment
-  says so. No gating: this keeps what the message already holds.
+  says so. The emote is drawn in the line's square, the image fitted inside it
+  with its ratio kept (a picture that loads later then needs a redraw, never a
+  new layout). The plain `body` sent with it reads `:shortcode:` in the
+  emote's place, which a client without packs shows as typed. No gating: this
+  keeps what the message already holds.
 - Location (Add menu; `m.location`; CR-W14-22; the lead's ruling of
   2026-11-13: sharing where a person is shows what will be sent and waits
   for them). Shown only where the account is offered locations and the
@@ -6529,7 +6538,11 @@ of the message's More actions menu [C65].
     those starting with the text, then those holding it; choosing one
     inserts the emoji itself, as text. Emote rules (`image_packs.md` "Emote
     picker suggestions"; CR-W14-22): `ImagePackSuggestions.matching` lists
-    the images with emoticon usage in the packs available here. Two packs
+    the images with emoticon usage in the packs available here. Order: a
+    pack image whose shortcode equals the typed text, then an emoji whose
+    short name equals it, then the other pack images, then the other emoji
+    (Slack lists custom and standard emoji in one list by how well they
+    match). Two packs
     sharing a shortcode give two rows, told apart by the pack name (and the
     `shortcode/pack` text the suggestion carries), in the spec's source
     order: packs used in all conversations, then this conversation's, then

@@ -159,7 +159,7 @@ extension MainWindowController {
                     ManagedPack(
                         id: reference.id,
                         state: .available(
-                            name: ComposerSuggestions.name(of: pack, locale: locale),
+                            name: StickerPickerContent.name(of: pack, locale: locale),
                             room: RoomListText.title(RoomTitle(pack.roomName, locale: locale), locale: locale), avatar: pack.avatar))
                 case .unresolved:
                     ManagedPack(id: reference.id, state: .unavailable)

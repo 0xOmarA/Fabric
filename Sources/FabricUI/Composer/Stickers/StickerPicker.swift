@@ -39,6 +39,12 @@ package struct StickerPickerContent {
 
     /// The name `pack` is shown by: its own, else its room's.
     package func name(of pack: ImagePack) -> String {
+        Self.name(of: pack, locale: locale)
+    }
+
+    /// The name `pack` is shown by in `locale`: its own, else its room's (the sticker picker, the `:` rows, the packs
+    /// sheet).
+    nonisolated package static func name(of pack: ImagePack, locale: Locale) -> String {
         switch pack.name {
         case .declared(let text): text.revealForDisplay()
         case .room(let name): RoomListText.title(RoomTitle(name, locale: locale), locale: locale)

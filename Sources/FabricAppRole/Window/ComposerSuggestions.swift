@@ -112,19 +112,11 @@ nonisolated package struct ComposerSuggestions: AutocompleteSource {
             await packs.requestFullState(of: set.incompleteRooms)
         }
         let available = set.packs
-        let names = Dictionary(available.map { ($0.id, Self.name(of: $0, locale: locale)) }, uniquingKeysWith: { first, _ in first })
+        let names = Dictionary(available.map { ($0.id, StickerPickerContent.name(of: $0, locale: locale)) }, uniquingKeysWith: { first, _ in first })
         return ImagePackSuggestions.matching(text, in: available, as: .emoticon).prefix(max(limit, 0)).map { found in
             (equal: found.shortcode.lowercased() == text.lowercased(),
              suggestion: AutocompleteSuggestion(
                 title: ":\(found.displayText):", insertion: .emote(found.image), leading: .packImage(found.image.url), detail: names[found.pack]))
-        }
-    }
-
-    /// The name `pack` is shown by: its own, else its room's.
-    static func name(of pack: ImagePack, locale: Locale) -> String {
-        switch pack.name {
-        case .declared(let text): text.revealForDisplay()
-        case .room(let name): RoomListText.title(RoomTitle(name, locale: locale), locale: locale)
         }
     }
 }

@@ -133,7 +133,7 @@ nonisolated private enum EmoteDrawing {
         let source = emote.source
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             guard let drawn = EmoteImageCache.shared.image(for: source), drawn.width > 0, drawn.height > 0, let context = NSGraphicsContext.current?.cgContext else {
-                NSColor.tertiaryLabelColor.withAlphaComponent(0.25).setFill()
+                FabricColor.color(.rowHover).setFill()
                 NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: 3, yRadius: 3).fill()
                 return true
             }

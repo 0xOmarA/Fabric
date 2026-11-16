@@ -328,7 +328,8 @@ struct StickerPickerTests {
 
     /// A pack's tab carries Use in All Conversations, checked while the pack is used everywhere, and Manage Packs…;
     /// Recents' carries Manage Packs… alone. Choosing Use in All Conversations hands on the pack and the new choice, and
-    /// the checkmark follows at once. A guest's tabs carry no menu.
+    /// the checkmark follows at once, also in the menu the tab carries after the picker refreshes (before the server's
+    /// echo reaches the store). A guest's tabs carry no menu.
     @Test func tabMenusOfferUseEverywhereAndManagePacks() throws {
         // Arrange
         var everywhere = Self.packs()
@@ -353,7 +354,8 @@ struct StickerPickerTests {
         let titles = tabs.map { $0.menu?.items.map(\.title) ?? [] }
         let states = [party.items[0].state, room.items[0].state]
         party.performActionForItem(at: 0)
-        let afterChoosing = party.items[0].state
+        picker.update(picker.pickerView.content)
+        let afterChoosing = picker.pickerView.tabs[1].menu?.items.first?.state
         room.performActionForItem(at: 2)
 
         // Assert

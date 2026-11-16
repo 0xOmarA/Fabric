@@ -2,6 +2,9 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPresentation
+import FabricProtocol
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -19,6 +22,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct CustomEmoteCapabilityTests {
+    /// The pack image's content URI.
+    static let source = "mxc:" + "//example.org/wave"
+
     /// The pack Bob defines.
     static let pack: JSONValue = [
         "pack": ["display_name": "Party", "usage": ["emoticon"]],
@@ -60,7 +66,7 @@ struct CustomEmoteCapabilityTests {
             #expect(received.count == 1)
             #expect(received.map(\.content["body"]) == [":wave: hi"])
             let html = received.first?.content["formatted_body"] ?? ""
-            #expect(html.contains(#"<img data-mx-emoticon src="mxc://example.org/wave" alt="a waving cat" title="wave" height="32">"#), "\(html)")
+            #expect(html.contains(#"<img data-mx-emoticon src="\#(Self.source)" alt="a waving cat" title="wave" height="32">"#), "\(html)")
         }
     }
 }

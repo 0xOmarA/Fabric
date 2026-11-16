@@ -23,7 +23,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct CustomEmoteTests {
     /// The pack image.
-    static let wave = ImagePackImage(shortcode: "wave", url: try! MxcUri("mxc://fabric.test/wave"), body: "a waving cat")
+    nonisolated static let wave = ImagePackImage(shortcode: "wave", url: try! MxcUri("mxc://fabric.test/wave"), body: "a waving cat")
 
     /// The `:` suggestions of a room whose pack holds `wave`, and the emoji 👋.
     final class PackSuggestions: AutocompleteSource {
@@ -67,15 +67,15 @@ struct CustomEmoteTests {
         // Act
         fixture.pressReturn()
         await fixture.controller.sendsSettled()
-        let content = try #require(fixture.sender.sent.first?.content)
 
         // Assert
+        let content = try #require(fixture.sender.sent.first?.content)
         #expect(content["body"] == ":wave: hi")
         guard case .string(let html)? = content["formatted_body"] else {
             Issue.record("no formatted body: \(content)")
             return
         }
-        #expect(html.contains(#"<img data-mx-emoticon src="mxc://fabric.test/wave" alt="a waving cat" title="wave" height="32">"#), "\(html)")
+        #expect(html.contains(#"<img data-mx-emoticon src="\#(Self.wave.url.rawValue)" alt="a waving cat" title="wave" height="32">"#), "\(html)")
     }
 
     /// A fully typed `:wave:` is never resolved on its own: it is sent as text.
