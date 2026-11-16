@@ -110,7 +110,7 @@ def k6m(t: Row) -> None:
                      "info": {"mimetype": "text/plain", "size": len(payload)}})
     last = f"last {tag}"
     bob.send_text(room, last)
-    steps.wait_shows(t, app, last)
+    steps.wait_transcript_shows(t, app, t.room_name, last)
     t.wait("the reaction on the linked message",
            lambda: (m := message(app.tree(), link_text)) and ("Party Popper" in m.get("description", "")
                                                              or "🎉" in m.get("description", "")), 15)

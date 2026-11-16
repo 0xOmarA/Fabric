@@ -64,7 +64,7 @@ struct VerificationBench {
         let own = OwnDevice(user: SendHarness.me, device: try DeviceId("SENDDEVICE"), account: harness.schema.store.account)
         var kinds = harness.kinds
         try kinds.register(QueryKeysKind(device: own, sender: harness.server))
-        try kinds.register(SendToDeviceKind(device: own, sender: harness.server, custody: UnusedCustody()))
+        try kinds.register(SendToDeviceKind(device: own, sender: harness.server, custody: UnusedCustody(), readers: harness.readers))
         let creator = IntentCreator(kinds: kinds)
         let clock = SettableHomeserverClock(start)
         let transport = VerificationRoomSends(account: SendHarness.me, creator: creator)

@@ -33,8 +33,8 @@ package final class TimelineRowView: NSTableRowView {
     /// the row's actions.
     private let fixButton = RowFixButton()
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
-    /// the failure glyph (DESIGN 3.12.5).
-    private let failureLine = NSAccessibilityElement()
+    /// the failure glyph (DESIGN 3.12.5), framed where the row draws the line now.
+    private lazy var failureLine = DrawnGroupElement(view: self) { ($0 as? TimelineRowView)?.failureLineFrame ?? .zero }
     /// The failure line's frame in the row's coordinates.
     private var failureLineFrame = NSRect.zero
     /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08); not an element of its own either.
@@ -168,7 +168,6 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.action = #selector(inlineFix(_:))
         fixButton.act = { [weak self] in self?.configuration.flatMap { SendingFixes.of($0.item)?.inline } }
         fixButton.hideFromVoiceOver(because: .rowAction)
-        failureLine.setAccessibilityRole(.group)
         failureLine.setAccessibilityParent(self)
         failureLine.setAccessibilityChildren([glyphButton])
         deleteButton.isBordered = false
@@ -723,7 +722,9 @@ package final class TimelineRowView: NSTableRowView {
             }
             button.attributedTitle = NSAttributedString(
                 string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
-            button.setVoiceOverLabel(inline.action == .deleteUnsent ? L10n.timelineFixDeleteMessage() : inline.title)
+            // Delete on a message's held reaction, edit or deletion removes that, never the message: its plain title.
+            let deletesMessage = inline.action == .deleteUnsent && configuration.map { SendingFixes.heldWords(of: $0.item) == nil } ?? true
+            button.setVoiceOverLabel(deletesMessage ? L10n.timelineFixDeleteMessage() : inline.title)
             button.frame = inline.frame
             button.isHidden = false
         }
@@ -733,7 +734,6 @@ package final class TimelineRowView: NSTableRowView {
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
         failureLineFrame = LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) })
         failureLine.setAccessibilityParent(accessibilityHost)
-        failureLine.setAccessibilityFrameInParentSpace(accessibilityHost.convert(failureLineFrame, from: self))
         glyphButton.setAccessibilityParent(failureLine)
     }
 
@@ -919,7 +919,11 @@ package final class TimelineRowView: NSTableRowView {
             return fixes
         }
         let actions = TimelineRowAction.available(for: configuration.item, in: configuration.context)
-        let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0) } ?? NSMenu()
+        let item = configuration.item
+        let timeline = configuration.handler?.shownTimeline
+        let menu =
+            MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0, item: item, timeline: timeline) }
+            ?? NSMenu()
         configuration.handler?.addReceipts(to: menu, for: configuration.item)
         return menu.items.isEmpty ? nil : menu
     }
@@ -945,7 +949,7 @@ package final class TimelineRowView: NSTableRowView {
     private func menuItem(for action: TimelineRowAction) -> NSMenuItem {
         let entry = NSMenuItem(title: action.title, action: #selector(menuAction(_:)), keyEquivalent: "")
         entry.target = self
-        entry.representedObject = TimelineMenuAction(action: action)
+        entry.representedObject = configuration.map { TimelineMenuAction(action: action, item: $0.item, timeline: $0.handler?.shownTimeline) }
         return entry
     }
 
@@ -955,7 +959,10 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return nil
         }
-        let label = TimelineRowDescription(item: configuration.item, context: configuration.context).label
+        // A message's spoilers are read only once the person revealed every one of them; until then each is heard as
+        // hidden, never its words.
+        let spoilers: SpoilerSpeech = messageText.isHidden || messageText.hasCoveredSpoiler ? .hidden : .revealed
+        let label = TimelineRowDescription(item: configuration.item, context: configuration.context, spoilers: spoilers).label
         guard drawnPicture == .placeholder else {
             return label
         }
@@ -1005,6 +1012,13 @@ package final class TimelineRowView: NSTableRowView {
                     return true
                 })
         }
+        if !messageText.isHidden, messageText.hasCoveredSpoiler {
+            actions.append(
+                NSAccessibilityCustomAction(name: L10n.a11yRevealSpoiler()) { [weak self] in
+                    self?.revealSpoilers()
+                    return true
+                })
+        }
         if let sender = TimelineRowHeader.header(of: configuration.item.content)?.sender {
             actions.append(
                 NSAccessibilityCustomAction(name: L10n.actionsShowProfile()) { [weak self] in
@@ -1028,7 +1042,6 @@ package final class TimelineRowView: NSTableRowView {
         }
         if !glyphButton.isHidden {
             failureLine.setAccessibilityParent(host)
-            failureLine.setAccessibilityFrameInParentSpace(host.convert(failureLineFrame, from: self))
             children.append(failureLine)
         }
         if !pills.isHidden {
@@ -1188,6 +1201,15 @@ package final class TimelineRowView: NSTableRowView {
         }
     }
 
+    /// Reveal Spoiler (VoiceOver's action, Space on the message the arrows chose): every spoiler of the message's text is
+    /// revealed, its words and links read and reachable from then on (the row's label is built when VoiceOver asks).
+    package func revealSpoilers() {
+        guard !messageText.isHidden, messageText.hasCoveredSpoiler else {
+            return
+        }
+        messageText.revealAllSpoilers()
+    }
+
     /// The sender's picture or name was clicked, or the message's Show Profile chosen: the sender's profile opens as a
     /// pill of them opens it, the card where a click was, the person page otherwise.
     private func openSender(_ user: UserId) {
@@ -1231,12 +1253,14 @@ package final class TimelineRowView: NSTableRowView {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 2), in: button)
     }
 
-    /// A context-menu entry was chosen.
+    /// A menu entry was chosen: it acts on the message it was built for, and only while the timeline still shows the
+    /// conversation it was built in. A menu card left open while another conversation took the timeline's place (or while
+    /// this row view was reused for another message) never pairs its message with the room shown now.
     @objc private func menuAction(_ sender: NSMenuItem) {
-        guard let chosen = sender.representedObject as? TimelineMenuAction else {
+        guard let chosen = sender.representedObject as? TimelineMenuAction, let handler = configuration?.handler, handler.shownTimeline == chosen.timeline else {
             return
         }
-        perform(chosen.action)
+        handler.perform(chosen.action, on: chosen.item)
     }
 }
 
@@ -1310,6 +1334,8 @@ package struct TimelineRowConfiguration {
 /// Where a row's actions go: the timeline controller, which forwards them to the composer, menus and sheets. Class-bound,
 /// so a row's configuration holds it weakly and a row never owns its controller (CR-W13-170).
 package protocol TimelineRowHandling: AnyObject {
+    /// The timeline shown now (account, room and thread); a menu built in another one does not act.
+    var shownTimeline: TimelineKey? { get }
     /// Performs `action` on `item`.
     func perform(_ action: TimelineRowAction, on item: TimelineItem)
     /// Opens a link, pill or disclosure of a message.
@@ -1376,10 +1402,16 @@ extension TimelineRowView: NSMenuDelegate {
 private final class TimelineMenuAction: NSObject {
     /// The action.
     let action: TimelineRowAction
+    /// The message it acts on.
+    let item: TimelineItem
+    /// The timeline shown when the menu was built (nil for a handler that shows none).
+    let timeline: TimelineKey?
 
-    /// A box of `action`.
-    init(action: TimelineRowAction) {
+    /// A box of `action` on `item`, built while `timeline` showed.
+    init(action: TimelineRowAction, item: TimelineItem, timeline: TimelineKey?) {
         self.action = action
+        self.item = item
+        self.timeline = timeline
     }
 }
 

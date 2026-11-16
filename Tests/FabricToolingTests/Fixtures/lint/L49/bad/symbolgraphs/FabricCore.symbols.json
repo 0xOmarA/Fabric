@@ -1,0 +1,50 @@
+{
+ "metadata": {
+  "formatVersion": {
+   "major": 0,
+   "minor": 6,
+   "patch": 0
+  },
+  "generator": "fixture"
+ },
+ "module": {
+  "name": "FabricCore"
+ },
+ "symbols": [
+  {
+   "kind": {
+    "identifier": "swift.struct"
+   },
+   "identifier": {
+    "precise": "s:10FabricCore11SecretBytesV",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "SecretBytes"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "struct"
+    },
+    {
+     "kind": "text",
+     "spelling": " "
+    },
+    {
+     "kind": "identifier",
+     "spelling": "SecretBytes"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricCore/Secrets/SecretBytes.swift",
+    "position": {
+     "line": 0,
+     "character": 4
+    }
+   }
+  }
+ ],
+ "relationships": []
+}

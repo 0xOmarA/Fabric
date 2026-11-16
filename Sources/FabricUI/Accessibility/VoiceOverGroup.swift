@@ -5,11 +5,13 @@ package import AppKit
 /// without a view of its own, so the members keep their frames and their layout.
 ///
 /// The host view hands its children through `gather`, which puts the group where its first member was and the members
-/// inside it; each member's element (a control's cell, which VoiceOver reads) names the group as its parent. VoiceOver
-/// always reads the host's children before the group's, so `gather` also takes the members that show and their frame.
+/// inside it; each member's element (a control's cell, which VoiceOver reads) names the group as its parent. The members
+/// that show and their frame together are read when an assistive application asks for them, so the group's outline and
+/// hit-testing follow the window as it moves or resizes and a member hidden since is never listed. (They were once
+/// stored when the host's children were read, and kept the old place until VoiceOver read the host again.)
 ///
-/// `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass: what its overrides answer is what
-/// `gather` read on the main actor.
+/// `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call it on
+/// the main thread, where its overrides read the members.
 ///
 /// ```swift
 /// let views = VoiceOverGroup(role: .tabGroup, label: L10n.a11yRailViews(), host: self, members: tabTiles)
@@ -18,10 +20,6 @@ package import AppKit
 package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
     /// The members, in reading order, read each time the host's children are.
     private let members: @MainActor () -> [NSView]
-    /// The elements of the members that showed when `gather` last ran.
-    private var shown: [AnyObject] = []
-    /// Their frames together, in screen coordinates, when `gather` last ran.
-    private var frame = NSRect.zero
     /// The view whose children the group is gathered into.
     @MainActor private weak var host: NSView?
 
@@ -62,10 +60,6 @@ package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
         for member in members {
             Self.element(of: member).setAccessibilityParent(self)
         }
-        let visible = members.filter { !$0.isHiddenOrHasHiddenAncestor }
-        shown = visible.map { Self.element(of: $0) as AnyObject }
-        let frames = visible.map { $0.accessibilityFrame() }
-        frame = frames.dropFirst().reduce(frames.first ?? .zero) { $0.union($1) }
         guard let children else {
             return nil
         }
@@ -89,13 +83,23 @@ package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
         true
     }
 
-    /// The members that show.
+    /// The members that show now.
     override package func accessibilityChildren() -> [Any]? {
-        shown
+        let members = members
+        let shown: [any NSAccessibilityProtocol & Sendable] = MainActor.assumeIsolated {
+            members().filter { !$0.isHiddenOrHasHiddenAncestor }.map { member -> any NSAccessibilityProtocol & Sendable in
+                (member as? NSControl)?.cell ?? member
+            }
+        }
+        return shown
     }
 
-    /// The members' frames together, in screen coordinates.
+    /// The frames of the members that show, together, where they are on the screen now.
     override package func accessibilityFrame() -> NSRect {
-        frame
+        let members = members
+        return MainActor.assumeIsolated {
+            let frames = members().filter { !$0.isHiddenOrHasHiddenAncestor }.map { $0.accessibilityFrame() }
+            return frames.dropFirst().reduce(frames.first ?? .zero) { $0.union($1) }
+        }
     }
 }

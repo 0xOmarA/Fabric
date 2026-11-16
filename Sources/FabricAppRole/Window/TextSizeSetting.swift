@@ -239,8 +239,8 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 package final class MemoryWindowPreferences: WindowPreferences {
     /// The size.
     package var textSize: TextSize
-    /// The quit sheet's silenced reasons.
-    package let quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
+    /// The quit sheet's silenced reasons (a test may put a store in its place).
+    package var quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
     /// The automatic download limit.
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
     /// Whether the formatting bar shows.

@@ -9,7 +9,7 @@ import Foundation
 ///
 /// ```swift
 /// let connected = try await report.line("callPhase", from: app) { (try? $0.decode(String.self, at: "phase")) == "connected" }
-/// await AppBundleRig.quitAwaitingExit(app)
+/// await AppBundleRig.quitAwaitingExit(app, root: root)
 /// ```
 extension AppReport {
     /// The first line whose `event` is `event` and that `matches`, once `app` has written it. Every write to the report
@@ -42,13 +42,6 @@ extension AppReport {
 }
 
 extension AppBundleRig {
-    /// Asks `application` to quit and returns once it has terminated, woken by KVO on `isTerminated`. There is no
-    /// deadline and no forced end: an app that never quits leaves the wait to the runner's watchdog.
-    @MainActor
-    static func quitAwaitingExit(_ application: NSRunningApplication) async {
-        await awaitExit(application, after: { application.terminate() })
-    }
-
     /// Returns once `application` has terminated by itself, woken by KVO on `isTerminated`: the wait for an instance
     /// that ends on its own, such as a second instance that hands its activation to the first. It never asks the app
     /// to quit and has no deadline; the wait is registered with `PendingWaits`, so a hang names it.
@@ -60,7 +53,7 @@ extension AppBundleRig {
     /// Arms the termination observation, runs `start` and returns once `application` has terminated; one wake-up is
     /// pending from the start, so an app that ended before the observation was armed is seen at once.
     @MainActor
-    private static func awaitExit(_ application: NSRunningApplication, after start: () -> Void) async {
+    static func awaitExit(_ application: NSRunningApplication, after start: () -> Void) async {
         let (ended, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         let observation = LaunchWakeups.observeTermination(of: application, continuation)
         defer { observation.invalidate() }

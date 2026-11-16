@@ -485,7 +485,8 @@ struct MenuRulesCompositionTests {
     static func temporaryReason(ofTitle title: String) -> String? {
         let reasons: [String: String] = [
             L10n.menuBack(): "nothing back in the history", L10n.menuForward(): "nothing ahead in the history",
-            L10n.menuCallWindow(): "no call", L10n.menuFirstUnpinned(): "no favourites",
+            L10n.menuCallWindow(): "no call", L10n.menuAnswerCall(): "no call ringing", L10n.menuDeclineCall(): "no call ringing",
+            L10n.menuFirstUnpinned(): "no favourites",
             L10n.menuEditLastMessage(): "no own message", L10n.menuJumpToFirstUnread(): "nothing unread",
             L10n.menuJumpToDate(): "its responder is W14.5's", L10n.menuPreviousConversation(): "the first conversation",
             L10n.menuNextConversation(): "the last conversation",
