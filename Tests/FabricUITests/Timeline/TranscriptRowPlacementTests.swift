@@ -71,13 +71,13 @@ struct TranscriptRowPlacementTests {
 
         // Act
         try await store.sync([ListsMessage("$delete", in: Self.room, from: ListsStore.me, type: "m.room.redaction", content: #"{"redacts":"$m9"}"#, at: 1_700_001_000_000)])
-        await window.run {
+        // Frames only, and no layout pass of the test's own: the rows are read as the update left them.
+        await window.frames.run {
             guard let row = timeline.displayed.first(where: { $0.id == deleted }), case .redacted = row.content else {
                 return false
             }
             return !timeline.displayed.contains(where: Self.isNewLine)
         }
-        window.layout()
         let deletedAfter = try #require(timeline.displayed.firstIndex { $0.id == deleted })
         let heightAfter = timeline.table.rect(ofRow: deletedAfter).height
         let misplaced = Self.misplaced(in: timeline)
@@ -97,3 +97,4 @@ struct TranscriptRowPlacementTests {
         #expect(putBack > 0, "the update left row views off their rows, which the table put back")
     }
 }
+
