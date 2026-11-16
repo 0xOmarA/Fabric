@@ -38,6 +38,11 @@ package final class OutgoingSubmissions: Sendable {
         }
     }
 
+    /// Every submission, of every room, in the order they were made.
+    func all() -> [SubmittedSend] {
+        state.withLock { state in state.items.values.sorted { $0.order < $1.order } }
+    }
+
     /// The submissions into `room`, in the order they were made.
     func items(in room: RoomId) -> [SubmittedSend] {
         state.withLock { state in state.items.values.filter { $0.command.room == room }.sorted { $0.order < $1.order } }

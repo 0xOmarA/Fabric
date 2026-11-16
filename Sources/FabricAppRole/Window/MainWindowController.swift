@@ -1281,6 +1281,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var addAccountRequests = 0
     /// Sign Out… or Remove Guest Account… confirmed in Settings.
     package var departuresConfirmed = 0
+    /// What each confirmed sign-out discarded, as the send queue counted it at the press (H-2).
+    package var signOutDiscards: [UnsentSends] = []
     /// Sign Out… or Remove Guest Account… of an account the window did not list as signed in, which read the registry
     /// before asking or saying why not.
     package var departureListingReads = 0
