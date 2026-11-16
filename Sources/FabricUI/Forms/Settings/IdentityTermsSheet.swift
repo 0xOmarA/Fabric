@@ -92,7 +92,7 @@ struct IdentityTermsSheet: View {
         } footer: {
             Button(L10n.identityTermsNotNow(), action: decline).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(L10n.identityTermsNotNow())
-            Button(L10n.identityTermsAgree(), action: agree).buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction)
+            Button(L10n.identityTermsAgree(), action: agree).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(L10n.identityTermsAgree()).disabled(ticked.count < terms.policies.count)
         }
     }

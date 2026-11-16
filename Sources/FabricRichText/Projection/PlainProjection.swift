@@ -152,7 +152,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
             return text(of: children)
         case .link(let target, let children):
             let visible = text(of: children)
-            guard purpose.writesStructure, target.disclosure == .destinationDiffers || LinkScanner.wholeTextLink(visible) == nil
+            guard purpose.writesStructure, target.disclosure.differs || LinkScanner.wholeTextLink(visible) == nil
             else {
                 return visible
             }
