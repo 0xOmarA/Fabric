@@ -1365,6 +1365,81 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report.
     case moderationReasonPlaceholder
 
+    /// Title of the Server Administration page and its menu item, for a server administrator.
+    case serverAdminTitle
+
+    /// The switch that suspends a person's account.
+    case serverAdminSuspend
+
+    /// The line under Suspend Account.
+    case serverAdminSuspendLine
+
+    /// The switch that locks a person's account.
+    case serverAdminLock
+
+    /// The line under Lock Account.
+    case serverAdminLockLine
+
+    /// The caption over a person's sessions in Server Administration.
+    case serverAdminSessions
+
+    /// The caption of sessions the server does not link to a device.
+    case serverAdminNoDevice
+
+    /// A session row's title when the server reports no address.
+    case serverAdminNoAddress
+
+    /// When a session was last seen.
+    case serverAdminLastSeen
+
+    /// The footer of Server Administration.
+    case serverAdminFooter
+
+    /// The button that closes Server Administration.
+    case serverAdminDone
+
+    /// What is said when the server refuses an administration read or change.
+    case serverAdminRefused
+
+    /// What is said when the server does not offer an administration action.
+    case serverAdminNotOffered
+
+    /// The question before suspending a person's account.
+    case serverAdminSuspendQuestion
+
+    /// What the person meets when suspended.
+    case serverAdminSuspendDetail
+
+    /// The button that suspends the account.
+    case serverAdminSuspendConfirm
+
+    /// The question before lifting a person's suspension.
+    case serverAdminUnsuspendQuestion
+
+    /// What the person meets when the suspension is lifted.
+    case serverAdminUnsuspendDetail
+
+    /// The button that lifts the suspension.
+    case serverAdminUnsuspendConfirm
+
+    /// The question before locking a person's account.
+    case serverAdminLockQuestion
+
+    /// What the person meets when locked.
+    case serverAdminLockDetail
+
+    /// The button that locks the account.
+    case serverAdminLockConfirm
+
+    /// The question before unlocking a person's account.
+    case serverAdminUnlockQuestion
+
+    /// What the person meets when unlocked.
+    case serverAdminUnlockDetail
+
+    /// The button that unlocks the account.
+    case serverAdminUnlockConfirm
+
     /// Message menu item that reports another person's message to the server's administrators.
     case messageMenuReport
 
@@ -6699,6 +6774,121 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .moderationReasonPlaceholder:
             L10nTemplate(segments: [
                 .literal("Reason (optional)"),
+            ])
+        case .serverAdminTitle:
+            L10nTemplate(segments: [
+                .literal("Server Administration"),
+            ])
+        case .serverAdminSuspend:
+            L10nTemplate(segments: [
+                .literal("Suspend Account"),
+            ])
+        case .serverAdminSuspendLine:
+            L10nTemplate(segments: [
+                .literal("A suspended account can read but not send."),
+            ])
+        case .serverAdminLock:
+            L10nTemplate(segments: [
+                .literal("Lock Account"),
+            ])
+        case .serverAdminLockLine:
+            L10nTemplate(segments: [
+                .literal("A locked account can't be used until it's unlocked."),
+            ])
+        case .serverAdminSessions:
+            L10nTemplate(segments: [
+                .literal("Sessions"),
+            ])
+        case .serverAdminNoDevice:
+            L10nTemplate(segments: [
+                .literal("Not linked to a device"),
+            ])
+        case .serverAdminNoAddress:
+            L10nTemplate(segments: [
+                .literal("Unknown address"),
+            ])
+        case .serverAdminLastSeen:
+            L10nTemplate(segments: [
+                .literal("Last seen "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .serverAdminFooter:
+            L10nTemplate(segments: [
+                .literal("Only administrators of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can see this."),
+            ])
+        case .serverAdminDone:
+            L10nTemplate(segments: [
+                .literal("Done"),
+            ])
+        case .serverAdminRefused:
+            L10nTemplate(segments: [
+                .literal("Your server refused this. Only its administrators can do it, and not to another administrator."),
+            ])
+        case .serverAdminNotOffered:
+            L10nTemplate(segments: [
+                .literal("Your server doesn't offer this."),
+            ])
+        case .serverAdminSuspendQuestion:
+            L10nTemplate(segments: [
+                .literal("Suspend "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s account?"),
+            ])
+        case .serverAdminSuspendDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" will be able to read but not send messages until you lift the suspension."),
+            ])
+        case .serverAdminSuspendConfirm:
+            L10nTemplate(segments: [
+                .literal("Suspend"),
+            ])
+        case .serverAdminUnsuspendQuestion:
+            L10nTemplate(segments: [
+                .literal("Lift "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s suspension?"),
+            ])
+        case .serverAdminUnsuspendDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" will be able to send messages again."),
+            ])
+        case .serverAdminUnsuspendConfirm:
+            L10nTemplate(segments: [
+                .literal("Lift Suspension"),
+            ])
+        case .serverAdminLockQuestion:
+            L10nTemplate(segments: [
+                .literal("Lock "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s account?"),
+            ])
+        case .serverAdminLockDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" won't be able to use the account until you unlock it."),
+            ])
+        case .serverAdminLockConfirm:
+            L10nTemplate(segments: [
+                .literal("Lock"),
+            ])
+        case .serverAdminUnlockQuestion:
+            L10nTemplate(segments: [
+                .literal("Unlock "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s account?"),
+            ])
+        case .serverAdminUnlockDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" will be able to use the account again."),
+            ])
+        case .serverAdminUnlockConfirm:
+            L10nTemplate(segments: [
+                .literal("Unlock"),
             ])
         case .messageMenuReport:
             L10nTemplate(segments: [
@@ -15829,6 +16019,216 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func moderationReasonPlaceholder(resolver: L10nResolver = .main) -> String {
         resolver.render(.moderationReasonPlaceholder, arguments: [])
+    }
+
+    /// Title of the Server Administration page and its menu item, for a server administrator.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminTitle, arguments: [])
+    }
+
+    /// The switch that suspends a person's account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspend, arguments: [])
+    }
+
+    /// The line under Suspend Account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspendLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspendLine, arguments: [])
+    }
+
+    /// The switch that locks a person's account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLock, arguments: [])
+    }
+
+    /// The line under Lock Account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLockLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLockLine, arguments: [])
+    }
+
+    /// The caption over a person's sessions in Server Administration.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSessions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSessions, arguments: [])
+    }
+
+    /// The caption of sessions the server does not link to a device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminNoDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminNoDevice, arguments: [])
+    }
+
+    /// A session row's title when the server reports no address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminNoAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminNoAddress, arguments: [])
+    }
+
+    /// When a session was last seen.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLastSeen(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLastSeen, arguments: [.plain(time)])
+    }
+
+    /// The footer of Server Administration.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminFooter(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminFooter, arguments: [.plain(server)])
+    }
+
+    /// The button that closes Server Administration.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminDone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminDone, arguments: [])
+    }
+
+    /// What is said when the server refuses an administration read or change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminRefused, arguments: [])
+    }
+
+    /// What is said when the server does not offer an administration action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminNotOffered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminNotOffered, arguments: [])
+    }
+
+    /// The question before suspending a person's account.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspendQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspendQuestion, arguments: [.user(name)])
+    }
+
+    /// What the person meets when suspended.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspendDetail(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspendDetail, arguments: [.user(name)])
+    }
+
+    /// The button that suspends the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspendConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspendConfirm, arguments: [])
+    }
+
+    /// The question before lifting a person's suspension.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUnsuspendQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUnsuspendQuestion, arguments: [.user(name)])
+    }
+
+    /// What the person meets when the suspension is lifted.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUnsuspendDetail(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUnsuspendDetail, arguments: [.user(name)])
+    }
+
+    /// The button that lifts the suspension.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUnsuspendConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUnsuspendConfirm, arguments: [])
+    }
+
+    /// The question before locking a person's account.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLockQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLockQuestion, arguments: [.user(name)])
+    }
+
+    /// What the person meets when locked.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLockDetail(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLockDetail, arguments: [.user(name)])
+    }
+
+    /// The button that locks the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLockConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLockConfirm, arguments: [])
+    }
+
+    /// The question before unlocking a person's account.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUnlockQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUnlockQuestion, arguments: [.user(name)])
+    }
+
+    /// What the person meets when unlocked.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUnlockDetail(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUnlockDetail, arguments: [.user(name)])
+    }
+
+    /// The button that unlocks the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminUnlockConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminUnlockConfirm, arguments: [])
     }
 
     /// Message menu item that reports another person's message to the server's administrators.
