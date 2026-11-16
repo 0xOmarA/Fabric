@@ -168,6 +168,17 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     case commonWord
     /// A common word's beginning with `*` (M15). Judged by the hard rules and the first page's work.
     case prefixStar
+    /// A typing mistake T1 corrects (one edit in five to eight letters, two from nine), typed nowhere: the corrected
+    /// query's messages are the answer (T4).
+    case typoWithinBounds
+    /// A typing mistake T1 never corrects (too short, too many edits, a number, a compound, a word with a digit, a
+    /// phrase, an excluded term, a prefix, Chinese or Japanese, a modifier's value): searched as typed.
+    case typoBeyondBounds
+    /// A typing mistake whose only correction is a word no indexed message holds (deleted, or edited away): T2.
+    case typoInventedCorrection
+    /// A typing mistake found once, its correction four times: the typed results only (T5; "Did you mean" is the
+    /// window's).
+    case typoFoundRarely
 
     /// Whether the question carries modifiers, so its result is a set that is right or wrong.
     package var isFiltered: Bool {
@@ -183,7 +194,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     /// Whether the question is graded at all (a one-letter question is judged by the hard rules only).
     package var isGraded: Bool {
         switch self {
-        case .singleLetter, .orderPair, .oldFrequentWord, .commonWord, .prefixStar: false
+        case .singleLetter, .orderPair, .oldFrequentWord, .commonWord, .prefixStar, .typoBeyondBounds, .typoInventedCorrection: false
         default: true
         }
     }
@@ -194,7 +205,9 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     /// are not applied, and their traps are judged by their grades (`HardRule.forbiddenNeverReturned`).
     package var hasWordBoundaries: Bool {
         switch self {
-        case .identifier, .number, .german, .french, .spanish, .arabic, .chinese, .japanese, .misspelling, .orderPair: false
+        case .identifier, .number, .german, .french, .spanish, .arabic, .chinese, .japanese, .misspelling, .orderPair, .typoWithinBounds,
+            .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely:
+            false
         default: !isFiltered
         }
     }

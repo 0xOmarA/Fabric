@@ -13,7 +13,7 @@ enum QueryBook {
     /// Every question's draft, in report order.
     static func drafts() -> [QueryDraft] {
         WordQuestions.all() + FilterQuestions.all() + OtherQuestions.all() + OrderQuestions.all() + FilterQuestions.kindFilters()
-            + SpeedQuestions.all()
+            + SpeedQuestions.all() + TypoQuestions.all()
     }
 
     /// Conversations the viewer opens most.

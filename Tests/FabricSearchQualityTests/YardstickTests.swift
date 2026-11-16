@@ -146,7 +146,16 @@ struct YardstickSensitivityTests {
         case .editedWordsFound:
             #expect(!run.violations(of: .removedNeverFound).isEmpty)
         case .sortsDiffer:
-            #expect(!run.violations(of: .sortsListTheSameMessagesInTimeOrder).isEmpty)
+            #expect(!run.violations(of: .sortsListTheSameMessages).isEmpty)
+        case .sortsIgnored:
+            #expect(!run.violations(of: .newestIsNewestFirst).isEmpty)
+            #expect(!run.violations(of: .oldestIsOldestFirst).isEmpty)
+        case .neverCorrects:
+            #expect(!run.violations(of: .correctsWhenNothingIsFound).isEmpty)
+        case .correctsEverything:
+            #expect(!run.violations(of: .correctionsStayInBounds).isEmpty)
+            #expect(!run.violations(of: .termsBeyondBoundsMatchAsTyped).isEmpty)
+            #expect(!run.violations(of: .typedFormIsNotMixedWithCorrections).isEmpty)
         case .unstableFirstPage:
             #expect(!run.violations(of: .sameQuerySameAnswer).isEmpty)
         case .rankedAmongNewestHundred:
@@ -167,8 +176,12 @@ struct TodaysSearchTests {
             "word beginnings the spec rules out after Return (M9, O1) are listed below the whole words: \"searchlight\" for search, \"portal\" for port",
         "marksAreWhatMatched":
             "the row marks the typed letters, not the word that matched: \"search\" is marked inside \"searches\" and \"searchlight\", and quoted phrases are not marked",
-        "sortsListTheSameMessagesInTimeOrder":
-            "there is no Newest or Oldest choice: every list is whole words first, then word beginnings, each newest first",
+        "newestIsNewestFirst": "there is no Newest choice: the list is whole words first, then word beginnings, each newest first",
+        "oldestIsOldestFirst": "there is no Oldest choice: the list is the same as Newest's",
+        "correctsWhenNothingIsFound": "no typing mistake is corrected: \"calender\", \"gazeebo\", \"camelion\" find nothing",
+        "correctionsStayInBounds":
+            "a compound typed short is matched as the beginning of a word: \"pool_drain_timeou\" finds \"pool_drain_timeout\" (M2, M9)",
+        "termsBeyondBoundsMatchAsTyped": "an excluded word is searched as text: \"kayak -paddel\" finds nothing, not both kayak messages",
         "R4": "match quality below a whole word does not count: \"cafe\" before \"café\" for café, \"kiwi_rollout\" before \"kiwi rollout\"; \"deploy*\" finds nothing",
         "R5": "closeness does not count: the words far apart come before the words side by side when newer",
         "R7": "how much a conversation is used does not count",

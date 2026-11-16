@@ -24,8 +24,24 @@ package enum HardRule: String, Sendable, CaseIterable, CustomStringConvertible {
     case marksAreWhatMatched
     /// Paging: every hit comes exactly once under each sort, pages joined in order.
     case pagingExactlyOnce
-    /// R2: "Newest" and "Oldest" list exactly the messages "Most Relevant" lists, in time order.
-    case sortsListTheSameMessagesInTimeOrder
+    /// R2: "Newest" and "Oldest" list exactly the messages "Most Relevant" lists.
+    case sortsListTheSameMessages
+    /// R2: "Newest" is newest first.
+    case newestIsNewestFirst
+    /// R2: "Oldest" is oldest first.
+    case oldestIsOldestFirst
+    /// T4: when the typed word is found nowhere and a correction within T1's bounds finds something, the corrected
+    /// query's messages are listed.
+    case correctsWhenNothingIsFound
+    /// T3, T5: when the typed word finds messages, only messages holding it are listed; corrections are not mixed in.
+    case typedFormIsNotMixedWithCorrections
+    /// T1, T2: a term T1 never corrects (under five letters, too many edits, a number, a compound, a word with a digit,
+    /// a phrase, an excluded term, a prefix, Chinese or Japanese, a modifier's value), or whose only correction is a
+    /// word no indexed message holds, lists nothing that only a correction would find.
+    case correctionsStayInBounds
+    /// T1: such a term still matches as typed: every message that holds it as typed is listed (an excluded term that
+    /// is not corrected excludes nothing).
+    case termsBeyondBoundsMatchAsTyped
     /// R9: the same question twice gives the same first page, marks included.
     case sameQuerySameAnswer
     /// R11: the best match is on the first page even when hundreds of weaker matches are newer.
@@ -132,22 +148,50 @@ extension YardstickRun {
         case .pagingExactlyOnce:
             let lists = [("Most Relevant", hits.map(\.message)), ("Newest", answers.newest), ("Oldest", answers.oldest)]
             return lists.filter { Set($0.1).count != $0.1.count }.map { "\($0.0) lists a message twice" }
-        case .sortsListTheSameMessagesInTimeOrder:
-            let newestTimes = answers.newest.map { corpus.message($0)?.time ?? 0 }
-            let oldestTimes = answers.oldest.map { corpus.message($0)?.time ?? 0 }
-            let order =
-                (newestTimes == newestTimes.sorted(by: >) ? [] : ["Newest is not newest first"])
-                + (oldestTimes == oldestTimes.sorted() ? [] : ["Oldest is not oldest first"])
-            guard !answers.truncated else { return order }
+        case .sortsListTheSameMessages:
+            guard !answers.truncated else { return [] }
             let relevant = Set(hits.map(\.message))
-            return order + (Set(answers.newest) == relevant ? [] : ["Newest lists \(answers.newest.count), Most Relevant \(relevant.count)"])
+            return (Set(answers.newest) == relevant ? [] : ["Newest lists \(answers.newest.count), Most Relevant \(relevant.count)"])
                 + (Set(answers.oldest) == relevant ? [] : ["Oldest lists \(answers.oldest.count), Most Relevant \(relevant.count)"])
+        case .newestIsNewestFirst:
+            let times = answers.newest.map { corpus.message($0)?.time ?? 0 }
+            return times == times.sorted(by: >) ? [] : ["Newest is not newest first"]
+        case .oldestIsOldestFirst:
+            let times = answers.oldest.map { corpus.message($0)?.time ?? 0 }
+            return times == times.sorted() ? [] : ["Oldest is not oldest first"]
+        case .correctsWhenNothingIsFound:
+            guard isTypo(query), !typedFormIsFound(query) else { return [] }
+            return hits.contains { query.relevant.contains($0.message) } ? [] : ["nothing the correction finds is listed (\(hits.count) hits)"]
+        case .typedFormIsNotMixedWithCorrections:
+            guard isTypo(query), typedFormIsFound(query) else { return [] }
+            let typed = Set(terms(query))
+            return hits.compactMap { hit in
+                ReferenceText.foldedWords(of: text(hit.message)).contains(where: typed.contains) ? nil : "\(hit.message) lacks the typed word"
+            }
+        case .correctionsStayInBounds:
+            guard query.queryClass == .typoBeyondBounds || query.queryClass == .typoInventedCorrection else { return [] }
+            return Set(hits.map(\.message)).subtracting(query.relevant).sorted().map { "\($0) is listed but holds only a correction" }
+        case .termsBeyondBoundsMatchAsTyped:
+            guard query.queryClass == .typoBeyondBounds || query.queryClass == .typoInventedCorrection else { return [] }
+            return query.relevant.subtracting(hits.map(\.message)).sorted().map { "\($0) holds the words as typed and is not listed" }
         case .sameQuerySameAnswer:
             return answers.firstPage == answers.firstPageAgain ? [] : ["the first page changed when asked again"]
         case .bestOfAllMatches:
             guard query.queryClass == .deepAnswer, let answer = query.grades.first(where: { $0.value == .answer })?.key else { return [] }
             return answers.firstPage.contains { $0.message == answer } ? [] : ["\(answer) is not on the first page"]
         }
+    }
+
+    /// Whether `query` is a typing-mistake question that a correction may answer (rule 8).
+    private func isTypo(_ query: GradedQuery) -> Bool {
+        [.misspelling, .typoWithinBounds, .typoFoundRarely].contains(query.queryClass)
+    }
+
+    /// Whether the word `query` types is found as typed: its answer holds it.
+    private func typedFormIsFound(_ query: GradedQuery) -> Bool {
+        guard let answer = query.grades.first(where: { $0.value == .answer })?.key else { return false }
+        let typed = Set(terms(query))
+        return ReferenceText.foldedWords(of: text(answer)).contains(where: typed.contains)
     }
 
     /// The text of `id`.

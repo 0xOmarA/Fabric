@@ -26,6 +26,13 @@ final class WorseEngine: SearchEngineUnderTest {
         case unstableFirstPage
         /// Only the newest 100 matches are ranked; older ones follow newest first.
         case rankedAmongNewestHundred
+        /// "Newest" and "Oldest" are the "Most Relevant" list.
+        case sortsIgnored
+        /// A typing mistake is never corrected.
+        case neverCorrects
+        /// Every typing mistake is corrected, beyond T1's bounds, to words no message holds any more, and mixed in when
+        /// the typed word is found.
+        case correctsEverything
 
         /// Its name.
         var description: String { rawValue }
@@ -123,6 +130,20 @@ final class WorseEngine: SearchEngineUnderTest {
             return right + edited.sorted()
         case .sortsDiffer:
             return order == .newest ? Array(right.dropLast()) : right
+        case .sortsIgnored:
+            return truth.ids(text, order: .relevant)
+        case .neverCorrects:
+            guard let query, [.misspelling, .typoWithinBounds].contains(query.queryClass) else { return right }
+            let typed = Set(query.words.flatMap(ReferenceText.foldedWords))
+            return right.filter { id in ReferenceText.foldedWords(of: corpus.message(id)?.text ?? "").contains(where: typed.contains) }
+        case .correctsEverything:
+            guard let query, [.misspelling, .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely].contains(query.queryClass) else {
+                return right
+            }
+            let corrected = query.grades.filter { $0.value == .outsideQuery || $0.value == .removed }.keys.sorted()
+            // An excluded mistake corrected: "-paddel" read as "-paddle" drops the messages holding "paddle".
+            let excluded = query.excluded.isEmpty ? right : right.filter { id in !(corpus.message(id)?.text.contains("paddle") ?? false) }
+            return excluded + corrected.filter { !excluded.contains($0) }
         case .rankedAmongNewestHundred:
             guard order == .relevant else { return right }
             let newest = Array(truth.ids(text, order: .newest).prefix(100))

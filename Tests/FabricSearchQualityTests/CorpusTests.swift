@@ -66,7 +66,8 @@ struct CorpusTests {
                 found.append("\(query.id) \(query.words[0])")
             }
         }
-        for query in corpus.queries where query.queryClass.isGraded && !query.queryClass.isFiltered && ![.identifier, .number].contains(query.queryClass) {
+        let sharedWords: Set<QueryClass> = [.singleLetter, .orderPair, .oldFrequentWord, .commonWord, .prefixStar, .identifier, .number]
+        for query in corpus.queries where !query.queryClass.isFiltered && !sharedWords.contains(query.queryClass) {
             for word in query.anchorWords {
                 let heldAsWord = !ReferenceText.lemmas(of: word).isDisjoint(with: fillerLemmas)
                 let heldAsSequence = !query.queryClass.hasWordBoundaries && query.queryClass != .identifier && fillerText.contains(word)
