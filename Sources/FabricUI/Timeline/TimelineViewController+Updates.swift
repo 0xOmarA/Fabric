@@ -239,7 +239,7 @@ extension TimelineViewController {
     static func followsWidthWithoutText(_ item: TimelineItem) -> Bool {
         switch TimelineRowMetrics.kind(of: item) {
         case .media, .echo: true
-        case .message, .file, .notice, .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: false
+        case .message, .file, .notice, .poll, .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: false
         }
     }
 
