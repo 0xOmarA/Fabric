@@ -604,6 +604,12 @@ package enum EncryptionRows {
         case .notYetAvailable:
             return EncryptionRow(line: PrivacyCopy.recoveryFinishing)
         case .nothing, .waitForData, .enterRecoveryOrResetBackup, .verifyThisDevice:
+            // Change Recovery Key… writes the account's secrets with this Mac's own keys, so only a verified Mac whose keys
+            // are the published ones offers it; elsewhere (keys that no longer match after a reset on another device, a
+            // Mac not verified yet) it could only fail, and Enter Recovery Key… is the way on.
+            guard overview.identity == .verified, offer != .verifyThisDevice else {
+                return EncryptionRow(line: SecurityPaneCopy.recoveryConfigured, link: .sheet(SecurityCopy.enterRecovery, .enterRecovery))
+            }
             return EncryptionRow(
                 line: SecurityPaneCopy.recoveryConfigured, button: .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey),
                 link: .sheet(SecurityCopy.enterRecovery, .enterRecovery))

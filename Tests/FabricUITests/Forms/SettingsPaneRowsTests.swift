@@ -227,6 +227,29 @@ struct SettingsPaneRowsTests {
         #expect(EncryptionRows.messageKeys.map(\.accountAction) == [.exportKeys, .importKeys])
     }
 
+    /// Change Recovery Key… shows only beside a verified Mac whose keys are the published ones (third audit SE7): while
+    /// this Mac's keys no longer match the account's (another device reset the identity) or this Mac is not verified, it
+    /// could only fail, so the Recovery row offers Enter Recovery Key… alone.
+    @Test func changeRecoveryKeyShowsOnlyBesideAVerifiedMac() throws {
+        // Arrange
+        let phone = try DeviceId("PHONE")
+        let mismatched = Self.overview(.verified, keyStorage: .privateKeysMismatchPublished([]))
+        let unverified = Self.overview(.thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)))
+        let verified = Self.overview(.verified)
+
+        // Act
+        let rows = [mismatched, unverified].map(EncryptionRows.recovery)
+        let offered = EncryptionRows.recovery(verified)
+
+        // Assert
+        for row in rows {
+            #expect(row.line == SecurityPaneCopy.recoveryConfigured)
+            #expect(row.button == nil)
+            #expect(row.link == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
+        }
+        #expect(offered.button == .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey))
+    }
+
     /// The repair sheet's and Reset Key Backup's buttons start nothing while another action runs or a recovery key is
     /// shown (third audit SE6): they are drawn disabled, rather than closing the sheet on a press `begin` drops.
     @Test func repairAndResetSheetsWaitWhileAnotherActionRuns() {
