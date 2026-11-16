@@ -13,8 +13,9 @@ import Testing
 @Suite(.scratchDirectory)
 struct SealedPageFileSafetyTests {
     /// DC 2.8.6, finding 1. `search.sqlite` as a symbolic link to the store, as a link to a file outside the folder, as
-    /// a hard link to the store made before registration and one made after it, and a link planted at `-shm`: every
-    /// open is refused, and the store and the outside file keep their bytes. Fails on a layer that decides by name
+    /// a hard link to the store made before registration and one made after it, a hard link made after registration to
+    /// a store that is still empty (where neither the attach's layout check nor the opening check can tell), and a link
+    /// planted at `-shm`: every open is refused, and the store and the outside file keep their bytes. Fails on a layer that decides by name
     /// (deliberate mistake 7: the identity checks and `SQLITE_OPEN_NOFOLLOW` removed, after which the record text is
     /// written into the store in clear).
     @Test func aLinkInPlaceOfTheSearchFileIsRefused() throws {
@@ -23,25 +24,32 @@ struct SealedPageFileSafetyTests {
         let outside = outsideFolder.appending(path: "elsewhere.sqlite")
         try Data("outside".utf8).write(to: outside)
         var accepted: [String] = []
-        let cases: [(String, (SealedSearchFolder) throws -> Void, Bool)] = [
+        let cases: [(String, (SealedSearchFolder) throws -> Void, Bool, Bool)] = [
             ("symbolic link to the store", { files in
                 try FileManager.default.createSymbolicLink(at: files.search, withDestinationURL: files.store)
-            }, false),
+            }, false, false),
             ("symbolic link outside the folder", { files in
                 try FileManager.default.createSymbolicLink(at: files.search, withDestinationURL: outside)
-            }, false),
+            }, false, false),
             ("hard link to the store", { files in
                 try FileManager.default.linkItem(at: files.store, to: files.search)
-            }, false),
+            }, false, false),
             ("hard link to the store after registration", { files in
                 try FileManager.default.linkItem(at: files.store, to: files.search)
-            }, true),
+            }, true, false),
+            ("hard link to an empty store after registration", { files in
+                try FileManager.default.linkItem(at: files.store, to: files.search)
+            }, true, true),
         ]
 
         // Act
         for (index, entry) in cases.enumerated() {
             let files = try SealedSearchFolder.make("link-\(index)")
-            try Self.makeStore(files)
+            if entry.3 {
+                _ = FileManager.default.createFile(atPath: files.store.path(percentEncoded: false), contents: nil)
+            } else {
+                try Self.makeStore(files)
+            }
             let before = SealedSearchFolder.digest(files.store)
             let attachment = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
             if entry.2 {
@@ -120,8 +128,10 @@ struct SealedPageFileSafetyTests {
     /// DC 2.8.7, finding 4. Commits not yet checkpointed into the database file; the file opened and closed under
     /// another account's key, under the next generation and under another salt (another key's bytes): each open is
     /// refused at page 1, after one authentication failure and no frame read, and reopening under the right key gives
-    /// back every record. Fails on a trial open that reaches recovery and truncates the log at close (deliberate mistake
-    /// 8: the opening check and the closing to changes removed).
+    /// back every record. Then the database file emptied to 0 bytes with the log still full (where only the first
+    /// frame can tell the key), attached by a plain `ATTACH` with no layout check in front: a wrong key's open is
+    /// refused and the log keeps every byte. Fails on a trial open that reaches recovery and truncates the log at close
+    /// (deliberate mistake 8: the opening check removed).
     @Test func aWrongKeyNeitherReadsNorLosesTheLog() throws {
         // Arrange
         let files = try SealedSearchFolder.make("wrong-key-log")
@@ -155,6 +165,26 @@ struct SealedPageFileSafetyTests {
                 "\(name): \(opened ? "opened" : "refused"), \(work.authenticationFailures) failure, \(work.pagesOpened) opened")
         }
         let logAfter = SealedSearchFolder.digest(log)
+        let emptied = try files.copy("wrong-key-emptied")
+        let emptiedLog = emptied.folder.appending(path: "search.sqlite-wal")
+        try Data().write(to: emptied.search)
+        let emptiedBefore = SealedSearchFolder.digest(emptiedLog)
+        var emptiedOpened = false
+        do {
+            // A plain ATTACH, as a diagnostic would make it: no layout check of the attachment stands in front.
+            try SearchFileAttachment(file: emptied.search, key: SealedKeys.key(account: 2), sealedBefore: 0)
+                .register(store: emptied.store)
+            let connection = try SQLiteConnection(
+                path: SealedPageVFS.resolvedPath(emptied.store), mode: .createIfMissing, fileSystem: .sealedPages)
+            defer { connection.close() }
+            try connection.execute("PRAGMA temp_store = MEMORY")
+            try connection.execute("ATTACH '\(SealedPageVFS.resolvedPath(emptied.search))' AS search")
+            _ = try SealedSearchFolder.scalar("SELECT count(*) FROM search.sqlite_schema", on: connection)
+            emptiedOpened = true
+        } catch {
+            emptiedOpened = false
+        }
+        let emptiedAfter = SealedSearchFolder.digest(emptiedLog)
         let right = try files.open(key: SealedKeys.key(), access: .write(.existingFile))
         let rows = try SealedSearchFolder.records(on: right)
         right.close()
@@ -167,6 +197,9 @@ struct SealedPageFileSafetyTests {
         #expect(logBefore != nil)
         #expect(logAfter == logBefore)
         #expect(rows.count == 100)
+        #expect(!emptiedOpened)
+        #expect(emptiedBefore != nil)
+        #expect(emptiedAfter == emptiedBefore)
     }
 
     // MARK: Helpers
