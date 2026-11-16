@@ -63,8 +63,9 @@ struct RoomSettingsPowerCapabilityTests {
         }
     }
 
-    /// The same closing of the Name setting, while every `/sync` answer reaches the app with its rooms' `state_after`
-    /// empty: the answer tuwunel 1.9.3 gives when it builds it between appending a state event and moving the room's
+    /// The same closing of the Name setting, while every `/sync` continuation (a request with `since`; rules apply to
+    /// the requests that start after them, so they are in place before the app signs in, and the first sync still
+    /// carries the room's state) reaches the app with its rooms' `state_after` empty: the answer tuwunel 1.9.3 gives when it builds it between appending a state event and moving the room's
     /// state to it (`Tests/Peers/proxy/longpoll.py`; the proxy otherwise asks such an answer again, `_untorn`). The
     /// power levels change only in the timeline, nothing later repeats it, and the room's state read
     /// (`GET /rooms/{roomId}/state`) is what takes the control away.
@@ -79,13 +80,13 @@ struct RoomSettingsPowerCapabilityTests {
             let room = try await bob.createRoom(named: "Plans", members: [alice])
             try await Self.setLevel(of: "m.room.name", to: 0, in: room, by: bob)
             let app = try await scenario.launchApp()
+            let continuation = ProxyMatch(method: .get, path: "/sync$", since: .present)
+            let tear = try await app.listener.addRule(continuation, .rewrite([.set(path: "rooms/join/*/state_after/events", value: [])]))
+            let record = try await app.listener.addRule(continuation, .record)
             _ = try await app.signIn(alice)
             try await app.open(room)
             let tab = try await app.openSettings()
             try await app.settle("Name's control offered") { Self.offering(tab).contains("Name") }
-            let tear = try await app.listener.addRule(
-                ProxyMatch(method: .get, path: "/sync$"), .rewrite([.set(path: "rooms/join/*/state_after/events", value: [])]))
-            let record = try await app.listener.addRule(ProxyMatch(method: .get, path: "/sync$"), .record)
 
             // Act
             try await Self.setLevel(of: "m.room.name", to: 50, in: room, by: bob)
