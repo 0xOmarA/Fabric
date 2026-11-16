@@ -749,8 +749,8 @@ package final class SettingsPanes {
         }
     }
 
-    /// Writes one change of the pane with `write` for the signed-in accounts: kept, `then` edits the facts and the
-    /// apps are read again; not kept, the pane says so.
+    /// Writes one change of the pane with `write` for the signed-in accounts: kept, `then` edits the facts; not kept, the
+    /// pane says so. Either way the apps are read again, so the pane shows what is stored (audit T-28).
     private func change(
         _ write: @escaping (SettingsAgentParts, [AccountKey]) async -> Bool, then edit: @escaping (inout AgentsFacts) -> Void = { _ in }
     ) {
@@ -769,10 +769,12 @@ package final class SettingsPanes {
                     edit(&$0)
                 }
             }
+            // The pane then shows what is stored, after a write that failed too, so a box never stays as clicked when
+            // the change was not kept (audit T-28).
             if kept {
                 activityReads += 1
-                readAgents()
             }
+            readAgents()
         }
     }
 

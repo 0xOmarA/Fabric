@@ -4905,7 +4905,12 @@ DESIGN.md 3.24 owns the layout (W14.9 builds it, CR-W14-28); this section names 
   4.3), `CatalogSummaryReader` (the summary the running agent published, 4.3), `StepReader` (which opens a step's
   sealed body, 4.7) and `ActivityReader` (FabricRuntime/AgentAccess), refreshed on
   `agentStatusChanged` and `agentAccessChanged`. **Writes** go through `AccessGrantWriter` (app only, compare-and-set,
-  4.3) and `AgentAccessPreference`.
+  4.3) and `AgentAccessPreference`. A change to an approved app's access, pushes or asks is an edit made inside the
+  writer's compare-and-set (`editGrants`): each attempt reads the grants as stored, applies the one change and writes
+  expecting that read, and a write that finds the module moved reads and applies it again, so two quick changes both
+  stay (audit T-28: each change used to build whole grants from its own earlier read, and the later write put the
+  earlier option back). After every change, kept or not, the pane reads the apps again and shows what is stored; a
+  change that was not kept says so.
 - **Rows.** Agent access (the preference); Set Up (the configurations of 3.9, copied with this bundle's helper path;
   the live-events entry says pushes need Claude Code started with the channel flag and that the push option takes
   effect at once in such a session); the apps list with pending requests first; for the selected app: signer, access
