@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricAccount
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
@@ -368,6 +369,7 @@ extension MainWindowController {
         }
         sheet.onCancel = { [weak self, weak presentation, weak sheetWindow, weak holder] in
             self?.details.policySheet = nil
+            self?.details.policySheetWatch = nil
             presentation?.end()
             if let sheetWindow, let holder {
                 AccountUIScope.end(sheetWindow, on: holder)
@@ -375,6 +377,7 @@ extension MainWindowController {
             sheetWindow?.close()
         }
         details.policySheet = sheet
+        details.policySheetWatch = PolicySheetMembersWatch(session: session, room: room, sheet: sheet)
     }
 
     /// Remove: asks "Stop Using policy.example.org?", then clears `m.room.policy` without contacting the server.
@@ -389,6 +392,32 @@ extension MainWindowController {
             let admin = session.surface.admin.roomSettings
             self.settle(tab: tab, room: room, session: session) {
                 await admin.removePolicyServer(in: room)
+            }
+        }
+    }
+}
+
+/// Follows the room's state while the Set Policy Server sheet shows (DESIGN 3.18.8): when a user of the typed server
+/// joins, the sheet checks the name again and reads the key (`PolicyServerSheet.membersChanged`).
+@MainActor
+final class PolicySheetMembersWatch {
+    /// The follow.
+    private let tasks = ModelTasks()
+
+    /// Follows `room` of `session` for `sheet`.
+    init(session: AccountSession, room: RoomId, sheet: PolicyServerSheet) {
+        let commits = session.surface.feed.subscribe(RoomSettingsWatch.kinds)
+        tasks.spawn { [weak sheet] in
+            var wakeups = commits.wakeups.makeAsyncIterator()
+            while await wakeups.next() != nil {
+                let records = commits.drain()
+                guard records.contains(where: { ChangeMatch.touches($0.changes, kinds: RoomSettingsWatch.kinds, room: room) }) else {
+                    continue
+                }
+                guard let sheet else {
+                    return
+                }
+                sheet.membersChanged()
             }
         }
     }

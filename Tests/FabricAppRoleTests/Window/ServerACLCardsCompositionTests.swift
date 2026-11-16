@@ -224,6 +224,38 @@ struct ServerACLCardsCompositionTests {
         #expect(commands.map(\.content) == [["via": "policy.example", "public_keys": ["ed25519": "KEY"]]])
     }
 
+    /// The sheet waits for someone from the typed server to join: when the bot of policy.example joins while it shows, the
+    /// sheet reads the key and offers Use Server, without the name typed again.
+    @Test func theSheetReadsTheKeyOnceSomeoneFromTheServerJoins() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, account in
+            try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
+            scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
+        }
+        let tab = try await Self.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
+        let card = try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab))
+        Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
+        let sheet = try #require(open.window.details.policySheet, "Set… opened no sheet")
+        sheet.type("policy.example")
+        await sheet.checked()
+        let before = sheet.resultWords
+
+        // Act
+        let join = #"{"type":"m.room.member","state_key":"@bot:policy.example","sender":"@bot:policy.example","event_id":"$botjoin:policy.example","origin_server_ts":1700000400000,"content":{"membership":"join"}}"#
+        open.scene.transport.answerOnce(
+            .get, "/_matrix/client/v3/sync", status: 200,
+            body: #"{"next_batch":"s-policy-join","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[\#(join)],"limited":false}}}}}"#)
+        await open.scene.settle { sheet.offersUse }
+        let after = sheet.resultWords
+        let name = sheet.name
+        await open.close()
+
+        // Assert
+        #expect(before == [L10n.roomAdminPolicyNeedsMember(server: "policy.example")], "\(before)")
+        #expect(after == ["KEY", L10n.roomAdminPolicyWillCheck(server: "policy.example")], "\(after)")
+        #expect(name == "policy.example")
+    }
+
     /// Unblock lifts a block at once, asking nothing, and refuses a click that only brings Fabric forward: the row leaves
     /// at once and the guarded removal queues; the server refuses it (403 `M_FORBIDDEN`), which the window says, and the
     /// row comes back.

@@ -61,6 +61,15 @@ package final class PolicyServerSheet: FormSheetController {
         show(sheet, firstResponder: box.field)
     }
 
+    /// The room's members changed: while the check found that someone from the typed server must join, the name is
+    /// checked again, so the key is read once a user of that server joined, without the person typing it again.
+    package func membersChanged() {
+        guard case .needsMember = found else {
+            return
+        }
+        changed(name)
+    }
+
     /// Waits for the running check, when one runs.
     package func checked() async {
         await checks.settled()

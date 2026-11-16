@@ -106,6 +106,8 @@ package final class WindowDetails {
     var unblocking: Set<String> = []
     /// The Set Policy Server sheet shown, if any.
     package internal(set) var policySheet: PolicyServerSheet?
+    /// Follows the room's members while the Set Policy Server sheet shows.
+    var policySheetWatch: PolicySheetMembersWatch?
     /// The photos asked for.
     var requested: Set<DetailsPhotoKey> = []
     /// The photo subscriptions, each with the source to release it to.
@@ -659,6 +661,7 @@ extension MainWindowController {
         details.shownACL = nil
         details.unblocking = []
         details.policySheet = nil
+        details.policySheetWatch = nil
         details.requested = []
     }
 
