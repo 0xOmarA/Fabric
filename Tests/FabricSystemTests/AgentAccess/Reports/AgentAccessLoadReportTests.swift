@@ -5,13 +5,15 @@ import FabricStore
 import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
 
 /// AA-B3's and AA-B4's report legs (agent access 14; owner decision 18, docs/TESTING.md rule 4): an agent-role
 /// `FabricHost` on the system clocks against tuwunel, owning alice's account, its clients approved through an app host
 /// that then quits, measured over real time for the release report: `access.waiting` (four clients each in
 /// `wait_for_events`, renewed as each answers, for ten minutes: the agent's CPU share and requests) and
-/// `access.footprint` (eight clients after 1,000 mixed reads each, eight pending waits and one 4 MiB media read: the
+/// `access.footprint` (eight clients after 1,000 mixed reads each, with a 50-second wait pending on each, renewed while
+/// the reads run (the SDK's own request timeout ends a longer one), and one 4 MiB media read: the
 /// agent's footprint sampled every second, its share over the no-client baseline read first, and how far it is from that
 /// baseline a minute after the clients left). What gates AA-B3 is counted by
 /// `PendingWaitCountTests` (FabricHostTests); nothing here fails on a number. Only a report run (`FABRIC_REPORT=1`)
@@ -109,9 +111,18 @@ enum AccessLoadReportRun {
                 }
                 return peak
             }
-            var waits: [MCPBackgroundCall] = []
-            for peer in peers {
-                waits.append(try await peer.startCall("wait_for_events", arguments: ["timeout_seconds": 110]))
+            let loading = Mutex(true)
+            let waits = Task {
+                try await withThrowingTaskGroup(of: Void.self) { group in
+                    for peer in peers {
+                        group.addTask {
+                            while loading.withLock({ $0 }) {
+                                _ = try await peer.startCall("wait_for_events", arguments: ["timeout_seconds": 50]).finish()
+                            }
+                        }
+                    }
+                    try await group.waitForAll()
+                }
             }
             let conversation = JSONValue.string(room.rawValue)
             let mix: [(String, JSONObject)] = [
@@ -133,9 +144,8 @@ enum AccessLoadReportRun {
             let uri = try page.member("messages").elements().first?.member("media").decode(String.self, at: "uri") ?? ""
             let read = try await peers[0].readResource(uri)
             let bytes = try read.member("contents").elements().first?.decode(Int.self, at: "bytes") ?? 0
-            for wait in waits {
-                _ = try await wait.finish()
-            }
+            loading.withLock { $0 = false }
+            try await waits.value
             sampling.cancel()
             let peak = await sampling.value
             for peer in peers {
