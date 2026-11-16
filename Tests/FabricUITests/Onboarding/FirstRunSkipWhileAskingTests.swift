@@ -32,9 +32,9 @@ struct FirstRunSkipWhileAskingTests {
     }
 }
 
-/// A first-run handler that records which of its calls came, in order.
+/// A first-run handler that records which of its calls came, in order (also `RecoveryEntryTests`).
 @MainActor
-private final class RecordingFirstRun: FirstRunHandling {
+final class RecordingFirstRun: FirstRunHandling {
     /// The calls, by name.
     private(set) var calls: [String] = []
 

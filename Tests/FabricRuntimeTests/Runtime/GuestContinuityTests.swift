@@ -20,9 +20,11 @@ import Testing
 struct GuestContinuityTests {
     /// Bob removed the guest from one room without any `/sync` telling it (its `leave` section is left out too): its
     /// member read answers `leave` and the room becomes left. The guest is still joined to another room the skeleton
-    /// left out (its member read answers `join`): it stays joined. The member read of the third answers 500: it stays
-    /// joined. The guest's device sent exactly one `GET /rooms/{roomId}/state/m.room.member/{userId}` per absent room
-    /// and no `/joined_rooms`, and every request is on the spec's guest list for v1.19.
+    /// left out (its member read answers `join`): it stays joined. The member read of the third answers 500 twice: the
+    /// room stays joined, and the check of its membership the failure queued (`sync.verifyOwnMembership`) asks again at
+    /// once and then after its 2 s pause, when the server answers `join`; nothing asks it before the pause ends. So the
+    /// guest's device sent one `GET /rooms/{roomId}/state/m.room.member/{userId}` per absent room, the failing room's
+    /// two more at the check's pace, and no `/joined_rooms`, and every request is on the spec's guest list for v1.19.
     @Test func aGuestsContinuityLossSettlesEveryAbsentRoomFromItsOwnMemberState() async throws {
         // Arrange
         let chat = try await GuestChat.start(role: .app, rooms: [.plain, .plain, .plain])
@@ -38,13 +40,22 @@ struct GuestContinuityTests {
         for _ in 0..<GuestContinuitySteps.positionRefusals {
             world.server.enqueue(.response(.matrixError(status: 400, errcode: "M_UNKNOWN_POS", message: "Unknown position")), for: RequestPattern.sync)
         }
-        world.server.enqueue(
-            .response(.matrixError(status: 500, errcode: "M_UNKNOWN", message: "injected")), for: GuestContinuitySteps.memberRead(of: world, in: failing))
+        for _ in 0..<2 {
+            world.server.enqueue(
+                .response(.matrixError(status: 500, errcode: "M_UNKNOWN", message: "injected")), for: GuestContinuitySteps.memberRead(of: world, in: failing))
+        }
         let start = world.server.exchanges.count
 
         // Act
         _ = try await chat.bob.send(text: "wake", in: cut)
         try await GuestContinuitySteps.untilSkeleton(of: world, from: start)
+        await world.settle()
+        let failingReads = GuestContinuitySteps.memberReadPath(of: world, in: failing)
+        let readsBeforeThePause = world.guestRequests(from: start).filter { $0.method == .get && $0.path == failingReads }.count
+        await world.advance(by: RetryPolicy.backoff(profile: .mustSucceed, attempt: .first, jitter: .none) - .nanoseconds(1))
+        let readsJustBeforeItEnds = world.guestRequests(from: start).filter { $0.method == .get && $0.path == failingReads }.count
+        await world.advance(by: .nanoseconds(1))
+        await world.settle()
         let held = try await GuestContinuitySteps.joinedOrInvited([removed, cut, failing], in: chat.launch)
         let requests = world.guestRequests(from: start)
         await chat.end()
@@ -52,8 +63,10 @@ struct GuestContinuityTests {
 
         // Assert
         #expect(held == [cut, failing])
+        #expect(readsBeforeThePause == 2)
+        #expect(readsJustBeforeItEnds == 2)
         #expect(requests.filter { $0.method == .get && $0.path.contains("/state/m.room.member/") }.map(\.path).sorted()
-            == [removed, cut, failing].map { GuestContinuitySteps.memberReadPath(of: world, in: $0) }.sorted())
+            == [removed, cut, failing, failing, failing].map { GuestContinuitySteps.memberReadPath(of: world, in: $0) }.sorted())
         #expect(requests.filter { $0.path.hasSuffix("/joined_rooms") } == [])
         #expect(unlisted == [])
     }

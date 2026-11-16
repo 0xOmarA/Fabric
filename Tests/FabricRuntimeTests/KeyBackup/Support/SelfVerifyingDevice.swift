@@ -6,6 +6,7 @@ import FabricJSON
 import FabricProtocol
 import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestTime
 import FabricWork
 

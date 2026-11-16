@@ -267,6 +267,11 @@ struct SharedHistoryFacts: RoomFactsSource {
     func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
         .unknown(.notYetLoaded)
     }
+
+    /// No refresh: these fixed facts never leave a room waiting for one.
+    func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        nil
+    }
 }
 
 /// The bundle media of a test device that has no transfer sender: the authenticated download read through its request
