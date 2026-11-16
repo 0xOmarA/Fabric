@@ -1073,12 +1073,18 @@ Version 3 (`search-store-v3`, search engine options 4.3) adds the account store'
 constant-time step; the blind tables above keep answering until the search file is built, and version 4 drops them:
 
 ```sql
-CREATE TABLE search_outbox (              -- search-file changes this store committed and the search file is not yet
-  event_nid       INTEGER PRIMARY KEY,    --   seen to hold; a row found at open is applied again (idempotent by version)
-  change          INTEGER NOT NULL,       -- SearchOutboxChange: 1 upsert, 2 removal
-  content_version BLOB    NOT NULL,       -- the version written; empty for a removal
-  written_commit  INTEGER NOT NULL
+CREATE TABLE search_outbox (              -- search-file changes this store committed that the search file's database
+  seq             INTEGER PRIMARY KEY,    --   file is not known to hold; deleted only up to its checkpointedCommit, and
+  change          INTEGER NOT NULL,       --   applied again at open (idempotent): a power cut is repaired from here,
+  event_id        TEXT,                   --   never by a rebuild. SearchOutboxChange: 1 upsert, 2 removal, 3 removal of
+  room_id         TEXT    NOT NULL,       --   a whole conversation (forgotten, or no longer readable); identifiers, not
+  content_version BLOB    NOT NULL,       --   interned numbers, so a change resolves after eviction; event_id NULL
+  written_commit  INTEGER NOT NULL,       --   exactly for 3; one row per event and per removed conversation
+  CHECK ((change = 3) = (event_id IS NULL))
 ) STRICT;
+CREATE UNIQUE INDEX search_outbox_event ON search_outbox (event_id) WHERE event_id IS NOT NULL;
+CREATE UNIQUE INDEX search_outbox_room ON search_outbox (room_id) WHERE change = 3;
+CREATE INDEX search_outbox_commit ON search_outbox (written_commit);
 CREATE TABLE search_state (               -- SearchStateKey -> value; a missing key takes its default:
   key   TEXT PRIMARY KEY,                 --   answering (SearchIndexGeneration, default blind), buildCursor;
   value ANY  NOT NULL                     --   the page key's generation (default 1) and salt (16 bytes, drawn for each
@@ -1093,10 +1099,13 @@ message, kept when eviction deletes the event: text, conversation, sender, threa
 analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless with deletes, over the tokenizer
 `fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
 the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
-`analyzer`, `appliedCommit`, `built`, `sealedWrites`; `value ANY`), `use_conversation` and `use_person` (R7, R8, R12: last send or
+`analyzer`, `appliedCommit`, `checkpointedCommit`, `built`, `sealedWrites`; `value ANY`; the background checkpointer
+records `checkpointedCommit`, the `appliedCommit` read just before a pass that copied the whole log, the bound up to
+which the writer deletes outbox rows), `use_conversation` and `use_person` (R7, R8, R12: last send or
 reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
 the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
-search, and when a person's profile or direct conversation opens; read for a list of names by primary key) and
+search, and when a person's profile or direct conversation opens; read for a list of names by primary key, and for the
+most used through an index on the newest opening, limited to the last 90 days, beyond which an opening weighs nothing) and
 `recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
 recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on). It is
 created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,

@@ -86,20 +86,41 @@ package enum SearchModule: SchemaModule {
         )
         """,
         searchOutbox,
+        searchOutboxEvent,
+        searchOutboxRoom,
+        searchOutboxCommit,
         searchState,
     ]
 
-    /// One row per event whose search-file change this store's transaction committed and the search file has not
-    /// been seen to hold yet (search engine options 4.4). A later transaction deletes the row once the search file
-    /// holds `content_version`; a row found at open is applied again (an upsert by version is idempotent).
+    /// One row per search-file change this store's transaction committed and the search file's database file is not
+    /// known to hold yet (search engine options 4.4). Rows name the event and the conversation by their identifiers, not
+    /// by interned numbers, so a change still resolves after eviction dropped the event's number. A row is deleted only
+    /// once its `written_commit` is at or below the search file's checkpointed commit (`SearchStateKey`); a row found at
+    /// open is applied again (an upsert by version and a removal are idempotent), so a power cut is repaired from the
+    /// outbox, never answered with a rebuild. One row per event and one per removed conversation: a newer change
+    /// replaces the older.
     static let searchOutbox: StaticString = """
         CREATE TABLE search_outbox (
-          event_nid       INTEGER PRIMARY KEY,
-          change          INTEGER NOT NULL,      -- SearchOutboxChange: 1 upsert, 2 removal
+          seq             INTEGER PRIMARY KEY,   -- order of writing
+          change          INTEGER NOT NULL,      -- SearchOutboxChange: 1 upsert, 2 removal, 3 conversation removal
+          event_id        TEXT,                  -- the message (1, 2); NULL for a conversation removal
+          room_id         TEXT    NOT NULL,      -- the message's conversation, or the conversation removed (3)
           content_version BLOB    NOT NULL,      -- the version written; empty for a removal
-          written_commit  INTEGER NOT NULL       -- the store commit that wrote the change
+          written_commit  INTEGER NOT NULL,      -- the store commit that wrote the change
+          CHECK ((change = 3) = (event_id IS NULL))
         ) STRICT
         """
+
+    /// One outbox row per event.
+    static let searchOutboxEvent: StaticString =
+        "CREATE UNIQUE INDEX search_outbox_event ON search_outbox (event_id) WHERE event_id IS NOT NULL"
+
+    /// One outbox row per removed conversation.
+    static let searchOutboxRoom: StaticString =
+        "CREATE UNIQUE INDEX search_outbox_room ON search_outbox (room_id) WHERE change = 3"
+
+    /// The outbox rows up to a checkpointed commit, for their deletion.
+    static let searchOutboxCommit: StaticString = "CREATE INDEX search_outbox_commit ON search_outbox (written_commit)"
 
     /// The search file as the account store sees it, one row per key (`SearchStateKey`; a missing key takes its
     /// default): which index answers during the move (search engine options 4.6), the search file's key generation and
@@ -126,6 +147,9 @@ package enum SearchModule: SchemaModule {
             followUp: .schemaOnly),
         // Version 2 to 3: the outbox and the move's state, both empty, so the step is constant time (backbone 3.8).
         // The search file itself is created when the account store opens at version 3 and the file is missing.
-        MigrationStep(from: .second, statements: [searchOutbox, searchState], followUp: .schemaOnly),
+        MigrationStep(
+            from: .second,
+            statements: [searchOutbox, searchOutboxEvent, searchOutboxRoom, searchOutboxCommit, searchState],
+            followUp: .schemaOnly),
     ]
 }

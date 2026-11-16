@@ -46,13 +46,14 @@ struct SyncIndexMigrationTests {
         #expect(
             report.applied.map(\.module) == [
                 WorkModule.id, WorkModule.id, WorkModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id,
+                SearchModule.id,
             ])
         #expect(
             report.applied.map(\.kind) == [
                 .stepped(from: .first, .schemaOnly), .stepped(from: .second, .schemaOnly), .stepped(from: .third, .schemaOnly),
                 .stepped(from: .fifth, .schemaOnly), .stepped(from: .sixth, .schemaOnly),
                 .stepped(from: .seventh, .schemaOnly), .stepped(from: .eighth, .schemaOnly), .stepped(from: .ninth, .schemaOnly),
-                .stepped(from: .tenth, .schemaOnly),
+                .stepped(from: .tenth, .schemaOnly), .stepped(from: .second, .schemaOnly),
             ])
         #expect(fromFive == ["room_summary_successor", "timeline_gap_sequence"])
         #expect(fromSix == ["event_member_key"])
