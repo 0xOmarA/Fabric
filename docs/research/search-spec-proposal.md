@@ -371,6 +371,10 @@ The coverage note sits above the first result of every kind, under the count lin
   (S11) is never shown alone while coverage is incomplete: the note stays above it.
 - **C6.** The date in the note is the oldest message held in the least-covered conversation of the scope, in the
   person's locale, month and year when older than this year, day and month this year.
+- **C10.** While the note holds the state "Some history not yet on this Mac" (history still downloading), an empty
+  result reads "Nothing turned up yet." with "More results will appear as older messages finish downloading." in place
+  of "Nothing turned up" and its sentence; the note stays above it (C5). Every other empty result keeps "Nothing turned
+  up". (Apple's form for the same case, `search-coverage-others.md`; decided by the lead 2026-11-16.)
 
 ### 4.3 What end-to-end encryption costs, and what Fabric does in its place
 
@@ -489,6 +493,7 @@ and a count line; scope becomes `in:` text in the field.
 | Loading | DESIGN 3.6.6, kept (nothing for 150 ms, then skeleton cards) |
 | No results, coverage complete | "Nothing turned up" and "You may want to try using different keywords, checking for typos, or adjusting filters." (DESIGN, kept) |
 | No results, coverage incomplete | the coverage note (4.2), then the same two lines (C5) |
+| No results, history still downloading | the coverage note, then "Nothing turned up yet." and "More results will appear as older messages finish downloading." (C10) |
 | No results, filters set | the same, and a "Clear Filters" button under the sentence |
 | Unresolved filter | S7's sentence, nothing else |
 | Corrected query | T4 |

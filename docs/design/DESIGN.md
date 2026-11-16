@@ -7285,7 +7285,9 @@ Additions of CR-W14-22:
   once, then skeleton cards after 150 ms, no shimmer); no results ("Nothing
   turned up" and "You may want to try using different keywords, checking for
   typos, or adjusting filters.", under the coverage note when coverage is
-  incomplete, with "Clear Filters" when filters are on), the same for every
+  incomplete, with "Clear Filters" when filters are on; while the note says
+  history is still downloading, "Nothing turned up yet." and "More results
+  will appear as older messages finish downloading.", C10), the same for every
   kind; unresolved filter; offline; indexing; error ("Search isn't available
   right now." in 13 pt `metaText` with an outline `exclamationmark.triangle`
   and an outlined Try Again, never red, never a toast). Increase Contrast:
@@ -9895,6 +9897,7 @@ This is the window's summary of the spec; the statements are the requirement.
 | Loading | The title, the filter row and the count line's "Searching…" at once; nothing for 150 ms, then [C38] skeleton cards (a 28 pt rounded block and 8 pt bars at 210 and 420 pt, `skeleton`, no shimmer). Slack: the header first, then counts resolving one by one with arc spinners (`search/029` to `search/031`, documented). |
 | No results, coverage complete | Slack's empty search (`states/070`): "Nothing turned up" in 17 pt Bold `nameText`, 48 pt under the note, then "You may want to try using different keywords, checking for typos, or adjusting filters." in 15 pt `bodyText` on 22 pt lines, at most 460 pt wide, both centred. |
 | No results, coverage incomplete | The coverage note stays above the same two lines (C5). |
+| No results, history still downloading (C10) | Only while the coverage note holds "Searched back to … Older messages are still downloading.": under the note, "Nothing turned up yet." in 17 pt Bold `nameText` and "More results will appear as older messages finish downloading." in 15 pt `bodyText`, placed as the complete state's two lines. When the download ends, the next search shows the other states. Apple's Messages says "No Results" and "More results will be shown once Messages finishes indexing." in the same case (documented, `docs/research/search-coverage-others.md`). Check: `emptyResultWhileDownloadingSaysNotYet`. |
 | No results, filters chosen | The same, then an outlined "Clear Filters" button, 12 pt under the sentence, centred. |
 | A kind with no results | The same title and sentence; the kind chooser's menu shows its count, "0". |
 | Unresolved filter (S7) | Its sentence ("No person named “Avva”") in 15 pt `bodyText` where the title would be, and the closest matches as links under it; no results are listed. |
