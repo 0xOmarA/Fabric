@@ -514,6 +514,9 @@ package final class MainWindowController: NSWindowController {
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
+        pane.endPoll = { [weak self] event, timeline in
+            self?.endPoll(event, in: timeline)
+        }
         pane.forward = { [weak self] event, timeline in
             self?.forwardEvent(event, in: timeline)
         }
@@ -941,7 +944,9 @@ package final class MainWindowController: NSWindowController {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter, time: parts.time), chooser: parts.chooser) { [weak self] sheet in
+        let sheet = ExportLogsSheet(
+            model: LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader), chooser: parts.chooser
+        ) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet

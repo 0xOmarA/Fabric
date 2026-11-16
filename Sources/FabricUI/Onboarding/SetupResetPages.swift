@@ -170,6 +170,9 @@ nonisolated package enum SetupResetPages {
             parts.append(.notice(.refusal(SetupCopy.passwordsDiffer)))
         }
         parts.append(.checkbox(SetupCheckbox(SetupCopy.signOutOthers, isOn: context.signsOutOtherDevices)))
+        if context.signsOutOtherDevices {
+            parts.append(.line(SetupLine(SetupCopy.signOutOthersLosesKeys, alignment: .leading)))
+        }
         if busy {
             parts.append(.notice(.status(SetupCopy.changingPassword)))
         } else if case .connection(let connection)? = notice {

@@ -148,9 +148,21 @@ enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
             try await scene.settle("the recovery set up") {
                 if case .finished = actions.state { true } else { false }
             }
-            guard case .finished(_, .completed) = actions.state else {
+            guard case .finished(_, .completed(.recoveryKeyCreated(let key?))) = actions.state else {
                 throw CorpusFailure.fabric("Set Up Recovery ended \(actions.state), not completed")
             }
+            // The person saves the key and confirms it, so this Mac no longer keeps it and no reminder stays.
+            await scene.operate("template.confirmRecoveryKey") {
+                actions.dismiss()
+                actions.begin(.confirmRecoveryKeySaved(key))
+            }
+            try await scene.settle("the recovery key confirmed") {
+                if case .finished(.confirmRecoveryKeySaved, _) = actions.state { true } else { false }
+            }
+            guard case .finished(_, .completed(.recoveryKeyConfirmed)) = actions.state else {
+                throw CorpusFailure.fabric("confirming the recovery key ended \(actions.state)")
+            }
+            await scene.operate("template.dismissConfirmation") { actions.dismiss() }
             return (DesignCorpus(scene: scene, session: session).snapshot(), nil)
         case .seeded(let recipe):
             let session = try await scene.signIn()
