@@ -3,6 +3,7 @@ import FabricCore
 @testable import FabricHostKit
 import FabricJSON
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -38,7 +39,7 @@ struct PendingWaitCountTests {
         }
         try await world.settle()
         let waiting = Self.sleepers(world)
-        try await world.host.time.advance(by: .seconds(50), asleep: false)
+        try await world.host.quiescence.advance(by: .seconds(50), asleep: false)
         var answers: [JSONValue] = []
         var progress = 0
         for (number, client) in clients.enumerated() {
