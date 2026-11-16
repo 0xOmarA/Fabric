@@ -5271,8 +5271,11 @@ of the message's More actions menu [C65].
     "…yet: Fabric is still getting their devices" over "Fabric sends the key as soon as their devices arrive." The
     reason is the one recorded when the key was withheld (`withheld_share.reason`), and a device counts against a
     message only from the message it was entitled to the key from (`from_index`): a device added later never had the
-    earlier messages to miss; and a device given the key later (its owner signed it) is named on the messages before the
-    one it got the key from (`readable_from`), since a late share starts at the next message. At most five people, then
+    earlier messages to miss; a device refused as unverified that qualifies later (its owner signed it, or the choice
+    was widened) gets the key from the first message it was refused (EI 1.18's catch-up) and is then named nowhere; a
+    device given the key from a later message is named on the messages before it (`readable_from`). While the
+    conversation's choice is "Everyone in the conversation, on all their devices", the three unverified reasons are not
+    shown: the key is on its way to those devices. At most five people, then
     "3 more people can't read this on some of their devices". The row in the transcript stays an ordinary sent message:
     a send never alarms. The account's own devices are not listed (Settings speaks of them).
   - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
@@ -12194,7 +12197,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | Forward… on a row of this card sent no copy (3.8.5) | "The message wasn't forwarded because the disk is full." (likewise "because Fabric can't unlock its storage right now", "because of a storage problem"); "The message wasn't forwarded because it was removed or can't be read any more." The text is untouched |
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
-| Someone has devices they have not verified (cross-signed), which never get the conversation's keys | the same trust row, while no identity changed: "Ava Chen has a device they haven't verified, so it can't read what you send here. Ask them to verify it." ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "3 people here have devices…"); no link, since only the owner can verify their device. A person who publishes no cross-signing identity is not named here |
+| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | the same trust row, while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): "Ava Chen has a device they haven't verified, so it can't read what you send here. Ask them to verify it." ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "3 people here have devices…"); no link, since only the owner can verify their device. A person who publishes no cross-signing identity is not named here |
 | Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
@@ -13418,10 +13421,12 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   members."
 - A second card holds the value row "Send message keys to:" (EI 1.18, owner decision 16, answer 15), as Send Read
   Receipts is the per-room override of its Settings row. Items: "Use Default (Devices their owners verified)", naming
-  the account's current choice in Settings › Privacy & Security [S24]; a separator; then that row's three items with
-  exactly its labels and policies: "Devices their owners verified" (`crossSignedOnly`), "Also people who don't verify"
-  (`crossSignedOrIdentityless`) and "Only people I've verified" (`verifiedUsersOnly`). One line of 12.5 pt `metaText`
-  under it names the chosen item's effect: "Devices their owners haven't verified can't read your new messages here.",
+  the account's current choice in Settings › Privacy & Security [S24]; a separator; then that row's four items with
+  its policies, most open first: "Everyone in the conversation, on all their devices" (`allDevices`), "Devices their
+  owners verified" (`crossSignedOnly`), "Also people who don't verify" (`crossSignedOrIdentityless`) and "Only people
+  I've verified" (`verifiedUsersOnly`). One line of 12.5 pt `metaText` under it names the chosen item's effect:
+  "Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such
+  a device.", "Devices their owners haven't verified can't read your new messages here.",
   "People who haven't set up verification can read your new messages on any of their devices." or "Only people you've
   verified can read your new messages here." Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
   repair) for messages sent from then on; Use Default clears the override. The policy lives on this Mac, so no server
@@ -13754,10 +13759,12 @@ topic: the badge's frame equals its fitting size, the topic and then the name tr
   in the transcript, which stays silent when normal.
 - History shared on invite (`sharedByInviter`): the [C46] row of 3.14.2.
 - Message key sharing: the account's choice is Settings › Privacy & Security › "Send message keys to:" [S24] (3.24.6),
-  with the names "Devices Their Owners Verified" (the default, `crossSignedOnly`), "Also People Who Don't Verify"
-  (`crossSignedOrIdentityless`) and "Only People I've Verified" (`verifiedUsersOnly`), EI 1.18 and owner decision 16,
-  answer 15. A conversation overrides it on its encryption page [S13], whose items are "Use Default (…)" and the same
-  three names in the same order.
+  with the names "Everyone in the Conversation, on All Their Devices" (`allDevices`, the most open, first), "Devices
+  Their Owners Verified" (the default, `crossSignedOnly`), "Also People Who Don't Verify" (`crossSignedOrIdentityless`)
+  and "Only People I've Verified" (`verifiedUsersOnly`), EI 1.18 and owner decision 16, answer 15. A conversation
+  overrides it on its encryption page [S13], whose items are "Use Default (…)" and the same four choices in the same
+  order. Widening the choice, or a person verifying a device, makes the messages that device was refused readable on
+  it (EI 1.18's catch-up).
 
 Checks, kept from W14.8 (3.13): `encryptionRowShowsHistorySharingLine`,
 `historySharingLineUpdatesWhenVisibilityChanges`, `roomSharingOverrideWritesSetSharingPolicyForRoom`,
@@ -18302,18 +18309,23 @@ sections with full-width hairlines and never box a section's contents.
   taking no space; Get Sign-In Code… at the leading edge under the device list and Old session data at the end of
   Devices; a stand-in that reports nothing takes no space; red when a slot is missing or out of order).
 - Send message keys to (EI 1.18, `end_to_end_encryption.md`, owner decision 16, answer 15): the section's last group, its
-  title leading and an `NSPopUpButton` at `.regular` size trailing on the title's line, with W14.8's three names,
-  default first (CR-W14-21 uses the same names and order for a conversation's override, with "Use Default (…)" above
+  title over an `NSPopUpButton` at `.regular` size at the leading edge (the first name needs about 378 pt, which leaves
+  the title no room beside it in the 496 pt measure), with four names, the most open
+  first (CR-W14-21 uses the same choices and order for a conversation's override, with "Use Default (…)" above
   them, 3.13.15):
+  - "Everyone in the Conversation, on All Their Devices" (`allDevices`: every device of every member, verified or not;
+    never the default);
   - "Devices Their Owners Verified" (the default, `crossSignedOnly`);
   - "Also People Who Don't Verify" (`crossSignedOrIdentityless`: also every device of people who have not set up
     verification);
   - "Only People I've Verified" (`verifiedUsersOnly`).
 
   Each closed title fits: the pop-up follows 3.24's width rule (its widest fixed item's fitting width, at least
-  240 pt), and the three names need about 231, 226 and 195 pt. The earlier middle name "Also People Without
+  240 pt), and the four names need about 378, 231, 226 and 195 pt. The earlier middle name "Also People Without
   Verification" needed about 242 pt; W14.8's override took the shorter one too (4.4). Help text under the row, which may wrap: "Devices that don't get keys can't read your new messages in
-  encrypted conversations. People who don't verify haven't set up verification at all." The pop-up shows the stored
+  encrypted conversations. People who don't verify haven't set up verification at all."; with the first choice, the
+  line that says its risk instead: "Devices their owners haven't verified can read what you send. Anyone who gets into
+  a person's account can add such a device." The pop-up shows the stored
   policy; choosing issues `setSharingPolicy(.account, …)`. Check: `sharingPolicyPopUpWritesSetSharingPolicy`.
 
 Renders: the pane with and without blocked people, the empty well, the encryption section's five groups (stand-ins in

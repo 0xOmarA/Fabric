@@ -10,7 +10,7 @@ internal import FabricWork
 /// because widening a session for one purpose would hand its later messages to that device. Otherwise the rows
 /// are completed: new devices get pending shares from the session's next index (or the recorded index of a
 /// deferred recipient whose list arrived), excluded devices get withheld shares, devices the policy now allows
-/// get pending shares from the next index, a share whose to-device intent failed or was cancelled is pending
+/// get pending shares from the index they were first refused at (EI 1.18), a share whose to-device intent failed or was cancelled is pending
 /// again, a device whose `m.no_olm` share now has a session is pending again, and users whose list never arrived
 /// become deferred recipients.
 ///
@@ -73,9 +73,9 @@ enum ShareReconciler {
             let planned = plan.device(row.device, of: row.user)
             switch (row.progress, planned?.verdict) {
             case (.withheld, .some(.share)):
-                try KeyShareStore.update(
-                    KeyShareRow(user: row.user, device: row.device, progress: .pending, fromIndex: context.nextIndex),
-                    session: context.session, room: context.room, in: &txn)
+                // From the first message it was refused, not the next one: a device verified or let in later reads what
+                // was already sent to the room since it was a recipient (EI 1.18).
+                try KeyShareStore.update(row.with(.pending), session: context.session, room: context.room, in: &txn)
             case (.withheldRetrying, .some(.withhold(let code))):
                 try KeyShareStore.update(row.with(.withheld(code, notice: .notQueued)), session: context.session, room: context.room, in: &txn)
             case (.withheldRetrying, .none):
