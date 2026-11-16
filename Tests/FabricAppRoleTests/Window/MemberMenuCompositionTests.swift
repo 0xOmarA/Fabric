@@ -207,6 +207,7 @@ struct MemberMenuCompositionTests {
         try await open.scene.waitForIntent(SharedDocumentEditKind<UserDocuments>.id.rawValue, of: open.account.key, feed: open.session.surface.feed)
         let levelEdits = try await open.recordedPayloads(of: SharedDocumentEditKind<UserDocuments>.self).map(\.edit.edit)
         let told = open.scene.prompts.informations
+        let questions = open.scene.prompts.confirmations.map(\.message)
         let mention = try #require(menu.items.firstIndex { $0.title == L10n.detailsMentionPerson() })
         menu.performActionForItem(at: mention)
         await open.scene.settle { open.window.details.sheet == nil }
@@ -228,6 +229,7 @@ struct MemberMenuCompositionTests {
         #expect(presented.map(Self.titles) == [titles])
         #expect(levelEdits == [.powerLevels(open.rooms[0], .setUser(AppScene.alice, try PowerLevel(50)), .none)], "\(levelEdits)")
         #expect(told.isEmpty, "\(told)")
+        #expect(questions.isEmpty, "Moderator, below the user's own level, was asked about: \(questions)")
         #expect(mentioned == [AppScene.alice])
         #expect(sheetAfter == nil)
         #expect(sends.isEmpty, "\(sends)")

@@ -89,7 +89,7 @@ ROOT="$RUN/data-root"
 if [[ -z "$APP" ]]; then
     case "$MODE" in
         gui-automation) BUNDLE_ARGS=(--suite gui --output "$RUN/bundle") ;;
-        gui-notify) BUNDLE_ARGS=(--output "$RUN/bundle") ;;
+        gui-notify) BUNDLE_ARGS=(--channel development --output "$RUN/bundle") ;;
     esac
     if [[ $BUILD_ONLY -eq 0 ]]; then
         if [[ $DRY_RUN -eq 1 ]]; then
