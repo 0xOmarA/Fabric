@@ -514,6 +514,43 @@ struct SettingsPaneListLookTests {
         #expect(selectedAfter == ["Calls"])
     }
 
+    /// An account signed out of this Mac whose session the server still lists (H-4) gets a notice under the account rows
+    /// and before Add Account…: its address over "This Mac is signed out, but the server still lists its session.
+    /// Fabric keeps trying. You can also remove it from Sessions on another device.", read by VoiceOver as text, never
+    /// chosen, and drawn whole within its row (no line cut off). It goes once the session ended.
+    @Test func aSignedOutAccountWhoseSessionTheServerStillListsGetsANotice() throws {
+        // Arrange
+        let model = Self.model(accounts: [ava], choosing: .account(ava.key, tab: .accountInformation))
+        let carol = try UserId("@carol:example.org")
+        model.showUnendedSessions([carol])
+        let hosted = Hosted(model: model, appearance: .light)
+        defer { hosted.window.close() }
+        let table = hosted.columns.list.table
+        let notice = "@carol:example.org\nThis Mac is signed out, but the server still lists its session. Fabric keeps trying. "
+            + "You can also remove it from Sessions on another device."
+
+        // Act
+        let rows = hosted.columns.list.rows
+        let index = try hosted.row(.unendedSession(carol))
+        let cell = try #require(table.view(atColumn: 0, row: index, makeIfNecessary: true))
+        cell.layoutSubtreeIfNeeded()
+        let field = try #require(Self.descendants(of: cell).compactMap { $0 as? NSTextField }.first { $0.stringValue == notice })
+        let needed = field.sizeThatFits(NSSize(width: field.frame.width, height: .greatestFiniteMagnitude)).height
+        let labels = hosted.elements.map { $0.accessibilityLabel() ?? "" }
+        let chosen = hosted.columns.list.tableView(table, shouldSelectRow: index)
+        model.showUnendedSessions([])
+        hosted.columns.list.refresh()
+        let after = hosted.columns.list.rows
+
+        // Assert
+        #expect(Array(rows.prefix(3)) == [.account(ava.key), .unendedSession(carol), .addAccount])
+        #expect(labels.prefix(3) == ["Ava Chen, @ava:example.org, account", notice, "Add Account…"])
+        #expect(!chosen)
+        #expect(needed <= field.frame.height + 0.5, "the notice needs \(needed) pt and has \(field.frame.height) pt")
+        #expect(field.frame.minY >= 0 && field.frame.maxY <= cell.bounds.height)
+        #expect(!after.contains(.unendedSession(carol)))
+    }
+
     /// A model showing `accounts` with `pane` chosen.
     static func model(accounts: [SettingsAccount], choosing pane: SettingsPane) -> SettingsModel {
         let model = SettingsModel()

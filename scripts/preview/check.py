@@ -1,9 +1,11 @@
 """Checks the owner's build of Fabric on disk, without launching it (scripts/preview.sh).
 
-Usage: /usr/bin/python3 scripts/preview/check.py APP SOURCE [--channel development|release]
+Usage: /usr/bin/python3 scripts/preview/check.py APP SOURCE --channel release|development
 
-APP is the assembled bundle, SOURCE the checkout it was built from, the channel the identity it must carry (default
-development, `app.fabric.mac.dev`; release is `app.fabric.mac`). Every check prints PASS or FAIL with its evidence:
+APP is the assembled bundle, SOURCE the checkout it was built from, the channel the identity it must carry (release,
+`app.fabric.mac` "Fabric", the owner's app; development, `app.fabric.mac.dev` "Fabric Dev"). The channel has no
+default: without it the checks refuse to run (exit 64), and the bundle fails when the channel compiled into its
+executable, its identifier or its display name is not the named channel's. Every check prints PASS or FAIL with its evidence:
 the signature and what `bundle.sh verify` checks, the identifier and version, the entitlements, an Info.plist without a
 test-suite mark, that no test setting reaches the app (from the Info.plist and the code that reads the settings), the
 background agent's plist, that the only listeners are the agent-access service and the suite-gated test driver, row
@@ -30,8 +32,8 @@ import settings  # noqa: E402  (the settings of the code, scripts/preview/settin
 # The identity each channel's bundle carries: identifier and display name (Packaging/Identity.plist).
 CHANNELS: Dict[str, Tuple[str, str]] = {"development": ("app.fabric.mac.dev", "Fabric Dev"),
                                         "release": ("app.fabric.mac", "Fabric")}
-# Set by `main` from --channel.
-CHANNEL = "development"
+# Set by `main` from --channel, which it requires.
+CHANNEL = "release"
 IDENTIFIER, DISPLAY_NAME = CHANNELS[CHANNEL]
 AGENT_LABEL = f"{IDENTIFIER}.agent"
 SUITE_KEY = "FabricTestSuite"
@@ -72,8 +74,8 @@ DEBUG_ONLY_SYMBOLS: List[Tuple[str, "re.Pattern[str]"]] = [
 ]
 
 # The channel the executable was compiled as: `BuildIdentity.channel`'s getter returns the case's index in the
-# `Channel` enum as a constant (`mov w0, #<index>; ret`), in release and debug builds alike. The checked-in channel is the
-# tests one, which bundle.sh rewrites to the --channel of a real bundle for its build.
+# `Channel` enum as a constant (`mov w0, #<index>; ret`), in release and debug builds alike. A build is the tests channel
+# unless bundle.sh compiles a real bundle as its --channel (FABRIC_BUILD_CHANNEL, a compiler setting of Package.swift).
 CHANNEL_GETTER = "_$s10FabricCore13BuildIdentityO7channelAA7ChannelOvgZ"
 # The Info.plist key bundle.sh writes into a test copy only, naming the channel it was compiled as.
 BUILD_CHANNEL_KEY = "FabricBuildChannel"
@@ -170,10 +172,15 @@ def compiled_index(disassembly: str) -> Optional[int]:
     return int(found.group(1), 0) if found else None
 
 
-def channel_problems(info: dict, index: Optional[int], cases: List[str], expected: str, tests_names: Tuple[str, str]) -> List[str]:
+def channel_problems(info: dict, index: Optional[int], cases: List[str], expected: str, tests_names: Tuple[str, str],
+                     expected_names: Tuple[str, str]) -> List[str]:
     """What shows the bundle is not a `expected` build: a compiled channel other than it (or one that cannot be read),
-    the test copies' channel key in Info.plist, or the tests channel's identifier or display name."""
+    the test copies' channel key in Info.plist, the tests channel's identifier or display name, or an identifier or
+    display name other than `expected_names`, the asked channel's."""
     problems = []
+    if (info.get("CFBundleIdentifier"), info.get("CFBundleDisplayName")) != expected_names:
+        problems.append(f"Info.plist names {info.get('CFBundleIdentifier')} ({info.get('CFBundleDisplayName')!r}), not the "
+                        f"{expected} channel's {expected_names[0]} ({expected_names[1]!r})")
     if index is None or not 0 <= index < len(cases):
         problems.append(f"the executable's compiled channel cannot be read (getter constant {index}, cases {cases})")
     elif cases[index] != expected:
@@ -193,13 +200,17 @@ def check_channel(app: Path, source: Path) -> None:
     disassembly = run(["/usr/bin/otool", "-tV", "-p", CHANNEL_GETTER, str(executable)])
     index = compiled_index(disassembly.stdout) if disassembly.returncode == 0 else None
     cases = channel_cases(source)
-    identity = plist(source / "Packaging" / "Identity.plist").get("Bundles", {}).get("tests", {})
+    bundles = plist(source / "Packaging" / "Identity.plist").get("Bundles", {})
+    identity = bundles.get("tests", {})
+    asked = bundles.get(CHANNEL, {})
     problems = channel_problems(info, index, cases, CHANNEL, (identity.get("BundleIdentifier", "app.fabric.mac.tests"),
-                                                             identity.get("DisplayName", "Fabric Tests")))
-    report(not problems, "compiled as the expected channel, not the tests one",
+                                                             identity.get("DisplayName", "Fabric Tests")),
+                                (asked.get("BundleIdentifier"), asked.get("DisplayName")))
+    report(not problems, f"the {CHANNEL} channel asked for: compiled channel, identifier and name",
            f"BuildIdentity.channel returns {index} ({cases[index] if index is not None and index < len(cases) else '?'} "
-           f"of {cases}), Info.plist carries no {BUILD_CHANNEL_KEY} and names neither the tests channel's identifier "
-           f"nor its display name" if not problems else "; ".join(problems))
+           f"of {cases}), Info.plist names {info.get('CFBundleIdentifier')} ({info.get('CFBundleDisplayName')!r}) as "
+           f"Identity.plist's {CHANNEL} entry does, carries no {BUILD_CHANNEL_KEY} and names neither the tests channel's "
+           f"identifier nor its display name" if not problems else "; ".join(problems))
 
 
 def plist(path: Path) -> dict:
@@ -358,21 +369,21 @@ def check_subsystem(source: Path) -> None:
     log = (source / "Sources" / "FabricCore" / "Observability" / "Log.swift").read_text()
     identity = (source / "Sources" / "FabricCore" / "Paths" / "BuildIdentity.swift").read_text()
     bundle = (source / "scripts" / "bundle.sh").read_text()
+    manifest = (source / "Package.swift").read_text()
     named = f'case .{CHANNEL}: "{IDENTIFIER}"' in identity
-    checked_in = re.search(r"^    package static let channel: Channel = \.(\w+)$", identity, re.M)
-    if checked_in and checked_in.group(1) == "tests":
-        # The checked-in channel is the tests one; bundle.sh writes a real bundle's --channel in its place for the build
-        # (`build_channel` answers it when no --suite is given, `write_build_identity` sets it) and restores the file.
-        compiled = ('echo "$CHANNEL"' in bundle and 'BUILD_CHANNEL="$(build_channel)"' in bundle
-                    and 'write_build_identity "$BUILD_IDENTITY" "$BUILD_CHANNEL"' in bundle)
-        how = (f"which bundle.sh compiles in for a {CHANNEL} bundle in place of the checked-in tests channel "
-               "(app.fabric.mac.tests, the one every test executable and suite bundle logs under)")
-    elif CHANNEL == "development":
-        compiled = "s/channel: Channel = \\.release/channel: Channel = .development/" in bundle
-        how = "which bundle.sh compiles as the development channel's identifier for this build"
-    else:
-        compiled = bool(checked_in) and checked_in.group(1) == "release" and 'if [[ "$IDENTITY_KEY" == development' in bundle
-        how = "the checked-in channel, which bundle.sh changes only for a development build"
+    # No script rewrites BuildIdentity.swift (2026-11-16): the file picks its channel under a compiler flag, the manifest
+    # defines that flag for FabricCore from FABRIC_BUILD_CHANNEL, and bundle.sh gives that variable to the swift build of
+    # a real bundle. Without it the channel is the tests one, which every test executable and suite bundle logs under.
+    flag = {"release": "FABRIC_CHANNEL_RELEASE", "development": "FABRIC_CHANNEL_DEVELOPMENT"}[CHANNEL]
+    selected = re.search(rf"#(?:else)?if {flag}\n(?:[ \t]*///[^\n]*\n)*[ \t]*package static let channel: Channel = \.{CHANNEL}\n",
+                         identity) is not None
+    defined = (f'case "{CHANNEL}": [.define("{flag}")]' in manifest
+               and 'Context.environment["FABRIC_BUILD_CHANNEL"]' in manifest)
+    given = 'echo "FABRIC_BUILD_CHANNEL=$channel"' in bundle
+    compiled = selected and defined and given
+    how = (f"which the build compiles in for a {CHANNEL} bundle: bundle.sh gives its swift build FABRIC_BUILD_CHANNEL, "
+           f"Package.swift defines {flag} from it, and BuildIdentity.swift picks .{CHANNEL} under that flag (no script "
+           "rewrites the file; without the flag the channel is app.fabric.mac.tests)")
     ok = "OSLog(subsystem: BuildIdentity.bundleIdentifier" in log and named and compiled
     report(ok, "log subsystem", f'"{IDENTIFIER}": every log channel is OSLog(subsystem: BuildIdentity.bundleIdentifier), '
            f"{how}; filter with /usr/bin/log show --predicate 'subsystem == \"{IDENTIFIER}\"'")
@@ -380,12 +391,13 @@ def check_subsystem(source: Path) -> None:
 
 def main(argv: List[str]) -> int:
     global CHANNEL, IDENTIFIER, DISPLAY_NAME, AGENT_LABEL
-    if len(argv) == 4 and argv[2] == "--channel" and argv[3] in CHANNELS:
-        CHANNEL = argv[3]
-        argv = argv[:2]
-    if len(argv) != 2:
+    if len(argv) != 4 or argv[2] != "--channel" or argv[3] not in CHANNELS:
+        print("check.py: name the channel the bundle must be, --channel release (the owner's app) or --channel "
+              "development; nothing was checked", file=sys.stderr)
         print(__doc__, file=sys.stderr)
         return 64
+    CHANNEL = argv[3]
+    argv = argv[:2]
     IDENTIFIER, DISPLAY_NAME = CHANNELS[CHANNEL]
     AGENT_LABEL = f"{IDENTIFIER}.agent"
     app, source = Path(argv[0]).resolve(), Path(argv[1]).resolve()
