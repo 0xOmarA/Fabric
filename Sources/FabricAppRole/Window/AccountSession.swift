@@ -303,7 +303,6 @@ package final class AccountSession {
             self?.announce(filter.announcement)
         }
         list.show(listModel)
-        followHeldConversations()
         followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
@@ -533,8 +532,9 @@ package final class AccountSession {
     }
 
     /// Starts what the session watches beyond the window's launch content (its verification flows, its health banner,
-    /// its active server notices, the receipt choice its typing notifications follow and the Show When I'm Online choice
-    /// the profile menu shows), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
+    /// its active server notices, the receipt choice its typing notifications follow, the Show When I'm Online choice
+    /// the profile menu shows and the held new conversations at the list's top), once the first frame is drawn: nothing
+    /// of it may delay the launch (ES 1.9).
     package func startWatching() {
         guard !watching, !stopped else {
             return
@@ -545,6 +545,7 @@ package final class AccountSession {
         health.start()
         serverNotices.start()
         receiptChoice.start()
+        followHeldConversations()
         settings.presence.changed = { [weak self] in
             self?.ownPresenceChanged()
         }
