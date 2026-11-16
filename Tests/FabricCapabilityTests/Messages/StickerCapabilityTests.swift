@@ -48,7 +48,7 @@ struct StickerCapabilityTests {
 
             // Act
             let picker = try await app.openStickers(in: room, expecting: 2)
-            let whileOpen = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID }
+            let whileOpen = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.type != "m.room.member" }
             try await app.click(sticker: "wave", in: picker)
             try await app.settle("Bob's nio received the sticker", untilAsync: {
                 (try? await bob.roomEvents(in: room).contains { $0.sender == alice.userID && $0.type == "m.sticker" }) == true
@@ -56,7 +56,7 @@ struct StickerCapabilityTests {
 
             // Assert
             let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type == "m.sticker" }
-            let atServer = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID }
+            let atServer = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.type != "m.room.member" }
             #expect(whileOpen.isEmpty)
             #expect(atNio.count == 1)
             #expect(atNio.map(\.content["body"]) == ["Waving hand"])
@@ -90,7 +90,7 @@ struct StickerCapabilityTests {
             })
 
             // Assert
-            let atServer = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID }
+            let atServer = try await scenario.server.contentHistory(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.type != "m.room.member" }
             let atNio = try await bob.roomEvents(in: room).filter { $0.sender == alice.userID && $0.type == "m.sticker" }
             #expect(footer == "Stickers aren't encrypted, so your server can see them.")
             #expect(atServer.map(\.type) == ["m.room.encrypted"])
