@@ -59,7 +59,7 @@ nonisolated struct MethodPage {
             return true
         }
         switch work {
-        case .singleSignOn?, .oauth?, .deviceGrant?:
+        case .singleSignOn?, .oauth?, .deviceGrant?, .finishing?:
             return true
         case .password?, .signInCode?, .guest?, .creatingAccount?:
             return false
@@ -171,6 +171,10 @@ nonisolated struct MethodPage {
         switch work {
         case .singleSignOn?, .oauth?:
             return .status(SetupCopy.continueInTheBrowser)
+        case .finishing(.finishing)?:
+            return .status(SetupCopy.finishingSignIn)
+        case .finishing(.retrying)?:
+            return .status(SetupCopy.finishingAgain(server.name))
         case .deviceGrant?:
             return .status(SetupCopy.waiting)
         case .password?, .signInCode?, .guest?, .creatingAccount?:

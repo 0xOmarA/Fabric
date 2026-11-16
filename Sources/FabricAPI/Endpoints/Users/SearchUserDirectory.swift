@@ -85,7 +85,7 @@ package struct SearchUserDirectoryRequest: JSONCodable, Equatable {
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         searchTerm = try json.decode(String.self, at: "search_term")
-        limit = try json.decodeOptional(Int64.self, at: "limit")
+        limit = try json.decodeOptional(Int64.self, at: "limit").map(WireNumber.integer)
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

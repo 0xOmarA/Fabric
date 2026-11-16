@@ -369,21 +369,21 @@ def check_subsystem(source: Path) -> None:
     log = (source / "Sources" / "FabricCore" / "Observability" / "Log.swift").read_text()
     identity = (source / "Sources" / "FabricCore" / "Paths" / "BuildIdentity.swift").read_text()
     bundle = (source / "scripts" / "bundle.sh").read_text()
+    manifest = (source / "Package.swift").read_text()
     named = f'case .{CHANNEL}: "{IDENTIFIER}"' in identity
-    checked_in = re.search(r"^    package static let channel: Channel = \.(\w+)$", identity, re.M)
-    if checked_in and checked_in.group(1) == "tests":
-        # The checked-in channel is the tests one; bundle.sh writes a real bundle's --channel in its place for the build
-        # (`build_channel` answers it when no --suite is given, `write_build_identity` sets it) and restores the file.
-        compiled = ('echo "$CHANNEL"' in bundle and 'BUILD_CHANNEL="$(build_channel)"' in bundle
-                    and 'write_build_identity "$BUILD_IDENTITY" "$BUILD_CHANNEL"' in bundle)
-        how = (f"which bundle.sh compiles in for a {CHANNEL} bundle in place of the checked-in tests channel "
-               "(app.fabric.mac.tests, the one every test executable and suite bundle logs under)")
-    elif CHANNEL == "development":
-        compiled = "s/channel: Channel = \\.release/channel: Channel = .development/" in bundle
-        how = "which bundle.sh compiles as the development channel's identifier for this build"
-    else:
-        compiled = bool(checked_in) and checked_in.group(1) == "release" and 'if [[ "$IDENTITY_KEY" == development' in bundle
-        how = "the checked-in channel, which bundle.sh changes only for a development build"
+    # No script rewrites BuildIdentity.swift (2026-11-16): the file picks its channel under a compiler flag, the manifest
+    # defines that flag for FabricCore from FABRIC_BUILD_CHANNEL, and bundle.sh gives that variable to the swift build of
+    # a real bundle. Without it the channel is the tests one, which every test executable and suite bundle logs under.
+    flag = {"release": "FABRIC_CHANNEL_RELEASE", "development": "FABRIC_CHANNEL_DEVELOPMENT"}[CHANNEL]
+    selected = re.search(rf"#(?:else)?if {flag}\n(?:[ \t]*///[^\n]*\n)*[ \t]*package static let channel: Channel = \.{CHANNEL}\n",
+                         identity) is not None
+    defined = (f'case "{CHANNEL}": [.define("{flag}")]' in manifest
+               and 'Context.environment["FABRIC_BUILD_CHANNEL"]' in manifest)
+    given = 'echo "FABRIC_BUILD_CHANNEL=$channel"' in bundle
+    compiled = selected and defined and given
+    how = (f"which the build compiles in for a {CHANNEL} bundle: bundle.sh gives its swift build FABRIC_BUILD_CHANNEL, "
+           f"Package.swift defines {flag} from it, and BuildIdentity.swift picks .{CHANNEL} under that flag (no script "
+           "rewrites the file; without the flag the channel is app.fabric.mac.tests)")
     ok = "OSLog(subsystem: BuildIdentity.bundleIdentifier" in log and named and compiled
     report(ok, "log subsystem", f'"{IDENTIFIER}": every log channel is OSLog(subsystem: BuildIdentity.bundleIdentifier), '
            f"{how}; filter with /usr/bin/log show --predicate 'subsystem == \"{IDENTIFIER}\"'")

@@ -39,9 +39,14 @@ nonisolated package enum UnreadableReason: Sendable, Equatable {
     /// The account shares keys only with people it verified (`verifiedUsersOnly`), and has not verified this person: the
     /// user can verify them.
     case unverifiedPerson
-    /// These devices have not got the key yet for want of an encrypted channel (`m.no_olm`, or another code): the key
-    /// follows by itself once one can be set up.
+    /// These devices have not got the key yet for want of an encrypted channel (`m.no_olm`: no one-time key, or the claim
+    /// did not answer): the key follows by itself once one can be set up.
     case unreachable(Int)
+    /// The person's server did not answer when Fabric asked for their devices: the key follows when it answers.
+    case serverUnreachable
+    /// The person's devices were still on their way from their server when the message went: the key follows when they
+    /// arrive.
+    case devicesPending
 }
 
 /// Reads who cannot read one of the account's messages, in one snapshot, off the main actor.
@@ -83,45 +88,96 @@ nonisolated package struct UnreadableDevicesRead: Sendable {
         }
         let trust = TrustReader(device: own)
         var order: [UserNid] = []
-        var devices: [UserNid: [WithheldShare]] = [:]
-        for share in try WithheldShareRecord.devices(of: decrypted.session, in: snapshot) {
-            if devices[share.user] == nil {
+        var records: [UserNid: [WithheldShare]] = [:]
+        // A device entitled to the key only from a later message never had this one to miss.
+        for share in try WithheldShareRecord.devices(of: decrypted.session, in: snapshot) where share.counts(against: decrypted.index) {
+            if records[share.user] == nil {
                 order.append(share.user)
             }
-            devices[share.user, default: []].append(share)
+            records[share.user, default: []].append(share)
         }
         var people: [UnreadablePerson] = []
         for nid in order {
-            guard case .interned(let user) = try snapshot.identifier(of: nid), user != own.user, let shares = devices[nid] else {
+            guard case .interned(let user) = try snapshot.identifier(of: nid), user != own.user, let shares = records[nid] else {
                 continue
             }
-            var unsigned = 0
-            var identityless = false
-            var unverifiedPerson = false
-            var unreachable = 0
+            var tally = ReasonTally()
             for share in shares {
-                guard share.code == .unverified else {
-                    unreachable += 1
-                    continue
-                }
-                switch try trust.deviceTrust(of: user, device: share.device, in: snapshot) {
-                case .identitylessDevice: identityless = true
-                case .verified, .crossSignedUnverifiedUser: unverifiedPerson = true
-                case .notCrossSigned, .deleted, .unknown, .keysConflict, .ownerIdentityChanged: unsigned += 1
-                }
+                tally.count(try Self.reason(of: share, user: user, trust: trust, snapshot: snapshot))
             }
             let name = try ConversationTrustRead.name(of: user, in: room, snapshot: snapshot)
-            if identityless {
-                people.append(UnreadablePerson(user: user, name: name, reason: .noVerification))
-            } else if unverifiedPerson {
-                people.append(UnreadablePerson(user: user, name: name, reason: .unverifiedPerson))
-            } else if unsigned > 0 {
-                people.append(UnreadablePerson(user: user, name: name, reason: .unsignedDevices(unsigned)))
-            }
-            if unreachable > 0 {
-                people.append(UnreadablePerson(user: user, name: name, reason: .unreachable(unreachable)))
-            }
+            people += tally.reasons.map { UnreadablePerson(user: user, name: name, reason: $0) }
         }
         return people
+    }
+
+    /// Why `share`'s device did not get the key, as the record says; a row of version 7 (no reason recorded) is read from
+    /// its code and today's trust, and a device list still on its way when the message went reads as the server not
+    /// answering once its queries have failed since.
+    static func reason(of share: WithheldShare, user: UserId, trust: TrustReader, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KeyRefusalReason {
+        switch share.reason {
+        case .recordedBeforeReasons:
+            guard share.code == .unverified, case .device(let device) = share.target else {
+                return .noChannelYet
+            }
+            switch try trust.deviceTrust(of: user, device: device, in: snapshot) {
+            case .identitylessDevice: return .ownerHasNoIdentity
+            case .verified, .crossSignedUnverifiedUser: return .ownerNotVerified
+            case .notCrossSigned, .deleted, .unknown, .keysConflict, .ownerIdentityChanged: return .deviceNotVerified
+            }
+        case .deviceListPending:
+            return try trust.deviceListFailing(of: user, in: snapshot) ? .serverUnreachable : .deviceListPending
+        case .deviceNotVerified, .ownerHasNoIdentity, .ownerNotVerified, .noChannelYet, .serverUnreachable:
+            return share.reason
+        }
+    }
+}
+
+/// One person's reasons, counted: the reasons a person has, in the order the menu names them.
+nonisolated struct ReasonTally {
+    /// Devices they have not verified.
+    var unsigned = 0
+    /// Whether their app uses no verification.
+    var identityless = false
+    /// Whether the account shares only with people it verified, and not them.
+    var unverifiedPerson = false
+    /// Devices with no encrypted channel yet.
+    var unreachable = 0
+    /// Whether their server did not answer.
+    var serverUnreachable = false
+    /// Whether their devices were still on their way.
+    var pending = false
+
+    /// Counts one device's reason.
+    mutating func count(_ reason: KeyRefusalReason) {
+        switch reason {
+        case .deviceNotVerified, .recordedBeforeReasons: unsigned += 1
+        case .ownerHasNoIdentity: identityless = true
+        case .ownerNotVerified: unverifiedPerson = true
+        case .noChannelYet: unreachable += 1
+        case .serverUnreachable: serverUnreachable = true
+        case .deviceListPending: pending = true
+        }
+    }
+
+    /// The reasons, one each: a person whose server did not answer has no devices Fabric knows to count.
+    var reasons: [UnreadableReason] {
+        var reasons: [UnreadableReason] = []
+        if serverUnreachable {
+            reasons.append(.serverUnreachable)
+        } else if pending {
+            reasons.append(.devicesPending)
+        }
+        if identityless {
+            reasons.append(.noVerification)
+        } else if unverifiedPerson {
+            reasons.append(.unverifiedPerson)
+        } else if unsigned > 0 {
+            reasons.append(.unsignedDevices(unsigned))
+        }
+        if unreachable > 0 {
+            reasons.append(.unreachable(unreachable))
+        }
+        return reasons
     }
 }
