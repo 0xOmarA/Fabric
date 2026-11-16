@@ -25,6 +25,11 @@ package struct AttachmentEncryption: Sendable, Equatable {
         self.ciphertextSHA256 = ciphertextSHA256
     }
 
+    /// Parses a received `EncryptedFile`'s key, held as a secret, with its IV and SHA-256.
+    package init(jwkKey: AttachmentKeyText, ivBase64: String, sha256Base64: String) throws(AttachmentFormatError) {
+        try self.init(jwkKey: jwkKey.revealForAttachmentKey(), ivBase64: ivBase64, sha256Base64: sha256Base64)
+    }
+
     /// Parses the strings of a received `EncryptedFile`: the JWK `k` (URL-safe or standard Base64, padded or
     /// not), the IV and the SHA-256 (standard Base64, padded or not).
     package init(jwkKey: String, ivBase64: String, sha256Base64: String) throws(AttachmentFormatError) {
@@ -90,8 +95,13 @@ package struct AttachmentKey: Sendable, Equatable, CustomReflectable {
     /// The text is key material, so the call is a reveal (lint L5): only the files that build attachment
     /// content may call it.
     package func revealJWKKey() -> String {
+        revealJWKKeyText().revealForAttachmentKey()
+    }
+
+    /// The key as a JWK `k` held as a secret, for an `EncryptedFile` description.
+    package func revealJWKKeyText() -> AttachmentKeyText {
         let standard = ConstantTime.encodeBase64(secret)
-        return standard.withSecretBytes { String(decoding: $0.map(AttachmentKey.toURLSafe), as: UTF8.self) }
+        return AttachmentKeyText(standard.withSecretBytes { String(decoding: $0.map(AttachmentKey.toURLSafe), as: UTF8.self) })
     }
 
     /// Key equality in constant time.

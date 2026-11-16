@@ -204,7 +204,7 @@ nonisolated package struct CallIntake: Sendable {
         else {
             return .nothing
         }
-        let reported = document.root[JSONKey("unsigned")].flatMap { try? $0.decodeIfPresent(Int64.self, at: "age") }
+        let reported = document.root[JSONKey("unsigned")].flatMap { (try? $0.decodeIfPresent(Int64.self, at: "age"))?.map(WireNumber.integer) }
         switch row.type {
         case "m.room.member":
             guard let target = row.stateKey.flatMap({ try? UserId($0) }),

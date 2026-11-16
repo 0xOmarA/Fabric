@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPlatform
 internal import FabricRuntime
 internal import FabricUI
@@ -192,10 +192,8 @@ package enum AppRole {
             return base
         }
         return PerfScenarioRecording(base: base, name: name, root: root) {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    NSApplication.shared.terminate(nil)
-                }
+            RunLoopQuitTurn().start {
+                NSApplication.shared.terminate(nil)
             }
         }
     }
@@ -287,16 +285,17 @@ enum AppMain {
     /// Runs the composition and handles the delegate's events.
     @MainActor
     static func run(composition: AppComposition, system: AppSystem, events: AppEvents, application: any TerminationReplying) async {
+        let reply = QuitReply(application: application, time: system.time)
         await withTrackedTaskGroup(in: system.time.activity, of: Void.self) { group in
-            group.addTask("app.composition") { await runComposition(composition, system: system, application: application) }
-            group.addTask("app.events") { await handleEvents(events, composition: composition, application: application) }
+            group.addTask("app.composition") { await runComposition(composition, system: system, application: reply) }
+            group.addTask("app.events") { await handleEvents(events, composition: composition, application: reply) }
             await group.waitForAll()
         }
     }
 
     /// Runs the composition; after a quit, lets AppKit terminate.
     @MainActor
-    private static func runComposition(_ composition: AppComposition, system: AppSystem, application: any TerminationReplying) async {
+    private static func runComposition(_ composition: AppComposition, system: AppSystem, application: QuitReply) async {
         switch await composition.run(system) {
         case .quit: application.reply(toApplicationShouldTerminate: true)
         case .notComposed: break
@@ -305,7 +304,7 @@ enum AppMain {
 
     /// Handles the delegate's events in order.
     @MainActor
-    private static func handleEvents(_ events: AppEvents, composition: AppComposition, application: any TerminationReplying) async {
+    private static func handleEvents(_ events: AppEvents, composition: AppComposition, application: QuitReply) async {
         for await event in events.stream {
             await handle(event, composition: composition, application: application)
         }
@@ -313,7 +312,7 @@ enum AppMain {
 
     /// Handles one event of the delegate.
     @MainActor
-    private static func handle(_ event: AppEvent, composition: AppComposition, application: any TerminationReplying) async {
+    private static func handle(_ event: AppEvent, composition: AppComposition, application: QuitReply) async {
         switch event {
         case .open(let urls):
             await composition.queue.open(urls: composition.takeSignInCallbacks(urls))
@@ -328,13 +327,15 @@ enum AppMain {
     }
 
     /// Asks before quitting when `request` lets it (`confirmQuit(_:)`), then stops the composition, replying at once when
-    /// nothing runs; otherwise `runComposition` replies when it ended.
+    /// nothing runs; otherwise `runComposition` replies when it ended, or `QuitReply` at its bound, whichever comes
+    /// first. Only the person's answer to a question is waited for without a bound.
     @MainActor
-    private static func terminate(_ request: TerminationRequest, composition: AppComposition, application: any TerminationReplying) async {
+    private static func terminate(_ request: TerminationRequest, composition: AppComposition, application: QuitReply) async {
         guard case .quit = await composition.confirmQuit(request) else {
             application.reply(toApplicationShouldTerminate: false)
             return
         }
+        application.armDeadline()
         switch await composition.quit() {
         case .nothingToStop: application.reply(toApplicationShouldTerminate: true)
         case .stopping: break
@@ -366,5 +367,71 @@ nonisolated enum BlockingWait {
             return fallback
         }
         return value
+    }
+}
+
+/// AppKit's answer to the app's quit (`applicationShouldTerminate` answered `.terminateLater`), given once: when the
+/// composition ended (every account yielded), or `bound` after the quit was decided, whichever comes first (A connected
+/// program, 2026-11-16: a test copy whose account was changing hands with the background part answered "terminate
+/// later" and never ended). The documents give a quit about 8 s at worst; past `bound` the process ends without waiting, which the store treats as a crash and the background part, whose
+/// `flock` on `app.lock` returns at the exit, takes the accounts over. The quit question's answer is not under the
+/// bound: the deadline starts once the quit is decided.
+///
+/// ```swift
+/// let reply = QuitReply(application: NSApplication.shared, time: system.time)
+/// reply.armDeadline()                                  // the quit is decided
+/// reply.reply(toApplicationShouldTerminate: true)      // every account yielded: AppKit terminates
+/// ```
+@MainActor
+package final class QuitReply: TerminationReplying {
+    /// The longest the accounts' yield is waited for once the quit is decided: above the quit's documented worst case
+    /// (about 8 s: a call's hang-up waited for 2 s, a token refresh on the wire 5 s, the reconciler's last pass 1 s), so
+    /// only a quit that would never end reaches it.
+    package static let bound = Duration.seconds(10)
+
+    /// Where the answer goes.
+    private let application: any TerminationReplying
+    /// The clock the bound runs on.
+    private let time: TimeSource
+    /// The deadline of the quit decided, while it runs.
+    private var deadline: Task<Void, Never>?
+    /// Whether the deadline already let AppKit terminate, so a later answer is not given twice.
+    private var terminatedAtTheBound = false
+
+    /// Answers through `application`, the bound measured on `time`.
+    package init(application: any TerminationReplying, time: TimeSource) {
+        self.application = application
+        self.time = time
+    }
+
+    /// The quit is decided: AppKit is answered "terminate" at `bound` unless the composition answered first.
+    package func armDeadline() {
+        deadline?.cancel()
+        let clock = OpenedClock.continuous(of: time)
+        let wait: @MainActor () async -> Void = { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.bound)
+            } catch {
+                return
+            }
+            guard let self, self.deadline != nil else {
+                return
+            }
+            Log.platform.error("the accounts did not yield within the quit's bound; the app ends without waiting, and the background part takes them over")
+            self.deadline = nil
+            self.terminatedAtTheBound = true
+            self.application.reply(toApplicationShouldTerminate: true)
+        }
+        deadline = time.activity.root("app.quitDeadline", operation: wait)
+    }
+
+    /// The composition's answer; nothing once the deadline let AppKit terminate.
+    package func reply(toApplicationShouldTerminate shouldTerminate: Bool) {
+        deadline?.cancel()
+        deadline = nil
+        guard !terminatedAtTheBound else {
+            return
+        }
+        application.reply(toApplicationShouldTerminate: shouldTerminate)
     }
 }

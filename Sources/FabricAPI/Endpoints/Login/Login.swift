@@ -267,7 +267,7 @@ package struct LoginResponse: JSONCodable, Equatable {
         userId = try json.decode(UserId.self, at: "user_id")
         accessToken = try json.decode(AccessToken.self, at: "access_token")
         refreshToken = try json.decodeOptional(RefreshToken.self, at: "refresh_token")
-        expiresInMs = try json.decodeOptional(Int64.self, at: "expires_in_ms")
+        expiresInMs = try json.decodeOptional(Int64.self, at: "expires_in_ms").map(WireNumber.integer)
         homeServer = try json.decodeOptional(ServerName.self, at: "home_server")
         deviceId = try json.decode(DeviceId.self, at: "device_id")
         wellKnown = try json.decodeOptional(LoginResponseWellKnown.self, at: "well_known")

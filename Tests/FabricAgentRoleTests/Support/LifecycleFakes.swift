@@ -225,6 +225,22 @@ final class StoppableRuntime: AgentRuntimeHandle {
     }
 }
 
+/// The update notice's calls, in order: "schedule" and "withdraw".
+actor RecordedUpdateNotice: UpdateNoticing {
+    /// The calls so far.
+    private(set) var calls: [String] = []
+
+    /// Records the schedule.
+    func schedule() async {
+        calls.append("schedule")
+    }
+
+    /// Records the withdrawal.
+    func withdraw() async {
+        calls.append("withdraw")
+    }
+}
+
 /// A running build and a settable disk reading.
 struct FixedBuilds: AgentBuildSource {
     /// The running build.
@@ -248,6 +264,8 @@ struct LifecycleRig {
     let runtimes: CountingRuntimes
     /// The standing.
     let standing: ScriptedStanding
+    /// The update notice.
+    let notice = RecordedUpdateNotice()
     /// The parts.
     let parts: AgentLifecycleParts
     /// The manual clocks the startup bounds and the lifecycle's children run on; nothing advances them, so no bound
@@ -263,7 +281,7 @@ struct LifecycleRig {
         standing = ScriptedStanding(script)
         parts = AgentLifecycleParts(
             lock: FixedLock(outcome: lock), recorder: recorder, standing: standing, registration: registration, runtimes: runtimes,
-            builds: FixedBuilds(running: Self.running, disk: disk), time: time.timeSource)
+            builds: FixedBuilds(running: Self.running, disk: disk), updateNotice: notice, time: time.timeSource)
     }
 
     /// The running build of every rig.

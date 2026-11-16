@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricJSON
 
 /// Which spelling of the poll events a content uses.
@@ -188,7 +189,7 @@ package struct PollDefinition: JSONCodable, Sendable, Hashable {
     package init(json: JSONView) throws(JSONDecodingError) {
         var fields = try ContentFields(json)
         kind = fields.lenient("kind", as: String.self)
-        maxSelections = fields.lenient("max_selections", as: Int64.self)
+        maxSelections = fields.lenient("max_selections", as: Int64.self).map(WireNumber.count)
         question = try fields.required("question", as: ExtensibleText.self)
         answers = try fields.required("answers", as: [PollAnswer].self)
         extensions = try fields.extensions()

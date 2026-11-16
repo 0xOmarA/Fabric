@@ -29,6 +29,9 @@ package struct IntentKindRegistry: Sendable {
         guard !Kind.permittedLanes.isEmpty else {
             throw .noPermittedLane(Kind.id)
         }
+        if Kind.permittedLanes.contains(where: { Kind.connectivityBound(on: $0) != nil }), case .never = Kind.userParking {
+            throw .boundKindNeverParks(Kind.id)
+        }
         if case .mayPark = Kind.userParking {
             let automatic = Kind.permittedLanes.filter { lane in
                 switch lane.ordering {
@@ -168,6 +171,8 @@ package enum IntentRegistrationError: Error, Sendable, Equatable {
     case noPermittedLane(IntentKindID)
     /// A kind that may park on the user declares an automatic lane (lint L13, attack R1-IC-02).
     case mayParkKindOnAutomaticLane(IntentKindID, LaneKind)
+    /// A kind with a connectivity bound declares that it never parks on the user, though the bound holds it for them.
+    case boundKindNeverParks(IntentKindID)
     /// The kind's payload versions are not valid.
     case invalidPayloadVersions(IntentKindID, PayloadVersionRangeError)
 }

@@ -524,8 +524,8 @@ def f4(t: Row) -> None:
     for room in rooms.values():
         alice.join(room)
     peer.sync()
-    steps.wait_shows(t, app, "F4 plain", 60)
-    steps.wait_shows(t, app, "F4 secret", 60)
+    steps.wait_shows_anywhere(t, app, "F4 plain", 60)
+    steps.wait_shows_anywhere(t, app, "F4 secret", 60)
 
     # 1. An unapproved client is given nothing; then it is approved and bob's events reach it, pushed and long-polled.
     client = mcp_client.connect(t, app, label="f4-sdk")
@@ -793,7 +793,7 @@ def other_account(t: Row, feed: Feed, carol: matrix.User, bob: matrix.User, alic
     t.check(carol.user_id not in listed and alice.user_id in listed,
             f"list_accounts names alice and not carol: {listed[:200]}")
     # carol's account syncs her room (the app's store for her holds it) before the client is asked once more.
-    t.wait("carol's account to hold her room", lambda: steps.shows(app, "F4 carol") or None, 60)
+    t.wait("carol's account to hold her room", lambda: steps.shows_anywhere(app, "F4 carol") or None, 60)
     feed.wait(10)
     t.check(not of(feed.events, eid) and words not in json.dumps(feed.events),
             f"carol's message {eid} never reached the client approved for alice only")

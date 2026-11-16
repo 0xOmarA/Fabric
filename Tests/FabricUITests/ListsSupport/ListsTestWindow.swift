@@ -173,3 +173,14 @@ enum TimelineWindowContent {
     /// A thread card, as the main window's right card holds one.
     case threadCard
 }
+
+extension TimelineViewController {
+    /// Whether the rows shown were configured with the room's rules read (`RoomCapabilitiesModel`'s first read, which
+    /// lands after the rows): what the rows offer that the rules decide (Delete, Pin, a preview's fetch) is decided.
+    var roomRulesRead: Bool {
+        guard case .read(let rules) = shownRoomCapabilities else {
+            return false
+        }
+        return rules != RoomCapabilities.notRead(user: rules.user)
+    }
+}

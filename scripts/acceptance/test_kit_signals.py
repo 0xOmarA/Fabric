@@ -277,7 +277,8 @@ class InAppDriver(Guarded):
             return subprocess.CompletedProcess(command, 2, "", "no windows")
 
         with mock.patch.object(kit, "run", answered):
-            self.assertEqual(app.tree(), [])
+            with self.assertRaises(kit.ReadFailed):
+                app.tree()
             with self.assertRaises(kit.Fail) as failure:
                 app.in_app_menu("label=Probe Space", "Browse Conversations", "Space menu")
             with self.assertRaises(kit.Fail):

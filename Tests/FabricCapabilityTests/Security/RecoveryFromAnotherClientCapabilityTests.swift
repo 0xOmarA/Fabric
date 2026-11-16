@@ -26,8 +26,10 @@ struct RecoveryFromAnotherClientCapabilityTests {
     /// The recovery key another client showed (48 characters in groups of four) verifies the new Mac and restores the
     /// backup: tuwunel lists the Mac signed by Alice's self-signing key, and the message only the backup's session
     /// decrypts, from a device the Mac never saw, shows in the timeline.
-    @Test func aRecoveryKeyFromAnotherClientVerifiesThisMacAndRestoresTheBackup() async throws {
-        try await SecurityPeers.run { scenario, peers in
+    @Test(arguments: HomeserverKind.allCases) func aRecoveryKeyFromAnotherClientVerifiesThisMacAndRestoresTheBackup(on server: HomeserverKind)
+        async throws
+    {
+        try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
             let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, senders: [.unseenDevice])
 
