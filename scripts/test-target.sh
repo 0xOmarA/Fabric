@@ -100,6 +100,22 @@ RUNTIME_EXECUTABLES=(
 )
 
 cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
+# swiftpm COMMAND...: runs a `swift build` command without the variables that differ from one job of the machine
+# limiter to the next. SwiftPM keeps the evaluated Package.swift in a cache whose key holds the whole environment, so
+# the job's own id (TESTQ_JOB, read only by test processes) and the limiter's compiler count (FABRIC_BUILD_JOBS, which
+# the limiter's `swift` launcher turns into `--jobs N`; it is passed here as that option instead) made every job compile
+# and run the manifest again, about a second before the build starts. The test processes still get both variables.
+swiftpm() {
+    (
+        unset TESTQ_JOB
+        if [[ -n "${FABRIC_BUILD_JOBS:-}" && "$1 $2" == "swift build" ]]; then
+            jobs="$FABRIC_BUILD_JOBS"
+            unset FABRIC_BUILD_JOBS
+            exec "$1" "$2" --jobs "$jobs" "${@:3}"
+        fi
+        exec "$@"
+    )
+}
 # The folder of the products: SwiftPM points `<build folder>/<configuration>` at it on every build. The link is taken
 # only when the last build of this run wrote it (its own time is not older than that build's start), so a link left by
 # another build system or an older layout is never read; otherwise `swift build --show-bin-path` names the folder, as
@@ -110,12 +126,12 @@ LINK="$BUILD_FOLDER/${CONFIGURATION[1]:-debug}"
 last_build_start=0
 for target in "${TARGETS[@]}"; do
     last_build_start="$(date +%s)"
-    swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --target $target failed"
+    swiftpm swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --target $target failed"
     for entry in "${RUNTIME_EXECUTABLES[@]}"; do
         [[ "${entry%%:*}" == "$target" ]] || continue
         for product in ${entry#*:}; do
             last_build_start="$(date +%s)"
-            swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --product $product failed"
+            swiftpm swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --product $product failed"
         done
     done
 done
@@ -123,7 +139,7 @@ done
 if [[ -L "$LINK" && "$(stat -f %m "$LINK")" -ge "$last_build_start" ]] && BIN_PATH="$(cd -P "$LINK" 2>/dev/null && pwd -P)"; then
     :
 else
-    BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
+    BIN_PATH="$(swiftpm swift build ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
 fi
 
 HELPER="${FABRIC_TESTING_HELPER:-$(dirname "$(xcrun --find swift)")/../libexec/swift/pm/swiftpm-testing-helper}"
