@@ -106,7 +106,7 @@ package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
 
     /// Writes `operation`'s intent under `ticket` in the owner and nothing else: the record of a confirmed act, which a
     /// caller makes before work that may be cancelled, then follows (`follow(_:ticket:responder:)`).
-    package func record<Operation: AccountOperation>(_ operation: Operation, ticket: OperationTicket) async -> OperationRecord {
+    package func record<Operation: AccountOperation>(_ operation: Operation, ticket: OperationTicket) async -> OperationIntentRecord {
         let id = ticket.id
         guard let runtime = await owner.runtime() else {
             return .notRecorded(.notOwned)

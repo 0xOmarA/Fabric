@@ -22,13 +22,13 @@ package protocol AccountOperationRunner: Sendable {
 /// follows a recorded intent to its end as `run` does. `OwnerOperations` is the production one.
 package protocol RecordingOperationRunner: AccountOperationRunner {
     /// Writes `operation`'s intent under `ticket`, asking the server nothing.
-    func record<Operation: AccountOperation>(_ operation: Operation, ticket: OperationTicket) async -> OperationRecord
+    func record<Operation: AccountOperation>(_ operation: Operation, ticket: OperationTicket) async -> OperationIntentRecord
     /// Follows the intent `ticket` names, of `Operation`, to its end, answering its authentication through `responder`.
     func follow<Operation: AccountOperation>(_ kind: Operation.Type, ticket: OperationTicket, responder: any UIAResponder) async -> OwnerOperationEnd
 }
 
 /// Whether an operation's intent was written.
-package enum OperationRecord: Sendable, Equatable {
+package enum OperationIntentRecord: Sendable, Equatable {
     /// It is in the owner, to be followed.
     case recorded
     /// It was not written, and the operation ended this way.
