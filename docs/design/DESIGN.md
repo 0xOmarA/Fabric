@@ -11553,6 +11553,7 @@ What changed from revision 2:
 | `queued`, `sending` | normal for 2 s, then the pending look | after 2 s "Sending…" | | |
 | `waiting(Prerequisite)` | the pending look after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | | never red |
 | `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the delivery row stays plain text with the sentence under it, and the message's accessibility label carries W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
+| Held: it waited for a connection for an hour of wall-clock time since the act, across quits and sleeps (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act |
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
 | `sent` | normal | "Delivered 9:14 AM" (accepted by your server), then 3.10's Seen by | | |
 | A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | no line under any message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
@@ -11576,9 +11577,13 @@ What changed from revision 2:
 - "Delete Message" removes a message that never left (the local echo); it is not a local delete of a sent message.
 - While a message has no event ID ([S8.5]): during `queued`, `sending`, `waiting` and `uploading` the items that need
   one (Copy Link, Forward…, Pin, reactions, replies) are shown and disabled; once it failed or was blocked its menu is
-  the fix menu and those items are absent.
+  the fix menu and those items are absent. A message still waiting to be sent (`queued`, `waiting`, `sending`) has
+  "Delete message" last in its menu, in `destructive`, and Delete Message among its VoiceOver actions, while nothing of
+  it can have left this Mac (`OutgoingWithdrawal`): it leaves the queue at once and nothing reaches the server. A file
+  still uploading keeps Cancel Upload in its place.
 - Messages queued behind a failed one keep "Sending…" or their waiting reason until it is retried or deleted (ES C54). A
-  message waiting for the network never turns Not delivered. Try Again returns a row to "Sending…" and then, once the
+  message waiting for the network never turns Not delivered; after an hour without a connection it is held ("Not
+  sent", the table's held row) and goes only through Send Now. Try Again returns a row to "Sending…" and then, once the
   server accepts it, "Delivered".
 - Federation failures never produce Not delivered (MAP §12). Red appears only on `blocked` and `failed` and on
   destructive items; every wait is grey.
@@ -14862,6 +14867,15 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   needs one, the sheet explains it and offers "Create Account…" (3.22).
 - Settings > Accounts lists the accounts with + and − and shows the chosen
   account's details [S24].
+- An account signed out of this Mac whose session the server has not ended yet
+  (the sign-out's server step failed at least once and keeps trying, EI 1.11)
+  gets a notice under the account rows, before Add Account…: its user ID over
+  "This Mac is signed out, but the server still lists its session. Fabric keeps
+  trying. You can also remove it from Sessions on another device." in the
+  pane list's note style, never chosen, read by VoiceOver as text, and gone once
+  the session ended. Slack has no counterpart; the notice follows the line that
+  says the accounts cannot be read. Check:
+  `aSignedOutAccountWhoseSessionTheServerStillListsGetsANotice`.
 
 Keyboard: the tile is in the key-view loop; Space or Return opens the menu;
 type-select works in the menu. VoiceOver: the tile reads "Account, Noor
@@ -15773,7 +15787,12 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   `ASWebAuthenticationSession`, which the system presents as its own sheet on the window. While it is open the page is
   in its busy state with the status line "Continue in the browser." (AuthCopy's sentence) and Cancel; when the session
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
-  weather line). The OAuth flow is unchanged (ES-S1 in W13.2).
+  weather line). The OAuth flow is unchanged (ES-S1 in W13.2). Once the browser hands back, the status line reads
+  "Finishing sign-in…" while the last requests run (the login token's exchange; OAuth's code exchange and `whoami`).
+  When one of them fails for a reason that can pass (no connection, a timeout, a 5xx, the server's limit) it goes again
+  on the app's growing pause, a few times and only while the token or code lives (60 s), and the line reads "Couldn't
+  reach example.org. Trying again…" until a request answers; Cancel works throughout. A final answer, or the last try,
+  ends it with the failure's sentence.
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
@@ -20581,7 +20600,7 @@ to be replaced by measurement:
 
 | Part | Estimate |
 |------|----------|
-| Renders in the full matrix (5.3) | about 2,000: the 249 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 996 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
+| Renders in the full matrix (5.3) | about 2,000: the 248 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 992 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
 | Main-thread time per render: layout, two cache passes, sRGB conversion, sidecar, audits | target 1 s |
 | Full matrix on one main thread | about 75 minutes |
 | Full matrix in 8 shards (separate `swift test` processes, `--filter` by surface, through the machine's test queue) | about 10 minutes of wall time |
@@ -20861,7 +20880,7 @@ A state table of section 3 is one whose rows are states a surface draws: its fir
 the name of the state it lists (3.6.4's server search progress, 3.8.3's shield cases, 3.8.6's focus states, 3.11.6's
 composer modes, 3.12.2's outgoing phases, 3.14.9's verification steps, 3.15.5's room states, 3.25.1's call states and
 3.30.5's departure outcomes). The pointer tables (a "Specified in" column) list states specified elsewhere. That makes
-21 tables of 249 rows (`SetAStates`, CR-W14-58).
+21 tables of 248 rows (`SetAStates`, CR-W14-58).
 
 The component gallery (W14.1's `ComponentGallery` and `GalleryRenderer`, 2.1) renders every state of every component
 of 2.11, C28 to C70, in the four appearances, plus Reduce Transparency and the inactive window for every component

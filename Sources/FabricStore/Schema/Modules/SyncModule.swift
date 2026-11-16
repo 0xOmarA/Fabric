@@ -189,7 +189,9 @@ package enum SyncModule: SchemaModule {
     /// What version 11 adds (DC 9.4, `ExpectedEncryption`): one row per room the account expects encrypted before its
     /// `m.room.encryption` is seen (`source`: `ExpectedEncryptionSource`), never removed, so no snapshot, gap fill, state
     /// reset or state endpoint ever confirms such a room unencrypted; and one row per user a room's creation invited,
-    /// whose member event a first message into the room waits for, so its key is shared with them.
+    /// whose member event a first message into the room waits for, so its key is shared with them. A row's `source` is
+    /// never read back as a code, only the row's presence, so a build that records the third source (`turnedOnHere`,
+    /// 2026-11-16) writes no new format: an older build reading such a row holds the room as the newer one does.
     private static let versionEleven: [StaticString] = [
         "CREATE TABLE room_expected_encryption (room_nid INTEGER PRIMARY KEY, source INTEGER NOT NULL) STRICT",
         """

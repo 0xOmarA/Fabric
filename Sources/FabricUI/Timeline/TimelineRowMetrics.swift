@@ -236,6 +236,9 @@ nonisolated package enum TimelineRowMetrics {
     /// Whether `item` is an own message that was blocked or failed, which shows the failure line under it wherever it
     /// sits (DESIGN 3.12.1).
     private static func failed(_ item: TimelineItem) -> Bool {
+        if SendingFixes.heldWords(of: item) != nil {
+            return true
+        }
         guard case .outgoing(let echo) = item.content else {
             return false
         }

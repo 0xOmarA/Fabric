@@ -121,6 +121,9 @@ nonisolated package struct SourceEvent: Sendable {
     /// A redaction of it still queued or sending (CR-W14-20): a timeline page sets it from the room's queue in the page's
     /// snapshot; a quoted event or a thread-list root has none.
     package var pendingRedaction: PendingRedactionMark
+    /// A reaction, edit or deletion of it held for want of a connection (DESIGN 3.12.3): a timeline page sets it from the
+    /// room's queue in the page's snapshot; a quoted event or a thread-list root has none.
+    package var heldRelation: HeldRelationMark = .none
     /// Whether a thread may start from it: its cleartext `m.relates_to` has no `rel_type` (`threading.md` 14 to 18).
     package let rooting: ThreadRooting
     /// The repliers the replies bar shows when it roots a thread (DESIGN.md C53); a quoted event reads none.
@@ -279,6 +282,7 @@ nonisolated struct TimelineSnapshot {
         let liveEdge = Self.liveEdge(of: windowRows, main: main)
         let marks = RowMarks(
             redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
+            held: try OutgoingHeld.relations(in: parameters.room, in: snapshot),
             pinned: Set(try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)))
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         var names = SenderNames()
@@ -318,7 +322,9 @@ nonisolated struct TimelineSnapshot {
             case .interned(let roomNid): try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
             case .notInterned: []
             }
-        let marks = RowMarks(redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot), pinned: Set(pinned))
+        let marks = RowMarks(
+            redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
+            held: try OutgoingHeld.relations(in: parameters.room, in: snapshot), pinned: Set(pinned))
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         var names = SenderNames()
         var rows: [SourceRow] = []
@@ -391,6 +397,9 @@ nonisolated struct TimelineSnapshot {
         }
         if let redaction = marks.redactions[event.id] {
             event.pendingRedaction = .pending(redaction)
+        }
+        if let held = marks.held[event.id] {
+            event.heldRelation = .held(held)
         }
         if marks.pinned.contains(event.id) {
             event.pinned = .pinned
@@ -849,6 +858,8 @@ nonisolated struct SourceEventRead {
 nonisolated private struct RowMarks {
     /// The redactions queued or sending, by the event they redact.
     let redactions: [EventId: PendingRedaction]
+    /// The reactions, edits and deletions held for want of a connection, by the event they belong to.
+    let held: [EventId: HeldRelation]
     /// The events the room's `m.room.pinned_events` names.
     let pinned: Set<EventId>
 }

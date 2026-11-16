@@ -47,6 +47,11 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var singleSignOn: @Sendable () async throws(SignInFailure) -> SignedInSession = { throw .cancelled }
         /// The OAuth authorisation.
         var oauth: @Sendable () async throws(OAuthFailure) -> SignedInSession = { throw .cancelled }
+        /// The single sign-on sign-in told how its finishing goes through the observer it was given; when set it answers
+        /// instead of `singleSignOn`.
+        var watchedSingleSignOn: (@Sendable (any SignInFinishObserver) async throws(SignInFailure) -> SignedInSession)?
+        /// The OAuth authorisation told the same; when set it answers instead of `oauth`.
+        var watchedOAuth: (@Sendable (any SignInFinishObserver) async throws(OAuthFailure) -> SignedInSession)?
         /// The device grant, with the presenter it shows its prompt through.
         var deviceGrant: @Sendable (any DeviceGrantPresenter) async throws(OAuthFailure) -> SignedInSession = { _ in throw .cancelled }
         /// The guest registration.
@@ -147,18 +152,24 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     }
 
     /// Records and answers a single sign-on sign-in.
-    func signInWithSSO(on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?) async throws(SignInFailure)
-        -> SignedInSession
-    {
+    func signInWithSSO(
+        on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?, observer: any SignInFinishObserver
+    ) async throws(SignInFailure) -> SignedInSession {
         record(.singleSignOn(provider, intent))
+        if let watched = script.watchedSingleSignOn {
+            return try await watched(observer)
+        }
         return try await script.singleSignOn()
     }
 
     /// Records and answers an OAuth authorisation.
-    func signInWithOAuth(metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent) async throws(OAuthFailure)
-        -> SignedInSession
-    {
+    func signInWithOAuth(
+        metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent, observer: any SignInFinishObserver
+    ) async throws(OAuthFailure) -> SignedInSession {
         record(.oauth(intent))
+        if let watched = script.watchedOAuth {
+            return try await watched(observer)
+        }
         return try await script.oauth()
     }
 

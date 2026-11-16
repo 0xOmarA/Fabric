@@ -726,7 +726,9 @@ package final class TimelineRowView: NSTableRowView {
             }
             button.attributedTitle = NSAttributedString(
                 string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
-            button.setVoiceOverLabel(inline.action == .deleteUnsent ? L10n.timelineFixDeleteMessage() : inline.title)
+            // Delete on a message's held reaction, edit or deletion removes that, never the message: its plain title.
+            let deletesMessage = inline.action == .deleteUnsent && configuration.map { SendingFixes.heldWords(of: $0.item) == nil } ?? true
+            button.setVoiceOverLabel(deletesMessage ? L10n.timelineFixDeleteMessage() : inline.title)
             button.frame = inline.frame
             button.isHidden = false
         }
