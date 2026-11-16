@@ -3,7 +3,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// No test reads what the app produced in a way that traps when it is shorter than the test assumed. On 2026-11-15 six
+/// No test reads what the app produced in a way that traps when it is shorter than the test assumed, and no test crashes
+/// a child into a crash report (`crashSignals`). On 2026-11-15 six
 /// test processes ended that way (an index out of range, a table row out of range), each taking every other test of
 /// its run with it, losing the issue its wait had already recorded, and leaving a crash report on the Mac. A test reads
 /// such a collection through FabricTestScratchTesting's `checked(_:of:_:)` and `checkedRow(_:of:_:)`, or with `.first`,
@@ -99,6 +100,101 @@ struct TestReadGuardTests {
 
         // Assert
         #expect(found.count <= Self.bareReadsCeiling, "\(found.count) reads by a bare name, above \(Self.bareReadsCeiling):\n\(found.joined(separator: "\n"))")
+    }
+
+    /// What ends a child in a way that makes macOS write a crash report on the owner's Mac, as `grep -E` and `Regex` read it:
+    /// SIGABRT, SIGSEGV, SIGBUS, SIGILL or SIGTRAP sent by name or number (`kill -ABRT`, `kill -s SEGV`, `kill(pid,
+    /// SIGBUS)`, `raise(SIGILL)`, Python's `signal.SIGTRAP`), and `abort()`, `os.abort()`, `__builtin_trap()` and
+    /// `fatalError(`. On 2026-11-16 a test's `sh -c "kill -ABRT $$"` left 18 `bash-…ips` reports there. A death by a
+    /// signal is shown with SIGTERM or SIGKILL, or a crash with an exit status, none of which writes a report.
+    static let crashSignals =
+        #"kill +-(s +)?(SIG)?(ABRT|SEGV|BUS|ILL|TRAP|6|11|10|4|5)\b|\b(kill|raise|pthread_kill|killpg)\([^)]*\bSIG(ABRT|SEGV|BUS|ILL|TRAP)\b|signal\.SIG(ABRT|SEGV|BUS|ILL|TRAP)\b|\bos\.abort\(|(^|[^A-Za-z_.])abort\(\)|__builtin_trap\(|\bfatalError\("#
+
+    /// The call that installs the project's crash-file handler (`Sources/FabricCrashFile`), under which a child may crash
+    /// on purpose: the handler writes the crash file and exits, and macOS writes no report.
+    static let crashFileHandler = "fabric_crash_file_install("
+
+    /// Every line under `root`'s `Tests` and the runners' Python tests (`scripts/**/test_*.py`) that ends a child with a
+    /// signal that writes a crash report, outside a file that installs the crash-file handler, as `path:line: text`.
+    static func crashingChildren(under root: URL) async throws -> [String] {
+        let result = try await Tooling.run(
+            URL(filePath: "/usr/bin/grep"),
+            arguments: ["-rnE", "--include=*.swift", "--include=*.py", "--include=*.sh", "--include=*.m", "--include=*.c", crashSignals, "Tests", "scripts"],
+            currentDirectory: root)
+        guard result.status <= 1 else {
+            throw ToolingError.scratchSetupFailed("grep: \(result.standardError)")
+        }
+        let pattern = try Regex(crashSignals)
+        return try result.standardOutput.split(separator: "\n").compactMap { line -> String? in
+            let parts = line.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+            let path = String(parts[0])
+            let isTest = path.hasPrefix("Tests/") || (path.hasPrefix("scripts/") && path.split(separator: "/").last?.hasPrefix("test_") == true)
+            guard parts.count == 3, isTest, path != ownFile, !path.hasPrefix(fixtures) else {
+                return nil
+            }
+            let code = parts[2].components(separatedBy: "//").first ?? ""
+            guard let found = code.firstMatch(of: pattern) else {
+                return nil
+            }
+            guard try !String(contentsOf: root.appending(path: path), encoding: .utf8).contains(crashFileHandler) else {
+                return nil
+            }
+            return "\(path):\(parts[1]): \(code[found.range])"
+        }
+    }
+
+    /// No test ends a child with a signal that makes macOS write a crash report, but under the crash-file handler.
+    @Test func noTestCrashesAChildIntoACrashReport() async throws {
+        // Arrange
+        let root = Tooling.repositoryRoot
+
+        // Act
+        let found = try await Self.crashingChildren(under: root)
+
+        // Assert
+        #expect(found.isEmpty, "\(found.count) children ended into a crash report:\n\(found.joined(separator: "\n"))")
+    }
+
+    /// The walk finds each way of crashing a child in planted tests, and lets SIGTERM, SIGKILL, an exit status and a file
+    /// that installs the crash-file handler through.
+    @Test func theWalkFindsEachCrashingSignalAndLetsTheHandlerThrough() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "planted-crashes")
+        let files = [
+            "Tests/PlantedTests/Shell.swift": """
+                let a = CrashLaunch(arguments: ["-c", "kill -ABRT $$"])
+                let b = CrashLaunch(arguments: ["-c", "kill -11 $$"])
+                let c = CrashLaunch(arguments: ["-c", "kill -TERM $$"])
+                let d = CrashLaunch(arguments: ["-c", "kill -KILL $$; exit 3"])
+                kill(child, SIGBUS)
+                fatalError("planted")
+
+                """,
+            "scripts/acceptance/test_planted.py": """
+                os.kill(pid, signal.SIGTRAP)
+                os.kill(pid, signal.SIGTERM)
+
+                """,
+            "Tests/PlantedTests/Handled.swift": """
+                if (fabric_crash_file_install() != 0) { return 1; }
+                abort();
+
+                """,
+        ]
+        for (path, text) in files {
+            let file = root.appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+        }
+
+        // Act
+        let found = try await Self.crashingChildren(under: root).map { $0.split(separator: ":").prefix(2).joined(separator: ":") }.sorted()
+
+        // Assert
+        #expect(found == [
+            "Tests/PlantedTests/Shell.swift:1", "Tests/PlantedTests/Shell.swift:2", "Tests/PlantedTests/Shell.swift:5", "Tests/PlantedTests/Shell.swift:6",
+            "scripts/acceptance/test_planted.py:1",
+        ])
     }
 
     /// The walk finds each kind of read in a planted test file, and none of the checked forms beside them, so the
