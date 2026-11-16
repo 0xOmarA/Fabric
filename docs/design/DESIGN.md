@@ -16171,10 +16171,10 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
 - Restoration: the window restores the last chosen pane or account row and each account's last tab (3.24.2), also
   after a relaunch; each pane keeps its scroll position while the app runs. Check: `settingsWindowUsesTheSidebarList`
   (pane, account and tab restored after a relaunch).
-- Help: a system help button (`NSButton`, `bezelStyle = .helpButton`) at the trailing end of every pane header, 24 pt
-  from the column's trailing edge and centred on the title row. It opens Fabric Help at that pane's anchor
-  (`NSHelpManager.openHelpAnchor(_:inBook:)`). This is Slack's "About notifications" link in a Mac control
-  (`preferences/003`). Check: `everyPaneHasAHelpButtonWithItsAnchor`.
+- Help: none while Fabric ships no help book (owner decision 15: a control that cannot work is left out). Slack's
+  "About notifications" link (`preferences/003`) becomes a system help button at the trailing end of every pane
+  header, 24 pt from the column's trailing edge and centred on the title row, opening Fabric Help at that pane's anchor
+  (`NSHelpManager.openHelpAnchor(_:inBook:)`), only once a help book exists.
 - Keyboard: ⌘W closes; Escape does not close the window (it closes only the innermost sheet or popover, 3.0). The
   pane list is first in the key-view loop, then the header's tab row (account rows only), then the pane's controls
   in reading order, then the help button. Check: `KeyViewLoopAudit` over every pane.
@@ -16466,7 +16466,7 @@ zoom disabled, width 780 in every pane, height kept, title per pane, last pane, 
 it); `everyPaneUsesThePreferencesLayout` (replaces `everyPaneUsesTheClassicFormStyle`); `settingsRowsFitTheMeasure`
 (replaces `accountsTabLabelsFitTheirColumn`); `settingsPaneListOrderIsFixed`; `settingsAccountRowsFollowTheRegistry`;
 `addAccountRowOpensSignIn`; `settingsNavBadgesFollowTheirFacts`; `settingsDestinationsLandOnTheirRow`;
-`everyPaneHasAHelpButtonWithItsAnchor`; `settingsWritesApplyAtOnce`; `failedSettingsWriteRestoresTheRowAndSaysWhy`;
+`settingsWritesApplyAtOnce`; `failedSettingsWriteRestoresTheRowAndSaysWhy`;
 `emptySectionsLeaveNoHeadingOrHairline`; `noAccountShowsTheSignInLine`; `settingsRowsFillWithinOneFrame`;
 `perAccountPanesFollowTheAccountPopUp` (two accounts with different pushers and ignore lists: Notifications and
 Privacy & Security show the Account pop-up, and Other apps, Blocked people and the stand-ins in W14.11's slots show
