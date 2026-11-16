@@ -31,6 +31,7 @@ our @ISLAND_FILES = (
     'Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift',
     'Sources/FabricUI/Focus/KeyViewLinkIsland.swift',
     'Sources/FabricUI/Media/RenderedPeakIsland.swift',
+    'Sources/FabricMedia/Attachments/QuarantineAttributeIsland.swift',
     'Sources/FabricTestHarness/Process/KernelCallsIsland.swift',
     'Tests/FabricDesignTests/Support/ViewTreeIsland.swift',
     'Tests/Platform/AgentAccess/Probes/ForgingClientCalls.swift',
