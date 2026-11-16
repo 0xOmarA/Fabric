@@ -245,7 +245,7 @@ struct FirstClickInventoryTests {
         "PreferencesControlRows.swift": (1, 0, "the generic button row: each `PrefsButton` carries its own reach"),
         "PreferencesControls.swift": (1, 0, "the plain icon button: a sheet's and the window's close ×, a list's remove × (asks first)"),
         "PreferencesRows.swift": (2, 0, "the status line's and the list card's buttons: each `PrefsButton` carries its own reach"),
-        "PrivacyPane.swift": (14, 7, "Block, every encryption control (Create Identity, Reset…), the repair's Confirm, Reset Without Key, the strip's Confirm and Reset Anyway refuse; Cancel, Not Now, Done and Block Someone… take it"),
+        "PrivacyPane.swift": (16, 7, "Block, every encryption control (Create Identity, Reset…), the repair's Confirm, Reset Without Key, the strip's Confirm and Reset Anyway refuse; Cancel, Not Now, Done, Block Someone… and the shown recovery key's Later and I Saved It (they only tell this Mac whether to keep the key) take it"),
         "ProfilePhotoSheet.swift": (2, 1, "Save of the photo refuses; Cancel takes it"),
         "ReportView.swift": (1, 2, "Send Report and Don't Send (which removes a report) refuse; Cancel, Done and Close take it; while a report sends there is no button"),
         "VerificationSheetView.swift": (0, 8, "its content buttons (`FormButton`, no SwiftUI `Button`): Accept and Decline of a request, Compare Emoji, They Match, They Don't Match, Yes, They Saw It and the three Cancels the other side sees refuse; Scan Their Code, Try Again (this account's own devices) and Done take it"),

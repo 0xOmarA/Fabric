@@ -13237,7 +13237,23 @@ sentence; the sheet's own Cancel renders no failed step);
   per line, centred; under it Copy (`doc.on.doc`) and Save to File… (`square.and.arrow.down`) as small outlined
   buttons; then a confirmation field asking for the last group. A wrong group shows a 13 pt `metaText` line with the
   outline triangle under the field and shakes the field (three 6 pt oscillations in 0.3 s; none under Reduce Motion).
-  The key never reaches logs or state restoration, and reaches the pasteboard only through Copy.
+  The key never reaches logs or state restoration, and reaches the pasteboard only through Copy. Save to File…'s panel
+  is a sheet on the window that shows the key (on first run, first run's own sheet). Under the key, "Saved to
+  "Fabric Recovery Key.txt". Keep the file somewhere other than this Mac." shows only once the file was written,
+  flushed to the disk (`F_FULLFSYNC`) and read back equal; any failure reads "Fabric couldn't save your recovery key to
+  "Fabric Recovery Key.txt". Choose another place, or copy the key." with the outline triangle, and the key stays
+  shown. Continue stays off until the last group is typed, whatever the save did.
+- A recovery key Fabric made (Set Up Recovery, Change Recovery Key to a new key, Reset Identity) is never lost before
+  the person confirms it: the operation keeps it sealed in its journal row from the moment it succeeds until the
+  confirmation (the last group typed and Continue on first run, I Saved It in Settings' status strip), and only then
+  forgets it. Later, a page left while "Making your recovery key…" shows, first run closed, or Settings' 120-second wait
+  ending before the key arrives all leave it kept. While it is kept and still opens the account's default key, Settings'
+  Recovery row reads "Recovery is set up, but you haven't confirmed you saved your recovery key. This Mac keeps it until
+  you do." with Show Recovery Key…, which shows the key in the status strip with the field for its last group, Later and
+  I Saved It (on only once the field holds the last group); the window's foot keeps the tier-2 line "You haven't
+  confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices." with Show
+  Recovery Key…. A newer key, a passphrase, or a key entered for a repair replaces the kept key; a key replaced on
+  another device opens nothing and is never shown again.
 
 Checks: renders of Verify This Mac with both rows, with each row alone, recovery entry with its error, the key card
 and its confirmation error, light and dark; `verifyThisMacRowsFollowTheOptions` (unit: each row present exactly when
@@ -16258,7 +16274,8 @@ its title 55 pt after the button before it. Escape presses the skip and Return t
 - Every page can be skipped. A skipped step becomes a tier-2 footer line [C36] (MAP §20) or a Settings badge, never a
   nag sheet: Verify This Mac skipped leaves "This Mac isn't verified" with Verify… (dismissible, 3.14.15) and the
   badge on Privacy & Security; Keep Your Messages Safe skipped leaves the badge on Privacy & Security's "Recovery:"
-  row; Get Notified skipped, or the system prompt answered no, leaves the `notificationsNotAuthorized` line with Turn
+  row, and skipped once the key was made (Later on the key, or while it was being made) leaves the key kept and the
+  "haven't confirmed you saved your recovery key" line of 3.14 until it is confirmed; Get Notified skipped, or the system prompt answered no, leaves the `notificationsNotAuthorized` line with Turn
   On Notifications…; the Login Items step skipped leaves the `loginItemNeedsApproval` line with Open Login Items….
 - A guest's first run shows only Get Notified (and Done).
 - The main window opens behind the sign-in window as soon as the account exists, in its first-sync state (3.3.5:
@@ -16688,6 +16705,7 @@ account becomes a full account (W12.4's upgrade), its rows appear at the next co
 | No apps yet | "No apps yet. Use Set Up to connect one." in the apps card | `agentsPaneOffersOnlyWhatCanWork` |
 | A pending agent request | the Agents row's count pill; the request first in the apps card | `settingsNavBadgesFollowTheirFacts` |
 | This Mac unverified | the Privacy & Security row's dot; This Mac first in the encryption card | `settingsNavBadgesFollowTheirFacts` |
+| Recovery key not saved | the Recovery row's "haven't confirmed you saved your recovery key" line with Show Recovery Key…; the strip shows the kept key with its last-group field, Later and I Saved It (3.14) | `keptRecoveryKeyIsConfirmedOnlyWithItsLastGroup` |
 | Server facts not read yet | the server-gated controls disabled (3.24.1) | `oauthAccountsNeverOfferDeviceDeletion` |
 | Offline | rows that need the server keep the last answer; their writes are disabled with the [C36 Health line] in the main window; local rows work | `emailAndPhoneListStates` |
 | Account restricted | the alert of 3.24.8 after a refused operation | `restrictedOperationsEndInTheRestrictionAlert` |

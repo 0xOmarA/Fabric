@@ -61,6 +61,10 @@ nonisolated package enum PrivacyCopy {
     package static let verifyMac = "Verify This Mac…"
     /// Set Up Recovery….
     package static let setUpRecovery = "Set Up Recovery…"
+    /// Recovery's line while this Mac keeps the key it made because the person has not confirmed they saved it.
+    package static let recoveryKeyNotSaved = "Recovery is set up, but you haven't confirmed you saved your recovery key. This Mac keeps it until you do."
+    /// Recovery's button then: the strip shows the key with its confirmation.
+    package static let showRecoveryKey = "Show Recovery Key…"
     /// Recovery holds only some of the keys.
     package static let recoveryIncomplete = "Recovery is missing some of your keys. Enter your recovery key to store them."
     /// Recovery's keys are also stored under old recovery keys.
@@ -593,6 +597,9 @@ package enum EncryptionRows {
         guard case .configured = setup else {
             return setUp
         }
+        if overview.recoveryKeyNotSaved {
+            return EncryptionRow(line: PrivacyCopy.recoveryKeyNotSaved, button: .action(PrivacyCopy.showRecoveryKey, .showKeptRecoveryKey))
+        }
         let offer = SecurityRepairOffer(overview.keyStorage.repair)
         switch offer {
         case .setUpRecovery:
@@ -713,7 +720,11 @@ package enum EncryptionStatus: Sendable, Equatable {
         case .running:
             self = .running
         case .finished(_, let result):
-            let key: String? = if case .completed(.recoveryKeyCreated(.some(let key))) = result { key.revealForRecovery() } else { nil }
+            let key: String? =
+                switch result {
+                case .completed(.recoveryKeyCreated(.some(let key))), .completed(.keptRecoveryKey(let key)): key.revealForRecovery()
+                default: nil
+                }
             self = .finished(sentence: SecurityCopy.result(result), succeeded: result.succeeded, recoveryKey: key, followUp: state.followUp)
         }
     }
@@ -870,8 +881,8 @@ private struct EncryptionStatusStrip: View {
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
                     Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                }
-                if let followUp {
+                    RecoveryKeyConfirmation(key: key, actions: actions)
+                } else if let followUp {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])
                 } else {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }])
@@ -889,6 +900,46 @@ extension RecoveryEntry {
         let compact = text.filter { !$0.isWhitespace }
         let looksLikeKey = compact.count >= 48 && compact.allSatisfy { $0.isLetter || $0.isNumber }
         return looksLikeKey ? .recoveryKey(RecoveryKeyText(text)) : .passphrase(Passphrase(text))
+    }
+}
+
+/// Under a recovery key the strip shows: the field for its last group and I Saved It, on only once the field holds that
+/// group, which tells this Mac to forget the key it kept; Later leaves it kept, and the reminders go on (DESIGN 3.24.6).
+private struct RecoveryKeyConfirmation: View {
+    /// The key shown.
+    let key: String
+    /// The running action's model.
+    let actions: SecurityActionModel
+    /// What the person typed.
+    @State private var typed = ""
+
+    /// The field and the two buttons.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PrefsFillableInput(SecurityCopy.recoveryKeyLastGroup, text: $typed)
+            HStack(spacing: PrefsButtonRow.spacing) {
+                Button(SecurityCopy.later) { actions.dismiss() }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityCopy.later)
+                Button(SecurityCopy.recoveryKeySaved) { actions.begin(.confirmRecoveryKeySaved(RecoveryKeyText(key))) }
+                    .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().accessibilityLabel(SecurityCopy.recoveryKeySaved)
+                    .disabled(!RecoveryKeyLastGroup.matches(typed, key: key))
+            }
+            .padding(.top, 4).padding(.bottom, 10)
+        }
+    }
+}
+
+/// The last group of a recovery key as shown (groups of four after a space), which the person types to confirm they
+/// saved the key: first run's Keep Your Messages Safe and the encryption strip read it the same way.
+package enum RecoveryKeyLastGroup {
+    /// The key's last group; empty for an empty key.
+    package static func of(_ key: String) -> String {
+        key.split(separator: " ").last.map(String.init) ?? ""
+    }
+
+    /// Whether `typed` is `key`'s last group, spaces around it ignored.
+    package static func matches(_ typed: String, key: String) -> Bool {
+        let group = of(key)
+        return !group.isEmpty && typed.trimmingCharacters(in: .whitespaces) == group
     }
 }
 
