@@ -33,6 +33,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var profileButton: IntroProfileButton?
     /// A poll's answers, each a control over its row (DESIGN C44).
     package var pollOptions: [PollOptionControl] = []
+    /// The frame of a poll's End Poll… control, while the card offers it.
+    package var pollEnd: NSRect?
 }
 
 /// The direct conversation intro's View Profile button (Slack's, `owner/02`): whose profile it opens and its frame; the
@@ -410,7 +412,7 @@ nonisolated package enum TimelineRowLines {
             drawing.lines.append(
                 RowLine(text: location.body.revealForDisplay(), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
         case .poll(let poll):
-            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context))
+            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context), ending: PollCard.ending(of: item, context: context))
                 .draw(top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
         case .location:
             drawing.lines.append(

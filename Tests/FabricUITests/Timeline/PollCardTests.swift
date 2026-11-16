@@ -179,7 +179,7 @@ struct PollCardTests {
         #expect(before.isEmpty)
         #expect(handler.interactions == [.vote(["wed"]), .vote([]), .vote(["wed"])])
         #expect(singleRow.pollOptionButtons.allSatisfy { !$0.acceptsFirstMouse(for: nil) })
-        #expect(singleRow.pollOptionButtons.allSatisfy { !$0.isAccessibilityElement() })
+        #expect(singleRow.pollOptionButtons.allSatisfy { $0.cell?.accessibilityRole() == .radioButton })
     }
 
     /// VoiceOver reads the poll as one element (question, answer count, each answer with its count, the account's
