@@ -124,7 +124,11 @@
 # each case's started and ended events. The run fails on a failed test; on an issue recorded outside any test; on a
 # missing stream, a stream without a run or with fewer ended than started events (a crash or a kill); on a call that
 # exited non-zero or whose xUnit report names more failures than its stream; and, for `cost` only, on a test (each
-# case of a parameterized one) over its class ceiling or that no class row covers. Durations of the ordinary, parallel runs include the time a test waited for the others:
+# case of a parameterized one) over its class ceiling or that no class row covers. A skipped test is reported as
+# "not run", never as passed, and the run fails, naming it, when scripts/expected-skips.txt (one test ID, a tab and the
+# reason per line) does not allow it: a test that switches itself off is never a silent pass. The runs that hold the
+# bundle checks (`system`, `gui`, `all`, `cost`) first assemble the gui-suite bundle they copy from the run's own
+# debug build (scripts/lib/gui-bundle.sh, FABRIC_GUI_BUNDLE). Durations of the ordinary, parallel runs include the time a test waited for the others:
 # the report shows them as queue-inclusive and never fails on them, and shows each suite's total beside
 # scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow and unfinished tests) and
 # <run>/test-report.json.
@@ -1494,6 +1498,10 @@ cleanup() {
     if [[ "$SUITE" == platform ]]; then
         scratch_sweep_run || status=1
     fi
+    # The bundle checks' agent jobs a stopped test left loaded (scripts/lib/gui-bundle.sh).
+    if declare -F gui_bundle_jobs_sweep >/dev/null; then
+        gui_bundle_jobs_sweep "$RUN_TMP"
+    fi
     detach_volumes_under "$RUN_TMP"
     rm -rf "$RUN_TMP"
     if [[ "${FABRIC_KEEP_RUN_DIRS:-0}" != "1" ]]; then
@@ -1539,6 +1547,16 @@ if [[ "$SUITE" != report ]]; then
     fi
     BIN_PATH="$(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
     export FABRIC_HOST_BIN="$BIN_PATH/FabricHost"
+    # The gui-suite bundle the bundle checks of FabricSystemTests copy (scripts/lib/gui-bundle.sh): assembled once from
+    # this run's debug build, before any test process starts, for the runs that hold those checks.
+    case "$SUITE" in
+        system | gui | all | cost)
+            # shellcheck source=lib/gui-bundle.sh
+            source "$SCRIPT_DIR/lib/gui-bundle.sh" || fail "cannot read scripts/lib/gui-bundle.sh"
+            FABRIC_GUI_BUNDLE="$(gui_bundle_assemble "$SCRATCH_PATH" "$FABRIC_RUN_DIR/gui-bundle")" \
+                || fail "assembling the gui-suite bundle the bundle checks copy failed"
+            export FABRIC_GUI_BUNDLE ;;
+    esac
 fi
 
 # The second half of the run's lint (see section 1): L6 on the symbol graphs the build above just wrote.
@@ -1705,7 +1723,7 @@ report_run() {
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
         --classes "$SCRIPT_DIR/test-classes.txt" --budgets "$SCRIPT_DIR/test-budgets.txt" \
         --json "$FABRIC_RUN_DIR/test-report.json" --markdown "$REPO_ROOT/build/test-report.md" \
-        --work-items "$REPO_ROOT/build/test-work-items.json" "${timing[@]}"
+        --work-items "$REPO_ROOT/build/test-work-items.json" --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
 }
 
 # 4. Suites, then the report over their event streams (`report` runs no `swift_test` and is judged by its exit

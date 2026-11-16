@@ -610,9 +610,9 @@ struct PlatformSkipTraitTests {
 
 /// Nothing of a run that asks for the built-in display takes the person's focus (the owner's rule of 2026-11-09): the
 /// probe, the driver and the suites activate an app only where the run allows it (`ProbeFocus.mayActivate`, checked
-/// first); and every suite of the opt-in `gui` system tests is skipped under the request
-/// (`.skippedUnderTheScreenRequest`), since its checks launch the app, have it activate for a clicked notification or
-/// hand its activation on, post real notifications and copy items into the login keychain. That every open passes `-g`
+/// first); the bundle checks launch the app as the acceptance runner does, never activated and never ended with an Apple
+/// event, and the suites that would take focus (a second launch hands its activation on) or need a person are skipped
+/// under the request (`.skippedUnderTheScreenRequest`) and named in scripts/expected-skips.txt. That every open passes `-g`
 /// and no open configuration of test code activates unconditionally is lint L45's, since it holds in every folder.
 @Suite
 struct FocusSourceTests {
@@ -649,18 +649,49 @@ struct FocusSourceTests {
         #expect(start?.body.contains(#/guard ProbeFocus\.mayActivate else \{\s*return\s*\}/#) == true)
     }
 
-    /// Every suite of the opt-in `gui` system tests carries the skip under the request.
-    @Test func everyGuiSuiteIsSkippedUnderTheRequest() throws {
+    /// The bundle checks that launch the app run in every check (the gui step, through the machine queue), so each
+    /// launch is the acceptance runner's: `AppBundleRig.open` never activates and never adds to Recent Items, no other
+    /// file of FabricSystemTests opens an app through LaunchServices, and none ends one with
+    /// `NSRunningApplication.terminate()`, which sends the quit Apple event without the no-consent flag and so may ask the
+    /// person at the Mac for Automation consent (`AppBundleRig.quitAwaitingExit` posts the app's own quit request). A suite
+    /// still skipped under the request is one that needs the owner, and every test of it is named in
+    /// scripts/expected-skips.txt with its reason.
+    @Test func bundleChecksLaunchCopiesAsTheRunnerDoes() throws {
         // Arrange
         let files = try ScreenRuleSource.swiftFiles(under: "Tests/FabricSystemTests")
+        let rig = try #require(files.first { $0.path.hasSuffix("AppRole/Support/AppBundleRig.swift") })
+        let open = try #require(SwiftDeclarations(rig.text).functions.first { $0.type == "AppBundleRig" && $0.name == "open" })
+        let allowed = try ExpectedSkips.read()
 
         // Act
-        let suites = files.flatMap { file in Self.suiteAttributes(of: file.text).filter { $0.contains("GuiSuite.isOptedIn") }.map { (file.path, $0) } }
-        let unskipped = suites.filter { !$0.1.contains(".skippedUnderTheScreenRequest") }.map(\.0)
+        let launchers = files.filter { SwiftDeclarations.code($0.text).contains("NSWorkspace.shared.open") }.map(\.path)
+        // `NSRunningApplication.terminate()` is synchronous; an awaited `terminate()` is a harness host's own stop path.
+        let terminators = files.filter { file in
+            SwiftDeclarations.code(file.text).split(separator: "\n").contains { $0.contains(#/\.terminate\(\s*\)/#) && !$0.contains("await ") }
+        }.map(\.path)
+        let ownersOnly = files.flatMap { file in
+            Self.suiteAttributes(of: file.text).filter { $0.contains(".skippedUnderTheScreenRequest") }
+                .compactMap { Self.suiteType(after: $0, in: file.text) }.map { (file, $0) }
+        }
+        let unlisted = ownersOnly.flatMap { file, suite in
+            SwiftDeclarations(file.text).functions.filter { $0.isTest && $0.type == suite }.map { "FabricSystemTests.\(suite)/\($0.name)(" }
+        }.filter { prefix in !allowed.keys.contains { $0.hasPrefix(prefix) } }
 
         // Assert
-        #expect(!suites.isEmpty)
-        #expect(unskipped.isEmpty, "\(unskipped)")
+        #expect(open.body.contains("configuration.activates = false"))
+        #expect(open.body.contains("configuration.addsToRecentItems = false"))
+        #expect(launchers == ["Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift"], "\(launchers)")
+        #expect(terminators.isEmpty, "\(terminators)")
+        #expect(!ownersOnly.isEmpty)
+        #expect(unlisted.isEmpty, "\(unlisted)")
+    }
+
+    /// The name of the type the suite attributes `attributes` of `text` mark.
+    static func suiteType(after attributes: String, in text: String) -> String? {
+        guard let range = text.range(of: attributes) else {
+            return nil
+        }
+        return text[range.upperBound...].firstMatch(of: #/^\s*(?:struct|final class|class|enum|actor)\s+(\w+)/#).map { String($0.1) }
     }
 
     /// An opt-in keychain suite, whose tests would read and write the login keychain, skips whenever the run asks for
