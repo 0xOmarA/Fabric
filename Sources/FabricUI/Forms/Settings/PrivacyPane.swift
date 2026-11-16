@@ -925,13 +925,21 @@ struct RepairSheet: View {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
             Button(SecurityCopy.confirm) {
-                if let action = Self.action(of: offer, typed: secret, older: older) {
+                if let action = Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) {
                     actions.begin(action)
                 }
                 close()
             }
-            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
+            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
+            .disabled(Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) == nil)
         }
+    }
+
+    /// What Continue starts: the repair with what the user typed; nothing (Continue drawn disabled) while the key is
+    /// empty or another action runs, waits for its confirmation or shows a recovery key, when `begin` would drop it and
+    /// the press would close the sheet having done nothing.
+    static func action(of offer: SecurityRepairOffer, typed secret: String, older: String, busy: Bool) -> SecurityAction? {
+        busy ? nil : action(of: offer, typed: secret, older: older)
     }
 
     /// The repair `offer` runs with what the user typed: the current key, and the older one when typed (a re-encryption
@@ -966,12 +974,20 @@ struct ResetBackupSheet: View {
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
-            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
-                .accessibilityLabel(SecurityCopy.resetWithoutKey)
-            Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false)) }
+            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy)) }
+                .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityCopy.resetWithoutKey)
+                .disabled(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy) == nil)
+            Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy)) }
                 .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
-                .disabled(Self.action(typed: secret, withoutKey: false) == nil)
+                .disabled(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy) == nil)
         }
+    }
+
+    /// What a button of the sheet starts; nothing (the button drawn disabled) while another action runs, waits for its
+    /// confirmation or shows a recovery key, when `begin` would drop it and the press would close the sheet having done
+    /// nothing.
+    static func action(typed secret: String, withoutKey: Bool, busy: Bool) -> SecurityAction? {
+        busy ? nil : action(typed: secret, withoutKey: withoutKey)
     }
 
     /// The reset the sheet starts: with what the user typed (a recovery key when it looks like one, otherwise a

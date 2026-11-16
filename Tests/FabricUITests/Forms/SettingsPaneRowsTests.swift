@@ -227,6 +227,29 @@ struct SettingsPaneRowsTests {
         #expect(EncryptionRows.messageKeys.map(\.accountAction) == [.exportKeys, .importKeys])
     }
 
+    /// The repair sheet's and Reset Key Backup's buttons start nothing while another action runs or a recovery key is
+    /// shown (third audit SE6): they are drawn disabled, rather than closing the sheet on a press `begin` drops.
+    @Test func repairAndResetSheetsWaitWhileAnotherActionRuns() {
+        // Arrange
+        let offer = SecurityRepairOffer.storeHeldSecrets
+
+        // Act
+        let repairIdle = RepairSheet.action(of: offer, typed: "current words", older: "", busy: false)
+        let repairBusy = RepairSheet.action(of: offer, typed: "current words", older: "", busy: true)
+        let resetIdle = ResetBackupSheet.action(typed: "current words", withoutKey: false, busy: false)
+        let resetBusy = ResetBackupSheet.action(typed: "current words", withoutKey: false, busy: true)
+        let withoutKeyIdle = ResetBackupSheet.action(typed: "", withoutKey: true, busy: false)
+        let withoutKeyBusy = ResetBackupSheet.action(typed: "", withoutKey: true, busy: true)
+
+        // Assert
+        #expect(repairIdle == .storeHeldSecrets(.passphrase(Passphrase("current words"))))
+        #expect(repairBusy == nil)
+        #expect(resetIdle == .resetBackup(.passphrase(Passphrase("current words"))))
+        #expect(resetBusy == nil)
+        #expect(withoutKeyIdle == .resetBackup(nil))
+        #expect(withoutKeyBusy == nil)
+    }
+
     /// A recovery key "shown only now" stays until Done (third audit SE2): while the strip shows it, the card's controls
     /// wait and the model starts nothing, so pressing Back up message keys right under it neither wipes the key nor
     /// runs; Done takes the key away and the controls work again. A finished action without a key keeps nothing back.
