@@ -269,9 +269,19 @@ nonisolated struct TimelineSnapshot {
         case .liveEnd:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         case .before(let cursor):
-            windowRows = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count)).reversed()
+            switch parameters.anchorRow {
+            case .excluded:
+                windowRows = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count)).reversed()
+            case .included:
+                let own = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, 1))
+                let before = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count - Int64(own.count))).reversed()
+                windowRows = Array(before) + own
+            }
         case .after(let cursor):
-            windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
+            switch parameters.anchorRow {
+            case .excluded: windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
+            case .included: windowRows = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, count))
+            }
         case .around(let event):
             let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
             focused = centre?.event
