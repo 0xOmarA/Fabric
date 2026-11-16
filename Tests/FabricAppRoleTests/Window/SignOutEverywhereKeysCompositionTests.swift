@@ -21,8 +21,11 @@ struct SignOutEverywhereKeysCompositionTests {
 
     /// The store cannot answer: Sign Out of All Devices… opens its consent with the "couldn't check" card.
     @Test func anUnreadableBackupStateWarnsInTheConsent() async throws {
+        // Arrange
+        let unreadable: @Sendable (ReaderPool) async -> SignOutRisk? = { _ in nil }
+
         // Act
-        let facts = try await Self.consent(readingRisk: { _ in nil })
+        let facts = try await Self.consent(readingRisk: unreadable)
 
         // Assert
         #expect(facts?.action == .signOutOfAllDevices)
@@ -31,8 +34,11 @@ struct SignOutEverywhereKeysCompositionTests {
 
     /// The store answers, and this Mac holds no message key a backup lacks: the consent draws no card.
     @Test func aStoreWithNoKeyAtRiskDrawsNoCard() async throws {
+        // Arrange
+        let storeRead: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
+
         // Act
-        let facts = try await Self.consent(readingRisk: { await SignOutRisk.read(from: $0) })
+        let facts = try await Self.consent(readingRisk: storeRead)
 
         // Assert
         #expect(facts?.action == .signOutOfAllDevices)
