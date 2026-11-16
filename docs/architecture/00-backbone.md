@@ -2619,11 +2619,12 @@ package enum ParkReason: Sendable, Hashable {
     /// decode (C22 forbids writing then; DC 13.2).
     case documentNeedsAttention(SharedDocumentKey)
     /// A kind with a connectivity bound (`IntentKind.connectivityBound`: the room's sends and redactions, one hour)
-    /// waited past it, on the wall clock from the act (`intent_bound`, DC 5.1), without going out: it is held until the
+    /// waited past it from the act, on the machine's continuous clock carried across restarts (`intent_bound`, DC 5.1;
+    /// never the homeserver's clock or a wall clock that can be set), without going out: it is held until the
     /// user chooses Send Now (a reopen, which starts a new hour) or Delete (a cancel, under the transmission marker's
     /// rule). The engine gates every remote step of a bounded intent that comes out of a wait (its first look, the path
     /// returning, a retry's backoff ending), never a step that follows its own progress, and holds an intent that waits
-    /// for the path with a timer at the deadline.
+    /// for the path with a timer when the rest of its bound has run.
     case noConnection
 }
 
