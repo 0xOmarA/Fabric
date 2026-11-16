@@ -67,14 +67,6 @@ enum SearchWorld {
 }
 
 extension CallOutcome {
-    /// The structured result of a successful call.
-    var structured: JSONValue? {
-        guard let body, body.status == .success else {
-            return nil
-        }
-        return body.structured
-    }
-
     /// The whole text of the result, for checking that nothing of a hidden conversation appears anywhere in it.
     var resultText: String {
         guard let body, case .text(let text)? = body.content.first else {
