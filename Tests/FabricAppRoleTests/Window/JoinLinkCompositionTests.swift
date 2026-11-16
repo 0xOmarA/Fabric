@@ -43,10 +43,15 @@ struct JoinLinkCompositionTests {
         return open
     }
 
-    /// Opens `link` as a click in a message does, and waits until the preview answered and any question was asked.
+    /// Opens `link` as a click in a message does, and waits until the link asked its question (which a confirmed answer
+    /// follows by closing the preview at once) or the preview answered without one.
     static func open(_ link: String, in open: OpenWindow) async {
+        let sheetsBefore = open.window.statistics.joinLinkSheets
         open.window.pane.navigate(DestinationParser.resolve(link, in: open.account.key))
         await open.scene.settle {
+            if open.window.statistics.joinLinkSheets > sheetsBefore {
+                return true
+            }
             guard case .roomPreview(let model)? = open.window.form?.kind else {
                 return false
             }
