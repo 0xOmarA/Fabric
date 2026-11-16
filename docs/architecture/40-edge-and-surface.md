@@ -4250,7 +4250,7 @@ under the results while a searched unencrypted room's stored history does not
 reach its start, DC 14.9; each press asks for one page, CR-W6-11, CR-W6-14,
 CR-W6-15); queries carry sequence numbers and only current results apply;
 opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). Since
-2026-11-16 the window is DESIGN.md 3.6 as rewritten to the owner's order on
+2026-11-16 the window being built is DESIGN.md 3.6.8, to the owner's order on
 search: relevance order by default with Newest and Oldest, Slack's query
 language and filters, and the server searched by itself in place of the button
 above (DC 14.5, 14.9).

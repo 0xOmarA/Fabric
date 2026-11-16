@@ -2,7 +2,7 @@
 
 Written 2026-11-16 for the search effort (part A, for part D's coverage note). The question: when encrypted history
 is not yet, or never, on a new device, how do these three products tell the person, in their own words, where do they
-show it, and what do they offer to do about it? Fabric's coverage note (search spec C4 to C6, DESIGN.md 3.6.3) faces
+show it, and what do they offer to do about it? Fabric's coverage note (search spec C4 to C6, DESIGN.md 3.6.8.3) faces
 the same problem.
 
 ## Sources and marks

@@ -141,7 +141,7 @@ Every notification row (E1–E8, E10–E13 and G6) runs as the notification test
 
 ## H. Search
 
-These rows check search as the owner ordered it on 2026-11-16. The corpus is generated with fictional people and rooms, never the owner's data; statement IDs are the search spec's (DESIGN.md 3.6, `docs/research/search-spec-proposal.md`). Every message is sent by a matrix-nio peer (bob,
+These rows check search as the owner ordered it on 2026-11-16. The corpus is generated with fictional people and rooms, never the owner's data; statement IDs are the search spec's (DESIGN.md 3.6.8, the window being built, and `docs/research/search-spec-proposal.md`). Every message is sent by a matrix-nio peer (bob,
 cross-signed) or by alice through the window; a recording proxy sits between the app and tuwunel for every row, and the
 window is read through Accessibility. Each row passes only on what the window lists, read row by row, never on "nothing
 happened".

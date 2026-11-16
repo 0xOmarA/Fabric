@@ -381,8 +381,8 @@ revision 3 are in DESIGN.md 1.7 and Appendix C. The owner questions still open a
 26. **Search as good as Slack's.** Use whole-word matching, relevance ranking, filters and keyboard navigation across the UI and MCP. See the search spec (`docs/research/search-spec-proposal.md`,
     the lead's decisions on its open choices of the same day). This replaces decision 16 above ("newest first
     everywhere": search now orders by relevance by default, with Newest and Oldest) and DESIGN.md 1.4's row that
-    excluded Slack's search modifiers, filter chips, sort menu, recent searches and People tab. DESIGN.md 3.6, C63,
-    C64, C.3 item 7.
+    excluded Slack's search modifiers, filter chips, sort menu, recent searches and People tab. DESIGN.md 3.6.8 (the window being built, its C63 and
+    C64 in 3.6.8.9), C.3 item 7.
 
 ## Approved real devices in tests
 

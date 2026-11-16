@@ -5,7 +5,7 @@ a person can check, in the order of the bar's nine rules (the search brief of 20
 says whether the rule is kept, sharpened or replaced, and why. What Slack does, with sources, is in
 `search-slack.md` (cited as "Slack §n"). The resolved choices are recorded below
 
-Since 2026-11-16 the product documents carry these statements, with their IDs: DESIGN.md 3.6, C63, C64 and C.3 (the
+Since 2026-11-16 the product documents carry these statements, with their IDs: DESIGN.md 3.6.8 (with its C63 and C64 in 3.6.8.9) and C.3 (the
 window), `docs/architecture/20-data-core.md` 14.5.0 (what a query means), `docs/architecture/50-agent-access.md` 15.17
 (`search_messages`). Where wording differs, those documents win; this file keeps the reasons.
 
@@ -91,11 +91,13 @@ A term is one word or compound of the query (rule 2 cuts the query by the same M
   word's form out of context can be wrong (German `Haus` alone gets "Hau"), so form is never compared with form only,
   and a word the data does not know is matched as written (`search-word-forms-apple.md`, findings 2 and 4). The system
   gives forms for English, German, French, Spanish, Italian and Turkish (finding 1); other languages follow M14.
-- **M13. The language of a message** is the dominant language the system's on-device language recogniser finds in its
-  text, among the languages Fabric has inflection data for. A message shorter than four words, or one the recogniser is
-  not sure of, takes each language of the person's preferred languages (System Settings > Language & Region). A query
-  term is matched against its lemmas in every language of the person's preferred languages plus every language that
-  holds at least 1% of this account's indexed messages. Nothing is sent anywhere to decide this.
+- **M13. The language of a message** is the one the system's tagger chooses for it when it gives the message's word
+  forms: the tagger is given no language and decides by itself. The system's language recogniser does not run per
+  message (it costs 1.6 ms a message, 27 minutes a million, against the tagger's 0.135 ms; `search-engine-options.md`
+  3.4, decided by the lead 2026-11-16); it may run where the tagger cannot say, for a short message or once per
+  conversation. A query term is matched against its forms in every language of the person's preferred languages (System
+  Settings > Language & Region) plus every language that holds at least 1% of this account's indexed messages, and the
+  either-side rule of M12 applies. Nothing is sent anywhere to decide this.
 - **M14. Languages without inflection data** match whole words only (M9) and say nothing about it; the yardstick lists
   which languages have it.
 - **M15. Prefix.** A term written `term*` matches every word beginning with `term` (`deploy*` matches "deployment",
@@ -138,9 +140,11 @@ See rule 8 (T1 to T7).
 
 ### 1.6 Conversations and people
 
-- **M25.** A conversation matches on its name, its address (alias) and topic, and, for direct and small conversations
-  (up to 10 members), its members' names and user IDs (as today, DC 14.6). A person matches on display name, user ID
-  and the local part of the user ID.
+- **M25.** A conversation is offered by its own name or its address (alias). A conversation with neither, a direct
+  conversation or an unnamed group, is offered by its members' names and user IDs. A conversation is never offered by
+  its topic, by the name of a member of a named room, or by its server's name. (Changed 2026-11-16 on the owner's own
+  report; tomorrow's build already does this.) A person matches on display name, user ID and the local part of the user
+  ID.
 - **M26.** For names, matching is by word beginnings, from the first letter: `de` matches "#design-review" and "Dee
   Okafor", `rev` matches "#design-review", `des rev` and `rev des` both match "#design-review" (parts in any order,
   Slack §3.3), and the separator may be left out (`designrev` matches). Initials of a person's name match (`dh` matches
@@ -251,9 +255,35 @@ space      = any Unicode white space
 - **Q17.** In the focused, empty field the panel offers a row of quick filters, each writing its clause: "In This
   Conversation" (`in:` the open conversation), "From Me" (`from:me`), "Mentions Me" (`mentions:me`), "Has a Link"
   (`has:link`), "In a Thread" (`is:thread`), and "More", which lists every modifier with its meaning and syntax
-  (Slack's quick filters and "More options", `search-slack.md` §4.1 and DESIGN 3.6.2).
+  (Slack's quick filters and "More options", `search-slack.md` §4.1 and DESIGN 3.6.8.2).
 
 ---
+
+### 2.5 Readings settled with the parser (decided by the lead 2026-11-16)
+
+The query language's parser (branch `search-query-language`) met nine cases the statements above did not settle; the
+lead accepted its readings, and they are the rule.
+
+- **Q18. An unclosed quote** runs to the end of the text: it is the phrase being typed, and the parse flags it as
+  unclosed.
+- **Q19. Quotes.** A quote inside a word is a character of the word (`12"`, `say"hi`). Curly quotes (“ ”) and low quotes
+  („) count as quotes, because the Mac's text substitution types them in place of the straight one.
+- **Q20.** After a closing quote the next clause may start without a space: `"a"b` is the phrase `a` and the word `b`.
+- **Q21. Lone operators.** An `OR` with no clause on one side, or a second `OR` in a row, is ignored, as a lone `-` is
+  (Q2). `--x` excludes the word `-x`. `-OR` is an excluded word.
+- **Q22.** Repeated `type:` values OR together, since a file has one type (amends Q5 for `type:`).
+- **Q23. Unknown values of a closed list** (`has:sparkles`, `is:open`, `type:spaceship`) are unresolved filters, as
+  `before:someday` is (Q6, S7). Q13's own cases (`is:saved`, `has:star`, `to:`, `creator:`) stay text with their hint,
+  also when written with no value.
+- **Q24.** Any unresolved filter, also one that is excluded (`-from:@nobody`) or inside an `OR`, makes the search return
+  nothing, and the window names it (S7).
+- **Q25. Dates** (amends Q12). Read in the Gregorian calendar in this Mac's time zone. Every date modifier (`before:`,
+  `after:`, `on:`, `during:`) takes every date form. Forms: `YYYY-MM-DD`; `YYYY-MM`; `YYYY`; a month name; a weekday name,
+  meaning the most recent such day, today included; `today` and `yesterday`, in English only. Month and weekday names:
+  the English names and their abbreviations, and the full names in the person's language, accents ignored. Month and
+  day may be written with one or two digits (`2026-1-5`).
+- **Q26. People and conversations, literally** (amends Q10, Q11). `from:"me"` is a person named "me", not the account
+  (only the bare `me` is the account). `in:!abc`, a room ID written without its server, is accepted.
 
 ## Rule 3. Order
 
@@ -350,7 +380,7 @@ This rule says what the person must be told.
 
 ### 4.2 What the person is told
 
-The coverage note sits above the first result of every kind, under the count line (DESIGN 3.6.3). Its words, exactly:
+The coverage note sits above the first result of every kind, under the count line (DESIGN 3.6.8.3). Its words, exactly:
 
 | State | Words |
 |---|---|
@@ -556,22 +586,31 @@ back.
 
 **Provisional rule:** not weaker than today unless the lead decides so with the numbers in front of him.
 
-**Verdict: kept, with what this spec adds listed so the lead can decide.** Everything a person or a program searches for
-stays on this Mac, except C2's server search for unencrypted conversations (whose text the server already holds) and
-the people directory query (as today).
+**Verdict: kept and made stronger: privacy at rest gets better than today** (decided by the lead 2026-11-16 on
+`search-engine-options.md` 4.1 and 4.2). Everything a person or a program searches for stays on this Mac, except C2's
+server search for unencrypted conversations (whose text the server already holds) and the people directory query (as
+today).
 
-- **V1.** Lemma tokens (M12), compound parts (M11) and number forms (M3) are functions of the message text, stored as
-  keyed hashes as today's words are (DC 14.3). They add no information an attacker without the key can read beyond what
-  word hashes already reveal: more frequencies of the same kind.
-- **V2.** Closeness (R5) and the excerpt around a match (S17) are computed from the sealed text of candidates when the
-  query runs, not from stored positions.
-- **V3.** Typing-mistake correction (T2) needs the list of words this account has used. If the engine keeps one (part
-  C), it is sealed as decrypted payloads are (DC 2.4), held in memory only while the account is open, and rebuilt from
-  the index if lost. A plaintext word list on disk is weaker than today and needs the lead's decision.
-- **V4.** Recent searches (S2) are sealed in the store, at most 5 kept, cleared by "Clear", by signing out and by
+How it gets better: today a copy of the store shows, for every word and every three-letter piece, which messages share
+it (the blind index keeps keyed hashes, but their co-occurrence is readable), and a colleague holding 1% of the
+messages can turn that into about half the words of all the others (`search-engine-options.md` 1.2). The engine chosen
+keeps search in a database of its own, `search.sqlite`, opened only through a layer that seals every page with AES-GCM
+under a key derived from the account's sealing key; a copy of that file shows its size and nothing else. Its tokens,
+positions, the search record (text, conversation, sender, kinds), the word list, recent searches and use facts are all
+inside it. The per-message rows of today's blind index (`search_doc`) go; the rest of the store is unchanged. What
+remains exposed: the file's size, and decrypted pages in memory while the account is open, as unsealed message text is
+today.
+
+- **V1.** Word forms (M12), compound parts (M11) and number forms (M3) are stored as plaintext tokens inside the sealed
+  search file, at the word's own position; nothing of them is readable from a copy of the file.
+- **V2.** Closeness (R5) and the stretch shown around a match (S17) come from the positions stored in the sealed search
+  file, not from opening message texts when the query runs.
+- **V3.** Typing-mistake correction (T2) uses the index's own word list, inside the sealed search file; there is no
+  word list outside it.
+- **V4.** Recent searches (S2) are kept inside the sealed search file, at most 5 kept, cleared by "Clear", by signing out and by
   turning recent searches off (a setting under Settings > Privacy & Security, "Remember recent searches", on by default).
-- **V5.** Ranking signals (R7, R8, R12) use only what the store already holds (sends, read receipts, openings) or a
-  sealed count of openings per conversation.
+- **V5.** Ranking signals (R7, R8, R12) use only what the store already holds (sends, read receipts, openings) or use
+  facts kept inside the sealed search file.
 
 ---
 
