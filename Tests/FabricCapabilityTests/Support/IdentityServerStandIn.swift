@@ -95,6 +95,16 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
         state.withLock { $0.accepted }
     }
 
+    /// The unbinds asked of the homeserver's half, in order, by address.
+    var unbinds: [String] {
+        state.withLock { $0.unbinds }
+    }
+
+    /// Makes every later unbind refused (403 `M_FORBIDDEN`, which is not tried again), or answered again.
+    func refuseUnbinds(_ refusing: Bool) {
+        state.withLock { $0.refusesUnbinds = refusing }
+    }
+
     /// Binds `address` to `user` as another client of that user would have (the lookups find it).
     func bind(_ address: StandInAddress, to user: String) {
         state.withLock { $0.bindings[address] = user }
@@ -311,7 +321,16 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
         guard let medium = try? body.decode(String.self, at: "medium"), let address = try? body.decode(String.self, at: "address") else {
             return .error(400, "M_MISSING_PARAM")
         }
-        let removed = state.withLock { $0.bindings.removeValue(forKey: StandInAddress(medium: medium, address: address)) != nil }
+        let removed: Bool? = state.withLock { state in
+            state.unbinds.append(address)
+            guard !state.refusesUnbinds else {
+                return nil
+            }
+            return state.bindings.removeValue(forKey: StandInAddress(medium: medium, address: address)) != nil
+        }
+        guard let removed else {
+            return .error(403, "M_FORBIDDEN")
+        }
         return StandInAnswer(200, ["id_server_unbind_result": .string(removed ? "success" : "no-support")])
     }
 
@@ -382,6 +401,10 @@ private struct StandInState: Sendable {
     let policies: [StandInPolicy]
     /// The paths received.
     var log: [String] = []
+    /// The addresses whose unbind the homeserver's half was asked for.
+    var unbinds: [String] = []
+    /// Whether unbinds fail.
+    var refusesUnbinds = false
     /// The tokens issued, to their users.
     var tokens: [String: String] = [:]
     /// The accepted policy URLs, by user.

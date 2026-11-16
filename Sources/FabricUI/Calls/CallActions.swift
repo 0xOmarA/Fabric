@@ -15,8 +15,9 @@ package protocol CallActions: Sendable {
     func hangUp(in room: RoomId) async
     /// Mutes or unmutes a local track of the call of `room`.
     func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async
-    /// Holds (`true`) or resumes the call of `room` through `m.call.negotiate` (DESIGN.md 3.25.8).
-    func setHold(_ held: Bool, in room: RoomId) async
+    /// Holds (`true`) or resumes the call of `room` through `m.call.negotiate` (DESIGN.md 3.25.8), and says how it ended
+    /// once the other side answered or the change was undone, so the window can say a hold or resume that did not work.
+    func setHold(_ held: Bool, in room: RoomId) async -> MediaChangeOutcome
     /// Sends one keypad tone as DTMF in the call of `room` (the keypad, spec "DTMF"), saying whether the call took it.
     func sendTone(_ tone: DialTone, in room: RoomId) async -> ToneOutcome
     /// Turn On Camera: adds the camera to the voice call, or the call placed by sharing, of `room` (3.25.9).
@@ -108,9 +109,10 @@ package struct RegistryCallActions: CallActions {
         await registry.setMute(track, state, in: room)
     }
 
-    /// Holds or resumes through `m.call.negotiate`; the outcome comes back as the next snapshot.
-    package func setHold(_ held: Bool, in room: RoomId) async {
-        _ = await registry.change(held ? .hold : .resume, in: room)
+    /// Holds or resumes through `m.call.negotiate`, returning once the other side answered or the change was undone; the
+    /// call's state comes back as the next snapshot.
+    package func setHold(_ held: Bool, in room: RoomId) async -> MediaChangeOutcome {
+        await registry.change(held ? .hold : .resume, in: room)
     }
 
     /// Sends the tone through the registry.
