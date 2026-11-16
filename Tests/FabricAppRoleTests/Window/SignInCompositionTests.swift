@@ -216,6 +216,7 @@ struct SignInCompositionTests {
         // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: Self.oauthVersions)
         scene.transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: Self.oauthMetadata)
         scene.transport.answer(.post, "/oauth/register", status: 201, body: #"{"client_id":"fabric-client"}"#)
         let composition = scene.composition(signIn: .oauth(server: Self.server))
@@ -424,6 +425,11 @@ struct SignInCompositionTests {
     }
 
     /// The metadata of an authorisation server at the scripted homeserver, with dynamic registration.
+    /// The `/versions` answer of a server that serves the OAuth 2.0 API's `GET /auth_metadata`: that API and its
+    /// `urn:matrix:client:` scope tokens are part of the specification from v1.15, so such a server advertises v1.15
+    /// (a server that advertises only older versions is asked MSC2967's scope names, `MatrixScopeNames`).
+    static let oauthVersions = #"{"versions":["v1.11","v1.12","v1.13","v1.14","v1.15"]}"#
+
     static let oauthMetadata = [
         #"{"issuer":"https://offline.invalid/","authorization_endpoint":"https://offline.invalid/oauth/authorize","#,
         #""token_endpoint":"https://offline.invalid/oauth/token","registration_endpoint":"https://offline.invalid/oauth/register","#,

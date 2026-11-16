@@ -161,15 +161,19 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
                 case .deviceReplaced: next = .deviceReplaced
                 }
             } catch {
-                next = Self.state(after: error)
+                next = Self.state(after: error, of: method)
             }
             self?.finished(next, attempt: mine)
         }
     }
 
-    /// The state a failed attempt leaves.
-    private static func state(after failure: ReauthFailure) -> ReauthState {
-        switch failure {
+    /// The state a failed attempt with `method` leaves. A single sign-on login token the server refuses is said as an
+    /// expired browser sign-in, never as a wrong password.
+    private static func state(after failure: ReauthFailure, of method: ReauthMethod) -> ReauthState {
+        if case .sso = method, case .signIn(.wrongCredentials) = failure {
+            return .choosing(.signIn(.browserSignInExpired))
+        }
+        return switch failure {
         case .notSoftLoggedOut: .notNeeded
         case .signIn(let failure): .choosing(SignInNotice(failure).map(ReauthNotice.signIn))
         case .oauth(let failure): .choosing(SignInNotice(failure).map(ReauthNotice.signIn))

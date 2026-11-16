@@ -21,6 +21,8 @@ struct ProductionAgentIgnoresSuiteSettingTests {
         let dataJob: AgentDataJob
         /// The agent's own background item.
         let agentJob: AgentJobChoice
+        /// The runner's stand-ins for sleep, wake and the network path.
+        let systemEvents: SuiteSystemEvents
 
         /// The parts of `options`.
         init(_ options: AgentLaunchOptions) {
@@ -28,6 +30,7 @@ struct ProductionAgentIgnoresSuiteSettingTests {
             keychain = options.keychain
             dataJob = options.dataJob
             agentJob = options.agentJob
+            systemEvents = options.systemEvents
         }
     }
 
@@ -37,6 +40,7 @@ struct ProductionAgentIgnoresSuiteSettingTests {
         "FABRIC_KEYCHAIN_RUN": ["FABRIC_KEYCHAIN_RUN": "other"],
         "FABRIC_DATA_JOB": ["FABRIC_DATA_JOB": "footprint"],
         "FABRIC_AGENT_LABEL": [AgentJobChoice.variable: "app.fabric.mac.acceptance.9.agent"],
+        "FABRIC_SUITE_SYSTEM_EVENTS": [SuiteSystemEvents.variable: "app.fabric.test.acceptance-9.events"],
     ]
 
     /// A production bundle given the setting `name` alone reads the production options; a test copy given it reads

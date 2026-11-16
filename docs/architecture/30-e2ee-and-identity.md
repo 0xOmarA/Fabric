@@ -2107,7 +2107,15 @@ loop queries; other work that needs a current list (a share's wait, a history
 bundle's notices, 1.30) marks the list dirty and waits for the loop's answer. Users listed in `failures` become `failing(n + 1)`; the
 coordinator's per-server breaker and negative cache (backbone 4.6) bound
 their retry rate, so dead servers cost a bounded number of requests per hour
-(C75).
+(C75). A failing list is asked again: by the owner's timer
+(`FailingListRetries`, one per lease) after a pause of 1 minute doubled for
+each failure after the first, at most an hour, and at once for every list
+already failing when a lease starts; and at once by a send that needs it,
+which does not wait for that answer (a list asked again after a failure is
+never waited for, C31): the send goes to the devices known and defers the
+user, whose devices get the key from the recorded index once the list
+arrives. Before, a list that failed once stayed failing until the user's
+devices changed or they wrote to this Mac (the audit's A-2).
 
 Validation of every device object: self-signature by the object's own
 Ed25519 key over canonical JSON of the received bytes minus `signatures` and
@@ -2158,8 +2166,10 @@ after de-duplication, V3) triggers, at most once per peer per hour (S10,
 `olm_repair.last_repair_at` in server time): claim a key, create a new
 session, send `m.dummy` over it, and reset that device's `key_share` rows of
 every active outbound Megolm session to `pending` with their original
-`from_index`, so the sessions the peer missed are re-shared over the new
-channel. The trigger is the undecryptable message, not an existing broken
+`from_index`; once the dummy is delivered, queue an `e2ee.completeShares` of
+each of those sessions (one live per session), so the keys the peer missed go
+out over the new channel at once, not with this account's next send in each
+room. The trigger is the undecryptable message, not an existing broken
 session, so it also works when no session ever existed
 (matrix-rust-sdk#3427). Re-delivered messages are filtered by `olm_seen`
 before decryption, so a duplicate delivery is never mistaken for a wedge.

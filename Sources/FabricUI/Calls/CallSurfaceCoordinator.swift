@@ -158,8 +158,12 @@ package final class CallSurfaceCoordinator {
     /// The calls whose ring VoiceOver was told of, by room: each ring is announced once, not again when its mirror
     /// returns after Fabric was in the background or when its content changes.
     private var announced: [RoomId: CallID] = [:]
-    /// When each room's call connected, on the dependencies' clock.
+    /// When each room's call connected, on the dependencies' clock, moved later by every time it spent reconnecting, so
+    /// its duration counts connected time only.
     private var connectedAt: [RoomId: ClockReading] = [:]
+    /// When each reconnecting call lost its connection: its duration is held there until it connects again, and then
+    /// goes on from where it stopped (3.25.4).
+    private var reconnectingSince: [RoomId: ClockReading] = [:]
     /// The clock of the dependencies' time.
     private let clock: OpenedClock?
     /// Whether the duration's ticker runs.
@@ -308,12 +312,23 @@ package final class CallSurfaceCoordinator {
             facts[room] = next
         }
         switch next.stage {
-        case .connected, .reconnecting:
+        case .connected:
             if connectedAt[room] == nil {
                 connectedAt[room] = clock?.now
             }
+            if let lost = reconnectingSince.removeValue(forKey: room), let since = connectedAt[room], let now = clock?.now {
+                connectedAt[room] = since.advanced(by: lost.duration(to: now))
+            }
+        case .reconnecting:
+            if connectedAt[room] == nil {
+                connectedAt[room] = clock?.now
+            }
+            if reconnectingSince[room] == nil {
+                reconnectingSince[room] = clock?.now
+            }
         case .preparing, .calling, .incoming, .answering, .connecting, .ended:
             connectedAt[room] = nil
+            reconnectingSince[room] = nil
         }
         if !followed, facts[room] != nil {
             needsRoomFacts(room)
@@ -340,15 +355,16 @@ package final class CallSurfaceCoordinator {
         closed = []
         minimised = []
         connectedAt = [:]
+        reconnectingSince = [:]
         changed()
     }
 
-    /// The time since the call of `room` connected, on the dependencies' clock.
+    /// How long the call of `room` has been connected, on the dependencies' clock: held while it reconnects.
     package func connectedFor(in room: RoomId) -> Duration? {
         guard let since = connectedAt[room], let now = clock?.now else {
             return nil
         }
-        return since.duration(to: now)
+        return since.duration(to: reconnectingSince[room] ?? now)
     }
 
     /// Opens the call window of `room` again after the user closed it, or brings it back from the Dock (the "Call
@@ -447,7 +463,7 @@ package final class CallSurfaceCoordinator {
         guard let now = clock?.now else {
             return nil
         }
-        return connectedAt.values.map { since in
+        return connectedAt.filter { reconnectingSince[$0.key] == nil }.values.map { since in
             since.advanced(by: .seconds(since.duration(to: now).components.seconds + 1))
         }.min { $0 < $1 }
     }
