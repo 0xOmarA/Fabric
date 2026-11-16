@@ -25,7 +25,7 @@ package enum SuiteDrawnState {
             line["image"] = [Double(image.size.width), Double(image.size.height)]
         }
         line["sublayers"] = (view.layer?.sublayers ?? []).map(Self.describe)
-        line["views"] = descendants(of: view).map(Self.describeView)
+        line["views"] = descendants(of: view).map { describeView($0, in: windows) }
         return line
     }
 
@@ -38,14 +38,22 @@ package enum SuiteDrawnState {
         }
         return ([view] + descendants(of: view)).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }.map { field in
             let text = field.attributedStringValue
-            var marked: [[String: Any]] = []
-            text.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-                guard value != nil else {
-                    return
-                }
-                marked.append(["start": range.location, "length": range.length, "text": text.attributedSubstring(from: range).string])
+            return ["text": text.string, "marked": markedRuns(of: text)]
+        }
+    }
+
+    /// The runs of `text` drawn with a background colour, each with its start and length in UTF-16 units and its text;
+    /// read through `AttributedString`'s runs, whose iteration needs no pointer.
+    static func markedRuns(of text: NSAttributedString) -> [[String: Any]] {
+        guard let runs = try? AttributedString(text, including: \.appKit) else {
+            return []
+        }
+        return runs.runs.compactMap { run -> [String: Any]? in
+            guard run.appKit.backgroundColor != nil else {
+                return nil
             }
-            return ["text": text.string, "marked": marked]
+            let span = NSRange(run.range, in: runs)
+            return ["start": span.location, "length": span.length, "text": String(runs[run.range].characters)]
         }
     }
 
@@ -64,13 +72,15 @@ package enum SuiteDrawnState {
 
     /// One view: its class, its frame on the screen from the top left (as Accessibility frames are), whether it is
     /// hidden, its layer's background and border colours.
-    static func describeView(_ view: NSView) -> [String: Any] {
+    static func describeView(_ view: NSView, in windows: [NSWindow]) -> [String: Any] {
         var entry: [String: Any] = [
             "class": String(describing: type(of: view)), "hidden": view.isHiddenOrHasHiddenAncestor,
             "background": colour(view.layer?.backgroundColor), "border": colour(view.layer?.borderColor),
             "borderWidth": Double(view.layer?.borderWidth ?? 0),
         ]
-        if let window = view.window {
+        // The window is found among `windows` (a view's own `window` is an unowned reference the strict memory checks
+        // refuse).
+        if let window = windows.first(where: { candidate in candidate.contentView.map { view.isDescendant(of: $0) } ?? false }) {
             let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
             let top = NSScreen.screens.first?.frame.maxY ?? 0
             entry["frame"] = [screen.minX, top - screen.maxY, screen.width, screen.height].map(Double.init)
