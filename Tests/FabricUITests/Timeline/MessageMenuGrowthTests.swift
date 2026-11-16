@@ -187,6 +187,47 @@ struct MessageMenuGrowthTests {
     }
 }
 
+extension MessageMenuGrowthTests {
+    /// The system's context menu of the own message (what a secondary click shows where no card opens), built while the
+    /// room's rules are not read and open as AppKit tells its delegate, ends with Delete message… once the timeline
+    /// takes the rules; once it closed, the timeline no longer holds it. The menu is built and its delegate told, as
+    /// AppKit does around its tracking; no menu pops up.
+    @Test func theSystemContextMenuOpenWhenTheRulesArriveGainsDelete() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!growctx:example.org")
+        try await store.join(room, name: "Grow", members: [ListsStore.alice])
+        try await store.sync([ListsMessage("$m1", in: room, from: ListsStore.me, body: "mine", at: 1_700_000_101_000)])
+        let window = TimelineWindow(store: store)
+        _ = await window.show(room)
+        await window.run { window.timeline.shownRoomCapabilities.rulesRead }
+        let read = window.timeline.rowContext
+        window.timeline.refreshContext(read.with(room: .notRead))
+        let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(try EventId("$m1"))) })
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown, location: row.convert(NSPoint(x: row.bounds.maxX - 24, y: row.bounds.midY), to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let menu = try #require(row.menu(for: event))
+        row.menuWillOpen(menu)
+        let before = Self.rows(menu)
+
+        // Act
+        window.timeline.refreshContext(read)
+        let after = Self.rows(menu)
+        row.menuDidClose(menu)
+        let heldAfterClose = window.timeline.contextMenuGrowth != nil
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(!before.contains(L10n.messageMenuDelete()))
+        #expect(Array(after.prefix(before.count)) == before)
+        #expect(after.last == L10n.messageMenuDelete())
+        #expect(!heldAfterClose)
+    }
+}
+
 /// Where a test menu's items send their action.
 @MainActor
 final class MenuTarget: NSObject {

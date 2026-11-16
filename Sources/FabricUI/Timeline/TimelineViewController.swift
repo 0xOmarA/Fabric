@@ -129,6 +129,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var menuCardTimeline: TimelineKey?
     /// The open message menu card's menu, which gains what the room's rules allow when they are read while it shows.
     var menuGrowth: MessageMenuGrowth?
+    /// A row's system context menu while it shows, which gains what the room's rules allow when they are read.
+    var contextMenuGrowth: MessageMenuGrowth?
     /// Where the user read before a restyle showed the timeline again from nothing (`keepReadingPlace(of:)`).
     var keptReading: KeptReading?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root

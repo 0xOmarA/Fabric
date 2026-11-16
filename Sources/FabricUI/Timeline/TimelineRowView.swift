@@ -19,6 +19,8 @@ internal import FabricStrings
 /// no action needs a pointer (C102). A row that gains keyboard or accessibility focus tells the controller, which
 /// re-posts focus to the same item's row view after an update that replaced it (attack R1-P16).
 package final class TimelineRowView: NSTableRowView {
+    /// The growth of the system's context menu this row built last (`menu(for:)`), while it may show.
+    private var contextGrowth: MessageMenuGrowth?
     /// The texts other than the message's own.
     private let lines = RowTextView()
     /// The message's text.
@@ -1007,6 +1009,7 @@ package final class TimelineRowView: NSTableRowView {
         guard let menu = messageMenu() else {
             return nil
         }
+        contextGrowth = messageMenuGrowth(of: menu)
         if fixMenu == nil, !messageText.isHidden, let target = messageText.linkTarget(at: event.locationInWindow) {
             var leading: [NSMenuItem] = []
             let open = NSMenuItem(title: L10n.actionOpenLink(), action: #selector(openLink(_:)), keyEquivalent: "")
@@ -1541,6 +1544,11 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerLeft(_ row: TimelineRowView, at point: CGPoint)
     /// The pointer moved to `point` (window coordinates) inside `row`.
     func pointerMoved(in row: TimelineRowView, to point: CGPoint)
+    /// The system's context menu of a row opened (`growth` holds it): it gains what the room's rules allow when they
+    /// are read while it shows (DESIGN.md C65).
+    func messageMenuOpened(_ growth: MessageMenuGrowth)
+    /// That menu closed.
+    func messageMenuClosed(_ growth: MessageMenuGrowth)
 }
 
 /// Whether a row holds focus.
@@ -1567,11 +1575,18 @@ extension TimelineRowView: NSMenuDelegate {
     /// The menu opened over the row.
     package func menuWillOpen(_ menu: NSMenu) {
         setHovering(true)
+        if let contextGrowth, contextGrowth.menu === menu {
+            configuration?.handler?.messageMenuOpened(contextGrowth)
+        }
     }
 
     /// The menu closed.
     package func menuDidClose(_ menu: NSMenu) {
         setHovering(false)
+        if let contextGrowth, contextGrowth.menu === menu {
+            configuration?.handler?.messageMenuClosed(contextGrowth)
+            self.contextGrowth = nil
+        }
     }
 }
 

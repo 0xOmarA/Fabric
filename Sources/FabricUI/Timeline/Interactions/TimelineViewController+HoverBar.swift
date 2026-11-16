@@ -421,10 +421,24 @@ extension TimelineViewController {
 
     /// The room's rules were read while a message menu card shows: the menu gains what they allow (DESIGN.md C65).
     func menuGainsWhatTheRulesAllow() {
-        guard let menuGrowth, let item = displayed.first(where: { $0.id == menuGrowth.item }) else {
-            return
+        for growth in [menuGrowth, contextMenuGrowth].compactMap(\.self) {
+            guard let item = displayed.first(where: { $0.id == growth.item }) else {
+                continue
+            }
+            growth.rulesArrived(offering: TimelineRowAction.available(for: item, in: rowContext))
         }
-        menuGrowth.rulesArrived(offering: TimelineRowAction.available(for: item, in: rowContext))
+    }
+
+    /// A row's system context menu opened: it follows the room's rules while it shows.
+    package func messageMenuOpened(_ growth: MessageMenuGrowth) {
+        contextMenuGrowth = growth
+    }
+
+    /// A row's system context menu closed.
+    package func messageMenuClosed(_ growth: MessageMenuGrowth) {
+        if contextMenuGrowth === growth {
+            contextMenuGrowth = nil
+        }
     }
 
     /// Adds the More actions menu's last section for `item` (owner 2026-11-08): the delivery row on the account's own
