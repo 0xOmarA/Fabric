@@ -4716,6 +4716,39 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer.
     case actionRemoveVote
 
+    /// The composer's Add menu item that turns the message box into the poll editor.
+    case composerAddPoll
+
+    /// The title at the top of the poll editor in the message box.
+    case pollEditorTitle
+
+    /// Label and tooltip of the poll editor's ✕, which cancels the poll and gives the message box back.
+    case pollEditorCancel
+
+    /// VoiceOver label of the poll editor's pull-down of options.
+    case pollEditorOptions
+
+    /// The poll editor's option, and its pull-down's title, for a poll whose results show while it is open.
+    case pollEditorDisclosed
+
+    /// The poll editor's option, and its pull-down's title, for a poll whose results show only once it ends.
+    case pollEditorUndisclosed
+
+    /// The poll editor's checked option that lets each person choose several answers.
+    case pollEditorMultipleAnswers
+
+    /// The placeholder and VoiceOver label of a poll editor's choice field; the argument is its position from 1.
+    case pollEditorChoice
+
+    /// Label of the button that removes a choice from the poll editor.
+    case pollEditorRemoveChoice
+
+    /// The message box's placeholder while it is the poll editor: the question is typed there.
+    case pollEditorQuestionPlaceholder
+
+    /// Said when a poll could not be saved to be sent; the poll editor keeps what was written.
+    case pollNotStarted
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -11576,6 +11609,51 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Remove Vote for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerAddPoll:
+            L10nTemplate(segments: [
+                .literal("Poll"),
+            ])
+        case .pollEditorTitle:
+            L10nTemplate(segments: [
+                .literal("Poll"),
+            ])
+        case .pollEditorCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel Poll"),
+            ])
+        case .pollEditorOptions:
+            L10nTemplate(segments: [
+                .literal("Poll Options"),
+            ])
+        case .pollEditorDisclosed:
+            L10nTemplate(segments: [
+                .literal("Disclosed"),
+            ])
+        case .pollEditorUndisclosed:
+            L10nTemplate(segments: [
+                .literal("Undisclosed"),
+            ])
+        case .pollEditorMultipleAnswers:
+            L10nTemplate(segments: [
+                .literal("Allow Multiple Answers"),
+            ])
+        case .pollEditorChoice:
+            L10nTemplate(segments: [
+                .literal("Choice "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .pollEditorRemoveChoice:
+            L10nTemplate(segments: [
+                .literal("Remove Choice"),
+            ])
+        case .pollEditorQuestionPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Ask a question"),
+            ])
+        case .pollNotStarted:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your poll to send. Try again."),
             ])
         }
     }
@@ -24978,5 +25056,94 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionRemoveVote(answer: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.actionRemoveVote, arguments: [.user(answer)])
+    }
+
+    /// The composer's Add menu item that turns the message box into the poll editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddPoll, arguments: [])
+    }
+
+    /// The title at the top of the poll editor in the message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorTitle, arguments: [])
+    }
+
+    /// Label and tooltip of the poll editor's ✕, which cancels the poll and gives the message box back.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorCancel, arguments: [])
+    }
+
+    /// VoiceOver label of the poll editor's pull-down of options.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorOptions, arguments: [])
+    }
+
+    /// The poll editor's option, and its pull-down's title, for a poll whose results show while it is open.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorDisclosed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorDisclosed, arguments: [])
+    }
+
+    /// The poll editor's option, and its pull-down's title, for a poll whose results show only once it ends.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorUndisclosed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorUndisclosed, arguments: [])
+    }
+
+    /// The poll editor's checked option that lets each person choose several answers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorMultipleAnswers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorMultipleAnswers, arguments: [])
+    }
+
+    /// The placeholder and VoiceOver label of a poll editor's choice field; the argument is its position from 1.
+    ///
+    /// - Parameters:
+    ///   - number: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorChoice(number: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorChoice, arguments: [.integer(number)])
+    }
+
+    /// Label of the button that removes a choice from the poll editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorRemoveChoice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorRemoveChoice, arguments: [])
+    }
+
+    /// The message box's placeholder while it is the poll editor: the question is typed there.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorQuestionPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorQuestionPlaceholder, arguments: [])
+    }
+
+    /// Said when a poll could not be saved to be sent; the poll editor keeps what was written.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollNotStarted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollNotStarted, arguments: [])
     }
 }

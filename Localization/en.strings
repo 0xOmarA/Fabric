@@ -5097,3 +5097,37 @@
 /* A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer. */
 /* @args answer:user */
 "actionRemoveVote" = "Remove Vote for %1$@";
+
+/* The composer's Add menu item that turns the message box into the poll editor. */
+"composerAddPoll" = "Poll";
+
+/* The title at the top of the poll editor in the message box. */
+"pollEditorTitle" = "Poll";
+
+/* Label and tooltip of the poll editor's ✕, which cancels the poll and gives the message box back. */
+"pollEditorCancel" = "Cancel Poll";
+
+/* VoiceOver label of the poll editor's pull-down of options. */
+"pollEditorOptions" = "Poll Options";
+
+/* The poll editor's option, and its pull-down's title, for a poll whose results show while it is open. */
+"pollEditorDisclosed" = "Disclosed";
+
+/* The poll editor's option, and its pull-down's title, for a poll whose results show only once it ends. */
+"pollEditorUndisclosed" = "Undisclosed";
+
+/* The poll editor's checked option that lets each person choose several answers. */
+"pollEditorMultipleAnswers" = "Allow Multiple Answers";
+
+/* The placeholder and VoiceOver label of a poll editor's choice field; the argument is its position from 1. */
+/* @args number:int */
+"pollEditorChoice" = "Choice %1$d";
+
+/* Label of the button that removes a choice from the poll editor. */
+"pollEditorRemoveChoice" = "Remove Choice";
+
+/* The message box's placeholder while it is the poll editor: the question is typed there. */
+"pollEditorQuestionPlaceholder" = "Ask a question";
+
+/* Said when a poll could not be saved to be sent; the poll editor keeps what was written. */
+"pollNotStarted" = "Fabric couldn't save your poll to send. Try again.";

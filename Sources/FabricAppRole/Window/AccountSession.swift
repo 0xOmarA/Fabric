@@ -96,6 +96,8 @@ package final class AccountSession {
     package let stickerSends: StickerSends
     /// Sends one-off locations, placed as the composer's text would be (W14.7's Add menu).
     package let locationSends: LocationSends
+    /// Starts the polls the composer's poll editor writes, placed as its text would be (C44).
+    package let pollSends: PollSends
     /// Fetches the originals the viewers show.
     package let mediaOpener: MediaOpener
     /// Opens media in Quick Look or a player window.
@@ -251,6 +253,7 @@ package final class AccountSession {
         let threadFallback = StoredThreadFallback(readers: surface.readers)
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         locationSends = LocationSends(sends: surface.sends, source: surface.location, fallback: threadFallback, capabilities: capabilities)
+        pollSends = PollSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         let macClock = surface.time.mac
         mediaOpener = MediaOpener(
             files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }))

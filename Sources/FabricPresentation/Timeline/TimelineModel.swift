@@ -1202,7 +1202,9 @@ package final class TimelineModel: Observable {
     private static func echo(_ item: OutgoingItem) -> OutgoingEchoItem? {
         switch item.kind {
         case .message, .media, .sticker, .poll, .location:
-            let body: UserText? = if case .string(let text)? = item.content["body"] { UserText(text) } else { nil }
+            // A poll start has no `body`: its echo shows its text fallback, the question and the numbered answers.
+            let bodyKey: JSONKey = item.kind == .poll ? "org.matrix.msc1767.text" : "body"
+            let body: UserText? = if case .string(let text)? = item.content[bodyKey] { UserText(text) } else { nil }
             var echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
             echo.media = EchoMedia.of(kind: item.kind, content: item.content)
             echo.placement = MessagePlacement.of(outgoing: item.content)
