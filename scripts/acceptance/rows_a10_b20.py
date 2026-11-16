@@ -224,8 +224,20 @@ def refresh_schedule(proxy: TokenProxy, takeovers: List[float]) -> List[str]:
                               f"owner took over, {age:.1f} s of {lifetime:.0f}")
         elif not in_band:
             broken.append(f"token {short(replaced['access'])} ({replaced['dates']} Date) refreshed {age:.1f} s of "
-                          f"{lifetime:.0f} after issue")
+                          f"{lifetime:.0f} after issue{takeover_timing(proxy, taken, grant['at'])}")
     return broken
+
+
+def takeover_timing(proxy: TokenProxy, taken: List[float], refreshed: float) -> str:
+    """For a refresh that broke the schedule after another process took the account over (`taken`, the take-overs
+    between the token's issue and its refresh): when, after the last of them, the new owner's first sync answer came
+    and when the refresh came, so a failure says whether the new owner was late to start or late to refresh."""
+    if not taken:
+        return ""
+    since = taken[-1]
+    synced_at = next((r["done"] for r in proxy.seen(since) if r["path"].endswith("/sync") and r["status"] == 200), None)
+    first = f"{synced_at - since:.1f} s" if synced_at is not None else "never"
+    return f"; the new owner took over before it: first sync answer {first} after the take-over, refresh {refreshed - since:.1f} s after it"
 
 
 def first_token_after(proxy: TokenProxy, after: float) -> Optional[str]:
