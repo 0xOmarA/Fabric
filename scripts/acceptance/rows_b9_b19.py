@@ -162,7 +162,7 @@ def b9_draft_kept(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, ro
     words = f"kept across a switch {secrets.token_hex(3)}"
     second = bob.create_room(other, invite=[alice.user_id])
     alice.join(second)
-    steps.wait_shows(t, app, other)
+    t.wait(f"“{other}” in the conversation list", lambda: app.find(role="AXCell", label=other), 20)
     names = [n.get("label") for n in app.tree() if n.get("role") == "AXCell" and n.get("label", "").startswith("Notice room")]
     t.check(bool(names), f"the list shows the first conversation ({names})")
     app.set(composer, words)
@@ -172,8 +172,9 @@ def b9_draft_kept(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, ro
     t.check(switched < 1.0, f"the other conversation was chosen {switched:.2f} s after the text was set, inside the 2 s save")
     app.wait_for(f"the composer of “{other}”", 15, role="AXTextArea", label="Message")
     app.select(f"role=AXCell;label={names[0]}")
-    back = t.wait("the first conversation's box to show the text again",
-                  lambda: [n for n in app.tree() if n.get("role") == "AXTextArea" and n.get("value") == words], 15)
+    # The draft is read from the message box itself: the list's preview of the draft would show the same words.
+    back = t.wait("the first conversation's message box to hold the text again",
+                  lambda: (box := app.find(role="AXTextArea", label="Message")) is not None and box.get("value") == words, 15)
     t.check(bool(back), f"back in “{names[0]}”, the message box holds “{words}”, typed {switched:.2f} s before the switch")
     app.set(composer, "")
 
