@@ -116,7 +116,7 @@ extension E2EETables {
         "CREATE INDEX redecrypt_mark_order ON redecrypt_mark (priority, marked_seq)",
     ]
 
-    /// `withheld_notice` as version 8 defines it: the `m.room_key.withheld` notices that arrived over an Olm channel from
+    /// `withheld_notice` as version 9 defines it: the `m.room_key.withheld` notices that arrived over an Olm channel from
     /// the device that created the session, keyed by session and that device's Curve25519 key, with the user the channel
     /// authenticated (`sender_nid`), so a notice counts only for that user's events (EI 1.20).
     static let withheldNoticeTable: StaticString = """
@@ -130,7 +130,7 @@ extension E2EETables {
         ) STRICT, WITHOUT ROWID
         """
 
-    /// Version 7 to 8: the notices kept before were taken from whoever sent them, mostly in clear, so none of them is
+    /// Version 8 to 9: the notices kept before were taken from whoever sent them, mostly in clear, so none of them is
     /// known to come from the session's creator; they are dropped and the table gains `sender_nid`. The events they
     /// labelled withheld go back to waiting for their key, which the key requests' and the backup's retries ask for.
     static let withheldNoticeFromSenderStep: [StaticString] = [

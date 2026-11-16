@@ -278,7 +278,8 @@ package final class AppComposition {
 
     /// The app is quitting (`applicationShouldTerminate`): a browser sheet of a sign-in or re-authentication closes, the
     /// shown account's typing stops and the stops are in its inbox before anything else stops (ES 1.8.6 rule 11), the
-    /// cancels of verification flows whose sheet the quit closed are recorded, every account yields and `run(_:)` returns once every lease
+    /// cancels of verification flows whose sheet the quit closed are recorded, every call is ended and its hang-up sent or
+    /// left to the next owner after at most `AccountCalls.quitHangUpBound`, every account yields and `run(_:)` returns once every lease
     /// ended. During the launch the runtime is never started and the launch's wait for its first frame ends at once, so
     /// `run(_:)` returns whether or not a display ever showed the window.
     /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
@@ -304,6 +305,11 @@ package final class AppComposition {
             for session in sessions.values {
                 await session.verifications.cancelsRecorded()
             }
+            // Every call is ended while this process still sends for its account (a placed, answered or held call hung up,
+            // an invite ringing here left to ring on the person's other devices), and the quit waits for the hang-ups at
+            // most `AccountCalls.quitHangUpBound`: one still unsent then stays in the account's inbox, which the next owner
+            // (the background part, once it owns the account) sends.
+            _ = await AccountCalls.hangUp(sessions.values.map(\.calls), waitingAtMost: AccountCalls.quitHangUpBound)
             guard let process else {
                 return .nothingToStop
             }
@@ -542,7 +548,14 @@ package final class AppComposition {
                     self.presentSignIn(process, in: window)
                 }
             },
-            leaveAccount: { account, departure in await SettingsDeparture.leave(account, as: departure, runtime: process.runtime) },
+            leaveAccount: { [weak self] account, departure in
+                // The account's calls are ended and their hang-ups sent, or given up at the bound, before the departure
+                // starts: once it has started nothing sends for the account again.
+                if let calls = self?.sessions[account]?.calls {
+                    _ = await AccountCalls.hangUp([calls], waitingAtMost: AccountCalls.departureHangUpBound)
+                }
+                return await SettingsDeparture.leave(account, as: departure, runtime: process.runtime)
+            },
             guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) },
             departures: departures, guestUpgrades: upgrades,
             upgradeGuest: { account, password, stages in

@@ -2616,6 +2616,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What happens next for devices the key has not reached yet, under the menu row that names them.
     case actionsMenuUnreadableUnreachableFix
 
+    /// A sent message's menu row naming a person whose server did not answer when Fabric asked for their devices (DESIGN C48).
+    case actionsMenuUnreadableServerUnreachable
+
+    /// What happens next for a person whose server did not answer, under the menu row that names them.
+    case actionsMenuUnreadableServerUnreachableFix
+
+    /// A sent message's menu row naming a person whose devices were still on their way from their server when the message went (DESIGN C48).
+    case actionsMenuUnreadablePending
+
+    /// What happens next for a person whose devices were still on their way, under the menu row that names them.
+    case actionsMenuUnreadablePendingFix
+
     /// The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48).
     case actionsMenuUnreadableMoreOne
 
@@ -8273,7 +8285,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .actionsMenuUnreadableUnreachableFix:
             L10nTemplate(segments: [
-                .literal("Fabric sends the key as soon as it can reach them."),
+                .literal("Fabric couldn't set up a secure connection to them yet, and sends the key as soon as it can."),
+            ])
+        case .actionsMenuUnreadableServerUnreachable:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this yet: their server didn't answer"),
+            ])
+        case .actionsMenuUnreadableServerUnreachableFix:
+            L10nTemplate(segments: [
+                .literal("Fabric sends the key when their server answers."),
+            ])
+        case .actionsMenuUnreadablePending:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this yet: Fabric is still getting their devices"),
+            ])
+        case .actionsMenuUnreadablePendingFix:
+            L10nTemplate(segments: [
+                .literal("Fabric sends the key as soon as their devices arrive."),
             ])
         case .actionsMenuUnreadableMoreOne:
             L10nTemplate(segments: [
@@ -18675,6 +18705,40 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuUnreadableUnreachableFix(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuUnreadableUnreachableFix, arguments: [])
+    }
+
+    /// A sent message's menu row naming a person whose server did not answer when Fabric asked for their devices (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableServerUnreachable(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableServerUnreachable, arguments: [.user(person)])
+    }
+
+    /// What happens next for a person whose server did not answer, under the menu row that names them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableServerUnreachableFix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableServerUnreachableFix, arguments: [])
+    }
+
+    /// A sent message's menu row naming a person whose devices were still on their way from their server when the message went (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadablePending(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadablePending, arguments: [.user(person)])
+    }
+
+    /// What happens next for a person whose devices were still on their way, under the menu row that names them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadablePendingFix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadablePendingFix, arguments: [])
     }
 
     /// The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48).

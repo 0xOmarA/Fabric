@@ -616,10 +616,13 @@ CREATE TABLE key_share (                 -- the key-distribution outbox (C39)
 CREATE INDEX key_share_open ON key_share (state, session_id);
 
 CREATE TABLE withheld_share (            -- every device a session's key was withheld from, kept after rotation (1.18), version 7
-  session_id     TEXT    NOT NULL,       -- written with the withheld key_share row; removed when the share becomes encrypted (a late share)
+  session_id     TEXT    NOT NULL,       -- written with the withheld key_share row; removed when a late share covers its from_index, else readable_from is set
   user_nid       INTEGER NOT NULL,       -- never removed at rotation: a sent message's menu names who cannot read it
   device_id      TEXT    NOT NULL,       -- (UnreadableDevicesRead); it holds no key and no message
-  withheld_code  TEXT    NOT NULL,       -- WithheldCode raw value
+  withheld_code  TEXT    NOT NULL,       -- WithheldCode raw value; device_id '' is every device of a deferred recipient (1.17)
+  from_index     INTEGER NOT NULL DEFAULT 0, -- first message index the device was entitled to (version 8)
+  reason         INTEGER NOT NULL DEFAULT 0, -- KeyRefusalReason, decided when withheld; 0 marks a version 7 row (version 8)
+  readable_from  INTEGER,                -- index from which the device got the key later (a late share); NULL while none (version 8)
   PRIMARY KEY (session_id, user_nid, device_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -1781,6 +1784,13 @@ it constructs the writer, and releases the lock at once unless the stage is
 already blocked on the lock when `stoppingOwners` committed cannot become an
 owner of that account, and the only holder of a `loggingOut` account's lock is
 the journal's wipe lease.
+
+Before Sign Out… or Remove Guest Account… starts the journal, the app ends
+every call of the account and waits for the hang-ups to be sent, at most 3 s
+(`AccountCalls.departureHangUpBound`): from `stoppingOwners` on nothing sends
+for the account again, so a hang-up queued after it would never reach the other
+side. An invite ringing here is not declined: it stops ringing here and rings
+on on the person's other devices.
 
 One order, in every process (attack R3-NOTIFICATIONS-10): owners stop at
 `stoppingOwners`; notifications are removed and files deleted only under the
