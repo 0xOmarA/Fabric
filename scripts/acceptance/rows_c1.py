@@ -662,8 +662,9 @@ def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: 
     part("progress", lambda: progress(t, app, server, alice, bob, room, nio, files, proxy))
     part("retry", lambda: retry(t, app, server, alice, bob, room, nio, files, proxy))
     part("cancel", lambda: cancel(t, app, server, alice, bob, room, nio, files, proxy))
+    part("the cancel after a relaunch with the agent", lambda: cancel_stays(t, app, alice, bob, room, nio, proxy))
     if failures:
-        raise Fail(f"{len(failures)} of 4 parts failed: " + " | ".join(failures))
+        raise Fail(f"{len(failures)} of 5 parts failed: " + " | ".join(failures))
 
 
 def add_menu(t: Row, app: Any) -> None:
@@ -685,6 +686,10 @@ def failure_shown(t: Row, app: Any, stopped: float) -> str:
             + (", with Try Again" if again else ", with no Try Again"))
 
 
+# Seconds after a resent message landed during which no second copy may arrive.
+RESEND_QUIET = 15
+
+
 def try_again(t: Row, app: Any, sender: matrix.User, viewer: matrix.User, room: str, body: str) -> Dict[str, Any]:
     """With the server back, presses Try Again unless the message went by itself meanwhile; waits until the room
     holds it and the window has no failure line, and checks it is there exactly once."""
@@ -701,10 +706,16 @@ def try_again(t: Row, app: Any, sender: matrix.User, viewer: matrix.User, room: 
     event = t.wait(f"“{body}” on the server", lambda: named(viewer, room, sender.user_id, body), 180)[0]
     took = time.monotonic() - pressed
     t.wait("the window to drop its failure line and notice", lambda: not told(app), 90)
+    # Counted after a quiet period, not the moment the first copy landed: Try Again pressed while the app's own resend
+    # was under way would put a second copy in the room a moment later.
+    quiet = time.monotonic()
     copies = named(viewer, room, sender.user_id, body)
-    t.check(len(copies) == 1, f"“{body}” is in the room exactly once ({len(copies)} events, event "
-                              f"{event['event_id']}), {took:.1f} s after " + ("the server came back" if landed
-                                                                              else "Try Again"))
+    while time.monotonic() - quiet < RESEND_QUIET and len(copies) == 1:
+        time.sleep(1)
+        copies = named(viewer, room, sender.user_id, body)
+    t.check(len(copies) == 1, f"“{body}” is in the room exactly once {RESEND_QUIET} s after it landed ({len(copies)} "
+                              f"events, event {event['event_id']}), {took:.1f} s after "
+                              + ("the server came back" if landed else "Try Again"))
     return event
 
 
@@ -880,6 +891,48 @@ def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User
                                          f"the proxy: {proxy.since(first_upload)}")
 
 
+# Seconds the relaunched app and its agent are watched after a cancel: twice the longest pause the app takes between two
+# tries of a request (60 s), so a queued send that survived the cancel has tried again at least once.
+RESEND_WAIT = 120
+
+
+def cancel_stays(t: Row, app: Any, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
+                 proxy: UploadProxy) -> None:
+    """The cancelled file stays cancelled across a Quit, the agent and the next launch: the window quits, the copy is
+    launched again with its agent, the relaunched window proves it syncs (bob's new message in the room's transcript),
+    and for RESEND_WAIT seconds neither the server, nio nor the proxy sees the file or a new upload."""
+    cancelled = getattr(t, "cancelled", None)
+    if cancelled is None:
+        raise Fail("not run: the cancel part did not reach its check, so there is no cancelled file to follow")
+    name, first_upload = cancelled
+    after_cancel = proxy.count()
+    app.quit()
+    again = t.launch()
+    t.wait("the background agent to run", t.agent_pid, 60)
+    steps.wait_shows_anywhere(t, again, t.room_name, timeout=60)
+    again.select(f"role=AXCell;label={t.room_name}")
+    steps.wait_open(t, again, t.room_name, 30)
+    alive = f"after the relaunch {secrets.token_hex(3)}"
+    bob.send_text(room, alive)
+    steps.wait_transcript_shows(t, again, t.room_name, alive, timeout=60)
+    watched = time.monotonic()
+    seen: List[str] = []
+    while time.monotonic() - watched < RESEND_WAIT:
+        if named(bob, room, alice.user_id, name):
+            seen.append("an event of the file on the server")
+        if proxy.since(after_cancel):
+            seen.append(f"uploads through the proxy after the cancel: {proxy.since(after_cancel)}")
+        if seen:
+            break
+        time.sleep(2)
+    nio.sync()
+    if nio.messages_named(room, name):
+        seen.append("the file delivered to nio")
+    t.check(not seen, f"the cancelled {name} stayed cancelled after Quit, the agent (pid {t.agent_pid()}) and a "
+                      f"relaunch that synced (bob's “{alive}” in the transcript): for {RESEND_WAIT} s nothing of it "
+                      f"reached the server, nio or the proxy" + (f"; but {'; '.join(seen)}" if seen else ""))
+
+
 def app_closes(t: Row, app: Any, start: float, end: float) -> List[str]:
     """The app's (or its agent's) log lines "upload closed by its caller" stamped between `start` and `end` (wall
     seconds), each with its time: FabricNet writes one when the request's caller cancels it, so its stamp is the moment
@@ -992,6 +1045,7 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
                 data, _ = download(server, bob, f"mxc://{found.group(1)}/{found.group(2)}")
                 t.note(f"the server serves mxc://{found.group(1)}/{found.group(2)} after the cancel: {len(data)} bytes, "
                        f"{'equal to' if data == source.read_bytes() else 'not'} {source.name}")
+        t.cancelled = (source.name, first_upload)
         t.check(bool(closes) and bool(uploads) and len(cut_by_app) == len(uploads) and not stored and not served
                 and not landed and not seen and in_window is None,
                 f"after the cancel: the app closed the request {'within 1 s of the press' if closes else 'not within 1 s'}, "

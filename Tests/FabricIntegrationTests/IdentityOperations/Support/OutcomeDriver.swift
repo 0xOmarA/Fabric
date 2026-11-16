@@ -32,8 +32,11 @@ struct OutcomeDriver: Sendable {
     static let retryTimer = "work.intent.retryTimer"
     /// The bound of a pause for a backup winner's key (`BackupRowWaiter.awaitSyncedBackupKeyChange`).
     static let backupRowsBound = "backupRows.bound"
-    /// What a drive passes unless the call names more: the two waits that only time ends in these scenarios.
-    static let standardPassable: Set<String> = [retryTimer, backupRowsBound]
+    /// The pause before step 3 reads the own keys again after a read that did not show the upload
+    /// (`BackupRowWaiter.pause`).
+    static let publicationPause = "identity.publicationPause"
+    /// What a drive passes unless the call names more: the three waits that only time ends in these scenarios.
+    static let standardPassable: Set<String> = [retryTimer, backupRowsBound, publicationPause]
 
     /// The device's clocks, shared with its coordinator.
     let time: ManualTimeSource

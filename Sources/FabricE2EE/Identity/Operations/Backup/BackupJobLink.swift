@@ -68,6 +68,9 @@ package protocol BackupProgressWaiting: Sendable {
     /// failed for good), or the store holds no Olm account. The waiting step then signs, or ends the operation: a
     /// device whose keys the server does not hold cannot be signed (EI 1.12).
     func awaitDeviceKeyUpload() async
+    /// Returns after `duration` on the operation's clock: the pause before EI 1.28 step 3 reads the own keys again
+    /// after a read that did not show the identity just uploaded.
+    func pause(for duration: Duration) async
 }
 
 /// The restore and upload state as the jobs' rows show it, read on one snapshot.

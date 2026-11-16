@@ -190,26 +190,31 @@ extension MainWindowController {
     /// events or an account that may not preview, only after the user agreed to join; an alias the server cannot
     /// resolve is said so.
     func openLink(_ link: RoomLink, of account: AccountKey) {
+        let ticket = startNavigation()
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account) else {
                 Log.ui.notice("a room link named an account whose store cannot be read")
                 return
             }
-            switch await session.surface.links.state(of: link) {
+            let state = await session.surface.links.state(of: link)
+            guard self.isLatestNavigation(ticket) else {
+                return
+            }
+            switch state {
             case .joined(let room):
                 if let event = link.event {
-                    await self.showStoredEvent(event, in: room, of: account)
+                    await self.showStoredEvent(event, in: room, of: account, navigation: ticket)
                 } else {
-                    self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+                    self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
                 }
             case .invited(let room):
-                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
                 if link.intent == .join, link.event == nil {
                     // DESIGN 3.15.5: an invite opened by an `action=join` link asks 'Join "…"?' over it.
                     self.askToJoin(room, named: link.room, of: session, via: link.via, event: nil, listedName: Self.listedName(of: room, in: session))
                 }
             case .requestRefused(let room):
-                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
             case .notJoined(let room, let via) where link.event == nil && self.mayPreview(in: session):
                 self.presentRoomPreview(.room(room), via: via, in: session, intent: link.intent)
             case .notJoined(let room, let via):
@@ -233,14 +238,19 @@ extension MainWindowController {
     /// scheme"): the existing one with them at once; with none, New Message with them in "To:", whose first message
     /// creates the chat (the confirmation the spec asks for: nothing is sent before it).
     func openChat(with user: UserId, of account: AccountKey) {
+        let ticket = startNavigation()
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account) else {
                 Log.ui.notice("a chat link named an account whose store cannot be read")
                 return
             }
-            switch await session.surface.links.directChat(with: user) {
+            let chat = await session.surface.links.directChat(with: user)
+            guard self.isLatestNavigation(ticket) else {
+                return
+            }
+            switch chat {
             case .existing(let room):
-                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .none:

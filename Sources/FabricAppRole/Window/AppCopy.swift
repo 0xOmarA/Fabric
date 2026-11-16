@@ -243,10 +243,24 @@ nonisolated package enum AppCopy {
     /// The question before Sign Out… signs `user` out of this Mac (3.24.2), saying what the sign-out loses (EI 1.11's
     /// logout confirmation): the message keys no backup this Mac trusts holds and whether such a backup exists, with
     /// where to keep them first; `risk` nil when it could not be read, which is never said to be safe.
-    package static func signOutQuestion(_ user: String, risk: SignOutRisk?) -> Confirmation {
+    /// With anything still waiting to be sent (`unsent`, the send queue's own count, H-2), the detail first says how many
+    /// and that signing out discards them; with nothing waiting it reads as before; a count that could not be read is
+    /// never said to be none.
+    package static func signOutQuestion(_ user: String, risk: SignOutRisk?, unsent: UnsentSends = .counted(0)) -> Confirmation {
         Confirmation(
-            message: "Sign out of \(user)?", detail: "This Mac's conversations and keys for this account are removed. " + keysLost(risk),
+            message: "Sign out of \(user)?",
+            detail: unsentLost(unsent) + "This Mac's conversations and keys for this account are removed. " + keysLost(risk),
             confirmTitle: "Sign Out", destructive: true)
+    }
+
+    /// The sign-out question's sentences about the sends it discards, each ending with a space; none when nothing waits.
+    static func unsentLost(_ unsent: UnsentSends) -> String {
+        switch unsent {
+        case .counted(let count) where count <= 0: ""
+        case .counted(1): "1 message hasn't been sent yet. Signing out discards it. "
+        case .counted(let count): "\(count) messages haven't been sent yet. Signing out discards them. "
+        case .unreadable: "Fabric couldn't check whether any messages are still waiting to be sent. Signing out discards any that are. "
+        }
     }
 
     /// The sign-out question's sentences about the message keys it loses.
@@ -346,5 +360,24 @@ nonisolated package enum AppCopy {
     /// A thread's reply count when the server reported more replies than are known.
     package static func threadRepliesAtLeast(_ count: Int64) -> String {
         "\(count)+ replies"
+    }
+}
+
+/// How many of an account's messages, edits, files, reactions and removals have not reached the server, as the sign-out
+/// question says it (H-2).
+nonisolated package enum UnsentSends: Sendable, Equatable {
+    /// The send queue counted this many.
+    case counted(Int)
+    /// The queue could not be read (no session of the account is open, or its store failed); never read as none.
+    case unreadable
+
+    /// Whether a sign-out confirmed with `shown` in front of the person would discard more than it said: a larger count,
+    /// or a count that can no longer be read after one that could.
+    package func exceeds(_ shown: UnsentSends) -> Bool {
+        switch (self, shown) {
+        case (.counted(let now), .counted(let said)): now > said
+        case (.unreadable, .counted): true
+        case (.counted, .unreadable), (.unreadable, .unreadable): false
+        }
     }
 }

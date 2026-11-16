@@ -83,4 +83,31 @@ struct OutgoingReadTests {
         #expect(harness.server.puts.count == 2)
         #expect(Set(harness.server.puts.map(\.transaction)) == [reply.transaction, typed.transaction])
     }
+
+    /// Sign Out's count of what has not reached the server (H-2), across rooms and sources: a refused message in one
+    /// room and a sent one in another count one; a message still in the inbox and one only submitted in this process
+    /// count too, each once although it is read from more than one source, and a message the server took is never
+    /// counted.
+    @Test func unsentCountCountsWhatHasNotReachedTheServerOnceAcrossRoomsAndSources() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let other = try RoomId("!other:example.org")
+        try await harness.join(other)
+        harness.server.refuse(1, with: .forbidden, status: 403)
+        let refused = try SendHarness.text("refused")
+        let sent = SendRoomEventCommand(room: other, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("fine"))
+        _ = try await harness.settle(try await harness.submit(refused))
+        _ = try await harness.settle(try await harness.submit(sent))
+        let afterTheServer = try await harness.repository.unsentCount()
+        let waiting = SendRoomEventCommand(
+            room: other, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("in the inbox"))
+
+        // Act
+        _ = try await SendSubmitter(submitter: harness.submitter, submissions: harness.submissions).submit(waiting, origin: .ui)
+        let withTheInbox = try await harness.repository.unsentCount()
+
+        // Assert
+        #expect(afterTheServer == 1)
+        #expect(withTheInbox == 2)
+    }
 }

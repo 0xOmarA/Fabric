@@ -227,6 +227,59 @@ struct InteractionTests {
         #expect(text.hasSuffix("@room"), "\(text)")
     }
 
+    /// A link inside a covered spoiler (the hostile-input audit's A4): a press there reaches the spoiler, never the link;
+    /// once the spoiler is revealed it reaches the link. A press on a revealed spoiler's plain words reaches nothing (it
+    /// selects), and of two covered spoilers one inside the other the outer is revealed first.
+    @Test func aCoveredSpoilerWinsOverTheLinkInsideIt() throws {
+        // Arrange
+        let html = "see <span data-mx-spoiler><a href='https://evil.example/x'>tap to reveal</a> and more</span> now"
+            + " <span data-mx-spoiler>outer <span data-mx-spoiler>inner</span></span>"
+        let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
+        let link = try #require(prepared.interactiveRegions.first { if case .link = $0.target { true } else { false } })
+        let spoilers = prepared.interactiveRegions.compactMap { region -> (SpoilerID, InteractiveRegion)? in
+            guard case .spoiler(let id) = region.target else {
+                return nil
+            }
+            return (id, region)
+        }
+        try #require(spoilers.count == 3)
+        let wrapping = try #require(spoilers.first { prepared.text(in: $0.1.range).hasPrefix("tap") })
+        let inner = try #require(spoilers.first { prepared.text(in: $0.1.range) == "inner" })
+        let outer = try #require(spoilers.first { prepared.text(in: $0.1.range).hasPrefix("outer") })
+        let onLink = try Self.middle(of: link)
+        let onMore = try Self.middle(of: wrapping.1, after: link)
+        let onInner = try Self.middle(of: inner.1)
+
+        // Act
+        let covered = prepared.region(at: onLink, revealed: [])
+        let shown = prepared.region(at: onLink, revealed: [wrapping.0])
+        let wordsShown = prepared.region(at: onMore, revealed: [wrapping.0])
+        let nested = prepared.region(at: onInner, revealed: [])
+        let nestedAfterOuter = prepared.region(at: onInner, revealed: [outer.0])
+        let everyCovered = prepared.region(at: onLink)
+
+        // Assert
+        #expect(covered?.target == .spoiler(wrapping.0))
+        #expect(everyCovered?.target == .spoiler(wrapping.0))
+        #expect(shown == link)
+        #expect(wordsShown == nil)
+        #expect(nested?.target == .spoiler(outer.0))
+        #expect(nestedAfterOuter?.target == .spoiler(inner.0))
+    }
+
+    /// The middle of `region`'s first rectangle.
+    private static func middle(of region: InteractiveRegion) throws -> LayoutPoint {
+        let rect = try #require(region.rects.first)
+        return LayoutPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
+    }
+
+    /// A point of `region` to the right of `other`'s last rectangle, on the same line.
+    private static func middle(of region: InteractiveRegion, after other: InteractiveRegion) throws -> LayoutPoint {
+        let end = try #require(other.rects.last)
+        let rect = try #require(region.rects.first { $0.maxX > end.maxX + 8 && $0.y == end.y })
+        return LayoutPoint(x: (end.maxX + rect.maxX) / 2, y: end.y + end.height / 2)
+    }
+
     /// Whether two rectangles share some area.
     private static func overlap(_ a: LayoutRect, _ b: LayoutRect) -> Bool {
         a.x < b.maxX && b.x < a.maxX && a.y < b.maxY && b.y < a.maxY
