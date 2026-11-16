@@ -28,8 +28,10 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         var enter: @Sendable (RoomId, DirectoryJoinAction) async -> DirectoryJoinAnswer = { _, _ in .joined }
         /// Loading children of a space.
         var children: @Sendable (String?) async -> SpaceChildrenAnswer = { _ in .page(SpaceChildrenPage(children: [], nextBatch: nil)) }
-        /// Sending a report.
+        /// How a recorded report ends, once followed.
         var report: @Sendable (ReportTarget, String) async -> ReportOutcome = { _, _ in .sent }
+        /// Taking a report back.
+        var withdrawReport: @Sendable () async -> ReportWithdrawal = { .withdrawn }
         /// Withdrawing a request to join a directory room.
         var cancel: @Sendable (RoomId) async -> DirectoryJoinAnswer = { _ in .queued }
         /// The account's standing in listed rooms.
@@ -43,6 +45,8 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     private let script: Script
     /// What was asked, as text, in order.
     private let log = Mutex<[String]>([])
+    /// The reports recorded, by ticket.
+    private let reports = Mutex<[ReportTicket: ScriptedReport]>([:])
     /// The answers given so far, counted as each scripted answer returns to the form: the form handles an answer in the
     /// same main-actor job, so when a wait for the n-th answer returns the form shows it.
     let answers = Arrivals()
@@ -168,11 +172,38 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         return answer
     }
 
-    /// Sends a report.
-    func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
+    /// Records a report, numbered from 1.
+    func submit(_ target: ReportTarget, reason: String) async -> ReportSubmission {
         record("report \(reason)")
-        let answer = await script.report(target, reason)
+        let ticket = reports.withLock { reports in
+            let ticket = ReportTicket(bytes: [UInt8(reports.count + 1)])
+            reports[ticket] = ScriptedReport(target: target, reason: reason)
+            return ticket
+        }
+        return .recorded(ticket)
+    }
+
+    /// Follows a recorded report: the script's answer.
+    func end(of ticket: ReportTicket) async -> ReportOutcome {
+        guard let report = reports.withLock({ $0[ticket] }) else {
+            return .failed(.connection(.internalFault))
+        }
+        let answer = await script.report(report.target, report.reason)
         answers.record()
         return answer
     }
+
+    /// Takes a recorded report back: the script's answer.
+    func withdraw(_ ticket: ReportTicket) async -> ReportWithdrawal {
+        record("withdraw report \(ticket.bytes.first ?? 0)")
+        return await script.withdrawReport()
+    }
+}
+
+/// A report the scripted gateways recorded.
+struct ScriptedReport: Sendable {
+    /// What is reported.
+    let target: ReportTarget
+    /// The reason.
+    let reason: String
 }

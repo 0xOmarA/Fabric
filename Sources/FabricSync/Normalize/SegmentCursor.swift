@@ -222,7 +222,7 @@ package struct SegmentCursor {
         let reading: RoomSectionsReading
         let material: RoomMaterial
         do {
-            reading = try RoomSections.read(room, reader: reader, limit: frame.timelineLimit)
+            reading = try RoomSections.read(room, reader: reader, limit: frame.timelineLimit, sectionBytes: frame.budget.sectionBytes)
             guard case .readable(let sections) = reading else {
                 return Self.item(for: reading)
             }

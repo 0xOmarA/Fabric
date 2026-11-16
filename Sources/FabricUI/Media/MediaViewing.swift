@@ -66,7 +66,7 @@ package final class MediaViewing {
         }
         let file: OpenedFile
         do {
-            file = try await opener.open(entry)
+            file = try await opener.openToView(entry)
         } catch {
             return closed ? .closed : .failed(error)
         }

@@ -369,7 +369,7 @@ struct CallShellCompositionTests {
         let list = open.window.shell.split.view.convert(open.window.shell.split.view.bounds, to: nil)
         let top = lines > 0 ? footer.convert(footer.bounds, to: nil).maxY : list.minY
         await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: open.account.key)
-        _ = await open.scene.rest()
+        await open.scene.settle { open.session.health.lastRead == .degraded(.loginItemNeedsApproval) }
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { footer.lines.count > lines }
         open.window.shell.view.layoutSubtreeIfNeeded()
