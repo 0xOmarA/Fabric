@@ -250,6 +250,10 @@ struct PreviewScene {
             source: source, settings: settings, hidden: HiddenLinkPreviews(store: hidden), clock: time.timeSource.continuous)
         let window = TimelineWindow(store: store, previews: previews)
         _ = await window.show(LinkPreviewTimelineTests.room)
+        // The rows ask for previews only once the room's encryption is known, from a read of the room's rules of its own
+        // that lands after the rows (RoomCapabilitiesModel); until then `previews.untilSettled()` finds no fetch and
+        // returns. Frames run until the rows were configured with the rules read, so the fetches a test waits for started.
+        await window.run { window.timeline.roomRulesRead }
         return PreviewScene(store: store, window: window, source: source, settings: settings, previews: previews, time: time)
     }
 

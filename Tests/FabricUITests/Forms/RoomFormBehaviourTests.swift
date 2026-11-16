@@ -407,7 +407,8 @@ struct RoomFormBehaviourTests {
     }
 
     /// The space browser (3.16.3) offers Load More while the hierarchy has further pages, and Join All loads every page
-    /// first so it joins the children past the first page too, each child not joined yet once.
+    /// first, joining nothing, and asks; its Join then joins the children past the first page too, each child not
+    /// joined yet once.
     @Test func spaceBrowserLoadsMoreAndJoinAllJoinsEveryPage() async throws {
         // Arrange
         var script = ScriptedRoomGateways.Script()
@@ -432,11 +433,16 @@ struct RoomFormBehaviourTests {
         let loadedWords = Self.words(in: loadPage.view)
         Self.press(Self.views(of: FormButton.self, in: joinPage.view).first { $0.title == FormsCopy.joinAll })
         await joining.settled()
+        Self.apply(joinPage)
+        let askedBeforeJoin = gateways.asked
+        Self.press(joinPage.question?.joinButton)
+        await joining.settled()
 
         // Assert
         #expect(firstWords.contains(FormsCopy.loadMore) && !firstWords.contains("gamma"))
         #expect(loadedWords.contains("gamma") && !loadedWords.contains(FormsCopy.loadMore))
         #expect(paging.asked == ["children after -", "children after p2"])
+        #expect(askedBeforeJoin == ["children after -", "children after p2"])
         #expect(gateways.asked == ["children after -", "children after p2", "join !alpha:example.org", "join !gamma:example.org"])
         #expect(joining.state.joined == [try RoomId("!alpha:example.org"), try RoomId("!gamma:example.org")])
     }

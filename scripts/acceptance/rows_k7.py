@@ -399,10 +399,11 @@ def answered(action: Callable[[], None]) -> bool:
 
 
 def show_room(t: Row, app: kit.App) -> None:
-    steps.wait_shows(t, app, ROOM, 60)
+    steps.wait_shows_anywhere(t, app, ROOM, 60)
     t.wait(f"the room “{ROOM}” to be selected", lambda: answered(lambda: app.select(f"role=AXCell;label={ROOM}")), 30)
     app.wait_for(f"the composer of “{ROOM}”", 30, role="AXTextArea", label="Message")
-    t.wait("both messages in the window", lambda: steps.shows(app, LTR_TEXT) and steps.shows(app, RTL_TEXT), 60)
+    t.wait("both messages in the transcript", lambda: steps.transcript_shows(app, ROOM, LTR_TEXT)
+           and steps.transcript_shows(app, ROOM, RTL_TEXT), 60)
 
 
 def check_direction(t: Row, look: Look) -> None:
@@ -621,3 +622,8 @@ def k7(t: Row) -> None:
     check_self_report(t, pids)
     after = mac_settings()
     t.check(before == after, f"the Mac's own settings are unchanged ({after})")
+    if not pictures:
+        # Dark mode, right-to-left alignment and the 4.5:1 contrast are in the row's promise and only pictures show
+        # them: a run without them is not a pass.
+        raise kit.Skip("not run in full: the picture part (dark mode, message alignment, the avatar's side, 4.5:1 "
+                       "contrast) needs --pictures and a Mac that already allows capture; the Accessibility parts passed")

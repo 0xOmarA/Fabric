@@ -170,16 +170,48 @@ struct ShareCompletion {
     /// Creates the intents.
     let creator: IntentCreator
 
-    /// Shares the late keys of `session` in `room`, if it is still the room's active session.
+    /// Shares the late keys of `session` in `room`: the room's active session, then every replaced session of the room
+    /// kept for devices it still owes (`RetiredOutboundStore`, the audit's A-1); or, when `session` is itself such a
+    /// replaced session, every session of the room that owes a key, the current one first.
     func complete(room: RoomId, session: FabricCore.MegolmSessionId, purpose: SendPurpose, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .met(let inputs) = try SharePrerequisites(context: context).check(room: room, purpose: purpose, in: &txn),
-            case .interned(let nid) = try txn.lookup(room),
-            case .found(let stored) = try OutboundMegolmStore.session(for: nid, in: txn), stored.retirement == .active,
-            try SessionText.of(stored.sessionId) == session
+            case .interned(let nid) = try txn.lookup(room)
         else {
-            Log.crypto.info("share completion found nothing to do: the session was replaced or sends wait")
+            Log.crypto.info("share completion found nothing to do: sends wait")
             return
         }
+        if case .found(let stored) = try OutboundMegolmStore.session(for: nid, in: txn), stored.retirement == .active,
+            try SessionText.of(stored.sessionId) == session
+        {
+            try completeActive(stored, nid: nid, room: room, session: session, purpose: purpose, inputs: inputs, in: &txn)
+            for retired in try RetiredOutboundStore.sessions(of: nid, in: txn) {
+                if case .found(let kept) = try RetiredOutboundStore.session(retired.session, in: txn) {
+                    try completeRetired(kept, room: room, session: retired.session, inputs: inputs, in: &txn)
+                }
+            }
+            return
+        }
+        guard case .found = try RetiredOutboundStore.session(session, in: txn) else {
+            Log.crypto.info("share completion found nothing to do: the session was replaced and owes no one")
+            return
+        }
+        // A completion of a replaced session serves every session of the room that owes a key: the claim it followed
+        // may be the only one a device's channel came from, and the room's current session owes that device too.
+        if case .found(let stored) = try OutboundMegolmStore.session(for: nid, in: txn), stored.retirement == .active {
+            try completeActive(stored, nid: nid, room: room, session: try SessionText.of(stored.sessionId), purpose: .roomEvent, inputs: inputs, in: &txn)
+        }
+        for retired in try RetiredOutboundStore.sessions(of: nid, in: txn) {
+            if case .found(let kept) = try RetiredOutboundStore.session(retired.session, in: txn) {
+                try completeRetired(kept, room: room, session: retired.session, inputs: inputs, in: &txn)
+            }
+        }
+    }
+
+    /// The room's active session's late keys.
+    private func completeActive(
+        _ stored: StoredOutboundSession, nid: RoomNid, room: RoomId, session: FabricCore.MegolmSessionId, purpose: SendPurpose,
+        inputs: ShareInputs, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, in: &txn)
         let plan = try SharePlanner(own: context.device).plan(
             inputs.users, purpose: purpose, policy: inputs.policy, unsettled: lists.unsettled, in: txn)
@@ -189,6 +221,42 @@ struct ShareCompletion {
             try OutboundMegolmStore.markRetiring(room: nid, in: &txn)
             return
         }
+        try share(stored, room: room, session: session, purpose: purpose, plan: plan, rows: rows, inputs: inputs, in: &txn)
+    }
+
+    /// A replaced session's late keys, to exactly the devices it still owes that qualify now (never to anyone who joined
+    /// or became a recipient after it was replaced), each from its recorded index; once it owes no one (every owed share
+    /// is encrypted into its to-device request, or dropped because its device no longer qualifies), it is discarded.
+    private func completeRetired(
+        _ stored: StoredOutboundSession, room: RoomId, session: FabricCore.MegolmSessionId, inputs: ShareInputs, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let rows = try KeyShareStore.rows(of: session, in: txn)
+        let deferred = try DeferredRecipientStore.recipients(of: session, in: txn)
+        let owed = Set(rows.filter(\.progress.isOwed).map { OwedDevice(user: $0.user, device: $0.device) })
+        let deferredUsers = Set(deferred.map(\.user))
+        if !owed.isEmpty || !deferredUsers.isEmpty {
+            let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, in: &txn)
+            let full = try SharePlanner(own: context.device).plan(
+                inputs.users, purpose: .roomEvent, policy: inputs.policy, unsettled: lists.unsettled, in: txn)
+            let plan = SharePlan(
+                devices: full.devices.filter { owed.contains(OwedDevice(user: $0.user.nid, device: $0.device.id)) || deferredUsers.contains($0.user.nid) },
+                deferred: full.deferred.filter { deferredUsers.contains($0.nid) })
+            try share(stored, room: room, session: session, purpose: .roomEvent, plan: plan, rows: rows, inputs: inputs, in: &txn)
+        }
+        // A share `encrypted` already carries its ciphertext in its own to-device request, which goes out by the outbox's
+        // retries without this session; only a share still `pending`, or waiting on `m.no_olm`, needs the session.
+        let owesStill = try KeyShareStore.rows(of: session, in: txn).contains(where: \.progress.isOwed)
+        if !owesStill, try DeferredRecipientStore.recipients(of: session, in: txn).isEmpty {
+            Log.crypto.info("a retired outbound session owes no one any more and is discarded")
+            try RetiredOutboundStore.discard(session, room: room, in: &txn)
+        }
+    }
+
+    /// Reconciles, claims and distributes `stored`'s shares for `plan`.
+    private func share(
+        _ stored: StoredOutboundSession, room: RoomId, session: FabricCore.MegolmSessionId, purpose: SendPurpose, plan: SharePlan,
+        rows: [KeyShareRow], inputs: ShareInputs, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         let sharing = SessionSharing(context: context, creator: creator)
         let share = try sharing.shareContext(of: stored, room: room)
         let newDeferred = try ShareReconciler.reconcile(
@@ -201,4 +269,12 @@ struct ShareCompletion {
         try sharing.scheduleCompletion(room: room, session: session, purpose: purpose, after: try sharing.live(claims, in: txn), in: &txn)
         try ShareDistribution(creator: creator).distribute(stored, room: room, plan: plan, ownCurve: inputs.own.curve25519, in: &txn)
     }
+}
+
+/// A device of a user, as a set member.
+private struct OwedDevice: Hashable {
+    /// The owner.
+    let user: UserNid
+    /// The device.
+    let device: DeviceId
 }

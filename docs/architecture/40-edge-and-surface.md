@@ -2749,12 +2749,13 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting` | ICE connected | begin power activity | `connected` |
 | `connecting` | 30 s without ICE connection | send hangup `ice_failed` (no media connection was established) | `ended(.iceFailed)` |
 | `connecting` | ICE failed | send hangup `ice_failed` at once | `ended(.iceFailed)` |
-| `connected` | ICE disconnected 5 s, or a network epoch change | ICE restart through `m.call.negotiate` (once) | `renegotiating(.iceRestart)` |
-| `connected` | ICE failed, restart available | ICE restart | `renegotiating(.iceRestart)` |
-| `connected` | ICE failed, or disconnected 15 s, restart spent | send hangup `ice_timeout` (media had been exchanged) | `ended(.iceTimeout)` |
-| `connected` with a version 0 peer | any interruption | no ICE restart; recovery or failure ends the call as above | `connected` or `ended(.iceTimeout)` |
+| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
+| `connected`, `renegotiating(.iceRestart)` | 30 s since the connection was lost, whatever restarts ran meanwhile (`CallSession.outageLimit`; Slack and FaceTime hold a call about as long) | send hangup `ice_timeout` (media had been exchanged; "even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
+| `connected` with a version 0 peer | any interruption | no ICE restart; ICE failed ends the call at once, a disconnection 30 s after it began | `connected` or `ended(.iceTimeout)` |
 | `renegotiating(.iceRestart)` | answer applied and ICE connected | | `connected` |
-| `renegotiating(.iceRestart)` | 15 s without recovery | send hangup `ice_timeout` ("even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
+| `renegotiating(.iceRestart)`, descriptions applied, ICE not connected | a network epoch change | a fresh ICE restart at once | `renegotiating(.iceRestart)` |
+| `renegotiating(.iceRestart)`, offer or answer being made or awaited | a network epoch change | remember it; once the descriptions are applied with ICE still not connected, a fresh ICE restart at once (what was gathered may predate the change) | unchanged |
+| `renegotiating(.iceRestart)` begun while ICE was connected | 15 s without its answer applied (`restartPatience`) | roll the offer back; the call goes on over the connection it has | `connected` |
 | `connected` | user holds (`CallMediaChange.hold`) | replace every sender's track by none, turn sending transceivers `sendonly` (`recvonly` ones `inactive`), negotiate offer; hold `local` at once | `renegotiating(.hold)` |
 | `connected`, held locally | user resumes | restore the tracks and directions, negotiate offer | `renegotiating(.resume)` |
 | `connected`, voice call | user turns on the camera | start the camera in the call's `m.usermedia` stream, negotiate offer | `renegotiating(.addVideo)` |
@@ -2789,8 +2790,8 @@ Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
 `party_id`, no `select_answer`); sent as `"1"`. Only the number `0` is version 0;
 every other value, the string `"0"` included, is version 1 (`voip_events.md`
 lines 15-17). `ConnectedParty.level` is `legacy` when the peer's invite (callee)
-or selected answer (caller) is version 0: such a call has its restart spent from
-the start, ignores received negotiations and offers no negotiated control, so a
+or selected answer (caller) is version 0: such a call never restarts ICE,
+ignores received negotiations and offers no negotiated control, so a
 version 0 peer is never sent `m.call.negotiate`.
 
 Renegotiation (CR-W14-50, spec `m.call.negotiate`): `CallSessionRegistry.change(_:in:)`
@@ -2809,7 +2810,8 @@ renegotiating, the camera and sharing also while either side holds. The power to
 send `m.call.negotiate` in the room is the window's fact (W14.12, CR-W14-17
 "Gating"). `Negotiation` carries its `NegotiationPurpose` (`iceRestart`, `hold`,
 `resume`, `addVideo(VideoAddition)`, `removeStream(LocalStream)`); only the ICE
-restart keeps the restart budget, the 15 s recovery and the hangup, every other
+restart ends the call (30 s after the connection was lost, `IceLink.interrupted`
+keeping the outage's start across every restart and every other negotiation), every other
 purpose fails after the 90 s lifetime it declared (the sender's rule of
 `m.call.negotiate`'s `lifetime`). `ConnectedParty` keeps the change across
 phases: `stream` (a voice call's stream gains video), `added` (the second
@@ -6612,7 +6614,7 @@ from the specification (weaker oracle).
 | Microphone and camera capture | No test may open a real device, make a sound or trigger a TCC prompt (E5) | The silent audio device's tone stands in for the microphone in the suite bundle's calls, and aiortc verifies received audio energy; the real devices are the shipping app's only |
 | The bundle's audio output | No test may make a sound (E5; product owner 2026-11-09) | `Fabric --self-test media` (ES-S8) renders the bundled ring sound offline through `AVAudioEngine`'s manual rendering, which no audio device backs, and checks the render's loudest sample; the bundle's real path to the Mac's speakers (the output device and the system mixer) is not exercised by any automated check |
 | `ASWebAuthenticationSession` (ES-S1) | It drives Safari and needs a click | Owner-run acceptance step in the `gui` checklist; the protocol itself is covered by `HeadlessBrowser` |
-| SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process (E8) | Lint ES4 in every run; with Xcode, the optional `gui-automation` suite's `swiftUIFormsPassAccessibilityAudit` runs `performAccessibilityAudit()` out of process over every form (1.10.1), which replaces the earlier hand-written `AXUIElement` client |
+| SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process until a client is announced (E8) | Lint ES4 in every run; in the interface suite, `SwiftUIFormsAccessibilityTests` announces a client as VoiceOver does (`AXEnhancedUserInterface`, the real-app checks' in-app driver's way), waits for every hosting view of the Settings window to build its tree, and walks every pane with the requests AppKit hands a client: every control a person operates reads something, and each pane's SwiftUI content is reached. The optional `gui-automation` suite's `swiftUIFormsPassAccessibilityAudit` (out of process, on screen) is not run under the owner's rules |
 | Localisation placeholders | No counterpart has Fabric's strings | Self-consistency against the base strings |
 | Coordinator internals (breaker transitions, epochs) | Internal state | Unit tests with a fake transport, confirmed end to end by proxy counters |
 | Guest upgrade in place | tuwunel ignores `guest_access_token` (EI T7), and no allowed counterpart implements the upgrade (Synapse is excluded by REQUIREMENTS) | The fault proxy's `upgrade_emulation` answers the upgrade's `/register` by turning the real tuwunel guest into a real full user (admin password reset and a same-device login, EI T8), so the user, device, rooms and keys the test checks afterwards are tuwunel's own; the `/register` exchange itself is the proxy's, and so is the rejection of the old token (`old_token`), because tuwunel keeps it valid (EI T8). The `M_USER_IN_USE` refusal runs against plain tuwunel (strong oracle) |

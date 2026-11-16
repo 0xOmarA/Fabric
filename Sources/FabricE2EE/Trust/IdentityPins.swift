@@ -19,7 +19,8 @@ internal import os
 package enum IdentityPins {
     /// Compares the user's stored master key with the pin: pins a first-seen key, and turns a pin whose key
     /// differs into `changedUnacknowledged` (or `verifiedThenChanged` when it was verified), keeping the key
-    /// that was trusted as `previous_key`. A user who publishes no valid master key keeps the pin as it is, so
+    /// that was trusted as `previous_key`; a key whose private half this store holds is this Mac's own and is pinned
+    /// `verified` instead. A user who publishes no valid master key keeps the pin as it is, so
     /// an identity that disappears and returns with another key still shows the change.
     @discardableResult
     package static func observe(_ user: UserId, nid: UserNid, in txn: inout WriteTransaction) throws(StoreFailure)
@@ -33,6 +34,10 @@ package enum IdentityPins {
             try write(StoredPin(masterKey: master.publicKey, state: .pinned, previousKey: nil), user: user, nid: nid, in: &txn)
             return .pinnedFirstSight
         case .found(let pin) where pin.masterKey == master.publicKey:
+            return .unchanged
+        case .found where try heldMaster(is: master.publicKey, in: txn):
+            Log.verification.info("the published master key is one this Mac made; pinned as verified")
+            try write(StoredPin(masterKey: master.publicKey, state: .verified, previousKey: nil), user: user, nid: nid, in: &txn)
             return .unchanged
         case .found(let pin):
             let changed: StoredPin =
@@ -120,6 +125,16 @@ package enum IdentityPins {
         }
         try write(StoredPin(masterKey: pin.masterKey, state: .pinned, previousKey: nil), user: user, nid: nid, in: &txn)
         return .written
+    }
+
+    /// Whether this store holds the master private key whose public half is `publicKey`: only this account's own
+    /// master can match, and only one this Mac generated, restored or was given, so a change to it is not a change
+    /// another party made (an upload whose confirmation read lagged, EI 1.28 step 3).
+    private static func heldMaster(is publicKey: [UInt8], in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .found(let held) = try PrivateKeyStore.key(.master, in: txn) else {
+            return false
+        }
+        return held.publicKey == publicKey
     }
 
     /// Upserts one pin and marks `trust` at the user.

@@ -19,7 +19,7 @@ import Foundation
 /// when set; each `swift test` call also records, in
 /// `eventFieldsLog`, the value it was given for `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` (`unset` without one),
 /// and in `widthLog` the one for `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`. `scripts/lint.sh` exits with
-/// `FAKE_LINT_STATUS` (default 0), or, when called with `--rules L6` (the runner's second lint, after its build), with
+/// `FAKE_LINT_STATUS` (default 0), or, when called with `--rules L6,L49` (the runner's second lint, after its build), with
 /// `FAKE_LINT_L6_STATUS` when that is set. For the
 /// platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and the
 /// driver is the scripted one of `driverOverrides` (`FABRIC_DRIVER_TEST_OVERRIDES`, which replaces the seams of
@@ -190,13 +190,22 @@ struct RunnerStandIns {
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
         let home = scratch.appending(path: "home", directoryHint: .isDirectory)
         try [scripts, bin, home].forEach { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
-        for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt", "design-shards.txt"] {
+        for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt", "design-shards.txt", "expected-skips.txt"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
-        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py", "lib/starved-rerun.py"] {
+        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py", "lib/starved-rerun.py", "lib/gui-bundle.sh"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
+        // The gui-suite bundle step of `system`, `gui`, `all` and `cost` (scripts/lib/gui-bundle.sh): the real identity
+        // listing, and a bundle.sh that assembles nothing and leaves an empty bundle folder where it was asked to.
+        let packaging = scripts.deletingLastPathComponent().appending(path: "Packaging", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: packaging, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(
+            at: Tooling.repositoryRoot.appending(path: "Packaging/Identity.plist"), to: packaging.appending(path: "Identity.plist"))
+        try writeExecutable(
+            "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in --output) mkdir -p \"$2/Fabric.app\"; shift 2 ;; *) shift ;; esac; done\n",
+            to: scripts.appending(path: "bundle.sh"))
         let swiftLog = scratch.appending(path: "swift.log")
         let lintLog = scratch.appending(path: "lint.log")
         let environmentLog = scratch.appending(path: "environment.log")
@@ -224,7 +233,7 @@ struct RunnerStandIns {
                 >> "$LINT_LOG"
             \(recordEnvironment("lint"))
             status="${FAKE_LINT_STATUS:-0}"
-            case " $* " in *" --rules L6 "*) status="${FAKE_LINT_L6_STATUS:-$status}" ;; esac
+            case " $* " in *" --rules L6,L49 "*) status="${FAKE_LINT_L6_STATUS:-$status}" ;; esac
             exit "$status"
             """,
             to: scripts.appending(path: "lint.sh"))
