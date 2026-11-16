@@ -31,6 +31,9 @@ nonisolated package enum SetupReauthPages {
             return methodsPage(options: options, server: server, notice: notice, attempt: nil, context: context, closes: closes)
         case .working:
             return methodsPage(options: options, server: server, notice: nil, attempt: attempt ?? .password, context: context, closes: closes)
+        case .checking(let step):
+            return methodsPage(
+                options: options, server: server, notice: nil, attempt: attempt ?? .password, checking: step, context: context, closes: closes)
         case .resumed:
             return SetupPage(header: .success, title: AuthCopy.reauthTitle, body: .plain(AuthCopy.reauthResumed), footer: .empty)
         case .deviceReplaced:
@@ -44,14 +47,17 @@ nonisolated package enum SetupReauthPages {
     /// The methods: the browser buttons, the divider, the password field with its refusal, the notice, Sign In, and
     /// Cancel while a method runs or while the page is a sheet's (`closes`).
     private static func methodsPage(
-        options: SignInOptions, server: SetupServer, notice: ReauthNotice?, attempt: ReauthAttempt?, context: SetupContext, closes: Bool
+        options: SignInOptions, server: SetupServer, notice: ReauthNotice?, attempt: ReauthAttempt?, checking: SignInFinishStep? = nil,
+        context: SetupContext, closes: Bool
     ) -> SetupPage {
         let busy = attempt != nil
         var parts: [SetupPart] = MethodPage.browserMethods(of: options, server: server).map(SetupPart.method)
         let hasButtons = !parts.isEmpty
         let refusal = passwordRefusal(notice, options: options, context: context)
         let weather = refusal == nil ? notice.map { SetupNotice.weather(AuthCopy.reauthNotice($0), []) } : nil
-        if attempt == .browser {
+        if let checking {
+            parts.append(.notice(.status(checking == .finishing ? SetupCopy.checkingDevice : SetupCopy.finishingAgain(server.name))))
+        } else if attempt == .browser {
             parts.append(.notice(.status(SetupCopy.continueInTheBrowser)))
         } else if let weather, !options.password {
             parts.append(.notice(weather))
@@ -61,7 +67,7 @@ nonisolated package enum SetupReauthPages {
                 parts.append(.divider)
             }
             parts.append(.field(SetupField(.password, placeholder: SetupCopy.passwordPlaceholder, kind: .secure)))
-            if attempt == .password {
+            if attempt == .password, checking == nil {
                 parts.append(.notice(.status(AuthCopy.signingIn)))
             } else if let refusal {
                 parts.append(.notice(.refusal(refusal)))
@@ -175,8 +181,9 @@ package final class SetupReauthenticationController: NSViewController {
 
     /// Draws the page of the model's state; its title is the sheet window's title, for the Window menu and VoiceOver.
     private func show() {
-        if case .working = model.state {} else {
-            attempt = nil
+        switch model.state {
+        case .working, .checking: break
+        case .choosing, .resumed, .deviceReplaced, .notNeeded: attempt = nil
         }
         pageView.show(SetupReauthPages.page(model.state, options: model.options, server: server, context: context, attempt: attempt, closes: close != nil))
         title = pageView.page.title
@@ -216,11 +223,13 @@ package final class SetupReauthenticationController: NSViewController {
             attempt = .browser
             model.reauthenticate(singleSignOn: choice)
         case .cancel:
-            guard case .working = model.state else {
+            switch model.state {
+            case .working, .checking:
+                model.cancel()
+            case .choosing, .resumed, .deviceReplaced, .notNeeded:
                 close?()
                 return
             }
-            model.cancel()
         default:
             return
         }
