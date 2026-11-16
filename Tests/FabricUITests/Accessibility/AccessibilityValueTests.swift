@@ -39,6 +39,119 @@ struct AccessibilityValueTests {
         #expect(field.accessibilityLabel() == "New password" || field.cell?.accessibilityLabel() == "New password")
     }
 
+    /// A Settings sheet's password field (Create an Account, Change Password, the recovery key) typed as an assistive
+    /// application types out of process: its element is the field's cell, and both a value set on it and text inserted at
+    /// the field editor's selection reach the sheet's binding, as typing does.
+    @Test func settingsSecureFieldTakesWhatAClientTypesIntoItsCell() throws {
+        // Arrange
+        final class Box {
+            var text = ""
+        }
+        let box = Box()
+        let binding = Binding(get: { box.text }, set: { box.text = $0 })
+        let host = NSHostingView(rootView: PrefsSecureInput("New password", text: binding, content: .newPassword).frame(width: 300))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(CGSize(width: 320, height: 80))
+        host.layoutSubtreeIfNeeded()
+        let field = try #require(Self.views(NSSecureTextField.self, under: host).first, "no AppKit secure field in the input")
+        let element = try #require(field.cell as AnyObject?)
+
+        // Act
+        let settable = ClientRequests.settable(element, "AXSelectedText")
+        ClientRequests.set(element, "Abcdef1!", "AXValue")
+        let byValue = box.text
+        ClientRequests.set(element, "", "AXValue")
+        window.makeFirstResponder(field)
+        ClientRequests.set(element, "Abc", "AXSelectedText")
+        ClientRequests.set(element, "def1!", "AXSelectedText")
+        let byInsertion = box.text
+        window.close()
+
+        // Assert
+        #expect(ClientRequests.value(element, "AXSubrole") as? String == "AXSecureTextField")
+        #expect(settable)
+        #expect(byValue == "Abcdef1!")
+        #expect(byInsertion == "Abcdef1!")
+    }
+
+    /// The sign-in pages' password field (`SetupSecureInput`) is the element its view lists, and text a client inserts
+    /// at its field editor's selection reaches the page as typing does; a limited field refuses an insertion past its
+    /// limit and reports it.
+    /// The other routes a client's typing can take into a Settings sheet's password field reach its binding too: the
+    /// cell's own value and selected-text setters, and the field's selected-text setter. On 2026-11-16 the Create an Account sheet's fields stayed
+    /// empty in the real app though the cell's legacy set (the test above) reached the binding.
+    @Test func settingsSecureFieldTakesTextByEveryRoute() throws {
+        // Arrange
+        final class Box {
+            var text = ""
+        }
+        let box = Box()
+        let binding = Binding(get: { box.text }, set: { box.text = $0 })
+        let host = NSHostingView(rootView: PrefsSecureInput("New password", text: binding, content: .newPassword).frame(width: 300))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(CGSize(width: 320, height: 80))
+        host.layoutSubtreeIfNeeded()
+        let field = try #require(Self.views(AccessibleSecureField.self, under: host).first, "no AppKit secure field in the input")
+        let cell = try #require(field.cell as? AccessibleSecureFieldCell)
+
+        // Act
+        cell.setAccessibilityValue("Abcdef1!")
+        let byCellValue = box.text
+        cell.setAccessibilityValue("")
+        window.makeFirstResponder(field)
+        cell.setAccessibilitySelectedText("Abc")
+        field.setAccessibilitySelectedText("def1!")
+        let byInsertions = box.text
+        window.close()
+
+        // Assert
+        #expect(byCellValue == "Abcdef1!")
+        #expect(byInsertions == "Abcdef1!")
+    }
+
+    @Test func setupSecureFieldTakesAnInsertionWithinItsLimit() throws {
+        // Arrange
+        final class Heard: NSObject, NSTextFieldDelegate {
+            var texts: [String] = []
+            func controlTextDidChange(_ notification: Notification) {
+                texts.append((notification.object as? NSTextField)?.stringValue ?? "?")
+            }
+        }
+        let heard = Heard()
+        var refused: [RefusedEntry] = []
+        let password = SetupSecureInput()
+        let limited = SetupSecureInput()
+        limited.entryLimit = EntryLimit(characters: 4) { refused.append($0) }
+        let content = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 80))
+        let window = NSWindow(contentRect: content.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = content
+        for (index, field) in [password, limited].enumerated() {
+            field.frame = CGRect(x: 10, y: 10 + 30 * CGFloat(index), width: 200, height: 24)
+            field.delegate = heard
+            content.addSubview(field)
+        }
+        let listed = content.accessibilityChildren()?.compactMap { $0 as AnyObject } ?? []
+
+        // Act
+        window.makeFirstResponder(password)
+        ClientRequests.set(password.cell as AnyObject, "hunter2!", "AXSelectedText")
+        window.makeFirstResponder(limited)
+        ClientRequests.set(limited.cell as AnyObject, "too long", "AXSelectedText")
+        let limitedText = limited.stringValue
+        window.close()
+
+        // Assert
+        #expect(listed.contains { $0 === password.cell })
+        #expect(heard.texts == ["hunter2!"])
+        #expect(limitedText.isEmpty)
+        #expect(refused == [.tooLong(characters: 8)])
+    }
+
     /// A form's text box (a sheet's name, Browse Public Rooms' search): a value set through Accessibility while another
     /// field has the focus reaches the form as an edit.
     @Test func formTextBoxTakesAValueSetThroughAccessibility() {
@@ -244,5 +357,37 @@ struct ParentNamesTheListerTests {
         #expect(children.count == 2)
         #expect(children.allSatisfy { $0 is NSCell })
         #expect(children.allSatisfy { (($0 as? NSCell)?.accessibilityParent() as AnyObject?) === scope })
+    }
+}
+
+/// The requests an assistive application's calls become inside the app (AppKit sends the element these messages for an
+/// outside client's `AXUIElementSetAttributeValue` and the like), sent by selector as AppKit sends them.
+@objc
+@MainActor
+private protocol ClientRequestSelectors {
+    /// `accessibilityAttributeValue:`.
+    @objc(accessibilityAttributeValue:) optional func clientValue(_ attribute: String) -> Any?
+    /// `accessibilityIsAttributeSettable:`.
+    @objc(accessibilityIsAttributeSettable:) optional func clientMaySet(_ attribute: String) -> Bool
+    /// `accessibilitySetValue:forAttribute:`.
+    @objc(accessibilitySetValue:forAttribute:) optional func clientSet(_ value: Any?, _ attribute: String)
+}
+
+/// An outside client's requests to an element.
+@MainActor
+enum ClientRequests {
+    /// The client reads `attribute`.
+    static func value(_ element: AnyObject, _ attribute: String) -> Any? {
+        element.clientValue?(attribute) ?? nil
+    }
+
+    /// Whether the client may set `attribute`.
+    static func settable(_ element: AnyObject, _ attribute: String) -> Bool {
+        element.clientMaySet?(attribute) ?? false
+    }
+
+    /// The client sets `attribute` to `value`.
+    static func set(_ element: AnyObject, _ value: Any, _ attribute: String) {
+        element.clientSet?(value, attribute)
     }
 }

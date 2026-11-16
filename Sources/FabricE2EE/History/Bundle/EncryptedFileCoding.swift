@@ -18,7 +18,7 @@ package enum EncryptedFileCoding {
     /// The `EncryptedFile` of a file encrypted with `encryption` and uploaded to `url`.
     package static func file(for encryption: AttachmentEncryption, at url: MxcUri) -> EncryptedFile {
         EncryptedFile(
-            url: url, key: EncryptedFileKey(k: encryption.key.revealJWKKey(), keyOperations: ["encrypt", "decrypt"], extractable: true),
+            url: url, key: EncryptedFileKey(k: encryption.key.revealJWKKeyText(), keyOperations: ["encrypt", "decrypt"], extractable: true),
             iv: encryption.ivBase64, hashes: EncryptedFileHashes(sha256: encryption.sha256Base64))
     }
 

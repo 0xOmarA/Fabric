@@ -86,6 +86,8 @@ package final class AccountCalls {
     private let picker: any ScreenSharePicking
     /// The account's reader pool.
     private let readers: ReaderPool
+    /// The process's continuous clock, on which a quit or a sign-out waits for its hang-ups.
+    package let clock: OpenedClock
     /// Where call phase changes are reported.
     private let recording: any LaunchRecording
     /// Follows the registry.
@@ -101,8 +103,8 @@ package final class AccountCalls {
     /// notification's action reads) and before the call is placed, received or answered; nothing in the app. Tests
     /// remove the account here.
     package var roomRead: @MainActor (RoomId) async -> Void = { _ in }
-    /// Runs before the shown room's call peer is read (`AccountSession.callPeer`); nothing in the app. Tests hold the
-    /// read here, as a busy Mac or a slow store would.
+    /// Runs once the shown room's call peer was read and before the answer lands (`AccountSession.callPeer`); nothing in
+    /// the app. Tests hold the read here, as a busy Mac or a slow store would, and let a later read land first.
     package var callPeerRead: @MainActor (RoomId) async -> Void = { _ in }
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
@@ -123,6 +125,7 @@ package final class AccountCalls {
         screens = media.screens
         picker = media.picker
         readers = surface.readers
+        clock = OpenedClock.continuous(of: time)
         self.recording = recording
         turnRequests =
             switch surface.account.access {
@@ -427,13 +430,55 @@ package final class AccountCalls {
         coordinator.shutDown()
     }
 
-    /// Ends every call of the account that has not ended: a placed, answered or held call is hung up and an invite still
-    /// ringing is declined (`CallSessionRegistry.hangUp(in:)`), so no call of an account that left goes on.
+    /// Ends every call of the account that has not ended, for a quit or a departure: a placed, answered or held call is
+    /// hung up (`CallSessionRegistry.hangUp(in:)`), and an invite still ringing here, which nobody here answered, stops
+    /// ringing here and sends nothing (`stopRinging`), so it rings on on the person's other devices: leaving this Mac is
+    /// not declining the call.
     package func hangUpAll() async {
-        let rooms = Set(await registry.sessions().filter { $0.phase.activity != .finished }.map(\.call.room))
-        for room in rooms.sorted(by: { $0.rawValue < $1.rawValue }) {
-            await registry.hangUp(in: room)
+        await Self.endForLeaving(registry)
+    }
+
+    /// `hangUpAll()` over `registry`.
+    package static func endForLeaving(_ registry: CallSessionRegistry) async {
+        let open = await registry.sessions().filter { $0.phase.activity != .finished }.sorted { $0.call.room.rawValue < $1.call.room.rawValue }
+        for session in open {
+            if case .incoming = CallPhaseName(session.phase) {
+                await registry.stopRinging(session.call)
+            } else {
+                await registry.hangUp(in: session.call.room)
+            }
         }
+    }
+
+    /// How long Quit (and a log out, restart or shutdown) waits for the hang-ups it sent: what is not sent by then stays
+    /// in the account's outbox, and the next owner, the background part when it runs, sends it once it owns the account
+    /// (p95 1 s after the quit, process doc 1.8). Quit never waits longer than this for a call.
+    package static let quitHangUpBound: Duration = .seconds(2)
+    /// How long Sign Out… and Remove Guest Account… wait for the hang-ups they sent before the account stops: after
+    /// that nothing sends for the account again, so an unsent hang-up is lost, and the departure goes on.
+    package static let departureHangUpBound: Duration = .seconds(3)
+
+    /// Ends every call of `calls` (`hangUpAll()`), then waits until every call signal they submitted is delivered
+    /// or refused, at most `bound` of the clock in all, however many accounts are in a call; how many were still
+    /// unsent then.
+    package static func hangUp(_ calls: [AccountCalls], waitingAtMost bound: Duration) async -> Int {
+        for account in calls {
+            await account.hangUpAll()
+        }
+        guard let clock = calls.first?.clock else {
+            return 0
+        }
+        let deadline = clock.now.advanced(by: bound)
+        var unsent = 0
+        for account in calls {
+            if case .unsent(let count) = await account.signals.allSent(by: deadline, on: clock) {
+                unsent += count
+            }
+        }
+        if unsent > 0 {
+            Log.voip.notice("call signals were still unsent at the hang-up's bound: \(unsent, privacy: .public)")
+        }
+        return unsent
     }
 
     /// Window › Call Window: the window of the shown room's call, or of the account's active call.

@@ -61,7 +61,7 @@ import Testing
             case .screenShareStopped, .captureFailed:
                 first = event
                 break stream
-            case .localCandidate, .gatheringComplete, .connection, .remoteStreams, .remoteMedia, .stats, .keypad:
+            case .localCandidate, .gatheringComplete, .connection, .remoteStreams, .remoteMedia, .stats, .keypad, .tonesRefused:
                 continue
             }
         }

@@ -98,7 +98,7 @@ Appendix. Superseded facts
 | F8 | WebRTC is a path binary target under `.tools/vendor/` (1.4). |
 | F9 | The `Fabric` executable carries both rpaths (1.4). |
 | F10 | `scripts/fetch-webrtc.sh` downloads and verifies; no URL binary targets (1.4). |
-| F11 | The target graph rules are checked by every build (1.3). |
+| F11 | The target graph rules are checked by every build (1.3), through the manifest's `require`, which exits and never traps. |
 | F12 | Manifest settings of 1.3. |
 | F13 | Store executors are an island file; cross-process wakeups use `DistributedNotificationCenter` (1.6, 2.5). |
 | F14 | Secrets and user text are unloggable by construction (7.3). |
@@ -180,10 +180,10 @@ fixed by this document and changes only through 10.5; the owner subsystem implem
 
 | Rule | Statement | Enforced by |
 |------|-----------|-------------|
-| G1 | A target depends only on targets of strictly lower level and imports only its direct dependencies. `FabricCore` and `FabricJSON` are implicit direct dependencies of every target at level 2 or above ("implicit" in 1.1); the dependency column lists the others. | `precondition` in `Package.swift` (F11); lint L1 for imports. |
+| G1 | A target depends only on targets of strictly lower level and imports only its direct dependencies. `FabricCore` and `FabricJSON` are implicit direct dependencies of every target at level 2 or above ("implicit" in 1.1); the dependency column lists the others. | `require` in `Package.swift` (F11); lint L1 for imports. |
 | G2 | A contract that a lower level consumes and a higher level implements is a protocol declared at the lowest consuming level (`RequestSender` in FabricAPI, `ProcessSignals` in FabricStore, `RoomFactsSource` in FabricE2EE, `PushContextSource` in FabricPush, `SealingKeyProvider` in FabricStore, `CredentialSource` in FabricAPI, `NotificationPresenter` in FabricNotify, `CallMediaEngine` in FabricVoIP, `WebAuthenticator` in FabricAccount). Concrete wiring happens only in composition roots: `FabricRuntime`, `FabricPlatform`, the executables. | Review; a cross-level `import` fails G1. |
-| G3 | The transitive closure of the `FabricAgentRole` library excludes `FabricPresentation`, `FabricUI`, `FabricTextLayout`, `FabricMedia`, `FabricCallMedia`, `WebRTC`, `FabricWebRTCAudio`, `FabricAppRole`, `FabricTestHarness`, `FabricTestDoubles`, `FabricTestScratch`, `FabricTestScratchTesting`, `FabricTestBeeps`, `FabricTestTime`, `FabricTestStore`, `FabricTestServer`, `FabricHostKit`. Because the agent is a role of the one `Fabric` executable (1.4), the closure rule binds the code the agent role can call, not the binary: the binary links app-only code, which is inert in the agent role (F22) because nothing reachable from `AgentRole.run()` can name it. | `precondition` on the computed closure; BB-A28 measures the running role. |
-| G4 | The closure of the bundled executable `Fabric` (and with it the closures of `FabricAppRole` and `FabricAgentRole`) excludes test-support targets. `FabricHost`, `FabricBench`, `FabricPlatformProbe` and `FabricTestDriver` are the only other executables; they are test executables and are never part of the production bundle (only the `platform` suite bundles `FabricPlatformProbe`, under PN's scratch identifier, and `FabricTestDriver`, in its own bundle). `FabricHostKit`, the test host's library, is test support like the `FabricTest*` targets. Test-support targets never import `Testing`, except `FabricTestScratchTesting`, which only test targets link (CR-W0-11). | `precondition`; lint L1. |
+| G3 | The transitive closure of the `FabricAgentRole` library excludes `FabricPresentation`, `FabricUI`, `FabricTextLayout`, `FabricMedia`, `FabricCallMedia`, `WebRTC`, `FabricWebRTCAudio`, `FabricAppRole`, `FabricTestHarness`, `FabricTestDoubles`, `FabricTestScratch`, `FabricTestScratchTesting`, `FabricTestBeeps`, `FabricTestTime`, `FabricTestStore`, `FabricTestServer`, `FabricHostKit`. Because the agent is a role of the one `Fabric` executable (1.4), the closure rule binds the code the agent role can call, not the binary: the binary links app-only code, which is inert in the agent role (F22) because nothing reachable from `AgentRole.run()` can name it. | `require` on the computed closure; BB-A28 measures the running role. |
+| G4 | The closure of the bundled executable `Fabric` (and with it the closures of `FabricAppRole` and `FabricAgentRole`) excludes test-support targets. `FabricHost`, `FabricBench`, `FabricPlatformProbe` and `FabricTestDriver` are the only other executables; they are test executables and are never part of the production bundle (only the `platform` suite bundles `FabricPlatformProbe`, under PN's scratch identifier, and `FabricTestDriver`, in its own bundle). `FabricHostKit`, the test host's library, is test support like the `FabricTest*` targets. Test-support targets never import `Testing`, except `FabricTestScratchTesting`, which only test targets link (CR-W0-11). | `require`; lint L1. |
 | G8 | Role dispatch happens before any other code: `Sources/Fabric/` holds only `main.swift`, which is the checked-in dispatch template of 1.4.1 (select the role with `LaunchRole.select`, call one `run()`); no global, no initialiser and no import other than the two role libraries exists in the executable target (`LaunchRole` comes from FabricCore, an implicit dependency, G1), so nothing app-only can run before or instead of the role choice. Swift globals are lazy, so app-only state is created only when `AppRole.run()` reaches it. | Lint L15 (byte comparison with the template); BB-A28, BB-A32. |
 | G5 | Framework imports per target follow the last column of 1.1. In particular: SQLite3 only in FabricSQLite; CommonCrypto only in FabricCrypto; Security only in FabricAccount; `URLSession` only in FabricNet and FabricTestHarness; AppKit/SwiftUI only in FabricUI, FabricPlatform, FabricAppRole, FabricPlatformProbe, FabricTestDriver and FabricAgentRole (the agent role: run loop and activation policy only); ApplicationServices (the Accessibility API) only in FabricTestDriver; UserNotifications, ServiceManagement and CoreLocation only in FabricPlatform; CoreText only in FabricTextLayout; WebRTC only in FabricCallMedia. | Lint L1 (`import` scan per target directory). |
 | G6 | Each target has one owner. Another subsystem changes it only by requesting the change from its owner. Shared test targets are split into owner folders. | The Owner column of 1.1; review. |
@@ -282,10 +282,18 @@ func closure(of root: String) -> Set<String> {
     return seen
 }
 
+/// Ends the evaluation with `message` unless `condition` holds: writes it and exits with status 1 (F11), never a
+/// trap, which the system would report as a crash.
+func require(_ condition: Bool, _ message: String) {
+    guard !condition else { return }
+    FileHandle.standardError.write(Data("error: \(message)\n".utf8))
+    exit(1)
+}
+
 for node in nodes {
     for dep in directDeps(node) {
-        precondition(byName[dep] != nil, "unknown dependency \(node.name) -> \(dep)")
-        precondition(byName[dep]!.level < node.level, "layering violation: \(node.name) -> \(dep)")   // G1
+        require(byName[dep] != nil, "unknown dependency \(node.name) -> \(dep)")
+        require(byName[dep].map { $0.level < node.level } ?? false, "layering violation: \(node.name) -> \(dep)")  // G1
     }
 }
 let agentForbidden: Set<String> = ["FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia",
@@ -293,13 +301,13 @@ let agentForbidden: Set<String> = ["FabricPresentation", "FabricUI", "FabricText
                                    "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch",
                                    "FabricTestScratchTesting", "FabricTestTime", "FabricTestStore",
                                    "FabricTestServer"]
-precondition(closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
-             "agent role reaches app-only code")                                                   // G3
+require(closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
+        "agent role reaches app-only code")                                                        // G3
 let testSupport: Set<String> = ["FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting",
                                 "FabricTestTime", "FabricTestStore", "FabricTestServer"]
-precondition(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support") // G4
-precondition(byName["Fabric"]!.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
-             "the executable only dispatches roles")                                               // G8
+require(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support") // G4
+require(byName["Fabric"]?.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
+        "the executable only dispatches roles")                                                    // G8
 
 // Targets are generated from `nodes`; test targets are appended: one `<Library>Tests` per library,
 // plus FabricIntegrationTests, FabricInteropTests, FabricSystemTests, FabricDesignTests (1.5). Every test target
@@ -307,9 +315,12 @@ precondition(byName["Fabric"]!.deps.sorted() == ["FabricAgentRole", "FabricAppRo
 // FabricTestStore when the library's closure holds FabricStore and FabricTestServer when it holds FabricAPI.
 ```
 
-`Package.swift` is the one file where `!` and `precondition` are allowed: a
-manifest failure is a build failure, which is the point. The orchestrator owns
-`Package.swift`; owners request rows.
+`Package.swift` refuses a broken graph through `require`, which writes the
+rule's message and exits with status 1: a manifest failure is a build failure,
+which is the point, and never a trap, which the system would report as a crash
+(F11). The manifest tests check that it holds no `precondition`, `fatalError`,
+`assert` or forced lookup. The orchestrator owns `Package.swift`; owners
+request rows.
 
 ### 1.4 Executables, bundle and WebRTC
 
@@ -648,6 +659,7 @@ the run's exit status (`scripts/lint/lib/Lint/RunFolder.pm`, CR-W13-24).
 | L41 Real devices in tests (ES 1.6.6, E5; docs/TESTING.md section 2 "Devices") | Test code (`Tests/`, the test-support targets and FabricHostKit) names none of the shipping app's device choices (`CallMediaConfiguration.app`, `configuration: .app`, `audio: .system`, `devices: .system`, `AppLaunchOptions.production.devices`, `SystemAlertSounds(`), no media viewer on screen (`MediaViewing(`, `AVMediaViewers(` or `QuickLookPresenter(` with `.onScreen`), no WebRTC factory of its own (`RTCPeerConnectionFactory(`), no sound output (`NSSound`, `NSBeep(`, `AVAudioPlayer`, `AVPlayer(`, `AVAudioEngine(`, `AudioServicesPlay…Sound`, the speech synthesizers), no capture or its prompts (`AVCaptureDevice`, `SCStream(`, `SCShareableContent`, `SCScreenshotManager`, `SCContentSharingPicker`, `CGRequestScreenCaptureAccess(`, Fabric's adapters over them) and no real notifications (`UNUserNotificationCenter`, `UserNotificationPresenter(`); a name outside a function `scripts/allow/L41.txt` lists with a tagged reason (`witness:`, `stand-in:`, `approved:`) is a finding named by its function (`scripts/lint/rules/L41.pm`). |
 | L42 Capability subjects (PLAN W15.2) | In `Tests/FabricCapabilityTests/` and `Sources/FabricTestHarness/Capability/`, an initialiser call or static factory (`open`, `start`, `launch`, `production`, `make…`, `create…`, `build…`, `compose…`) of a type declared by a production target of `Sources/` (not test support, FabricHostKit, FabricAgentAccessFixtures or an executable other than `Fabric`) that the scanned files do not declare themselves is a finding named by the type, also through a module-qualified name, a production type's nested type, an implicit member with a declared type or the scanned files' own typealias; the rule follows the tests into the test-support libraries they link and reports a reached helper's construction at the helper's line. `scripts/allow/L42.txt` lists the composition roots and boundary values a capability test or a helper it reaches may build, folder-wide by type, each tagged `root:`, `boundary:` or `value:` (`scripts/lint/rules/L42.pm`). |
 | L45 Input and focus (the product owner's rule of 2026-11-09; docs/TESTING.md section 2 "UI") | In every source of `Sources/`, `Tests/` and `scripts/` (Swift, C, Objective-C, shell, Python and AppleScript, outside `Fixtures/` and `scripts/research/`), with no allowlist: a global input post (an event posted to a tap, `CGEventPost`, `postToPSN`, a keyboard event built to post, `IOHIDPostEvent`, a pointer warp, an AppleScript keystroke or click); XCUI's clicks and keys anywhere and an XCUI launch or activation in `Tests/XCUI/`, outside the functions of a class of `Tests/XCUI/` whose `setUp` throws `XCTSkip` under `FABRIC_WINDOW_SCREEN=builtin` before it launches; a LaunchServices `open` without `-g`; `.activates = true` in test code and the platform probe. The merge gate lints the whole tree on every change, so these hold where no test the change selects reads the code (`scripts/lint/rules/L45.pm`). |
+| L48 Numbers from the wire (hostile-input audit A10) | In the production targets of `Sources/` (not the test-support targets, FabricBench, FabricHostKit or FabricAgentAccessFixtures), a line that decodes an integer from JSON (`Int64.self` or another fixed width, `.int64()`, or in a wire model `HintField.read(` into a property declared `HintField<Int64>`) goes through `WireNumber` (FabricCore) or `HintField.readCount` on the same line when it is in a wire model (`Sources/FabricProtocol/`, `Sources/FabricAPI/`, whose generated models get it from `scripts/gen-endpoints.rb`) or, anywhere else, decodes a member the wire names (a snake_case key, `age`, `ts`). `WireNumber` brings a count into 0 to a billion, a duration into 0 to a century, a timestamp into 1970 to 9999 (unknown outside it, or pinned to the edge for `origin_server_ts`, which every event carries), and any other integer into canonical JSON's range, so no arithmetic on a number a server sent can trap. `scripts/allow/L48.txt` lifts one member or function of one file whose value the app wrote itself or another bound already holds (`scripts/lint/rules/L48.pm`). |
 | L15 Role dispatch | `Sources/Fabric/` contains exactly `main.swift` (created by PLAN W0.7), byte-identical to `scripts/templates/main.swift` (G8, 1.4.1): it references only `LaunchRole`, `AgentRole` and the app entry `AppRole`, so the role is dispatched before any UI type is named: `switch LaunchRole.select(CommandLine.arguments) { case .agent: AgentRole.run(); case .app: AppRole.run() }` and nothing else. |
 
 ---
@@ -3501,8 +3513,9 @@ decryption) are begun where their work runs and ended.
 
 ### 7.6 Export and tests (contract; PN implements export, ES the menu item)
 
-- "Export Logs…" collects the subsystem's entries from `OSLogStore.local()`
-  (earlier and crashed instances included for admin users), falling back to
+- "Export Logs…" collects the subsystem's entries of the bundle's own processes
+  from `OSLogStore.local()` (earlier and crashed instances included for admin
+  users), falling back to
   the running app's and agent's per-process stores (PN 1.14), and scans the
   text for recovery-key-shaped and token-shaped strings and printed byte arrays
   (16 or more numbers separated by commas) before writing.

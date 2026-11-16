@@ -29,13 +29,16 @@ package import FabricStore
 package enum AccountModule: SchemaModule {
     /// `account`.
     package static let id = SchemaModuleID.account
-    /// Version 3: version 2 with `identity_session` (EI 1.37). Version 2 added `credentials.access`,
+    /// Version 4: version 3 whose `credentials.refresh_state` may hold `RefreshState.refused` (3), the refused refresh
+    /// token's mark that a new owner reads, so the session ends with the cause the first owner saw (EI 1.10); an older
+    /// build would read the code as a corrupt row, so it is refused the store instead. Version 3: version 2 with
+    /// `identity_session` (EI 1.37). Version 2 added `credentials.access`,
     /// `identity_binding.gate_basis` and the `guest_upgrade` journal (EI 1.36). An older build fails `schemaTooNew` on a
     /// store of a newer version (backbone 3.8), so it never owns a guest or an identity token it does not know.
-    package static let currentVersion = SchemaVersion.third
-    /// Every build that knows version 3 reads it (the account store is fenced: an older build refuses a newer module).
+    package static let currentVersion = SchemaVersion.fourth
+    /// Every build that knows version 4 reads it (the account store is fenced: an older build refuses a newer module).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 3 writes it.
+    /// Every build that knows version 4 writes it.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `account`.
     package static let creation: [StaticString] = [
@@ -65,7 +68,7 @@ package enum AccountModule: SchemaModule {
           access_token   BLOB    NOT NULL,   -- sealed AccessToken
           refresh_token  BLOB,               -- sealed RefreshToken; NULL when the server issued none
           oauth_session  BLOB,               -- sealed OAuthSession; NULL for legacy
-          refresh_state  INTEGER NOT NULL,   -- RefreshState
+          refresh_state  INTEGER NOT NULL,   -- RefreshState: 1 idle, 2 inFlight, 3 refused (version 4)
           refresh_due_at INTEGER,            -- ServerInstant ms: issue time plus half the lifetime
           expires_at     INTEGER,            -- ServerInstant ms: issue time plus the lifetime
           access         INTEGER NOT NULL DEFAULT 1, -- TokenAccess: 1 member, 2 guest; an unknown code reads as guest
@@ -97,7 +100,8 @@ package enum AccountModule: SchemaModule {
     ]
     /// Version 1 to 2: the token's access (an existing row is a member's, the column's default), the gate's basis (an
     /// existing gate was confirmed with the server marker, the default) and the empty upgrade journal (EI 1.36). Version
-    /// 2 to 3: the empty identity session table (EI 1.37), so the first identity feature registers. Schema only.
+    /// 2 to 3: the empty identity session table (EI 1.37), so the first identity feature registers. Version 3 to 4: no
+    /// statement; the version only marks that `refresh_state` may hold `refused`, which no existing row does. Schema only.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -126,6 +130,7 @@ package enum AccountModule: SchemaModule {
                 """
             ],
             followUp: .schemaOnly),
+        MigrationStep(from: .third, statements: [], followUp: .schemaOnly),
     ]
 }
 

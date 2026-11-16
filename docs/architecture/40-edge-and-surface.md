@@ -2874,7 +2874,14 @@ rechecked after 6 hours. Each URI is validated alone (`stun`, `stuns`, `turn`,
 stripped from `stun`); invalid URIs are dropped with a `notice` line and the
 call proceeds with the rest, because one invalid URI makes WebRTC reject the
 whole configuration (V8). This is an idempotent read with an in-memory cache,
-not an intent (6.2 F-6).
+not an intent (6.2 F-6). The fetch runs as a task of its own: a ring only
+starts it (the intake and the rings still open at launch), and a call being set
+up waits for it at most `setupPatience` (3 s), then prepares its media with what
+the entry holds (none while it is empty) and the fetch goes on for later calls.
+The app's requests carry the account's token only once it owns the account, so
+at launch, while the agent still yields, the fetch can wait for the hand-over;
+without the bound an answer to a call ringing at launch waited for it until the
+invite ran out.
 
 #### 1.6.5 The media engine protocol
 
@@ -3264,9 +3271,18 @@ package indirect enum RichInline: Sendable, Hashable {
   `matrix.to` permalinks (to mentions or event links), bare Matrix identifiers
   (`@user:server`, `#alias:server`, `!room:server`) by the spec grammar;
   trailing `.,:;!?` and unbalanced closing brackets and quotes trimmed; never
-  inside code. A link whose visible text is itself a URL with a different host
-  than its target gets a "destination differs" marker, and opening it confirms
-  the real target.
+  inside code. A link whose visible text is itself an address (a URL, or a
+  word that reads as a host name such as `yourbank.com`) that is not plainly its
+  target's host gets a "destination differs" marker (`LinkDisclosure`); hosts
+  are compared by `ComparableHost` after normalising case, one trailing dot,
+  Punycode (read in both forms), percent-encoding, full-width letters and a
+  leading `www.`, and a host holding a direction or invisible formatting
+  character, a mixed-script label or a slash look-alike never counts as the
+  shown one. An address that misleads whatever the text says (a name before an
+  `@`, a look-alike host) is marked too. A click, Open Link and VoiceOver's
+  press on a marked link ask first, naming the real host, with Cancel the
+  default; a link's tooltip shows the address it goes to, with direction and
+  invisible characters percent-encoded.
 - `MatrixLink.parse(_:)` is the one parser of matrix.to permalinks and
   `matrix:` URIs (CR-W14-35): it returns the target (`MentionTarget`) and,
   for a `matrix:` URI only, its `action` (`MatrixURIAction.join` or
@@ -4595,8 +4611,9 @@ against itself; nio and tuwunel remain the counterparts behind the app.
   `ui.mainThreadStall` (6.4).
 - Export Logs… (Help menu, and Settings → Advanced): a SwiftUI sheet states
   what is included and that private values are redacted; `NSSavePanel`; PN's
-  exporter writes the file off-main from `OSLogStore.local()`, which includes
-  earlier and crashed instances of the app and the agent for admin users, and
+  exporter writes the file off-main from `OSLogStore.local()`, kept to the
+  bundle's own processes, which includes earlier and crashed instances of the
+  app and the agent for admin users, and
   falls back to the running processes' stores with a note otherwise (backbone
   7.6). ES tests: `exportLogsAfterAppCrashContainsCrashedInstanceEntries`
   (system suite: the app host logs a marker, is killed with SIGKILL, relaunches

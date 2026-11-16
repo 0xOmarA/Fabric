@@ -2101,7 +2101,16 @@ Algorithm for batch B (oldest first) at a site:
    already follows with it (a bootstrap chunk of the room's latest events
    that repeats the newest stored event at its end), the same. A gap (or
    nothing) right before the known event keeps the rule above: the run fills
-   that gap (BB CR-W13-3).
+   that gap (BB CR-W13-3). A run whose every event the server withheld while
+   the account ignored its sender (`unignored_user`, 9.9: a user no longer
+   ignored, an event sent no later than the last millisecond of the second the
+   unignoring response's `Date` names) is not news of the stream: the server
+   left it out of the stream and out of every page, so a bootstrap chunk or a
+   sync computed after the Unblock carries it among events the stream did
+   deliver. The repeated event anchors it like any known neighbour and the run
+   goes right before it, in the server's order (the late snapshot after an
+   Unblock, 2026-11-15); moved after it, the person's messages from the block
+   would sit below newer ones at the end of the conversation for good.
 3. **Merge sequences.** If B's known events lie in more than one sequence
    (for example `main` and an island), the island's items are re-keyed into
    `main` around the known anchor (O(island)), the island's facing gap is
@@ -2589,6 +2598,12 @@ thread list of the account), so all views share one single flight and one set of
 slots and none holds the writer of an ended lease; a fetch asked while another
 process owns answers `unavailable(.ownershipLost)` and stores nothing, and the
 view asks again at a later frame (CR-W10-7).
+The thread list hands the roots it lacks to `MissingEventFetches`, which fetches
+each in the background, so no read of the list waits on a request, and asks
+again for one that answered `unavailable` after the `bestEffort` backoff of its
+attempt (capped at 600 s) on the process's continuous clock: a failed root is
+never left a placeholder for good, and the loader's retry instants still decide
+whether a request goes out.
 
 ### 8.9 Bundled aggregations
 
@@ -2751,12 +2766,25 @@ package enum RoomEncryption: Sendable, Equatable {
 | Valid `m.room.encryption` (any source, including the timeline) | `encrypted` | `encrypted` | unchanged (settings of the first event kept; a later event with a different algorithm is ignored for sending and logged) |
 | Complete snapshot without the key, or `GET /state/m.room.encryption/` answered 404 | `unencrypted` | `unencrypted` | `encrypted(downgrade: .encryptionStateMissingOrInvalid)` |
 | Invalid `m.room.encryption` content, redaction of it | `unknown` | `unknown` | `encrypted(downgrade: ...)` |
-| Fabric created the room with encryption in `initial_state`, or joined it by an invitation whose state shows encryption | expected encrypted from the transaction that queues the creation or records the invitation, with the people invited: no snapshot, gap fill, state reset or 404 writes `unencrypted` for such a room, and its state counts as complete only with the encryption event and a member event for every invited person | | |
+| Fabric created the room with encryption in `initial_state`, or joined it by an invitation whose state shows encryption, or turned its encryption on (any `sync.setState` of `m.room.encryption`: Room Settings' Turn On, an agent's change) | expected encrypted from the transaction that queues the creation, records the invitation or queues the change, with the people invited: no snapshot, gap fill, state reset or 404 writes `unencrypted` for such a room, and its state counts as complete only with the encryption event and a member event for every invited person | expected encrypted from the transaction that queues the change, as from `unknown` | |
 
 (Until 2026-11-15 the last row read "`encrypted` once observed in sync, never
 assumed before". A sync answered between the creator's join and the
 encryption event then wrote `unencrypted` from a partial state, and the first
 message queued at creation went out in clear.)
+
+Turning encryption on holds the room from the press, for every kind of event
+this account sends into it (messages, files, reactions, call signalling on the
+call's own lane, verification): whether or not the server has the change or
+has echoed it, a send waits for the room's encryption event or is encrypted,
+and the last check refuses clear bytes for it. The change's own ten-second
+wait for its echo, and its read-back, decide only that the change was made,
+never that the room may get plaintext. A change that fails leaves the room
+held: nothing goes in clear, and its sends wait until the change is tried
+again and lands, or end not sent at their bound (until 2026-11-16 nothing
+marked the room before the echo: a call's invite went out in clear at once,
+and a message after an echo slower than ten seconds; `EncryptionTurnedOnHereTests`,
+`EncryptionTurnedOnRigTests`, `EncryptionTurnedOnCapabilityTests`).
 
 A send never chooses plaintext unless the state is `unencrypted`; `unknown`
 makes the send intent fetch the state event first (C86). A send into a room

@@ -18,7 +18,7 @@ struct SetDisplayNameToolTests {
     func setDisplayNameReachesBobThenIsAlreadyDone(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let alice = kit.world.alice.user.userID
             let name = "Alice From The Agent"
             let arguments: JSONObject = ["display_name": .string(name)]
@@ -55,7 +55,7 @@ struct SetDisplayNameToolTests {
     @Test func setDisplayNameFallsBackToTheMemberEventsWhenTheProfileDoesNotAnswer() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let arguments: JSONObject = ["display_name": "Alice Without A Profile"]
             let call = try await kit.callReadingItsNews("set_display_name", arguments, through: client)
             let set = try await kit.report(of: call, through: client)

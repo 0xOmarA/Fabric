@@ -28,6 +28,8 @@ package final class RoomPaneController: NSViewController {
     package private(set) var content = PaneContent.status("")
     /// The banner shown above the timeline, if any.
     private var banner: NSView?
+    /// The timeline whose trust statement the composer's trust row follows.
+    private weak var trustFollowed: TimelineModel?
     /// The composer's surface at the card's foot: the shown room's composer, or the bar in its place ([C55], [C60]).
     package let composerSurface: ComposerSurfaceView
     /// The status line shown instead of a room.
@@ -50,6 +52,9 @@ package final class RoomPaneController: NSViewController {
     package var accountUI: () -> AccountUIScope? = { nil }
     /// Opens destinations a link or pill names.
     package var navigate: (LinkResolution) -> Void = { _ in }
+    /// Opens a web link of a message (a click, the link's Open Link, VoiceOver's press), asking first when its text shows
+    /// another address than the one it goes to; the window sets it.
+    var openLink: (LinkTarget) -> Void = { _ in }
     /// Hands a URL to the window's opener (the system's in the shipping app, a recorder in a test copy and in tests):
     /// Open in Maps' Apple Maps link.
     package var openExternal: (URL) -> Void = { _ in }
@@ -99,6 +104,9 @@ package final class RoomPaneController: NSViewController {
     /// Review Devices… on a message the trust policy holds back: the window shows the person whose changed identity
     /// holds it, so the user can verify them (DESIGN 3.12.2, C69).
     package var reviewDevices: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Review Devices… on the composer's trust row: the window shows the first person whose identity changed, so the
+    /// user can verify them (DESIGN 3.11.8, 3.14.6).
+    package var reviewChangedIdentities: (TimelineKey) -> Void = { _ in }
     /// Send Anyway on a message the trust policy holds back: the window accepts the changed identities of exactly the
     /// people its row names, which sends it once no one else holds it (DESIGN 3.12.2, EI 1.18).
     package var sendAnyway: (TransactionId, [HeldPerson], TimelineKey) -> Void = { _, _, _ in }
@@ -166,6 +174,15 @@ package final class RoomPaneController: NSViewController {
             }
             self.composerSurface.replyPreviewMayHaveChanged()
             self.inlineEditRowsChanged()
+            if self.trustFollowed !== self.timeline.model {
+                self.followTrust(of: self.timeline.model)
+            }
+        }
+        composerSurface.reviewDevices = { [weak self] in
+            guard let self, let key = self.timeline.model?.key else {
+                return
+            }
+            self.reviewChangedIdentities(key)
         }
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true
@@ -509,6 +526,20 @@ extension RoomPaneController: TimelineActionHandling {
         }
     }
 
+    /// Follows `model`'s trust statement into the composer's trust row (DESIGN 3.11.8, 3.14.6): shows it now and at each
+    /// change for as long as `model` is the timeline shown; a timeline with no statement (a thread's) leaves the row quiet.
+    private func followTrust(of model: TimelineModel?) {
+        trustFollowed?.trust?.changed = nil
+        trustFollowed = model
+        model?.trust?.changed = { [weak self, weak model] state in
+            guard let self, let model, self.trustFollowed === model else {
+                return
+            }
+            self.composerSurface.showTrust(state)
+        }
+        composerSurface.showTrust(model?.trust?.state ?? .quiet)
+    }
+
     /// Whether the conversation's transcript, and the composer under it, are drawn.
     private var drawsOwnTranscript: Bool {
         !self.timeline.view.isHiddenOrHasHiddenAncestor
@@ -585,7 +616,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .mention(let mention, let action):
             navigate(DestinationParser.resolve(MatrixLink(target: mention, action: action), in: timeline.account))
         case .link(let link):
-            navigate(.external(link.url))
+            openLink(link)
         case .spoiler, .disclosure:
             break
         }

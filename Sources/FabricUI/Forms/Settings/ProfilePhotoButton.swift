@@ -100,7 +100,6 @@ package final class ProfilePhotoButton: NSView {
             spinner.stopAnimation(nil)
         }
         setAccessibilityRole(look.offersMenu ? .button : .image)
-        setAccessibilityCustomActions(look.offersMenu ? customActions() : nil)
         if !look.offersMenu, focused, let window = FormKit.window(of: self) {
             window.makeFirstResponder(nil)
         }
@@ -130,10 +129,18 @@ package final class ProfilePhotoButton: NSView {
         return menu
     }
 
+    /// The button's VoiceOver actions while it offers its menu, none otherwise. The class answers them itself, as the
+    /// timeline's rows do: an assistive application out of process listed only the press of a photo whose actions were
+    /// set with `setAccessibilityCustomActions(_:)` (row B20, 2026-11-15), so VoiceOver could not choose or remove a photo.
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        look.offersMenu ? customActions() : nil
+    }
+
     /// The button's VoiceOver actions, named as 3.24.2 names them.
     private func customActions() -> [NSAccessibilityCustomAction] {
         var actions = [
             NSAccessibilityCustomAction(name: AccountFormCopy.choosePhotoAction) { [weak self] in
+                Log.ui.notice("profile photo: Choose Photo taken through Accessibility")
                 self?.onChoose()
                 return true
             }

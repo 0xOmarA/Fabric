@@ -26,17 +26,20 @@ package import FabricStore
 package enum E2EEModule: SchemaModule {
     /// `e2ee`.
     package static let id = SchemaModuleID.e2ee
-    /// Version 6: version 5 with `backup_keys_mark` (the etag and count of the backup's keys as the last version read saw
-    /// them). Version 5 added `import_held_copy` (an imported key file's sessions whose owner is not known yet, sealed).
+    /// Version 8: version 7 with `withheld_share.from_index` and `withheld_share.reason` (from which message each device
+    /// was entitled to the key, and why it did not get it) and its rows for users whose device list had not arrived.
+    /// Version 7 added `withheld_share` (every device an outbound session's key was withheld from, kept after
+    /// rotation, so a sent message names the people whose devices cannot read it). Version 6 added `backup_keys_mark` (the
+    /// etag and count of the backup's keys as the last version read saw them). Version 5 added `import_held_copy` (an imported key file's sessions whose owner is not known yet, sealed).
     /// Version 4 added `backup_held_copy` and `backup_fetch_asked` (the backup's copies of sessions whose owner is not
     /// known yet, and the sessions an on-demand fetch already asked for); version 3 added
     /// `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added `held_signature_refusal` and
     /// `retired_salvage` (PLAN W12.5).
-    package static let currentVersion = SchemaVersion.sixth
-    /// Every build that knows version 6 reads it (the account store is fenced: an older build fails `schemaTooNew`,
+    package static let currentVersion = SchemaVersion.eighth
+    /// Every build that knows version 8 reads it (the account store is fenced: an older build fails `schemaTooNew`,
     /// opens the store read-only and waits for a newer build, backbone 3.8).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 6 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
+    /// Every build that knows version 8 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
     /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `e2ee`, in section order.
@@ -44,6 +47,7 @@ package enum E2EEModule: SchemaModule {
         E2EETables.olm + E2EETables.devicesAndTrust + E2EETables.megolm + E2EETables.decryption
         + E2EETables.requestsAndVerification + E2EETables.backupAndJournal + E2EETables.salvageAndHeldSignatures
         + E2EETables.sharingPolicy + E2EETables.heldBackupCopies + E2EETables.heldImportCopies + E2EETables.backupKeysMark
+        + E2EETables.withheldShares + E2EETables.withheldShareReasons
     /// FabricAccount's `account`: EI reads and writes `identity_binding` (the custody watermark and gate, and
     /// `device_since` on the first sync batch that carries the server's time), so a store without it would fail there.
     package static let requires = [IdentityBindingStore.accountModule]
@@ -51,13 +55,17 @@ package enum E2EEModule: SchemaModule {
     /// sharing policy; each created empty (schema only). Version 3 to 4: the held backup copies' two tables, and the
     /// restore made to run again over the rooms it finished (`E2EETables.heldBackupCopiesStep`). Version 4 to 5: the held
     /// import copies' table, created empty. Version 5 to 6: the backup keys' mark, created empty (the next version read
-    /// fills it, and the first mark is never taken for a change).
+    /// fills it, and the first mark is never taken for a change). Version 6 to 7: the withheld shares' table, created empty
+    /// (a message sent before the upgrade names no one; one sent after names everyone its key was withheld from). Version 7
+    /// to 8: the record's two columns, added with the defaults that mark a version 7 row (`from_index` 0, `reason` 0).
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: E2EETables.sharingPolicy, followUp: .schemaOnly),
         MigrationStep(from: .third, statements: E2EETables.heldBackupCopiesStep, followUp: .schemaOnly),
         MigrationStep(from: .fourth, statements: E2EETables.heldImportCopies, followUp: .schemaOnly),
         MigrationStep(from: .fifth, statements: E2EETables.backupKeysMark, followUp: .schemaOnly),
+        MigrationStep(from: .sixth, statements: E2EETables.withheldShares, followUp: .schemaOnly),
+        MigrationStep(from: .seventh, statements: E2EETables.withheldShareReasons, followUp: .schemaOnly),
     ]
 }
 

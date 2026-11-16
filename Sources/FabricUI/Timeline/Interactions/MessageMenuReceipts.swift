@@ -10,6 +10,11 @@ internal import FabricSync
 /// - on a message the account sent, one row that is not clickable with where it stands: "Sending…" or a wait while it is
 ///   on its way, "Delivered 9:14 AM" once its server has it, "Not delivered · Limit reached" with the full reason under
 ///   it when it failed;
+/// - on a message the account sent that some people's devices cannot read (this Mac withheld its key from them,
+///   `UnreadablePerson`), one row per person under the delivery row, not clickable, with what the user can do under it:
+///   "Ava Chen can't read this on a device they haven't verified" over "Ask them to verify their devices. Your next
+///   messages will reach them."; at most five people, then "3 more people can't read this on some of their devices". The
+///   sent row itself stays an ordinary message, so no send alarms;
 /// - on every stored message, "Seen by 3", which opens the list of who has read up to or past it, newest receipt first,
 ///   each with Slack's default avatar, their name and when they read it, at most 20 named and then a quiet "and 4 more"
 ///   row; "Not seen yet" (not clickable) while nobody has. The account itself and the message's sender never count, and
@@ -100,6 +105,80 @@ package final class MessageMenuReceipts {
     }
 
     // MARK: Filling
+
+    /// The most people the rows of who cannot read the message name; the rest are counted in one row.
+    package static let namedUnreadable = 5
+
+    /// The rows naming who cannot read the message, under the delivery row (tests read them).
+    package private(set) var unreadable: [NSMenuItem] = []
+
+    /// Puts the rows of `people`, who cannot read the message, under the delivery row; nothing when everyone can or the
+    /// section has no delivery row.
+    package func showUnreadable(_ people: [UnreadablePerson]) {
+        guard let menu, let delivery, unreadable.isEmpty, let index = menu.items.firstIndex(of: delivery) else {
+            return
+        }
+        unreadable = Self.rows(of: people)
+        for (offset, item) in unreadable.enumerated() {
+            menu.insertItem(item, at: index + 1 + offset)
+        }
+    }
+
+    /// The rows of `people`: one per person and reason with what the user can do under it, at most `namedUnreadable`
+    /// people, then the count of the others.
+    package static func rows(of people: [UnreadablePerson]) -> [NSMenuItem] {
+        var named: [UserId] = []
+        var rows: [NSMenuItem] = []
+        for person in people {
+            if !named.contains(person.user) {
+                guard named.count < namedUnreadable else {
+                    continue
+                }
+                named.append(person.user)
+            }
+            let words = Self.words(of: person)
+            let item = MessageMenu.styledItem(title: words.title, symbol: .exclamationmarkShield)
+            item.subtitle = words.fix
+            item.isEnabled = false
+            item.setAccessibilityLabel(words.title + ". " + words.fix)
+            rows.append(item)
+        }
+        let others = Set(people.map(\.user)).subtracting(named).count
+        if others > 0 {
+            let title = others == 1 ? L10n.actionsMenuUnreadableMoreOne() : L10n.actionsMenuUnreadableMore(count: others)
+            let more = MessageMenu.styledItem(title: title, symbol: .exclamationmarkShield)
+            more.isEnabled = false
+            rows.append(more)
+        }
+        return rows
+    }
+
+    /// The row's words for `person` and what the user can do.
+    static func words(of person: UnreadablePerson) -> (title: String, fix: String) {
+        switch person.reason {
+        case .unsignedDevices(let count):
+            (
+                count == 1
+                    ? L10n.actionsMenuUnreadableUnsignedOne(person: person.name) : L10n.actionsMenuUnreadableUnsignedMany(person: person.name, count: count),
+                L10n.actionsMenuUnreadableUnsignedFix()
+            )
+        case .noVerification:
+            (L10n.actionsMenuUnreadableNoVerification(person: person.name), L10n.actionsMenuUnreadableNoVerificationFix())
+        case .unverifiedPerson:
+            (L10n.actionsMenuUnreadableUnverifiedPerson(person: person.name), L10n.actionsMenuUnreadableUnverifiedPersonFix())
+        case .unreachable(let count):
+            (
+                count == 1
+                    ? L10n.actionsMenuUnreadableUnreachableOne(person: person.name)
+                    : L10n.actionsMenuUnreadableUnreachableMany(person: person.name, count: count),
+                L10n.actionsMenuUnreadableUnreachableFix()
+            )
+        case .serverUnreachable:
+            (L10n.actionsMenuUnreadableServerUnreachable(person: person.name), L10n.actionsMenuUnreadableServerUnreachableFix())
+        case .devicesPending:
+            (L10n.actionsMenuUnreadablePending(person: person.name), L10n.actionsMenuUnreadablePendingFix())
+        }
+    }
 
     /// Fills the Seen by row with `seen`, read when the menu opened: the count and its list, "Not seen yet", or nothing
     /// where the store cannot say. A person chosen in the list sends `selector` to `target` with their `UserId` boxed as
