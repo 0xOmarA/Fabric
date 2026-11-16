@@ -78,7 +78,7 @@ struct ServerACLCardsCompositionTests {
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
         let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
         let words = Self.words(in: card)
-        open.scene.prompts.textAnswers = ["fabric.test", "evil.example"]
+        open.scene.prompts.textAnswer = "fabric.test"
 
         // Act
         Self.button(L10n.roomAdminBlockServer(), in: card)?.performClick(nil)
@@ -87,6 +87,7 @@ struct ServerACLCardsCompositionTests {
         let askedOwn = open.scene.prompts.confirmations.count
         let afterOwn = try await Self.edits(open)
         let again = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
+        open.scene.prompts.textAnswer = "evil.example"
         Self.button(L10n.roomAdminBlockServer(), in: again)?.performClick(nil)
         await open.scene.settle(untilAsync: { (try? await Self.edits(open))?.isEmpty == false })
         let edits = try await Self.edits(open)
@@ -186,13 +187,14 @@ struct ServerACLCardsCompositionTests {
         let tab = try await Self.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
         let card = try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab))
         let words = Self.words(in: card)
-        open.scene.prompts.textAnswers = ["nobody.example", "policy.example"]
+        open.scene.prompts.textAnswer = "nobody.example"
 
         // Act
         Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let said = open.scene.prompts.informations
         let readsBefore = open.scene.transport.requests(.get, "/.well-known/matrix/policy_server").count
+        open.scene.prompts.textAnswer = "policy.example"
         Self.button(L10n.roomAdminPolicySet(), in: try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab)))?.performClick(nil)
         await open.scene.settle(untilAsync: { (try? await open.recordedPayloads(of: SetStateKind.self))?.isEmpty == false })
         let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)

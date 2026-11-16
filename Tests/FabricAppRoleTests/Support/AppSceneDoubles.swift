@@ -1082,24 +1082,6 @@ final class ScriptedPrompts: WindowPrompting {
     /// Prompts answering cancel to everything until told otherwise.
     init() {}
 
-    /// The answers to text questions, in order; a question asked when none is left is cancelled.
-    var textAnswers: [String] = []
-    /// The text questions asked, in order.
-    private(set) var textQuestions: [FabricAppRole.Confirmation] = []
-
-    /// Records the text question and answers the next of `textAnswers`, or cancels it.
-    func askForText(
-        _ question: FabricAppRole.Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
-    ) -> ShownPrompt {
-        textQuestions.append(question)
-        guard !textAnswers.isEmpty else {
-            answer(.cancelled)
-            return .gone
-        }
-        answer(.confirmed(reason: textAnswers.removeFirst()))
-        return .gone
-    }
-
     /// Records the question and answers it, or holds it open.
     func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirmations.append(question)
