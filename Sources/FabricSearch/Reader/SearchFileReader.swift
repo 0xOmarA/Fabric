@@ -110,10 +110,11 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         var hits: [RankedHit] = []
         for (index, item) in present.enumerated() {
             let standing = index < answer.standings.count ? answer.standings[index] : .withheld(.noRecord)
-            if case .withheld(let reason) = standing {
+            switch standing {
+            case .withheld(let reason):
                 refused.append((item.record.key, reason))
-            } else {
-                hits.append(RankedHit(record: item.record, score: item.entry.score, matches: []))
+            case .shown(let shown):
+                hits.append(RankedHit(record: item.record, score: item.entry.score, matches: [], standing: shown))
             }
         }
         return Judged(hits: hits, refused: refused, reads: answer.reads)

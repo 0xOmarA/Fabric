@@ -122,21 +122,31 @@ struct StoreAgrees: SearchAuthority {
     }
 }
 
-/// An account store that refuses the events it is told to, and records what it was asked.
+/// An account store that refuses the events it is told to, answers others with the standing it is given (current
+/// by default), and records what it was asked.
 final class StoreRefuses: SearchAuthority {
     /// The events refused, with why.
     let refusals: [EventId: WithheldReason]
+    /// The standings of events shown other than current.
+    let shown: [EventId: ShownHit]
     /// Every event asked about, in order.
     private(set) var asked: [EventId] = []
 
-    /// A store refusing `refusals`.
-    init(_ refusals: [EventId: WithheldReason]) {
+    /// A store refusing `refusals` and answering `shown`.
+    init(_ refusals: [EventId: WithheldReason], shown: [EventId: ShownHit] = [:]) {
         self.refusals = refusals
+        self.shown = shown
     }
 
     func standing(of records: [SearchRecord]) throws(StoreFailure) -> AuthorityAnswer {
         asked += records.map(\.event)
-        return AuthorityAnswer(standings: records.map { refusals[$0.event].map(HitStanding.withheld) ?? .current }, reads: Int64(records.count))
+        let standings = records.map { record -> HitStanding in
+            if let reason = refusals[record.event] {
+                return .withheld(reason)
+            }
+            return shown[record.event].map(HitStanding.shown) ?? .current
+        }
+        return AuthorityAnswer(standings: standings, reads: Int64(records.count))
     }
 }
 

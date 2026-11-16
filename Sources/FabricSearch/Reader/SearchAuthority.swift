@@ -4,8 +4,8 @@ package import FabricStore
 /// Why a hit was kept from the page (review of the sealed file layer, finding 6): the search file is advisory, and
 /// what the account store says at the moment a page leaves the reader decides.
 package enum WithheldReason: Sendable, Hashable, CaseIterable {
-    /// The conversation is not joined (left, banned, invited, knocked, or unknown to the store).
-    case notJoined
+    /// The person may not read the conversation: banned, only invited or knocking, or unknown to the store.
+    case notReadable
     /// The conversation was forgotten; its history is being deleted.
     case forgotten
     /// The store holds the event in another conversation than the record says.
@@ -18,20 +18,47 @@ package enum WithheldReason: Sendable, Hashable, CaseIterable {
     case noRecord
 }
 
+/// The person's relation to a shown hit's conversation.
+package enum HitConversation: Sendable, Hashable {
+    /// Joined.
+    case joined
+    /// Left (or removed): still findable, and the result says so (the lead's decision of 2026-11-17).
+    case left
+}
+
+/// Whether the store still holds a shown hit's event.
+package enum HitEvent: Sendable, Hashable {
+    /// The store holds it as the record says.
+    case held
+    /// Eviction deleted it; the search record is the only copy of its text, and the card is drawn from the record.
+    case evicted
+}
+
+/// What the store says of a hit it lets through.
+package struct ShownHit: Sendable, Hashable {
+    /// The conversation's standing.
+    package let conversation: HitConversation
+    /// The event's standing.
+    package let event: HitEvent
+
+    /// A standing from its parts.
+    package init(conversation: HitConversation, event: HitEvent) {
+        self.conversation = conversation
+        self.event = event
+    }
+}
+
 /// What the account store says of one hit.
 package enum HitStanding: Sendable, Hashable {
-    /// The store holds the event as the record says, in a joined conversation.
-    case current
-    /// The store no longer holds the event (eviction keeps the search record by design), the conversation is joined
-    /// and not forgotten, and the store knows of no change since.
-    case evicted
+    /// The hit may be shown, as this says.
+    case shown(ShownHit)
     /// The hit must not be shown or returned.
     case withheld(WithheldReason)
 
-    /// Whether the hit may be shown.
-    package var shown: Bool {
-        if case .withheld = self { false } else { true }
-    }
+    /// Joined, the event held as the record says.
+    package static let current = HitStanding.shown(ShownHit(conversation: .joined, event: .held))
+    /// Joined, the event evicted, and the store knows of no change since.
+    package static let evicted = HitStanding.shown(ShownHit(conversation: .joined, event: .evicted))
 }
 
 /// The account store's answer for a page's records, and the point reads it took.
@@ -66,25 +93,32 @@ package enum StoreSearchAuthority {
     /// The standings of `records` in `snapshot`.
     package static func standing(of records: [SearchRecord], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> AuthorityAnswer {
         var reads: Int64 = 0
-        var rooms: [RoomId: HitStanding] = [:]
+        var rooms: [RoomId: RoomVerdict] = [:]
         var standings: [HitStanding] = []
         for record in records {
-            let room: HitStanding
+            let room: RoomVerdict
             if let known = rooms[record.room] {
                 room = known
             } else {
                 let found = try snapshot.query(RoomStandingQuery.byID, Parameters(record.room.rawValue, forgetJob, Array(record.room.rawValue.utf8))).first
                 reads += 1
-                room = Self.standing(of: found)
+                room = Self.verdict(of: found)
                 rooms[record.room] = room
             }
-            guard room.shown else {
-                standings.append(room)
+            guard case .readable(let conversation) = room else {
+                if case .withheld(let reason) = room {
+                    standings.append(.withheld(reason))
+                }
                 continue
             }
             let event = try snapshot.query(EventStandingQuery.byID, record.event.rawValue).first
             reads += 1
-            standings.append(Self.standing(of: record, event: event))
+            switch Self.verdict(of: record, event: event) {
+            case .success(let held):
+                standings.append(.shown(ShownHit(conversation: conversation, event: held)))
+            case .failure(let refusal):
+                standings.append(.withheld(refusal.reason))
+            }
         }
         return AuthorityAnswer(standings: standings, reads: reads)
     }
@@ -93,30 +127,52 @@ package enum StoreSearchAuthority {
     /// FabricSync, which FabricSearch cannot import).
     static let forgetJob = "compaction"
 
-    /// A conversation's standing from its row.
-    private static func standing(of room: RoomStanding?) -> HitStanding {
-        guard let room, room.membership == OwnMembership.joined.rawValue else {
-            return .withheld(.notJoined)
+    /// A conversation's verdict from its row: joined and left are readable (a left conversation's messages stay
+    /// findable), anything else is not.
+    private static func verdict(of room: RoomStanding?) -> RoomVerdict {
+        guard let room else {
+            return .withheld(.notReadable)
         }
-        return room.forgotten ? .withheld(.forgotten) : .current
+        if room.forgotten {
+            return .withheld(.forgotten)
+        }
+        switch OwnMembership(rawValue: room.membership) {
+        case .joined: return .readable(.joined)
+        case .left: return .readable(.left)
+        case .invited, .knocked, .banned, nil: return .withheld(.notReadable)
+        }
     }
 
-    /// A hit's standing from its event's row.
-    private static func standing(of record: SearchRecord, event: EventStanding?) -> HitStanding {
+    /// A hit's event verdict from its row.
+    private static func verdict(of record: SearchRecord, event: EventStanding?) -> Result<HitEvent, Refusal> {
         guard let event else {
-            return .evicted
+            return .success(.evicted)
         }
         guard event.room == record.room.rawValue else {
-            return .withheld(.otherConversation)
+            return .failure(Refusal(reason: .otherConversation))
         }
         guard let redaction = event.redaction else {
-            return .evicted
+            return .success(.evicted)
         }
         if redaction == RedactionState.redacted.rawValue {
-            return .withheld(.deleted)
+            return .failure(Refusal(reason: .deleted))
         }
-        return event.contentVersion == record.contentVersion ? .current : .withheld(.otherVersion)
+        return event.contentVersion == record.contentVersion ? .success(.held) : .failure(Refusal(reason: .otherVersion))
     }
+}
+
+/// What the store says of a conversation.
+private enum RoomVerdict {
+    /// Its messages may be shown, with the person's relation to it.
+    case readable(HitConversation)
+    /// None of its messages may be shown.
+    case withheld(WithheldReason)
+}
+
+/// Why an event's hit is refused.
+private struct Refusal: Error {
+    /// The reason.
+    let reason: WithheldReason
 }
 
 /// A conversation's own membership and whether it waits to be forgotten.

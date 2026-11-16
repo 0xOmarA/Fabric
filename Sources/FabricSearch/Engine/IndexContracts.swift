@@ -188,12 +188,16 @@ package struct RankedHit: Sendable, Equatable {
     package let score: Double
     /// What to mark in its text.
     package let matches: [MatchSpan]
+    /// What the account store said of it: a left conversation is shown and says so; an evicted event's card is drawn
+    /// from the record alone.
+    package let standing: ShownHit
 
     /// A hit from its parts.
-    package init(record: SearchRecord, score: Double, matches: [MatchSpan]) {
+    package init(record: SearchRecord, score: Double, matches: [MatchSpan], standing: ShownHit) {
         self.record = record
         self.score = score
         self.matches = matches
+        self.standing = standing
     }
 }
 
