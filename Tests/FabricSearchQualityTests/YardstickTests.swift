@@ -162,22 +162,19 @@ struct TodaysSearchTests {
     /// The rules and statements today's search breaks, with what a person sees.
     static let knownFailures: [String: String] = [
         "wholeWordsOnly":
-            "a word of three letters or more matches inside other words: \"search\" lists messages that only say \"research\" (the owner's first report)",
-        "wholeWordAboveInsideWord":
-            "results are newest first whatever they hold: for \"search\" the first hit says \"research\" and the message that is the answer comes 63rd",
+            "a word also matches the beginning of longer words, listed after the whole words (the interim of choice O1): \"search\" still lists \"searchlight\"",
         "forbiddenNeverReturned":
-            "messages the spec rules out are listed: a word inside another word or at its start, PR4127 for PR-4127, a phrase's words out of order",
-        "phraseOnlyPhrase": "a quoted phrase matches as text: \"escalation path\" also finds \"escalation paths\"",
+            "word beginnings the spec rules out after Return (M9, O1) are listed below the whole words: \"searchlight\" for search, \"portal\" for port",
         "marksAreWhatMatched":
-            "the row marks the typed text wherever it occurs, inside other words too, and leaves other forms of a word and quoted phrases unmarked",
-        "sortsListTheSameMessagesInTimeOrder": "there is no Newest or Oldest choice: every list is newest first",
-        "bestOfAllMatches": "newest first: a year-old best answer sits below 600 newer, weaker matches",
-        "R4": "match quality does not count: \"cafe\" before \"café\" for café, a newer inflection before the word itself; \"deploy*\" finds nothing",
+            "the row marks the typed letters, not the word that matched: \"search\" is marked inside \"searches\" and \"searchlight\", and quoted phrases are not marked",
+        "sortsListTheSameMessagesInTimeOrder":
+            "there is no Newest or Oldest choice: every list is whole words first, then word beginnings, each newest first",
+        "R4": "match quality below a whole word does not count: \"cafe\" before \"café\" for café, \"kiwi_rollout\" before \"kiwi rollout\"; \"deploy*\" finds nothing",
         "R5": "closeness does not count: the words far apart come before the words side by side when newer",
         "R7": "how much a conversation is used does not count",
         "R8": "who wrote it does not count",
         "R9": "equal messages fall to the newer document key, not to the event ID",
-        "R10.2": "\"budgeting\" a week old comes before \"budget\" a week old",
+        "R10.1": "whole words come before word beginnings whatever their age: \"budget\" a year old before \"budgeting\" today",
         "R10.3": "\"release notes\" side by side a month old comes after the two words scattered today",
         "R10.4": "a conversation never opened comes before one used daily",
     ]

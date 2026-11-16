@@ -96,40 +96,6 @@ are high; processor times are `/usr/bin/time` around `scripts/test-target.sh`).
 - The everyday part stays under a minute because the deliberately worse engines run on the planted messages alone
   (every trap is planted) and each engine's lists are made once per question.
 
-## What today's search does, in the owner's terms
-
-- His first report is reproduced: for `search` the first result says "research" and the message that is the answer is
-  63rd. Words of three letters or more match inside other words everywhere (4,029 results hold a searched word only
-  inside another word; 313 results the truth forbids).
-- His second report ("it matches if a letter is there") is the same fault with short words. The first five results
-  for `art` say "part" (three times) and "quarter" (twice); for `act` "impact" (twice), "refactor", "contact" and the
-  Spanish "facturas"; for `age` "page" (twice), "message", "outage", "storage"; for `search` "research" and
-  "researchers" five times out of five. A query of one letter or digit keeps M24 today: one- and two-letter terms match
-  whole words only.
-- There is no order but newest first: success at 1 is 10% overall, nDCG 0.40 against the truth's 1.00. Old answers,
-  answers in a rarely opened conversation and the year-old best match under 600 newer weak ones (R11) are never first.
-- No modifier works: `from:`, `in:`, dates, `has:`, `is:`, `-word` are searched as text, so all 76 filter questions
-  return nothing (0 of 76 exact sets; the filter and exclusion rules hold only because nothing comes back).
-- `*` is text, so `kuber*` finds nothing; a quoted phrase matches as text, so `"escalation path"` also finds
-  "escalation paths"; the row marks the typed text inside other words and leaves other forms and phrases unmarked.
-- What holds today: one letter, deleted and edited-away words, paging, the same answer twice, newest-first recency
-  (R6), the tie pair of R9 by time, R10.1; and today's first page costs no more work at 100,000 than at 10,000 for
-  every question.
-
-## What the spec's starting weights do (R10)
-
-`StartingWeightsEngine` scores every match with R10's weights over the yardstick's own reading of words, knowing nothing
-of the pairs. It keeps every order pair of the question book (R4 to R9 and R10's four worked pairs), which proves the
-pairs follow from the spec and not only from the book. It reaches nDCG 0.94 and success at 1 0.88. Where it loses is
-where tuning starts:
-
-- `oldAnswer` (success 0 of 8): a 600-day-old answer with the words side by side scores 10 + 6 − 9.2 = 6.8; a message of
-  yesterday with the words far apart scores 10 − 1 = 9. The age penalty (up to 10) outweighs closeness (6).
-- `rarelyOpened` (success 0 of 8): the answer in a conversation never opened loses to a newer message in a used one
-  with the words within eight in the other order (use +3 and age beat adjacency).
-- `misspelling` and `identifier` lose because the reference has no typing-mistake correction (T4) and no compound reading
-  (M2); those are reading features, not weights.
-
 ## What the yardstick does not judge yet
 
 - Typing mistakes beyond the grades of T3 and T4 (T1's edit distances, T5's "Did you mean", T7 for names).
@@ -145,9 +111,9 @@ where tuning starts:
 
 
 
-Bound in `TodaysSearchTests.knownFailures` to these names, each with what a person sees: `wholeWordsOnly`,
-`wholeWordAboveInsideWord`, `forbiddenNeverReturned`, `phraseOnlyPhrase`, `marksAreWhatMatched`,
-`sortsListTheSameMessagesInTimeOrder`, `bestOfAllMatches`, and the order statements `R4`, `R5`, `R7`, `R8`, `R9`,
-`R10.2`, `R10.3`, `R10.4`. The first engine that keeps one makes its mark fail ("known issue was not recorded"); remove
+With the matching fix, bound in `TodaysSearchTests.knownFailures` to these names, each with what a person sees:
+`wholeWordsOnly`, `forbiddenNeverReturned`, `marksAreWhatMatched`, `sortsListTheSameMessagesInTimeOrder`, and the order
+statements `R4`, `R5`, `R7`, `R8`, `R9`, `R10.1`, `R10.3`, `R10.4`. The fix removed the marks of
+`wholeWordAboveInsideWord`, `phraseOnlyPhrase`, `bestOfAllMatches` and `R10.2` and added `R10.1`. The first engine that keeps one makes its mark fail ("known issue was not recorded"); remove
 the mark then.
 
