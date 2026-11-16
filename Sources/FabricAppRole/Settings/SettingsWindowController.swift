@@ -522,7 +522,7 @@ package final class SettingsPanes {
         let mine = (retentionReads[key] ?? 0) + 1
         retentionReads[key] = mine
         tasks.spawn { [weak self] in
-            let measured = await StorageChoiceReadBack.measure(readers)
+            let measured = await StorageChoiceReadBack.report(readers)
             guard self?.retentionReads[key] == mine else {
                 return
             }

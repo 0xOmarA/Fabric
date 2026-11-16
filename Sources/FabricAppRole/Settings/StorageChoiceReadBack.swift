@@ -27,7 +27,7 @@ struct StorageChoiceReadBack: Sendable {
     let feed: ChangeFeed
 
     /// The store's report, or nil when it cannot be read (logged).
-    static func measure(_ readers: ReaderPool) async -> StorageRetentionFacts? {
+    static func report(_ readers: ReaderPool) async -> StorageRetentionFacts? {
         do {
             let report = try await readers.read { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }.value
             return StorageRetentionFacts(
@@ -45,7 +45,7 @@ struct StorageChoiceReadBack: Sendable {
         let feed = feed
         return await Self.record(keep, previous: previous, submit: submit) {
             await CommitWait.until(feed: feed) { () async -> StorageRetentionFacts? in
-                guard let facts = await Self.measure(readers), facts.keepsAll == keep else {
+                guard let facts = await Self.report(readers), facts.keepsAll == keep else {
                     return nil
                 }
                 return facts
