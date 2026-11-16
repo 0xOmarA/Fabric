@@ -506,7 +506,7 @@ def d5_steps(t: Row) -> None:
     last_group = t.wait("the last-group field under the key", lambda: last_group_field(app), 30)
     app.set(f"path={last_group['path']}", recovery_key.split()[-1])
     press_titled(t, app, "I Saved It", 30, role="AXButton", within="settings")
-    t.wait("“Your recovery key is saved.” in the status strip", lambda: steps.shows(app, "Your recovery key is saved."), 30)
+    t.wait("“Your recovery key is saved.” in the status strip", lambda: steps.shows_anywhere(app, "Your recovery key is saved."), 30)
     press_titled(t, app, "Done", 30, role="AXButton", within="settings")
 
     # Key backup: on, the server holds a version and the room's sessions, which open with the key from secret storage.

@@ -256,7 +256,7 @@ extension MainWindowController {
             chooser: parts.chooser,
             openURL: { [weak self] url in self?.openExternal(url) },
             bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
-            time: parts.time,
+            time: parts.time, poster: parts.poster, screenReader: parts.screenReader,
             agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps, approvals: process.agentApprovals, activity: process.agentActivity),
             helperPath: parts.agentHelperPath,
             copyText: { [weak self] text in

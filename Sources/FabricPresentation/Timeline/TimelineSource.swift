@@ -142,6 +142,9 @@ nonisolated package struct SourceEvent: Sendable {
     /// What an in-room verification request's line says: who asked whom and how its flow came out on this Mac (3.14.7);
     /// nil for any other event, and for a quoted one.
     package var verification: VerificationRequestLine? = nil
+    /// A poll start's results (`PollFold`, MSC3381), with the account's queued vote; nil for any other event, for a
+    /// quoted one, and for a removed poll.
+    package var poll: PollRead? = nil
 }
 
 /// Whether an event is an edit (`m.relates_to.rel_type` `m.replace`), read from its cleartext content only: an encrypted
@@ -609,6 +612,10 @@ nonisolated struct SourceEventReader {
         if rowRelations, !event.reactions.isEmpty {
             event.reactors = try ReactorsRead.reactors(of: nid.value, except: own.user, in: room, names: &names, snapshot: snapshot)
         }
+        if depth.isRow, columns.redaction == .none, Self.isPollStart(columns, decryption: decryption.source) {
+            let power = try RoomFacts(account: own.user).capabilities(of: room, in: snapshot).powerReading
+            event.poll = try PollFold(ownUser: own.user, plaintext: DecryptedRelationPlaintext()).tally(of: columns.id, in: snapshot, power: power)
+        }
         if depth.isRow, columns.redaction == .none, case .request(let to) = Self.verificationRequest(of: columns, decryption: decryption.source) {
             let read = try VerificationRequestLines.read(of: columns.id, sender: columns.sender, to: to, own: own, in: snapshot)
             let peer: UserText =
@@ -619,6 +626,17 @@ nonisolated struct SourceEventReader {
             event.verification = VerificationRequestLine(direction: read.direction, peer: peer, outcome: read.outcome)
         }
         return SourceEventRead(event: event, names: names)
+    }
+
+    /// Whether the event is a poll start, in either spelling (MSC3381), in the clear or decrypted.
+    private static func isPollStart(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
+        let type: String
+        switch decryption {
+        case .notEncrypted: type = columns.type.rawValue
+        case .decrypted(let contents): type = contents.type.rawValue
+        case .undecryptable, .pending, .defective: return false
+        }
+        return type == "m.poll.start" || type == "org.matrix.msc3381.poll.start"
     }
 
     /// Whether the event is an in-room verification request (an `m.room.message` of `msgtype`

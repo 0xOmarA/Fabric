@@ -1,5 +1,5 @@
 package import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import AppKit
 internal import FabricE2EE
 internal import FabricProtocol
@@ -26,6 +26,8 @@ nonisolated package enum PrivacyCopy {
     package static let blockField = "@name:example.org"
     /// Block.
     package static let block = "Block"
+    /// Under Block Someone's field when the text is not a user ID.
+    package static let blockNotAUserID = "That isn't a user ID. A user ID looks like @name:example.org."
     /// Cancel.
     package static let cancel = "Cancel"
     /// Encryption.
@@ -457,14 +459,36 @@ private struct BlockSheet: View {
 
     /// The sheet.
     var body: some View {
+        let user = BlockEntry.user(in: text)
         PrefsSheet(PrivacyCopy.blockTitle, close: { finish(nil) }) {
             PrefsTextInput(PrivacyCopy.blockField, text: $text)
+            if let problem = BlockEntry.problem(in: text) {
+                PrefsErrorLine(problem)
+            }
         } footer: {
             Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(PrivacyCopy.cancel)
-            Button(PrivacyCopy.block) { finish(text) }.buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
-                .accessibilityLabel(PrivacyCopy.block).disabled(!(text.hasPrefix("@") && text.contains(":")))
+            Button(PrivacyCopy.block) { finish(user?.rawValue) }.buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(PrivacyCopy.block).disabled(user == nil)
         }
+    }
+}
+
+/// What Block Someone's field holds: a user ID Block can act on, or what is wrong with the text. Block is on only for a
+/// text that parses as a user ID (spaces around it ignored), so it never closes having blocked no one.
+package enum BlockEntry {
+    /// The user ID `text` names, when it parses as one.
+    package static func user(in text: String) -> UserId? {
+        try? UserId(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// The line under the field once something was typed that is not a user ID; nil while empty or valid.
+    package static func problem(in text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, user(in: trimmed) == nil, trimmed.contains(":") else {
+            return nil
+        }
+        return PrivacyCopy.blockNotAUserID
     }
 }
 

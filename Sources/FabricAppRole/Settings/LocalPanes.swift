@@ -72,7 +72,8 @@ package final class SettingsAccountModels {
             return builtIdentityServer
         }
         let made = IdentityServerPane(
-            settings: session.settings.identityServer, form: { [weak self] in self?.form }, tasks: tasks, redraw: { [weak self] in self?.refreshForm() })
+            settings: session.settings.identityServer, contacts: session.settings.contacts, form: { [weak self] in self?.form }, tasks: tasks,
+            redraw: { [weak self] in self?.refreshForm() })
         builtIdentityServer = made
         return made
     }
@@ -1145,6 +1146,10 @@ package struct SettingsWindowParts {
     package let exporter: any LogExporting
     /// The role's clocks (`InterfaceParts.time`), which the Advanced pane's export times its wait on.
     package let time: TimeSource
+    /// Where Settings' announcements go (Export Logs' outcome).
+    package let poster: any AccessibilityPosting
+    /// Whether VoiceOver runs, read before an announcement.
+    package let screenReader: any ScreenReaderStatus
     /// Agent access's preference and the apps that use it.
     package let agents: SettingsAgentParts
     /// This bundle's `fabric-mcp` helper, which the Agents pane names and Copy Setup writes into the set-up.

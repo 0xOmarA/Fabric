@@ -336,6 +336,8 @@ nonisolated package enum SetupCopy {
     package static let newPasswordPlaceholder = "New Password"
     /// The checkbox under the new password (3.24.2's wording).
     package static let signOutOthers = "Sign out of your other devices"
+    /// Under "Sign out of your other devices" while it is checked: what signing them out loses.
+    package static let signOutOthersLosesKeys = "Encryption keys that only those devices hold go with them: messages only they could read stay unreadable here."
     /// The status line while the password is changed.
     package static let changingPassword = "Changing your password…"
     /// Step 4's title.

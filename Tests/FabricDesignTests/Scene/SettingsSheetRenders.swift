@@ -191,7 +191,7 @@ extension SettingsSheetRenders {
 /// on (`DrawnTextReader.enable()`): private classes that answer the accessibility messages without declaring the
 /// protocol, so they are asked by name.
 @MainActor
-private enum SwiftUIElements {
+enum SwiftUIElements {
     /// The deepest element visited, far beyond any sheet, so a cycle cannot loop.
     static let depthLimit = 64
 
@@ -283,9 +283,19 @@ private struct QuietSecurity: SecurityOperating {
 
 /// A reporter the renders never call: the form stays where it is drawn.
 private struct QuietReporter: Reporting {
-    /// Takes the report.
-    func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
+    /// Records the report.
+    func submit(_ target: ReportTarget, reason: String) async -> ReportSubmission {
+        .recorded(ReportTicket(bytes: [1]))
+    }
+
+    /// Answers sent.
+    func end(of ticket: ReportTicket) async -> ReportOutcome {
         .sent
+    }
+
+    /// Takes it back.
+    func withdraw(_ ticket: ReportTicket) async -> ReportWithdrawal {
+        .withdrawn
     }
 }
 
