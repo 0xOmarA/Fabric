@@ -357,8 +357,8 @@ struct IdentityServerLeaveSheet: View {
             Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(AccountFormCopy.cancel).disabled(state.stopping)
             Button(AccountFormCopy.continueTitle) { model.perform(.identityServer(.leave(stopping: state.addresses.filter { !kept.contains($0) }))) }
-                .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
-                .disabled(state.stopping)
+                .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
+                .accessibilityLabel(AccountFormCopy.continueTitle).disabled(state.stopping)
         }
     }
 
