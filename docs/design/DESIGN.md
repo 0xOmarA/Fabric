@@ -11877,6 +11877,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
 | Someone has devices they have not verified (cross-signed), which never get the conversation's keys | the same trust row, while no identity changed: "Ava Chen has a device they haven't verified, so it can't read what you send here. Ask them to verify it." ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "3 people here have devices…"); no link, since only the owner can verify their device. A person who publishes no cross-signing identity is not named here |
+| Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
 nothing sent); `submitFailureRestoresTheText` (the submitter answers `diskFull`: the text and chips return, the echo
@@ -16732,8 +16733,18 @@ On step 2:
   link), and, when `can_upgrade` is true, the second sentence "example.org may let you raise this limit." Refusing a
   registration, under the Create Account page's Continue or a stage's: no account exists yet, so the sentence is
   "example.org can't create more accounts right now." with the same Learn More link and no second sentence.
+- A single sign-on whose login token the server refuses (`M_FORBIDDEN`: it expired while the person was on the
+  server's pages, or was used already) is never a wrong password: "That sign-in took too long. Sign in again." as a
+  weather line with Try Again, on a page with or without the password field (a page without one never draws a
+  password sentence), and on Sign In Again.
+- An OAuth refusal says which kind it is: the person declined (`access_denied`): "You declined the sign-in."; the
+  authorisation server is having trouble (`server_error`, `temporarily_unavailable`): "The sign-in server is having
+  trouble right now. Try again in a moment." with Try Again; the server refused for a reason of its own (any other
+  code): "The server refused this sign-in (invalid_scope). Ask the server's administrator."; only answers meant for
+  another sign-in came back (another `state`): "The browser came back with an answer meant for another sign-in. Try
+  again." with Try Again.
 - Every other `SignInNotice` (a deactivated account, an account restriction, a method no longer offered, a browser
-  that could not open or failed, an invalid callback, a denied consent, a device mismatch, an expired grant, a
+  that could not open or failed, an invalid callback, a device mismatch, an expired grant, a
   connection notice, an account not created, an abandoned registration, an internal fault): AuthCopy's sentence as a
   weather line in the notice slot, with Try Again where the same request can work.
 
@@ -17905,7 +17916,10 @@ sections with full-width hairlines and never box a section's contents.
   Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11), "Recovery"
   (W14.11's key storage line and its repair button, 3.14.12), "Key backup" (W14.11's "Back up message keys" checkbox and
   help line, 3.14.12) and "Message keys" (W14.11's Export Keys… and Import Keys…, each with its passphrase sheet,
-  `end_to_end_encryption.md` "Key exports"), all in slots W14.9 builds (CR-W14-23); then "Send message keys to"
+  `end_to_end_encryption.md` "Key exports"; a passphrase being made, Export Keys… and Set Up Recovery… or Change
+  Recovery Key… with "Use a passphrase", is typed twice, Passphrase then Repeat passphrase, with "The passphrases don't
+  match." under the second while they differ and Continue off until they match, because one typo would leave a file or
+  a recovery nobody can open; a passphrase that is entered, Import Keys… and Enter Recovery Key…, is typed once), all in slots W14.9 builds (CR-W14-23); then "Send message keys to"
   (below). For a guest the This Mac, Recovery and Key backup slots report nothing and take no space, and Message keys
   stays (3.24.1). This Mac comes first because 3.14's Settings badge for an unverified Mac leads to this pane and must
   land on a row that fixes it; Recovery follows because its repair button is the other one the user may need;

@@ -122,6 +122,15 @@ struct SignalArrival: Sendable, Equatable {
         }
         return known.duration + max(sinceReceipt, .zero) >= lifetime
     }
+
+    /// Whether the server says the event was sent before `instant`, seen at `now`: its known age plus the wait is longer
+    /// than the time since `instant`. An unknown age says nothing.
+    func sent(before instant: ClockReading, now: ClockReading) -> Bool {
+        guard case .known(let known) = age else {
+            return false
+        }
+        return known.duration + max(sinceReceipt, .zero) > instant.duration(to: now)
+    }
 }
 
 /// An invite as the registry hands it to sessions: the decoded signal and when its lifetime ends here.

@@ -700,7 +700,11 @@ for PN's development channel); both are prefixed by `app.fabric.mac`, the
 reverse DNS of the `client_uri` host, as the spec and tuwunel require (E13), `response_types: [code]`,
 `grant_types: [authorization_code, refresh_token,
 urn:ietf:params:oauth:grant-type:device_code]`, `token_endpoint_auth_method:
-none` (E13). Scope: `urn:matrix:client:api:* urn:matrix:client:device:<id>`.
+none` (E13). Scope: `urn:matrix:client:api:* urn:matrix:client:device:<id>` for a server whose `/versions` advertises
+v1.15 or later (the OAuth 2.0 API was added in v1.15), and MSC2967's
+`urn:matrix:org.matrix.msc2967.client:api:* urn:matrix:org.matrix.msc2967.client:device:<id>` for one advertising only
+older versions, as authentication servers from before the specification know only those (`MatrixScopeNames`, from the
+versions the executor's discovery saw; the stable names when it saw none).
 No `openid` scope and no `id_token` validation, so the local clock is never
 consulted during sign-in (A6). `AccountManagementAction` has the six v1.19
 values (`org.matrix.profile`, `devices_list`, `device_view`, `device_delete`,
@@ -2769,6 +2773,8 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting`, `connected` | negotiate offer | answer with an `m.call.negotiate` answer; the peer's already negotiated audio turned `sendonly` or `inactive` is a remote hold (a new send-only `m.screenshare` section is not), its sending video is the remote video | unchanged |
 | `renegotiating`, callee | negotiate offer (collision) | polite: give up an own change (undone as above) or turn an ICE restart into answering, then answer | `connected` or `renegotiating(.iceRestart)` |
 | `renegotiating`, caller | negotiate offer (collision) | impolite: ignore | unchanged |
+| `renegotiating`, awaiting its answer | negotiate answer the server says was sent before this negotiation began (its known age plus its wait for a key exceeds the time since the negotiation started; an unknown age says nothing) | ignore: it answers an earlier offer of this device's, given up since | unchanged |
+| `connecting`, `connected`, `renegotiating` | the engine's answer to a negotiate offer of the peer that the call answered outside a negotiation of its own | send it as that offer's answer; a negotiation this device began meanwhile goes on (the engine makes answers in the order asked, and the session counts the ones it owes the peer, `CallSession.plainAnswers`) | unchanged |
 | any established | negotiate whose known age (plus its wait for a key) reached its `lifetime`, or any negotiate of a version 0 call | ignore, send nothing | unchanged |
 | any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
 | any non-ended | remote hangup, or the other party leaves the room | | `ended(.remoteHangup(reason))` |

@@ -18,8 +18,9 @@ internal import os
 /// There is one live loop per store (`DeviceTracker` creates it under one idempotency key), so a burst of
 /// dirty marks never queues more than one request at a time; users marked dirty while a request is in flight
 /// keep the newer generation and are picked by the next `prepare`. Users whose server is in `failures` become
-/// `failing` and are not picked again until the server reports a change for them or a caller asks for them,
-/// so a dead remote server costs a bounded number of requests while the account idles (C75).
+/// `failing` and are picked again once marked dirty: by a change the server reports, by a send that needs them, or by
+/// the owner's retry timer on its growing pause (`FailingListRetries`), so a dead remote server costs a bounded number
+/// of requests while the account idles (C75).
 ///
 /// ```swift
 /// try kinds.register(QueryKeysKind(device: own, sender: coordinator, changes: .serverChanges, answers: verification))
