@@ -48,7 +48,7 @@ package struct MediaReference: Sendable, Hashable, TokenState {
         self.file = file
         self.epoch = Array(epoch)
         approval = try json.decode(Int64.self, at: "approval")
-        expires = .milliseconds(try json.decode(Int64.self, at: "expires_ms"))
+        expires = .milliseconds(WireNumber.milliseconds(try json.decode(Int64.self, at: "expires_ms")))
     }
 
     /// Encodes `{event, file, approval, epoch, expires_ms}`.
