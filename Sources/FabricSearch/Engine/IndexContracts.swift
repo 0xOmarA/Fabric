@@ -42,8 +42,36 @@ package protocol SearchIndexWriting {
 package enum EngineClause: Sendable, Hashable {
     /// One term: any of its alternatives (Q1).
     case term(AnalyzedTerm)
-    /// Terms adjacent and in order (`"…"`, Q2).
+    /// Terms adjacent and in order (`"…"`, Q3): one token per position, each the first alternative of its term.
     case phrase([AnalyzedTerm])
+    /// A field token of column `f` (`from:`, `in:`, `has:`, `is:`, a scope), matched inside the index.
+    case field(FieldToken)
+}
+
+/// One condition of a requirement: a clause, or its exclusion (`-word`, `-from:@bob`, Q2).
+package struct EngineCondition: Sendable, Hashable {
+    /// Whether a message meets the condition by NOT matching `clause`.
+    package let excluded: Bool
+    /// What is matched.
+    package let clause: EngineClause
+
+    /// A condition from its parts.
+    package init(excluded: Bool, clause: EngineClause) {
+        self.excluded = excluded
+        self.clause = clause
+    }
+}
+
+/// One requirement: a message meets it when it meets at least one of its conditions (`OR`, Q1; `in:` several
+/// conversations, Q5).
+package struct EngineRequirement: Sendable, Hashable {
+    /// The conditions, at least one.
+    package let anyOf: [EngineCondition]
+
+    /// A requirement from its conditions.
+    package init(anyOf: [EngineCondition]) {
+        self.anyOf = anyOf
+    }
 }
 
 /// The order of a page (spec R1).
@@ -70,28 +98,19 @@ package struct SearchKeyRange: Sendable, Hashable {
     }
 }
 
-/// A query as the engine runs it.
+/// A query as the engine runs it: part F's `StructuredQuery` with its terms analysed and its filters resolved to
+/// field tokens and document keys (`EngineQueryBuilder`).
 package struct EngineQuery: Sendable, Hashable {
-    /// Every clause must match (R3).
-    package let clauses: [EngineClause]
-    /// No clause here may match (`-word`, `-"phrase"`).
-    package let exclusions: [EngineClause]
-    /// Each group must match at least one of its field tokens: `in:` several conversations is one group, `from:`
-    /// another, `has:link` a third.
-    package let fieldGroups: [[FieldToken]]
+    /// Every requirement must be met (R3).
+    package let requirements: [EngineRequirement]
     /// The document keys kept.
     package let keys: SearchKeyRange?
     /// The page order.
     package let order: RankOrder
 
     /// A query from its parts.
-    package init(
-        clauses: [EngineClause], exclusions: [EngineClause], fieldGroups: [[FieldToken]], keys: SearchKeyRange?,
-        order: RankOrder
-    ) {
-        self.clauses = clauses
-        self.exclusions = exclusions
-        self.fieldGroups = fieldGroups
+    package init(requirements: [EngineRequirement], keys: SearchKeyRange?, order: RankOrder) {
+        self.requirements = requirements
         self.keys = keys
         self.order = order
     }
@@ -101,8 +120,25 @@ package struct EngineQuery: Sendable, Hashable {
 package enum EngineCursor: Sendable, Hashable {
     /// After this key in key order (Newest, Oldest).
     case afterKey(SearchDocKey)
-    /// After this score and key in score order (Most Relevant; ties fall to the newer, R9).
-    case afterScore(Double, SearchDocKey)
+    /// The next best matches not yet shown (Most Relevant).
+    case ranked(RankedCursor)
+}
+
+/// What a "Most Relevant" page after the first needs so that no hit is shown twice or skipped, whatever arrives,
+/// changes or goes between pages: the keys already shown, and the instant ages were counted from, so every page
+/// of one query ranks by the same clock. A position in score order would not do: an edit, a pin or a reaction
+/// between pages moves a message's score across it.
+package struct RankedCursor: Sendable, Hashable {
+    /// The instant ages are counted from, in milliseconds on the homeserver's clock (the first page's).
+    package let rankedAt: Int64
+    /// The keys of every hit shown so far, ascending.
+    package let shown: [SearchDocKey]
+
+    /// A cursor from its parts; `shown` is kept sorted.
+    package init(rankedAt: Int64, shown: [SearchDocKey]) {
+        self.rankedAt = rankedAt
+        self.shown = shown.sorted()
+    }
 }
 
 /// One page request.
