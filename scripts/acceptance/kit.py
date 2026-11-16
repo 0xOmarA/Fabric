@@ -1868,7 +1868,8 @@ class App:
         """Drops `files` on the element `query` matches, at its middle or at `point` ("x,y" from its top left), as a drag
         from Finder would end there: the app hands the drop to the view AppKit would hand it (the hit view or the first
         of its superviews registered for file URLs) through the same dragging-destination calls, with a stand-in
-        dragging info and pasteboard (`SuiteDrop`); no drag session, no pointer moved, no pasteboard of the system's.
+        dragging info on a privately named pasteboard of the drop's own, released after it (`SuiteDrop`); no drag session,
+        no pointer moved, never the general or the drag pasteboard.
         Returns the step's answer: the window, the destination's class (None when no view takes file URLs there), each
         call with its answer and whether the drop was performed. `what` names the place in the evidence. An in-app
         step."""

@@ -3,7 +3,8 @@
 A real drop on a test copy needs a drag session started by another process, which moves the Mac's pointer and posts
 events to the whole session; neither is allowed. The row drops with the in-app drop step (`App.in_app_drop`, the
 copy's `SuiteDrop`): the copy hands the drop to the view AppKit would hand a drag from Finder at that point, through
-the same dragging-destination calls, with a stand-in dragging info and a pasteboard that holds only the row's file. It
+the same dragging-destination calls, with a stand-in dragging info on a privately named pasteboard of the drop's own
+that holds only the row's file (AppKit takes no pasteboard of another class). It
 is named in the evidence and on the result line like the in-app menu step.
 
 What the step does not settle, and stays a question for a real drag: whether AppKit offers a drag to a window under a

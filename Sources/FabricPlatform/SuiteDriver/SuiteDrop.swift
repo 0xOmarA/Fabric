@@ -3,7 +3,7 @@ internal import Foundation
 
 /// The in-app driver's `drop` step (`axdrive --in-app <socket> drop <pid> <query> <x,y|middle> <file>...`): hands the
 /// window a drop of files at a point the way AppKit hands a drag from Finder to its destination, with no drag session
-/// and no pasteboard of the system's.
+/// and never the general or the drag pasteboard.
 ///
 /// A real drop on a test copy needs a drag session started by another process, which moves the Mac's pointer and posts
 /// events to the whole login session; neither is allowed while the owner works at this Mac. So the step finds the
@@ -11,8 +11,10 @@ internal import Foundation
 /// point, the view the window's own hit test finds there (from the content view, as `first-click` reads it), and from
 /// it up through its superviews the first view registered for a type the drag carries (`registerForDraggedTypes`).
 /// It then calls that view's dragging-destination methods in AppKit's order with a stand-in for the dragging info
-/// (`SuiteDraggingInfo`) whose pasteboard is a stand-in too (`SuiteDropPasteboard`): it holds only the files' URLs and
-/// never reaches the pasteboard server.
+/// (`SuiteDraggingInfo`). Its pasteboard is a private one of the step's own (`NSPasteboard.withUniqueName()`) holding
+/// only the files' URLs, released as the step ends: AppKit refuses a pasteboard of any other class (`+[NSPasteboard
+/// allocWithZone:]` answers a subclass with an unrecognised selector), so a pasteboard with no name anyone else knows
+/// is the nearest to none; the general pasteboard and the drag pasteboard are never touched.
 ///
 /// What it does not reproduce, so a row cannot learn it from the step: whether AppKit offers the drag to the window at
 /// all in a state the window server decides (a window under a sheet, a window of an inactive app behind another
@@ -24,8 +26,10 @@ internal import Foundation
 package enum SuiteDrop {
     /// The drop of `files` at `point` (window coordinates) in `window`: the destination's answers, one JSON object.
     package static func drop(files: [URL], at point: NSPoint, in window: NSWindow, sequence: Int) -> [String: Any] {
-        let pasteboard = SuiteDropPasteboard(files: files)
-        let info = SuiteDraggingInfo(pasteboard: pasteboard, location: point, window: window, sequence: sequence)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.writeObjects(files.map { $0 as NSURL })
+        let info = SuiteDraggingInfo(pasteboard: pasteboard, files: files.count, location: point, window: window, sequence: sequence)
         var line: [String: Any] = ["window": window.windowNumber, "point": [point.x, point.y], "files": files.count]
         guard let destination = destination(at: point, in: window, types: pasteboard.types ?? []) else {
             line["destination"] = NSNull()
@@ -63,7 +67,6 @@ package enum SuiteDrop {
         calls.append("draggingEnded")
         line["calls"] = calls
         line["performed"] = performed
-        line["read"] = pasteboard.reads
         return line
     }
 
@@ -128,13 +131,13 @@ package final class SuiteDraggingInfo: NSObject, NSDraggingInfo {
     /// No spring loading.
     package var springLoadingHighlight: NSSpringLoadingHighlight { .none }
 
-    /// A drag of `pasteboard`'s files at `location` in `window`, numbered `sequence`.
-    package init(pasteboard: SuiteDropPasteboard, location: NSPoint, window: NSWindow, sequence: Int) {
+    /// A drag of `files` files on `pasteboard` at `location` in `window`, numbered `sequence`.
+    package init(pasteboard: NSPasteboard, files: Int, location: NSPoint, window: NSWindow, sequence: Int) {
         draggingPasteboard = pasteboard
         draggingLocation = location
         draggingDestinationWindow = window
         draggingSequenceNumber = sequence
-        numberOfValidItemsForDrop = pasteboard.files.count
+        numberOfValidItemsForDrop = files
     }
 
     /// The image never slides.
@@ -148,97 +151,4 @@ package final class SuiteDraggingInfo: NSObject, NSDraggingInfo {
 
     /// Nothing springs.
     package func resetSpringLoading() {}
-}
-
-/// The pasteboard of a stand-in drag: the files' URLs and nothing else, answered from memory. It never reaches the
-/// pasteboard server: every read a drop destination makes is answered here, and nothing can be written.
-package final class SuiteDropPasteboard: NSPasteboard {
-    /// The dragged files.
-    package let files: [URL]
-    /// The reads the destination made, for the step's answer.
-    private(set) var reads: [String] = []
-
-    /// A pasteboard holding `files`.
-    package init(files: [URL]) {
-        self.files = files
-        super.init()
-    }
-
-    /// File URLs, as a drag of files from Finder carries.
-    override package var types: [NSPasteboard.PasteboardType]? {
-        reads.append("types")
-        return files.isEmpty ? [] : [.fileURL]
-    }
-
-    /// The files as URLs when `classArray` asks for them; nothing else.
-    override package func readObjects(forClasses classArray: [AnyClass], options: [NSPasteboard.ReadingOptionKey: Any]? = nil) -> [Any]? {
-        reads.append("readObjects")
-        guard classArray.contains(where: { $0 == NSURL.self }) else {
-            return []
-        }
-        return files.map { $0 as NSURL }
-    }
-
-    /// Whether `classArray` can read the files.
-    override package func canReadObject(forClasses classArray: [AnyClass], options: [NSPasteboard.ReadingOptionKey: Any]? = nil) -> Bool {
-        reads.append("canReadObject")
-        return !files.isEmpty && classArray.contains { $0 == NSURL.self }
-    }
-
-    /// The first file's URL for the file URL type; nothing for any other.
-    override package func data(forType dataType: NSPasteboard.PasteboardType) -> Data? {
-        reads.append("data(\(dataType.rawValue))")
-        guard dataType == .fileURL, let first = files.first else {
-            return nil
-        }
-        return first.dataRepresentation
-    }
-
-    /// The first file's URL text for the file URL type; nothing for any other.
-    override package func string(forType dataType: NSPasteboard.PasteboardType) -> String? {
-        reads.append("string(\(dataType.rawValue))")
-        return dataType == .fileURL ? files.first?.absoluteString : nil
-    }
-
-    /// The first file URL type among `types`.
-    override package func availableType(from types: [NSPasteboard.PasteboardType]) -> NSPasteboard.PasteboardType? {
-        reads.append("availableType")
-        return files.isEmpty ? nil : types.first { $0 == .fileURL }
-    }
-
-    /// No property lists.
-    override package func propertyList(forType dataType: NSPasteboard.PasteboardType) -> Any? {
-        reads.append("propertyList(\(dataType.rawValue))")
-        return nil
-    }
-
-    /// No items: a destination that reads items gets none (the app's reads files through `readObjects`).
-    override package var pasteboardItems: [NSPasteboardItem]? {
-        reads.append("pasteboardItems")
-        return []
-    }
-
-    /// Nothing is written.
-    override package func clearContents() -> Int {
-        reads.append("clearContents")
-        return 0
-    }
-
-    /// Nothing is written.
-    override package func writeObjects(_ objects: [any NSPasteboardWriting]) -> Bool {
-        reads.append("writeObjects")
-        return false
-    }
-
-    /// Nothing is written.
-    override package func setData(_ data: Data?, forType dataType: NSPasteboard.PasteboardType) -> Bool {
-        reads.append("setData")
-        return false
-    }
-
-    /// Nothing is written.
-    override package func setString(_ string: String, forType dataType: NSPasteboard.PasteboardType) -> Bool {
-        reads.append("setString")
-        return false
-    }
 }

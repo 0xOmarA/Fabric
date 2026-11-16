@@ -5,7 +5,7 @@ import Testing
 
 /// The in-app driver's `drop` step: the view AppKit would hand a drag of files at a point (the hit view or the first of
 /// its superviews registered for file URLs), the dragging-destination calls in AppKit's order with a stand-in dragging
-/// info, and a stand-in pasteboard that holds only the files and writes nothing. Row C5 drops a file on a test copy
+/// info, on a pasteboard of the drop's own, never the general or the drag pasteboard. Row C5 drops a file on a test copy
 /// through it, since a real drag session would move the Mac's pointer.
 @MainActor
 struct SuiteDropTests {
@@ -18,6 +18,8 @@ struct SuiteDropTests {
         var dropped: [URL] = []
         /// What the target offers while the drag is over it.
         var offer: NSDragOperation = .copy
+        /// The names of the pasteboards the drop came on.
+        var pasteboards: [NSPasteboard.Name] = []
 
         override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
             calls.append("entered")
@@ -40,6 +42,7 @@ struct SuiteDropTests {
 
         override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
             calls.append("perform")
+            pasteboards.append(sender.draggingPasteboard.name)
             dropped = (sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
             return !dropped.isEmpty
         }
@@ -118,23 +121,18 @@ struct SuiteDropTests {
         #expect(line["performed"] as? Bool == false)
     }
 
-    /// The stand-in pasteboard answers the files as URLs and file URL as its one type, nothing to any other reading,
-    /// and refuses every write.
-    @Test func standInPasteboardHoldsOnlyTheFilesAndWritesNothing() {
+    /// The drop comes on a pasteboard of its own, never the general or the drag pasteboard, and each drop on a new one.
+    @Test func dropComesOnAPasteboardOfItsOwn() throws {
         // Arrange
-        let pasteboard = SuiteDropPasteboard(files: Self.files)
+        let (window, target) = window()
 
         // Act
-        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]
-        let strings = pasteboard.readObjects(forClasses: [NSString.self], options: nil)
-        let written = pasteboard.setString("typed", forType: .string) || pasteboard.writeObjects(["typed" as NSString])
+        _ = SuiteDrop.drop(files: Self.files, at: NSPoint(x: 20, y: 20), in: window, sequence: 4)
+        _ = SuiteDrop.drop(files: Self.files, at: NSPoint(x: 20, y: 20), in: window, sequence: 5)
 
         // Assert
-        #expect(urls == Self.files)
-        #expect(strings?.isEmpty == true)
-        #expect(pasteboard.types == [.fileURL])
-        #expect(pasteboard.data(forType: .png) == nil)
-        #expect(!written)
-        #expect(pasteboard.string(forType: .string) == nil)
+        #expect(target.pasteboards.count == 2)
+        #expect(Set(target.pasteboards).count == 2)
+        #expect(!target.pasteboards.contains(.general) && !target.pasteboards.contains(.drag))
     }
 }
