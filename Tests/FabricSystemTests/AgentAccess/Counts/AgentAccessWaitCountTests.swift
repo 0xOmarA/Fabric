@@ -23,12 +23,14 @@ struct AgentAccessWaitCountTests {
             // Arrange
             let run = try await ConnectedIdleRun.start(rig)
             let clients = try await run.connectApproved()
+            rig.time.stimulus()
             try await Self.fence(clients)
             try await rig.time.settle()
             let before = MemberResidue.sleepers(of: run.agent.time).sorted()
 
             // Act
             var calls: [MCPBackgroundCall] = []
+            rig.time.stimulus()
             for client in clients {
                 calls.append(try await client.startCall("wait_for_events", arguments: ["timeout_seconds": 50]))
             }
@@ -42,6 +44,7 @@ struct AgentAccessWaitCountTests {
             }
             try await rig.time.settle()
             let after = MemberResidue.sleepers(of: run.agent.time).sorted()
+            rig.time.stimulus()
             for client in clients {
                 try await client.disconnect()
                 await client.stop()
