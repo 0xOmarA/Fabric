@@ -548,14 +548,23 @@ def main_composer(app: kit.App) -> Optional[Dict[str, Any]]:
                  and not (card and n["path"].startswith(card["path"] + "/"))), None)
 
 
+def nth_of(app: kit.App, match: Callable[[Dict[str, Any]], bool], chosen: Dict[str, Any]) -> int:
+    """`chosen`'s place, from 1, among the elements `match` picks in tree order, for a query's `nth`: the driver then
+    finds it by role and name at the moment it acts, never by a path read earlier that a newly drawn view shifts (D8's
+    “before the first sync”, 2026-11-16: the composer's path from one read named nothing at the next)."""
+    found = [n for n in app.tree() if match(n)]
+    return next((i for i, n in enumerate(found, 1) if n["path"] == chosen["path"]), 1)
+
+
 def send(app: kit.App, text: str) -> None:
     composer = app.row.wait("the conversation's composer", lambda: main_composer(app), 30)
-    app.set(f"path={composer['path']}", text)
+    is_composer = lambda n: n["role"] == "AXTextArea" and n.get("identifier") == "composer"  # noqa: E731
+    app.set(f"role=AXTextArea;id=composer;nth={nth_of(app, is_composer, composer)}", text)
     card = thread_card(app)
+    is_send = lambda n: n["role"] == "AXButton" and "Send" in (n.get("title"), n.get("description"))  # noqa: E731
     button = app.row.wait("the composer's Send button", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXButton" and (n.get("title") == "Send" or n.get("description") == "Send")
-         and not (card and n["path"].startswith(card["path"] + "/"))), None), 15)
-    app.press(f"path={button['path']}")
+        (n for n in app.tree() if is_send(n) and not (card and n["path"].startswith(card["path"] + "/"))), None), 15)
+    app.press(f"role=AXButton;exact=Send;nth={nth_of(app, is_send, button)}")
 
 
 def custom_action(node: Dict[str, Any], name: str) -> Optional[str]:
@@ -602,13 +611,13 @@ def in_card(app: kit.App, role: str, match: Callable[[Dict[str, Any]], bool]) ->
 
 
 def open_room(t: Row, app: kit.App, name: str, timeout: float = 60) -> None:
-    steps.wait_shows(t, app, name, timeout=timeout)
+    steps.wait_shows_anywhere(t, app, name, timeout=timeout)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
 
 
 def accept(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 30, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")
@@ -750,6 +759,7 @@ def d8(t: Row) -> None:
 def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: NioPeer, alice: matrix.User,
               bob: matrix.User, carol: matrix.User, parts: Parts, typed: List[str], attachment: Path,
               marker: str) -> None:
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False, extra_env=t.choose_files())
     parts.app = app
     device = steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
@@ -770,7 +780,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
 
     theirs = f"bob asks {tag()}"
     bob1.call("send_text", room=room, body=theirs)
-    steps.wait_shows(t, app, theirs, timeout=60)
+    steps.wait_transcript_shows(t, app, name, theirs, timeout=60)
 
     def text_part(label: str, words: str, how: Callable[[], None], kind: str = "m.room.encrypted",
                   target: str = "", peer: Optional[NioPeer] = None) -> Callable[[], str]:
@@ -789,13 +799,13 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
 
     first = f"plain words {tag()}"
     parts.run("text", text_part("the text", first, lambda: send(app, first)))
-    steps.wait_shows(t, app, first, timeout=30)
+    steps.wait_transcript_shows(t, app, name, first, timeout=30)
 
     reply = f"a reply {tag()}"
 
     def do_reply() -> None:
         perform(t, app, theirs, "Reply")
-        t.wait("the composer to show the reply", lambda: steps.shows(app, "Replying to"), 15)
+        t.wait("the composer to show the reply", lambda: steps.shows_anywhere(app, "Replying to"), 15)
         send(app, reply)
     parts.run("reply", text_part("the reply", reply, do_reply))
 
@@ -841,7 +851,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         typed.append(doomed)
         send(app, doomed)
         event = wait_new(t, bob, room, alice.user_id, known, "the message to delete")
-        steps.wait_shows(t, app, doomed, timeout=30)
+        steps.wait_transcript_shows(t, app, name, doomed, timeout=30)
         perform(t, app, doomed, "Delete")
         t.wait("the delete confirmation", lambda: app.find(role="AXButton", exact="Delete"), 15)
         app.press("role=AXButton;exact=Delete")
@@ -1066,7 +1076,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             words = [n.get("value") or n.get("title") for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
                      and (n.get("value") or n.get("title"))]
             t.note(f"before Quit a sheet showed “{' '.join(words)}”; pressed its OK")
-            app.ax("press", f"path={sheet['path']}/1", check=False)
+            app.ax("press", f"role=AXButton;exact=OK;within={sheet['path']}", check=False)
         app.quit()
         proxy.hold_sync()
         words = f"before the first sync {tag()}"
@@ -1188,7 +1198,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
            f"{sum(1 for r in proxy.requests if 'redact' in r)} redaction(s) and {len(uploads)} upload(s) "
            f"({[(u['content_type'], u['query']) for u in uploads]})")
     pids = [a.pid for a in t.apps] + ([t.agent_pid()] if t.agent_pid() else [])
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
+    entries = scan.checked_entries(pids)
     names = [w for w in typed if w.endswith((".txt", ".png"))]
     secret = [w for w in typed if w not in names] + [marker, alice.password]
     logged = [e for e in entries if any(w in e.get("eventMessage", "") for w in secret)]

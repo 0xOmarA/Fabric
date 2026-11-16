@@ -61,14 +61,24 @@ enum EngineSignalling {
     }
 
     /// The peer-connection configuration for these ICE servers: unified plan, one bundled transport, candidates
-    /// gathered once (Fabric restarts ICE explicitly through `m.call.negotiate`, ES 1.6.4).
-    static func configuration(iceServers: [IceServer]) -> RTCConfiguration {
+    /// gathered once (Fabric restarts ICE explicitly through `m.call.negotiate`, ES 1.6.4), with WebRTC's own ICE timings
+    /// unless `timing` asks for prompt ones.
+    static func configuration(iceServers: [IceServer], timing: IceTiming = .webRTCDefaults) -> RTCConfiguration {
         let configuration = RTCConfiguration()
         configuration.sdpSemantics = .unifiedPlan
         configuration.bundlePolicy = .maxBundle
         configuration.rtcpMuxPolicy = .require
         configuration.continualGatheringPolicy = .gatherOnce
         configuration.iceServers = iceServers.map(webRTCServer)
+        switch timing {
+        case .webRTCDefaults:
+            break
+        case .prompt:
+            configuration.iceConnectionReceivingTimeout = 1_000
+            configuration.iceCheckIntervalStrongConnectivity = 250
+            configuration.iceUnwritableTimeout = 1_000
+            configuration.iceUnwritableMinChecks = 3
+        }
         return configuration
     }
 

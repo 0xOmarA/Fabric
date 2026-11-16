@@ -81,6 +81,16 @@ package struct IntentRecord: SQLRowDecodable, Sendable {
     }
 }
 
+extension IntentHeader {
+    /// The kind of the intent's lane; a lane this build does not know reads `independent`, which no kind bounds.
+    package var laneKind: LaneKind {
+        switch lane {
+        case .independent: .independent
+        case .serial(let text, _): LaneKind(storedText: text) ?? .independent
+        }
+    }
+}
+
 /// The lane columns of a row.
 package enum StoredLane: Sendable, Hashable {
     /// `lane` and `lane_seq` are NULL.

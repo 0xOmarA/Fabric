@@ -298,7 +298,7 @@ def plain(emoji: str) -> str:
 def accept_direct_chat(t: Row, app: kit.App, me: matrix.User, peer: NioPeer, name: str) -> str:
     """`peer` creates an encrypted direct chat `name` with `me`; the window accepts it and opens it."""
     room = peer.call("create_room", name=name, invite=[me.user_id], is_direct=True, encrypted=True)["room_id"]
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 60, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")
@@ -683,12 +683,6 @@ def keep_evidence(t: Row, app: kit.App, what: str) -> None:
     t.note(f"kept the window's tree and {len(lines)} log lines in {t.folder}/*-{stem}.*")
 
 
-def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-            if any(w in e.get("eventMessage", "") for w in words)]
-
-
 # MARK: The row
 
 
@@ -704,6 +698,7 @@ def d3(t: Row) -> None:
     t.note("bob, carol and dave are matrix-nio devices, each with a cross-signing identity published by the EI "
            "driver (master, self-signing, user-signing; the device signed)")
 
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice)
     own = t.wait("alice's cross-signing identity (master, self-signing, user-signing) on the server",
@@ -807,7 +802,7 @@ def d3(t: Row) -> None:
                             f"(profile “{label}”) although the server "
                             f"{'holds' if verified else 'holds no'} alice's signature on their master key")
 
-    leaks = log_leaks(t, [app.pid], [alice.password])
+    leaks = scan.leaks([alice.password])
     if leaks:
         problems.append(f"alice's password is in the app's unified log: {leaks[:3]}")
     if problems:
