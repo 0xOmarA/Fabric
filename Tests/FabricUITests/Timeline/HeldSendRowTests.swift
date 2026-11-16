@@ -273,6 +273,44 @@ struct HeldSendRowTests {
         await store.release()
     }
 
+    /// In the real timeline window, a rename still waiting behind a message the server refused: its row says what it is
+    /// ("Rename this conversation") and, in grey, "Waiting behind a message that was not sent", with no failure
+    /// line and no Try Again; its menu and VoiceOver offer Delete, which hands the window the row, and VoiceOver hears
+    /// the wait.
+    @Test func aRoomActWaitingBehindAFailedMessageSaysSo() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!waiting-act:example.org")
+        try await store.join(room, name: "Waiting", members: [ListsStore.alice])
+        try await store.sync(TimelineWorkTests.messages(2, in: room))
+        let act = HeldAct(
+            intent: IntentID.random(), act: .setting(try EventType("m.room.name")), standing: .stillPossible, reach: .nothingLeft, wait: .behind(.message))
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: room, echoes: HeldActEcho(room: room, act: act), clock: ListsFixedClock(instant: ServerInstant(milliseconds: 1_700_000_200_000)))
+        window.timeline.show(model, history: window.pagination)
+        let id = TimelineRowID.item(.outgoing(act.rowTransaction))
+        await Self.run(window) { window.timeline.displayed.contains { $0.id == id } }
+
+        // Act
+        let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
+        let lines = view.drawnLines.map(\.text)
+        let failure = view.drawnLines.first { $0.style == .failure }
+        let actions = view.accessibilityCustomActions() ?? []
+        actions.first { $0.name == "Delete" }.map { _ = $0.handler?() }
+        let label = TranscriptSendingTests.withoutIsolates(view.accessibilityLabel() ?? "")
+
+        // Assert
+        #expect(lines.contains("Waiting behind a message that was not sent"))
+        #expect(failure == nil)
+        #expect(view.inlineFixButton == nil)
+        #expect(actions.map(\.name).contains("Delete"))
+        #expect(!actions.map(\.name).contains("Try Again"))
+        #expect(window.actions.performed == [PerformedAction(action: .deleteUnsent, row: id)])
+        #expect(label.contains("Waiting behind a message that was not sent"))
+        window.close()
+        await store.release()
+    }
+
     /// Runs `window`'s frames until `done` holds, at most 500 of them. A row that never shows and asks for no frame waits
     /// until the runner's no-progress watchdog ends the run, which fails it (lint L21: the watchdog is the only hang guard).
     private static func run(_ window: TimelineWindow, until done: () -> Bool) async {

@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricStore
@@ -131,6 +132,41 @@ struct HeldRoomActTests {
         // Assert
         #expect(rows.first { $0.transaction == message.transaction }?.queue == .behindHeld(.act))
         #expect(HeldAct.message.reached(harness, message) == 0)
+    }
+
+    /// The order of a room's queue (the lead's finding of 2026-11-16): a message the server refused, then a rename. The
+    /// rename does not overtake the message, which the queue keeps first; it is listed for its conversation as waiting
+    /// behind a message not sent, and its row says so, while the server has no rename. Delete of the failed message lets
+    /// it go: the server gets the rename once, and nothing waits any more.
+    @Test func aRenameBehindAFailedMessageWaitsShownAndGoesOnceTheMessageIsDeleted() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        harness.server.refuse(1, with: .forbidden, status: 403)
+        let run = try await PathRun.start(harness, path: .satisfied)
+        let message = try await HeldAct.message.submit(to: harness)
+        try await run.settle()
+        let rename = try await harness.submit(
+            SetStateCommand(room: SendHarness.room, eventType: try EventType("m.room.name"), stateKey: StateKey(""), content: ["name": "Renamed"]))
+        try await run.settle()
+
+        // Act
+        let waiting = try await harness.read { snapshot throws(StoreFailure) in try HeldActs.inRoom(SendHarness.room, in: snapshot) }
+        let rows = try await OutgoingRepository(readers: harness.readers, submissions: OutgoingSubmissions(), inbox: .none).items(in: SendHarness.room)
+        let writesWhileWaiting = harness.server.stateWrites.count
+        _ = try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: message.transaction))
+        try await run.settle()
+        let after = try await harness.read { snapshot throws(StoreFailure) in try HeldActs.inRoom(SendHarness.room, in: snapshot) }
+        let writes = harness.server.stateWrites.count
+        await run.stop()
+
+        // Assert
+        #expect(waiting.map(\.intent) == [rename])
+        #expect(waiting.first?.wait == .behind(.message))
+        #expect(waiting.first?.act == .setting(try EventType("m.room.name")))
+        #expect(rows.first { $0.heldAct?.intent == rename }?.queue == .behindHeld(.message))
+        #expect(writesWhileWaiting == 0)
+        #expect(writes == 1)
+        #expect(after.isEmpty)
     }
 
     /// A room's state documents are the person's act in the room and held after an hour; their private account data and
