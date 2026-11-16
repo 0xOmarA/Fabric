@@ -11,11 +11,11 @@ struct CorpusTests {
     /// gives the same messages, word for word; another seed gives other filler around the same planted messages.
     @Test func theSameSeedWritesTheSameCorpus() async throws {
         // Arrange
-        let first = CorpusGenerator.make(messageCount: 3_000, seed: 7)
+        let first = try CorpusGenerator.make(messageCount: 3_000, seed: 7)
 
         // Act
-        let again = CorpusGenerator.make(messageCount: 3_000, seed: 7)
-        let other = CorpusGenerator.make(messageCount: 3_000, seed: 8)
+        let again = try CorpusGenerator.make(messageCount: 3_000, seed: 7)
+        let other = try CorpusGenerator.make(messageCount: 3_000, seed: 8)
 
         let texts = Self.fillerTexts(first)
         let otherTexts = Self.fillerTexts(other)
@@ -37,7 +37,7 @@ struct CorpusTests {
         let small = try await SharedCorpus.corpus(.small)
 
         // Act
-        let smaller = CorpusGenerator.make(messageCount: 3_000)
+        let smaller = try CorpusGenerator.make(messageCount: 3_000)
 
         // Assert
         #expect(small.messages.count == CorpusSize.small.messages)
@@ -178,8 +178,8 @@ struct CorpusTests {
     }
 
     /// Mistake: a feature of real chat left out. The filler holds every language, threads, files, edits, deletions,
-    /// mentions, quotes, links, emoji and code; two people share a name; the viewer uses some conversations and not
-    /// others.
+    /// mentions, quotes, links, emoji and code, and no template slot is left unfilled; two people share a name; the
+    /// viewer uses some conversations and not others.
     @Test func theChatHasEveryFeatureOfWorkChat() async throws {
         // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
@@ -201,6 +201,7 @@ struct CorpusTests {
         #expect(filler.contains { $0.text.hasPrefix("> ") })
         #expect(filler.contains { $0.hasLink })
         #expect(filler.contains { $0.text.contains("👍") })
+        #expect(!filler.contains { $0.text.contains("{") }, "a template slot was left unfilled")
         #expect(filler.contains { $0.text.contains("PR-") && $0.text.contains("_") || $0.text.contains("src/") })
         #expect(names.contains("Daniel Kim"))
         #expect(corpus.conversations.contains { $0.openDays >= 3 } && corpus.conversations.contains { $0.openDays == 0 })

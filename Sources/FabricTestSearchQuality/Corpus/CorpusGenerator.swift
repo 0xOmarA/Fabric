@@ -15,15 +15,15 @@ package enum CorpusGenerator {
 
     /// The corpus of `size` messages from `seed`. A size below the planted messages' count gives the planted messages
     /// alone.
-    package static func make(size: CorpusSize, seed: UInt64 = defaultSeed) -> Corpus {
-        make(messageCount: size.messages, seed: seed)
+    package static func make(size: CorpusSize, seed: UInt64 = defaultSeed) throws(CorpusFailure) -> Corpus {
+        try make(messageCount: size.messages, seed: seed)
     }
 
     /// The corpus of `messageCount` messages from `seed`.
-    package static func make(messageCount: Int, seed: UInt64 = defaultSeed) -> Corpus {
+    package static func make(messageCount: Int, seed: UInt64 = defaultSeed) throws(CorpusFailure) -> Corpus {
         var cast = Cast.make(seed: seed)
         let drafts = QueryBook.drafts()
-        let planted = Planting.place(drafts, cast: &cast)
+        let planted = try Planting.place(drafts, cast: &cast)
         let now = lastDay.adding(1).start
         let skeleton = Corpus(
             seed: seed, people: cast.people, conversations: cast.finishedConversations(), messages: planted.messages.sorted(by: Self.chronological), queries: [],
@@ -40,6 +40,12 @@ package enum CorpusGenerator {
     private static func chronological(_ lhs: Message, _ rhs: Message) -> Bool {
         (lhs.time, lhs.id) < (rhs.time, rhs.id)
     }
+}
+
+/// Why a corpus could not be written: the question book names a person or conversation the cast lacks.
+package enum CorpusFailure: Error, Sendable, Equatable {
+    /// The handle or conversation name.
+    case unknownName(String)
 }
 
 /// The three sizes of the brief: 10,000 in the everyday run, 100,000 in the lead's check, 1,000,000 on request.
@@ -103,22 +109,22 @@ struct Cast {
     }
 
     /// The person `handle`; a planted message names only people of the cast.
-    func person(_ handle: String) -> PersonID {
+    func person(_ handle: String) throws(CorpusFailure) -> PersonID {
         guard let id = byHandle[handle] else {
-            preconditionFailure("the question book names an unknown person: \(handle)")
+            throw .unknownName(handle)
         }
         return id
     }
 
     /// The conversation `name`, made (a direct conversation with the viewer) when it is `@handle` and does not exist.
-    mutating func conversation(_ name: String) -> ConversationID {
+    mutating func conversation(_ name: String) throws(CorpusFailure) -> ConversationID {
         if let index = byName[name] {
             return ConversationID(index)
         }
         guard name.hasPrefix("@") else {
-            preconditionFailure("the question book names an unknown conversation: \(name)")
+            throw .unknownName(name)
         }
-        let other = person(String(name.dropFirst()))
+        let other = try person(String(name.dropFirst()))
         conversations.append(ConversationDraft(kind: .direct, name: String(name.dropFirst()), members: [PersonID(0), other], openDays: 1, activity: 0.5))
         byName[name] = conversations.count - 1
         return ConversationID(conversations.count - 1)
@@ -214,7 +220,7 @@ enum Planting {
     }
 
     /// Resolves every draft's names, times and threads.
-    static func place(_ drafts: [QueryDraft], cast: inout Cast) -> Placed {
+    static func place(_ drafts: [QueryDraft], cast: inout Cast) throws(CorpusFailure) -> Placed {
         var messages: [Message] = []
         var ids: [[MessageID]] = []
         var filters: [QueryFilter] = []
@@ -223,8 +229,8 @@ enum Planting {
             let question = questionID(index)
             let own = draft.messages.indices.map { MessageID("p\(question.dropFirst())-\($0)") }
             for (offset, planted) in draft.messages.enumerated() {
-                let conversation = cast.conversation(planted.conversation)
-                let sender = cast.person(planted.sender)
+                let conversation = try cast.conversation(planted.conversation)
+                let sender = try cast.person(planted.sender)
                 cast.conversations[conversation.index].members.insert(sender)
                 let root: MessageID? =
                     switch planted.thread {
@@ -237,7 +243,7 @@ enum Planting {
                         files: planted.files, history: planted.history))
             }
             ids.append(own)
-            let (filter, rendered) = resolve(draft.filter, cast: &cast)
+            let (filter, rendered) = try resolve(draft.filter, cast: &cast)
             filters.append(filter)
             let parts = [draft.search] + rendered + draft.excluded.map { "-" + $0 }
             texts.append(parts.joined(separator: " "))
@@ -246,20 +252,20 @@ enum Planting {
     }
 
     /// The filter of `draft` and its modifiers as typed.
-    private static func resolve(_ draft: FilterDraft, cast: inout Cast) -> (QueryFilter, [String]) {
+    private static func resolve(_ draft: FilterDraft, cast: inout Cast) throws(CorpusFailure) -> (QueryFilter, [String]) {
         var filter = QueryFilter()
         var text: [String] = []
         func day(_ age: Int) -> CivilDay { CorpusGenerator.lastDay.adding(-age) }
         if let from = draft.from {
-            filter.from = cast.person(from)
+            filter.from = try cast.person(from)
             text.append("from:@\(from)")
         }
         if let name = draft.conversation {
-            filter.conversation = cast.conversation(name)
+            filter.conversation = try cast.conversation(name)
             text.append(name.hasPrefix("@") ? "in:\(name)" : "in:#\(name)")
         }
         if let with = draft.with {
-            filter.with = cast.person(with)
+            filter.with = try cast.person(with)
             text.append("with:@\(with)")
         }
         if let age = draft.before {

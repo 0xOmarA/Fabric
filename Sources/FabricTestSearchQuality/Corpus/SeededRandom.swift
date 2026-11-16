@@ -34,9 +34,11 @@ package struct SeededRandom: Sendable {
         return z ^ (z >> 31)
     }
 
-    /// A uniform integer in `0..<bound`; `bound` must be positive.
+    /// A uniform integer in `0..<bound`, or 0 when `bound` is not positive.
     package mutating func below(_ bound: Int) -> Int {
-        precondition(bound > 0, "a draw needs at least one outcome")
+        guard bound > 0 else {
+            return 0
+        }
         return Int(next() % UInt64(bound))
     }
 
@@ -62,12 +64,13 @@ package struct ZipfTable: Sendable {
     /// Cumulative weights, the last one 1.
     private let cumulative: [Double]
 
-    /// A table over `count` ranks with exponent `exponent`.
+    /// A table over `count` ranks (one at least) with exponent `exponent`.
     package init(count: Int, exponent: Double = 1.07) {
-        precondition(count > 0, "a Zipf table needs at least one rank")
-        let running = (1...count).reduce(into: [Double]()) { sums, rank in
+        /// The running sums of the weights of ranks 1 to `count` (one rank at least).
+        let running = (1...max(1, count)).reduce(into: [Double]()) { sums, rank in
             sums.append((sums.last ?? 0) + 1.0 / pow(Double(rank), exponent))
         }
+        /// Their total.
         let total = running.last ?? 1
         cumulative = running.map { $0 / total }
     }

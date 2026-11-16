@@ -223,6 +223,7 @@ package enum FillerLexicon {
 
     /// Every word filler can write before typing mistakes, folded: the words of every list and every template's text.
     package static let vocabulary: Set<String> = {
+        /// Every list and template.
         let lists: [[String]] = [
             components, verbs.flatMap { [$0.0, $0.1, $0.2] }, adjectives, things, statuses, meetings, days, times, platforms, emoji,
             identifiers, folders, files, extensions, hosts, ["https"], quoteReplies, CompanyCast.firstNames, CompanyCast.lastNames,

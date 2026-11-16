@@ -10,9 +10,13 @@ enum WordQuestions {
 
     /// A word, its other forms, words that hold it inside, and a word that starts with it.
     private struct Anchor {
+        /// The word.
         let word: String
+        /// Other forms of it.
         let forms: [String]
+        /// Words that hold it inside.
         let inside: [String]
+        /// A word that starts with it.
         let beginning: String?
     }
 
@@ -288,13 +292,6 @@ enum WordQuestions {
 
     /// `template` with its `%@` replaced by `word`.
     static func fill(_ template: String, _ word: String) -> String {
-        template.replacingOccurrences(of: "%@", with: word)
-    }
-}
-
-extension String {
-    /// This string with every `target` replaced by `replacement`, without Foundation.
-    func replacingOccurrences(of target: String, with replacement: String) -> String {
-        split(separator: target, omittingEmptySubsequences: false).joined(separator: replacement)
+        template.replacing("%@", with: word)
     }
 }

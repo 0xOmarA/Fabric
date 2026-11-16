@@ -49,6 +49,7 @@ struct FillerWriter {
 
     /// The running sums of `weights` divided by their total, the last one 1.
     private static func cumulativeShares(_ weights: [Double]) -> [Double] {
+        /// The sum of the weights.
         let total = weights.reduce(0, +)
         return weights.indices.map { weights[0...$0].reduce(0, +) / total }
     }
@@ -79,8 +80,8 @@ struct FillerWriter {
         if language == .english, let quoted = lastText[conversation], random.chance(0.03) {
             text = "> \(quoted.prefix(60))\n\(random.pick(FillerLexicon.quoteReplies))"
         } else {
-            let template = random.pick(templates[language] ?? [])
-            text = render(template, mentions: &mentions)
+            let choices = templates[language] ?? []
+            text = choices.isEmpty ? "" : render(random.pick(choices), mentions: &mentions)
             if language == .english {
                 text = withTypingMistakes(text)
             }
@@ -175,7 +176,7 @@ struct FillerWriter {
             mentions.append(person)
             return "@" + cast.people[person.index].displayName
         default:
-            preconditionFailure("a filler template names an unknown slot: \(slot)")
+            return "{\(slot)}"
         }
     }
 
@@ -201,7 +202,7 @@ struct FillerWriter {
 
     /// An attachment's name.
     private mutating func fileName() -> String {
-        let component = FillerLexicon.components[zipf.components.draw(&random)].replacingOccurrences(of: " ", with: "-")
+        let component = FillerLexicon.components[zipf.components.draw(&random)].replacing(" ", with: "-")
         return random.chance(0.5) ? "\(component)-screenshot.png" : "\(component)-\(random.within(1...40)).pdf"
     }
 }

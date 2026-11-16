@@ -28,11 +28,11 @@ actor ProcessOnce<Value: Sendable> {
 /// The corpora of the test process: the 10,000-message corpus every run uses, and the larger ones only when asked.
 enum SharedCorpus {
     /// The 10,000-message corpus of the default seed.
-    static let small = ProcessOnce { CorpusGenerator.make(size: .small) }
+    static let small = ProcessOnce { try CorpusGenerator.make(size: .small) }
     /// The 100,000-message corpus.
-    static let medium = ProcessOnce { CorpusGenerator.make(size: .medium) }
+    static let medium = ProcessOnce { try CorpusGenerator.make(size: .medium) }
     /// The 1,000,000-message corpus.
-    static let large = ProcessOnce { CorpusGenerator.make(size: .large) }
+    static let large = ProcessOnce { try CorpusGenerator.make(size: .large) }
 
     /// The corpus of `size`.
     static func corpus(_ size: CorpusSize) async throws -> Corpus {
