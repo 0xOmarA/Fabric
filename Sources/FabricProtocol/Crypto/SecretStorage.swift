@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricJSON
 
 /// The content of an `m.secret_storage.key.<key id>` account-data event: how a secret-storage key was
@@ -82,8 +83,8 @@ package struct SecretStoragePassphrase: JSONCodable, Sendable, Hashable {
         var fields = try ContentFields(json)
         algorithm = try fields.required("algorithm", as: PassphraseAlgorithm.self)
         salt = try fields.required("salt", as: String.self)
-        iterations = try fields.required("iterations", as: Int64.self)
-        bits = fields.lenient("bits", as: Int64.self)
+        iterations = WireNumber.count(try fields.required("iterations", as: Int64.self))
+        bits = fields.lenient("bits", as: Int64.self).map(WireNumber.count)
         extensions = try fields.extensions()
     }
 

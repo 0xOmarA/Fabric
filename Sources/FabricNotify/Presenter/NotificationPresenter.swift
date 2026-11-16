@@ -28,7 +28,8 @@ package protocol NotificationPresenter: Actor {
     /// Adds `request`, replacing a delivered notification with the same identifier.
     func add(_ request: PresenterRequest) async throws(PresenterFailure)
 
-    /// Removes delivered notifications by identifier; an identifier the center does not hold is ignored.
+    /// Removes delivered notifications, and requests still waiting for their delay (`PresentationTiming.after`), by
+    /// identifier; an identifier the center does not hold is ignored.
     func remove(_ identifiers: [NotificationIdentifier]) async
 
     /// Returns once the center lists every notification this presenter added, or when the calling task is cancelled
@@ -63,13 +64,17 @@ package struct PresenterRequest: Sendable, Equatable {
     package let relevance: NotificationRelevanceScore
     /// What the notification carries in `userInfo` beyond its identifier.
     package let marker: NotificationMarker
+    /// When the center shows it: at once, or after a delay that a removal of its identifier before then cancels (the
+    /// update notice of PN 1.4).
+    package let timing: PresentationTiming
 
     /// A request from its parts.
     package init(
         identifier: NotificationIdentifier, threadIdentifier: String, category: NotificationCategory, content: RenderedNotificationText,
         sound: NotificationSound, interruption: Interruption, activation: ActivationURL, relevance: NotificationRelevanceScore,
-        marker: NotificationMarker
+        marker: NotificationMarker, timing: PresentationTiming = .now
     ) {
+        self.timing = timing
         self.identifier = identifier
         self.threadIdentifier = threadIdentifier
         self.category = category
@@ -89,6 +94,15 @@ package struct PresenterRequest: Sendable, Equatable {
             content: renderer.render(request.text), sound: sound, interruption: interruption,
             activation: ActivationURL(.notification(request.destination)), relevance: request.relevance, marker: .plain)
     }
+}
+
+/// When the notification center shows a request.
+package enum PresentationTiming: Sendable, Hashable {
+    /// As soon as it is added.
+    case now
+    /// This long after it is added, unless a removal of its identifier comes first (a time-interval trigger); until
+    /// then the delivered list does not hold it.
+    case after(Duration)
 }
 
 /// What a notification carries in `userInfo` beyond its identifier and activation URL.

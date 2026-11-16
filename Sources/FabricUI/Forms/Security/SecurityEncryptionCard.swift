@@ -328,7 +328,7 @@ struct SecurityStatusLine: View {
     /// The button, then the links.
     @ViewBuilder private var controls: some View {
         if let button {
-            Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(button.title).accessibilityHint(sentence)
+            Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(button.title).accessibilityHint(sentence)
         }
         ForEach(links, id: \.title) { link in
             PrefsQuietLink(link.title, action: link.action).fixedSize()

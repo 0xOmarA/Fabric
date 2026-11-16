@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricJSON
 
 /// An optional, server-generated field read leniently: absent, present, or present but not decodable
@@ -56,3 +57,11 @@ extension HintField where Value: JSONDecodable {
 
 /// Hints of equatable values compare case by case.
 extension HintField: Equatable where Value: Equatable {}
+
+/// Reading counts.
+extension HintField where Value == Int64 {
+    /// The member `key` of `container` as a count, brought into `WireNumber.count`'s range.
+    static func readCount(_ key: JSONKey, of container: JSONView) -> HintField<Int64> {
+        read(key, of: container) { view throws(JSONDecodingError) in WireNumber.count(try view.int64()) }
+    }
+}
