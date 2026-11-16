@@ -130,6 +130,58 @@ struct HealthCompositionTests {
         #expect(announced.isEmpty)
     }
 
+    /// The banner reads the account's delivery facts at each change of the health board and, in a loop beside it, at each
+    /// change of the background-delivery agent, so two reads can be in flight at once. Forced here: a read started by an
+    /// agent change while the account could not sync is held; the problem clears and the board's read of that lands;
+    /// then the held read lands. The newer facts stand, so the banner goes away and stays away; with the older read kept
+    /// the banner came back and said the account could not sync although it had recovered. The scene's own sync may be
+    /// catching up meanwhile, which is progress and never a problem.
+    @Test func anOlderReadOfTheDeliveryFactsLandingLastIsDropped() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let agent = try #require(open.composition.agentStatus)
+        let key = open.account.key
+        let health = open.session.health
+        await board.report(.problem(.syncStalled), from: .session, account: key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        await open.scene.settle { health.selection == .banner(.delivery(.syncStalled)) }
+        let shownBefore = health.selection
+        let held = HeldFirstPass()
+        health.deliveryRead = { await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        agent.record(.verifying(attempt: .first))
+        await open.scene.settle { held.gate.waiting == 1 }
+        await board.report(.clear, from: .session, account: key)
+        await open.scene.settle { held.passes >= 2 }
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.minimumShown + DeliveryNoticeHold.settle)
+        await open.scene.settle { health.selection == .none }
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle + .seconds(1))
+        _ = await open.scene.rest()
+        let shown = health.selection
+        let heldHealth = health.heldHealth
+        let boardHealth = await board.health(of: key)
+        await open.close()
+
+        // Assert
+        #expect(shownBefore == .banner(.delivery(.syncStalled)))
+        #expect(!Self.isDegraded(boardHealth), "\(boardHealth)")
+        #expect(shown == .none, "the banner shows \(shown) for an account that recovered")
+        #expect(!Self.isDegraded(heldHealth), "the window holds \(heldHealth) for an account that recovered")
+    }
+
+    /// Whether `health` is a problem, not health or progress.
+    private static func isDegraded(_ health: DeliveryHealth) -> Bool {
+        if case .degraded = health { true } else { false }
+    }
+
     /// A delivery problem that comes and goes within a millisecond, 20 times, shows no card and tells VoiceOver nothing:
     /// a card announces itself when it shows (DESIGN.md 3.20.7), so a card that flashed would be said each time.
     @Test func aProblemThatFlipsAndFlipsBackShowsNoCardAndAnnouncesNothing() async throws {

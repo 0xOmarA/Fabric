@@ -269,7 +269,7 @@ def close_settings(t: Row, app: kit.App) -> None:
 def settled(app: kit.App, *markers: str) -> Optional[str]:
     """The first of `markers` the window shows, or None."""
     for marker in markers:
-        if steps.shows(app, marker):
+        if steps.shows_anywhere(app, marker):
             return marker
     return None
 
@@ -281,7 +281,7 @@ def read_settings(t: Row, app: kit.App, server: str) -> Dict[str, Any]:
     managed_name = f"{server} manages your name."
 
     def password_known() -> Optional[str]:
-        if steps.shows(app, managed_password):
+        if steps.shows_anywhere(app, managed_password):
             return "managed"
         button = nodes(app, role="AXButton", exact="Change Password…")
         if button and button[0]["enabled"]:
@@ -295,7 +295,7 @@ def read_settings(t: Row, app: kit.App, server: str) -> Dict[str, Any]:
     return {
         "password": password,
         "change_password_button": bool(nodes(app, role="AXButton", exact="Change Password…")),
-        "name_managed_line": steps.shows(app, managed_name),
+        "name_managed_line": steps.shows_anywhere(app, managed_name),
         "name_field": bool(name_field),
         "time_zone": bool(nodes(app, exact="Share my time zone") or nodes(app, label="Share my time zone")),
         "add_contact": add_contact[0]["enabled"] if add_contact else None,
@@ -350,7 +350,7 @@ def check_server_cases(out: Outcomes, seen: Dict[str, Any], strict: bool, where:
 
 
 def open_room_named(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=30)
+    steps.wait_shows_anywhere(t, app, name, timeout=30)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 20, role="AXTextArea", label="Message")
 
@@ -560,7 +560,7 @@ def power_cases(t: Row, app: kit.App, out: Outcomes, alice: matrix.User, bob: ma
            f"{levels.get('invite')}, redact {levels.get('redact')}, m.room.name {levels['events'].get('m.room.name')}, "
            f"m.room.pinned_events {levels['events'].get('m.room.pinned_events')}")
     open_room_named(t, app, name)
-    steps.wait_shows(t, app, message, timeout=30)
+    steps.wait_transcript_shows(t, app, name, message, timeout=30)
     show_details(t, app, name)
     press_tab(t, app, "About")
     row_node = t.wait(f"bob's message row with its actions", lambda: message_row(app, message), 20)

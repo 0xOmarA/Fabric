@@ -121,6 +121,90 @@ struct DraftConversationRouteTests {
         #expect((try? creations.first?.decode(Bool.self, at: "is_direct")) != true)
     }
 
+    /// New Message's suggestions follow only the newest search: "To:" first reads Carol's user ID, whose profile lookup
+    /// the server holds; the person then types Dave's instead, whose lookup answers at once and shows Dave; then Carol's
+    /// answer arrives. Dave stays suggested, and Return adds Dave's chip, never Carol's.
+    @Test func anOlderPeopleSearchAnsweringLastChangesNothingAndReturnAddsThePersonShown() async throws {
+        // Arrange
+        let open = try await Self.launch(messages: 0)
+        let window = open.window
+        let carol = try UserId("@carol:remote.test")
+        let dave = try UserId("@dave:remote.test")
+        let transport = open.scene.transport
+        transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
+        transport.hold(.get, "/_matrix/client/v3/profile/\(carol.rawValue)")
+        transport.answer(.get, "/_matrix/client/v3/profile/\(dave.rawValue)", status: 200, body: #"{"displayname":"Dave Newer"}"#)
+        window.perform(.newMessage)
+        let pane = try #require(window.newMessage?.pane)
+        func type(_ text: String) {
+            pane.field.text = text
+            pane.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: pane.field.input))
+        }
+        func suggested() -> PersonSuggestion? {
+            pane.view.layoutSubtreeIfNeeded()
+            return pane.picker.panel.isHidden ? nil : pane.picker.panel.current
+        }
+        type(carol.rawValue)
+        await open.scene.settle { transport.count(.get, "/_matrix/client/v3/profile/\(carol.rawValue)") == 1 }
+        type(dave.rawValue)
+        await open.scene.settle { suggested()?.name == "Dave Newer" }
+
+        // Act
+        transport.answerOnce(.get, "/_matrix/client/v3/profile/\(carol.rawValue)", status: 200, body: #"{"displayname":"Carol Older"}"#)
+        _ = await open.scene.rest()
+        let shown = suggested()
+        _ = pane.field.control(pane.field.input, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        _ = await open.scene.rest()
+        let chosen = pane.people
+        await open.close()
+
+        // Assert
+        #expect(shown?.user == dave, "the suggestion shown is \(String(describing: shown))")
+        #expect(chosen == [dave])
+    }
+
+    /// New Message shows only the newest lookup's conversation: "To:" first holds Alice, whose lookup is held as a slow
+    /// store would hold it; the person replaces her with Carol, whose lookup lands at once; then Alice's lands. The pane
+    /// keeps Carol's draft, and the first message, sent with Return, creates the conversation with Carol alone; without
+    /// the order kept, the draft was Alice's and the message went to her.
+    @Test func anOlderConversationLookupLandingLastIsDroppedAndTheSendGoesToThePersonShown() async throws {
+        // Arrange
+        let open = try await Self.launch(messages: 0)
+        let window = open.window
+        let carol = try UserId("@carol:fabric.test")
+        let made = try RoomId("!carol:fabric.test")
+        let held = HeldFirstPass()
+        window.newMessageLookup = { _ in await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        window.showNewMessage(to: [AppScene.alice], in: open.session)
+        await open.scene.settle { held.gate.waiting == 1 }
+        let pane = try #require(window.newMessage?.pane)
+        pane.field.remove(at: 0)
+        pane.field.add(PersonToken(user: carol, name: "Carol"))
+        await open.scene.settle { window.pane.newConversationComposer != nil }
+        let lineBefore = window.pane.draftLine
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let lineAfter = window.pane.draftLine
+        let people = pane.people
+        let composer = try #require(window.pane.newConversationComposer)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"\#(made.rawValue)"}"#)
+        composer.textView.insertText("Hello Carol", replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await open.scene.settle { window.newMessage == nil && open.session.shownRoom == made }
+        let creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom").compactMap(Self.root(of:))
+        await open.close()
+
+        // Assert
+        #expect(people == [carol])
+        #expect(lineAfter == lineBefore, "the draft line changed to \(String(describing: lineAfter))")
+        #expect(creations.count == 1)
+        #expect((try? creations.first?.decode([String].self, at: "invite")) == [carol.rawValue])
+    }
+
     /// A window over one room shared with Alice (and `messages` messages from her), whose server facts offer room
     /// versions, owned by this process, its wire answering the read-back a creation makes before its request (no joined
     /// room carries the creation's key yet).
