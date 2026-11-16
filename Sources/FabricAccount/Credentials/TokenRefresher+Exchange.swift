@@ -222,11 +222,15 @@ extension TokenRefresher {
     func end(_ requested: SessionEnd) async -> RefreshOutcome {
         let end: SessionEnd
         switch await upgradeJournal() {
-        case .found:
+        case .found?:
             Log.identity.notice("a guest upgrade is in flight: the rejected token interrupts the upgrade instead of ending the session")
             end = .softLoggedOut(.upgradeInterrupted)
-        case .none:
+        case .none?:
             end = requested
+        case nil:
+            // The journal could not be read: a guest's may hold an upgrade in flight, and a retirement could never be
+            // undone, so a guest's session ends softly as an interrupted upgrade, which signing in again resolves.
+            end = await isGuest() ? .softLoggedOut(.upgradeInterrupted) : requested
         }
         standing = .ended(end)
         Log.identity.notice("the server ended the session definitively")
@@ -234,22 +238,37 @@ extension TokenRefresher {
         return .ended(end)
     }
 
-    /// The upgrade journal as the owner's writer reads it; a read that fails shows none (a member's store never holds one,
-    /// and a guest's store whose journal cannot be read cannot be acted on either).
-    private func upgradeJournal() async -> GuestUpgradeLookup {
+    /// The upgrade journal as the owner's writer reads it; nil when the read failed.
+    private func upgradeJournal() async -> GuestUpgradeLookup? {
         do {
             return try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext(time)) { txn throws(StoreFailure) in
                 try GuestUpgradeRecord.read(in: txn)
             }.value
         } catch {
             Log.identity.error("the upgrade journal could not be read: \(cases: error)")
-            return .none
+            return nil
+        }
+    }
+
+    /// Whether the registry row is a guest's; a guest too when the row cannot be read, since only a guest's end can be
+    /// an interrupted upgrade and a softer end loses nothing.
+    private func isGuest() async -> Bool {
+        do throws(RegistryFailure) {
+            guard case .found(let row) = try await registry.account(account) else {
+                return false
+            }
+            return row.access == .guest
+        } catch {
+            return true
         }
     }
 
     /// Moves the registry row from `active` to `end`'s stage, re-reading after a lost race. A row that is no
-    /// longer `active` already shows a decision (another process's, or the user's) and is left alone.
-    private func recordInRegistry(_ end: SessionEnd, attemptsLeft: Int) async {
+    /// longer `active` already shows a decision (another process's, or the user's) and is left alone. A registry that
+    /// cannot be read or written is tried again after 2 s, 4 s, 8 s and so on, capped at 600 s, while the session stays
+    /// ended this way: until the row says so, the window shows the account as fine while nothing syncs or sends, and no
+    /// "Sign in again" appears before a relaunch.
+    private func recordInRegistry(_ end: SessionEnd, attemptsLeft: Int, failures: Int = 0) async {
         guard attemptsLeft > 0 else {
             return
         }

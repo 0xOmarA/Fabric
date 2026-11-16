@@ -144,6 +144,31 @@ struct TokenRefresherOutcomeTests {
         #expect(fixture.sender.requests(.refresh).count == 1)
     }
 
+    /// A guest's refresh is refused and `whoami` rejects its token hard while its upgrade journal cannot be read (a row
+    /// the store cannot decode): the session ends softly as an interrupted upgrade, never as a revoked device, since the
+    /// server may have replaced the token during an upgrade and a retired row is never owned again. A member's account
+    /// in the same state is retired as revoked, as before.
+    @Test(.timeLimit(.minutes(1)), arguments: [AccountAccess.guest, .member])
+    func aRejectionWhileTheUpgradeJournalIsUnreadableEndsAGuestSoftly(_ access: AccountAccess) async throws {
+        // Arrange
+        let fixture = try await RefresherFixture.make(access: access)
+        _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
+            try txn.execute(UndecodableUpgradeRow.write, NoBindings(), effect: .bookkeeping)
+        }
+        fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
+        fixture.sender.script(.getTokenOwner, .failure(.rejected(.unknownToken(.hard), status: 401)))
+
+        // Act
+        let outcome = await fixture.refresher.refresh(after: .initial)
+        let stage = try await fixture.stage()
+        await fixture.writer.release()
+
+        // Assert
+        let guest = access == .guest
+        #expect(outcome == .ended(guest ? .softLoggedOut(.upgradeInterrupted) : .deviceRevoked(.hardLogout)))
+        #expect(stage == (guest ? .softLoggedOut(.upgradeInterrupted) : .retired(.deviceRevoked(.hardLogout))))
+    }
+
     /// A refused refresh token is confirmed with `whoami` on the current access token: a hard rejection there retires
     /// the account as revoked; the confirmation carries the stored token, outside the credential store.
     @Test func aRefusedRefreshTokenConfirmedByWhoamiRetiresTheAccountAsRevoked() async throws {
@@ -305,4 +330,19 @@ struct TokenRefresherOutcomeTests {
                 == .scheduled(
                     RefreshSchedule(dueAt: ServerInstant(milliseconds: 2_150_000), expiresAt: ServerInstant(milliseconds: 2_300_000))))
     }
+}
+
+/// A `guest_upgrade` row the store cannot decode (step `requested` naming a device), so every read of the journal fails.
+private enum UndecodableUpgradeRow: StoreStatement {
+    /// The one statement.
+    case write
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, 1, 'OTHERDEVICE')" }
+
+    /// `account`.
+    var module: SchemaModuleID { .account }
 }
