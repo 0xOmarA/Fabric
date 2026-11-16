@@ -1,4 +1,5 @@
 import FabricAppRole
+import FabricCore
 import FabricTestTime
 import Foundation
 import Testing
