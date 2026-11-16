@@ -16373,8 +16373,12 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   `rowHover` plate while hovered, darker while pressed (Slack's chip, `preferences/025`). A quiet link and a terms
   sheet's policy link are the shared link: underlined while hovered or pressed, acting on the first click. A
   checkbox's or radio's mark draws the system's focus ring round its own shape while it has keyboard focus, and it does
-  not act on the first click from another app (some of these switches change what other people see). Hovering changes
-  nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
+  not act on the first click from another app (some of these switches change what other people see). A button whose
+  action other people see at once (Save of the profile photo, Sign Out and Sign Out of All Devices, a device's Sign Out,
+  Deactivate, Create Identity and the other encryption actions, Allow for a connected program, Use and Accept Terms of
+  an identity server, Find Me's Continue, Report's Send Report) does not act on it either; the other buttons do, as
+  AppKit's hosting lets a SwiftUI button (`FirstClick.swift`, `FirstClickInventoryTests` counts every button). Hovering
+  changes nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
   `SettingsHoverReadingTests`.
 - Every change is applied when it is made (Settings has no Apply and no Save), and its effect reaches the main window
   at once. Writes that go to a server show their progress in the row (a small spinner after the control while the
@@ -17999,8 +18003,10 @@ Ended (both layouts):
   `NSGlassEffectContainerView` with `spacing = 0` in region `call-ended-actions` (2.9.2's "Ended call window actions"
   row, Appendix C, C.4.3). Call Back follows the placing fact (3.25.5, first row) and is not drawn where it fails; Close
   then sits alone, centred. Escape and Close close the window. Return activates Call Back where
-  it is drawn.
-- Check: `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
+  it is drawn. A click on Call Back while another app is in front only brings the window forward: it would ring the
+  other person (`FirstClick.swift`). Close, and a live call's Mute, Camera, Share Screen, More and Leave, act on that
+  click (the lead's decision: the window floats over other apps and is made to be used while another app is in front).
+- Check: `callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst`; `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
 
 Transcript call events are [C46]'s (3.8.8). This section decides one of their words: a call placed by sharing reads
 "Screen sharing · 12 min" (3.25.7).

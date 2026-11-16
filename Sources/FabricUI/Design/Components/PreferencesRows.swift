@@ -347,7 +347,7 @@ package struct PrefsStatusLine: View {
     @ViewBuilder private var content: some View {
         PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
         if let button {
-            Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).accessibilityLabel(button.title)
+            Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).accessibilityLabel(button.title)
         }
     }
 }
@@ -358,10 +358,14 @@ package struct PrefsButton {
     let title: String
     /// The action.
     let action: () -> Void
+    /// Whom the action reaches: a button whose action others see at once refuses the first click from another app
+    /// (`FirstClick.swift`).
+    let reach: FirstClickReach
 
     /// A button.
-    package init(_ title: String, action: @escaping () -> Void) {
+    package init(_ title: String, reach: FirstClickReach = .onlyHere, action: @escaping () -> Void) {
         self.title = title
+        self.reach = reach
         self.action = action
     }
 }
@@ -427,7 +431,7 @@ package struct PrefsListCard<Row: View>: View {
         VStack(alignment: .leading, spacing: Self.addGap) {
             card
             if let add {
-                Button(add.title, action: add.action).buttonStyle(PrefsButtonStyle()).accessibilityLabel(add.title)
+                Button(add.title, action: add.action).buttonStyle(PrefsButtonStyle()).firstClick(add.reach).accessibilityLabel(add.title)
             }
         }
         .frame(maxWidth: PreferencesRows.measure, alignment: .leading)

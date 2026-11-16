@@ -128,7 +128,7 @@ struct FindMeSheet: View {
             }
             Button(AccountFormCopy.cancel) { model.perform(.closeFindMeSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                 .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(finishing)
-            Button(AccountFormCopy.continueTitle) { model.perform(.submitFindMeCode(code)) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+            Button(AccountFormCopy.continueTitle) { model.perform(.submitFindMeCode(code)) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle).disabled(finishing)
         }
     }
