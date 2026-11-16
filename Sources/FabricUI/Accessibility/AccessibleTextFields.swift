@@ -125,16 +125,15 @@ package class AccessibleSecureFieldCell: NSSecureTextFieldCell {
     }
 
     /// A client's value through the cell's own setter: as the legacy set.
-    nonisolated override package func setAccessibilityValue(_ accessibilityValue: Any?) {
-        let text = accessibilityValue as? String
-        if !MainActor.assumeIsolated({ takeClientText(text, as: NSAccessibility.Attribute.value.rawValue, by: .cellValue) }) {
+    override package func setAccessibilityValue(_ accessibilityValue: Any?) {
+        if !takeClientText(accessibilityValue as? String, as: NSAccessibility.Attribute.value.rawValue, by: .cellValue) {
             super.setAccessibilityValue(accessibilityValue)
         }
     }
 
     /// A client's insertion through the cell's own setter: as the legacy set.
-    nonisolated override package func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
-        if !MainActor.assumeIsolated({ takeClientText(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, by: .cellSelectedText) }) {
+    override package func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
+        if !takeClientText(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, by: .cellSelectedText) {
             super.setAccessibilitySelectedText(accessibilitySelectedText)
         }
     }
