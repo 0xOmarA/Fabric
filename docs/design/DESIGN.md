@@ -13749,6 +13749,14 @@ directory page.
   rows' facts (a hierarchy page loading, or `/capabilities` not yet read), it is drawn disabled, the same temporary
   state as a waiting row, and once enabled it joins the rows that offer Join. Joined rows then take the per-row states
   above.
+- Join All asks first (lead's decision on the third audit's SB1, 2026-11-15). It loads the space's remaining pages,
+  joining nothing, in a card over the page ("Finding every room in Engineering…", "Nothing is joined until you say so.",
+  Cancel; Cancel, Escape and a click on the dimmed page stop the loading); then the same card asks "Join 23 rooms in
+  Engineering?" with "People in these rooms will see you join.", the rooms' names in a bordered list that scrolls past
+  eight, the rooms that take a request named apart ("Not joined, as they take a request to join: …"), and Cancel and
+  Join (green; it refuses a first click). Join joins exactly the listed rooms, never one listed later, and the band's
+  notice ends it: "Joined 20 rooms. 1 more will be joined shortly. Couldn't join Builds, Ops." A space with nothing to
+  join without asking says so and asks nothing. Slack has no such action; the card is Slack's confirm dialog.
 
 #### 3.16.4 Networks and Find a Room on This Network
 
