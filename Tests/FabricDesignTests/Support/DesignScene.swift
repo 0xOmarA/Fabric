@@ -504,6 +504,15 @@ final class DesignScene {
         await rest()
     }
 
+    /// Lets the composition come to rest, then moves the clock by `duration` and lets it rest again. For a hold that
+    /// starts when someone else reads a fact the test has just put on the board or settled on there: the health banner
+    /// reads the board's change in a task of its own, and a clock moved before that read has landed leaves the banner's
+    /// hold unexpired with nobody to move the clock again.
+    func advanceFromRest(by duration: Duration) async {
+        await rest()
+        await advance(by: duration)
+    }
+
     /// Spends `duration` with the Mac asleep (only the continuous clock moves), then lets the composition come to rest.
     func sleepMachine(for duration: Duration) async {
         moves.append(ClockMove(from: time.continuous.now.offset, by: duration, reason: "machine asleep"))
