@@ -1,7 +1,9 @@
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricUI
 import Foundation
 import Testing
 
@@ -193,7 +195,7 @@ enum KeyRequests {
         try await app.settleTheirMac(on: sheet)
         await app.press(.confirmSas, on: sheet)
         try await app.settle(sheet: "the verification finished") { if case .finished = $0 { true } else { false } }
-        guard case .finished(.verified) = sheet.state.step else {
+        guard case .finished(.verified(_)) = sheet.state.step else {
             throw HarnessFailure.malformed(what: "verifying \(device.device.rawValue)", reason: "\(sheet.state.step)")
         }
         try await app.settle("the signature applied") { true }
