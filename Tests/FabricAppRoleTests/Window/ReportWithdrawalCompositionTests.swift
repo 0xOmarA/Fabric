@@ -1,31 +1,32 @@
+import FabricAPI
+import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
 import Testing
 
 /// Taking a report back through the app's own composition (the lead's decision on the third audit's RP1): a report
-/// recorded while the Mac has no network path has sent nothing, so Don't Send removes it and the server never gets it,
-/// even once the path returns; a report the server already took cannot be taken back, and the server got it once. The
-/// wire is the scene's scripted transport, whose log is what the server was sent.
+/// none of whose request has left this Mac is removed by Don't Send and never sent; a report the server already took
+/// cannot be taken back, and the server got it once. The wire is the scene's scripted transport, whose log is what the
+/// server was sent.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ReportWithdrawalCompositionTests {
     /// The report path of the scene's first room.
     static let path = "/_matrix/client/v3/rooms/!room0:fabric.test/report"
 
-    @Test func aReportRecordedOfflineIsTakenBackAndNeverReachesTheServer() async throws {
+    /// A report whose one attempt failed before a byte of it was written (no connection) has sent nothing: Don't Send
+    /// removes it, the form's follow ends withdrawn, and no later attempt is made.
+    @Test func aReportWhoseRequestNeverLeftIsTakenBackAndNotSentAgain() async throws {
         // Arrange
-        let events = ScriptedSystemEvents()
-        let open = try await OpenWindow.launch(rooms: 1, systemEvents: events)
+        let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        transport.answer(.post, Self.path, status: 200, body: "{}")
-        events.goOffline()
-        await open.scene.settle { open.session.health.isOffline }
+        transport.hold(.post, Self.path)
         let reporter = open.session.surface.admin.reporter
-        let feed = open.session.surface.feed
 
         // Act
         let submission = await reporter.submit(.room(open.rooms[0]), reason: "Spam")
@@ -34,19 +35,21 @@ struct ReportWithdrawalCompositionTests {
             await open.close()
             return
         }
-        _ = try await open.scene.waitForIntentStates("sync.roomAdmin", of: open.account.key, feed: feed) { !$0.isEmpty }
-        let withdrawal = await reporter.withdraw(ticket)
-        let end = await reporter.end(of: ticket)
-        events.goOnline()
-        await open.scene.settle { !open.session.health.isOffline }
+        let following = open.scene.begin("test.followReport") { await reporter.end(of: ticket) }
+        await open.scene.settle { transport.count(.post, Self.path) == 1 }
+        let failed = transport.failHeld()
         _ = await open.scene.rest()
-        let sent = transport.count(.post, Self.path)
+        let withdrawal = await reporter.withdraw(ticket)
+        let end = await open.scene.result(of: following)
+        _ = await open.scene.rest()
+        let started = transport.count(.post, Self.path)
         await open.close()
 
         // Assert
+        #expect(failed >= 1, "the held report request was failed before a byte of it left")
         #expect(withdrawal == .withdrawn)
         #expect(end == .withdrawn)
-        #expect(sent == 0)
+        #expect(started == 1)
     }
 
     @Test func aReportTheServerTookCannotBeTakenBack() async throws {

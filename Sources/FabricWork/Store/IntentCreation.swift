@@ -28,8 +28,11 @@ package struct IntentCreator: Sendable {
         kinds.kind(Kind.id) != nil
     }
 
-    /// Inserts a new intent unless the same work is already live.
-    package func insert<Kind: IntentKind>(_ new: NewIntent<Kind>, in txn: inout WriteTransaction)
+    /// Inserts a new intent unless the same work is already live. `transmission` says whether an intent whose first
+    /// step is a remote step with frozen bytes is tracked from its creation (`IntentTransmission` written `clear`), so a
+    /// cancel can remove it while none of its request has left this Mac; untracked, such an intent counts as possibly
+    /// sent from the start, as a step entered from an editable one does not.
+    package func insert<Kind: IntentKind>(_ new: NewIntent<Kind>, transmission: CreationTransmission = .untracked, in txn: inout WriteTransaction)
         throws(StoreFailure) -> IntentInsertion
     {
         guard let registered = kinds.kind(Kind.id) else {
@@ -66,6 +69,11 @@ package struct IntentCreator: Sendable {
                 registered.versions.current.value, sealed, initialPark.map { StoredReasonText.text($0.jsonValue()) },
                 new.trace),
             effect: IntentWrites.visibleEffect(storedLane))
+        if case .trackedFromCreation = transmission, registered.behaviour.editability(atStep: Kind.initialStep.rawValue) == .bytesFrozen,
+            case .remote? = registered.behaviour.placement(ofStep: Kind.initialStep.rawValue)
+        {
+            try IntentTransmission.set(.clear, for: new.id, in: &txn)
+        }
         return .inserted(new.id)
     }
 
@@ -199,4 +207,13 @@ package enum IntentInsertion: Sendable, Equatable {
     case alreadyPresent(IntentID)
     /// A live row holds the idempotency key; nothing was written.
     case alreadyLive(IntentID)
+}
+
+/// Whether a new intent created at a remote step with frozen bytes is tracked until its first request starts.
+package enum CreationTransmission: Sendable, Equatable {
+    /// Not tracked: the intent counts as possibly sent from its creation, and a cancel answers `bytesFrozen`.
+    case untracked
+    /// Tracked from creation (`IntentTransmission` `clear`): until a request of its first step starts, a cancel removes
+    /// it (a report the person takes back before it left this Mac).
+    case trackedFromCreation
 }
