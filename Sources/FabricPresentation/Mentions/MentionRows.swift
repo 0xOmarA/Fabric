@@ -226,7 +226,8 @@ nonisolated package struct MentionRowsDefinition: LiveQueryDefinition {
             guard case .interned(let nid) = try snapshot.lookup(record.room) else {
                 continue
             }
-            let read = try SourceEventReader(room: record.room, own: own, names: names[record.room] ?? SenderNames()).referenced(record.event, in: snapshot)
+            let read = try SourceEventReader(
+                room: record.room, own: own, clear: try ClearArrival.room(record.room, in: snapshot), names: names[record.room] ?? SenderNames()).referenced(record.event, in: snapshot)
             names[record.room] = read.names
             let roomName: RoomDisplayName? =
                 switch try RoomSummaryRead.summary(of: record.room, in: snapshot) {

@@ -610,6 +610,39 @@ struct RoomFormFlowTests {
         #expect(panels.windows.count == 1 && panels.windows.first === window)
     }
 
+    /// Name and Photo's Edit offers Choose Photo… to VoiceOver through its own getter, the one route an assistive
+    /// application out of process reads (row B11): performing it asks for one picture as the menu's item does, without
+    /// the menu, and the chosen file enables Save Changes.
+    @Test func namePhotoEditOffersChoosePhotoAsAVoiceOverAction() async throws {
+        // Arrange
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        var menus: [NSMenu] = []
+        sheet.showMenu = { menu, _ in menus.append(menu) }
+        let file = URL(filePath: "garden.png")
+        let panels = PanelRecord(answer: [file])
+        sheet.chooser = PanelFileChooser(panels: panels.panels)
+        let picture = try #require(Self.picture())
+        sheet.readPhoto = { _ in picture }
+        let window = ShownWindow.holding(sheet)
+        let save = { Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges } }
+
+        // Act
+        let actions = sheet.editPhotoButton?.accessibilityCustomActions() ?? []
+        let performed = actions.first?.handler?()
+        await sheet.photoSettled()
+
+        // Assert
+        #expect(actions.map(\.name) == [FormsCopy.choosePhoto])
+        #expect(performed == true)
+        #expect(menus.isEmpty)
+        #expect(panels.asked == [.openPicture])
+        #expect(panels.windows.count == 1 && panels.windows.first === window)
+        #expect(sheet.photo == .choose(RoomPhotoChoice(file: file)))
+        #expect(save()?.isEnabled == true)
+    }
+
     /// A chosen file that is not a picture is not taken: the photo stays as it was, Save Changes stays off, and the
     /// sheet says why under the photo; the file is read once, when it is chosen, never again as the sheet redraws.
     @Test func aFileThatIsNotAPictureIsRefusedWithAWord() async throws {

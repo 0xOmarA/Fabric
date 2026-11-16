@@ -28,6 +28,9 @@ package struct InterfaceParts {
     package let exporter: any LogExporting
     /// The save panel of Export Logs.
     package let chooser: any FileChoosing
+    /// The Share submenu over a file (DESIGN.md 3.26.3): the system's sharing services, or a test's stand-in, where
+    /// nothing opens.
+    package let sharing: any FileSharing
     /// The open panels of the composer's Photos… and Files…: AppKit's, or a suite's folder (`FileChoiceSource`).
     package var panels: FilePanels
     /// Brings the app forward after a navigation.
@@ -114,8 +117,10 @@ package struct InterfaceParts {
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
         sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default,
-        panels: FilePanels = .system, attention: AttentionReading = .observed, links: any ExternalLinkOpening = SystemLinkOpener(), callSurfaces: SurfaceDisplay = .onScreen
+        panels: FilePanels = .system, attention: AttentionReading = .observed, links: any ExternalLinkOpening = SystemLinkOpener(), callSurfaces: SurfaceDisplay = .onScreen,
+        sharing: any FileSharing = SystemFileSharing()
     ) {
+        self.sharing = sharing
         self.links = links
         self.attention = attention
         self.panels = panels
@@ -208,6 +213,24 @@ package final class DisplayLinkFrames: FrameSourceMaking {
     }
 }
 
+/// The window's display link as every bundle has it, and beside it a second display link that times every refresh of
+/// the window's display (`FrameWatch`): only a suite bundle that asks for it (`FABRIC_SUITE_FRAMES=watched`,
+/// `SuiteFramesChoice.watchedDisplay`), so row I2 can read frame time from the unified log without a tool that attaches
+/// to the process. The window's own source still pauses when it has nothing to draw; the watch never pauses.
+package final class WatchedDisplayLinkFrames: FrameSourceMaking {
+    /// One watch per window, kept for the window's life.
+    private var watches: [FrameWatch] = []
+
+    /// The factory.
+    package init() {}
+
+    /// `DisplayLinkFrameSource` over `window`, and a watch on its display.
+    package func makeSource(for window: NSWindow) -> any FrameSource {
+        watches.append(FrameWatch(window: window))
+        return DisplayLinkFrameSource(window: window)
+    }
+}
+
 /// A timer for each window (`TimerFrameSource`), whether or not a display shows it: only a suite bundle that asks for it
 /// (`FABRIC_SUITE_FRAMES=timer`, `SuiteFramesChoice`).
 package final class TimerFrames: FrameSourceMaking {
@@ -231,6 +254,7 @@ extension SuiteFramesChoice {
         switch self {
         case .display: DisplayLinkFrames()
         case .timer: TimerFrames(time: time)
+        case .watchedDisplay: WatchedDisplayLinkFrames()
         }
     }
 
@@ -239,6 +263,7 @@ extension SuiteFramesChoice {
         switch self {
         case .display: "the display link"
         case .timer: "a timer (suite setting)"
+        case .watchedDisplay: "the display link, every refresh timed (suite setting)"
         }
     }
 }

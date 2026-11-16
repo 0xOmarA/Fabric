@@ -49,13 +49,48 @@ struct RoomDescription: Sendable, Equatable {
             sendQueue: try sendQueue(room: room, in: store))
     }
 
-    /// The room's avatar, else the avatar of the only hero of an unnamed room.
+    /// The room's avatar, else the avatar of the only hero of an unnamed room. A pending invitation's picture is the
+    /// same, except that a direct-chat invitation's is its inviter's own (the other party), never the room's, and it is
+    /// kept only when the account's own server holds it: fetching a picture another server holds would tell that server, and
+    /// so the inviter, that this account listed the invitation and when (hostile-input A6, B18), so until Accept the
+    /// row and the pane show the monogram instead.
     private static func avatar<Store: SummaryReading & ~Copyable>(
+        source: RoomStateSource, facts: RoomNameFacts, room: SummaryRoom, in store: borrowing Store
+    ) throws(StoreFailure) -> MxcUri? {
+        guard case .notInvited = facts.invitation else {
+            let picture: MxcUri?
+            if case .invitedToDirectChat = facts.invitation, let own = inviterAvatar(source: source, room: room) {
+                picture = own
+            } else if case .invitedToDirectChat = facts.invitation {
+                picture = try heroAvatar(facts: facts, room: room, in: store)
+            } else {
+                picture = try roomAvatar(source: source, facts: facts, room: room, in: store)
+            }
+            return picture.flatMap { $0.server == room.account.server ? $0 : nil }
+        }
+        return try roomAvatar(source: source, facts: facts, room: room, in: store)
+    }
+
+    /// The picture a direct-chat invitation's inviter gives themselves in its stripped state.
+    private static func inviterAvatar(source: RoomStateSource, room: SummaryRoom) -> MxcUri? {
+        let inviter = source.strippedSender(StateTypes.member, stateKey: room.account.rawValue)
+        return inviter.flatMap { source.content(StateTypes.member, stateKey: $0.rawValue) }.flatMap { try? MemberContent(json: $0) }?.avatarUrl
+    }
+
+    /// The room's own avatar, else the only hero's of an unnamed room.
+    private static func roomAvatar<Store: SummaryReading & ~Copyable>(
         source: RoomStateSource, facts: RoomNameFacts, room: SummaryRoom, in store: borrowing Store
     ) throws(StoreFailure) -> MxcUri? {
         if let url = source.content("m.room.avatar").flatMap({ try? RoomAvatarContent(json: $0) })?.url {
             return url
         }
+        return try heroAvatar(facts: facts, room: room, in: store)
+    }
+
+    /// The stored avatar of the only hero of an unnamed room.
+    private static func heroAvatar<Store: SummaryReading & ~Copyable>(
+        facts: RoomNameFacts, room: SummaryRoom, in store: borrowing Store
+    ) throws(StoreFailure) -> MxcUri? {
         guard facts.name == nil, facts.alias == nil, case .known(let members) = facts.members, members.othersPresent == 1,
             let hero = members.heroUsers.first,
             let content = try store.query(StateContentQuery.byKey, Parameters(room.nid, StateTypes.member, hero.rawValue)).first?
@@ -184,6 +219,15 @@ struct RoomStateSource {
         switch origin {
         case .stripped(let stripped): stripped.content(type: type, stateKey: stateKey)
         case .stored: stored[StateKeyName(type: type, stateKey: stateKey)]
+        }
+    }
+
+    /// The sender of `type` and `stateKey` in an invite's stripped state (the inviter, for the account's own member
+    /// event); nil for stored state.
+    func strippedSender(_ type: String, stateKey: String) -> UserId? {
+        switch origin {
+        case .stripped(let stripped): stripped.sender(type: type, stateKey: stateKey)
+        case .stored: nil
         }
     }
 

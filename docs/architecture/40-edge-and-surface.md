@@ -700,7 +700,11 @@ for PN's development channel); both are prefixed by `app.fabric.mac`, the
 reverse DNS of the `client_uri` host, as the spec and tuwunel require (E13), `response_types: [code]`,
 `grant_types: [authorization_code, refresh_token,
 urn:ietf:params:oauth:grant-type:device_code]`, `token_endpoint_auth_method:
-none` (E13). Scope: `urn:matrix:client:api:* urn:matrix:client:device:<id>`.
+none` (E13). Scope: `urn:matrix:client:api:* urn:matrix:client:device:<id>` for a server whose `/versions` advertises
+v1.15 or later (the OAuth 2.0 API was added in v1.15), and MSC2967's
+`urn:matrix:org.matrix.msc2967.client:api:* urn:matrix:org.matrix.msc2967.client:device:<id>` for one advertising only
+older versions, as authentication servers from before the specification know only those (`MatrixScopeNames`, from the
+versions the executor's discovery saw; the stable names when it saw none).
 No `openid` scope and no `id_token` validation, so the local clock is never
 consulted during sign-in (A6). `AccountManagementAction` has the six v1.19
 values (`org.matrix.profile`, `devices_list`, `device_view`, `device_delete`,
@@ -748,7 +752,12 @@ in the anonymous scope, without a token (1.2.4, EI 1.9). The job runs in the run
 refreshes the four documents on ownership acquisition and on wake when the
 last refresh is older than 1 hour of awake time; the app additionally refreshes
 every 6 hours of awake time, the agent never on a timer (backbone 9.1 agent idle
-rule; `ServerFactsSchedule`); the requests are idempotent reads, and a refresh
+rule; `ServerFactsSchedule`). In either role, a refresh that left a fact unknown
+because its read failed for a reason that may pass (no network, a 5xx, a 429, a
+timeout, an undecodable body, a rejected token; `FactsSettlement`) is followed by
+another after 2 s, 4 s, 8 s and so on of awake time, capped at 600 s
+(`ServerFactsSchedule.retryDelay`, the best-effort backoff without jitter), until
+a refresh settles every fact; the requests are idempotent reads, and a refresh
 that changed anything is recorded by one fenced transaction (origin
 `edge.serverFacts`) that writes the `edge` module's one-row table
 `server_facts` (`singleton`, `document`: the `ServerFacts` JSON) and marks
@@ -1179,7 +1188,9 @@ file on the reveal allowlist (backbone 7.3). No URL ever carries a token
 #### 1.3.4 Classification
 
 `FailureClassifier.classify(_ outcome: TransportOutcome, effect: EffectClass, generation: CredentialGeneration) -> NetworkFailure`
-is a pure function; every rule is a unit test with a recorded `TransportOutcome`.
+is a pure function; every rule is a unit test with a recorded `TransportOutcome`. Its rows for an HTTP answer that is
+not a success live in FabricAPI's `AnswerClassifier`, which it calls, so the in-memory test server
+(`ServerAnswerClassification`) classifies its error answers by the same rule instead of a copy.
 
 | Observation | Rule | `NetworkFailure` |
 |-------------|------|------------------|
@@ -2544,9 +2555,17 @@ the `access` parameter, without a default, and `PreviewSkip.guestAccount`):
 | `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
 | `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
 
-Fetches use `preview_url` (authenticated), visible priority, negative caching;
-the preview block is inserted below the message through the anchored update;
-a failure renders nothing and never affects the message (MEDIA-08).
+Fetches use `preview_url` (authenticated), visible priority, negative caching:
+an answer (a preview, an answer with nothing to show, a refusal) is kept for an
+hour, a failure that may pass (no network, no answer, a 429, a 5xx;
+`LinkPreviewOutcome.mayPass`) only for 2 s, 4 s, 8 s and so on, capped at 600 s
+(the best-effort backoff, or the server's longer rate-limit delay), and a
+network change ends that pause. A row whose link failed that way asks again
+after the same backoff while it is within one screen of the viewport, and when
+it next comes near if the backoff passed away from it
+(`TimelineLinkPreviews`); the preview block is inserted below the message
+through the anchored update; a failure renders nothing and never affects the
+message (MEDIA-08).
 
 #### 1.5.9 File names, saving, copying, dragging
 
@@ -2754,6 +2773,8 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting`, `connected` | negotiate offer | answer with an `m.call.negotiate` answer; the peer's already negotiated audio turned `sendonly` or `inactive` is a remote hold (a new send-only `m.screenshare` section is not), its sending video is the remote video | unchanged |
 | `renegotiating`, callee | negotiate offer (collision) | polite: give up an own change (undone as above) or turn an ICE restart into answering, then answer | `connected` or `renegotiating(.iceRestart)` |
 | `renegotiating`, caller | negotiate offer (collision) | impolite: ignore | unchanged |
+| `renegotiating`, awaiting its answer | negotiate answer the server says was sent before this negotiation began (its known age plus its wait for a key exceeds the time since the negotiation started; an unknown age says nothing) | ignore: it answers an earlier offer of this device's, given up since | unchanged |
+| `connecting`, `connected`, `renegotiating` | the engine's answer to a negotiate offer of the peer that the call answered outside a negotiation of its own | send it as that offer's answer; a negotiation this device began meanwhile goes on (the engine makes answers in the order asked, and the session counts the ones it owes the peer, `CallSession.plainAnswers`) | unchanged |
 | any established | negotiate whose known age (plus its wait for a key) reached its `lifetime`, or any negotiate of a version 0 call | ignore, send nothing | unchanged |
 | any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
 | any non-ended | remote hangup, or the other party leaves the room | | `ended(.remoteHangup(reason))` |
@@ -3313,10 +3334,15 @@ package indirect enum RichInline: Sendable, Hashable {
 - `MentionExtractor.mentions(in:)` returns the user and room mentions of a
   document (for legacy events without `m.mentions`, and for the composer's
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
-- Mentions render as pills whose names come from `MentionNames` (DC's member
-  store, synchronous lookup, no network); unknown members fall back to the
-  link text and update in place when known, without changing the row height
-  (pill width is reserved from the fallback text and remeasured off-main).
+- Mentions render as pills whose names come from the timeline's
+  `TimelineMentionNames` (synchronous lookup, no network): a person by the member
+  name their messages in a shown conversation carry, a room by its name in the
+  account's room list. A target this Mac does not know shows its identifier
+  (`@user:server`, `!room:server`, `#alias:server`), never the link text the
+  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A
+  row laid out before a name is learned keeps the identifier until it is laid
+  out again. `@room` is drawn as a pill but is no link: no interactive region,
+  the arrow pointer, nothing to press, no VoiceOver link element.
 - Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
   basic LaTeX2e and TeX maths commands and present the fallback for syntax they
   cannot render; owner decision 16, answers 9 and 19; W12.6, CR-W12-99):
@@ -3787,7 +3813,11 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 #### 1.8.5 Timeline
 
 - Window: DC's `TimelineWindow` (at most 400 materialised items, pages of 100
-  from the store, gap items explicit). The scroll anchor (item ID plus offset)
+  from the store, gap items explicit). Its size is counted in the rows the list
+  draws: a window drawing more than 300 rows moves and keeps 300, one drawing
+  fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
+  handed a window that sits at its other end (the list that swapped between
+  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is
@@ -3824,6 +3854,55 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   whether the push rules highlighted the event, from DC's one unread
   classification (`EventHighlights`, DC 11.2); the window re-reads on a
   `pushRules` change.
+- Activity lines (being built on `activity-lines-settings` and `activity-lines-filter`; DESIGN 3.8.8). Today a
+  window carries `TimelineChurn` (`folded`, or `hidden` from this Mac's per-room `ConversationSwitch.joinsAndLeaves`),
+  and `TimelineBuilder` drops folding membership changes when it is `hidden`. When built:
+  - `TimelineParameters` carries `ActivityLineVisibility`, the set of `ActivityLineKind`s hidden in the room, resolved
+    by the session from the account's choices (DC 13.3's `app.fabric.activity_lines`, global and the room's, read
+    through `ActivityLineChoices` with the pending edits' echo overlaid) at every rebuild; it replaces `churn`. The
+    window's live query adds the account's `accountData` changes for the account scope and for the room, so a choice
+    saved here or arriving from another device rebuilds the window from the rows it holds (an anchored update, no
+    request).
+  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLineKind.of(_:account:)`, which
+    answers a kind or `nil` (never hidden), and turns an entry of a hidden kind into `.hidden` before the run, the day
+    separators and the read marker are placed: a run then counts only shown changes and is not broken by a hidden
+    standalone line, a day with no shown item gets no separator, and the read marker's "someone else's item follows"
+    reads shown items only. The creation setup's folding runs first and is unchanged.
+  - The model's row target counts shown rows: a window whose stored rows yield none (or too few) asks for older
+    history until it has a screen of rows, reaches the boundary, or meets a gap, within the pagination's bounds
+    (`PageVisibility`, PERF-08). This lands only after the fix of the list that swaps between two row sets (branch
+    `list-flips-between-row-sets`), which the same shape of window triggers today.
+  - What the list reports as read is computed over the window's rows as if every kind were shown (the newest event the
+    user did not send, DC 11.5), so receipts and the fully-read marker never depend on the choice.
+  - The inventory, every row the list can draw that no person wrote, with its kind:
+
+    | Line (`TimelineItemContent`, `StateChange`, `MembershipChangeKind`) | Kind | Why |
+    |---|---|---|
+    | membership whose `subject` is the account's user (any kind, also inside a run) | never hidden | it happened to the person (invited, removed, banned, own join, leave, profile); the held room's last row |
+    | membership `.joined`, `.left`, `.invited`, `.declinedInvite`, `.inviteWithdrawn`, `.thirdPartyInviteBound`, `.other` | `joinsAndLeaves` | people arriving and going |
+    | membership `.knocked`, `.knockedAgain`, `.knockAccepted`, `.knockWithdrawn`, `.knockDeclined` | `joinsAndLeaves` | a request to join; the row has no button, and waiting requests stay in the header's count and the Members tab |
+    | `stateChange(.thirdPartyInvite)`, `.thirdPartyInviteRevoked` | `joinsAndLeaves` | an invitation sent or cancelled |
+    | membership `.profileChanged` | `profileChanges` | a name or picture |
+    | membership `.kicked`, `.banned`, `.kickedAndBanned`, `.unbanned` (with or without a reason) | `removalsAndBans` | moderation of another person |
+    | `stateChange(.policyRule)` (added or removed) | `removalsAndBans` | a moderation list's rule to ban or take down |
+    | `stateChange(.roomName)`, `.topic`, `.avatar`, `.canonicalAlias`, `.joinRules`, `.historyVisibility`, `.powerLevels`, `.serverACL`, `.policyServer` | `conversationChanges` | the conversation's settings |
+    | `stateChange(.pinnedEvents)` | `pins` | pinned messages changed |
+    | `redacted` | `deletedMessages` | "This message was deleted." |
+    | `redacted` of a thread root with replies (`header.thread` is `.root`) | never hidden | it carries the replies bar, the way into the thread |
+    | `unsupported` (`.unknownType`, `.malformed`) | `unsupported` | an event Fabric cannot show |
+    | `stateChange(.encryptionEnabled)` | never hidden | encryption |
+    | `stateChange(.created)` | never hidden | the top of history; carries Go to Earlier Room when the room has a predecessor |
+    | `stateChange(.tombstone)` | never hidden | the conversation was replaced |
+    | `call` | never hidden | calls |
+    | `verificationRequest` | never hidden | trust |
+    | `awaitingDecryption`, `undecryptable`, `fromUnverifiedDevice`, the shared-history line | never hidden | a message and its encryption state |
+    | `collapsedRun` | each change by its own kind | the run is rebuilt from the shown changes |
+    | `message`, `media`, `location`, `poll`, `outgoing` | not an activity line | written by a person |
+    | `gap`, `boundary`, `daySeparator`, `readMarker`, the intro | not an activity line | the list's structure |
+
+    Events the classifier already shows nothing for (edits, reactions, verification steps, unknown state, an
+    `m.server_notice` outside its room, the creation setup of a new room and a direct conversation's opening) are not
+    in the table: they draw no line whatever is chosen.
 - Heights are measured off-main before a row is inserted; `heightOfRow` is a
   cache lookup; media rows use the reservation of 1.5.5. Cells are reused by
   kind, layer-backed (`wantsUpdateLayer`), manually framed (no Auto Layout in
@@ -3861,7 +3940,9 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   view stays pinned; otherwise a "new messages" pill appears.
 - Pagination: when the visible top comes within 1.5 screens of the window top
   or of a gap, the model asks DC to paginate (one request per direction in
-  flight, DC). A gap row names its kind (`HistoryGap`: a room gap or a thread
+  flight, DC). The list asks again after each update of its rows and after each
+  new read of the window, which may draw the same rows (a window that grew
+  through rows that draw nothing), and asks while it draws no row at all. A gap row names its kind (`HistoryGap`: a room gap or a thread
   gap, whose rowids are separate), and the kind picks the demand: `visibleGap`
   for a room gap, `threadGap` for a thread view's gap, filled through
   `/relations` (DC 7.4, 8.5). Gap rows show "Load missing messages" with progress; offline they
@@ -3941,7 +4022,14 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    "Send as file?" instead of inserting (DESKTOP-07).
 8. Drafts per room and thread are saved 2 s after the last change by
    `DraftStore` (actor over the crash-safe `ui.sqlite`, backbone 2.4), capped at
-   256 KiB.
+   256 KiB, and at once when the composer is let go (another conversation shown,
+   the thread card closed, the composer released): the window's `DraftKeeper`
+   holds each draft in memory until the file has it, a composer made again reads
+   the held text first, and a save that fails is said in the notice row ("This
+   draft couldn't be saved on your Mac yet…") and tried again at 2 s doubling to
+   a minute with the newest text. Quit hands every composer's text over, tries
+   each held draft once more and asks before one the file still refuses is lost;
+   the end of the session asks nothing.
 9. A composer belongs to its timeline (`ComposerModel.timeline`): a thread's
    view (View › Threads, a thread notification, W14.6's overlay) writes plain
    thread messages of its root (`rel_type` `m.thread`, `is_falling_back` true,
@@ -4229,9 +4317,11 @@ the local query cannot match (a "Search Older Messages on the Server" button
 under the results while a searched unencrypted room's stored history does not
 reach its start, DC 14.9; each press asks for one page, CR-W6-11, CR-W6-14,
 CR-W6-15); queries carry sequence numbers and only current results apply;
-opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). The UI
-offers no relevance order: results are newest message first (DC 14.5, where
-`bm25()` carries no information, D23).
+opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). Since
+2026-11-16 the window being built is DESIGN.md 3.6.8, to the owner's order on
+search: relevance order by default with Newest and Oldest, Slack's query
+language and filters, and the server searched by itself in place of the button
+above (DC 14.5, 14.9).
 
 Composition in the app role (W12.1, CR-W12-8): every pane, the banner, the
 quit sheet and the sheets are views over FabricUI's models, and their backends
@@ -5274,7 +5364,10 @@ only when the request's inline filter keeps every state type (no `types`,
 an uploaded one the listener cannot read, may leave the key out (tuwunel writes
 an empty `state_after` as `{}`, as it did for an unban the held-room scenario
 then waited on for good; a raised power level or a new canonical alias left out
-of it would hold the room's older state the same way). Every ask the listener
+of it would hold the room's older state the same way in a client that did not read
+the room's state again; Fabric does for every key, DC 6.10, and
+`RoomSettingsPowerCapabilityTests` tears the answers itself with a rewrite rule to
+prove it). Every ask the listener
 makes carries the presence the client's token chose last instead of the
 `set_presence` of the request it serves: tuwunel applies `set_presence` at
 every `/sync` it answers, a client's request only once, when it starts, so a
@@ -6283,7 +6376,7 @@ fails no test (CR-W13-26).
 | C79 | Disk full fatal, silent or destructive | ES side: an inbox write failure keeps composer text; media-cache write failures are `MediaFailure.storage` placeholders isolated from the store; the storage banner renders `StorageHealth`. | Element's write failures were swallowed or wiped data. Here the cache is separate from the store and its failures are typed. | S BB-A10; I `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` (64 MB image) |
 | C80 | Notification process leaks until killed | The agent role is the same executable, so the subset is enforced in three layers (1.1): its entry point's closure excludes every ES UI, layout, media and WebRTC target (G3, manifest-checked) and `main.swift` only dispatches (lint L15); nothing constructs ES components outside a composition root, which the agent role never runs; the real bundle's class and thread censuses gate it, and its footprint and dirty memory are report figures from it (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-136), which decide the plug-in fallback only if they exceed their targets (1.12.1). In the agent role FabricNet holds no URL cache, creates no transfer session unless it resumes an upload, and its maps are bounded (4,096-entry negative cache; single-flight entries die with their requests). | Element's extensions shared app SDK code and leaked per push. Here the agent role's code is a strict subset chosen by the manifest and the dispatcher, and the shared binary is measured, not assumed. | BB-A20, BB-A28; PN-P7 `AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp` (class and thread censuses; also ES-S6 of 4.3), with the footprint and dirty memory as the report `AgentBundleGuiReportTests/headlessRoleFootprintReport`; the resource census over handovers, `HandoverResidueSystemTests/handoversLeaveNoResidue` (PN-S28), and over simulated hours, `IdleResidueSystemTests/idleHoursLeaveNoResidue` (PN-S28c), with the agent's footprint over hours as PN-S28b's report (`AgentSoakGuiReportTests`) |
 | C81 | Startup hangs with no escape | The UI never waits on the network or on ownership; launch states are rendered with actions; a store that cannot open is an error state; no host other than the account's homeserver, identity server and issuer is contacted. | Element's linear startup waited on default servers and swallowed errors. Here the first frame depends on a local query only. | S PN's launch fault matrix; ES asserts the rendered surface in each case |
-| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here no deadline cuts a response that is computing or flowing; only a network epoch or a yield cancels a request that has no byte yet, and the request is reissued at once (1.3.7). | I `virtualThrottleInitialSyncCompletesWithNoAbortedRequest` (every chunk `/sync` throttled to 2,000 B/s on the proxy's virtual clock, kilobytes of bulk state under a lowered `SegmentBudget` and `SpillThreshold`, the coordinator's clock moving 20 s per step received, so a chunk flows past its first-byte and idle deadlines together); BB-A24 (first byte after 90 s); I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; ES-B18 on a seeded large account |
+| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline of its own: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. The one total bound (`ResponseBounds`, against a server that trickles an answer for ever, hostile-input audit A11) is the first-byte deadline plus the time the largest answer the request accepts takes at 20 KiB/s, so it never cuts an answer that flows at 20 KB/s or faster. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here no deadline cuts a response that is computing or flowing at the slowest supported rate; only a network epoch or a yield cancels a request that has no byte yet, and the request is reissued at once (1.3.7). | I `virtualThrottleInitialSyncCompletesWithNoAbortedRequest` (every chunk `/sync` throttled to 2,000 B/s on the proxy's virtual clock, kilobytes of bulk state under a lowered `SegmentBudget` and `SpillThreshold`, the coordinator's clock moving 20 s per step received, so a chunk flows past its first-byte and idle deadlines together); BB-A24 (first byte after 90 s); I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; ES-B18 on a seeded large account |
 | C83 | Cold launch does O(account) work | The first frame is one reader query of 200 summary rows plus the selected room's cached window; no request, decryption, Keychain prompt, WebRTC factory or SwiftUI view precedes it. | Element replayed whole-account state. Here the launch path is fixed by 1.9 and gated by ES-B1's counts. | U `LaunchPathTests/firstFrameMakesZeroRequestsAndZeroDecryptCalls` and ES-B1's other counts; `app.coldLaunch` reports the time (ES-S4) |
 | C84 | Blocking migrations at launch | ES renders DC's deferred-job progress in Settings and a non-blocking banner; the app stays interactive. DC owns the schema steps. | Element ran migrations before UI. Here migrations are jobs after the first frame. | I `uiStaysInteractiveDuringDeferredMigrationJob` |
 | C91 | Uploads outside the durable queue | `MediaPreparer` stages files, as ciphertext only, before the command; upload stages are DC intent steps using `TransferSender` with known `Content-Length`, idle-only timeouts, size preflight and progress; cancellation at every stage; thumbnail failure never changes the kind. | Element's uploads were owned by views and timed out by duration; the Content-Length bug recurred in 2026. Here the upload path has one implementation and it streams from a file. | I `killDuringEncryptedVideoUploadSendsExactlyOnce` (2 MB; the proxy forwards the first upload and holds its answer, and the owner is killed once the hold is there; the upload goes up exactly twice and the event once); I `cancelMidUploadSendsNoEventAndEmptiesQueue`; I `fileAboveUploadLimitFailsBeforeAnyTransfer` (with sync off, the first terminal phase is `blocked(fileTooLarge)` and the proxy logs no media or send request); I `stagedMediaIsNeverPlaintextOnDisk` (encrypted and unencrypted room sends with a marker byte pattern in the file: no file under the account directory or the cache ever contains it; nio decrypts the encrypted one, downloads the plain one byte-identical) |
@@ -6326,7 +6419,7 @@ fails no test (CR-W13-26).
 |------|------------------|------|
 | N2 error misclassification | Classifier (1.3.4); connectivity model fed only by connectivity failures and the path; 3 s banner hysteresis | I `storageFaultDuringSyncKeepsConnectivityOnline`; I `html502ShowsServerErrorNotOffline` |
 | N4 rate limits per call site | Rate-limit gate for every request, paused per operation as servers limit them; HTML 429 classified by status | I BB-A16; I `mediaCreateRateLimitedByTuwunelHonoursRetryAfter`; I `joinRateLimitDoesNotDelayMessageSends` (proxy answers 429 with `Retry-After: 30` to joins: messages and receipts in other rooms go out at once) |
-| N6 slow or captive links | Idle and first-byte deadlines only; 504 and 524 are `serverUnavailable`, retried | C82 test |
+| N6 slow or captive links | Idle and first-byte deadlines, and a total bound that a 20 KB/s flow of the largest accepted answer stays inside (`ResponseBounds`); 504 and 524 are `serverUnavailable`, retried | C82 test |
 | N7 busy loops, wakeups | No sub-minute timers; one long poll per owner; backoff floor 1 s (backbone) | ES-B11, ES-B12 |
 | N10 startup blocked on network | 1.9 | C83 tests |
 | N11 network environment | System proxy settings, default TLS, `insecureLocal` only for local hosts, URLError codes preserved in `ConnectivityFailure` | I `integrationSuiteRunsThroughLocalHttpProxy`; U `publicHttpHomeserverIsRefused` |

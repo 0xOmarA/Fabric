@@ -108,9 +108,12 @@ package actor SynapseInstance {
     }
 
     /// Registers a user through the shared secret; its localpart is `<prefix>-<8 hex digits>`.
+    /// A registration whose request never got an answer is begun again under a new name (`SetupRetry`); one under a
+    /// name the test chose (`registerUser(localpart:)`) is not, since a lost first try may have taken that name.
     package func registerUser(prefix: String) async throws(HarnessFailure) -> TestAccount {
-        let localpart = "\(prefix.lowercased())-\(UUID().uuidString.lowercased().prefix(8))"
-        return try await registerUser(localpart: localpart)
+        try await SetupRetry.standard.run("POST /_synapse/admin/v1/register") { _ throws(HarnessFailure) in
+            try await registerUser(localpart: "\(prefix.lowercased())-\(UUID().uuidString.lowercased().prefix(8))")
+        }
     }
 
     /// Registers the user `localpart` (an ordinary user) through the shared secret.
@@ -126,12 +129,12 @@ package actor SynapseInstance {
 
     /// A raw request as `account`, or unauthenticated when `account` is `nil`.
     package func request(_ request: RawAdminRequest, as account: TestAccount?) async throws(HarnessFailure) -> RawJSONResponse {
-        try await http.send(request, bearer: account?.accessToken)
+        try await SetupRetry.standard.send(request, bearer: account?.accessToken, through: http)
     }
 
     /// A raw request as the admin, for Synapse's admin API (`/_synapse/admin/...`).
     package func adminRequest(_ request: RawAdminRequest) async throws(HarnessFailure) -> RawJSONResponse {
-        try await http.send(request, bearer: operatorAccount.accessToken)
+        try await SetupRetry.standard.send(request, bearer: operatorAccount.accessToken, through: http)
     }
 
     /// Where an OpenID Connect provider sends the browser back to Synapse: the redirect URI a stand-in provider must

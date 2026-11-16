@@ -115,7 +115,7 @@ struct TimelineClickSelectionTests {
         table.keyDown(with: arrow)
         let movedSelection = Array(table.selectedRowIndexes)
         let ring = movedSelection.first.flatMap { table.rowView(atRow: $0, makeIfNecessary: false) as? TimelineRowView }.map {
-            $0.drawsHighlight && ($0.layer?.borderWidth ?? 0) > 0
+            $0.drawsHighlight && $0.selectionLook != nil
         }
         window.close()
         await store.release()

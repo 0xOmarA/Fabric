@@ -80,7 +80,7 @@ nonisolated package enum TimelineText {
         case .video: L10n.previewVideo()
         case .audio: L10n.previewAudio()
         case .sticker: L10n.previewSticker()
-        case .file: L10n.previewFile(fileName: media.media.filename ?? media.body.revealForDisplay())
+        case .file: L10n.previewFile(fileName: media.media.fileName(body: media.body.revealForDisplay()).value)
         }
     }
 

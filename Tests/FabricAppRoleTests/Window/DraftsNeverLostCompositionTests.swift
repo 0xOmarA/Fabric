@@ -1,0 +1,144 @@
+import AppKit
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricPlatform
+import FabricRichText
+import FabricRuntime
+import FabricSQLite
+import FabricStore
+import FabricTestScratchTesting
+import FabricTestStore
+import FabricTestTime
+import FabricUI
+import Foundation
+import Testing
+
+/// Text typed into the message box is never lost by showing another conversation, through the production composition
+/// (ES 1.8.6 rule 8): the text goes to the drafts at the switch itself, not only after the 2 s wait; a draft the file
+/// cannot take stays in memory, is said in the notice row, and is saved once the file takes it again; Quit asks before
+/// such a draft is lost. The file is made to refuse writes through the test file system (`SQLiteTestWorld`) over the
+/// data folder's top level, which holds `ui.sqlite`, while the account's store keeps working in a world of its own.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct DraftsNeverLostCompositionTests {
+    /// Typed into Room 0 and Room 1 shown at once, with no time for the 2 s save: the leaving message box is let go (no
+    /// one keeps it alive), the text is already in the drafts at the moment of the switch, the file has it once the
+    /// save ran, and back in Room 0 the box shows it.
+    @Test func textTypedJustBeforeASwitchIsThereOnComingBack() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let window = open.window
+        let key = DraftKey(account: open.account.key, room: open.rooms[0], thread: .main)
+        try await open.showRoomWithRows(open.rooms[0])
+        weak let leaving = window.pane.composer
+        try #require(leaving).textView.insertText("typed just before the switch", replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // Act
+        await open.openRoom(open.rooms[1])
+        let atTheSwitch = try await window.draftKeeper?.draft(for: key)
+        _ = await open.scene.rest()
+        let leftAlive = leaving != nil
+        let inTheFile = try await Self.file(of: open).draft(for: key)
+        await open.openRoom(open.rooms[0])
+        _ = await open.scene.rest()
+        let shown = window.pane.composer?.textView.string
+        await open.close()
+
+        // Assert
+        #expect(atTheSwitch == .saved(Self.document("typed just before the switch")))
+        #expect(!leftAlive)
+        #expect(inTheFile == .saved(Self.document("typed just before the switch")))
+        #expect(shown == "typed just before the switch")
+    }
+
+    /// The file refuses every write: the 2 s save fails and the box says so; Room 1 shown and Room 0 again, the text is
+    /// back with the same notice; once the file takes writes again, the next try saves it, the notice goes and the file
+    /// holds the text.
+    @Test func aDraftTheFileRefusesIsKeptSaidAndSavedLater() async throws {
+        // Arrange
+        var top: SQLiteTestWorld?
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            top = try TestStorage.world(at: scene.paths.root)
+            _ = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
+        }
+        let files = try #require(top)
+        let window = open.window
+        let key = DraftKey(account: open.account.key, room: open.rooms[0], thread: .main)
+        try await open.showRoomWithRows(open.rooms[0])
+        files.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((files.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        let composer = try #require(window.pane.composer)
+        composer.textView.insertText("kept while the disk is full", replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // Act
+        await open.scene.time.advance(by: .seconds(2))
+        _ = await open.scene.rest()
+        let saidAtTheSave = composer.notice
+        await open.openRoom(open.rooms[1])
+        _ = await open.scene.rest()
+        await open.openRoom(open.rooms[0])
+        _ = await open.scene.rest()
+        let back = (window.pane.composer?.textView.string, window.pane.composer?.notice)
+        files.releaseFull()
+        await open.scene.time.advance(by: DraftKeeper.longestRetry)
+        _ = await open.scene.rest()
+        let afterRelease = (window.pane.composer?.notice, window.draftKeeper?.unsavedCount)
+        let inTheFile = try await Self.file(of: open).draft(for: key)
+        await open.close()
+
+        // Assert
+        #expect(saidAtTheSave == .draftNotSaved)
+        #expect(saidAtTheSave?.text == "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.")
+        #expect(back.0 == "kept while the disk is full")
+        #expect(back.1 == .draftNotSaved)
+        #expect(afterRelease.0 == nil)
+        #expect(afterRelease.1 == 0)
+        #expect(inTheFile == .saved(Self.document("kept while the disk is full")))
+    }
+
+    /// Quit while a draft cannot be saved asks first, and Cancel keeps the app open; with every draft saved, Quit asks
+    /// nothing about drafts.
+    @Test func quitAsksBeforeADraftTheFileRefusesIsLost() async throws {
+        // Arrange
+        var top: SQLiteTestWorld?
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            top = try TestStorage.world(at: scene.paths.root)
+            _ = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
+        }
+        let files = try #require(top)
+        try await open.showRoomWithRows(open.rooms[0])
+        let composer = try #require(open.window.pane.composer)
+        let quietQuit = await open.composition.keepDraftsBeforeQuit(.quitFabric)
+        let askedBefore = open.scene.prompts.confirmations.count
+        files.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((files.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+        composer.textView.insertText("not saved at quit", replacementRange: NSRange(location: NSNotFound, length: 0))
+        open.scene.prompts.confirmation = .cancelled
+
+        // Act
+        let quits = await open.composition.keepDraftsBeforeQuit(.quitFabric)
+        let sessionEnds = await open.composition.keepDraftsBeforeQuit(.sessionEnds)
+        let asked = open.scene.prompts.confirmations.map(\.message)
+        files.releaseFull()
+        open.scene.prompts.confirmation = .confirmed
+        await open.close()
+
+        // Assert
+        #expect(quietQuit)
+        #expect(askedBefore == 0)
+        #expect(!quits)
+        #expect(sessionEnds)
+        #expect(asked == ["A draft couldn't be saved on your Mac"])
+    }
+
+    /// One paragraph of `text`.
+    static func document(_ text: String) -> RichDocument {
+        RichDocument(blocks: [.paragraph([.text(text)])])
+    }
+
+    /// The drafts file itself, read with the account's own key.
+    static func file(of open: OpenWindow) throws -> DraftStore {
+        let process = try #require(open.composition.process)
+        let custodian = process.environment.custodian
+        return DraftStore(database: process.uiState.database, keys: DraftSealingKeys { custodian.sealingKey(for: $0) })
+    }
+}

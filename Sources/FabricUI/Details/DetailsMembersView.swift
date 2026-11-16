@@ -880,7 +880,9 @@ package final class DetailsFindField: NSSearchField {
     /// An empty field.
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 520, height: Self.height))
-        cell = DetailsFindFieldCell(textCell: "")
+        let searchCell = DetailsFindFieldCell(textCell: "")
+        cell = searchCell
+        searchCell.field = self
         isBezeled = false
         isBordered = false
         drawsBackground = false
@@ -955,7 +957,7 @@ package final class DetailsFindField: NSSearchField {
 }
 
 /// The find field's cell: the text after the magnifier, one line high and centred, and no search button.
-final class DetailsFindFieldCell: NSSearchFieldCell {
+final class DetailsFindFieldCell: AccessibleSearchFieldCell {
     /// The text between the glyph and the cancel button.
     override func searchTextRect(forBounds rect: NSRect) -> NSRect {
         let font = font ?? DetailsType.row

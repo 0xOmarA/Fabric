@@ -67,9 +67,19 @@ package enum ArrivalEventReading {
         }
         let replyTo = try? outerContent?["m.relates_to"]?["m.in_reply_to"]?.decode(EventId.self, at: "event_id")
         let threadRoot = relation == "m.thread" ? try? outerContent?["m.relates_to"]?.decode(EventId.self, at: "event_id") : nil
+        var clear = ClearArrivalMark.unmarked
+        if decryption == .clear, stored.redaction == .none {
+            let replaced = relation == "m.replace" ? try? outerContent?["m.relates_to"]?.decode(EventId.self, at: "event_id") : nil
+            let related = try ClearArrival.relation(to: replaced ?? replyTo, in: snapshot)
+            if try ClearArrival.room(stored.room, in: snapshot)
+                .marks(reference.nid, type: stored.type, stateKey: stateKey == nil ? .absent : .present, relation: related, in: snapshot)
+            {
+                clear = .notEncrypted
+            }
+        }
         return ArrivalEventParts(
             type: type, stateKey: stateKey, content: content.flatMap { try? $0.value() }, previousContent: previous, relation: relation, msgtype: msgtype,
-            text: text, replyTo: replyTo, threadRoot: threadRoot, decryption: decryption, redacted: stored.redaction != .none)
+            text: text, replyTo: replyTo, threadRoot: threadRoot, decryption: decryption, clear: clear, redacted: stored.redaction != .none)
     }
 }
 
@@ -95,13 +105,15 @@ package struct ArrivalEventParts: Sendable, Hashable {
     package let threadRoot: EventId?
     /// Whether and how it was decrypted.
     package let decryption: ArrivalDecryption
+    /// Whether it arrived in clear in a conversation this Mac knows to be encrypted (`ClearArrival`).
+    package let clear: ClearArrivalMark
     /// Whether the store holds its redacted form.
     package let redacted: Bool
 
     /// Parts from their values.
     package init(
         type: String, stateKey: String?, content: JSONValue?, previousContent: JSONValue?, relation: String?, msgtype: String?, text: UserText?,
-        replyTo: EventId?, threadRoot: EventId?, decryption: ArrivalDecryption, redacted: Bool
+        replyTo: EventId?, threadRoot: EventId?, decryption: ArrivalDecryption, clear: ClearArrivalMark, redacted: Bool
     ) {
         self.type = type
         self.stateKey = stateKey
@@ -113,6 +125,7 @@ package struct ArrivalEventParts: Sendable, Hashable {
         self.replyTo = replyTo
         self.threadRoot = threadRoot
         self.decryption = decryption
+        self.clear = clear
         self.redacted = redacted
     }
 
