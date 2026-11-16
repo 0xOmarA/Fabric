@@ -619,5 +619,37 @@ class DeliveredNotifications(unittest.TestCase):
         self.assertEqual(kit.Row.delivered(listed), [])  # type: ignore[arg-type]
 
 
+class OpenMenuReads(unittest.TestCase):
+    """A16's read of a menu that just opened (`rows_a16.open_menu_items`): an empty read of a menu on screen is read
+    again, never taken for the menu's content."""
+
+    def read(self, answers: List[List[Dict[str, Any]]], on_screen: List[bool]) -> Any:
+        import rows_a16
+        row = fake_row()
+        answers, on_screen = list(answers), list(on_screen)
+        items = lambda app: answers.pop(0) if len(answers) > 1 else answers[0]  # noqa: E731
+        shown = lambda app: [{"layer": 101}] if (on_screen.pop(0) if len(on_screen) > 1 else on_screen[0]) else []  # noqa: E731
+        with mock.patch.object(rows_a16, "menu_items", items), mock.patch.object(rows_a16, "open_menus", shown), \
+                quick_clock(), mock.patch.object(kit.time, "monotonic", side_effect=itertools.count(0.0, 0.5)):
+            return rows_a16.open_menu_items(row, None, "the message “hi”"), row  # type: ignore[arg-type]
+
+    ADD = {"title": "Add reaction…", "path": "m/1"}
+
+    def test_an_empty_read_of_an_open_menu_is_read_again(self) -> None:
+        items, row = self.read([[], [self.ADD]], [True])
+        self.assertEqual(items, [self.ADD])
+        self.assertIn("on read 2", row.notes[-1])
+
+    def test_a_menu_that_closed_unread_fails_saying_so(self) -> None:
+        with self.assertRaises(kit.Fail) as failure:
+            self.read([[]], [False])
+        self.assertIn("closed before a read returned its items", str(failure.exception))
+
+    def test_a_menu_that_stays_open_and_unreadable_fails_as_a_failed_read(self) -> None:
+        with self.assertRaises(kit.Fail) as failure:
+            self.read([[]], [True])
+        self.assertIn("a failed read, not an empty menu", str(failure.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
