@@ -30,6 +30,23 @@ package struct NoMentionNames: MentionNameLookup {
     }
 }
 
+/// How a projection reads a formula (`data-mx-maths`): as its LaTeX source, or as the timeline draws it, which only
+/// the typesetter (FabricTextLayout, above this layer) can say.
+package enum ProjectedMaths: Sendable {
+    /// Every formula as its LaTeX source: what search, export, the outgoing body and notifications read.
+    case source
+    /// As drawn (DESIGN C41): a formula `typesetter` sets reads as its source; one it cannot set reads as the fallback
+    /// the row draws in its place, or the source where that fallback shows nothing (`MathsDisplay`). VoiceOver's label
+    /// of a message.
+    case asDrawn(any MathsTypesetting)
+}
+
+/// Whether the typesetter sets a formula, the one decision the text layout draws by (`MathsFormula.typesets`).
+package protocol MathsTypesetting: Sendable {
+    /// Whether the formula of `source` is typeset rather than shown as its fallback.
+    func typesets(_ source: UserText) -> Bool
+}
+
 /// The localised words some projections insert, supplied by the caller from FabricStrings (which sits at the
 /// same layer, so it cannot be imported here).
 package struct ProjectionVocabulary: Sendable, Hashable {
@@ -43,15 +60,32 @@ package struct ProjectionVocabulary: Sendable, Hashable {
     package let codeBlock: String
     /// Announces a list item, such as "list item".
     package let listItem: String
+    /// Whether an accessibility projection reads the spoilers' words (the person revealed every spoiler of the message)
+    /// or announces each as hidden.
+    package let spoilers: SpoilerSpeech
 
     /// A vocabulary.
-    package init(spoiler: String, hiddenSpoiler: String, quote: String, codeBlock: String, listItem: String) {
+    package init(spoiler: String, hiddenSpoiler: String, quote: String, codeBlock: String, listItem: String, spoilers: SpoilerSpeech = .hidden) {
         self.spoiler = spoiler
         self.hiddenSpoiler = hiddenSpoiler
         self.quote = quote
         self.codeBlock = codeBlock
         self.listItem = listItem
+        self.spoilers = spoilers
     }
+
+    /// The same words, reading the spoilers as `spoilers` says.
+    package func reading(_ spoilers: SpoilerSpeech) -> ProjectionVocabulary {
+        ProjectionVocabulary(spoiler: spoiler, hiddenSpoiler: hiddenSpoiler, quote: quote, codeBlock: codeBlock, listItem: listItem, spoilers: spoilers)
+    }
+}
+
+/// How an accessibility projection reads a message's spoilers.
+package enum SpoilerSpeech: Sendable, Hashable {
+    /// Each spoiler as the hidden-spoiler words, never its own words.
+    case hidden
+    /// Each spoiler as the spoiler word and then its words: the person revealed every spoiler of the message.
+    case revealed
 }
 
 /// Which surface a plain projection is for, carrying the words the surface inserts (ES 1.7.5).

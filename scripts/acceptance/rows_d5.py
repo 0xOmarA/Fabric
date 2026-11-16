@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -131,97 +132,21 @@ def register(peer):
 '''
 
 
-class NioHost:
-    """One nio peer host process for the row; every peer of the row lives on it, and it stops with the row."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with EI, sync and this row's key extension."""
 
     def __init__(self, t: Row):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.t = t
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.count = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def open(self, user: matrix.User, device_name: str = "nio peer") -> "NioPeer":
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        own = self.t.folder / "nio-d5"
+        own = t.folder / "nio-d5"
         own.mkdir(exist_ok=True)
         (own / "ext_d5_keys.py").write_text(NIO_KEYS)
-        self.request({"peer": peer.name, "cmd": "open_peer",
-                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS] + [str(own)]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.sync()
-        peer.call("ext_ei_verify_drain")
-        return peer
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
+        super().__init__(t, NIO_EXTENSIONS + [own])
 
 
-class NioPeer:
-    """One nio device; its sync is driven by the row, never by nio's own loop (the EI extensions sync by themselves)."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+NioPeer = nio_peers.NioPeer
 
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
+
 
 
 def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
@@ -329,13 +254,13 @@ def open_encryption(t: Row, app: kit.App) -> str:
 
     found = t.wait("Settings to list its sections", pane_row, 60)
     app.select(f"path={found['path']}")
-    t.wait("the Privacy & security pane", lambda: steps.shows(app, "Encryption") and steps.shows(app, "Key backup"), 60)
+    t.wait("the Privacy & security pane", lambda: steps.shows_anywhere(app, "Encryption") and steps.shows_anywhere(app, "Key backup"), 60)
     if not found.get("description") and not found.get("title"):
         t.note("Settings' section rows expose no label through Accessibility; Privacy & security was chosen as the "
                "fifth of the last eight rows")
     window = t.wait("the Encryption section with its Message keys buttons", lambda: settings_window(app), 90)
     t.wait("the Recovery group to finish loading",
-           lambda: not steps.shows(app, "Loading your recovery settings") and not steps.shows(app, "Checking your"), 120)
+           lambda: not steps.shows_anywhere(app, "Loading your recovery settings") and not steps.shows_anywhere(app, "Checking your"), 120)
     return window
 
 
@@ -392,7 +317,7 @@ def timeline_shows(app: kit.App, text: str) -> bool:
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
     t.wait(f"the timeline of “{name}”", lambda: timeline_cells(app), 60)
@@ -524,7 +449,7 @@ def d5_steps(t: Row) -> None:
     open_encryption(t, app)
     press_titled(t, app, "Set Up Recovery…", 120, role="AXButton")
     t.wait("the Set up recovery sheet", lambda: sheet_path(app), 30)
-    t.check(steps.shows(app, "Set up recovery") and steps.shows(app, "Make a recovery key for me"),
+    t.check(steps.shows_anywhere(app, "Set up recovery") and steps.shows_anywhere(app, "Make a recovery key for me"),
             "Set Up Recovery… opened the sheet “Set up recovery” offering “Make a recovery key for me”")
     press_titled(t, app, "Continue", 30, role="AXButton", within="sheet")
 
@@ -538,7 +463,7 @@ def d5_steps(t: Row) -> None:
     recovery_key = t.wait("the recovery key in the status strip", key_or_password, 180, interval=1)
     key_material += [recovery_key, recovery_key.replace(" ", "")]
     t.note(f"the window showed a recovery key in {len(recovery_key.split())} groups and "
-           f"“{'Recovery is set up.' if steps.shows(app, 'Recovery is set up.') else 'no result sentence'}”")
+           f"“{'Recovery is set up.' if steps.shows_anywhere(app, 'Recovery is set up.') else 'no result sentence'}”")
     decoded = ssss.call("recovery_decode", text=recovery_key)
     t.check(decoded.get("accepted"), f"the spec's recovery-key codec decodes the shown key (prefix 0x8B01, parity, "
                                      f"35 bytes): {decoded.get('error', 'accepted')}")
@@ -633,7 +558,7 @@ def d5_steps(t: Row) -> None:
     # Export: Export Keys… writes the file the chooser folder names; nio's importer opens it outside the app.
     press_titled(t, app, "Export Keys…", 60, role="AXButton", within="settings")
     t.wait("the Export message keys sheet", lambda: sheet_path(app), 30)
-    t.check(steps.shows(app, "Export message keys"), "Export Keys… opened the sheet “Export message keys”")
+    t.check(steps.shows_anywhere(app, "Export message keys"), "Export Keys… opened the sheet “Export message keys”")
     secure = t.wait("the passphrase field of the export sheet", lambda: secure_field_in_sheet(app), 30)
     app.set(f"path={secure['path']}", passphrase)
     proceed = t.wait("Continue in the export sheet", lambda: node_titled(app, "Continue", "AXButton", within="sheet"), 30)
@@ -702,7 +627,7 @@ def d5_steps(t: Row) -> None:
     press_titled(t, second_mac, "Continue", 30, role="AXButton", within="sheet")
     accepted = t.wait("the result of entering the recovery key", lambda: next(
         (x for x in ("Your recovery key was accepted.", "Your backup key was accepted.", "That does not open",
-                     "That is not a recovery key", "Something went wrong") if steps.shows(second_mac, x)), None), 180)
+                     "That is not a recovery key", "Something went wrong") if steps.shows_anywhere(second_mac, x)), None), 180)
     t.check("accepted" in accepted, f"after Enter Recovery Key… the strip says “{accepted}…”")
     signed = t.wait("the new Mac to be signed by the self-signing key on the server",
                     lambda: published_device_signed(alice, new_device), 120, interval=2)
@@ -722,7 +647,7 @@ def d5_steps(t: Row) -> None:
     open_encryption(t, second_mac)
     press_titled(t, second_mac, "Import Keys…", 60, role="AXButton", within="settings")
     t.wait("the Import message keys sheet", lambda: sheet_path(second_mac), 30)
-    t.check(steps.shows(second_mac, "Import message keys"), "Import Keys… opened the sheet “Import message keys”")
+    t.check(steps.shows_anywhere(second_mac, "Import message keys"), "Import Keys… opened the sheet “Import message keys”")
     press_titled(t, second_mac, "Choose File…", 30, role="AXButton", within="sheet")
     t.wait(f"the sheet to name the chosen file {nio_export.name}",
            lambda: node_titled(second_mac, nio_export.name, "AXButton", within="sheet"), 30)

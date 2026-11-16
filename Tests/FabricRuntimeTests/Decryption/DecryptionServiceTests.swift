@@ -4,6 +4,7 @@ import FabricCrypto
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricWork
 import Testing
@@ -103,8 +104,10 @@ struct DecryptionServiceTests {
 
     #if DEBUG
     /// Backbone 7.1: the to-device step runs on every sync response, so a batch with nothing to count writes no kept
-    /// line; one that withholds two sessions writes its counts. No process writes the all-zero line, so the tap, which
-    /// hears every test running beside this one, must never hear it.
+    /// line; one that withholds two sessions writes its counts. No process writes the all-zero line, so the tap must
+    /// never hear it. The tap hears every test running beside this one, and the test above writes the same ", 2 withheld
+    /// notices" line, so only the lines of this test's own task count: it runs in a crash world of its own, which every
+    /// line it writes carries as its origin.
     @Test func toDeviceBatchWithNothingToCountWritesNoLine() async throws {
         // Arrange
         let unit = try await DecryptionUnit.make()
@@ -114,17 +117,56 @@ struct DecryptionServiceTests {
             Self.withheld(session: try MegolmSessionIdText.of(session), room: unit.room, sender: creator, from: bob)
         }
         let zeros = "to-device batch: 0 decrypted, 0 duplicates, 0 undecryptable, 0 discarded, 0 plaintext, 0 room keys, 0 forwarded keys, 0 withheld notices"
+        let own = CrashScope(world: try TestScratch.newFolder(named: "to-device-lines"))
 
         // Act
         let lines = try await LogTap.listen { tap in
-            _ = try await Self.applyToDevice([], in: unit)
-            _ = try await Self.applyToDevice(notices, in: unit)
-            return tap.records.filter { $0.category == .crypto && $0.text.hasPrefix("to-device batch:") }.map(\.text)
+            try await CrashPoints.withScope(own) {
+                _ = try await Self.applyToDevice([], in: unit)
+                _ = try await Self.applyToDevice(notices, in: unit)
+            }
+            return tap.records.filter { $0.origin == .crashWorld(own.world) && $0.category == .crypto && $0.text.hasPrefix("to-device batch:") }
+                .map(\.text)
         }
 
         // Assert
         #expect(!lines.contains(zeros))
         #expect(lines.contains { $0.hasSuffix(", 2 withheld notices") })
+    }
+    #endif
+
+    #if DEBUG
+    /// Backbone 7.2: a withheld notice's code is chosen by the sending device. A code the spec names is logged as it is;
+    /// a code of the sender's own making is recorded and re-classifies the waiting event as withheld, and no emission,
+    /// private values included, holds its text: the line says `unknown`.
+    @Test func withheldCodeOfTheSendersMakingIsNeverLogged() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let bob = try UserId("@bob:fabric.test")
+        let creator = try UnitCreator.of(bob)
+        let chosen = "chosen-by-bob-\(UInt64.random(in: 1_000_000...9_999_999))"
+        let known = try Megolm.newOutbound()
+        let made = try Megolm.newOutbound()
+        var madeSession = made
+        let waiting = try await unit.events(["$m:fabric.test"], from: bob, session: &madeSession)
+        _ = try await unit.decrypt(waiting)
+        let notices = [
+            Self.withheld(session: try MegolmSessionIdText.of(known), room: unit.room, sender: creator, from: bob),
+            Self.withheld(session: try MegolmSessionIdText.of(made), room: unit.room, sender: creator, from: bob, code: chosen),
+        ]
+
+        // Act
+        let lines = try await LogTap.listen { tap in
+            _ = try await Self.applyToDevice(notices, in: unit)
+            return tap.records.filter { $0.category == .crypto && $0.text.hasPrefix("withheld notice ") }
+        }
+        let holding = lines.filter { $0.text.contains(chosen) || $0.publicText.contains(chosen) }
+
+        // Assert
+        #expect(try await unit.reason(of: waiting[0]) == .withheld(.unknown(chosen)))
+        #expect(lines.contains { $0.publicText.hasPrefix("withheld notice m.unverified recorded;") })
+        #expect(lines.contains { $0.publicText.hasPrefix("withheld notice unknown recorded; 1 waiting events") })
+        #expect(holding.isEmpty, "\(holding.map(\.publicText))")
     }
     #endif
 
@@ -334,13 +376,15 @@ struct DecryptionServiceTests {
         return try await unit.write { txn throws(StoreFailure) in try ingest.applyToDevice(batch, context: context, in: &txn) }
     }
 
-    /// A plaintext `m.room_key.withheld` with code `m.unverified` for `session`.
-    static func withheld(session: FabricCore.MegolmSessionId, room: RoomId, sender: UnitCreator, from user: UserId) -> JSONValue {
+    /// A plaintext `m.room_key.withheld` with `code` (`m.unverified` unless given) for `session`.
+    static func withheld(
+        session: FabricCore.MegolmSessionId, room: RoomId, sender: UnitCreator, from user: UserId, code: String = "m.unverified"
+    ) -> JSONValue {
         [
             "sender": user.jsonValue(), "type": "m.room_key.withheld",
             "content": [
                 "algorithm": "m.megolm.v1.aes-sha2", "room_id": room.jsonValue(), "session_id": session.jsonValue(),
-                "sender_key": .string(sender.curve.base64), "code": "m.unverified",
+                "sender_key": .string(sender.curve.base64), "code": .string(code),
             ],
         ]
     }

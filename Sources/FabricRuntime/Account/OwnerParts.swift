@@ -149,6 +149,12 @@ struct OwnerParts: Sendable {
         case .running(let running): await environment.credentials.attach(context.key, readers: readers, route: .owner(running))
         case .absent: await environment.credentials.attach(context.key, readers: readers, route: .nonOwner(PassiveRefreshRequests()))
         }
+        // Before any loop runs: a program command an older build imported, which this build would not import without
+        // the approval its grant now asks for, is cancelled while it has not left this Mac (agent access 4.2, 4.7).
+        let agentGate = AgentAskImportGate(paths: environment.paths, profile: role.connectionProfile, sealing: context.sealing)
+        await AgentIntentSweep.run(
+            writer: writer, readers: readers, kinds: assembly.kinds, gate: agentGate, account: context.key, context: environment.attention.workContexts,
+            time: environment.time)
         let trigger = ImportTrigger()
         let moments = TrackedFanOut<RefreshMoment>(buffering: .bufferingNewest(64))
         await environment.network.control.ownershipAcquired()
@@ -173,7 +179,8 @@ struct OwnerParts: Sendable {
             submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
             importer: CommandImporter(
                 inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
-                context: environment.attention.workContexts),
+                context: environment.attention.workContexts, wallClock: Self.boundClock(context.estimate, time: environment.time),
+                agentGate: agentGate, account: context.key),
             importTrigger: trigger, importWakeups: TrackedFanOut(buffering: .bufferingNewest(1)),
             drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), refreshMoments: moments,
             firstSegments: FirstSegmentWatch(feed: feed, moments: moments),
@@ -301,6 +308,18 @@ struct OwnerParts: Sendable {
             attendance: environment.attendance)
     }
 
+    /// The clock the intents' connectivity bounds are read on (`IntentBound`): the account's homeserver clock as this
+    /// process estimates it, with this Mac's clock standing in before any answer gave a readable `Date` (Law 14).
+    static func boundClock(_ estimate: ServerClockEstimate, time: TimeSource) -> IntentWallClock {
+        IntentWallClock {
+            if case .known(let now) = estimate.now {
+                now
+            } else {
+                time.mac.now()
+            }
+        }
+    }
+
     /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness and the backup
     /// decision (EI 1.12; not in a guest owner, which has no cross-signing identity and no backup, PN 1.3.7), the server facts refresh (ES 1.2.5), the
     /// release of work an account restriction parked (CR-W0-17), the resource-limit health fact (CR-W6-16) and, in the
@@ -318,6 +337,7 @@ struct OwnerParts: Sendable {
         let time = environment.time
         let backoff = environment.syncJitter
         let contexts = environment.attention.workContexts
+        let boundClock = Self.boundClock(context.estimate, time: time)
         let role = context.role.drainRole
         let drainWakeups = drainWakeups
         let own = context.own
@@ -331,7 +351,7 @@ struct OwnerParts: Sendable {
                 IntentLoop {
                     IntentEngine(
                         writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time,
-                        jitter: JitterSource { backoff.next() }, context: contexts, census: resources)
+                        jitter: JitterSource { backoff.next() }, context: contexts, census: resources, wallClock: boundClock)
                 }
             },
             Self.supervised(supervisor) {

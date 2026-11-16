@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -256,51 +257,25 @@ class Oracle(Lines):
         return self.request({"cmd": command, "args": args}, timeout)
 
 
-class NioHost(Lines):
-    """One nio peer host for the row (Tests/Peers/nio/peer_host.py) with the EI and sync extensions and this row's own."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with EI, sync and this row's own session extension."""
 
     def __init__(self, t: Row):
-        super().__init__(t, [str(PEERS / "nio" / "peer_host.py")], "nio-host")
-        self.extensions = [str(EI), str(PEERS / "sync"), str(self._own(t))]
-        self.count = 0
-
-    @staticmethod
-    def _own(t: Row) -> Path:
         folder = t.folder / "nio-d7"
         folder.mkdir(exist_ok=True)
         (folder / "ext_d7_sessions.py").write_text(NIO_SESSIONS)
-        return folder
-
-    def open(self, user: matrix.User, device_name: str) -> "NioPeer":
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer", "args": {"extensions": self.extensions}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.sync()
-        peer.call("ext_ei_verify_drain")
-        return peer
+        super().__init__(t, (nio_peers.EI, nio_peers.SYNC, folder), peer_class=NioPeer)
 
 
-class NioPeer:
-    """One nio device; its sync is driven by the row, never by nio's own loop (the EI extension syncs by itself)."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user = host, name, user
-        self.device_id = ""
+
+class NioPeer(nio_peers.NioPeer):
+    """The shared device (`nio_peers`); this row's restores and key requests take up to 120 s an answer."""
 
     def call(self, command: str, timeout: float = 120, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+        return super().call(command, timeout, **args)
 
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
 
-    def decrypted(self, room: str) -> Dict[str, str]:
-        """event id -> body of the room messages this peer's syncs delivered and nio decrypted."""
-        with self.host.lock:
-            return {e["data"]["event_id"]: e["data"].get("body") for e in self.host.events
-                    if e.get("peer") == self.name and e.get("event") == "room_message"
-                    and e["data"].get("room_id") == room and e["data"].get("decrypted")}
 
 
 # MARK: The server's view
@@ -394,7 +369,7 @@ def shown_bodies(rows: List[Dict[str, Any]], bodies: List[str]) -> List[str]:
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
 
@@ -578,23 +553,9 @@ def quit_app(t: Row, app: kit.App) -> None:
 
 
 def leaks(t: Row, secrets_: List[str]) -> List[str]:
-    """Unified log entries since the row began, of every app process the row launched (picked by process id, never by
-    path), that contain any of `secrets_`. The secrets are matched here, never put in a `log` predicate: macOS logs
-    each `log` command line, so a predicate would write them into the very log it searches."""
-    values = [s for s in secrets_ if s]
-    pids = sorted({app.pid for app in t.apps})
-    if not pids:
-        return []
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    t.note(f"log scan: {len(entries)} unified-log entries of the app processes {pids} since the row began")
-    found: List[str] = []
-    for entry in entries:
-        message = entry.get("eventMessage", "")
-        hit = next((s for s in values if s in message), None)
-        if hit:
-            found.append(f"pid {entry.get('processID')} {entry.get('subsystem', '')}/{entry.get('category', '')}: "
-                         f"a secret of {len(hit)} chars")
-    return found
+    """Unified log entries since the row began, of every app process the row launched, that contain any of `secrets_`
+    (`kit.LeakScan`: the running app's own debug marker must come back before the search counts)."""
+    return t.leak_scan.leaks(secrets_)
 
 
 def key_forms(key: str) -> List[str]:
@@ -690,6 +651,7 @@ def d7(t: Row) -> None:
             f"events of “{before_name}” as the server holds them")
 
     # 2. Fabric signs in on an empty data folder. Neither nio device syncs again, so only the backup can give keys.
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice, keep_first_run=True)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, mac), 90)
@@ -847,7 +809,7 @@ def d7(t: Row) -> None:
 
 def open_room_by_accept(t: Row, app: kit.App, name: str) -> None:
     """Opens an invitation to `name` from the sidebar and accepts it in the window."""
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 30, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")

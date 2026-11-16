@@ -8,9 +8,22 @@ internal import FabricTextLayout
 /// Anchored updates (ES 1.8.5): applying a new list of rows, a new width or a new row context without moving what the
 /// user reads, and giving focus back to the same item when its view was replaced.
 extension TimelineViewController {
+    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`).
+    static func senderNames(in items: [TimelineItem]) -> [UserId: UserText] {
+        var names: [UserId: UserText] = [:]
+        for item in items {
+            guard let header = TimelineRowHeader.header(of: item.content), case .named(let name) = header.senderLabel else {
+                continue
+            }
+            names[header.sender] = name
+        }
+        return names
+    }
+
     /// Applies `target` to the table in one update, keeping the reading position and the focused item.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
+        environment.textLayout.names.learn(people: Self.senderNames(in: target))
         applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
@@ -36,6 +49,10 @@ extension TimelineViewController {
         let wasEmpty = displayed.isEmpty
         let restyled = isRestyled
         displayed = target
+        if let shown = menuCardItem, !target.contains(where: { $0.id == shown }) {
+            // The message the open menu belongs to left the transcript (removed, or the window moved past it).
+            closeMenuCard()
+        }
         heights = nextHeights
         heightsWidth = .width(width)
         shownStyle = environment.textLayout.style.revision

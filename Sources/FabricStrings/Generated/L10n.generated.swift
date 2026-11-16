@@ -290,6 +290,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity: a read of a resource that does not exist (a URI Fabric does not offer).
     case agentsToolReadResource
 
+    /// Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed).
+    case agentsToolReadMedia
+
+    /// Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB".
+    case agentsToolReadMediaOfSize
+
+    /// Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB".
+    case agentsToolReadNamedMedia
+
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
     case agentsToolPushWithText
 
@@ -476,6 +485,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared).
     case agentsReasonFileNotPrepared
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server).
+    case agentsReasonOtherServerNotAllowed
 
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
     case agentsReasonResultTooLarge
@@ -795,6 +807,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The text when a file could not be opened and nothing more is known.
     case mediaOpenFailed
 
+    /// The text when a received file is web content (SVG, HTML and the like), which Fabric never previews (hostile-input audit).
+    case mediaOpenWebContent
+
     /// The text when the message names no file to open.
     case mediaOpenNoFile
 
@@ -1083,6 +1098,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Window menu item that shows the call window.
     case menuCallWindow
 
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    case menuAnswerCall
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    case menuDeclineCall
+
     /// Title of the Help menu.
     case menuHelp
 
@@ -1251,6 +1272,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sidebar row menu item that opens the conversation with its details.
     case sidebarViewDetails
 
+    /// The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it.
+    case sidebarRemoveFromListQuestion
+
+    /// What removing such a conversation from the list does.
+    case sidebarRemoveFromListDetail
+
+    /// The button that removes such a conversation from the list.
+    case sidebarRemoveFromListConfirm
+
     /// Sidebar section header menu item that marks every unread conversation of the section read.
     case sidebarMarkAllAsRead
 
@@ -1346,6 +1376,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report.
     case moderationReasonPlaceholder
+
+    /// The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read.
+    case moderationReasonNotEncrypted
+
+    /// The line under the Name row of Room Settings in an encrypted conversation: state events are never encrypted.
+    case roomSettingsStateNotEncrypted
 
     /// Message menu item that reports another person's message to the server's administrators.
     case messageMenuReport
@@ -2481,6 +2517,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12).
     case timelineNotSentNoServer
 
+    /// A room form's notice when what it asked for waited an hour without a connection and was held: nothing was done, and nothing will be by itself (DESIGN 3.12.3).
+    case roomAdminHeldNoConnection
+
+    /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
+    case newConversationHeldNoConnection
+
+    /// Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3).
+    case timelineNotSentNoConnection
+
+    /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    case timelineReactionNotSentNoConnection
+
+    /// Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    case timelineEditNotSentNoConnection
+
+    /// Failure line under a message whose deletion Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    case timelineDeletionNotSentNoConnection
+
     /// Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12).
     case timelineNotSentIdentity
 
@@ -2507,6 +2561,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
     case timelineFixTryAgain
+
+    /// The inline fix and fix menu item that sends a message Fabric held after an hour without a connection (DESIGN 3.12.3).
+    case timelineFixSendNow
 
     /// The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3).
     case timelineFixDeleteMessage
@@ -2655,6 +2712,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2).
     case timelineReasonServerNotAnswering
 
+    /// First, disabled item of the fix menu of a message held after an hour without a connection (DESIGN 3.12.3).
+    case timelineReasonNoConnection
+
+    /// First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3).
+    case timelineReasonReactionNoConnection
+
+    /// First, disabled item of the fix menu of an edit held after an hour without a connection (DESIGN 3.12.3).
+    case timelineReasonEditNoConnection
+
+    /// First, disabled item of the fix menu of a deletion held after an hour without a connection (DESIGN 3.12.3).
+    case timelineReasonDeletionNoConnection
+
     /// The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2).
     case timelineReasonIdentityUnconfirmed
 
@@ -2714,6 +2783,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// A file card's kind line when the file's name has no extension (DESIGN C42).
     case timelineFileKind
+
+    /// A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5).
+    case timelineFileRunsKind
+
+    /// A file card's kind line when the type the sender declared differs from the one the file's name gives; the first is the name's type, the second the declared one (hostile-input audit A5).
+    case timelineFileTypeDiffersKind
 
     /// Typing line under the composer when one other person is typing (DESIGN C59).
     case typingOne
@@ -3030,8 +3105,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Word VoiceOver reads for revealed spoiler text.
     case a11ySpoiler
 
-    /// Word VoiceOver reads in place of hidden spoiler text.
+    /// Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words.
     case a11yHiddenSpoiler
+
+    /// VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers.
+    case a11yRevealSpoiler
 
     /// Word VoiceOver reads before a quote in a message.
     case a11yQuote
@@ -3188,6 +3266,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The message menu's destructive item that removes the account's own message for everyone, Slack's words (DESIGN.md C65).
     case messageMenuDelete
+
+    /// Message menu item that removes an own message still waiting to be sent, before anything of it reached the server; no question follows (DESIGN 3.12.3).
+    case messageMenuDeleteUnsent
 
     /// The message menu's item that opens the thread card to answer the message, in Slack's sentence case (DESIGN.md C65).
     case messageMenuReplyInThread
@@ -4386,6 +4467,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB").
     case settingsMediaCacheUsage
 
+    /// Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so.
+    case settingsLogExportExplanation
+
     /// Settings › Messages & Media: the media cache line when its size cannot be read.
     case settingsMediaCacheUnreadable
 
@@ -5000,6 +5084,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Read a resource"),
             ])
+        case .agentsToolReadMedia:
+            L10nTemplate(segments: [
+                .literal("Read an attachment"),
+            ])
+        case .agentsToolReadMediaOfSize:
+            L10nTemplate(segments: [
+                .literal("Read an attachment ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .agentsToolReadNamedMedia:
+            L10nTemplate(segments: [
+                .literal("Read “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(")"),
+            ])
         case .agentsToolPushWithText:
             L10nTemplate(segments: [
                 .literal("Push events with names and text"),
@@ -5252,6 +5354,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsReasonFileNotPrepared:
             L10nTemplate(segments: [
                 .literal("the file was not ready"),
+            ])
+        case .agentsReasonOtherServerNotAllowed:
+            L10nTemplate(segments: [
+                .literal("it would have reached another server"),
             ])
         case .agentsReasonResultTooLarge:
             L10nTemplate(segments: [
@@ -5701,6 +5807,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("The file could not be opened"),
             ])
+        case .mediaOpenWebContent:
+            L10nTemplate(segments: [
+                .literal("This file is a web page or drawing, which Fabric doesn’t preview. Save it to open it in another app."),
+            ])
         case .mediaOpenNoFile:
             L10nTemplate(segments: [
                 .literal("This message has no file to open"),
@@ -6089,6 +6199,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Call Window"),
             ])
+        case .menuAnswerCall:
+            L10nTemplate(segments: [
+                .literal("Answer Call"),
+            ])
+        case .menuDeclineCall:
+            L10nTemplate(segments: [
+                .literal("Decline Call"),
+            ])
         case .menuHelp:
             L10nTemplate(segments: [
                 .literal("Help"),
@@ -6315,6 +6433,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("View Details"),
             ])
+        case .sidebarRemoveFromListQuestion:
+            L10nTemplate(segments: [
+                .literal("Remove “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” from the List?"),
+            ])
+        case .sidebarRemoveFromListDetail:
+            L10nTemplate(segments: [
+                .literal("Its messages are removed from this Mac. Your server has already forgotten this conversation."),
+            ])
+        case .sidebarRemoveFromListConfirm:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
         case .sidebarMarkAllAsRead:
             L10nTemplate(segments: [
                 .literal("Mark All as Read"),
@@ -6450,6 +6582,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .moderationReasonPlaceholder:
             L10nTemplate(segments: [
                 .literal("Reason (optional)"),
+            ])
+        case .moderationReasonNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("The reason is not encrypted."),
+            ])
+        case .roomSettingsStateNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("A conversation's name, topic and picture are not encrypted."),
             ])
         case .messageMenuReport:
             L10nTemplate(segments: [
@@ -8066,6 +8206,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not sent · The server is not answering"),
             ])
+        case .roomAdminHeldNoConnection:
+            L10nTemplate(segments: [
+                .literal("Not done. There was no connection for over an hour. Try again to do it now."),
+            ])
+        case .newConversationHeldNoConnection:
+            L10nTemplate(segments: [
+                .literal("Not sent. There was no connection for over an hour. Press Send to send it now."),
+            ])
+        case .timelineNotSentNoConnection:
+            L10nTemplate(segments: [
+                .literal("Not sent. There was no connection for over an hour."),
+            ])
+        case .timelineReactionNotSentNoConnection:
+            L10nTemplate(segments: [
+                .literal("Reaction not sent. There was no connection for over an hour."),
+            ])
+        case .timelineEditNotSentNoConnection:
+            L10nTemplate(segments: [
+                .literal("Edit not sent. There was no connection for over an hour."),
+            ])
+        case .timelineDeletionNotSentNoConnection:
+            L10nTemplate(segments: [
+                .literal("Deletion not sent. There was no connection for over an hour."),
+            ])
         case .timelineNotSentIdentity:
             L10nTemplate(segments: [
                 .literal("Not sent · Fabric could not confirm this Mac's identity"),
@@ -8101,6 +8265,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineFixTryAgain:
             L10nTemplate(segments: [
                 .literal("Try Again"),
+            ])
+        case .timelineFixSendNow:
+            L10nTemplate(segments: [
+                .literal("Send Now"),
             ])
         case .timelineFixDeleteMessage:
             L10nTemplate(segments: [
@@ -8349,6 +8517,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Your server isn't answering, so this message wasn't sent. Nothing left this Mac."),
             ])
+        case .timelineReasonNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this message. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonReactionNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this reaction. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonEditNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this edit. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonDeletionNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this deletion. It goes only if you choose Send Now."),
+            ])
         case .timelineReasonIdentityUnconfirmed:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't confirm this Mac's identity with your server, so this message wasn't sent. Nothing left this Mac."),
@@ -8438,6 +8622,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineFileKind:
             L10nTemplate(segments: [
                 .literal("File"),
+            ])
+        case .timelineFileRunsKind:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Can run on this Mac"),
+            ])
+        case .timelineFileTypeDiffersKind:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Sent as "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .typingOne:
             L10nTemplate(segments: [
@@ -8957,7 +9152,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .a11yHiddenSpoiler:
             L10nTemplate(segments: [
-                .literal("hidden spoiler"),
+                .literal("spoiler, hidden"),
+            ])
+        case .a11yRevealSpoiler:
+            L10nTemplate(segments: [
+                .literal("Reveal Spoiler"),
             ])
         case .a11yQuote:
             L10nTemplate(segments: [
@@ -9194,6 +9393,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .messageMenuDelete:
             L10nTemplate(segments: [
                 .literal("Delete message…"),
+            ])
+        case .messageMenuDeleteUnsent:
+            L10nTemplate(segments: [
+                .literal("Delete message"),
             ])
         case .messageMenuReplyInThread:
             L10nTemplate(segments: [
@@ -10940,6 +11143,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" on this Mac."),
             ])
+        case .settingsLogExportExplanation:
+            L10nTemplate(segments: [
+                .literal("Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens."),
+            ])
         case .settingsMediaCacheUnreadable:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't read the media cache's size."),
@@ -12376,6 +12583,33 @@ package enum L10n {
         resolver.render(.agentsToolReadResource, arguments: [])
     }
 
+    /// Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadMedia, arguments: [])
+    }
+
+    /// Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB".
+    ///
+    /// - Parameters:
+    ///   - size: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadMediaOfSize(size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadMediaOfSize, arguments: [.plain(size)])
+    }
+
+    /// Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB".
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - size: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadNamedMedia(name: UserText, size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadNamedMedia, arguments: [.user(name), .plain(size)])
+    }
+
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
     ///
     /// - Parameters:
@@ -12876,6 +13110,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsReasonFileNotPrepared(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsReasonFileNotPrepared, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonOtherServerNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonOtherServerNotAllowed, arguments: [])
     }
 
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
@@ -13746,6 +13988,14 @@ package enum L10n {
         resolver.render(.mediaOpenFailed, arguments: [])
     }
 
+    /// The text when a received file is web content (SVG, HTML and the like), which Fabric never previews (hostile-input audit).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenWebContent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenWebContent, arguments: [])
+    }
+
     /// The text when the message names no file to open.
     ///
     /// - Parameters:
@@ -14516,6 +14766,22 @@ package enum L10n {
         resolver.render(.menuCallWindow, arguments: [])
     }
 
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAnswerCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAnswerCall, arguments: [])
+    }
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuDeclineCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuDeclineCall, arguments: [])
+    }
+
     /// Title of the Help menu.
     ///
     /// - Parameters:
@@ -14966,6 +15232,31 @@ package enum L10n {
         resolver.render(.sidebarViewDetails, arguments: [])
     }
 
+    /// The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRemoveFromListQuestion(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRemoveFromListQuestion, arguments: [.plain(name)])
+    }
+
+    /// What removing such a conversation from the list does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRemoveFromListDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRemoveFromListDetail, arguments: [])
+    }
+
+    /// The button that removes such a conversation from the list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRemoveFromListConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRemoveFromListConfirm, arguments: [])
+    }
+
     /// Sidebar section header menu item that marks every unread conversation of the section read.
     ///
     /// - Parameters:
@@ -15224,6 +15515,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func moderationReasonPlaceholder(resolver: L10nResolver = .main) -> String {
         resolver.render(.moderationReasonPlaceholder, arguments: [])
+    }
+
+    /// The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationReasonNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationReasonNotEncrypted, arguments: [])
+    }
+
+    /// The line under the Name row of Room Settings in an encrypted conversation: state events are never encrypted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomSettingsStateNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomSettingsStateNotEncrypted, arguments: [])
     }
 
     /// Message menu item that reports another person's message to the server's administrators.
@@ -18324,6 +18631,54 @@ package enum L10n {
         resolver.render(.timelineNotSentNoServer, arguments: [])
     }
 
+    /// A room form's notice when what it asked for waited an hour without a connection and was held: nothing was done, and nothing will be by itself (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminHeldNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminHeldNoConnection, arguments: [])
+    }
+
+    /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newConversationHeldNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newConversationHeldNoConnection, arguments: [])
+    }
+
+    /// Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNoConnection, arguments: [])
+    }
+
+    /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReactionNotSentNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReactionNotSentNoConnection, arguments: [])
+    }
+
+    /// Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEditNotSentNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEditNotSentNoConnection, arguments: [])
+    }
+
+    /// Failure line under a message whose deletion Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDeletionNotSentNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDeletionNotSentNoConnection, arguments: [])
+    }
+
     /// Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12).
     ///
     /// - Parameters:
@@ -18394,6 +18749,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineFixTryAgain(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineFixTryAgain, arguments: [])
+    }
+
+    /// The inline fix and fix menu item that sends a message Fabric held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixSendNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixSendNow, arguments: [])
     }
 
     /// The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3).
@@ -18824,6 +19187,38 @@ package enum L10n {
         resolver.render(.timelineReasonServerNotAnswering, arguments: [])
     }
 
+    /// First, disabled item of the fix menu of a message held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonNoConnection, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonReactionNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonReactionNoConnection, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of an edit held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonEditNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonEditNoConnection, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of a deletion held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonDeletionNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonDeletionNoConnection, arguments: [])
+    }
+
     /// The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2).
     ///
     /// - Parameters:
@@ -18989,6 +19384,25 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineFileKind(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineFileKind, arguments: [])
+    }
+
+    /// A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5).
+    ///
+    /// - Parameters:
+    ///   - kind: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFileRunsKind(kind: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFileRunsKind, arguments: [.plain(kind)])
+    }
+
+    /// A file card's kind line when the type the sender declared differs from the one the file's name gives; the first is the name's type, the second the declared one (hostile-input audit A5).
+    ///
+    /// - Parameters:
+    ///   - kind: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - declared: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFileTypeDiffersKind(kind: String, declared: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFileTypeDiffersKind, arguments: [.plain(kind), .plain(declared)])
     }
 
     /// Typing line under the composer when one other person is typing (DESIGN C59).
@@ -19916,12 +20330,20 @@ package enum L10n {
         resolver.render(.a11ySpoiler, arguments: [])
     }
 
-    /// Word VoiceOver reads in place of hidden spoiler text.
+    /// Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yHiddenSpoiler(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yHiddenSpoiler, arguments: [])
+    }
+
+    /// VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRevealSpoiler(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRevealSpoiler, arguments: [])
     }
 
     /// Word VoiceOver reads before a quote in a message.
@@ -20363,6 +20785,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func messageMenuDelete(resolver: L10nResolver = .main) -> String {
         resolver.render(.messageMenuDelete, arguments: [])
+    }
+
+    /// Message menu item that removes an own message still waiting to be sent, before anything of it reached the server; no question follows (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuDeleteUnsent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuDeleteUnsent, arguments: [])
     }
 
     /// The message menu's item that opens the thread card to answer the message, in Slack's sentence case (DESIGN.md C65).
@@ -23664,6 +24094,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsMediaCacheUsage(size: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsMediaCacheUsage, arguments: [.plain(size)])
+    }
+
+    /// Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsLogExportExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsLogExportExplanation, arguments: [])
     }
 
     /// Settings › Messages & Media: the media cache line when its size cannot be read.

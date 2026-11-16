@@ -6,6 +6,7 @@ package import FabricAccount
 package import FabricCore
 internal import FabricMedia
 internal import FabricVoIP
+internal import FabricSync
 package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
@@ -78,13 +79,63 @@ extension MainWindowController {
             }
             return
         }
-        let readers = openedSessions().first { $0.surface.key == account }?.surface.readers
+        let surface = openedSessions().first { $0.surface.key == account }?.surface
+        let readers = surface?.readers
+        let outgoing = surface?.outgoing
         ui.spawn { [weak self] ui in
             var risk: SignOutRisk?
             if let readers {
                 risk = await SignOutRisk.read(from: readers)
             }
-            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, as: .signOut, user: user, process: process, in: ui)
+            let unsent = await Self.unsent(of: outgoing)
+            self?.askToSignOut(account, user: user, risk: risk, unsent: unsent, outgoing: outgoing, process: process, in: ui)
+        }
+    }
+
+    /// Asks the sign-out question with `unsent`, the send queue's count read as the question is shown, and reads the count
+    /// again at the press: when more would be discarded than the question said, it is asked again with the new count;
+    /// otherwise the sign-out goes ahead, and what it discards is the count read at the press, so a send that completed
+    /// while the question was open is not among them (H-2).
+    private func askToSignOut(
+        _ account: AccountKey, user: String, risk: SignOutRisk?, unsent: UnsentSends, outgoing: OutgoingRepository?,
+        process: WindowProcessParts, in ui: AccountUIScope
+    ) {
+        let shown = settings
+        ui.confirm(AppCopy.signOutQuestion(user, risk: risk, unsent: unsent), on: shown?.window) { [weak self, weak ui] answer in
+            guard let self, let ui, case .confirmed = answer else {
+                shown?.departing.remove(account)
+                return
+            }
+            ui.spawn { [weak self] ui in
+                let atPress = await Self.unsent(of: outgoing)
+                guard let self else {
+                    return
+                }
+                guard !atPress.exceeds(unsent) else {
+                    Log.ui.notice("more sends wait than the sign-out question said; it is asked again")
+                    askToSignOut(account, user: user, risk: risk, unsent: atPress, outgoing: outgoing, process: process, in: ui)
+                    return
+                }
+                statistics.signOutDiscards.append(atPress)
+                if case .counted(let count) = atPress, count > 0 {
+                    Log.ui.notice("the sign-out discards \(count, privacy: .public) unsent sends")
+                }
+                answered(.confirmed, toLeave: account, as: .signOut, user: user, process: process, shown: shown, in: ui)
+            }
+        }
+    }
+
+    /// The send queue's count of what has not reached the server (`OutgoingRepository.unsentCount`), or `unreadable`
+    /// without an open session or when the store cannot be read.
+    private static func unsent(of outgoing: OutgoingRepository?) async -> UnsentSends {
+        guard let outgoing else {
+            return .unreadable
+        }
+        do {
+            return .counted(try await outgoing.unsentCount())
+        } catch {
+            Log.ui.error("the unsent sends could not be counted for the sign-out question: \(cases: error)")
+            return .unreadable
         }
     }
 

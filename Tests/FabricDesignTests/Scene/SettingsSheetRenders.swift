@@ -171,10 +171,10 @@ extension SettingsSheetRenders {
         // Act
         let drawn = SwiftUIElements.labels(in: host)
         let cancelled = SwiftUIElements.press(AccountFormCopy.cancel, in: host)
-        await SwiftUIElements.mainQueueTurn()
+        await SwiftUIElements.turns { performed.count >= 1 }
         let afterCancel = performed
         let saved = SwiftUIElements.press(AccountFormCopy.save, in: host)
-        await SwiftUIElements.mainQueueTurn()
+        await SwiftUIElements.turns { performed.count >= 2 }
         window.close()
 
         // Assert
@@ -233,6 +233,24 @@ private enum SwiftUIElements {
             DispatchQueue.main.async {
                 continuation.resume()
             }
+        }
+    }
+
+    /// Runs main-queue turns until `reached` holds, at most `bound` of them: the effect a SwiftUI act asks for (a sheet
+    /// begun, a button's action run) comes a turn or more after it, and a test that counts turns fails or passes early
+    /// when SwiftUI's schedule changes. Records an issue when the bound passes first, so the test fails instead of
+    /// hanging.
+    static func turns(
+        until reached: () -> Bool, bound: Int = 50, sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        for _ in 0..<bound {
+            if reached() {
+                return
+            }
+            await mainQueueTurn()
+        }
+        if !reached() {
+            Issue.record("the effect did not come within \(bound) main-queue turns", sourceLocation: sourceLocation)
         }
     }
 }

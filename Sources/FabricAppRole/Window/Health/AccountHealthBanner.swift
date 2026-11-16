@@ -64,6 +64,10 @@ package final class AccountHealthBanner {
     package private(set) var heldHealth = DeliveryHealth.healthy
     /// Called whenever `heldHealth` changed.
     package var heldHealthChanged: () -> Void = {}
+    /// The delivery health of the latest read of the board that landed, before the hold: what the hold is timing now.
+    /// Tests wait for it before they move the clock by the hold, since the hold starts when the read lands, not when the
+    /// board changed.
+    package private(set) var lastRead = DeliveryHealth.healthy
     /// The facts as last shown.
     private var delivery = DeliveryHealth.healthy
     /// Every delivery problem as last read, the ones `delivery` hides included.
@@ -112,6 +116,12 @@ package final class AccountHealthBanner {
     package private(set) var tiers = HealthTiers.none
     /// The restriction last told to the window.
     private var shownRestriction = RestrictionFact.unrestricted
+    /// The number of the latest read of the delivery facts: the board's changes and the agent's are read by two loops side
+    /// by side, so a read that lands after a later one started is dropped and an older health never replaces a newer one.
+    private var deliveryReading = 0
+    /// Runs once the delivery facts were read and before they land (`readDelivery`); nothing in the app. Tests hold a read
+    /// here, as a busy Mac would, and let a later read land first.
+    package var deliveryRead: @MainActor () async -> Void = {}
 
     /// The banner of `account` over `inputs`, its identity from the overview `security` gives, its button carried out
     /// by `actions`.
@@ -204,8 +214,11 @@ package final class AccountHealthBanner {
     }
 
     /// Reads the account's delivery health and every problem beside it, with the agent's registration problems while
-    /// background delivery is on.
+    /// background delivery is on. Reads run side by side (one at each change of the board, one at each change of the
+    /// agent) and may land in any order: only the latest one started is kept.
     private func readDelivery() async {
+        deliveryReading += 1
+        let reading = deliveryReading
         let health = await inputs.board.health(of: account)
         let boardProblems = await inputs.board.problems(of: account)
         let progress = await inputs.board.catchUp(of: account)
@@ -217,6 +230,11 @@ package final class AccountHealthBanner {
         let facts = DeliveryNoticeFacts(
             health: health, delivery: Self.delivery(health, agent: inputs.agent.reading, preference: preference),
             problems: Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference), catchingUp: progress)
+        await deliveryRead()
+        guard deliveryReading == reading else {
+            return
+        }
+        lastRead = facts.delivery
         deliveryDue = hold.read(facts, at: inputs.time.continuousNow)
         showHeld()
     }

@@ -94,10 +94,12 @@ extension SignInFlows {
     }
 
     /// The continuity check of an upgraded device (EI 1.11, 1.36 step 4): the own `/keys/query`, read with the upgraded
-    /// token, lists `device` with exactly `keys`.
+    /// token, lists `device` with exactly `keys`. Tried a few times on a failure that can pass (nobody may be watching: the
+    /// recovery at launch runs it too); `.unchecked` ends nothing, since the device is the guest's own (audit
+    /// once-and-order-5, G-1).
     package func upgradedDeviceContinues(_ session: SignedInSession, device: DeviceId, keys: DeviceIdentityKeys) async -> UpgradeContinuity {
         do throws(ReauthFailure) {
-            switch try await continuity(of: session, expecting: device, keys: keys) {
+            switch try await continuity(of: session, expecting: device, keys: keys, patience: .bounded) {
             case .intact: return .intact
             case .broken: return .broken
             }

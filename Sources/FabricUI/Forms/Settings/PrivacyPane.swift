@@ -776,10 +776,12 @@ private struct EncryptionCard: View {
                     row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
                 }
             }
-            HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 PrefsText(PrivacyCopy.messageKeys, role: .prefsLabel, colour: .fixed(.bodyText))
-                Spacer(minLength: 8)
-                ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
+                HStack(spacing: PrefsButtonRow.spacing) {
+                    ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
+                }
+                .padding(.top, PrefsStatusLine.buttonGap - 4)
             }
             if let policy = model.facts.sharingPolicy {
                 VStack(alignment: .leading, spacing: 4) {
@@ -808,19 +810,12 @@ private struct EncryptionCard: View {
                     isOn: Binding(get: { toggle.isOn }, set: { model.setKeyBackup($0) }))
                     .gated(availability(of: .recoveryAndBackup), .recoveryAndBackup)
             } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                        if let button = content.button {
-                            Spacer(minLength: 8)
-                            control(button)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                        if let button = content.button {
-                            control(button)
-                        }
+                // The sentence, then its button under it at the leading edge, as `PrefsStatusLine` lays out every
+                // other pane's and Slack's panes do (`preferences/045`).
+                VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
+                    PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    if let button = content.button {
+                        control(button)
                     }
                 }
             }

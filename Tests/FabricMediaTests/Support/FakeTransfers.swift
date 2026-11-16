@@ -23,6 +23,11 @@ final class FakeTransfers: TransferSender, Sendable {
         state.withLock { $0.requests }
     }
 
+    /// The download limit of each request, in order.
+    var limits: [DownloadLimit] {
+        state.withLock { $0.limits }
+    }
+
     /// The downloads cancelled so far.
     var cancellations: Int {
         state.withLock { $0.cancellations }
@@ -57,6 +62,7 @@ final class FakeTransfers: TransferSender, Sendable {
         let path = request.download.path.encoded + (query.isEmpty ? "" : "?" + query)
         let (answer, woken) = state.withLock { state -> (FakeAnswer, [RequestWaiter]) in
             state.requests.append(path)
+            state.limits.append(request.limit)
             let woken = state.waiters.filter { $0.count <= state.requests.count }
             state.waiters.removeAll { $0.count <= state.requests.count }
             let pathOnly = request.download.path.encoded
@@ -186,6 +192,8 @@ private struct FakeTransfersState {
     var answers: [String: FakeAnswer] = [:]
     /// Requests seen.
     var requests: [String] = []
+    /// The limit of each request seen.
+    var limits: [DownloadLimit] = []
     /// Downloads cancelled.
     var cancellations = 0
     /// Waiters for a request count.
