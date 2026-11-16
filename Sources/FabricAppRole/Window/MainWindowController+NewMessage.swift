@@ -340,6 +340,7 @@ extension MainWindowController {
             }
             switch await IntentFollower(readers: session.surface.readers, feed: session.surface.feed).createdRoom(of: intent) {
             case .created(let room): return .success(room)
+            case .ended(.heldNoConnection): return .failure(NewConversationFailure(.notStarted(L10n.newConversationHeldNoConnection())))
             case .ended(let failure): return .failure(NewConversationFailure(.notStarted(RoomAdminCopy.failure(failure))))
             }
         }
@@ -347,6 +348,7 @@ extension MainWindowController {
             name: "", topic: nil, visibility: .privateRoom, encrypted: true, addressLocalPart: nil, invitees: people, isSpace: false, firstMessage: message)
         switch await session.surface.forms.creator.create(spec) {
         case .created(let room): return .success(room)
+        case .failed(.heldNoConnection): return .failure(NewConversationFailure(.notStarted(L10n.newConversationHeldNoConnection())))
         case .failed(let failure): return .failure(NewConversationFailure(.notStarted(RoomAdminCopy.failure(failure))))
         case .refused(let refusal): return .failure(NewConversationFailure(.notStarted(RoomCopy.problem(.refused(refusal)))))
         }
