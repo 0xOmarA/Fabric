@@ -168,6 +168,33 @@ struct ProcessAccessTests {
         #expect(carried.map { $0.version >= committed.record.version } == [true])
     }
 
+    /// A change source of an account the process forgot (signed out or removed, `ProcessAccess.forget(_:)`) ends by
+    /// itself: nothing of the account changes in this process again, so its relay and the agent's tasks over it end
+    /// instead of waiting for the process to exit. Shown by the tracked activity coming to rest with nothing live.
+    @Test func aChangeSourceEndsOnceTheProcessForgetsItsAccount() async throws {
+        // Arrange
+        let unit = try await RuntimeUnit.make(role: .agent)
+        let member = try await unit.signIn()
+        let spare = try unit.processRuntime()
+        let access = ProcessAccess(initial: spare)
+        let activity = Activity.tracked()
+        let changes = await access.changes(of: member.key)
+        let following = activity.root("test.changes") { await changes.run() }
+        await activity.quiescent()
+        let before = activity.snapshot?.live
+
+        // Act
+        await access.forget(member.key)
+        await activity.quiescent()
+        let after = activity.snapshot?.live
+        following.cancel()
+        await following.value
+
+        // Assert
+        #expect(before == 1)
+        #expect(after == 0)
+    }
+
     /// While no episode runs, a sender wait parks on `ProcessAccess`'s switch signal with no time wait and gives no
     /// answer (the never-run runtime's sender is never vended); switching an episode in hands the waiter that episode's
     /// sender, not the stand-in's; after the episode ends a new wait parks again with no answer, and cancelling it
