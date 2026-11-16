@@ -4860,6 +4860,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   its stable or unstable name): no bars, voters, counts or vote total until
   the poll ends; the footer reads "Results show when the poll ends"; the
   user's own choice still shows filled.
+- Edited polls: an edit of the poll's start by its sender (`m.replace`, its
+  `m.new_content` a poll start) rewords the question and the answers it keeps
+  by ID, and the row carries "(edited)"; the answers, their order, the kind
+  and the limit stay the original's, which votes are counted against, so an
+  edit never changes what a vote counts for. An answer the edit adds is not
+  shown. Reactions, replies, threads and edits are read for a start in either
+  spelling.
 - Ended polls: every option shows its bar and count; the winning option or
   options end their label with `checkmark.circle.fill` in `accent` and take
   Bold; the footer reads "Poll ended · 7 votes".
@@ -4880,7 +4887,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `xmark.circle.fill` remove button. The option fields are fill rows [C56].
   The question is typed in the composer's own text area, placeholder "Ask a
   question"; + and the tools are hidden. Send is tinted and enabled once
-  there is a question and two options; Return or Send sends `m.poll.start`.
+  there is a question and two options; Return or Send sends the poll start
+  (`org.matrix.msc3381.poll.start` until a room version supports extensible
+  events), placed as the composer's text would be (a reply, a thread), with
+  `max_selections` 1, or the number of answers with Allow Multiple Answers.
+  The editor stays until the start is recorded; one that cannot be recorded
+  leaves the editor as written and says so. While it is sent the row's echo
+  shows the start's text fallback (the question and the numbered answers).
   Escape cancels like the `xmark`.
 - VoiceOver: one element for the poll ("Poll, Which day works for the
   crit?, 3 options, you voted Wednesday") with a vote action per option

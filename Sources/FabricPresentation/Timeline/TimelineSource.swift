@@ -750,14 +750,19 @@ nonisolated struct SourceEventReader {
         return relation.inReplyTo?.eventId
     }
 
+    /// The types whose rows show reactions, a thread, a reply and an edit: messages, stickers and a poll's start in both
+    /// spellings (MSC3381; most clients, Fabric too, send the unstable one).
+    private static let relationalTypes: Set<String> = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"]
+
     /// Whether an event can carry edits, reactions and a thread: a message-like event that is not redacted.
+
     private static func carriesRelations(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
         guard columns.redaction == .none else {
             return false
         }
         switch decryption {
-        case .notEncrypted: return ["m.room.message", "m.sticker", "m.poll.start"].contains(columns.type.rawValue)
-        case .decrypted(let contents): return ["m.room.message", "m.sticker", "m.poll.start"].contains(contents.type.rawValue)
+        case .notEncrypted: return relationalTypes.contains(columns.type.rawValue)
+        case .decrypted(let contents): return relationalTypes.contains(contents.type.rawValue)
         case .undecryptable, .pending, .defective: return true
         }
     }

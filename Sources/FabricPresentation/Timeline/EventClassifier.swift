@@ -164,7 +164,8 @@ nonisolated struct EventClassifier {
         case .callReject(let reject):
             return .visible(.call(CallItem(header: header, call: reject.identity.callId, event: .rejected)))
         case .pollStart(let poll):
-            return .visible(.poll(Self.poll(poll.poll, header: header, reply: reply(of: event), read: event.poll)))
+            let shown = Self.pollReplacement(of: event.edit).map { Self.worded(poll.poll, as: $0) } ?? poll.poll
+            return .visible(.poll(Self.poll(shown, header: header, reply: reply(of: event), read: event.poll)))
         case .member(let member):
             guard let change = MembershipTable.change(member, event: event) else {
                 return .hidden
@@ -432,6 +433,46 @@ nonisolated struct EventClassifier {
         return replacement
     }
 
+    /// The poll of a confirmed edit of a poll start, when its `m.new_content` is a readable poll start.
+    private static func pollReplacement(of edit: EditSource) -> PollDefinition? {
+        let bytes: [UInt8]
+        switch edit {
+        case .unedited, .edited(.notDecrypted): return nil
+        case .edited(.clear(let envelope)):
+            guard case .content(let content) = contentOf(envelope.raw) else {
+                return nil
+            }
+            bytes = content
+        case .edited(.decrypted(let contents, _)): bytes = contents.content.bytes
+        }
+        guard let document = try? JSONDocument.parse(bytes), let replacement = try? document.root.member("m.new_content"),
+            let start = try? PollStartContent(json: replacement)
+        else {
+            return nil
+        }
+        return start.poll
+    }
+
+    /// `original` worded as `edited` says: the edited question, and the edited text of each answer whose ID the edit
+    /// keeps. The answers, their IDs and order, the kind and the limit stay the original's, which the votes are counted
+    /// against (`PollFold`), so an edit changes how a poll reads and never what a vote counts for (MSC3381 leaves edits to
+    /// clients; a vote cast before an edit keeps meaning the answer it chose).
+    static func worded(_ original: PollDefinition, as edited: PollDefinition) -> PollDefinition {
+        var worded = original
+        if let question = edited.question.plainText, !question.isEmpty {
+            worded.question = edited.question
+        }
+        worded.answers = original.answers.map { answer in
+            guard let text = edited.answers.first(where: { $0.id == answer.id })?.text, text.plainText?.isEmpty == false else {
+                return answer
+            }
+            var reworded = answer
+            reworded.text = text
+            return reworded
+        }
+        return worded
+    }
+
     /// The `content` member of a stored envelope.
     private static func contentOf(_ raw: [UInt8]) -> ContentBytes {
         guard let document = try? JSONDocument.parse(raw), let content = try? document.root.member("content") else {
@@ -452,7 +493,7 @@ nonisolated struct EventClassifier {
 
     /// Whether a type is a message that shows as redacted once redacted.
     private static func isMessageLike(_ type: String) -> Bool {
-        ["m.room.message", "m.room.encrypted", "m.sticker", "m.poll.start", "m.call.invite"].contains(type)
+        ["m.room.message", "m.room.encrypted", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start", "m.call.invite"].contains(type)
     }
 
     /// Whether the event is a state event (its envelope has a state key).
