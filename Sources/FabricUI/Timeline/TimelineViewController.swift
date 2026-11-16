@@ -286,6 +286,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onSelectionKey = { [weak self] key in
             self?.selectionKey(key) ?? false
         }
+        table.onMediaClick = { [weak self] index in
+            self?.mediaClicked(atRow: index)
+        }
         environment.media?.onImage = { [weak self] row, image in
             self?.imageArrived(image, for: row)
         }
@@ -1264,4 +1267,15 @@ nonisolated enum AskedAt: Equatable {
     case never
     /// At this revision of the shown rows.
     case revision(UInt64)
+}
+
+extension TimelineViewController {
+    /// A click on a media row's picture opens it (DESIGN.md C71): an image or a video in the media viewer; a sticker
+    /// opens nothing.
+    func mediaClicked(atRow index: Int) {
+        guard let model, displayed.indices.contains(index), case .media(let media) = displayed[index].content, media.kind != .sticker else {
+            return
+        }
+        environment.actions.openRow(displayed[index], in: model.key)
+    }
 }

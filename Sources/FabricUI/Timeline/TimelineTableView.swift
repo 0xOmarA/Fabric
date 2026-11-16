@@ -86,6 +86,41 @@ package final class TimelineTableView: NSTableView {
         press {
             super.mouseDown(with: event)
         }
+        pressEnded(event)
+    }
+
+    /// Hears a single click on a media row's picture, with the row's index (DESIGN.md C71: a click opens the viewer).
+    package var onMediaClick: (Int) -> Void = { _ in }
+    /// The press AppKit asked about as the first click into the inactive window: its time and number.
+    private var activatingPress: (TimeInterval, Int)?
+
+    /// The table takes the first click into an inactive window (it scrolls and its parts act, as the inventory says), and
+    /// AppKit asks this only for that click: the press is remembered, so it opens no picture.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        activatingPress = event.map { ($0.timestamp, $0.eventNumber) }
+        return super.acceptsFirstMouse(for: event)
+    }
+
+    /// After a press: a single click on a picture opens it, unless the press only brought Fabric forward from another
+    /// app (the first-click rule: such a click opens nothing; the next one does).
+    package func pressEnded(_ event: NSEvent) {
+        let activating = activatingPress.map { $0.0 == event.timestamp && $0.1 == event.eventNumber } ?? false
+        activatingPress = nil
+        guard event.clickCount == 1, !activating else {
+            return
+        }
+        clicked(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// A single click at `point` of the table: on the picture of a media row it opens that row's media.
+    package func clicked(at point: NSPoint) {
+        let index = row(at: point)
+        guard index >= 0, let message = rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let media = message.mediaFrame,
+            media.contains(message.convert(point, from: self))
+        else {
+            return
+        }
+        onMediaClick(index)
     }
 
     /// Runs `handling` as the handling of a pointer press: a selection made before goes, and none is taken while it runs.

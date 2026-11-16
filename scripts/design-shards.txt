@@ -10,6 +10,7 @@ harness CorpusRenderCoverageTests,CriticPacketTests,DesignAuditsWriteTests,Glass
 scene DesignSceneTests,DesignCorpusTests
 actions ActionsRenders,HeldSendRenders,SendStatesRenders
 corpus CorpusRowRenders,CorpusStateRenders,CorpusSceneRenders,FilesTabRenders,MainWindowRenders,PinsTabRenders,ShellRenders
+viewer MediaViewerRenders
 rtl ShellRightToLeftRenders,ShellRightToLeftChild
 locale LocaleRenders,LocaleRendersChild
 window AssembledWindowRenders

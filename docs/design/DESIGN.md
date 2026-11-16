@@ -7812,8 +7812,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   `mediaViewerVideoStartsWithSoundAndStopsOnClose`, `mediaViewerVideoOpensPausedDuringACall`.
 - Close: Escape, the Close button, ⌘W (File > Close becomes Close Viewer while it shows), and a click on the
   backdrop outside the picture and the controls. A click on the picture does nothing. Closing gives the keyboard back
-  to the row, tile or result the viewer opened from (or, after paging, to the row of the shown picture where it is
-  loaded), selects it, and VoiceOver's focus moves there.
+  to the view that had it (the transcript, the Files tab, the results), a row the arrows selected stays selected and a
+  click selects none (C40), and VoiceOver's focus moves there.
 - Menus, while the viewer shows and only then: View holds Zoom In (⌘+), Zoom Out (⌘−), Actual Size (⌘0) and Zoom to
   Fit (⌘9) in place of the text-size items Bigger, Smaller and Actual Size (which change nothing visible under the
   viewer), each disabled at its limit; for a video they are absent. View also holds Previous Picture and Next

@@ -902,6 +902,85 @@
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
 
+/* The media viewer's VoiceOver name: the shown file's name, then what the group is. */
+/* @args name:text */
+"mediaViewerLabel" = "%1$@, image viewer";
+
+/* The media viewer's second header line: who sent the picture and when, as the message row shows them. */
+/* @args sender:user, time:text */
+"mediaViewerSenderAndTime" = "%1$@ · %2$@";
+
+/* What VoiceOver says of the shown picture's place among the conversation's pictures. */
+/* @args position:int, count:int */
+"mediaViewerPosition" = "%1$d of %2$d";
+
+/* The media viewer's Close button. */
+"mediaViewerClose" = "Close";
+
+/* The media viewer's Save button and menu item. */
+"mediaViewerSave" = "Save…";
+
+/* The media viewer's Copy button and menu item, which copies the picture. */
+"mediaViewerCopy" = "Copy";
+
+/* The media viewer's Share button and menu item. */
+"mediaViewerShare" = "Share";
+
+/* The media viewer's More button, which opens the menu of every action. */
+"mediaViewerMore" = "More";
+
+/* The media viewer's menu item that closes the viewer and shows the picture's message. */
+"mediaViewerShowInConversation" = "Show in Conversation";
+
+/* The media viewer's menu item that opens a picture in Preview. */
+"mediaViewerOpenInPreview" = "Open in Preview";
+
+/* The media viewer's menu item that opens a video in QuickTime Player. */
+"mediaViewerOpenInQuickTime" = "Open in QuickTime Player";
+
+/* The media viewer's arrow and menu item to the older picture. */
+"mediaViewerPrevious" = "Previous Picture";
+
+/* The media viewer's arrow and menu item to the newer picture. */
+"mediaViewerNext" = "Next Picture";
+
+/* The media viewer's Zoom In button and View menu item. */
+"mediaViewerZoomIn" = "Zoom In";
+
+/* The media viewer's Zoom Out button and View menu item. */
+"mediaViewerZoomOut" = "Zoom Out";
+
+/* The media viewer's Actual Size button and View menu item. */
+"mediaViewerActualSize" = "Actual Size";
+
+/* The media viewer's Zoom to Fit button and View menu item. */
+"mediaViewerZoomToFit" = "Zoom to Fit";
+
+/* File > Close Window's title while the media viewer shows: it closes the viewer. */
+"mediaViewerCloseViewer" = "Close Viewer";
+
+/* The media viewer's button that asks for the original again after it failed. */
+"mediaViewerTryAgain" = "Try Again";
+
+/* The media viewer's line when the full picture cannot be had; the reason follows under it. */
+"mediaViewerFailedPicture" = "Couldn’t load this picture";
+
+/* The media viewer's line when the video cannot be had; the reason follows under it. */
+"mediaViewerFailedVideo" = "Couldn’t load this video";
+
+/* What VoiceOver says of the loading bar while the full picture is on its way. */
+"mediaViewerLoading" = "Loading the full picture";
+
+/* What VoiceOver adds to the picture's name while it is fitted to the space. */
+"mediaViewerFitted" = "fitted";
+
+/* What VoiceOver adds to the picture's name while it is zoomed. */
+/* @args percent:int */
+"mediaViewerZoomed" = "zoomed to %1$d percent";
+
+/* Why Save, Copy and Share are disabled while the original is still loading. */
+"mediaViewerAvailableAfterDownload" = "Available when the download finishes";
+
 
 
 /* Title of the application menu. */
