@@ -24,8 +24,8 @@ struct RunnerPreflightTests {
         #expect(try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }.count == 1)
     }
 
-    /// `all` lints the whole tree in two halves with the run's build folder: every rule but L6 before the build, and L6
-    /// on the symbol graphs of that build
+    /// `all` lints the whole tree in two halves with the run's build folder: every rule but L6 and L48 before the build, and
+    /// L6 and L48 on the symbol graphs of that build
     /// (the package's `.build/symbolgraphs`) right after it, before any suite; it runs the seven suites (`locale` once
     /// per locale) and leaves the release report out: neither its release build nor `scripts/bench.sh` runs.
     @Test func allRunLintsAllButL6BeforeTheBuildAndL6OnItsGraphsAfterItAndLeavesTheBenchOut() async throws {
@@ -54,8 +54,8 @@ struct RunnerPreflightTests {
         #expect(try repository.lines(of: repository.benchLog).isEmpty)
     }
 
-    /// An L6 finding fails the run like any other lint finding: when only the second lint (`--rules L6` on the graphs
-    /// of the build) fails, the run ends with `lint failed (L6)` before any suite's `swift test` starts.
+    /// An L6 finding fails the run like any other lint finding: when only the second lint (`--rules L6,L48` on the
+    /// graphs of the build) fails, the run ends with `lint failed (L6, L48)` before any suite's `swift test` starts.
     @Test func allRunFailsBeforeAnySuiteWhenOnlyTheL6LintAfterTheBuildFails() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
