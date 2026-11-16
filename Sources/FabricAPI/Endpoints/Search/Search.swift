@@ -148,7 +148,7 @@ package struct SearchRequestSearchCategoriesRoomEventsFilter: JSONCodable, Equat
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        limit = try json.decodeOptional(Int64.self, at: "limit")
+        limit = try json.decodeOptional(Int64.self, at: "limit").map(WireNumber.integer)
         notSenders = try json.decodeOptional([UserId].self, at: "not_senders")
         notTypes = try json.decodeOptional([String].self, at: "not_types")
         senders = try json.decodeOptional([UserId].self, at: "senders")
@@ -214,8 +214,8 @@ package struct SearchRequestSearchCategoriesRoomEventsEventContext: JSONCodable,
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        beforeLimit = try json.decodeOptional(Int64.self, at: "before_limit")
-        afterLimit = try json.decodeOptional(Int64.self, at: "after_limit")
+        beforeLimit = try json.decodeOptional(Int64.self, at: "before_limit").map(WireNumber.integer)
+        afterLimit = try json.decodeOptional(Int64.self, at: "after_limit").map(WireNumber.integer)
         includeProfile = try json.decodeOptional(Bool.self, at: "include_profile")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
@@ -637,7 +637,7 @@ package struct SearchResponseSearchCategoriesRoomEventsGroupsValueValue: JSONCod
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         nextBatch = try json.decodeOptional(String.self, at: "next_batch")
-        order = try json.decodeOptional(Int64.self, at: "order")
+        order = try json.decodeOptional(Int64.self, at: "order").map(WireNumber.integer)
         results = try json.decodeOptional([String].self, at: "results")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
@@ -702,7 +702,7 @@ package struct SearchResponseSearchCategoriesRoomEvents: JSONCodable, Equatable 
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        count = try json.decodeOptional(Int64.self, at: "count")
+        count = try json.decodeOptional(Int64.self, at: "count").map(WireNumber.count)
         highlights = try json.decodeOptional([String].self, at: "highlights")
         results = try json.decodeOptional([SearchResponseSearchCategoriesRoomEventsResults].self, at: "results")
         state = try json.decodeOptional(JSONMap<[ReceivedEvent]>.self, at: "state")

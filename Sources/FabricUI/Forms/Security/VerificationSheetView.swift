@@ -31,6 +31,11 @@ struct VerificationSheetView: View {
             if let notice = model.state.notice {
                 NoticeRow(text: VerificationCopy.notice(notice))
             }
+            if let waiting = model.waitingLine {
+                Text(waiting)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             content
             if case .failed = model.state.camera {
                 NoticeRow(text: VerificationCopy.cameraProblem)

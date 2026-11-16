@@ -256,16 +256,27 @@ package final class SystemActivation: ApplicationActivating {
     package let choice: AppActivationChoice
     /// The application activated: the running one, or a test's recorder.
     private let application: any ActivatableApplication
+    /// Where a quit the app asks for begins: a run-loop turn of its own (`RunLoopQuitTurn`), or a test's recorder.
+    package let quitTurn: any QuitStarting
 
-    /// An activator that follows `choice`, on `application`.
-    package init(choice: AppActivationChoice = .activates, application: any ActivatableApplication = NSApplication.shared) {
+    /// An activator that follows `choice`, on `application`, starting a quit on `quitTurn`.
+    package init(
+        choice: AppActivationChoice = .activates, application: any ActivatableApplication = NSApplication.shared,
+        quitTurn: any QuitStarting = RunLoopQuitTurn()
+    ) {
         self.choice = choice
         self.application = application
+        self.quitTurn = quitTurn
     }
 
-    /// `NSApplication.terminate`, the Quit menu item's action: the delegate is asked, and the quit sheet may ask first.
+    /// `NSApplication.terminate`, the Quit menu item's action, on a run-loop turn of its own: the delegate is asked, and
+    /// the quit sheet may ask first. The request comes from a main-actor task (the agent passed on a quit), a job of the
+    /// main queue, inside which the delegate's later reply could never run (`RunLoopQuitTurn`).
     package func requestQuit() {
-        NSApplication.shared.terminate(nil)
+        let application = application
+        quitTurn.start {
+            application.terminate(nil)
+        }
     }
 
     /// Activates; asks for attention on the next turn of the run loop if the app is still not active.
@@ -295,6 +306,8 @@ package protocol ActivatableApplication: AnyObject {
     func activate()
     /// Bounces the Dock tile.
     func requestUserAttention(_ requestType: NSApplication.RequestUserAttentionType) -> Int
+    /// Asks to quit, as the Quit menu item does.
+    func terminate(_ sender: Any?)
 }
 
 /// AppKit's application.

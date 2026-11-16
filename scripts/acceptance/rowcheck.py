@@ -11,6 +11,11 @@ keeps rows from going around them.
 A second rule: a row that uses a facility only a debug build has (`DEBUG_ONLY`: fault injection through
 `FABRIC_CRASH_POINTS`) declares it, `@row(..., debug_only=...)`, so the runner counts it as not applicable on a
 release-configuration copy instead of failing it; and such a facility is named only inside a row that declares it.
+
+A third rule: a row never calls the whole-window search under its old names, `steps.shows` and `steps.wait_shows`
+(`RENAMED`). The room list previews a conversation's last message, so that search passed "the message shows in the
+conversation" on the sidebar alone; a row says which it means: `steps.transcript_shows` / `wait_transcript_shows`
+for the open conversation's messages, `steps.shows_anywhere` / `wait_shows_anywhere` for anything else.
 """
 
 from __future__ import annotations
@@ -25,6 +30,12 @@ PROGRAMS = {"kill", "pkill", "killall"}
 RUNNERS = {"system", "popen", "run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"}
 # The names of facilities a release build leaves out (`#if DEBUG`), by what they are.
 DEBUG_ONLY = {"FABRIC_CRASH_POINTS": "fault injection"}
+# Names of the shared steps that are gone, with what a row uses instead.
+RENAMED = {"steps": {
+    "shows": "steps.transcript_shows(app, room, text) for a message of the open conversation, "
+             "steps.shows_anywhere(app, text) for anything else",
+    "wait_shows": "steps.wait_transcript_shows(t, app, room, text) for a message of the open conversation, "
+                  "steps.wait_shows_anywhere(t, app, text) for anything else"}}
 
 
 def program(text: str) -> str:
@@ -59,6 +70,9 @@ def violations(source: str, name: str = "<rows file>") -> List[str]:
                 report(node, "uses kit._send; use App.kill, App.freeze or App.resume")
             if node.attr in FORBIDDEN_CALLS.get(module, set()):
                 report(node, f"uses {module}.{node.attr}; use App.kill, App.freeze or App.resume")
+            if node.attr in RENAMED.get(module, {}):
+                report(node, f"uses {module}.{node.attr}, a whole-window search the sidebar's preview satisfies; use "
+                             f"{RENAMED[module][node.attr]}")
         elif isinstance(node, (ast.List, ast.Tuple)) and node.elts:
             first = node.elts[0]
             if isinstance(first, ast.Constant) and isinstance(first.value, str) and program(first.value) in PROGRAMS:

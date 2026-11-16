@@ -51,8 +51,8 @@ extension RoomSummaryHints: JSONDecodable {
             throw JSONDecodingError(.typeMismatch(expected: .object, found: json.kind))
         }
         heroes = HintField.read("m.heroes", of: json)
-        joinedMemberCount = HintField.read("m.joined_member_count", of: json)
-        invitedMemberCount = HintField.read("m.invited_member_count", of: json)
+        joinedMemberCount = HintField.readCount("m.joined_member_count", of: json)
+        invitedMemberCount = HintField.readCount("m.invited_member_count", of: json)
     }
 }
 
@@ -80,8 +80,8 @@ extension UnreadNotificationCounts: JSONDecodable {
         guard json.kind == .object else {
             throw JSONDecodingError(.typeMismatch(expected: .object, found: json.kind))
         }
-        highlightCount = HintField.read("highlight_count", of: json)
-        notificationCount = HintField.read("notification_count", of: json)
+        highlightCount = HintField.readCount("highlight_count", of: json)
+        notificationCount = HintField.readCount("notification_count", of: json)
     }
 }
 

@@ -152,7 +152,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
             return text(of: children)
         case .link(let target, let children):
             let visible = text(of: children)
-            guard purpose.writesStructure, target.disclosure == .destinationDiffers || LinkScanner.wholeTextLink(visible) == nil
+            guard purpose.writesStructure, target.disclosure.differs || LinkScanner.wholeTextLink(visible) == nil
             else {
                 return visible
             }
@@ -162,7 +162,11 @@ private struct LineRenderer<Names: MentionNameLookup> {
         case .spoiler(let reason, let children):
             return switch purpose {
             case .notification(let words), .preview(let words): words.spoiler
-            case .accessibility(let words): words.hiddenSpoiler
+            case .accessibility(let words):
+                switch words.spoilers {
+                case .hidden: words.hiddenSpoiler
+                case .revealed: words.spoiler + ", " + text(of: children)
+                }
             case .searchIndex, .export: text(of: children)
             case .outgoingBody: SpoilerFallback.text(for: reason)
             }

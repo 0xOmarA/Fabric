@@ -123,6 +123,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
     var menuCard: MenuCard?
+    /// The row whose message menu card shows: the hover's (`menuItem`) or the thread card's root (⋯ in its header).
+    var menuCardItem: TimelineRowID?
+    /// The conversation (account, room and thread) the message menu card was opened in, while one shows.
+    var menuCardTimeline: TimelineKey?
     /// Where the user read before a restyle showed the timeline again from nothing (`keepReadingPlace(of:)`).
     var keptReading: KeptReading?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
@@ -379,6 +383,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// `history`, the account's pagination controller.
     package func show(_ model: TimelineModel, history: any PaginationRequesting) {
         let replaced = self.model !== model
+        if let open = menuCardTimeline, open != model.key {
+            // A message's menu belongs to its conversation: none stays open over the next one (its items would act there).
+            closeMenuCard()
+        }
         self.model = model
         self.history = history
         if replaced {
@@ -422,6 +430,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// viewport change would release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
     /// is visible.
     package func hide() {
+        closeMenuCard()
+        clear()
+    }
+
+    /// Shows `model`, the conversation shown now, again from nothing in the text layout's current style (a change of
+    /// appearance or text size): its rows are prepared and measured again, and a message's open menu card stays, since
+    /// the conversation it was opened in still shows.
+    package func showAgain(_ model: TimelineModel, history: any PaginationRequesting) {
+        clear()
+        show(model, history: history)
+    }
+
+    /// Drops the shown timeline's rows, images, focus and visibility, and tells the attention publisher none is visible.
+    private func clear() {
         model = nil
         displayed = []
         heights = [:]

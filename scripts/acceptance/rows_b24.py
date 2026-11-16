@@ -13,6 +13,7 @@ name Bob; its Message must show the chat Alice has, and the server must show not
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, List, Optional
 
 import kit
@@ -24,6 +25,10 @@ from kit import Fail, Row, SetupError, row
 # (TimelineRowMetrics: the picture 36 pt at x 20, y 8; the name from x 64 on the first line).
 PICTURE = (38, 26)
 NAME = (70, 14)
+# What the header of the direct chat may read: the room's name, or Bob's.
+DIRECT_NAMES = ("Alice and Bob", "bob")
+# Seconds after Message before the server is read for a chat or invitation it made.
+DIRECT_QUIET_S = 10
 
 
 def joined(user: matrix.User) -> List[str]:
@@ -81,7 +86,16 @@ def b24(t: Row) -> None:
                    f"{'did open the details, so the click reached the app' if reached else 'opened nothing either'}") from None
     t.note("a real click on Bob's picture opened his profile card, naming him, with Message")
     app.click("role=AXButton;exact=Message")
-    t.wait("the chat Alice has with Bob shown", lambda: app.find(role="AXTextArea", label="Message"), 20)
+    # The composer of "Profile path" already answers to "Message", so the chat shown is read from the header: it must
+    # name the direct chat, never the room the click started in. Then the server is read after DIRECT_QUIET_S seconds,
+    # so a chat or invitation the click made has had time to land.
+    shown = t.wait("the header to name the chat Alice has with Bob",
+                   lambda: (lambda seen: seen if not seen.is_of(name) and any(seen.is_of(x) for x in DIRECT_NAMES)
+                            else None)(steps.conversation(app)), 20)
+    t.note(f"Message showed the chat named “{shown.name or shown.heading}” in the header")
+    quiet = time.monotonic()
+    while time.monotonic() - quiet < DIRECT_QUIET_S:
+        time.sleep(1)
     t.check(joined(alice) == joined_before and direct(alice) == direct_before,
             "Message showed the existing chat and created nothing at the server (joined rooms and m.direct unchanged)")
     t.check(not bob.call("GET", "/_matrix/client/v3/sync?timeout=0").get("rooms", {}).get("invite"),

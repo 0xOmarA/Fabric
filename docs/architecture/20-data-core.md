@@ -1154,6 +1154,11 @@ CREATE TABLE intent_transmission (      -- version 3: whether a request of a fro
   state      INTEGER NOT NULL CHECK (state IN (0, 1))  -- 0 clear: nothing left; 1 armed: a request started, not ended
 ) STRICT, WITHOUT ROWID;                 -- no row: a request may have reached the server, or nothing is frozen
 
+CREATE TABLE intent_bound (             -- version 4: when the connectivity bound of a live bounded intent runs from
+  intent_id  BLOB    PRIMARY KEY,
+  since_ms   INTEGER NOT NULL            -- the wall clock (server estimate, else the Mac's) at the act or the last Send Now
+) STRICT, WITHOUT ROWID;                 -- no row: the engine writes one the first time it looks (an intent from before v4)
+
 CREATE TABLE job_mark (                  -- durable work marks of deferred jobs not owning a dedicated table
   job       TEXT    NOT NULL,            -- JobName
   item      BLOB    NOT NULL,            -- job-defined key
@@ -2766,12 +2771,25 @@ package enum RoomEncryption: Sendable, Equatable {
 | Valid `m.room.encryption` (any source, including the timeline) | `encrypted` | `encrypted` | unchanged (settings of the first event kept; a later event with a different algorithm is ignored for sending and logged) |
 | Complete snapshot without the key, or `GET /state/m.room.encryption/` answered 404 | `unencrypted` | `unencrypted` | `encrypted(downgrade: .encryptionStateMissingOrInvalid)` |
 | Invalid `m.room.encryption` content, redaction of it | `unknown` | `unknown` | `encrypted(downgrade: ...)` |
-| Fabric created the room with encryption in `initial_state`, or joined it by an invitation whose state shows encryption | expected encrypted from the transaction that queues the creation or records the invitation, with the people invited: no snapshot, gap fill, state reset or 404 writes `unencrypted` for such a room, and its state counts as complete only with the encryption event and a member event for every invited person | | |
+| Fabric created the room with encryption in `initial_state`, or joined it by an invitation whose state shows encryption, or turned its encryption on (any `sync.setState` of `m.room.encryption`: Room Settings' Turn On, an agent's change) | expected encrypted from the transaction that queues the creation, records the invitation or queues the change, with the people invited: no snapshot, gap fill, state reset or 404 writes `unencrypted` for such a room, and its state counts as complete only with the encryption event and a member event for every invited person | expected encrypted from the transaction that queues the change, as from `unknown` | |
 
 (Until 2026-11-15 the last row read "`encrypted` once observed in sync, never
 assumed before". A sync answered between the creator's join and the
 encryption event then wrote `unencrypted` from a partial state, and the first
 message queued at creation went out in clear.)
+
+Turning encryption on holds the room from the press, for every kind of event
+this account sends into it (messages, files, reactions, call signalling on the
+call's own lane, verification): whether or not the server has the change or
+has echoed it, a send waits for the room's encryption event or is encrypted,
+and the last check refuses clear bytes for it. The change's own ten-second
+wait for its echo, and its read-back, decide only that the change was made,
+never that the room may get plaintext. A change that fails leaves the room
+held: nothing goes in clear, and its sends wait until the change is tried
+again and lands, or end not sent at their bound (until 2026-11-16 nothing
+marked the room before the echo: a call's invite went out in clear at once,
+and a message after an echo slower than ten seconds; `EncryptionTurnedOnHereTests`,
+`EncryptionTurnedOnRigTests`, `EncryptionTurnedOnCapabilityTests`).
 
 A send never chooses plaintext unless the state is `unencrypted`; `unknown`
 makes the send intent fetch the state event first (C86). A send into a room

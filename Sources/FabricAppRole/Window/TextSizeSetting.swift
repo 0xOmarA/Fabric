@@ -154,9 +154,8 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     /// The stored link preview settings: shown, and not in encrypted conversations, unless the person chose otherwise.
     package var linkPreviewSettings: LinkPreviewSettings {
         get {
-            let shown = defaults.object(forKey: Self.linkPreviewsKey) == nil || defaults.bool(forKey: Self.linkPreviewsKey)
-            let encrypted = defaults.bool(forKey: Self.encryptedLinkPreviewsKey)
-            return LinkPreviewSettings(shown: shown ? .on : .off, inEncryptedRooms: encrypted ? .on : .off)
+            LinkPreviewSettings(
+                storedShown: defaults.object(forKey: Self.linkPreviewsKey), storedInEncryptedRooms: defaults.object(forKey: Self.encryptedLinkPreviewsKey))
         }
         set {
             defaults.set(newValue.shown == .on, forKey: Self.linkPreviewsKey)
@@ -258,8 +257,8 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 package final class MemoryWindowPreferences: WindowPreferences {
     /// The size.
     package var textSize: TextSize
-    /// The quit sheet's silenced reasons.
-    package let quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
+    /// The quit sheet's silenced reasons (a test may put a store in its place).
+    package var quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
     /// The automatic download limit.
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
     /// Whether the formatting bar shows.

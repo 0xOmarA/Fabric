@@ -39,6 +39,9 @@ struct JournalFixture {
     /// The refresh token of `make(credentials: .oauth)`.
     static let oauthRefresh = "refresh-of-the-device-to-sign-out"
 
+    /// The refresh token of `make(credentials: .legacyRefreshable)`.
+    static let legacyRefresh = "legacy-refresh-of-the-device-to-sign-out"
+
     /// A fixture whose store holds `credentials` (legacy by default) and whose server answers every logout with 2xx.
     static func make(credentials: JournalCredentials = .legacy) async throws -> JournalFixture {
         let open = try await writing(credentials: credentials)
@@ -53,6 +56,14 @@ struct JournalFixture {
         switch credentials {
         case .legacy:
             open = try await CustodyFixture.writing(credentials: StoredToken(token: token, generation: 0))
+        case .legacyRefreshable:
+            open = try await CustodyFixture.writing()
+            let tokens = IssuedTokens(
+                access: AccessToken(token), refresh: .issued(RefreshToken(legacyRefresh)), lifetime: .unstated,
+                issuedAt: .unknown(.notReportedByServer))
+            _ = try await open.writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
+                try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
+            }
         case .oauth:
             open = try await CustodyFixture.writing()
             let tokens = IssuedTokens(
@@ -117,6 +128,9 @@ struct JournalFixture {
 enum JournalCredentials: Sendable {
     /// Legacy: an access token only.
     case legacy
+    /// Legacy with a refresh token, as every password and single sign-on sign-in asks for: `JournalFixture.token` and
+    /// `JournalFixture.legacyRefresh`.
+    case legacyRefreshable
     /// OAuth 2.0: `JournalFixture.oauthSession` with an access and a refresh token.
     case oauth
 }

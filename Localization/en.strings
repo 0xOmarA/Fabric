@@ -162,6 +162,9 @@
 /* Body of the notification that tells the user new messages cannot be delivered while the background agent is paused. */
 "healthNoticeAgentPaused" = "Fabric can't deliver new messages while it's closed. Open Fabric to fix this.";
 
+/* Body of the notification shown when Fabric's background item stopped for an update and the updated one did not start within 20 seconds. */
+"healthNoticeAgentUpdated" = "Fabric was updated. Open Fabric once to keep notifications working when it is closed.";
+
 /* Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself. */
 /* @args client:text */
 "agentRequestTitle" = "“%1$@” wants to use Fabric";
@@ -524,6 +527,9 @@
 
 /* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared). */
 "agentsReasonFileNotPrepared" = "the file was not ready";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server). */
+"agentsReasonOtherServerNotAllowed" = "it would have reached another server";
 
 /* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large). */
 "agentsReasonResultTooLarge" = "the answer was too large";
@@ -2623,6 +2629,24 @@
 /* Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12). */
 "timelineNotSentNoServer" = "Not sent · The server is not answering";
 
+/* A room form's notice when what it asked for waited an hour without a connection and was held: nothing was done, and nothing will be by itself (DESIGN 3.12.3). */
+"roomAdminHeldNoConnection" = "Not done. There was no connection for over an hour. Try again to do it now.";
+
+/* New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3). */
+"newConversationHeldNoConnection" = "Not sent. There was no connection for over an hour. Press Send to send it now.";
+
+/* Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3). */
+"timelineNotSentNoConnection" = "Not sent. There was no connection for over an hour.";
+
+/* Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
+"timelineReactionNotSentNoConnection" = "Reaction not sent. There was no connection for over an hour.";
+
+/* Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
+"timelineEditNotSentNoConnection" = "Edit not sent. There was no connection for over an hour.";
+
+/* Failure line under a message whose deletion Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
+"timelineDeletionNotSentNoConnection" = "Deletion not sent. There was no connection for over an hour.";
+
 /* Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12). */
 "timelineNotSentIdentity" = "Not sent · Fabric could not confirm this Mac's identity";
 
@@ -2649,6 +2673,9 @@
 
 /* The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2). */
 "timelineFixTryAgain" = "Try Again";
+
+/* The inline fix and fix menu item that sends a message Fabric held after an hour without a connection (DESIGN 3.12.3). */
+"timelineFixSendNow" = "Send Now";
 
 /* The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3). */
 "timelineFixDeleteMessage" = "Delete Message";
@@ -2781,7 +2808,21 @@
 "actionsMenuUnreadableUnreachableMany" = "%1$@ can't read this on %2$d of their devices yet";
 
 /* What happens next for devices the key has not reached yet, under the menu row that names them. */
-"actionsMenuUnreadableUnreachableFix" = "Fabric sends the key as soon as it can reach them.";
+"actionsMenuUnreadableUnreachableFix" = "Fabric couldn't set up a secure connection to them yet, and sends the key as soon as it can.";
+
+/* A sent message's menu row naming a person whose server did not answer when Fabric asked for their devices (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadableServerUnreachable" = "%1$@ can't read this yet: their server didn't answer";
+
+/* What happens next for a person whose server did not answer, under the menu row that names them. */
+"actionsMenuUnreadableServerUnreachableFix" = "Fabric sends the key when their server answers.";
+
+/* A sent message's menu row naming a person whose devices were still on their way from their server when the message went (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadablePending" = "%1$@ can't read this yet: Fabric is still getting their devices";
+
+/* What happens next for a person whose devices were still on their way, under the menu row that names them. */
+"actionsMenuUnreadablePendingFix" = "Fabric sends the key as soon as their devices arrive.";
 
 /* The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48). */
 "actionsMenuUnreadableMoreOne" = "1 more person can't read this on some of their devices";
@@ -2810,6 +2851,14 @@
 
 /* The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2). */
 "timelineReasonServerNotAnswering" = "Your server isn't answering, so this message wasn't sent. Nothing left this Mac.";
+/* First, disabled item of the fix menu of a message held after an hour without a connection (DESIGN 3.12.3). */
+"timelineReasonNoConnection" = "Fabric held this message. It goes only if you choose Send Now.";
+/* First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3). */
+"timelineReasonReactionNoConnection" = "Fabric held this reaction. It goes only if you choose Send Now.";
+/* First, disabled item of the fix menu of an edit held after an hour without a connection (DESIGN 3.12.3). */
+"timelineReasonEditNoConnection" = "Fabric held this edit. It goes only if you choose Send Now.";
+/* First, disabled item of the fix menu of a deletion held after an hour without a connection (DESIGN 3.12.3). */
+"timelineReasonDeletionNoConnection" = "Fabric held this deletion. It goes only if you choose Send Now.";
 
 /* The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2). */
 "timelineReasonIdentityUnconfirmed" = "Fabric couldn't confirm this Mac's identity with your server, so this message wasn't sent. Nothing left this Mac.";
@@ -3262,8 +3311,11 @@
 /* Word VoiceOver reads for revealed spoiler text. */
 "a11ySpoiler" = "spoiler";
 
-/* Word VoiceOver reads in place of hidden spoiler text. */
-"a11yHiddenSpoiler" = "hidden spoiler";
+/* Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words. */
+"a11yHiddenSpoiler" = "spoiler, hidden";
+
+/* VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers. */
+"a11yRevealSpoiler" = "Reveal Spoiler";
 
 /* Word VoiceOver reads before a quote in a message. */
 "a11yQuote" = "quote";
@@ -3439,6 +3491,9 @@
 
 /* The message menu's destructive item that removes the account's own message for everyone, Slack's words (DESIGN.md C65). */
 "messageMenuDelete" = "Delete message…";
+
+/* Message menu item that removes an own message still waiting to be sent, before anything of it reached the server; no question follows (DESIGN 3.12.3). */
+"messageMenuDeleteUnsent" = "Delete message";
 
 /* The message menu's item that opens the thread card to answer the message, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuReplyInThread" = "Reply in thread";
@@ -4728,6 +4783,9 @@
 /* Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB"). */
 /* @args size:text */
 "settingsMediaCacheUsage" = "Downloaded media uses %1$@ on this Mac.";
+
+/* Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so. */
+"settingsLogExportExplanation" = "Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens.";
 
 /* Settings › Messages & Media: the media cache line when its size cannot be read. */
 "settingsMediaCacheUnreadable" = "Fabric couldn't read the media cache's size.";

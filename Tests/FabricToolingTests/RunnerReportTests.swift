@@ -67,6 +67,47 @@ struct RunnerReportTests {
         ])
     }
 
+    /// With the allow-list (`--expected-skips`, which scripts/test.sh always gives), a skipped test is "not run", never
+    /// passed: one the list names carries the list's reason and fails nothing, one the list does not name fails the run
+    /// by its name. The recorded run fails anyway (its `fails()`), so the failures are read, not the status.
+    @Test func skippedTestIsNotRunAndFailsTheRunUnlessTheListNamesIt() async throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-stable")
+        let skipped = "RecorderAlphaTests.OutcomeTests/skipped()"
+        let call = ReportRun.Call(label: "unit", status: 1, stream: stream)
+
+        // Act
+        let allowed = try await ReportRun.judge(mode: .run, streams: [call], expectedSkips: "# why each test does not run\n\(skipped)\tit needs the owner\n")
+        let unlisted = try await ReportRun.judge(mode: .run, streams: [call], expectedSkips: "RecorderAlphaTests.OutcomeTests/other()\tanother reason\n")
+
+        // Assert
+        let named = allowed.report.tests.first { $0.id == skipped }
+        #expect(named?.outcome == "not run")
+        #expect(named?.notRunBecause == "it needs the owner")
+        #expect(!allowed.report.failures.contains { $0.hasPrefix("NOT RUN") })
+        #expect(allowed.markdown.contains("- `\(skipped)` (unit): it needs the owner"))
+        #expect(unlisted.report.tests.first { $0.id == skipped }?.outcome == "not run")
+        #expect(unlisted.report.failures.contains(
+            "NOT RUN \(skipped) (unit): skipped, and scripts/expected-skips.txt does not name it; make it run, or add it there with the reason it cannot"))
+        #expect(unlisted.markdown.contains("- `\(skipped)` (unit): NOT ALLOWED"))
+    }
+
+    /// An allow-list line without its reason, or a test named twice, leaves the run unjudged (exit 2), so no entry
+    /// allows a skip without saying why.
+    @Test(arguments: ["RecorderAlphaTests.OutcomeTests/skipped()\n", "A/a()\tone\nA/a()\ttwo\n"])
+    func allowListWithoutAReasonOrWithATestTwiceIsRefused(list: String) async throws {
+        // Arrange
+        let call = ReportRun.Call(label: "unit", status: 1, stream: try EventStream.recorded("recorded-stable"))
+
+        // Act
+        let refused = await #expect(throws: ToolingError.self) {
+            try await ReportRun.judge(mode: .run, streams: [call], expectedSkips: list)
+        }
+
+        // Assert
+        #expect(refused != nil)
+    }
+
     /// A process that dies inside a test (here inside `crashes()`, as the recorder's crash run does) leaves a stream
     /// whose started tests never end: they are unfinished work items and the run fails, while the bundle that ended
     /// before keeps its outcomes.
@@ -832,7 +873,7 @@ struct ReportRun {
 
     /// Writes the streams, the manifest and the listings into a scratch folder and runs the report over them.
     static func judge(
-        mode: Mode, streams: [Call], classes: String = recorderClasses
+        mode: Mode, streams: [Call], classes: String = recorderClasses, expectedSkips: String? = nil
     ) async throws -> ReportRun {
         let folder = try Tooling.makeScratchDirectory()
         var manifest = ""
@@ -847,6 +888,11 @@ struct ReportRun {
             try text.write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
         }
         let path = { (name: String) in folder.appending(path: name).path(percentEncoded: false) }
+        var skips: [String] = []
+        if let expectedSkips {
+            try expectedSkips.write(to: folder.appending(path: "expected-skips.txt"), atomically: true, encoding: .utf8)
+            skips = ["--expected-skips", path("expected-skips.txt")]
+        }
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/python3"),
             arguments: [
@@ -854,7 +900,7 @@ struct ReportRun {
                 "--manifest", path("manifest.tsv"), "--classes", path("classes.txt"),
                 "--budgets", path("budgets.txt"), "--json", path("report.json"), "--markdown", path("report.md"),
                 "--work-items", path("work-items.json"),
-            ])
+            ] + skips)
         guard result.status != 2 else {
             throw ToolingError.runnerCallsUnexpected("the report refused its inputs: \(result.standardError)")
         }
@@ -884,8 +930,10 @@ struct Report: Decodable {
         let id: String
         /// The class scripts/test-classes.txt gives it, if any row covers it.
         let `class`: String?
-        /// passed, failed, skipped or unfinished.
+        /// passed, failed, skipped, not run (with an allow-list) or unfinished.
         let outcome: String
+        /// The allow-list's reason for a test that did not run; nil when the list does not name it.
+        let notRunBecause: String?
         /// Its longest duration.
         let seconds: Double?
         /// `own` (cost) or `queue-inclusive` (run).

@@ -145,11 +145,13 @@ struct RoomAdminEntryRulesTests {
         let listed = model.state
         model.joinAll()
         await model.settled()
+        model.confirmJoinAll()
+        await model.settled()
         let joined = model.state
 
         // Assert
         #expect(listed.children.map(\.id) == [repeated, other])
-        #expect(joined.notice == .joinedAll(JoinAllReport(joined: 0, queued: 2, failed: [], unfinished: 0)))
+        #expect(joined.notice == .joinedAll(JoinAllReport(joined: 0, queued: 2)))
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !repeated:example.org", "join !other:example.org"])
     }
 
