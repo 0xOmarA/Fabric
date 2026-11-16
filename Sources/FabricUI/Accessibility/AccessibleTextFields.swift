@@ -50,6 +50,17 @@ package class AccessibleSecureField: NSSecureTextField {
     /// scanned on the main thread; `EntryLimit.refused` gets the refused text to tell what it was.
     package var entryLimit: EntryLimit?
 
+    /// How many changes the field editor reported to the field while it edited (`textDidChange(_:)`), so a client's
+    /// insertion it did not report is told to the form all the same (`AccessibleSecureFieldCell.takeClientText`).
+    private(set) var reportedChanges = 0
+
+    /// The field editor reported a change: counted, then handed on as AppKit does (to the delegate as
+    /// `controlTextDidChange`).
+    override package func textDidChange(_ notification: Notification) {
+        reportedChanges += 1
+        super.textDidChange(notification)
+    }
+
     /// Takes a text as an edit, within `entryLimit`; anything else as AppKit does.
     override package func setAccessibilityValue(_ accessibilityValue: Any?) {
         if let limit = entryLimit, let text = accessibilityValue as? String, text.utf16.count > limit.characters {
@@ -149,7 +160,15 @@ package class AccessibleSecureFieldCell: NSSecureTextFieldCell {
         if name == NSAccessibility.Attribute.value.rawValue {
             field.setAccessibilityValue(text)
         } else if let editor = field.currentEditor() as? NSTextView {
+            let reported = field.reportedChanges
+            let before = editor.string
             editor.insertText(text, replacementRange: editor.selectedRange())
+            if field.reportedChanges == reported, editor.string != before {
+                // The editor took the text (it changed; a refused insertion changes nothing) without reporting it (A7 in the real app, 2026-11-16: both fields held the
+                // password and the form never heard it): the form is told as typing tells it.
+                Log.ui.notice("secure field: the editor reported no change for a client's insertion; the form is told")
+                field.textDidChange(Notification(name: NSText.didChangeNotification, object: editor))
+            }
         } else {
             field.setAccessibilityValue(field.stringValue + text)
         }

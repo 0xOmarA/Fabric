@@ -278,4 +278,9 @@ private struct NoRoomFacts: RoomFactsSource {
     func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
         .unknown(.notYetLoaded)
     }
+
+    /// No refresh: these fixed facts never leave a room waiting for one.
+    func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        nil
+    }
 }
