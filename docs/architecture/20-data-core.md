@@ -1154,6 +1154,11 @@ CREATE TABLE intent_transmission (      -- version 3: whether a request of a fro
   state      INTEGER NOT NULL CHECK (state IN (0, 1))  -- 0 clear: nothing left; 1 armed: a request started, not ended
 ) STRICT, WITHOUT ROWID;                 -- no row: a request may have reached the server, or nothing is frozen
 
+CREATE TABLE intent_bound (             -- version 4: when the connectivity bound of a live bounded intent runs from
+  intent_id  BLOB    PRIMARY KEY,
+  since_ms   INTEGER NOT NULL            -- the wall clock (server estimate, else the Mac's) at the act or the last Send Now
+) STRICT, WITHOUT ROWID;                 -- no row: the engine writes one the first time it looks (an intent from before v4)
+
 CREATE TABLE job_mark (                  -- durable work marks of deferred jobs not owning a dedicated table
   job       TEXT    NOT NULL,            -- JobName
   item      BLOB    NOT NULL,            -- job-defined key

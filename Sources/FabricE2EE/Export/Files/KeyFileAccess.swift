@@ -19,12 +19,12 @@ package final class KeyFileWriter: Sendable {
     /// Creates (or truncates) the file at `url` for writing.
     package init(creating url: URL) throws(KeyFileError) {
         guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil) else {
-            throw .unwritable(url.lastPathComponent)
+            throw .unwritable
         }
         do {
             handle = try FileHandle(forWritingTo: url)
         } catch {
-            throw .unwritable(url.lastPathComponent)
+            throw .unwritable
         }
     }
 
@@ -67,7 +67,7 @@ package final class KeyFileReader: Sendable {
         do {
             handle = try FileHandle(forReadingFrom: url)
         } catch {
-            throw .unreadable(url.lastPathComponent)
+            throw .unreadable
         }
     }
 
@@ -114,31 +114,17 @@ private enum KeyFilePiece {
 }
 
 /// Why the chosen file could not be used.
+///
+/// No case carries the file's name: it is what the person typed in the save or open panel, and an error reaches log
+/// lines through `\(cases:)`, which walks the value's cases and fields rather than its description (backbone 7.2,
+/// 7.3). The sheet that started the export or import already knows which file it chose.
 package enum KeyFileError: Error, Sendable, Equatable {
-    /// The file could not be created or opened for writing; the name is the file's last path component.
-    case unwritable(String)
-    /// The file could not be opened for reading; the name is the file's last path component.
-    case unreadable(String)
+    /// The file could not be created or opened for writing.
+    case unwritable
+    /// The file could not be opened for reading.
+    case unreadable
     /// A write failed (disk full, the volume went away).
     case writeFailed
     /// A read failed.
     case readFailed
-}
-
-extension KeyFileError: CustomStringConvertible, CustomDebugStringConvertible {
-    /// The case alone: the file's name is what the user typed, so it never reaches a log line through an error that
-    /// carries it (`key export failed: file(unwritable)`; backbone 7.2).
-    package var description: String {
-        switch self {
-        case .unwritable: "unwritable"
-        case .unreadable: "unreadable"
-        case .writeFailed: "writeFailed"
-        case .readFailed: "readFailed"
-        }
-    }
-
-    /// `description`, which an enclosing error's printing uses for its payload.
-    package var debugDescription: String {
-        description
-    }
 }

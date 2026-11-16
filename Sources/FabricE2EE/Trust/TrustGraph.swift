@@ -36,8 +36,10 @@ package enum TrustGraph {
         }
     }
 
-    /// Whether this account trusts its own published master key: it verified it (pin), or it holds the master
-    /// private key, or the self-signing private key, that derive the published keys.
+    /// Whether this account trusts its own published master key, by this Mac's own record only: it verified that key
+    /// itself (a `verified` pin on it, written by a verification, an unlock or this Mac's own upload), or it holds the
+    /// master private key that derives it. Holding the self-signing private key is no evidence: a server can publish a
+    /// master key of its own that signs this Mac's self-signing key (C64).
     package static func ownMaster<Source: TrustSource & ~Copyable>(of own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> OwnMasterStanding
     {
@@ -49,12 +51,6 @@ package enum TrustGraph {
             return .trusted(master)
         }
         if case .found(let held) = try PrivateKeyStore.key(.master, in: source), held.publicKey == master.bytes {
-            return .trusted(master)
-        }
-        if case .found(let held) = try PrivateKeyStore.key(.selfSigning, in: source),
-            case .found(let selfSigning) = try CrossSigningKeys.key(.selfSigning, of: nid, in: source),
-            selfSigning.validity == .valid, held.publicKey == selfSigning.publicKey
-        {
             return .trusted(master)
         }
         return .untrusted(master)
@@ -75,16 +71,16 @@ package enum TrustGraph {
         if case .found(let pin) = try IdentityPins.pin(of: nid, in: source), let change = change(of: pin, current: master) {
             return .identityChanged(change)
         }
-        if case .trusted = try ownMaster(of: own, in: source), case .found(let device) = try DeviceStore.device(own.device, of: nid, in: source),
-            case .crossSigned = try DeviceCrossSigning.verdict(for: device, owner: own.user, in: source)
-        {
+        if case .trusted = try OwnTrustedDevices.thisDevice(own, in: source) {
             return .verified
         }
         return .thisDeviceUnverified(VerificationOptions(verifiers: try verifiers(of: own, in: source), recovery: recovery))
     }
 
-    /// The own devices other than this one that are listed, keep their first keys and are cross-signed by the
-    /// current self-signing key: the devices that can verify this one, in ID order.
+    /// The own devices other than this one that are listed, keep their first keys and are cross-signed by the published
+    /// self-signing key: the devices this one can verify with, in ID order. They are candidates, not trusted devices: a
+    /// device not verified yet trusts no master key, and the verification (whose MACs cover the master key) is what makes
+    /// it trust one. Nothing is sent to them because they are listed here; secrets go only to `OwnTrustedDevices`.
     package static func verifiers<Source: TrustSource & ~Copyable>(of own: OwnDevice, in source: borrowing Source)
         throws(StoreFailure) -> [DeviceId]
     {
@@ -93,9 +89,12 @@ package enum TrustGraph {
         }
         var found: [DeviceId] = []
         for device in try DeviceStore.devices(of: nid, in: source) where device.id != own.device {
-            if case .trusted = try OwnTrustedDevices.standing(of: device, owner: own, in: source) {
-                found.append(device.id)
+            guard case .listed = device.listing, case .none = device.conflict,
+                case .crossSigned = try DeviceCrossSigning.verdict(for: device, owner: own.user, in: source)
+            else {
+                continue
             }
+            found.append(device.id)
         }
         return found.sorted { $0.rawValue < $1.rawValue }
     }

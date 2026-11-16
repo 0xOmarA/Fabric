@@ -5,6 +5,9 @@ package import FabricStore
 /// Creates intents inside a fenced transaction: command handlers at import, projections in a batch, and kinds
 /// that start other kinds (backbone 4.1, 4.2).
 ///
+/// A kind with a connectivity bound starts it at `IntentWallTime.now`, the import's moment, when the creation runs inside
+/// an import; otherwise the engine starts it when it first looks (`IntentBound`).
+///
 /// Creation is idempotent: a row with the same intent ID, or a live row (not failed or cancelled) with the same
 /// idempotency key, makes it a no-op that reports the existing row, so the same live work is never queued twice
 /// while a terminal row never blocks its successor (`intent_live_key`, attack R3-INTEGRITY-06).
@@ -66,7 +69,20 @@ package struct IntentCreator: Sendable {
                 registered.versions.current.value, sealed, initialPark.map { StoredReasonText.text($0.jsonValue()) },
                 new.trace),
             effect: IntentWrites.visibleEffect(storedLane))
+        if registered.behaviour.connectivityBound(on: lane.kind) != nil, let now = IntentWallTime.now {
+            try IntentBound.set(now, for: new.id, in: &txn)
+        }
         return .inserted(new.id)
+    }
+
+    /// Starts the bound of `id` at the instant the bound of `source` runs from, when `source` has one: a send another
+    /// intent queues for the person (a new chat's first message) keeps the hour of the person's act, not the moment the
+    /// chat came to exist.
+    package func inheritBound(of source: IntentID, to id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard let since = try IntentBound.since(of: source, in: txn) else {
+            return
+        }
+        try IntentBound.set(since, for: id, in: &txn)
     }
 
     /// Writes the dependency rows; returns the park reason when a `mustSucceedFirst` target already failed.
