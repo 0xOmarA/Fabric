@@ -68,11 +68,13 @@ struct YieldDuringStartTests {
     @Test func aYieldThatLandsWhileTheRuntimeStartsIsAppliedWithoutAWipe() async throws {
         // Arrange
         let (time, gate, unit, account, coordinator, running) = try await Self.heldAtStart()
+        let recorder = OwnershipRecorder(coordinator, account: account.key)
         try await unit.beginLogout(account.key)
         await coordinator.yield(account.key, reason: .loggingOut)
 
         // Act
         gate.open()
+        await recorder.waitForOwning()
         await time.settle()
         let state = await coordinator.state(of: account.key)
         await coordinator.yieldAll(.terminating)
@@ -92,13 +94,14 @@ struct YieldDuringStartTests {
 
         // Act
         gate.open()
+        await recorder.waitForOwning()
         await time.settle()
-        let history = recorder.history
+        let state = await coordinator.state(of: account.key)
         await coordinator.yieldAll(.terminating)
         await running.value
 
         // Assert
-        #expect(history.contains(.yielding(.planChanged)), "\(history)")
+        #expect(!state.isOwning, "the runtime started and kept owning an account the plan leaves out: \(state)")
     }
 
     /// A coordinator of a signed-in app whose acquisition waits at its read of the account's agent grants, inside the
