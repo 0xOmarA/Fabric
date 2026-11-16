@@ -149,16 +149,19 @@ enum KeyRequests {
         try await device.sync()
         let answer = try await device.nio.peer.send("ext_ei_keyreq_received")
         return try SecurityDecoding.decoded("the received payloads") { () throws(JSONDecodingError) in
-            try answer.member("received").elements().compactMap { item throws(JSONDecodingError) -> ReceivedKey? in
+            var keys: [ReceivedKey] = []
+            for item in try answer.member("received").elements() {
                 guard try item.decodeIfPresent(String.self, at: "session_id") == session,
                     try item.decode(String.self, at: "sender") == sender.rawValue
                 else {
-                    return nil
+                    continue
                 }
-                return ReceivedKey(
-                    type: try item.decode(String.self, at: "type"), room: try item.decodeIfPresent(String.self, at: "room_id"),
-                    firstIndex: try item.decodeIfPresent(Int.self, at: "first_index"))
+                keys.append(
+                    ReceivedKey(
+                        type: try item.decode(String.self, at: "type"), room: try item.decodeIfPresent(String.self, at: "room_id"),
+                        firstIndex: try item.decodeIfPresent(Int.self, at: "first_index")))
             }
+            return keys
         }
     }
 
