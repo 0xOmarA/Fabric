@@ -53,7 +53,7 @@ enum PipelineWiring: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: parts.readers))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
         let homeserver = PipelineHomeserverClock()
         let encryption = EncryptionContext(
             device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserver,

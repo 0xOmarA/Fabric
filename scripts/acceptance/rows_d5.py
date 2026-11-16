@@ -215,6 +215,25 @@ def press_titled(t: Row, app: kit.App, title: str, timeout: float = 60, role: Op
     return found
 
 
+def secure_fields_in_sheet(app: kit.App) -> List[Dict[str, Any]]:
+    """Every secure field of the sheet, in tree order."""
+    tree = app.tree()
+    sheet = scope_of(tree, "sheet")
+    return [n for n in tree if sheet and n["path"].startswith(sheet + "/") and n["subrole"] == "AXSecureTextField"]
+
+
+def last_group_field(app: kit.App) -> Optional[Dict[str, Any]]:
+    """The field under a shown recovery key that takes its last group, in Settings."""
+    tree = app.tree()
+    scope = scope_of(tree, "settings")
+    for node in tree:
+        if scope and not node["path"].startswith(scope + "/"):
+            continue
+        if node["role"] == "AXTextField" and "Last group of the key" in (node.get("title"), node.get("description"), node.get("label")):
+            return node
+    return None
+
+
 def secure_field_in_sheet(app: kit.App) -> Optional[Dict[str, Any]]:
     tree = app.tree()
     sheet = scope_of(tree, "sheet")
@@ -487,6 +506,14 @@ def d5_steps(t: Row) -> None:
             f"({description.get('algorithm')}); the shown recovery key passes that key's check and opens "
             f"m.cross_signing.master, .self_signing and .user_signing, each to the private key of the published public "
             f"key (checker.py from the spec text); problems: {report['problems'] or 'none'}")
+    # The key stays kept on this Mac until the person confirms they saved it: I Saved It is on only once the field under
+    # the key holds its last group (DESIGN 3.14).
+    saved = node_titled(app, "I Saved It", "AXButton", "settings")
+    t.check(saved is not None and not saved.get("enabled"), "under the key, I Saved It is off until its last group is typed")
+    last_group = t.wait("the last-group field under the key", lambda: last_group_field(app), 30)
+    app.set(f"path={last_group['path']}", recovery_key.split()[-1])
+    press_titled(t, app, "I Saved It", 30, role="AXButton", within="settings")
+    t.wait("“Your recovery key is saved.” in the status strip", lambda: steps.shows_anywhere(app, "Your recovery key is saved."), 30)
     press_titled(t, app, "Done", 30, role="AXButton", within="settings")
 
     # Key backup: on, the server holds a version and the room's sessions, which open with the key from secret storage.
@@ -561,6 +588,9 @@ def d5_steps(t: Row) -> None:
     t.check(steps.shows_anywhere(app, "Export message keys"), "Export Keys… opened the sheet “Export message keys”")
     secure = t.wait("the passphrase field of the export sheet", lambda: secure_field_in_sheet(app), 30)
     app.set(f"path={secure['path']}", passphrase)
+    # A passphrase being made is typed twice (DESIGN 3.24): Repeat passphrase is the sheet's second secure field.
+    repeat = t.wait("the Repeat passphrase field of the export sheet", lambda: secure_fields_in_sheet(app)[1:2] or None, 30)[0]
+    app.set(f"path={repeat['path']}", passphrase)
     proceed = t.wait("Continue in the export sheet", lambda: node_titled(app, "Continue", "AXButton", within="sheet"), 30)
     t.check(not proceed.get("enabled"), "with the passphrase typed and no file chosen, Continue is disabled")
     press_titled(t, app, "Choose File…", 30, role="AXButton", within="sheet")

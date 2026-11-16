@@ -64,7 +64,7 @@ struct RingKeyboardCompositionTests {
         let ring = { (call: String, room: RoomId) async throws in
             await calls.registry.receive(
                 try CallShellCompositionTests.aliceInvite(call: call), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
-            await open.scene.settle { calls.coordinator.ringingRooms(answerable: false) == [room] }
+            await open.scene.settle { calls.coordinator.ringingRooms == [room] }
         }
         let other = open.rooms[1]
 
@@ -74,15 +74,15 @@ struct RingKeyboardCompositionTests {
         _ = await open.scene.rest()
         let ringing = (window.router.validateMenuItem(answer), window.router.validateMenuItem(decline))
         window.router.perform(.answerCall, sender: answer)
-        await open.scene.settle { calls.coordinator.window(for: room) != nil && calls.coordinator.ringingRooms(answerable: false).isEmpty }
+        await open.scene.settle { calls.coordinator.window(for: room) != nil && calls.coordinator.ringingRooms.isEmpty }
         let answered = (window: calls.coordinator.window(for: room) != nil, shown: open.session.shownRoom)
         await calls.registry.hangUp(in: room)
         await open.scene.settle { !calls.hasActiveCall }
         try await ring("second-call", other)
         window.router.perform(.declineCall, sender: decline)
-        await open.scene.settle { calls.coordinator.ringingRooms(answerable: false).isEmpty }
+        await open.scene.settle { calls.coordinator.ringingRooms.isEmpty }
         let declined = (
-            ringing: calls.coordinator.ringingRooms(answerable: false), panel: calls.coordinator.ringPanel(for: other) == nil,
+            ringing: calls.coordinator.ringingRooms, panel: calls.coordinator.ringPanel(for: other) == nil,
             window: calls.coordinator.window(for: other) == nil
         )
         let afterwards = (window.router.validateMenuItem(answer), window.router.validateMenuItem(decline))

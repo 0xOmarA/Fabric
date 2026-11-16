@@ -109,28 +109,33 @@ package struct ValidationTokens: Sendable {
     /// "Forgot password" (`PasswordReset`): asks `homeserver` to mail a reset link or code to `address`
     /// (`POST /account/password/email/requestToken`, without a token since the user cannot sign in). An address
     /// no account holds is `M_THREEPID_NOT_FOUND`; a server that sends no mail answers with its code.
-    package func passwordResetEmail(_ address: String, at homeserver: HomeserverURL, trace: TraceID) async throws(NetworkFailure)
-        -> ThreePidValidation
+    ///
+    /// `send` names the client secret and `send_attempt`: a fresh secret opens a new session; the same secret with the
+    /// same attempt is a retry the server answers without sending again, and with a higher attempt it sends one new
+    /// message and keeps the session (`request_email_validation`).
+    package func passwordResetEmail(_ address: String, at homeserver: HomeserverURL, trace: TraceID, send: ResetSend = .fresh())
+        async throws(NetworkFailure) -> ThreePidValidation
     {
-        let secret = ClientSecret.random()
         let answer = try await sender.send(
-            RequestTokenToResetPasswordEmail(request: RequestEmailValidation(clientSecret: secret, email: address, sendAttempt: 1)),
+            RequestTokenToResetPasswordEmail(
+                request: RequestEmailValidation(clientSecret: send.clientSecret, email: address, sendAttempt: send.attempt)),
             scope: .anonymous(homeserver), options: options(trace))
-        return try ThreePidValidation(clientSecret: secret, answer: answer.value)
+        return try ThreePidValidation(clientSecret: send.clientSecret, answer: answer.value)
     }
 
     /// "Forgot password" by phone: asks `homeserver` to text a reset code to `number`
     /// (`POST /account/password/msisdn/requestToken`). A server that does not offer it (tuwunel has no such
     /// route) is `.rejected(.unrecognized, status: 404)` or the code it chose.
-    package func passwordResetPhone(_ number: PhoneNumber, at homeserver: HomeserverURL, trace: TraceID) async throws(NetworkFailure)
-        -> ThreePidValidation
+    /// `send` as for the email (`request_msisdn_validation`).
+    package func passwordResetPhone(_ number: PhoneNumber, at homeserver: HomeserverURL, trace: TraceID, send: ResetSend = .fresh())
+        async throws(NetworkFailure) -> ThreePidValidation
     {
-        let secret = ClientSecret.random()
         let answer = try await sender.send(
             RequestTokenToResetPasswordMSISDN(
-                request: RequestMsisdnValidation(clientSecret: secret, country: number.country, phoneNumber: number.number, sendAttempt: 1)),
+                request: RequestMsisdnValidation(
+                    clientSecret: send.clientSecret, country: number.country, phoneNumber: number.number, sendAttempt: send.attempt)),
             scope: .anonymous(homeserver), options: options(trace))
-        return try ThreePidValidation(clientSecret: secret, answer: answer.value)
+        return try ThreePidValidation(clientSecret: send.clientSecret, answer: answer.value)
     }
 
     /// Submits the code the user typed for `validation` to the `submit_url` its token request named

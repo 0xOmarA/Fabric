@@ -192,6 +192,9 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var quitSheet: QuitSheetModel?
     /// The quit alert while it asks (DESIGN.md 3.30.4).
     package internal(set) var quitAlert: QuitAlert?
+    /// The drafts of every composer of the window, held in memory until the file has them, made over the first store the
+    /// window's sessions are given (`DraftKeeper`).
+    package internal(set) var draftKeeper: DraftKeeper?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The window or sheet the verification sheet is on, while one shows.
@@ -514,6 +517,9 @@ package final class MainWindowController: NSWindowController {
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
+        pane.endPoll = { [weak self] event, timeline in
+            self?.endPoll(event, in: timeline)
+        }
         pane.forward = { [weak self] event, timeline in
             self?.forwardEvent(event, in: timeline)
         }
@@ -636,8 +642,10 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// The parts every account session of this window uses.
-    package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
-        SessionServices(
+    package func services(drafts store: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
+        let drafts = draftKeeper ?? DraftKeeper(store: store)
+        draftKeeper = drafts
+        return SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, screenReader: parts.screenReader, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
@@ -941,7 +949,9 @@ package final class MainWindowController: NSWindowController {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter, time: parts.time), chooser: parts.chooser) { [weak self] sheet in
+        let sheet = ExportLogsSheet(
+            model: LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader), chooser: parts.chooser
+        ) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet
