@@ -2157,8 +2157,10 @@ after de-duplication, V3) triggers, at most once per peer per hour (S10,
 `olm_repair.last_repair_at` in server time): claim a key, create a new
 session, send `m.dummy` over it, and reset that device's `key_share` rows of
 every active outbound Megolm session to `pending` with their original
-`from_index`, so the sessions the peer missed are re-shared over the new
-channel. The trigger is the undecryptable message, not an existing broken
+`from_index`; once the dummy is delivered, queue an `e2ee.completeShares` of
+each of those sessions (one live per session), so the keys the peer missed go
+out over the new channel at once, not with this account's next send in each
+room. The trigger is the undecryptable message, not an existing broken
 session, so it also works when no session ever existed
 (matrix-rust-sdk#3427). Re-delivered messages are filtered by `olm_seen`
 before decryption, so a duplicate delivery is never mistaken for a wedge.

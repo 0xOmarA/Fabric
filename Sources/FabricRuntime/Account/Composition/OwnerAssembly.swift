@@ -145,7 +145,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: lease.readers))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
             try kinds.register(CancelKeyRequestKind(device: own, sender: sender, custody: custody))
-            try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
+            try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: creator))
             try kinds.register(CompleteSharesKind(context: services.encryptionContext, creator: creator))
             try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification, creator: creator))
             try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
