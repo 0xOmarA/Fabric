@@ -41,7 +41,7 @@ struct FixtureFailToolTests {
         "client_denied", "client_unidentifiable", "rate_limited", "busy", "too_many_waits", "cursor_invalid", "cursor_expired",
         "waiting_for_owner", "server_unreachable", "server_refused", "request_id_conflict", "not_cancellable", "confirmation_required",
         "confirmation_declined", "too_large", "file_not_allowed", "file_unreadable", "file_not_prepared", "result_too_large",
-        "fabric_restarted", "internal_fault", "fixture_refused",
+        "fabric_restarted", "internal_fault", "other_server_not_allowed", "fixture_refused",
     ]
 }
 

@@ -154,6 +154,8 @@ package struct IdentityOperationsKind: IntentKind {
             }
         case .check(.winnerKey):
             await context.progress.awaitSyncedBackupKeyChange(within: context.winnerKeyWait.pause)
+        case .check(.publication):
+            await context.progress.pause(for: PublicationReads.pause(after: payload.facts.publication.looks))
         case .signDevice:
             await context.progress.awaitDeviceKeyUpload()
         case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signBackup, .createBackup,
