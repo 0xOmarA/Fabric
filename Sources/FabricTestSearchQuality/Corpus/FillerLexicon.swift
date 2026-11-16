@@ -226,7 +226,7 @@ package enum FillerLexicon {
         /// Every list and template.
         let lists: [[String]] = [
             components, verbs.flatMap { [$0.0, $0.1, $0.2] }, adjectives, things, statuses, meetings, days, times, platforms, emoji,
-            identifiers, folders, files, extensions, hosts, ["https"], quoteReplies, CompanyCast.firstNames, CompanyCast.lastNames,
+            identifiers, folders, files, extensions, hosts, ["https"], FillerWriter.oldTrackerNotes, quoteReplies, CompanyCast.firstNames, CompanyCast.lastNames,
             CompanyCast.fixed.map(\.name),
         ] + FillerLanguage.allCases.map(templates)
         return Set(lists.flatMap { $0 }.flatMap(ReferenceText.foldedWords))

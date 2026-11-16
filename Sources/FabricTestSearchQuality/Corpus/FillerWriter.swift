@@ -47,6 +47,15 @@ struct FillerWriter {
         zipf = ZipfTables()
     }
 
+    /// A year in milliseconds.
+    private static let yearMilliseconds: Int64 = 365 * 86_400_000
+
+    /// What people wrote while the company still tracked work in Trello, which it left a year before the corpus ends:
+    /// "trello" is in about one filler message in ten (at 100,000 and 1,000,000 messages, one message in ten; the
+    /// planted messages dilute it at 10,000), every one of them older than a year (the query the first page's bound
+    /// is weakest on, search-engine-options section 4).
+    static let oldTrackerNotes = [" (card is on the trello board)", ", moved it in trello", ", see the trello card", " – trello has the details"]
+
     /// The running sums of `weights` divided by their total, the last one 1.
     private static func cumulativeShares(_ weights: [Double]) -> [Double] {
         /// The sum of the weights.
@@ -96,6 +105,9 @@ struct FillerWriter {
             }
         }
         lastText[conversation] = text
+        if language == .english, !text.hasPrefix(">"), time < now - Self.yearMilliseconds, random.chance(0.23) {
+            text += random.pick(Self.oldTrackerNotes)
+        }
         let files = random.chance(0.03) ? [fileName()] : []
         var history = MessageHistory.original
         if random.chance(0.007) {

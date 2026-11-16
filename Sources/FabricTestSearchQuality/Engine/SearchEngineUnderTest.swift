@@ -106,19 +106,26 @@ package struct MarkedRange: Sendable, Hashable, Comparable {
     package static func < (lhs: Self, rhs: Self) -> Bool { (lhs.start, lhs.length) < (rhs.start, rhs.length) }
 }
 
-/// The counted work of one page (docs/TESTING.md rule 4: a speed budget is proven by counted work, never by a clock).
-/// Each engine counts in its own units, the same way at every corpus size, so the yardstick compares an engine's
-/// first page at 10,000 against 100,000 and 1,000,000 messages; two engines' counts are not comparable.
+/// The counted work of one page (`docs/architecture/20-data-core.md` section 17: a speed budget is proven by counted
+/// work, never by a clock). Each engine counts in its own units, the same way at every corpus size, so the yardstick
+/// compares an engine's first page at 10,000 against 100,000 and 1,000,000 messages; two engines' counts are not
+/// comparable. An engine leaves a figure it does not count at 0.
 package struct CountedWork: Sendable, Hashable {
     /// Documents or candidates the page read and judged, kept and rejected together.
     package let examined: Int
     /// The engine's inner steps: virtual-machine steps of its statements, postings visited, comparisons made.
     package let steps: Int64
+    /// Pages the storage layer was asked for (SQLite's pager): FTS5's own reads, which statement steps do not see.
+    package let pageRequests: Int64
+    /// Matches the page scored to rank them, kept or not.
+    package let matchesScored: Int
 
     /// Work of these counts.
-    package init(examined: Int, steps: Int64) {
+    package init(examined: Int, steps: Int64, pageRequests: Int64 = 0, matchesScored: Int = 0) {
         self.examined = examined
         self.steps = steps
+        self.pageRequests = pageRequests
+        self.matchesScored = matchesScored
     }
 
     /// No work.

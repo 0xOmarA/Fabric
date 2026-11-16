@@ -213,6 +213,23 @@ struct CorpusTests {
         corpus.messages.filter { $0.id.raw.hasPrefix("f") }.map(\.text)
     }
 
+    /// Mistake: the old frequent word drawn at every age, or too rarely to load the first page's bound. "trello" is in
+    /// 8% to 12% of the filler messages, and every message holding it is more than a year old.
+    @Test func aFrequentWordAppearsOnlyInOldMessages() async throws {
+        // Arrange
+        let corpus = try await SharedCorpus.corpus(.small)
+        let yearAgo = corpus.now - 365 * 86_400_000
+
+        // Act
+        let holding = corpus.messages.filter { ReferenceText.foldedWords(of: $0.text).contains("trello") }
+        let filler = corpus.messages.filter { $0.id.raw.hasPrefix("f") }.count
+        let share = Double(holding.count) / Double(filler)
+
+        // Assert
+        #expect(share > 0.08 && share < 0.12, "share \(share)")
+        #expect(holding.allSatisfy { $0.time < yearAgo })
+    }
+
     /// The planted messages of `corpus`, in order.
     private static func planted(_ corpus: Corpus) -> [Message] {
         corpus.messages.filter { $0.id.raw.hasPrefix("p") }.sorted { $0.id < $1.id }
