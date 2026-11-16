@@ -1399,6 +1399,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaOpens = 0
     /// Media originals saved where the user chose (Save to File…).
     package var mediaSaved = 0
+    /// Media originals written where a drop of the Files tab's file promise asked.
+    package var mediaDraggedOut = 0
     /// Questions asked before opening a received file macOS would run or whose type differs from its name's.
     package var openQuestions = 0
     /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.

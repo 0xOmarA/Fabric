@@ -105,7 +105,8 @@ extension MainWindowController {
     /// in Quick Look over the tab's items through the path a message's photo group takes. An item's Save… goes through
     /// the save panel as a message's does, Copy Image and Copy Link write the window's pasteboard as the message menu's
     /// do, Forward… asks for a conversation as the message menu's does and is offered while the account's forward reach
-    /// says one qualifies, and Show in Conversation shows the message as a pin does. Showing it reads the store and asks
+    /// says one qualifies, Show in Conversation shows the message as a pin does, and a file dragged out is written where
+    /// the drop asks, fetched and decrypted only then. Showing it reads the store and asks
     /// for history; the timeline is set aside meanwhile, so no read receipt goes out for the messages its files came
     /// from.
     private func showFilesTab() {
@@ -129,7 +130,13 @@ extension MainWindowController {
             show: { [weak self] entry in self?.showPinnedMessage(entry.id, in: room, of: account) },
             copyImage: { [weak self] entry in self?.copyImage(entry, account: account) },
             copyLink: { [weak self] entry in self?.pane.copyLink(to: entry.id, in: room) },
-            canForward: { reach.map { $0.current != .unreachable } ?? false })
+            canForward: { reach.map { $0.current != .unreachable } ?? false },
+            writeFile: { [weak self] entry, destination, finished in
+                guard let self else {
+                    return finished(.failed)
+                }
+                self.writeMedia(entry, account: account, to: destination, finished: finished)
+            })
         let files = FilesTabViewController(
             model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
             formatter: formatter, clock: parts.clock, actions: actions)
