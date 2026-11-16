@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricMedia
 
 /// Dragging a file out of the Files tab, to the Finder or another app (DESIGN.md 3.26.3): the drag carries a file
 /// promise, not the file. Starting a drag fetches, downloads and decrypts nothing; only when the drop asks for the file
@@ -31,8 +32,7 @@ nonisolated package final class FilesFilePromise: NSFilePromiseProvider, NSFileP
         fileName = name
         self.write = write
         super.init()
-        let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
-        fileType = type.identifier
+        fileType = ReceivedFileType.identifier(of: entry.fileName)
         delegate = self
     }
 

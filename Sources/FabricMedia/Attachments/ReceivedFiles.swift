@@ -52,6 +52,15 @@ package struct ReceivedFileMark: Sendable {
     }
 }
 
+/// The uniform type a received file named `name` is handed on as (a drag's promise, a share's item): its extension's,
+/// or plain data without a known one.
+package enum ReceivedFileType {
+    /// The type identifier of a file named `name`.
+    package static func identifier(of name: SafeFileName) -> String {
+        (UTType(filenameExtension: (name.value as NSString).pathExtension) ?? .data).identifier
+    }
+}
+
 /// What a received file's name and declared type say about it, which its card shows and which makes Open ask first
 /// (hostile-input audit A5): nothing, a file macOS would run, install or mount (an app, a script, Terminal settings, a
 /// disk image, a shortcut, an installer package), or a file whose declared type and name disagree.
