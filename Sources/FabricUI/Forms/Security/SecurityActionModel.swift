@@ -94,10 +94,11 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     }
 
     /// Starts `action`, or asks for confirmation first when it loses something. Ignored while another action runs or
-    /// waits for confirmation, and while a recovery key made for the user is shown: it is shown only that once, so it
-    /// stays until the user presses Done.
+    /// waits for confirmation, and while a recovery key is shown, so no other press replaces it before the person wrote it
+    /// down; the key's own actions still run then (Show Recovery Key… and I Saved It, `SecurityAction.actsOnTheShownKey`):
+    /// a key that arrived after first run closed, which nobody saw, must still be shown from its reminder.
     package func begin(_ action: SecurityAction) {
-        guard !isBusy else {
+        guard !isBusy || (!isRunningOrAsking && action.actsOnTheShownKey) else {
             return
         }
         guard case .offered = availability(of: action) else {
@@ -108,6 +109,14 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
             move(to: .confirming(action))
         } else {
             run(action, consent: nil)
+        }
+    }
+
+    /// Whether an action runs or waits for its confirmation.
+    private var isRunningOrAsking: Bool {
+        switch state {
+        case .confirming, .running: true
+        case .idle, .finished: false
         }
     }
 

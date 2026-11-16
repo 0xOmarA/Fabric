@@ -72,6 +72,15 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     /// The person confirmed they saved this recovery key: this Mac forgets it, and the reminders stop.
     case confirmRecoveryKeySaved(RecoveryKeyText)
 
+    /// Whether the action is the shown recovery key's own (showing the kept key again, confirming it saved), which may
+    /// start while a key is shown (`SecurityActionModel.begin`).
+    package var actsOnTheShownKey: Bool {
+        switch self {
+        case .showKeptRecoveryKey, .confirmRecoveryKeySaved: true
+        default: false
+        }
+    }
+
     /// What the user loses when the action goes through; empty for actions that lose nothing.
     package var consequences: [SecurityConsequence] {
         switch self {
