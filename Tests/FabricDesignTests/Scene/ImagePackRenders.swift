@@ -30,11 +30,11 @@ struct ImagePackRenders {
     }
 
     /// Renders the window in light and dark as `state`.
-    static func renderWindow(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
+    static func renderWindow(_ state: String, size: DesignSize = .standard, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
         var outputs: [RenderOutput] = []
         for appearance in RenderSet.a.appearances {
             try await ShellRenders.appear(appearance, in: scene)
-            outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s11", state: state, appearance: appearance)), into: folder))
+            outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s11", state: state, appearance: appearance, size: size)), into: folder))
         }
         return outputs
     }
@@ -67,21 +67,36 @@ struct ImagePackRenders {
             let plus = window.pane.composerSurface.plusButton
             var outputs: [RenderOutput] = []
 
-            await scene.operate("scene.stickers") { window.chooseSticker(for: composer, from: plus) }
-            try await scene.settle("the sticker picker") { window.stickerPicker?.pickerView.grid.cells.isEmpty == false }
-            let picker = try #require(window.stickerPicker)
-            let team = try #require(picker.pickerView.content.shelf.packs.firstIndex { if case .declared(let name) = $0.name { name == UserText("Team Stickers") } else { false } })
-            await scene.operate("scene.teamTab") { picker.pickerView.show(.pack(team)) }
-            try await scene.settle("the stickers drawn") { picker.pickerView.grid.cells.allSatisfy { $0.picture.image != nil } }
-            let menu = picker.pickerView.tabs[team + 1].menu?.items.map(\.title) ?? []
-            let anchor = plus.convert(plus.bounds, to: content)
-            let card = Self.popoverCard(around: picker.pickerView)
-            card.frame.origin = CGPoint(x: max(anchor.midX - card.frame.width / 2, 8), y: content.isFlipped ? anchor.minY - card.frame.height - 8 : anchor.maxY + 8)
-            await scene.operate("scene.placePicker") { content.addSubview(card) }
-            outputs += try await Self.renderWindow("sticker-picker-pack", in: scene, into: folder)
-            await scene.operate("scene.closePicker") {
-                card.removeFromSuperview()
-                picker.close()
+            let minimum = try #require(window.window?.minSize)
+            let sizes = [("sticker-picker-pack", DesignSize.standard), ("sticker-picker-pack-narrow", DesignSize(width: Int(minimum.width.rounded(.up)), height: DesignSize.standard.height))]
+            var menu: [String] = []
+            var placements: [(picker: CGRect, pane: CGRect)] = []
+            for (state, size) in sizes {
+                await scene.operate("scene.size") {
+                    window.window?.setContentSize(CGSize(width: CGFloat(size.width), height: CGFloat(size.height)))
+                    content.layoutSubtreeIfNeeded()
+                }
+                await scene.operate("scene.stickers") { window.chooseSticker(for: composer, from: plus) }
+                try await scene.settle("the sticker picker") { window.stickerPicker?.pickerView.grid.cells.isEmpty == false }
+                let picker = try #require(window.stickerPicker)
+                let team = try #require(picker.pickerView.content.shelf.packs.firstIndex { if case .declared(let name) = $0.name { name == UserText("Team Stickers") } else { false } })
+                await scene.operate("scene.teamTab") { picker.pickerView.show(.pack(team)) }
+                try await scene.settle("the stickers drawn") { picker.pickerView.grid.cells.allSatisfy { $0.picture.image != nil } }
+                menu = picker.pickerView.tabs[team + 1].menu?.items.map(\.title) ?? []
+                let placed = try #require(picker.placedFrame)
+                placements.append((placed, window.pane.view.convert(window.pane.view.bounds, to: nil)))
+                let card = Self.popoverCard(around: picker.pickerView)
+                card.frame = content.convert(placed, from: nil)
+                await scene.operate("scene.placePicker") { content.addSubview(card) }
+                outputs += try await Self.renderWindow(state, size: size, in: scene, into: folder)
+                await scene.operate("scene.closePicker") {
+                    card.removeFromSuperview()
+                    picker.close()
+                }
+            }
+            await scene.operate("scene.size") {
+                window.window?.setContentSize(CGSize(width: CGFloat(DesignSize.standard.width), height: CGFloat(DesignSize.standard.height)))
+                content.layoutSubtreeIfNeeded()
             }
 
             await ComposerRenders.clear(in: scene, window: window)
@@ -134,21 +149,25 @@ struct ImagePackRenders {
                 sheetController.done.performClick(nil)
             }
             _ = try DesignAudits.write(outputs, surface: "s11-image-packs", context: .other, into: folder)
-            return (outputs, menu, rows, sheetRows)
+            return (outputs, menu, rows, sheetRows, placements)
         }
 
         // Assert
-        let (outputs, menu, rows, sheetRows) = run.value
-        #expect(outputs.count == 6)
+        let (outputs, menu, rows, sheetRows, placements) = run.value
+        #expect(outputs.count == 8)
+        #expect(placements.count == 2)
+        for placement in placements {
+            #expect(placement.pane.contains(placement.picker), "the picker \(placement.picker) lies inside the conversation's pane \(placement.pane)")
+        }
         #expect(menu == ["Use in All Conversations", "", "Manage Packs…"])
         #expect(rows.contains([":party_cat:", "Party Emoji"]), "\(rows)")
         #expect(sheetRows == ["Team Stickers"])
-        for output in outputs.prefix(2) {
+        for output in outputs.prefix(4) {
             let drawn = RenderedTranscript.drawn(in: output.sidecar)
             #expect(drawn.contains { $0.contains("From") && $0.contains("Design Review") }, "\(output.sidecar.render): \(drawn)")
             #expect(drawn.contains("Stickers aren't encrypted, so your server can see them."), "\(output.sidecar.render): \(drawn)")
         }
-        for output in outputs.dropFirst(2).prefix(2) {
+        for output in outputs.dropFirst(4).prefix(2) {
             let drawn = RenderedTranscript.drawn(in: output.sidecar)
             #expect(drawn.contains("Custom emoji aren't encrypted, so your server can see them."), "\(output.sidecar.render): \(drawn)")
         }

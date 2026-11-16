@@ -163,7 +163,7 @@ final class AutocompleteController {
         let commands = results.first?.title.hasPrefix("/") == true
         let listsPackImages = results.contains { if case .packImage = $0.leading { true } else { false } }
         let footer = listsPackImages && encrypted() ? L10n.autocompleteEmoteUnencrypted() : nil
-        let placement = SuggestionPlacement(caret: anchor(), composer: composerFrame(), rows: results.count, commands: commands, footer: footer != nil)
+        let placement = SuggestionPlacement(caret: anchor(), composer: composerFrame(), rows: results.count, commands: commands, footer: footer)
         popup.images = view.emoteImages
         popup.show(results, typed: query?.text ?? "", selected: selection, at: placement, footer: footer)
     }

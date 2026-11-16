@@ -428,5 +428,42 @@ struct StickerPickerTests {
         #expect(view.grid.cells.map { $0.accessibilityLabel() ?? "" } == ["Waving hand"])
         #expect(chosen == 0)
     }
+
+    /// The picker is centred on its button when the pane leaves room, and where it would cross the pane's leading or
+    /// trailing edge it is clamped there with the 16 pt inset, so it extends to the other side of the button.
+    @Test func placementStaysInsideThePane() {
+        // Arrange
+        let size = CGSize(width: 344, height: 420)
+        let pane = CGRect(x: 300, y: 0, width: 900, height: 900)
+
+        // Act
+        let centred = StickerPickerPlacement.frame(size: size, anchor: CGRect(x: 700, y: 40, width: 24, height: 24), pane: pane)
+        let leading = StickerPickerPlacement.frame(size: size, anchor: CGRect(x: 320, y: 40, width: 24, height: 24), pane: pane)
+        let trailing = StickerPickerPlacement.frame(size: size, anchor: CGRect(x: 1_170, y: 40, width: 24, height: 24), pane: pane)
+
+        // Assert
+        #expect(centred.midX == 712)
+        #expect(leading.minX == 316)
+        #expect(trailing.maxX == 1_184)
+        #expect([centred, leading, trailing].allSatisfy { pane.contains($0) && $0.minY == 72 })
+    }
+
+    /// The picker's line saying stickers are not encrypted is one 28 pt line where its words fit, and grows where they
+    /// do not, never cut; the picker grows with it.
+    @Test func encryptionLineGrowsWhereItsWordsDoNotFit() {
+        // Arrange
+        let short = "Stickers aren't encrypted, so your server can see them."
+        let long = String(repeating: "Stickers aren't encrypted, so your server can see them. ", count: 3)
+
+        // Act
+        let fits = StickerPickerView.encryptionLineHeight(of: short, width: StickerPickerView.width)
+        let wraps = StickerPickerView.encryptionLineHeight(of: long, width: StickerPickerView.width)
+        let encrypted = Self.picker(encrypted: true).0.pickerView
+
+        // Assert
+        #expect(fits == StickerPickerView.encryptionLineHeight)
+        #expect(wraps > fits)
+        #expect(encrypted.preferredSize.height == StickerPickerView.maximumHeight + encrypted.lineHeight - StickerPickerView.encryptionLineHeight)
+    }
 }
 

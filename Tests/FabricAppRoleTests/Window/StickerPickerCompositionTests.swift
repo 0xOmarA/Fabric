@@ -122,4 +122,38 @@ struct StickerPickerCompositionTests {
         #expect(picker.pickerView.grid.cells.isEmpty)
         #expect(recorded.isEmpty)
     }
+
+    /// At the window's usual width and at its minimum width, the picker lies inside the conversation's own pane, above
+    /// its button: where centring it on the + would cross the pane's leading edge, it is clamped there with the inset.
+    @Test func pickerStaysInsideTheConversationPane() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState(type: "m.room.image_pack", content: Self.pack, stateKey: "party")]])
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let minimum = window.minSize
+
+        // Act
+        var placements: [(picker: CGRect, pane: CGRect, button: CGRect)] = []
+        for width in [CGFloat(1440), minimum.width] {
+            window.setContentSize(CGSize(width: width, height: 900))
+            window.contentView?.layoutSubtreeIfNeeded()
+            let picker = try await Self.openStickers(in: open)
+            let pane = open.window.pane.view
+            let plus = open.window.pane.composerSurface.plusButton
+            placements.append((try #require(picker.placedFrame), pane.convert(pane.bounds, to: nil), plus.convert(plus.bounds, to: nil)))
+            picker.close()
+        }
+        await open.close()
+
+        // Assert
+        #expect(placements.count == 2)
+        for placement in placements {
+            #expect(placement.pane.contains(placement.picker), "picker \(placement.picker), pane \(placement.pane)")
+            #expect(placement.picker.minX >= placement.pane.minX + StickerPickerPlacement.inset)
+            #expect(placement.picker.minY >= placement.button.maxY)
+            #expect(placement.picker.minX <= placement.button.midX && placement.picker.maxX >= placement.button.midX)
+        }
+    }
 }
+

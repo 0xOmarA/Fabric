@@ -39,6 +39,8 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     package let footer = SuggestionFooter()
     /// The footer's text, nil when it does not show.
     package private(set) var footerText: String?
+    /// The footer's height, its text wrapped at the panel's width.
+    package private(set) var footerHeight: CGFloat = 0
 
     /// The titles shown.
     package var titles: [String] {
@@ -88,6 +90,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     /// is known.
     package func show(_ suggestions: [AutocompleteSuggestion], typed: String, selected: Int, at placement: SuggestionPlacement, footer: String? = nil) {
         releaseImages()
+        footerHeight = footer.map { placement.footerHeight > 0 ? placement.footerHeight : SuggestionFooter.height(of: $0, width: panel.frame.width) } ?? 0
         self.suggestions = suggestions
         self.typed = typed
         footerText = footer
@@ -108,7 +111,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
 
     /// The list fills the panel's surface, its one column as wide as the list.
     private func layOutList() {
-        let footerHeight = footerText == nil ? 0 : SuggestionPlacement.footerHeight
+        let footerHeight = footerText == nil ? 0 : self.footerHeight
         list.frame = CGRect(x: 0, y: 0, width: surface.bounds.width, height: max(surface.bounds.height - footerHeight, 0))
         footer.frame = CGRect(x: 0, y: surface.bounds.height - footerHeight, width: surface.bounds.width, height: footerHeight)
         table.sizeLastColumnToFit()
@@ -408,16 +411,20 @@ nonisolated package struct SuggestionPlacement: Sendable, Equatable {
     package static let padding: CGFloat = 0
     /// The panel's bottom edge above the composer's top edge.
     package static let gap: CGFloat = 6
-    /// The encryption line under the list, its hairline included (C58).
-    package static let footerHeight: CGFloat = 29
+    /// The encryption line under the list, `footer`'s text wrapped at the panel's width, its hairline included (C58);
+    /// zero without one.
+    package let footerHeight: CGFloat
 
     /// The placement for `rows` results with the caret at `caret` over a composer at `composer` (screen coordinates,
-    /// y up).
-    package init(caret: CGRect?, composer: CGRect?, rows: Int, commands: Bool, footer: Bool = false) {
-        let height = CGFloat(min(max(rows, 1), Self.visibleRows)) * Self.rowHeight + 2 * Self.padding + (footer ? Self.footerHeight : 0)
+    /// y up), ending with the encryption line `footer` when there is one.
+    @MainActor
+    package init(caret: CGRect?, composer: CGRect?, rows: Int, commands: Bool, footer: String? = nil) {
         let wanted = commands ? Self.commandWidth : Self.width
+        let panelWidth = composer.map { min(wanted, $0.width) } ?? wanted
+        footerHeight = footer.map { SuggestionFooter.height(of: $0, width: panelWidth) } ?? 0
+        let height = CGFloat(min(max(rows, 1), Self.visibleRows)) * Self.rowHeight + 2 * Self.padding + footerHeight
         if let composer {
-            let width = min(wanted, composer.width)
+            let width = panelWidth
             let leading = (caret?.minX ?? composer.minX + 12) - 12
             let x = min(max(leading, composer.minX), composer.maxX - width)
             frame = CGRect(x: x, y: composer.maxY + Self.gap, width: width, height: height)
@@ -441,6 +448,24 @@ package final class SuggestionPanel: NSPanel {
 /// C58): a hairline, then `shield.slash` (11 pt) and "Custom emoji aren't encrypted, so your server can see them." in
 /// 11.5 pt secondary, 28 pt tall. It is not a button; VoiceOver reads it after the last row.
 package final class SuggestionFooter: ComposerFlippedView {
+    /// The words' font, 11.5 pt.
+    static let font = FabricFont.font(size: 11.5, weight: .regular, design: .standard)
+    /// The words' leading inset, after the shield.
+    static let textLeading: CGFloat = 30
+    /// The words' trailing inset.
+    static let textTrailing: CGFloat = 12
+    /// The line's height with one line of words, Slack's 28 pt and the hairline.
+    static let singleLine: CGFloat = 29
+
+    /// The height of the line showing `text` in a panel `width` wide: one line's, or taller as the words wrap; a line
+    /// saying something is not encrypted is never cut (DESIGN.md C58).
+    package static func height(of text: String, width: CGFloat) -> CGFloat {
+        let available = max(width - textLeading - textTrailing, 1)
+        let bounds = (text as NSString).boundingRect(
+            with: CGSize(width: available, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
+        return max(singleLine, ceil(bounds.height) + 14)
+    }
+
     /// The hairline above it.
     private let rule = ComposerFillView(fill: .hairline, radius: 0)
     /// The shield.
@@ -454,9 +479,11 @@ package final class SuggestionFooter: ComposerFlippedView {
         shield.image = FabricSymbol.image(SymbolUse(.shieldSlash, 11))
         shield.contentTintColor = FabricColor.color(.metaText)
         shield.hideFromVoiceOver()
-        label.font = FabricFont.font(size: 11.5, weight: .regular, design: .standard)
+        label.font = Self.font
         label.textColor = FabricColor.color(.metaText)
-        label.lineBreakMode = .byTruncatingTail
+        label.lineBreakMode = .byWordWrapping
+        label.maximumNumberOfLines = 0
+        label.cell?.wraps = true
         [rule, shield, label].forEach(addSubview)
     }
 
@@ -476,7 +503,7 @@ package final class SuggestionFooter: ComposerFlippedView {
     override package func layout() {
         super.layout()
         rule.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 1)
-        shield.frame = CGRect(x: 12, y: (bounds.height - 12) / 2 + 0.5, width: 12, height: 12)
-        label.frame = CGRect(x: 30, y: (bounds.height - 15) / 2 + 0.5, width: max(bounds.width - 42, 0), height: 15)
+        shield.frame = CGRect(x: 12, y: 8.5, width: 12, height: 12)
+        label.frame = CGRect(x: Self.textLeading, y: 7, width: max(bounds.width - Self.textLeading - Self.textTrailing, 0), height: max(bounds.height - 14, 15))
     }
 }

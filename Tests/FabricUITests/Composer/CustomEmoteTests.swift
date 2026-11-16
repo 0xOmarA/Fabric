@@ -171,6 +171,29 @@ struct CustomEmoteTests {
         #expect(emojiOnly == nil)
     }
 
+    /// The line saying custom emoji are not encrypted is never cut: at the panel's 320 pt it wraps to a second line, and
+    /// the panel grows by it; the words are laid out to wrap, never truncated.
+    @Test func encryptionLineWrapsAtThePanelsWidth() {
+        // Arrange
+        let words = "Custom emoji aren't encrypted, so your server can see them."
+        let composer = CGRect(x: 0, y: 0, width: 800, height: 120)
+
+        // Act
+        let without = SuggestionPlacement(caret: nil, composer: composer, rows: 2, commands: false)
+        let with = SuggestionPlacement(caret: nil, composer: composer, rows: 2, commands: false, footer: words)
+        let wide = SuggestionFooter.height(of: words, width: 2_000)
+        let footer = SuggestionFooter()
+        footer.show(words)
+
+        // Assert
+        #expect(without.footerHeight == 0)
+        #expect(wide == 29)
+        #expect(with.footerHeight > wide)
+        #expect((with.frame?.height ?? 0) == (without.frame?.height ?? 0) + with.footerHeight)
+        #expect(footer.label.lineBreakMode == .byWordWrapping)
+        #expect(footer.label.maximumNumberOfLines == 0)
+    }
+
     /// A pack image's row shows the image (asked for at the row's picture size) and names the pack as its detail.
     @Test func packImageRowShowsTheImageAndThePack() {
         // Arrange

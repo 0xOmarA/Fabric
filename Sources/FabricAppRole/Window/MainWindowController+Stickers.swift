@@ -72,7 +72,7 @@ extension MainWindowController {
                 }
             }
             self.stickerPicker = picker
-            picker.show(from: anchor)
+            picker.show(from: anchor, within: self.pane.view)
             guard !set.incompleteRooms.isEmpty else {
                 return
             }

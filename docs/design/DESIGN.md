@@ -6330,7 +6330,12 @@ of the message's More actions menu [C65].
   takes the [S22] guest wording. When the room denies the type on the wire,
   the composer is replaced [C60], so the menu is not reachable.
 - Sticker picker (Add menu > Stickers): an `NSPopover` from the + circle,
-  `.transient`, 344 pt wide, up to 420 pt tall, in [C50]'s frame. A 32 pt tab
+  `.transient`, 344 pt wide, up to 420 pt tall, in [C50]'s frame. It stays
+  inside the conversation's own pane, as Slack's picker stays over the
+  messages: centred above its button, and where that would cross the pane's
+  leading (or trailing) edge, clamped to that edge with a 16 pt inset, so it
+  extends to the other side of the button instead
+  (`StickerPickerPlacement`); it never covers the conversation list. A 32 pt tab
   strip: `clock` for Recents, then one 20 pt pack avatar per image pack
   (`image_packs.md`), the active tab with a 2 pt `tabUnderline` bar. The
   pack header (below). A grid of four columns of 76 pt cells with 68 pt
@@ -6428,7 +6433,9 @@ of the message's More actions menu [C65].
   CR-W14-22): in a conversation with `m.room.encryption`, the picker's
   footer ends with a `hairline` and one 12 pt `metaText` line with
   `shield.slash` (encryption uses shields, never the padlock): "Stickers
-  aren't encrypted, so your server can see them." The line is a borderless
+  aren't encrypted, so your server can see them.", 28 pt for one line of
+  words; where the words do not fit (a longer translation) they wrap and the
+  picker grows by them, never cut. The line is a borderless
   inline `NSButton`, the last stop of the picker's key-view loop, and works
   as a disclosure inside the same popover: clicking it, or Space or Return
   while it has focus, shows under it, in the same type, "Sticker and custom
@@ -6561,10 +6568,12 @@ of the message's More actions menu [C65].
     its own: a fully typed `:cat_wave:` stays text and is sent as text; only
     choosing a row (or a pack image in the picker [C50]) inserts the emote
     attachment [C57]. In an encrypted conversation, while the panel lists
-    pack images, it ends with a `hairline` and one static 28 pt line with
+    pack images, it ends with a `hairline` and a static line with
     `shield.slash` (11 pt) and "Custom emoji aren't encrypted, so your server
-    can see them." in 11.5 pt secondary; it is not a button, and VoiceOver
-    reads it after the last row. Gating: images with emoticon usage available
+    can see them." in 11.5 pt secondary, 28 pt for one line of words; at the
+    panel's width the words wrap to further lines and the panel grows by them,
+    since a line telling the person something is not encrypted is never cut;
+    it is not a button, and VoiceOver reads it after the last row. Gating: images with emoticon usage available
     to this conversation; the v1.19 tag is not a gate [C57].
   - `/`: the command as the title ("/invite"), its argument and description
     as the detail once the list carries them, in 3.11.9's order. `/invite`, `/kick`, `/ban` and `/topic` are listed only

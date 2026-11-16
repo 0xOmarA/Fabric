@@ -66,6 +66,27 @@ package struct StickerPickerContent {
     }
 }
 
+/// Where the sticker picker sits (DESIGN.md C57): above its button, centred on it, inside the conversation's own pane
+/// as Slack's picker stays over the messages: where it would cross the pane's leading (or trailing) edge it is clamped
+/// to that edge with a 16 pt inset, so it extends to the other side of the button instead.
+nonisolated package enum StickerPickerPlacement {
+    /// The picker's inset from the pane's edges.
+    package static let inset: CGFloat = 16
+    /// The gap between the button and the picker.
+    package static let gap: CGFloat = 8
+
+    /// The frame of a picker of `size` for a button at `anchor` in a pane at `pane` (window coordinates, y up); without
+    /// a pane, centred on the button.
+    package static func frame(size: CGSize, anchor: CGRect, pane: CGRect?) -> CGRect {
+        var x = anchor.midX - size.width / 2
+        if let pane {
+            x = min(x, pane.maxX - inset - size.width)
+            x = max(x, pane.minX + inset)
+        }
+        return CGRect(x: x, y: anchor.maxY + gap, width: size.width, height: size.height)
+    }
+}
+
 /// The tab the sticker picker shows.
 package enum StickerTab: Equatable {
     /// The stickers last sent from this Mac.
@@ -143,11 +164,18 @@ package final class StickerPickerController: NSViewController, NSPopoverDelegate
         view = pickerView
     }
 
-    /// Shows the picker springing from `anchor`, with the focus on the grid.
-    package func show(from anchor: NSView) {
+    /// Where the picker was placed, in its window's coordinates (`StickerPickerPlacement`); nil until it shows.
+    package private(set) var placedFrame: CGRect?
+
+    /// Shows the picker springing from `anchor`, kept inside `pane` (the conversation's own pane) when one is given,
+    /// with the focus on the grid.
+    package func show(from anchor: NSView, within pane: NSView? = nil) {
         loadViewIfNeeded()
         isShown = true
         pickerView.layoutSubtreeIfNeeded()
+        let button = anchor.convert(anchor.bounds, to: nil)
+        let frame = StickerPickerPlacement.frame(size: pickerView.preferredSize, anchor: button, pane: pane.map { $0.convert($0.bounds, to: nil) })
+        placedFrame = frame
         switch presentation {
         case .onScreen:
             let popover = NSPopover()
@@ -156,7 +184,9 @@ package final class StickerPickerController: NSViewController, NSPopoverDelegate
             popover.contentSize = pickerView.preferredSize
             popover.delegate = self
             self.popover = popover
-            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .minY : .maxY)
+            // The popover centres itself on the positioning rect: the button's row at the placed frame's middle.
+            let positioning = anchor.convert(CGRect(x: frame.midX - 1, y: button.minY, width: 2, height: button.height), from: nil)
+            popover.show(relativeTo: positioning, of: anchor, preferredEdge: anchor.isFlipped ? .minY : .maxY)
             FormKit.window(of: pickerView)?.makeFirstResponder(pickerView.grid)
         case .offscreen(let recorder):
             recorder.recordShown(.stickerPicker)
@@ -333,7 +363,23 @@ package final class StickerPickerView: ComposerFlippedView {
     /// The picker's size: 420 pt with the footer closed, taller by the opened text.
     package var preferredSize: CGSize {
         let opened = encryptionLine.isOpen ? detailHeight + 8 : 0
-        return CGSize(width: Self.width, height: Self.maximumHeight + opened)
+        let wrapped = content.encrypted ? lineHeight - Self.encryptionLineHeight : 0
+        return CGSize(width: Self.width, height: Self.maximumHeight + opened + wrapped)
+    }
+
+    /// The encryption line's height at the picker's width: one line's, or taller as its words wrap.
+    package var lineHeight: CGFloat {
+        Self.encryptionLineHeight(of: L10n.stickerPickerUnencrypted(), width: Self.width)
+    }
+
+    /// The height of the encryption line showing `text` in a picker `width` wide: one line's 28 pt, or taller as the
+    /// words wrap, since a line saying something is not encrypted is never cut (DESIGN.md C57).
+    package static func encryptionLineHeight(of text: String, width: CGFloat) -> CGFloat {
+        let available = max(width - 2 * inset - StickerDisclosureButton.textLeading, 1)
+        let bounds = (text as NSString).boundingRect(
+            with: CGSize(width: available, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: StickerDisclosureButton.font])
+        return max(encryptionLineHeight, ceil(bounds.height) + 13)
     }
 
     /// The opened text's height.
@@ -643,7 +689,7 @@ package final class StickerPickerView: ComposerFlippedView {
         }
         headerSource.isHidden = headerSource.stringValue.isEmpty
         y += Self.headerHeight
-        let encryption = content.encrypted ? Self.encryptionLineHeight + (encryptionLine.isOpen ? detailHeight + 8 : 0) : 0
+        let encryption = content.encrypted ? lineHeight + (encryptionLine.isOpen ? detailHeight + 8 : 0) : 0
         let footerTop = bounds.height - Self.footerHeight - encryption
         scroll.frame = CGRect(x: Self.inset - 4, y: y, width: width - 2 * Self.inset + 8, height: max(footerTop - y, 2 * StickerGridView.cell))
         grid.layoutCells(width: scroll.contentSize.width)
@@ -655,8 +701,8 @@ package final class StickerPickerView: ComposerFlippedView {
         if content.encrypted {
             let lineTop = footerTop + Self.footerHeight
             encryptionRule.frame = CGRect(x: 0, y: lineTop, width: width, height: 1)
-            encryptionLine.frame = CGRect(x: Self.inset, y: lineTop + 1, width: width - 2 * Self.inset, height: Self.encryptionLineHeight - 1)
-            encryptionDetail.frame = CGRect(x: Self.inset, y: lineTop + Self.encryptionLineHeight, width: width - 2 * Self.inset, height: detailHeight)
+            encryptionLine.frame = CGRect(x: Self.inset, y: lineTop + 1, width: width - 2 * Self.inset, height: lineHeight - 1)
+            encryptionDetail.frame = CGRect(x: Self.inset, y: lineTop + lineHeight, width: width - 2 * Self.inset, height: detailHeight)
         }
     }
 }
@@ -998,6 +1044,11 @@ package final class StickerTabButton: KeyStopButton {
 /// them.", a borderless disclosure button whose press shows the text under it and hides it again. VoiceOver reads it as
 /// a disclosure, "collapsed" or "expanded", with help saying what it shows.
 package final class StickerDisclosureButton: KeyStopButton {
+    /// The words' font, 12 pt.
+    static let font = FabricFont.font(size: 12, weight: .regular, design: .standard)
+    /// The words' leading inset, after the shield.
+    static let textLeading: CGFloat = 18
+
     /// Whether the text under it shows.
     package var isOpen = false {
         didSet { setVoiceOverValue(isOpen ? L10n.a11yDisclosureExpanded() : L10n.a11yDisclosureCollapsed()) }
@@ -1010,7 +1061,9 @@ package final class StickerDisclosureButton: KeyStopButton {
         setButtonType(.momentaryChange)
         let words = L10n.stickerPickerUnencrypted()
         attributedTitle = NSAttributedString(
-            string: words, attributes: [.font: FabricFont.font(size: 12, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)])
+            string: words, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.metaText)])
+        cell?.wraps = true
+        cell?.lineBreakMode = .byWordWrapping
         image = FabricSymbol.image(SymbolUse(.shieldSlash, 11))
         imagePosition = .imageLeading
         alignment = .left
