@@ -111,6 +111,9 @@ enum SearchMessages: PagedTool {
     static let matchedWordLimit = 10
     /// The most incomplete conversations the coverage lists, the least covered first.
     static let incompleteLimit = 20
+    /// The most reader pages one call reads when every hit of a page is left out (hidden, undecryptable, or redacted
+    /// since it was indexed): a page with nothing to show reads on from its last hit rather than end the paging early.
+    static let pageReadLimit = 10
 
     /// One page: the query read and resolved, the server asked on the first page when it may and must be, the
     /// reader's page in the first page's snapshot, every conversation checked through the grant's resolver.
@@ -141,15 +144,24 @@ enum SearchMessages: PagedTool {
         } else {
             server = try await askServer(query, input: input, scope: scope, account: account, source: source, rooms: rooms, visibility: visibility, context)
         }
-        let request = MessageSearchRequest(
-            query: query, sort: input.sort.engine, scope: scope, rooms: rooms, snapshot: position?.snapshot, after: position?.page, pageSize: limit.count)
-        let page: MessageSearchPage
-        do throws(MessageSearchFailure) {
-            page = try await source.page(request)
-        } catch {
-            throw Self.toolError(error)
-        }
-        let entries = try await entries(page, input: input, server: server, source: source, visibility: visibility, context)
+        var snapshot = position?.snapshot
+        var after = position?.page
+        var page: MessageSearchPage
+        var entries: [PageEntry<FoundMessage, SearchMessagesPosition>]
+        var reads = 0
+        repeat {
+            let request = MessageSearchRequest(
+                query: query, sort: input.sort.engine, scope: scope, rooms: rooms, snapshot: snapshot, after: after, pageSize: limit.count)
+            do throws(MessageSearchFailure) {
+                page = try await source.page(request)
+            } catch {
+                throw Self.toolError(error)
+            }
+            entries = try await Self.entries(page, input: input, server: server, source: source, visibility: visibility, context)
+            snapshot = page.snapshot
+            after = page.hits.last?.position
+            reads += 1
+        } while entries.isEmpty && page.more && after != nil && reads < pageReadLimit
         let coverage = try await coverage(
             of: scope, server: server, rankedAmongNewest: page.rankedAmongNewest, source: source, rooms: rooms, visibility: visibility)
         let summary = SearchSummary(
