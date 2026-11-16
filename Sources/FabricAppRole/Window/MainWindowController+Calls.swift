@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 package import FabricUI
 internal import FabricStrings
@@ -17,8 +17,16 @@ internal import os
 /// (3.25.6, CR-W14-24): the privacy setting's refusal asks to open System Settings, any other failure says "Couldn't
 /// share your screen", and neither places a call.
 extension MainWindowController {
-    /// Whether the call command `command` applies now.
+    /// Whether the call command `command` applies now. Answer Call and Decline Call apply to the call `ringingCall()`
+    /// names, whatever the window shows, so the keyboard reaches a ring from anywhere in the app, and each is enabled
+    /// exactly when that call's own button would act: the ring mirror's Join or Not Now and the header's Join pill, all
+    /// three read from one rule (`RingResponse`), so an account that cannot send is offered neither.
     func canPerformCall(_ command: MenuCommand) -> Bool {
+        switch command {
+        case .answerCall: return ringingCall()?.response.answer.isEnabled == true
+        case .declineCall: return ringingCall()?.response.decline.isEnabled == true
+        default: break
+        }
         guard let session else {
             return false
         }
@@ -45,8 +53,40 @@ extension MainWindowController {
         case .startVideoCall: startCall(.video, in: session)
         case .shareMyScreen: shareScreen(in: session)
         case .showCallWindow: session.calls.reopenWindow(preferring: session.shownRoom)
+        case .answerCall: answerRingingCall(.answer)
+        case .declineCall: answerRingingCall(.decline)
         default: break
         }
+    }
+
+    /// The call ringing for the user that Answer Call and Decline Call act on, with its account and what it offers
+    /// (`CallSurfaceCoordinator.response(for:)`): the shown account's call in the shown conversation first, then the
+    /// shown account's, then another signed-in account's, each in room order. Both items name the same call, and each is
+    /// enabled only where that call's button would act. Only accounts offered calls ring (ES 1.4.7).
+    func ringingCall() -> (session: AccountSession, room: RoomId, call: CallID, response: RingResponse)? {
+        var sessions = session.map { [$0] } ?? []
+        sessions += openedSessions().filter { opened in !sessions.contains { $0 === opened } }
+        for session in sessions where session.calls.offersCalls {
+            let coordinator = session.calls.coordinator
+            let rooms = coordinator.ringingRooms
+            let preferred = session.shownRoom.flatMap { rooms.contains($0) ? $0 : nil }
+            for room in [preferred].compactMap(\.self) + rooms {
+                if let call = session.calls.live[room]?.call.call {
+                    return (session, room, call, coordinator.response(for: room))
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Window › Answer Call and Decline Call: answers or declines the call `ringingCall` names, as the ring mirror's
+    /// Join and Not Now do, as work of its account's scope, and only where the rule offers that button enabled now.
+    /// Answering opens the call window; neither changes the main window's account or conversation.
+    private func answerRingingCall(_ action: CallAction) {
+        guard let ringing = ringingCall(), ringing.response.button(for: action == .answer ? .answer : .decline).isEnabled else {
+            return
+        }
+        handleCall(action, call: ringing.call, in: ringing.room, of: ringing.session)
     }
 
     /// The call button as the header and the profile panel draw it: the call rule's item, and while the rule offers a
@@ -112,27 +152,33 @@ extension MainWindowController {
     }
 
     /// A call the window asked for (the header's button, Conversation › Start Voice Call or Start Video Call) ended
-    /// with `outcome`: every refusal is logged, said in the window's words where it has them (a guest is not offered
-    /// calls; another call is under way), shown by bringing the room's own call forward when it already has one, and
-    /// otherwise shown by the header, redrawn as the call rule now reads (the room stopped being one to one, its power
-    /// levels now refuse the invite).
-    private func callStartEnded(_ outcome: CallStartOutcome, in room: RoomId) {
+    /// with `outcome`: every refusal is logged and said in the window's words (a guest is not offered calls; another
+    /// call is under way; the room stopped being one to one; its power levels now refuse the invite; the call could not
+    /// start here), or shown by bringing the room's own call forward when it already has one; the header is redrawn as
+    /// the call rule now reads. A press never ends without a word (3.25.1): a VoiceOver user hears why no window came.
+    package func callStartEnded(_ outcome: CallStartOutcome, in room: RoomId) {
         switch outcome {
         case .placed:
             return
-        case .notOneToOne: Log.voip.notice("a call was asked for in a room that is not one to one")
+        case .notOneToOne:
+            Log.voip.notice("a call was asked for in a room that is not one to one")
+            session?.ui.inform(L10n.callNotOneToOne(), on: window)
         case .needsFullAccount:
             Log.voip.notice("a call was asked for by an account not offered calls")
             explainNeedsFullAccount(.placeCall)
-        case .belowInviteLevel: Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
+        case .belowInviteLevel:
+            Log.voip.notice("a call was asked for in a room whose power levels refuse the invite")
+            session?.ui.inform(L10n.callBelowInviteLevel(), on: window)
         case .refused(let refusal):
             Log.voip.notice("a call was refused: \(cases: refusal)")
             switch refusal {
             case .anotherCallActive: session?.ui.inform(L10n.callAnotherCallReason(), on: window)
             case .sessionInRoom: session?.calls.reopenWindow(preferring: room)
-            case .identifierUnavailable: break
+            case .identifierUnavailable: session?.ui.inform(L10n.callNotStarted(), on: window)
             }
-        case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(cases: failure)")
+        case .captureFailed(let failure):
+            Log.voip.notice("a call's capture failed: \(cases: failure)")
+            session?.ui.inform(L10n.callNotStarted(), on: window)
         case .accountLeft:
             Log.voip.notice("a call was not placed: its account left")
             return

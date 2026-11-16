@@ -159,8 +159,9 @@ nonisolated package struct AppSystem: Sendable {
         let census = ResourceCensus(activity: time.activity)
         var system = AppSystem(
             paths: paths, namespace: options.namespace, keychain: keychain,
-            transport: systemTransport(appVersion: version, census: census),
-            presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(),
+            transport: systemTransport(appVersion: version, census: census, trust: options.trust),
+            presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace),
+            systemEvents: WorkspaceSystemEvents(sources: SystemEventSources.system.adding(options.systemEvents)),
             inputIdle: attention.inputIdle(observed: SystemInputIdle()),
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
             syncJitter: .random, location: options.location.source(time: time), census: census)

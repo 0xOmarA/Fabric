@@ -237,12 +237,12 @@ def echo_rows(app: Any, text: str) -> List[Dict[str, Any]]:
     """The conversation's rows that carry `text`: timeline messages are `AXCell`s inside the table labelled
     "Messages", each labelled with the sender, the time, the text and the send state (TimelineRowDescription). The
     room list ("Rooms") shows a preview of the same text in its own cells, and the composer holds it before Send, so
-    only cells under the Messages table count."""
+    only cells under the Messages table count; while no such table is drawn there are none."""
     tree = app.tree()
     tables = [n["path"] for n in tree if plain(n.get("description", "") or n.get("title", "")) == "Messages"
               and n["role"] in ("AXTable", "AXOutline", "AXList", "AXScrollArea", "AXGroup")]
     return [n for n in tree if n["role"] == "AXCell" and text in label_of(n)
-            and (not tables or any(n["path"].startswith(path + "/") for path in tables))]
+            and any(n["path"].startswith(path + "/") for path in tables)]
 
 
 def shows(app: Any, text: str) -> bool:

@@ -149,6 +149,9 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// Where it goes, read from its content's `m.relates_to`: the main timeline, a thread, or a reply to a message there,
     /// so Send as File sends the file to the same place (DESIGN 3.12.3).
     package var placement = MessagePlacement.main
+    /// Whether Delete can still take it back with nothing reaching the server (`OutgoingWithdrawal`): the waiting row offers
+    /// Delete only while it can (DESIGN 3.12.3).
+    package var withdrawal = OutgoingWithdrawal.possible
 }
 
 /// One person whose changed identity holds an own message back, as its failure line names them (DESIGN 3.12.2, C69).
@@ -226,7 +229,7 @@ nonisolated package enum EchoMedia: Sendable, Equatable {
             case .string("m.file")?, .string("m.audio")?: return .file
             default: return nil
             }
-        case .poll, .location, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
+        case .poll, .location, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification, .pollResponse, .pollEnd:
             return nil
         }
     }
@@ -297,7 +300,7 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     package var disclosure: MessageDisclosure {
         switch authenticity {
         case .decrypted(.notCrossSigned): .collapsedUnverifiedDevice
-        case .notEncrypted, .decrypted: .shown
+        case .notEncrypted, .decrypted, .sentInClear: .shown
         }
     }
 
@@ -305,6 +308,10 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// clears in the frame the redaction lands (the row turns `redacted`), is cancelled or is refused. A header built
     /// without the timeline's read (a test's row, a quote) has none.
     package var pendingRedaction: PendingRedactionMark = .none
+    /// A reaction, edit or deletion of the event that Fabric held because it waited for a connection for over an hour
+    /// (DESIGN 3.12.3), read in the snapshot of the row's other facts: the row says it was not sent and offers Send Now
+    /// and Delete for it. A header built without the timeline's read has none.
+    package var heldRelation: HeldRelationMark = .none
     /// Whether a thread may start from the event (`ThreadReplyRule`), from its cleartext `m.relates_to` as the
     /// classifier read it. A header built without that read (a test's row) may root none, so Reply in Thread is never
     /// offered on a relation nobody read.
@@ -363,12 +370,32 @@ nonisolated package enum PendingRedactionMark: Sendable, Hashable {
     case pending(PendingRedaction)
 }
 
+/// Whether a reaction, edit or deletion of an event is held for want of a connection (DESIGN 3.12.3).
+nonisolated package enum HeldRelationMark: Sendable, Hashable {
+    /// None is.
+    case none
+    /// This one is.
+    case held(HeldRelation)
+}
+
 /// How far a row's content can be trusted (EI 1.23, `end_to_end_encryption.md` lines 68 to 90 and 1677 to 1679).
 nonisolated package enum AuthenticityMark: Sendable, Equatable {
     /// The event was sent in the clear: nothing to authenticate.
     case notEncrypted
     /// The shown content was decrypted; how far its session and sending device can be trusted.
     case decrypted(MessageAuthenticity)
+    /// The event arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): the row says "Not encrypted"
+    /// in `failure`, whoever its sender claims to be.
+    case sentInClear(ClearSend)
+}
+
+/// What arrived in clear in an encrypted room.
+nonisolated package enum ClearSend: Sendable, Equatable {
+    /// A message (a reply in clear to an encrypted message included).
+    case message
+    /// An edit, which the relations index refused (an edit in clear never replaces an encrypted message's text): it shows
+    /// as its own message, and the original keeps its text.
+    case ignoredEdit
 }
 
 /// Whether a row shows its content at once.
@@ -734,7 +761,7 @@ nonisolated package enum CallMedia: Sendable, Hashable {
     case video
 }
 
-/// A poll's start.
+/// A poll's start with its results as the card shows them (DESIGN C44, MSC3381).
 nonisolated package struct PollItem: Sendable, Equatable {
     /// The header.
     package let header: EventHeader
@@ -742,6 +769,61 @@ nonisolated package struct PollItem: Sendable, Equatable {
     package let question: UserText
     /// The event it replies to.
     package var reply: ReplyMark
+    /// The answers in the poll's order, at most `PollTally.answerLimit` (MSC3381 truncates the rest).
+    package var answers: [PollItemAnswer] = []
+    /// Whether results show while the poll is open.
+    package var disclosure: PollDisclosure = .undisclosed
+    /// How many answers one vote may choose (`max_selections`, one when absent or below one).
+    package var maxSelections: Int = 1
+    /// The results, nil while the row was read without them (a quote, a test's row).
+    package var tally: PollTally? = nil
+
+    /// Whether the poll has ended.
+    package var hasEnded: Bool {
+        if case .ended = tally?.state { true } else { false }
+    }
+
+    /// Whether the card shows counts and bars: a disclosed poll always, an undisclosed one once it has ended.
+    package var showsResults: Bool {
+        disclosure == .disclosed || hasEnded
+    }
+
+    /// The selections a click on `answer` sends: with one choice, that answer, or nothing when it is the one chosen
+    /// (a second click removes the vote, C44); with several, the chosen set with `answer` toggled, its newest choice
+    /// last; nil when `answer` would go past `maxSelections`, which the click then leaves as it is.
+    package func selections(afterChoosing answer: String) -> [String]? {
+        let chosen = tally?.ownVote.chosen ?? []
+        if chosen.contains(answer) {
+            return chosen.filter { $0 != answer }
+        }
+        guard maxSelections > 1 else {
+            return [answer]
+        }
+        return chosen.count < maxSelections ? chosen + [answer] : nil
+    }
+}
+
+/// One answer of a poll.
+nonisolated package struct PollItemAnswer: Sendable, Equatable {
+    /// The ID a response selects it by.
+    package let id: String
+    /// Its text.
+    package let text: UserText
+
+    /// An answer.
+    package init(id: String, text: UserText) {
+        self.id = id
+        self.text = text
+    }
+}
+
+/// Whether a poll shows its results while it is open (MSC3381 `kind`).
+nonisolated package enum PollDisclosure: Sendable, Equatable {
+    /// `m.disclosed` in either spelling: results show while voting is open.
+    case disclosed
+    /// `m.undisclosed`, an absent kind or one this build does not know (MSC3381: "assume `m.undisclosed`"): results
+    /// show once the poll has ended.
+    case undisclosed
 }
 
 /// A state change.

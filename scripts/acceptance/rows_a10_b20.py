@@ -7,7 +7,6 @@ import http.client
 import json
 import os
 import secrets
-import subprocess
 import threading
 import time
 import urllib.parse
@@ -195,17 +194,22 @@ HALF_LIFE_BAND = (0.45, 0.6)
 the first quiet moment after it."""
 
 TAKEOVER_PATIENCE = 15.0
-"""How soon, in seconds, a new owner that never saw when its token arrived (no `Date`) must refresh it after taking the
-account over: once it holds the store and its first sync segment has committed."""
+"""How soon, in seconds, a new owner that never saw when its token arrived (no readable `Date`) must refresh it after
+taking the account over: counted from its first sync answer after the take-over, the first moment the row can see that
+it holds the store and its first sync segment can commit."""
+
+UNREADABLE_DATES = ("none", "doubled")
+"""The proxy's `Date` modes that leave the app no server clock to read: none at all, or two dates joined in one value,
+which the app reads as none (token-refresh-2)."""
 
 
 def refresh_schedule(proxy: TokenProxy, takeovers: List[float]) -> List[str]:
     """The refreshes that broke the schedule: each token's refresh must come between `HALF_LIFE_BAND` of its lifetime.
-    A token whose answer had no `Date` is scheduled on the receiving process's estimate of the server's clock when that
-    process read a `Date` earlier, and otherwise counted from the answer's arrival in that process; an owner that took
-    the account over (at one of `takeovers`) after the token was issued and can read no server clock never saw it arrive,
-    so it refreshes such a token once within `TAKEOVER_PATIENCE` of taking over. Either way it comes before the token
-    expires."""
+    A token whose answer had no readable `Date` (`UNREADABLE_DATES`) is scheduled on the receiving process's estimate of
+    the server's clock when that process read a `Date` earlier, and otherwise counted from the answer's arrival in that
+    process; an owner that took the account over (at one of `takeovers`) after the token was issued and can read no
+    server clock never saw it arrive, so it refreshes such a token once within `TAKEOVER_PATIENCE` of its first sync
+    answer after taking over. Either way it comes before the token expires."""
     with proxy.lock:
         grants = list(proxy.issued)
     broken = []
@@ -219,14 +223,33 @@ def refresh_schedule(proxy: TokenProxy, takeovers: List[float]) -> List[str]:
         age = grant["at"] - replaced["at"]
         taken = [at for at in takeovers if replaced["at"] < at <= grant["at"]]
         in_band = HALF_LIFE_BAND[0] <= age / lifetime <= HALF_LIFE_BAND[1]
-        if replaced["dates"] == "none" and taken:
-            if (grant["at"] - taken[-1] > TAKEOVER_PATIENCE and not in_band) or age >= lifetime:
-                broken.append(f"token {short(replaced['access'])} refreshed {grant['at'] - taken[-1]:.1f} s after its new "
-                              f"owner took over, {age:.1f} s of {lifetime:.0f}")
+        if replaced["dates"] in UNREADABLE_DATES and taken:
+            started = first_sync_answer(proxy, taken[-1]) or taken[-1]
+            if (grant["at"] - started > TAKEOVER_PATIENCE and not in_band) or age >= lifetime:
+                broken.append(f"token {short(replaced['access'])} ({replaced['dates']} Date) refreshed "
+                              f"{grant['at'] - started:.1f} s after its new owner's first sync answer, {age:.1f} s of "
+                              f"{lifetime:.0f}{takeover_timing(proxy, taken, grant['at'])}")
         elif not in_band:
             broken.append(f"token {short(replaced['access'])} ({replaced['dates']} Date) refreshed {age:.1f} s of "
-                          f"{lifetime:.0f} after issue")
+                          f"{lifetime:.0f} after issue{takeover_timing(proxy, taken, grant['at'])}")
     return broken
+
+
+def first_sync_answer(proxy: TokenProxy, since: float) -> Optional[float]:
+    """When the first sync request that arrived after `since` was answered 200, or None when none was."""
+    return next((r["done"] for r in proxy.seen(since) if r["path"].endswith("/sync") and r["status"] == 200), None)
+
+
+def takeover_timing(proxy: TokenProxy, taken: List[float], refreshed: float) -> str:
+    """For a refresh that broke the schedule after another process took the account over (`taken`, the take-overs
+    between the token's issue and its refresh): when, after the last of them, the new owner's first sync answer came
+    and when the refresh came, so a failure says whether the new owner was late to start or late to refresh."""
+    if not taken:
+        return ""
+    since = taken[-1]
+    synced_at = first_sync_answer(proxy, since)
+    first = f"{synced_at - since:.1f} s" if synced_at is not None else "never"
+    return f"; the new owner took over before it: first sync answer {first} after the take-over, refresh {refreshed - since:.1f} s after it"
 
 
 def first_token_after(proxy: TokenProxy, after: float) -> Optional[str]:
@@ -245,6 +268,19 @@ def synced(proxy: TokenProxy, token: str, event_id: str, after: float) -> bool:
     """Whether a sync request with `token` that arrived after `after` was answered with `event_id`."""
     return any(r["path"].endswith("/sync") and r["token"] == token and r["status"] == 200
                and event_id.encode() in r["body"] for r in proxy.seen(after))
+
+
+def exchanges_since(proxy: TokenProxy, since: float, event_id: str) -> str:
+    """What the agent exchanged since `since`, for a failed wait: the refreshes and their tokens, then the last 25
+    requests (seconds after `since`, method, path, status, token, error code, and whether a sync answer held
+    `event_id`), so a failure says whether the agent stopped syncing, synced with another token, or was refused."""
+    grants = [f"+{g['at'] - since:.1f} s {short(g['presented'] or '')}→{short(g['access'])}" for g in proxy.grants("refresh", after=since)]
+    lines = []
+    for r in proxy.seen(since)[-25:]:
+        held = " holds the message" if r["path"].endswith("/sync") and event_id.encode() in r["body"] else ""
+        lines.append(f"+{r['at'] - since:.1f}..{r['done'] - since:.1f} s {r['method']} {r['path']} {r['status']} "
+                     f"{short(r['token'] or '')}{' ' + r['errcode'] if r['errcode'] else ''}{held}")
+    return f"refreshes since the quit: {grants or 'none'}; the agent's last requests: {lines or 'none'}"
 
 
 def stale_use(proxy: TokenProxy, grace: float = 3.0) -> List[str]:
@@ -283,38 +319,19 @@ def rejected(token: str, base: str) -> Optional[str]:
 # MARK: The unified log
 
 
-def log_leaks(t: Row, pids: List[int], words: List[str], marker: str, since: str) -> List[str]:
-    """Which of `words` the unified log entries of `pids` (the app's launches and the agent) hold since `since`, at
-    every level, searched here rather than in the predicate, because /usr/bin/log writes its own arguments into the
+def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
+    """Which of `words` the unified log entries of `pids` (the app's launches and the agent) hold since the row began,
+    at every level, searched here rather than in the predicate, because /usr/bin/log writes its own arguments into the
     log. The entries are chosen by process id, not by path: every row's bundle is a clone of the same binary, and the
-    log names all of them by the path of whichever copy it saw first. `marker` was written into the log by the row
-    itself (/usr/bin/logger) and must come back, and the processes must have logged something, so an empty answer
-    means the search worked and found nothing, not that it saw no log at all."""
-    chosen = " OR ".join(f"processID == {pid}" for pid in sorted(set(pids)))
-    predicate = f'({chosen}) OR eventMessage == "{marker}"'
-    result = kit.run(["/usr/bin/log", "show", "--start", since, "--style", "ndjson", "--info", "--debug",
-                      "--predicate", predicate], check=False, timeout=600)
-    entries = []
-    for line in result.stdout.splitlines():
-        if line.startswith("{"):
-            try:
-                entries.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
-    messages = [e.get("eventMessage", "") for e in entries if "eventMessage" in e]
-    own = [e for e in entries if e.get("processID") in pids]
-    if marker not in messages or not own:
-        raise Fail(f"the unified log search since {since} found the row's marker: {marker in messages}, entries of "
-                   f"pids {sorted(set(pids))}: {len(own)} (exit {result.returncode}: {result.stderr.strip()[:200]}), "
-                   f"so it cannot vouch that nothing was logged")
-    fabric = sum(1 for e in own if str(e.get("subsystem", "")).startswith("app.fabric"))
-    t.note(f"read {len(own)} unified log entries of pids {sorted(set(pids))} since {since}, {fabric} of them under "
-           f"Fabric's own subsystem")
+    log names all of them by the path of whichever copy it saw first. The read is `kit.LeakScan`'s (`t.leak_scan`,
+    made before the first launch): it counts only when the debug marker each app wrote comes back in clear, so an
+    empty answer means the search worked and found nothing, not that it saw no log at all."""
+    entries = t.leak_scan.checked_entries(pids)
+    messages = [e.get("eventMessage", "") for e in entries]
+    fabric = sum(1 for e in entries if str(e.get("subsystem", "")).startswith("app.fabric"))
+    t.note(f"read {len(entries)} unified log entries of pids {sorted(set(pids))} since the row began, {fabric} of them "
+           f"under Fabric's own subsystem")
     return [w for w in words if any(w in m for m in messages)]
-
-
-def mark_log(text: str) -> None:
-    subprocess.run(["/usr/bin/logger", text], check=False, stdin=subprocess.DEVNULL, capture_output=True)
 
 
 def act(app: kit.App, *arguments: str, patience: float = 30) -> None:
@@ -343,33 +360,33 @@ def send_from_app(t: Row, app: kit.App, viewer: matrix.User, text: str) -> str:
 
 
 def never_asked_to_sign_in(t: Row, app: kit.App, when: str) -> None:
-    shown = [s for s in app.texts() if "Sign in to Matrix" in s or "Your session ended" in s or s == "Sign In Again"]
+    ended = ("Sign in to Matrix", "Your session ended", "The server stopped renewing this session")
+    shown = [s for s in app.texts() if any(sentence in s for sentence in ended) or s == "Sign In Again"]
     t.check(not shown, f"{when}: the window shows no sign-in page and no session-ended banner ({shown or 'none'})")
 
 
 @row("A10", "The session survives access-token refresh", unlocked=True)
 def a10(t: Row) -> None:
-    since = kit.stamp()
-    marker = f"fabric-acceptance-a10-marker-{secrets.token_hex(6)}"
     server = token_server(t, ACCESS_TTL)
     alice, bob = server.register("alice"), server.register("bob")
     proxy = TokenProxy(server, t.instance.port_base + 9)
     try:
-        a10_body(t, server, proxy, alice, bob, marker, since)
+        a10_body(t, server, proxy, alice, bob)
     finally:
         proxy.close()
 
 
-def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, bob: matrix.User, marker: str,
-             since: str) -> None:
+def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, bob: matrix.User) -> None:
     """One session through three rounds, one for each way the proxy hands on the server's `Date` (`DATE_MODES`): in
     each the app refreshes, quits, the agent refreshes alone, and the app comes back on the agent's token. Each token is
     judged by the `Date` of the answer that issued it."""
     texts: List[str] = []
     agents: List[int] = []
     takeovers: List[float] = []
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch()
     device = steps.sign_in(t, app, Via(proxy.url), alice)
+    t.leak_scan.mark()
     login = t.wait("the app's login answer through the proxy", lambda: proxy.grants("login"), 10)[0]
     t.check(bool(login["refresh"]) and bool(login["expires_ms"]),
             f"the app's password login asked for and got a refresh token (access token {short(login['access'])} "
@@ -384,9 +401,8 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     t.check(len(logins) == 1, f"one password login in the whole run ({len(logins)}): nothing signed in again")
 
     # Neither token, nor the password, nor a message text in the unified log.
-    mark_log(marker)
     words = proxy.all_secrets() + [alice.password] + texts
-    leaked = log_leaks(t, [a.pid for a in t.apps] + agents, words, marker, since)
+    leaked = log_leaks(t, [a.pid for a in t.apps] + agents, words)
     names = [short(w) if w in proxy.all_secrets() else ("the password" if w == alice.password else f"“{w}”")
              for w in leaked]
     t.check(not leaked, f"none of the {len(proxy.all_secrets())} access and refresh tokens, the password or the "
@@ -410,8 +426,9 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
             + (f"; LATE: {late}" if late else ""))
     broken = refresh_schedule(proxy, takeovers)
     t.check(not broken, f"each token's first refresh came at half its lifetime (between {HALF_LIFE_BAND[0]:g} and "
-            f"{HALF_LIFE_BAND[1]:g} of it), or, for a token issued without a Date, within {TAKEOVER_PATIENCE:g} s of "
-            "another process taking the account over" + (f"; OFF: {broken}" if broken else ""))
+            f"{HALF_LIFE_BAND[1]:g} of it), or, for a token issued without a readable Date (none, or two in one value), "
+            f"within {TAKEOVER_PATIENCE:g} s of the first sync answer of another process that took the account over"
+            + (f"; OFF: {broken}" if broken else ""))
     t.note(f"refreshes: {len(proxy.grants('refresh'))}, requests through the proxy: {len(proxy.seen())}")
 
 
@@ -444,7 +461,7 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     t.wait("a sync answer with bob's message to the app's refreshed token",
            lambda: any(synced(proxy, g["access"], event, refreshed["at"]) for g in proxy.grants("refresh", after=began)), 30)
     t.note(f"the app's sync with a refreshed token received bob's {event}")
-    steps.wait_shows(t, app, heard, timeout=20)
+    steps.wait_transcript_shows(t, app, name, heard, timeout=20)
     said = f"alice after the refresh {secrets.token_hex(3)}"
     texts.append(said)
     sent_at = time.monotonic()
@@ -481,9 +498,12 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     background = f"bob while only the agent runs {secrets.token_hex(3)}"
     texts.append(background)
     event = bob.send_text(t.room, background)
-    t.wait("a sync answer with bob's message to the agent's refreshed token",
-           lambda: any(synced(proxy, g["access"], event, agent_refresh["at"])
-                       for g in proxy.grants("refresh", after=quit_at)), 60)
+    try:
+        t.wait("a sync answer with bob's message to the agent's refreshed token",
+               lambda: any(synced(proxy, g["access"], event, agent_refresh["at"])
+                           for g in proxy.grants("refresh", after=quit_at)), 60)
+    except Fail as failure:
+        raise Fail(f"{failure}; {exchanges_since(proxy, quit_at, event)}") from failure
     t.note(f"the agent's sync with its refreshed token received bob's {event}")
     note_agent()
 
@@ -496,10 +516,10 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     first = t.wait("the relaunched app's first request with a token", lambda: first_token_after(proxy, relaunched), 60)
     t.check(first == newest["access"], f"the relaunched app's first request carried the agent's newest access token "
             f"{short(newest['access'])} ({short(first)})")
-    steps.wait_shows(t, second, name, timeout=30)
+    steps.wait_shows_anywhere(t, second, name, timeout=30)
     act(second, "select", f"role=AXCell;label={name}")
-    second.wait_for(f"the composer of “{name}” after the relaunch", 20, role="AXTextArea", label="Message")
-    steps.wait_shows(t, second, background, timeout=30)
+    steps.wait_open(t, second, name, 20)
+    steps.wait_transcript_shows(t, second, name, background, timeout=30)
     back = f"alice after the relaunch {secrets.token_hex(3)}"
     texts.append(back)
     sent_at = time.monotonic()
@@ -580,15 +600,15 @@ PHOTO = "role=AXButton;exact=Profile photo"
 
 
 def open_account_information(t: Row, app: kit.App, user: matrix.User) -> None:
-    """Settings…, then the account's row, then its Account information tab, which shows the Name field. The
-    sidebar's rows carry no label through Accessibility (a defect, recorded), so the account's row is chosen by its
-    place: the list holds the account rows first."""
+    """Settings…, then the account's row (found by the user ID it reads, never by its place), then its Account
+    information tab, which shows the Name field."""
     act(app, "menu", "Fabric/Settings…")
     listing = app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
     rows = [n for n in app.tree() if n["path"].startswith(listing["path"] + "/") and n["role"] == "AXRow"]
     t.note(f"the Settings sidebar lists {len(rows)} rows, of which "
            f"{sum(1 for n in rows if n.get('title') or n.get('description'))} carry a label")
-    act(app, "select", f"path={listing['path']}/0")
+    row = t.wait(f"the Settings row of {user.user_id}", lambda: steps.settings_row(app, user.user_id), 20)
+    act(app, "select", f"path={row}")
     app.wait_for(f"the account pane of {user.user_id}", 20, role="AXStaticText", label=user.user_id)
     act(app, "press", "role=AXButton;exact=Account information")
     app.wait_for("Account information's Name field", 20, role="AXTextField", exact="Name")
@@ -720,16 +740,21 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
         raise Fail(" | ".join(problems))
     t.note(f"the profile photo offers {sorted(named)} as actions through Accessibility, besides {[a for a in actions if not a.startswith('Name:')]}")
     chose_at = time.monotonic()
-    saves_before = {n["path"] for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Save"}
     act(app, "action", PHOTO, named["Choose Photo"])
 
+    def photo_window(tree: List[Dict[str, Any]]) -> Optional[str]:
+        # The window of the Photo sheet: the one holding its picture, “Photo position”. An outside client lists a sheet
+        # as a window of its own, and a window's index in the paths can change when a sheet opens, so neither a path
+        # seen before nor an AXSheet ancestor tells the sheet's Save apart (as A7 finds its sheet's Continue).
+        picture = next((n for n in tree if "Photo position" in (n.get("description") or "", n.get("title") or "")), None)
+        return None if picture is None else picture["path"].split("/")[0] + "/"
+
     def photo_save() -> Optional[Dict[str, Any]]:
-        # The Photo sheet's Save: a Save the window did not show before Choose Photo, or one inside a sheet (a SwiftUI
-        # sheet need not be an AXSheet to an outside client).
         tree = app.tree()
-        sheets = [s["path"] + "/" for s in tree if s["role"] == "AXSheet"]
-        return next((n for n in tree if n["role"] == "AXButton" and n.get("title") == "Save"
-                     and (n["path"] not in saves_before or any(n["path"].startswith(s) for s in sheets))), None)
+        window = photo_window(tree)
+        if window is None:
+            return None
+        return next((n for n in tree if n["role"] == "AXButton" and n.get("title") == "Save" and n["path"].startswith(window)), None)
 
     try:
         save = t.wait("the Photo sheet with its Save after Choose Photo", photo_save, 20)
@@ -739,9 +764,14 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
         steps_logged = [e.get("eventMessage", "")[:140] for e in t.log(
             f'processID == {app.pid} AND (eventMessage BEGINSWITH "profile photo:" OR eventMessage BEGINSWITH '
             f'"the suite\'s file chooser" OR eventMessage CONTAINS "request came with no window on screen")')]
-        said = [x for x in app.texts() if "photo" in x.lower() or "picture" in x.lower()]
+        tree = app.tree()
+        window = photo_window(tree)
+        shown = [f"{n['role']} title={n.get('title')!r} description={n.get('description')!r}" for n in tree
+                 if window is not None and n["path"].startswith(window) and n["role"] in ("AXButton", "AXStaticText", "AXSlider", "AXGroup")
+                 and (n.get("title") or n.get("description"))]
         raise kit.Fail(f"the Photo sheet with its Save after Choose Photo did not happen within 20 s; the app logged "
-                       f"{steps_logged or 'nothing of it'}; the window says {said}")
+                       f"{steps_logged or 'nothing of it'}; the sheet's window ({window or 'no element named Photo position'}) "
+                       f"shows {shown}")
     t.note("Choose Photo took the chooser folder's file (no open panel) and opened the Photo sheet")
     act(app, "press", f"path={save['path']}")
 
@@ -770,5 +800,10 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
                lambda: not bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.member/{me}"
                                     ).get("avatar_url"), 30,
                "alice's member event in the room, read by bob, carries no picture")
+        # What a person then sees: a photo with nothing to remove, so its actions offer Choose Photo alone.
+        expect("the profile photo to stop offering Remove Photo after it was removed",
+               lambda: (lambda found: found and not any(a.startswith("Name:Remove Photo\n") for a in found))(
+                   photo_actions(app)), 20,
+               "after Remove Photo the profile photo offers Choose Photo and no Remove Photo: it shows no picture")
     if problems:
         raise Fail(" | ".join(problems))

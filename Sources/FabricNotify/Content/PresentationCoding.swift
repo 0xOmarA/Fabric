@@ -61,6 +61,7 @@ extension NotificationText {
                 preview.payloadValue,
             ]
         case .messageFromUnverifiedDevice(let room, let sender): ["messageFromUnverifiedDevice", room.payloadValue, sender.payloadValue]
+        case .messageNotEncrypted(let room, let sender, let preview): ["messageNotEncrypted", room.payloadValue, sender.payloadValue, preview.payloadValue]
         case .newMessage(let room, let sender): ["newMessage", room.payloadValue, sender.payloadValue]
         case .invite(let room, let inviter): ["invite", room.payloadValue, inviter.payloadValue]
         case .incomingCall(let room, let caller, let media): ["incomingCall", room.payloadValue, caller.payloadValue, PayloadJSON.media(media)]
@@ -93,6 +94,10 @@ extension NotificationText {
                 room: try RoomLabel(payload: parts.values[0]), sender: try SenderLabel(payload: parts.values[1]),
                 owner: SessionOwner(label: try SenderLabel(payload: parts.values[2]), user: try parts.values[3].decode(UserId.self)),
                 preview: try MessagePreview(payload: parts.values[4]))
+        case ("messageNotEncrypted", 3):
+            self = .messageNotEncrypted(
+                room: try RoomLabel(payload: parts.values[0]), sender: try SenderLabel(payload: parts.values[1]),
+                preview: try MessagePreview(payload: parts.values[2]))
         case ("messageFromUnverifiedDevice", 2):
             self = .messageFromUnverifiedDevice(room: try RoomLabel(payload: parts.values[0]), sender: try SenderLabel(payload: parts.values[1]))
         case ("newMessage", 2):

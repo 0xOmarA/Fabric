@@ -20,10 +20,16 @@ struct CallSession: Sendable {
     static let inviteLifetime = Duration.seconds(90)
     /// How long a call may stay in `connecting`.
     static let connectTimeout = Duration.seconds(30)
-    /// How long ICE may stay disconnected before the restart.
+    /// How long ICE may stay disconnected before this device restarts it.
     static let disconnectGrace = Duration.seconds(5)
-    /// How long a renegotiation, or an interruption after the restart was spent, may last.
-    static let recoveryTimeout = Duration.seconds(15)
+    /// How long an established call may go without any connection before it ends with `ice_timeout`. The call restarts
+    /// ICE at every network change and after every 5 s grace within it, as often as they come; only time without a
+    /// connection ends it. Thirty seconds is what Slack and FaceTime hold a call for: long enough for a Wi-Fi drop, a
+    /// move to tethering or a VPN coming up, short enough that nobody keeps talking into a dead line for long.
+    static let outageLimit = Duration.seconds(30)
+    /// How long a restart begun while the connection held (a network change) may take before it is dropped and the call
+    /// goes on over the connection it has.
+    static let restartPatience = Duration.seconds(15)
 
     /// The account's user.
     let ownUser: UserId
@@ -37,6 +43,11 @@ struct CallSession: Sendable {
     var batcher = CandidateBatcher()
     /// Undelivered sends.
     var signalling = SignallingTracker()
+    /// Answers to the peer's offers the engine is making that belong to no negotiation of this device's (an offer
+    /// answered while connecting or connected), oldest first: the engine makes answers in the order they were asked
+    /// for, so the next `answerMade` is one of these while any is owed, and only then the answer of a negotiation
+    /// that is answering the peer (`answeringRemote`). An answer is never taken as another negotiation's.
+    var plainAnswers = 0
     /// The next ticket to hand out.
     private var nextTicket = SignalTicket(1)
 
@@ -82,10 +93,10 @@ struct CallSession: Sendable {
             case .incoming(let invite): invite.expires
             case .connecting(_, let since): since.advanced(by: Self.connectTimeout)
             case .connected(let party, let media):
-                switch (media.link, party.restart) {
+                switch (media.link, party.level) {
                 case (.stable, _): nil
-                case (.interrupted(let since), .available): since.advanced(by: Self.disconnectGrace)
-                case (.interrupted(let since), .spent): since.advanced(by: Self.recoveryTimeout)
+                case (.interrupted(_, let restartAt), .current): [restartAt, media.link.givesUpAt].compactMap(\.self).min()
+                case (.interrupted, .legacy): media.link.givesUpAt
                 }
             case .renegotiating(_, let negotiation): negotiation.deadline
             case .ended: nil
@@ -106,6 +117,7 @@ struct CallSession: Sendable {
         case .change(let change, let ticket): self.change(change, ticket, at: now, &out)
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
+        case .slept(let duration): slept(duration, &out)
         case .timersDue: timersDue(at: now, &out)
         }
     }
@@ -120,7 +132,7 @@ struct CallSession: Sendable {
             out.append(.report(ticket, .failed(.callEnded)))
         case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.videoAdded),
             .engine(.videoRefused), .engine(.failed), .user, .invite, .remote, .memberLeft, .media, .shareScreen, .signalling,
-            .networkChanged, .timersDue:
+            .networkChanged, .slept, .timersDue:
             return
         }
     }
@@ -136,6 +148,7 @@ struct CallSession: Sendable {
         phase = next
         signalling = SignallingTracker()
         batcher = CandidateBatcher()
+        plainAnswers = 0
     }
 
     /// Submits a send of the current call, tracked for the signalling deadline.
@@ -176,10 +189,10 @@ struct CallSession: Sendable {
             sendUntracked(.hangup(hangup), for: call, &out)
         }
         switch reason {
-        case .signallingFailed:
+        case .signallingFailed, .signallingRefused:
             out.append(.cancelSignalling(call))
         case .localHangup, .declined, .rejected, .inviteTimeout, .inviteExpired, .answeredElsewhere, .declinedElsewhere,
-            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed:
+            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed, .asleep:
             break
         }
         if let media {
@@ -188,6 +201,7 @@ struct CallSession: Sendable {
         phase = .ended(reason)
         signalling = SignallingTracker()
         batcher = CandidateBatcher()
+        plainAnswers = 0
     }
 }
 

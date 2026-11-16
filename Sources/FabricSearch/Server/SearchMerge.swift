@@ -10,28 +10,33 @@ package enum SearchResultSource: Sendable, Equatable {
     case both
 }
 
-/// Merges the local hits with a server search's hits (DC 14.1, 14.9; SEARCH-08; CR-W6-14): one list, de-duplicated
-/// by event ID, newest message first.
+/// Merges the local hits with a server search's hits (DC 14.1, 14.5 "Order", 14.9; SEARCH-08; CR-W6-14): one list,
+/// de-duplicated by event ID.
 ///
-/// Every server hit is listed, including the ones the local query cannot find (a stemmed match, a room name or topic
-/// change), so a server page never takes a slot and shows nothing. Both sides are ordered by document key: a server
-/// hit has its document's key, or the last key of its clamped millisecond when the index holds no document for it, so
-/// a forged future timestamp cannot jump the merged order either. Ties are broken by event ID, so the order is total
-/// and stable.
+/// The local hits keep their order (whole-word hits newest first, then word-beginning hits newest first): a server
+/// hit the local search also found takes the local hit's place. Every other server hit is listed after them, newest
+/// message first, including the ones the local rule refuses (the server's own matching, such as a stemmed word, a
+/// room name or topic change, or a word that only contains the term), so a server page never takes a slot and shows
+/// nothing. A server hit has its document's key, or the last key of its clamped millisecond when the index holds no
+/// document for it, so a forged future timestamp cannot jump the order either. Ties are broken by event ID, so the
+/// order is total and stable.
 package enum SearchMerge {
-    /// The merged hits. An event both sides hold is listed once, as the server's hit (the same effective text, with
-    /// the server's highlights).
+    /// The merged hits. An event both sides hold is listed once, in the local hit's place, as the server's hit (the
+    /// same effective text, with the server's highlights).
     package static func merge(local: [SearchHit], server: [SearchHit]) -> [SearchHit] {
-        var merged: [EventId: SearchHit] = [:]
-        for hit in local where merged[hit.event] == nil {
-            merged[hit.event] = hit
-        }
+        var fromServer: [EventId: SearchHit] = [:]
         for hit in server {
-            merged[hit.event] = hit
+            fromServer[hit.event] = hit
         }
-        return merged.values.sorted { lhs, rhs in
+        var listed = Set<EventId>()
+        var merged: [SearchHit] = []
+        for hit in local where listed.insert(hit.event).inserted {
+            merged.append(fromServer[hit.event] ?? hit)
+        }
+        let serverOnly = fromServer.values.filter { !listed.contains($0.event) }.sorted { lhs, rhs in
             lhs.key != rhs.key ? lhs.key > rhs.key : lhs.event.rawValue < rhs.event.rawValue
         }
+        return merged + serverOnly
     }
 
     /// The labels of a server page's hits against the hits shown when it arrived (SEARCH-08): `.both` for a hit the

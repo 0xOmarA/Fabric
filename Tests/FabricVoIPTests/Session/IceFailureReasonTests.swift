@@ -30,8 +30,9 @@ import Testing
         #expect(harness.engine.live.isEmpty)
     }
 
-    /// A connected call whose one restart is spent hangs up with `ice_timeout` when ICE fails: media had been exchanged.
-    @Test func connectedCallWithSpentRestartHittingIceFailedSendsIceTimeout() async {
+    /// A connected call that already restarted once restarts again when ICE fails, and hangs up with `ice_timeout` once
+    /// 30 s pass without a connection: media had been exchanged.
+    @Test func connectedCallFailingAfterARestartRestartsAgainAndSendsIceTimeout() async {
         // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room)
@@ -41,14 +42,24 @@ import Testing
             "m.call.negotiate",
             NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "answer", sdp: NegotiationContent.sdp(audio: "sendrecv")), in: room)
         await harness.registry.deliver(.connection(.connected), from: ConnectedCalls.media)
-        let restarted = await ConnectedCalls.party(harness, in: room)
+        let recovered = await harness.phase(in: room)
 
         // Act
         await harness.registry.deliver(.connection(.failed), from: ConnectedCalls.media)
+        let restartedAgain = await harness.phase(in: room)
+        await harness.advance(.seconds(29))
+        let before = await harness.registry.outcome(of: CallKey(room: room, call: TestIDs.call("c1")))
+        await harness.advance(.seconds(1))
         let outcome = await harness.registry.outcome(of: CallKey(room: room, call: TestIDs.call("c1")))
 
         // Assert
-        #expect(restarted?.restart == .spent)
+        guard case .connected = recovered, case .renegotiating(_, let negotiation) = restartedAgain else {
+            Issue.record("expected a recovered call restarting again, got \(String(describing: recovered)), \(String(describing: restartedAgain))")
+            return
+        }
+        #expect(negotiation.purpose == .iceRestart)
+        #expect(harness.engine.operations.filter { $0 == .makeOffer(ConnectedCalls.media, .restart) }.count == 2)
+        #expect(before == nil)
         #expect(outcome == .iceTimeout)
         #expect(harness.sender.last("m.call.hangup").signal.kind == .hangup(.iceTimeout))
         #expect(harness.engine.live.isEmpty)

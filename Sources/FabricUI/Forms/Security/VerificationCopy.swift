@@ -80,6 +80,9 @@ nonisolated package enum VerificationCopy {
         }
     }
 
+    /// Why the buttons are off while an answer waits for the flow to move.
+    package static let waiting = "Waiting for the other device to answer. The buttons come back when it does."
+
     /// What the sheet says beside the screen when the last action did not go through.
     package static func notice(_ notice: VerificationNotice) -> String {
         switch notice {
@@ -114,6 +117,11 @@ nonisolated package enum VerificationCopy {
         case .accepted: "it was answered on another device."
         case .unknownTransaction, .unknownMethod, .unexpectedMessage, .invalidMessage, .unknown: "something went wrong on the other side."
         }
+    }
+
+    /// Why a request to verify was refused before any flow began, as the window says it.
+    package static func refusal(_ failure: VerificationFailure) -> String {
+        failureText(failure)
     }
 
     /// Why a flow failed without a code of its own.

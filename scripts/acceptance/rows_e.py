@@ -38,7 +38,7 @@ def joined_room(t: Row, alice, bob, name: str, direct: bool = False, app=None) -
     room = bob.create_room(name, invite=[alice.user_id], direct=direct)
     alice.join(room)
     if app is not None:
-        steps.wait_shows(t, app, name, timeout=45)
+        steps.wait_shows_anywhere(t, app, name, timeout=45)
     return room
 
 
@@ -84,7 +84,7 @@ def e1(t: Row) -> None:
     tag = secrets.token_hex(2)
     shown = steps.open_room(t, app, alice, bob, f"In view {tag}")
     other = joined_room(t, alice, bob, f"Elsewhere {tag}")
-    steps.wait_shows(t, app, f"Elsewhere {tag}")
+    steps.wait_shows_anywhere(t, app, f"Elsewhere {tag}")
     before = notify.raise_app(app.pid)
     t.cleanups.append(lambda: notify.give_back(before))
     t.wait("the app to be frontmost", lambda: notify.int_frontmost() == app.pid, 10)
@@ -449,8 +449,8 @@ def e6(t: Row) -> None:
     alice.join(muted), carol.join(muted)
     alice.call("PUT", f"/_matrix/client/v3/pushrules/global/override/{notify.quote(muted)}",
                {"conditions": [{"kind": "event_match", "key": "room_id", "pattern": muted}], "actions": []})
-    steps.wait_shows(t, app, f"Group {tag}", timeout=45)
-    steps.wait_shows(t, app, f"Muted {tag}", timeout=45)
+    steps.wait_shows_anywhere(t, app, f"Group {tag}", timeout=45)
+    steps.wait_shows_anywhere(t, app, f"Muted {tag}", timeout=45)
     seen = []
 
     def posts(what, send, category="message"):
@@ -601,14 +601,13 @@ def background_unlisted(t: Row, interface, agent: int) -> None:
             f" (job stopped {stopped:.0f} s after the quit); expected: no application listed and no item")
 
 
-@row("E4", "A click opens the room, also when only the agent runs: the click starts a new interface and the agent "
-           "stays no application (fails today's app on that last point)", notifications=True, unlocked=True)
+@row("E4", "A click opens the room, also when only the agent runs: the click starts a new interface, which opens the "
+           "room, and the agent stays no application", notifications=True, unlocked=True)
 def e4(t: Row) -> None:
     """App open: a click on the banner opens the room. Agent only, three points: (1) the click starts the interface, a
     new process, not the background part coming forward; (2) the interface opens the conversation the notification
     was for; (3) the background part is still no application afterwards, for LaunchServices and in the Dock's tree
-    (`background_unlisted`). Point 3 fails on the app as of 2026-11-13 by design of this row: it measures the change
-    that stops the background part registering with LaunchServices, and passes only once that change is in."""
+    (`background_unlisted`): point 3 holds only while the background part never registers with LaunchServices."""
     owner_away(t)
     server, alice, bob, app, log = setup(t)
     front = notify.int_frontmost()
@@ -633,7 +632,7 @@ def e4(t: Row) -> None:
             app = t.adopt(pid)
         app.wait_for(f"the window to open “{name}” ({phase})", 30, role="AXTextArea", label="Message")
         shown = t.wait(f"the window to show “{name}” and the message ({phase})",
-                       lambda: steps.shows(app, name) and steps.shows(app, text), 20)
+                       lambda: steps.transcript_shows(app, name, text), 20)
         t.check(bool(shown), f"{'point 2: ' if phase == 'agent only' else ''}{phase}: the window shows “{name}”, the "
                              f"conversation the notification was for, with its composer and bob's message")
         notify.give_back(front)

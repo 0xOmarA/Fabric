@@ -1,5 +1,5 @@
 package import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import AppKit
 internal import FabricE2EE
 internal import FabricProtocol
@@ -26,6 +26,8 @@ nonisolated package enum PrivacyCopy {
     package static let blockField = "@name:example.org"
     /// Block.
     package static let block = "Block"
+    /// Under Block Someone's field when the text is not a user ID.
+    package static let blockNotAUserID = "That isn't a user ID. A user ID looks like @name:example.org."
     /// Cancel.
     package static let cancel = "Cancel"
     /// Encryption.
@@ -61,6 +63,10 @@ nonisolated package enum PrivacyCopy {
     package static let verifyMac = "Verify This Mac…"
     /// Set Up Recovery….
     package static let setUpRecovery = "Set Up Recovery…"
+    /// Recovery's line while this Mac keeps the key it made because the person has not confirmed they saved it.
+    package static let recoveryKeyNotSaved = "Recovery is set up, but you haven't confirmed you saved your recovery key. This Mac keeps it until you do."
+    /// Recovery's button then: the strip shows the key with its confirmation.
+    package static let showRecoveryKey = "Show Recovery Key…"
     /// Recovery holds only some of the keys.
     package static let recoveryIncomplete = "Recovery is missing some of your keys. Enter your recovery key to store them."
     /// Recovery's keys are also stored under old recovery keys.
@@ -453,14 +459,36 @@ private struct BlockSheet: View {
 
     /// The sheet.
     var body: some View {
+        let user = BlockEntry.user(in: text)
         PrefsSheet(PrivacyCopy.blockTitle, close: { finish(nil) }) {
             PrefsTextInput(PrivacyCopy.blockField, text: $text)
+            if let problem = BlockEntry.problem(in: text) {
+                PrefsErrorLine(problem)
+            }
         } footer: {
             Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(PrivacyCopy.cancel)
-            Button(PrivacyCopy.block) { finish(text) }.buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
-                .accessibilityLabel(PrivacyCopy.block).disabled(!(text.hasPrefix("@") && text.contains(":")))
+            Button(PrivacyCopy.block) { finish(user?.rawValue) }.buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(PrivacyCopy.block).disabled(user == nil)
         }
+    }
+}
+
+/// What Block Someone's field holds: a user ID Block can act on, or what is wrong with the text. Block is on only for a
+/// text that parses as a user ID (spaces around it ignored), so it never closes having blocked no one.
+package enum BlockEntry {
+    /// The user ID `text` names, when it parses as one.
+    package static func user(in text: String) -> UserId? {
+        try? UserId(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// The line under the field once something was typed that is not a user ID; nil while empty or valid.
+    package static func problem(in text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, user(in: trimmed) == nil, trimmed.contains(":") else {
+            return nil
+        }
+        return PrivacyCopy.blockNotAUserID
     }
 }
 
@@ -593,6 +621,9 @@ package enum EncryptionRows {
         guard case .configured = setup else {
             return setUp
         }
+        if overview.recoveryKeyNotSaved {
+            return EncryptionRow(line: PrivacyCopy.recoveryKeyNotSaved, button: .action(PrivacyCopy.showRecoveryKey, .showKeptRecoveryKey))
+        }
         let offer = SecurityRepairOffer(overview.keyStorage.repair)
         switch offer {
         case .setUpRecovery:
@@ -713,7 +744,11 @@ package enum EncryptionStatus: Sendable, Equatable {
         case .running:
             self = .running
         case .finished(_, let result):
-            let key: String? = if case .completed(.recoveryKeyCreated(.some(let key))) = result { key.revealForRecovery() } else { nil }
+            let key: String? =
+                switch result {
+                case .completed(.recoveryKeyCreated(.some(let key))), .completed(.keptRecoveryKey(let key)): key.revealForRecovery()
+                default: nil
+                }
             self = .finished(sentence: SecurityCopy.result(result), succeeded: result.succeeded, recoveryKey: key, followUp: state.followUp)
         }
     }
@@ -765,10 +800,12 @@ private struct EncryptionCard: View {
                     row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
                 }
             }
-            HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 PrefsText(PrivacyCopy.messageKeys, role: .prefsLabel, colour: .fixed(.bodyText))
-                Spacer(minLength: 8)
-                ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
+                HStack(spacing: PrefsButtonRow.spacing) {
+                    ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
+                }
+                .padding(.top, PrefsStatusLine.buttonGap - 4)
             }
             if let policy = model.facts.sharingPolicy {
                 VStack(alignment: .leading, spacing: 4) {
@@ -797,19 +834,12 @@ private struct EncryptionCard: View {
                     isOn: Binding(get: { toggle.isOn }, set: { model.setKeyBackup($0) }))
                     .gated(availability(of: .recoveryAndBackup), .recoveryAndBackup)
             } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                        if let button = content.button {
-                            Spacer(minLength: 8)
-                            control(button)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                        if let button = content.button {
-                            control(button)
-                        }
+                // The sentence, then its button under it at the leading edge, as `PrefsStatusLine` lays out every
+                // other pane's and Slack's panes do (`preferences/045`).
+                VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
+                    PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    if let button = content.button {
+                        control(button)
                     }
                 }
             }
@@ -875,8 +905,8 @@ private struct EncryptionStatusStrip: View {
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
                     Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                }
-                if let followUp {
+                    RecoveryKeyConfirmation(key: key, actions: actions)
+                } else if let followUp {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])
                 } else {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }])
@@ -894,6 +924,46 @@ extension RecoveryEntry {
         let compact = text.filter { !$0.isWhitespace }
         let looksLikeKey = compact.count >= 48 && compact.allSatisfy { $0.isLetter || $0.isNumber }
         return looksLikeKey ? .recoveryKey(RecoveryKeyText(text)) : .passphrase(Passphrase(text))
+    }
+}
+
+/// Under a recovery key the strip shows: the field for its last group and I Saved It, on only once the field holds that
+/// group, which tells this Mac to forget the key it kept; Later leaves it kept, and the reminders go on (DESIGN 3.24.6).
+private struct RecoveryKeyConfirmation: View {
+    /// The key shown.
+    let key: String
+    /// The running action's model.
+    let actions: SecurityActionModel
+    /// What the person typed.
+    @State private var typed = ""
+
+    /// The field and the two buttons.
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PrefsFillableInput(SecurityCopy.recoveryKeyLastGroup, text: $typed)
+            HStack(spacing: PrefsButtonRow.spacing) {
+                Button(SecurityCopy.later) { actions.dismiss() }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityCopy.later)
+                Button(SecurityCopy.recoveryKeySaved) { actions.begin(.confirmRecoveryKeySaved(RecoveryKeyText(key))) }
+                    .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().accessibilityLabel(SecurityCopy.recoveryKeySaved)
+                    .disabled(!RecoveryKeyLastGroup.matches(typed, key: key))
+            }
+            .padding(.top, 4).padding(.bottom, 10)
+        }
+    }
+}
+
+/// The last group of a recovery key as shown (groups of four after a space), which the person types to confirm they
+/// saved the key: first run's Keep Your Messages Safe and the encryption strip read it the same way.
+package enum RecoveryKeyLastGroup {
+    /// The key's last group; empty for an empty key.
+    package static func of(_ key: String) -> String {
+        key.split(separator: " ").last.map(String.init) ?? ""
+    }
+
+    /// Whether `typed` is `key`'s last group, spaces around it ignored.
+    package static func matches(_ typed: String, key: String) -> Bool {
+        let group = of(key)
+        return !group.isEmpty && typed.trimmingCharacters(in: .whitespaces) == group
     }
 }
 
