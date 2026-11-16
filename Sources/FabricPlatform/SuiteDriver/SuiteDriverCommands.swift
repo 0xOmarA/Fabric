@@ -16,7 +16,8 @@ internal import Foundation
 /// | `popup-items <pid> <query>` | the items of the menu the element carries (`MenuCapture`), one JSON line each: path, title, enabled, state, separator, submenu, hidden, alternate; validated by the app, never shown |
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
-/// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, and each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box |
+/// | `marks <pid> <query>` | in-app only: the text of every text field among the element's view and its descendants, one JSON line each with its runs drawn with a background colour (a search result's marks): start, length and text (`SuiteDrawnState.marks`) |
+/// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box, and each descendant view's class, screen frame from the top left, whether it is hidden, and its layer's background and border |
 /// | `drop <pid> <query> <x,y\|middle> <file>...` | in-app only: a drop of the files (absolute paths of regular files) at a point of the element (its middle, or x,y from its top left), handed to the view AppKit would hand a drag from Finder there, through the same dragging-destination calls with a stand-in dragging info on a pasteboard of the drop's own (`SuiteDrop`): one JSON line with the window, the destination and each call's answer; no drag session, never the general or the drag pasteboard |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
@@ -103,6 +104,15 @@ package enum SuiteDriverCommands {
         case "first-click":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
+        case "marks":
+            guard let query = rest.first else { return usage(command) }
+            guard let node = find(Query(query), in: application) else {
+                return Outcome(answer: noMatch(query, application), then: nil)
+            }
+            guard let fields = SuiteDrawnState.marks(node.element.object, in: application.windows) else {
+                return Outcome(answer: .failed(3, "the element \(query) matches is drawn by no view"), then: nil)
+            }
+            return Outcome(answer: .done(fields.map { json($0) + "\n" }.joined()), then: nil)
         case "drop":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: drop(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
@@ -150,7 +160,7 @@ package enum SuiteDriverCommands {
     /// it: `attention` and `onscreen` read nothing of the tree.
     nonisolated package static let treeCommands: Set<String> = [
         "tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick", "first-click", "drop",
-        "drawn",
+        "drawn", "marks",
     ]
 
     /// The most main-queue turns the request that announces the client waits for SwiftUI's tree.

@@ -25,7 +25,59 @@ package enum SuiteDrawnState {
             line["image"] = [Double(image.size.width), Double(image.size.height)]
         }
         line["sublayers"] = (view.layer?.sublayers ?? []).map(Self.describe)
+        line["views"] = descendants(of: view).map(Self.describeView)
         return line
+    }
+
+    /// The text of every text field among `object`'s view and its descendants, each with the runs drawn with a
+    /// background colour (a search result's marks, `SearchMarking`): one object per field with its `text` and `marked`
+    /// runs (start and length in UTF-16 units, and the run's text); nil when no view draws `object`.
+    package static func marks(_ object: NSObject, in windows: [NSWindow]) -> [[String: Any]]? {
+        guard let view = (object as? NSView) ?? control(holding: object, in: windows) else {
+            return nil
+        }
+        return ([view] + descendants(of: view)).compactMap { $0 as? NSTextField }.filter { !$0.isHiddenOrHasHiddenAncestor }.map { field in
+            let text = field.attributedStringValue
+            var marked: [[String: Any]] = []
+            text.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+                guard value != nil else {
+                    return
+                }
+                marked.append(["start": range.location, "length": range.length, "text": text.attributedSubstring(from: range).string])
+            }
+            return ["text": text.string, "marked": marked]
+        }
+    }
+
+    /// The views under `view`, depth first, at most `limit` of them and `depth` levels down.
+    static func descendants(of view: NSView, depth: Int = 8, limit: Int = 400) -> [NSView] {
+        var found: [NSView] = []
+        var pending: [(NSView, Int)] = view.subviews.reversed().map { ($0, 1) }
+        while let (next, level) = pending.popLast(), found.count < limit {
+            found.append(next)
+            if level < depth {
+                pending.append(contentsOf: next.subviews.reversed().map { ($0, level + 1) })
+            }
+        }
+        return found
+    }
+
+    /// One view: its class, its frame on the screen from the top left (as Accessibility frames are), whether it is
+    /// hidden, its layer's background and border colours.
+    static func describeView(_ view: NSView) -> [String: Any] {
+        var entry: [String: Any] = [
+            "class": String(describing: type(of: view)), "hidden": view.isHiddenOrHasHiddenAncestor,
+            "background": colour(view.layer?.backgroundColor), "border": colour(view.layer?.borderColor),
+            "borderWidth": Double(view.layer?.borderWidth ?? 0),
+        ]
+        if let window = view.window {
+            let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            entry["frame"] = [screen.minX, top - screen.maxY, screen.width, screen.height].map(Double.init)
+        } else {
+            entry["frame"] = NSNull()
+        }
+        return entry
     }
 
     /// The control whose cell is `cell`, searched from the content views of `windows` down.

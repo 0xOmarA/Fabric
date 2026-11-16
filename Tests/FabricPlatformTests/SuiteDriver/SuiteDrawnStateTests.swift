@@ -56,4 +56,56 @@ struct SuiteDrawnStateTests {
         #expect(line["background"] is NSNull)
         #expect(lost == nil)
     }
+
+    /// The descendant views are listed with their class, hidden state and layer colours, a hidden one as hidden: row K14
+    /// tells a message row's selection bar and ring by them, row C6 a picture's box.
+    @Test func descendantViewsAreListed() throws {
+        // Arrange
+        let row = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
+        let bar = NSView(frame: NSRect(x: 0, y: 0, width: 2, height: 40))
+        bar.wantsLayer = true
+        bar.layer?.backgroundColor = NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1).cgColor
+        let ring = NSView(frame: NSRect(x: 2, y: 2, width: 296, height: 36))
+        ring.wantsLayer = true
+        ring.layer?.borderWidth = 2
+        ring.isHidden = true
+        row.addSubview(bar)
+        row.addSubview(ring)
+
+        // Act
+        let line = try #require(SuiteDrawnState.read(row, in: []))
+
+        // Assert
+        let views = try #require(line["views"] as? [[String: Any]])
+        #expect(views.count == 2)
+        #expect(views[0]["background"] as? [Double] == [0, 1, 0, 1])
+        #expect(views[0]["hidden"] as? Bool == false)
+        #expect(views[1]["hidden"] as? Bool == true)
+        #expect(views[1]["borderWidth"] as? Double == 2)
+    }
+
+    /// A text field's runs drawn with a background colour are its marks, with their place and text; a field with none
+    /// lists none.
+    @Test func markedRunsOfTextFieldsAreRead() throws {
+        // Arrange
+        let card = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 40))
+        let body = NSTextField(labelWithString: "")
+        let text = NSMutableAttributedString(string: "we search daily")
+        text.addAttribute(.backgroundColor, value: NSColor.yellow, range: NSRange(location: 3, length: 6))
+        body.attributedStringValue = text
+        let plain = NSTextField(labelWithString: "Word room")
+        card.addSubview(body)
+        card.addSubview(plain)
+
+        // Act
+        let fields = try #require(SuiteDrawnState.marks(card, in: []))
+
+        // Assert
+        #expect(fields.count == 2)
+        #expect(fields[0]["text"] as? String == "we search daily")
+        let marked = try #require(fields[0]["marked"] as? [[String: Any]])
+        #expect(marked.count == 1)
+        #expect(marked[0]["start"] as? Int == 3 && marked[0]["length"] as? Int == 6 && marked[0]["text"] as? String == "search")
+        #expect((fields[1]["marked"] as? [[String: Any]])?.isEmpty == true)
+    }
 }
