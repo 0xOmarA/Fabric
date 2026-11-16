@@ -23,6 +23,11 @@ package struct StatementPlanProbe {
     /// text its module's creation also holds) leaves one table: the same creation text runs once, and a `DROP TABLE` of a
     /// table some statement creates is not run.
     ///
+    /// The connection carries the FTS5 bridge (`registerFabricText`), so the search file's `search_text` over the
+    /// tokenizer `fabric` is created like any table, and the file is attached to itself as `search`, so statements
+    /// that name the attached search file (`search.search_meta`, `PRAGMA search.wal_checkpoint`) prepare against the
+    /// same tables (search engine options 4.3).
+    ///
     /// The statements run in one transaction, so building the probe commits once: the connection is a power-safe
     /// writer, on which every autocommitted statement would be a full sync of the log (about two hundred for the
     /// whole schema). A failing statement rolls the transaction back.
@@ -33,9 +38,18 @@ package struct StatementPlanProbe {
         } catch {
             throw .open(error)
         }
+        do {
+            try connection.registerFabricText()
+        } catch {
+            connection.close()
+            throw .schema(statement: "registerFabricText", failure: error)
+        }
         let ordered = Self.ordered(ddl)
         do {
             try Self.run(["BEGIN IMMEDIATE", SchemaCatalog.creation] + ordered + ["COMMIT"], on: connection)
+            let path = url.path(percentEncoded: false).split(separator: "'", omittingEmptySubsequences: false)
+                .joined(separator: "''")
+            try Self.run(["ATTACH DATABASE '\(path)' AS search"], on: connection)
         } catch {
             try? connection.execute("ROLLBACK")
             connection.close()
