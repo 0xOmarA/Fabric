@@ -151,7 +151,8 @@ struct SetupPagesTests {
         let notices: [SignInNotice] = [
             .wrongCredentials, .wrongCredentialsForNumber(UserNameHint(entry: "12345", serverName: "example.org")), .phoneRegionNeeded, .signInCodeRejected,
             .accountDeactivated, .accountRestricted(.locked), .weakPassword, .methodNotOffered, .browserUnavailable, .browserFailed(code: 1), .callbackInvalid,
-            .denied, .deviceMismatch, .codeExpired, .accountCreationNotOffered, .connection(.offline), .registrationAbandoned(.unsupported([])), .internalFault,
+            .declined, .refusedByServer(.invalidScope), .authorizationServerTrouble, .answerNotForThisSignIn, .browserSignInExpired, .deviceMismatch,
+            .codeExpired, .accountCreationNotOffered, .connection(.offline), .registrationAbandoned(.unsupported([])), .internalFault,
         ]
         let shortfall = try #require(PasswordShortfall([.digit]))
         let problems: [RegistrationProblem] = [
@@ -755,7 +756,7 @@ struct SetupPagesTests {
         }
 
         // Act
-        let checkEmail = page(.followingLink(email))
+        let checkEmail = page(.followingLink(email, nil))
         let early = page(.choosingPassword(email, .followTheLinkFirst)).notice
         let expired = page(.askingContact(.sessionExpired)).notice
         let untrusted = page(.askingContact(.untrustedServer), .phone).notice

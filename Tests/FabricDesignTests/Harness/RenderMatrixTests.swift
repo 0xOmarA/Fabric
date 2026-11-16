@@ -7,8 +7,9 @@ import Testing
 struct RenderMatrixTests {
     /// Every row of every state table in section 3 has a render key in set A, and every key of set A names a row: the
     /// tables read from DESIGN.md equal set A's catalogue table by table and row by row, and each state is a valid key
-    /// in light and dark. The tables are the 21 whose rows are states a surface draws, 248 rows in all, the count
-    /// DESIGN.md 5.1's cost figures are built on.
+    /// in light and dark. The tables are the 22 whose rows are states a surface draws. How many rows they hold is not
+    /// written here: the comparison above already fails on a row without a key and a key without a row, and a typed
+    /// total made two branches that each added a row merge into a number that was wrong for both.
     @Test func renderMatrixCoversEveryStateTable() throws {
         // Arrange
         let design = try String(contentsOf: DesignRepository.root.appending(path: "docs/design/DESIGN.md"), encoding: .utf8)
@@ -27,7 +28,5 @@ struct RenderMatrixTests {
         }
         #expect(keys.count == 2 * SetAStates.tables.map(\.states.count).reduce(0, +))
         #expect(Set(keys).count == keys.count)
-        #expect(SetAStates.tables.count == 21)
-        #expect(SetAStates.tables.map(\.states.count).reduce(0, +) == 248)
     }
 }

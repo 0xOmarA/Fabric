@@ -106,7 +106,7 @@ package final class AccountSettings {
                     Log.ui.error("the own member events could not be read: \(cases: error)")
                     return nil
                 }
-            }, activations: .spaced(by: { time.continuousNow }))
+            }, activations: .spaced(by: { time.continuousNow }), retries: .growing(on: time.continuous))
         followStages()
     }
 
@@ -408,6 +408,22 @@ package final class AccountSettings {
         let model = SecurityModel(device: device, reader: surface.readers, feed: surface.feed, scheduler: context.scheduler)
         securityOverview = model
         return model
+    }
+
+    /// Whether Settings › Privacy & Security shows a recovery key made for the person, which is shown only that once.
+    package var showsRecoveryKey: Bool {
+        guard case .finished(_, let result)? = securityActionsModel?.state else {
+            return false
+        }
+        return result.showsRecoveryKey
+    }
+
+    /// Drops a shown recovery key's text: the person pressed Done, or said they saved it before Settings closed or the
+    /// pane changed.
+    package func dropShownRecoveryKey() {
+        if showsRecoveryKey {
+            securityActionsModel?.dismiss()
+        }
     }
 
     /// Settings › Security's actions.

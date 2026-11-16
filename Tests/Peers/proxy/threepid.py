@@ -16,8 +16,14 @@ Configured over the control connection (``emulate_threepid``)::
 
 ``link`` says whether the link counts as followed as soon as it is sent; ``code`` (msisdn) makes the answer name a
 ``submit_url`` that accepts exactly that code. ``threepid_follow_link`` validates every session the way following
-the link would, and ``threepid_state`` reports what the client sent, including the member names of every password
-change without ``auth`` (each reset's first attempt).
+the link would (``{"only": "first"}``: only the first session's, as a person opening the first of two mails), and
+``threepid_state`` reports what the client sent, including the member names of every password change without
+``auth`` (each reset's first attempt) and every message the emulation "sent".
+
+Token requests follow ``request_token_response.yaml`` and ``email_requestToken``: a request with a client secret it
+already holds keeps that session (the same ``sid``) and sends a new message only when ``send_attempt`` is higher than
+the session's last one (an equal one is a retry: no second message); a new client secret opens a new session, as
+Synapse does.
 """
 
 import json
@@ -62,12 +68,15 @@ class ThreepidReset:
         self.submissions = []
         self.changes = []
         self.without_auth = []
+        # One sid per message sent, in order.
+        self.sends = []
 
-    def follow_link(self):
-        """Validates every session, as following its link would."""
-        for session in self.sessions.values():
+    def follow_link(self, only=None):
+        """Validates every session, as following its link would; only the first one's with ``only == "first"``."""
+        chosen = list(self.sessions.values())[:1] if only == "first" else list(self.sessions.values())
+        for session in chosen:
             session["validated"] = True
-        return {"validated": len(self.sessions)}
+        return {"validated": len(chosen)}
 
     def state(self):
         """What the client sent."""
@@ -76,6 +85,7 @@ class ThreepidReset:
             "submissions": self.submissions,
             "changes": self.changes,
             "without_auth": self.without_auth,
+            "sends": [list(self.sessions).index(sid) for sid in self.sends],
         }
 
     async def handle(self, proxy, request, context, body):
@@ -95,8 +105,16 @@ class ThreepidReset:
         typed = document.get("email") if self.medium == "email" else document.get("phone_number")
         if typed != self.address:
             return _error(400, "M_THREEPID_NOT_FOUND", "No account has this address")
-        sid = secrets.token_hex(8)
-        self.sessions[sid] = {"client_secret": document.get("client_secret"), "validated": self.link_followed}
+        secret = document.get("client_secret")
+        attempt = document.get("send_attempt", 0)
+        sid = next((key for key, value in self.sessions.items() if value["client_secret"] == secret), None)
+        if sid is None:
+            sid = secrets.token_hex(8)
+            self.sessions[sid] = {"client_secret": secret, "validated": self.link_followed, "send_attempt": attempt}
+            self.sends.append(sid)
+        elif attempt > self.sessions[sid]["send_attempt"]:
+            self.sessions[sid]["send_attempt"] = attempt
+            self.sends.append(sid)
         answer = {"sid": sid}
         if self.code is not None:
             answer["submit_url"] = f"http://127.0.0.1:{proxy.port}{SUBMIT_PATH}"

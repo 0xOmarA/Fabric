@@ -132,14 +132,9 @@ private struct ServerState: Sendable {
 }
 
 /// A transfer sender that answers every download with bytes derived from its path and records the paths.
-final class EchoingTransfers: TransferSender, DownloadMeter, Sendable {
+final class EchoingTransfers: TransferSender, Sendable {
     /// The request paths seen so far.
     private let seen = Mutex<[String]>([])
-
-    /// Its downloads publish no counts: each is bounded by its finished size alone.
-    func watch(_ transfer: TransferID, until passes: @escaping @Sendable (Int64) -> Bool) async -> Bool {
-        false
-    }
 
     /// A sender with nothing recorded.
     init() {}
@@ -205,7 +200,7 @@ struct GalleryMediaHarness: Sendable {
             let repository = MediaRepository(
                 MediaDependencies(
                     scope: .account(GalleryIDs.account), homeserver: try ServerName("example.org"), generation: .authenticated,
-                    transfers: transfers, meter: transfers, cache: cache, decoded: DecodedImageCache(caps: DecodedCacheCaps(content: 64 << 20, avatars: 8 << 20)),
+                    transfers: transfers, cache: cache, decoded: DecodedImageCache(caps: DecodedCacheCaps(content: 64 << 20, avatars: 8 << 20)),
                     gate: DecodeGate(), outgoing: NoStagedUploads(),
                     temporary: TemporaryPlaintextArea(root: root.appending(path: "tmp", directoryHint: .isDirectory), processID: 1),
                     time: time.timeSource))

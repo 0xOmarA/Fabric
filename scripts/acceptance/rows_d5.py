@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -131,97 +132,21 @@ def register(peer):
 '''
 
 
-class NioHost:
-    """One nio peer host process for the row; every peer of the row lives on it, and it stops with the row."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with EI, sync and this row's key extension."""
 
     def __init__(self, t: Row):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.t = t
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.count = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def open(self, user: matrix.User, device_name: str = "nio peer") -> "NioPeer":
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        own = self.t.folder / "nio-d5"
+        own = t.folder / "nio-d5"
         own.mkdir(exist_ok=True)
         (own / "ext_d5_keys.py").write_text(NIO_KEYS)
-        self.request({"peer": peer.name, "cmd": "open_peer",
-                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS] + [str(own)]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.sync()
-        peer.call("ext_ei_verify_drain")
-        return peer
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
+        super().__init__(t, NIO_EXTENSIONS + [own])
 
 
-class NioPeer:
-    """One nio device; its sync is driven by the row, never by nio's own loop (the EI extensions sync by themselves)."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+NioPeer = nio_peers.NioPeer
 
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
+
 
 
 def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
@@ -288,6 +213,25 @@ def press_titled(t: Row, app: kit.App, title: str, timeout: float = 60, role: Op
         raise Fail(f"“{title}” went away before it could be pressed")
     app.press(f"path={found['path']}")
     return found
+
+
+def secure_fields_in_sheet(app: kit.App) -> List[Dict[str, Any]]:
+    """Every secure field of the sheet, in tree order."""
+    tree = app.tree()
+    sheet = scope_of(tree, "sheet")
+    return [n for n in tree if sheet and n["path"].startswith(sheet + "/") and n["subrole"] == "AXSecureTextField"]
+
+
+def last_group_field(app: kit.App) -> Optional[Dict[str, Any]]:
+    """The field under a shown recovery key that takes its last group, in Settings."""
+    tree = app.tree()
+    scope = scope_of(tree, "settings")
+    for node in tree:
+        if scope and not node["path"].startswith(scope + "/"):
+            continue
+        if node["role"] == "AXTextField" and "Last group of the key" in (node.get("title"), node.get("description"), node.get("label")):
+            return node
+    return None
 
 
 def secure_field_in_sheet(app: kit.App) -> Optional[Dict[str, Any]]:
@@ -562,6 +506,14 @@ def d5_steps(t: Row) -> None:
             f"({description.get('algorithm')}); the shown recovery key passes that key's check and opens "
             f"m.cross_signing.master, .self_signing and .user_signing, each to the private key of the published public "
             f"key (checker.py from the spec text); problems: {report['problems'] or 'none'}")
+    # The key stays kept on this Mac until the person confirms they saved it: I Saved It is on only once the field under
+    # the key holds its last group (DESIGN 3.14).
+    saved = node_titled(app, "I Saved It", "AXButton", "settings")
+    t.check(saved is not None and not saved.get("enabled"), "under the key, I Saved It is off until its last group is typed")
+    last_group = t.wait("the last-group field under the key", lambda: last_group_field(app), 30)
+    app.set(f"path={last_group['path']}", recovery_key.split()[-1])
+    press_titled(t, app, "I Saved It", 30, role="AXButton", within="settings")
+    t.wait("“Your recovery key is saved.” in the status strip", lambda: steps.shows_anywhere(app, "Your recovery key is saved."), 30)
     press_titled(t, app, "Done", 30, role="AXButton", within="settings")
 
     # Key backup: on, the server holds a version and the room's sessions, which open with the key from secret storage.
@@ -636,6 +588,9 @@ def d5_steps(t: Row) -> None:
     t.check(steps.shows_anywhere(app, "Export message keys"), "Export Keys… opened the sheet “Export message keys”")
     secure = t.wait("the passphrase field of the export sheet", lambda: secure_field_in_sheet(app), 30)
     app.set(f"path={secure['path']}", passphrase)
+    # A passphrase being made is typed twice (DESIGN 3.24): Repeat passphrase is the sheet's second secure field.
+    repeat = t.wait("the Repeat passphrase field of the export sheet", lambda: secure_fields_in_sheet(app)[1:2] or None, 30)[0]
+    app.set(f"path={repeat['path']}", passphrase)
     proceed = t.wait("Continue in the export sheet", lambda: node_titled(app, "Continue", "AXButton", within="sheet"), 30)
     t.check(not proceed.get("enabled"), "with the passphrase typed and no file chosen, Continue is disabled")
     press_titled(t, app, "Choose File…", 30, role="AXButton", within="sheet")

@@ -100,7 +100,7 @@ while an MCP client runs it.
 
 | L | Targets |
 |---|---------|
-| 0 | `FabricJSON`, `FabricSQLite` (unsafe island), `WebRTC` (binary), `FabricTestScratch` (test) |
+| 0 | `FabricJSON`, `FabricSQLite` (unsafe island), `WebRTC` (binary), `FabricTestScratch` (test), `FabricTestSearchQuality` (test) |
 | 1 | `FabricCore` (identifiers, `Knowledge`, failures, retry policy, wrappers, clocks, `AttentionFacts`, `SyncBatchKind`, `ReadEvidence`, `DestructiveConsent`, `LaunchRole`), `FabricTestScratchTesting` (test) |
 | 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricMCP` (the MCP protocol, AA), `FabricMCPRelay` (AA), `FabricTestHarness` (test), `FabricTestTime` (test) |
 | 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings`, `FabricMCPBridge` (the bundled `fabric-mcp` helper, AA), `FabricTestStore` (test) |

@@ -1,14 +1,12 @@
 import FabricAPI
 import FabricCore
-import FabricMedia
 import Foundation
 import Synchronization
 
 /// A `TransferSender` that answers downloads from a script, so the media repository's state machine can be
 /// driven without a server: bytes written to the destination, a classified failure, or an answer held until
-/// the download is cancelled. It is the repository's `DownloadMeter` too: a chunked answer publishes its written bytes
-/// after each chunk, as the coordinator's board does, and stops writing once the watcher's bound is passed.
-final class FakeTransfers: TransferSender, DownloadMeter, Sendable {
+/// the download is cancelled.
+final class FakeTransfers: TransferSender, Sendable {
     /// Scripts, requests and waiters.
     private let state = Mutex(FakeTransfersState())
 
@@ -25,6 +23,11 @@ final class FakeTransfers: TransferSender, DownloadMeter, Sendable {
         state.withLock { $0.requests }
     }
 
+    /// The download limit of each request, in order.
+    var limits: [DownloadLimit] {
+        state.withLock { $0.limits }
+    }
+
     /// The downloads cancelled so far.
     var cancellations: Int {
         state.withLock { $0.cancellations }
@@ -35,21 +38,14 @@ final class FakeTransfers: TransferSender, DownloadMeter, Sendable {
         state.withLock { $0.written[path] ?? 0 }
     }
 
-    /// Hands each count a chunked answer of `transfer` publishes to `passes` until it answers true; false once cancelled.
-    func watch(_ transfer: TransferID, until passes: @escaping @Sendable (Int64) -> Bool) async -> Bool {
-        let watch = CountWatch(passes: passes)
-        state.withLock { $0.watches[transfer] = watch }
-        defer { state.withLock { state in if state.watches[transfer] === watch { state.watches[transfer] = nil } } }
-        return await withTaskCancellationHandler {
-            await watch.wait()
-        } onCancel: {
-            watch.end(passed: false)
-        }
+    /// The answer limit each download carried, in order.
+    var answerLimits: [AnswerLimit] {
+        state.withLock { $0.answerLimits }
     }
 
-    /// Writes `data` in `chunk`-byte pieces to the partial file beside `destination`, publishing the count after each;
-    /// true once a watcher's bound was passed (the bytes stop there), false when every byte was written.
-    private func writeChunks(_ data: Data, chunk: Int, into destination: URL, path: String, transfer: TransferID) throws(NetworkFailure) -> Bool {
+    /// Writes `data` in `chunk`-byte pieces to the partial file beside `destination`, then moves it into place; cut one
+    /// byte past `limit` as the coordinator cuts an answer (the partial file deleted, `tooLarge`).
+    private func writeChunks(_ data: Data, chunk: Int, into destination: URL, path: String, limit: AnswerLimit) throws(NetworkFailure) {
         let partial = destination.deletingLastPathComponent()
             .appending(path: ".\(destination.lastPathComponent).download", directoryHint: .notDirectory)
         guard FileManager.default.createFile(atPath: partial.path(percentEncoded: false), contents: nil),
@@ -60,20 +56,20 @@ final class FakeTransfers: TransferSender, DownloadMeter, Sendable {
         defer { try? handle.close() }
         var offset = 0
         while offset < data.count {
-            let end = min(offset + chunk, data.count)
+            var end = min(offset + chunk, data.count)
+            if case .atMost(let most) = limit {
+                end = min(end, most + 1)
+            }
             do {
                 try handle.write(contentsOf: data[offset..<end])
             } catch {
                 throw .localFault(.unclassifiedTransportOutcome)
             }
             offset = end
-            let watch = state.withLock { state -> CountWatch? in
-                state.written[path] = max(state.written[path] ?? 0, offset)
-                return state.watches[transfer]
-            }
-            if let watch, watch.passes(Int64(offset)) {
-                watch.end(passed: true)
-                return true
+            state.withLock { $0.written[path] = max($0.written[path] ?? 0, offset) }
+            if case .atMost(let most) = limit, offset > most {
+                try? FileManager.default.removeItem(at: partial)
+                throw .protocolViolation(.tooLarge(limit: most))
             }
         }
         try? handle.close()
@@ -82,7 +78,6 @@ final class FakeTransfers: TransferSender, DownloadMeter, Sendable {
         } catch {
             throw .localFault(.unclassifiedTransportOutcome)
         }
-        return false
     }
 
     /// Returns once at least `count` downloads arrived.
@@ -114,6 +109,8 @@ final class FakeTransfers: TransferSender, DownloadMeter, Sendable {
         let path = request.download.path.encoded + (query.isEmpty ? "" : "?" + query)
         let (answer, woken) = state.withLock { state -> (FakeAnswer, [RequestWaiter]) in
             state.requests.append(path)
+            state.limits.append(request.limit)
+            state.answerLimits.append(request.options.answerLimit)
             let woken = state.waiters.filter { $0.count <= state.requests.count }
             state.waiters.removeAll { $0.count <= state.requests.count }
             let pathOnly = request.download.path.encoded
@@ -164,27 +161,19 @@ final class FakeTransfers: TransferSender, DownloadMeter, Sendable {
             throw failure
         case .chunked(let gate, let chunk):
             let data = await gate.bytes()
-            guard try writeChunks(data, chunk: chunk, into: target.destination, path: path, transfer: progress) else {
-                return DownloadReceipt(
-                    file: target.destination, byteCount: UInt64(data.count), contentType: nil, serverDate: .unknown(.notReportedByServer))
-            }
-            await holdUntilCancelled()
-            throw .cancelled
+            try writeChunks(data, chunk: chunk, into: target.destination, path: path, limit: request.options.answerLimit)
+            return DownloadReceipt(
+                file: target.destination, byteCount: UInt64(data.count), contentType: nil, serverDate: .unknown(.notReportedByServer))
         case .hold:
-            await holdUntilCancelled()
+            let hold = HeldDownload()
+            await withTaskCancellationHandler {
+                await hold.wait()
+            } onCancel: {
+                hold.cancel()
+            }
+            state.withLock { $0.cancellations += 1 }
             throw .cancelled
         }
-    }
-
-    /// Parks until the download is cancelled, then counts the cancellation.
-    private func holdUntilCancelled() async {
-        let hold = HeldDownload()
-        await withTaskCancellationHandler {
-            await hold.wait()
-        } onCancel: {
-            hold.cancel()
-        }
-        state.withLock { $0.cancellations += 1 }
     }
 }
 
@@ -205,65 +194,10 @@ enum FakeAnswer: Sendable {
     /// These bytes installed at the destination at once, then the answer held until `gate` opens: the moment between a
     /// download's file reaching its final name and the repository indexing it (the hash check of an attachment).
     case installedThenHeld(Data, FakeGate)
-    /// Whatever `gate` is opened with, written `chunk` bytes at a time to the partial file beside the destination with
-    /// the count published after each (the coordinator's board), then moved into place; once the watcher's bound is
-    /// passed no more bytes are written and the download is held until cancelled, which leaves the partial file.
+    /// Whatever `gate` is opened with, written `chunk` bytes at a time to the partial file beside the destination, then
+    /// moved into place; the download's answer limit (`SendOptions.answerLimit`) cuts it one byte past, as the
+    /// coordinator does, deleting the partial file and failing as `tooLarge`.
     case chunked(FakeGate, chunk: Int)
-}
-
-/// One watcher of a transfer's counts: its bound and its parked wait.
-private final class CountWatch: Sendable {
-    /// Whether a count passes the watcher's bound.
-    let passes: @Sendable (Int64) -> Bool
-    /// The parked waiter, or how the watch ended before it parked.
-    private let state = Mutex(CountWatchState.open)
-
-    /// A watch of `passes`.
-    init(passes: @escaping @Sendable (Int64) -> Bool) {
-        self.passes = passes
-    }
-
-    /// Parks until `end(passed:)`; answers what it was ended with.
-    func wait() async -> Bool {
-        await TrackedContinuation.wait { (resumer: TrackedResumer<Bool, Never>) in
-            let ended = state.withLock { state -> Bool? in
-                guard case .ended(let passed) = state else {
-                    state = .parked(resumer)
-                    return nil
-                }
-                return passed
-            }
-            if let ended {
-                resumer.resume(returning: ended)
-            }
-        }
-    }
-
-    /// Ends the watch; only the first end counts.
-    func end(passed: Bool) {
-        let parked = state.withLock { state -> TrackedResumer<Bool, Never>? in
-            switch state {
-            case .ended: return nil
-            case .open:
-                state = .ended(passed)
-                return nil
-            case .parked(let resumer):
-                state = .ended(passed)
-                return resumer
-            }
-        }
-        parked?.resume(returning: passed)
-    }
-}
-
-/// The state of a count watch.
-private enum CountWatchState {
-    /// Neither parked nor ended.
-    case open
-    /// Parked.
-    case parked(TrackedResumer<Bool, Never>)
-    /// Ended, passed or not.
-    case ended(Bool)
 }
 
 /// An answer the test opens when it chooses: each download waiting on it gets the bytes then.
@@ -315,12 +249,14 @@ private struct FakeTransfersState {
     var answers: [String: FakeAnswer] = [:]
     /// Requests seen.
     var requests: [String] = []
-    /// Downloads cancelled.
-    var cancellations = 0
+    /// The limit of each request seen.
+    var limits: [DownloadLimit] = []
+    /// The answer limit each download carried.
+    var answerLimits: [AnswerLimit] = []
     /// The most bytes a chunked answer wrote, by path.
     var written: [String: Int] = [:]
-    /// The watchers of counts, by transfer.
-    var watches: [TransferID: CountWatch] = [:]
+    /// Downloads cancelled.
+    var cancellations = 0
     /// Waiters for a request count.
     var waiters: [RequestWaiter] = []
 }

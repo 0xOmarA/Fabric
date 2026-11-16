@@ -1,3 +1,4 @@
+package import FabricCore
 package import AppKit
 package import Foundation
 package import FabricPresentation
@@ -70,7 +71,7 @@ package enum FormHosting {
 
     /// Settings → Storage.
     package static func storage(_ model: StorageSettingsModel) -> NSViewController {
-        NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }).padding(32))
+        NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }, remeasure: { _ in }).padding(32))
     }
 
     /// Settings → Advanced.
@@ -112,10 +113,13 @@ package enum FormHosting {
         return page
     }
 
-    /// The space browser of the space named `spaceName` with `topic`, in a sheet of its own; its close button and
-    /// Escape call `close`.
-    package static func spaceExplorer(_ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, close: @escaping () -> Void) -> NSViewController {
+    /// The space browser of the space named `spaceName` with `topic`, in a sheet of its own; Return on a joined child's
+    /// row hands it to `open`, and its close button and Escape call `close`.
+    package static func spaceExplorer(
+        _ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, open: ((RoomId) -> Void)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
         let page = SpaceBrowserPageController(model: model, spaceName: spaceName, topic: topic, placement: .window(CGSize(width: 820, height: 640)))
+        page.openJoined = open
         page.close = close
         return page
     }

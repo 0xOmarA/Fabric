@@ -107,7 +107,7 @@ struct ExchangeSettlementTests {
         let facts = ExchangeFacts(
             scope: .anonymous(try HomeserverURL(validating: "https://hs.fabric.test")), operation: .getVersions, rateClass: .authentication,
             effect: .read, profile: .standard, epoch: .initial, trace: RequestTrace(id: .random(), attempt: 1), transfer: nil,
-            breaker: .homeserverOnly)
+            breaker: .homeserverOnly, bound: ResponseBounds.bound(profile: .standard, destination: .memory, download: nil))
         return Exchange(id: 1, facts: facts, clock: clock, board: TransferProgressBoard(clock: clock), settled: settled)
     }
 }

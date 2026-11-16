@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricProtocol
 
 /// The one table of how much a received picture or file may cost this Mac (hostile-input audit B4, B5, C11): what a
@@ -13,12 +14,12 @@ package import FabricProtocol
 /// | Copy Image | 50 MP copied, a larger picture scaled down to it; the decode bound above first | nothing copied; the person is told |
 /// | an animation | 1,000 frames | shown as its first frame, still; no frame after the first is read |
 ///
-/// The byte bounds are checked while bytes arrive, from the counts of bytes written that the request layer publishes for
-/// the download (`DownloadMeter`: the first at once, then at most ten a second), and again, exactly, on the finished
-/// file. So a download stops within one count of passing its bound: on disk at most the bound and what arrives in a
-/// tenth of a second, then nothing. They sit below the request layer's own limit for any
-/// download (the server's advertised upload size and a mebibyte, `answers-have-bounds`), which stays the ceiling of a
-/// download that declares nothing.
+/// A byte bound goes with the download as its answer limit (`SendOptions.answerLimit`), so the request layer cuts the
+/// download one byte past it, drops its partial file and fails it as too large; the finished size is checked again,
+/// exactly, and the repository deletes whatever the download left. The bound narrows the request layer's own limit for
+/// any download (the server's advertised upload size and a mebibyte, 4 GiB when it advertises none, FabricNet's
+/// `ResponseBounds`), which stays the ceiling of a download that declares nothing. On disk a download never holds more
+/// than its bound and one byte.
 ///
 /// An encrypted attachment's ciphertext is exactly as long as its plaintext (AES-CTR), so the declared size bounds both.
 ///
@@ -77,6 +78,14 @@ package enum DownloadBound: Sendable, Hashable {
         switch self {
         case .declared(_, let allowed), .undeclared(let allowed): allowed
         case .requestLayer: .max
+        }
+    }
+
+    /// The answer limit a download with this bound carries: at most the allowed bytes, or the request layer's own.
+    package var answerLimit: AnswerLimit {
+        switch self {
+        case .declared(_, let allowed), .undeclared(let allowed): .atMost(bytes: Int(clamping: allowed))
+        case .requestLayer: .kindBound
         }
     }
 

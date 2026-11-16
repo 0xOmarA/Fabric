@@ -234,11 +234,10 @@ final class CountingMediaFiles: FabricUI.MediaFiles {
         let root = try TestScratch.newFolder(named: name)
         let cache = root.appending(path: "cache", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: false)
-        let transfers = EchoingTransfers()
         let repository = MediaRepository(
             MediaDependencies(
                 scope: .account(GalleryIDs.account), homeserver: try ServerName("example.org"), generation: .authenticated,
-                transfers: transfers, meter: transfers, cache: DiskMediaCache(directory: cache.appending(path: "media", directoryHint: .isDirectory)),
+                transfers: EchoingTransfers(), cache: DiskMediaCache(directory: cache.appending(path: "media", directoryHint: .isDirectory)),
                 decoded: DecodedImageCache(caps: DecodedCacheCaps(content: 1 << 20, avatars: 1 << 20)), gate: DecodeGate(), outgoing: NoStagedUploads(),
                 temporary: TemporaryPlaintextArea(root: root.appending(path: "tmp", directoryHint: .isDirectory), processID: 1),
                 time: ManualTimeSource().timeSource))

@@ -60,6 +60,8 @@ nonisolated enum MediaStrings {
     static var kindFile: String { L10n.mediaKindFile() }
     /// The text when a file could not be opened and nothing more is known.
     static var openFailed: String { L10n.mediaOpenFailed() }
+    /// A file that is web content, which no viewer is given.
+    static var openWebContent: String { L10n.mediaOpenWebContent() }
     /// The text when the message names no file to open.
     static var openNoFile: String { L10n.mediaOpenNoFile() }
     /// The text when the download failed on the network.

@@ -1,5 +1,4 @@
 import FabricAPI
-import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricMedia
@@ -43,7 +42,7 @@ struct MediaFixture: Sendable {
             let repository = MediaRepository(
                 MediaDependencies(
                     scope: net.scope, homeserver: try ServerName(net.server.serverName), generation: .authenticated,
-                    transfers: net.coordinator, meter: BoardDownloadMeter(board: net.coordinator.progress), cache: cache, decoded: DecodedImageCache(), gate: DecodeGate(),
+                    transfers: net.coordinator, cache: cache, decoded: DecodedImageCache(), gate: DecodeGate(),
                     outgoing: NothingStaged(), temporary: area, time: clocks.timeSource))
             let fixture = MediaFixture(net: net, repository: repository, cache: cache, area: area, clocks: clocks, scratch: scratch)
             return try await withThrowingTaskGroup(of: Void.self) { group in

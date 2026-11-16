@@ -30,8 +30,8 @@ struct ReceivedMediaBoundsTests {
         return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { !$0.hasPrefix("index") && $0 != "tmp" }
     }
 
-    /// An encrypted image's automatic fetch declares 500,000 bytes and the server serves 40 MB: once the published count
-    /// passes 565,536 bytes the download is cut (at most one 1 MiB piece past it reaches the disk), the views see it
+    /// An encrypted image's automatic fetch declares 500,000 bytes and the server serves 40 MB: the download carries
+    /// 565,536 bytes as its answer limit and is cut one byte past it (the request layer's cut), the views see it
     /// failed as larger than declared, retried only on user action, and the cache folder holds nothing of it, no partial
     /// file to resume either.
     @Test func aDownloadFarOverItsDeclaredSizeIsCutAtTheBoundAndNothingIsKept() async throws {
@@ -51,8 +51,8 @@ struct ReceivedMediaBoundsTests {
 
             // Assert
             #expect(failed == .failed(.largerThanAllowed(.declared(declared, allowed: 565_536)), .onUserAction))
-            #expect(harness.transfers.written(RepositoryHarness.downloadPath("liar")) <= 565_536 + Self.chunk)
-            #expect(harness.transfers.cancellations == 1)
+            #expect(harness.transfers.written(RepositoryHarness.downloadPath("liar")) == 565_536 + 1)
+            #expect(harness.transfers.answerLimits == [.atMost(bytes: 565_536)])
             #expect(Self.leftovers(in: harness) == [])
         }
     }
@@ -96,7 +96,8 @@ struct ReceivedMediaBoundsTests {
 
             // Assert
             #expect(failed == .failed(.largerThanAllowed(.undeclared(allowed: 8 << 20)), .onUserAction))
-            #expect(harness.transfers.written(RepositoryHarness.downloadPath("thumb")) <= (8 << 20) + Self.chunk)
+            #expect(harness.transfers.written(RepositoryHarness.downloadPath("thumb")) == (8 << 20) + 1)
+            #expect(harness.transfers.answerLimits == [.atMost(bytes: 8 << 20)])
             #expect(Self.leftovers(in: harness) == [])
         }
     }

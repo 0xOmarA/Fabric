@@ -32,7 +32,7 @@ extension SignInFlows {
         do throws(AuthorizationAttemptError) {
             attempt = try AuthorizationAttempt.begin(
                 metadata: metadata, clientId: clientId, redirectURI: OAuthRedirect.oauthCallback(channel: channel),
-                deviceId: device, intent: intent)
+                deviceId: device, intent: intent, scopeNames: scopeNames(on: homeserver))
         } catch {
             throw .attempt(error)
         }
@@ -142,7 +142,7 @@ extension SignInFlows {
         for attempt: borrowing AuthorizationAttempt, presentationsLeft: Int
     ) async throws(OAuthFailure) -> AuthorizationCode {
         guard presentationsLeft > 0 else {
-            throw .malformedCallback
+            throw .callbackOfAnotherAttempt
         }
         let result: WebAuthResult
         do throws(WebAuthFailure) {

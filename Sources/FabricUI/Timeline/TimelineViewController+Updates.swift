@@ -8,9 +8,22 @@ internal import FabricTextLayout
 /// Anchored updates (ES 1.8.5): applying a new list of rows, a new width or a new row context without moving what the
 /// user reads, and giving focus back to the same item when its view was replaced.
 extension TimelineViewController {
+    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`).
+    static func senderNames(in items: [TimelineItem]) -> [UserId: UserText] {
+        var names: [UserId: UserText] = [:]
+        for item in items {
+            guard let header = TimelineRowHeader.header(of: item.content), case .named(let name) = header.senderLabel else {
+                continue
+            }
+            names[header.sender] = name
+        }
+        return names
+    }
+
     /// Applies `target` to the table in one update, keeping the reading position and the focused item.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
+        environment.textLayout.names.learn(people: Self.senderNames(in: target))
         applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
@@ -200,6 +213,15 @@ extension TimelineViewController {
         for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) && inlineEdit?.item != displayed[index].id {
             let item = displayed[index]
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
+                // A picture or a video without text follows the column too (its tile is fitted to it), so its recorded
+                // height follows the width as the tile it draws does.
+                if Self.followsWidthWithoutText(item) {
+                    heights[item.id] = height(of: item, width: width, key: model.key)
+                    changed.insert(index)
+                    if let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let configuration = configuration(at: index) {
+                        view.configure(configuration)
+                    }
+                }
                 continue
             }
             let text = environment.textLayout.measureNow(row, in: model.key)
@@ -210,6 +232,15 @@ extension TimelineViewController {
         }
         table.noteHeightOfRows(withIndexesChanged: changed)
         rowHeightsChanged()
+    }
+
+    /// Whether `item`'s row has no text to measure and still changes height with the column: a picture or a video, whose
+    /// tile is fitted to the column, and an echo of one sent without words.
+    static func followsWidthWithoutText(_ item: TimelineItem) -> Bool {
+        switch TimelineRowMetrics.kind(of: item) {
+        case .media, .echo: true
+        case .message, .file, .notice, .poll, .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: false
+        }
     }
 
     /// Whether an update keeps the viewport at the last row: the viewport's bottom is at it and the shown window holds the
