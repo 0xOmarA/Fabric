@@ -39,6 +39,9 @@ struct EncryptionTurnedOnCapabilityTests {
             let tab = try await app.openSettings()
             let held = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: Self.echo, until: .release))
             _ = try await bob.sendText("the long poll in flight returns with this", to: room)
+            // The listener's long polls are virtual: the one in flight ends when the time line passes its 30 s timeout,
+            // never on the wall clock (waiting for it on the wall clock cost 90 s on tuwunel and 35 s on Synapse).
+            try await scenario.server.timeline.advance(by: .seconds(31))
             _ = try await app.listener.awaitPending(.holdsNamed(Self.echo), .atLeast(1))
 
             // Act
