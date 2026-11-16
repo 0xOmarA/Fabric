@@ -2,7 +2,7 @@
 import FabricCore
 import FabricJSON
 import FabricTestScratchTesting
-import FabricVoIP
+@testable import FabricVoIP
 import Testing
 
 /// Fabric's session machine and WebRTC engine against the aiortc call peer, an independent implementation of the
@@ -173,7 +173,8 @@ import Testing
     /// aiortc trickles its candidates the way a client that trickles does (v1.19 `m.call.candidates`): its invite or
     /// answer carries no `a=candidate` line, and its candidates follow in `m.call.candidates` events after it. Fabric as
     /// callee holds the caller's candidates while the invite rings and adds them once its answer is made; as caller it
-    /// adds the callee's candidates that arrive after the answer. Media flows both ways, and the remote candidate of
+    /// adds the callee's candidates that arrive after the answer. Fabric answers only once the invite's candidates are
+    /// held, so the held ones are what its answer adds. Media flows both ways, and the remote candidate of
     /// Fabric's selected pair is one aiortc signalled (`host`), not one WebRTC learnt only from aiortc's connectivity
     /// checks (`prflx`), which is what a call reaches when Fabric drops the trickled candidates: the checks alone still
     /// connect two hosts on one Mac, but a caller behind a NAT would never be reached.
@@ -189,7 +190,12 @@ import Testing
             case .callee:
                 _ = try await rig.peer.send(
                     "call", ["room": .string(CallRig.roomText), "video": true, "invitee": .string(CallRig.fabricUser)])
-                let invite = try await rig.session { if case .incoming = $0 { true } else { false } }
+                let invite = try await rig.session { phase in
+                    guard case .incoming(let incoming) = phase else {
+                        return false
+                    }
+                    return !incoming.buffered.isEmpty
+                }
                 await rig.registry.answer(in: rig.room, capture: Self.syntheticVideo)
                 media = try await rig.mediaSession(of: invite.call)
             case .caller:
