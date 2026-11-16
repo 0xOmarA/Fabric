@@ -47,14 +47,28 @@ struct ClearSendGuardKindsTests {
     /// expected encrypted, or while its store cannot be read; the send is planned again.
     @Test(arguments: Carried.allCases, Refusal.allCases)
     func frozenBytesInClearNeverLeave(_ carried: Carried, _ refusal: Refusal) async throws {
-        try await Self.refuses(carried, at: .transmit, refusal)
+        // Arrange
+        let point = try await Self.stepped(carried, to: .transmit, refusal)
+
+        // Act
+        let attempt = try await point.attempt(refusal)
+
+        // Assert
+        Self.check(attempt, of: point, "\(carried) at transmit when \(refusal)")
     }
 
     /// A file or thumbnail about to go up in plaintext never reaches the server once the room is or is expected encrypted,
     /// or while its store cannot be read; the send is planned again.
     @Test(arguments: Carried.allCases.flatMap { carried in carried.uploads.map { Upload(carried: carried, part: $0) } }, Refusal.allCases)
     func plaintextUploadsNeverLeave(_ upload: Upload, _ refusal: Refusal) async throws {
-        try await Self.refuses(upload.carried, at: upload.part.step, refusal)
+        // Arrange
+        let point = try await Self.stepped(upload.carried, to: upload.part.step, refusal)
+
+        // Act
+        let attempt = try await point.attempt(refusal)
+
+        // Assert
+        Self.check(attempt, of: point, "\(upload.testDescription) when \(refusal)")
     }
 
     /// Once the room's encryption arrived, the send planned again uploads only ciphertext and is planned encrypted: the
@@ -92,33 +106,30 @@ struct ClearSendGuardKindsTests {
         #expect(harness.server.puts.isEmpty)
     }
 
-    /// Queues `carried`, steps it to `step` in a room confirmed unencrypted, applies `refusal`, runs `step` and checks that
-    /// nothing went out and that the send goes back to its prerequisites.
-    static func refuses(_ carried: Carried, at step: SendRoomEventStep, _ refusal: Refusal) async throws {
-        // Arrange
+    /// Queues `carried` in a room confirmed unencrypted, steps it to just before `step`, and makes the store say `refusal`.
+    static func stepped(_ carried: Carried, to step: SendRoomEventStep, _ refusal: Refusal) async throws -> SteppedSend {
         let harness = try await SendHarness.make(binding: .bound, storage: refusal.storage)
         let staged = try carried.staged(into: harness.staging)
         let send = try carried.command(staged)
         try await harness.submit(send)
         let stepper = try await SendStepper.start(send.transaction, in: harness)
         let payload = try await stepper.run(until: step)
-        let before = (puts: harness.server.puts.count, uploads: harness.server.uploads.count)
+        let point = SteppedSend(
+            harness: harness, stepper: stepper, step: step, payload: payload, puts: harness.server.puts.count, uploads: harness.server.uploads.count)
         try await refusal.apply(to: harness)
+        return point
+    }
 
-        // Act
-        let response = try await stepper.kind.runRemote(step, payload, trace: TraceID.random())
-        try refusal.lift(from: harness)
-        let recorded = try await harness.write { txn throws(StoreFailure) in try stepper.kind.record(step, response, payload, in: &txn) }
-
-        // Assert
-        #expect(harness.server.puts.count == before.puts, "no event was sent")
-        #expect(harness.server.uploads.count == before.uploads, "no file went up")
-        guard case .clearRefused = response else {
-            Issue.record("\(carried) at \(step) was not refused when \(refusal): \(response)")
+    /// Checks that `attempt` sent nothing and planned the send again from its prerequisites.
+    static func check(_ attempt: SteppedAttempt, of point: SteppedSend, _ what: String) {
+        #expect(point.harness.server.puts.count == point.puts, "no event was sent: \(what)")
+        #expect(point.harness.server.uploads.count == point.uploads, "no file went up: \(what)")
+        guard case .clearRefused = attempt.response else {
+            Issue.record("\(what): not refused: \(attempt.response)")
             return
         }
-        guard case .next(.awaitPrerequisites, let next) = recorded else {
-            Issue.record("the refused send was not planned again: \(recorded)")
+        guard case .next(.awaitPrerequisites, let next) = attempt.recorded else {
+            Issue.record("\(what): the refused send was not planned again: \(attempt.recorded)")
             return
         }
         #expect(next.stage == .fresh)
@@ -338,6 +349,41 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         /// Never by the send path's room event, for this reason.
         case notThisPath(String)
     }
+}
+
+/// A send stepped to just before the request that would carry its bytes, with the server's counts then.
+struct SteppedSend {
+    /// The harness.
+    let harness: SendHarness
+    /// The send's stepper.
+    let stepper: SendStepper
+    /// The step about to run.
+    let step: SendRoomEventStep
+    /// The payload it runs with.
+    let payload: SendRoomEventPayload
+    /// The events the server had received.
+    let puts: Int
+    /// The files the server had received.
+    let uploads: Int
+
+    /// Runs the step as the engine would, then lets the store be read again and records the step's answer.
+    func attempt(_ refusal: Refusal) async throws -> SteppedAttempt {
+        let kind = stepper.kind
+        let response = try await kind.runRemote(step, payload, trace: TraceID.random())
+        try refusal.lift(from: harness)
+        let step = step
+        let payload = payload
+        let recorded = try await harness.write { txn throws(StoreFailure) in try kind.record(step, response, payload, in: &txn) }
+        return SteppedAttempt(response: response, recorded: recorded)
+    }
+}
+
+/// What the step answered and what its recording planned.
+struct SteppedAttempt {
+    /// The step's answer.
+    let response: SendResponse
+    /// The recording's result.
+    let recorded: StepResult<SendRoomEventStep, SendRoomEventPayload>
 }
 
 /// The files a case staged, with their plaintexts.
