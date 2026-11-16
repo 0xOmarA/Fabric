@@ -58,6 +58,31 @@ struct CriticPacketTests {
         #expect(refusedInRun == .failure(.referencesInsideRenderRun(run.url.path)))
     }
 
+    /// A run folder that several suites share holds their Slack comparison pictures beside a surface's renders: the
+    /// packet lists the renders alone and is built, where a comparison picture, which has no sidecar, would otherwise
+    /// fail it as an unreadable sidecar.
+    @Test func criticPacketSkipsComparisonPicturesInASharedRun() throws {
+        // Arrange
+        let library = try TestScratch.newFolder(named: "design-refs-slack")
+        _ = try Self.standInCaptures(in: library, names: ReferenceMapping.captures(for: "s3").map(\.id))
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        let window = FixtureWindows.make()
+        let output = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "s3", state: "no-selection", appearance: .dark)), into: run)
+        let surface = output.png.deletingLastPathComponent()
+        for name in ["row-19-notifications-line.dark.side-by-side.png", "owner-01-dm-messages.side-by-side.png", "slack-039-about.reference.png"] {
+            try FileManager.default.copyItem(at: output.png, to: surface.appending(path: name))
+        }
+        let request = CriticPacketRequest(
+            surface: "s3", subjects: ["s3"], specSections: ["DESIGN.md 3.3"], run: run, references: ReferenceLibrary.open(library),
+            repository: DesignRepository.root, findings: [])
+
+        // Act
+        let packet = Result { () throws(CriticPacketFailure) in try CriticPacketBuilder.build(request) }
+
+        // Assert
+        #expect(try packet.get().renders.map(\.png.lastPathComponent) == [output.png.lastPathComponent])
+    }
+
     /// Stand-in captures, one per `area/NNN` name, at `library/<area>/<NNN>-stand-in.png`, each with bytes no other file
     /// has; returns each name's SHA-256.
     static func standInCaptures(in library: URL, names: [String]) throws -> [String: String] {
