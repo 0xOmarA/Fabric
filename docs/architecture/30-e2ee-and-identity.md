@@ -615,6 +615,19 @@ CREATE TABLE key_share (                 -- the key-distribution outbox (C39)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX key_share_open ON key_share (state, session_id);
 
+CREATE TABLE retired_outbound (          -- a replaced session some device is still owed (1.19), version 10
+  session_id     TEXT    PRIMARY KEY,
+  room_nid       INTEGER NOT NULL,
+  state          BLOB    NOT NULL,       -- sealed MegolmOutboundState at the replacement (its signing key)
+  initial_key    BLOB    NOT NULL,       -- sealed session key at index 0, which late shares advance
+  created_at     INTEGER NOT NULL,
+  messages       INTEGER NOT NULL,
+  rotation       BLOB    NOT NULL,
+  shared_history INTEGER NOT NULL,
+  retired_at     INTEGER NOT NULL        -- ServerInstant ms; discarded undelivered a week later
+) STRICT;
+CREATE INDEX retired_outbound_by_room ON retired_outbound (room_nid);
+
 CREATE TABLE withheld_share (            -- every device a session's key was withheld from, kept after rotation (1.18), version 7
   session_id     TEXT    NOT NULL,       -- written with the withheld key_share row; removed when a late share covers its from_index, else readable_from is set
   user_nid       INTEGER NOT NULL,       -- never removed at rotation: a sent message's menu names who cannot read it
@@ -2465,6 +2478,24 @@ index. Each encryption advances the ratchet and commits the successor with
 the ciphertext and transaction ID before the request can be issued (E2,
 BB-A12); only the owner can call `encrypt` (backbone 3.4), so no second
 process can reuse an index (C41).
+
+Replacement keeps what is owed (module version 10): when the replaced session
+still owes a device its key (a share `pending`, or `withheldRetrying` after an
+`m.no_olm` notice that said the key follows) or has deferred recipients, it is
+copied into `retired_outbound` (its ratchet for the signing key and its
+index-0 key, sealed under that table) and those rows stay; every other row of
+it goes. `e2ee.completeShares` serves a retired session to exactly the devices
+it still owes that qualify now, never to a later member, each from its
+recorded `from_index`; any completion of a room serves the room's current
+session and every retired one, since one claim may be the only channel a
+device gets. A retired session goes once nothing is owed (the owed shares are
+encrypted into their to-device requests, which go out by their own retries,
+or dropped because their device no longer qualifies) and, undelivered, at the
+room's first replacement a week after it was retired. A deferred recipient's
+list arriving wakes the retired sessions that wait for it too
+(`DeferredShareWake`). Before version 10 a replacement (a restart, a leave,
+100 messages, a week) deleted the owed rows and the index-0 key, and the
+device told "the key follows" never got it (the audit's A-1).
 
 ### 1.20 Decryption, replay guard, undecryptable index and late keys
 
