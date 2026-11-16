@@ -546,9 +546,11 @@ package final class SettingsAccountModels {
             // actor and shown in the Photo sheet, and nothing is uploaded before its Save.
             tasks.spawn { [weak self] in
                 guard let image = await ProfileSettings.preview(of: file) else {
+                    Log.ui.notice("profile photo: the chosen file is not a picture Fabric reads")
                     self?.ended { AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: $0) }
                     return
                 }
+                Log.ui.notice("profile photo: the Photo sheet opens with the chosen picture")
                 self?.form.showPhotoSheet(ProfilePhotoDraft(file: file, image: image))
             }
         case .savePhoto(let crop):
