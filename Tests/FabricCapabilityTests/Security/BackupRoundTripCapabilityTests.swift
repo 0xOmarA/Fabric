@@ -1,3 +1,4 @@
+import FabricAppRole
 import FabricCore
 import FabricE2EE
 import FabricJSON
