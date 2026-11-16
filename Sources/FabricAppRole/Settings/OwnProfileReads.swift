@@ -25,9 +25,15 @@ internal import os
 /// before, on the injected clock, so switching between apps all day sends at most one read per 5 minutes per account,
 /// and none while the person stays in Fabric; a read already under way is joined, never doubled.
 ///
+/// A read of the follower that failed for a reason that may pass (no network yet at a launch at login, no answer, a
+/// rate limit, a 5xx, an unreadable answer) is tried again, under `OwnProfileRetryRule.growing`, after 2 s, 4 s, 8 s and
+/// so on, capped at 600 s, until a read loads or fails for good: so the rail and the account menus do not stay without
+/// the person's name and photo for a whole session in Fabric, and a server that stays unreachable is asked at most once
+/// every 10 minutes. Any other read that sends cancels the pending retry and decides afresh.
+///
 /// ```swift
 /// let reads = OwnProfileReads(feed: feed, read: { await OwnProfileReads.profile(of: user, account: key, sender: sender) },
-///     stored: { ... }, activations: .spaced(by: { time.continuousNow }))
+///     stored: { ... }, activations: .spaced(by: { time.continuousNow }), retries: .growing(on: time.continuous))
 /// let registration = reads.observe { state, occasion in show(state) }
 /// reads.startFollowing()
 /// ```
@@ -63,17 +69,29 @@ package final class OwnProfileReads {
     package private(set) var activations = OwnProfileActivations()
     /// The least time from the end of one read to an activation's read (`OwnProfileActivationSpacing.interval`).
     package static let activationSpacing = OwnProfileActivationSpacing.interval
+    /// Whether, and on which clock, a read that failed for a passing reason is tried again.
+    private let retryRule: OwnProfileRetryRule
+    /// The retry waiting out its backoff; nil while none is.
+    private var retry: ModelTask?
+    /// The reads in a row that failed for a passing reason, which set the next retry's backoff.
+    private var failedReads = 0
+
+    /// Whether a retry waits out its backoff (tests).
+    package var retryPending: Bool {
+        retry != nil
+    }
 
     /// Reads made by `read` that follow `feed`'s membership commits through `stored`, and the app's activations by
     /// `activations`.
     package init(
         feed: ChangeFeed, read: @escaping @Sendable () async -> OwnProfileState, stored: @escaping @Sendable () async -> StoredMemberProfile?,
-        activations rule: OwnProfileActivationRule
+        activations rule: OwnProfileActivationRule, retries: OwnProfileRetryRule = .never
     ) {
         self.feed = feed
         reader = read
         self.stored = stored
         activationRule = rule
+        retryRule = retries
         tasks = ModelTasks(census: feed.census)
     }
 
@@ -195,6 +213,8 @@ package final class OwnProfileReads {
         }
         joined = []
         sent += 1
+        retry?.cancel()
+        retry = nil
         let state = await reader()
         let waiting = joined ?? []
         joined = nil
@@ -202,6 +222,7 @@ package final class OwnProfileReads {
             lastEnded = now()
         }
         latest = state
+        scheduleRetry(after: state)
         for listener in listeners.values {
             listener(state, occasion)
         }
@@ -209,6 +230,65 @@ package final class OwnProfileReads {
             resumer.resume(returning: state)
         }
         return state
+    }
+}
+
+extension OwnProfileReads {
+    /// After a read that ended in `state`: a passing failure while the follower runs waits out the best-effort backoff of
+    /// the failures in a row (2 s doubling, capped at 600 s) and reads again; anything else ends the run of failures.
+    private func scheduleRetry(after state: OwnProfileState) {
+        guard following, case .growing(let clock) = retryRule, case .failed(let notice) = state, notice.mayPass else {
+            failedReads = 0
+            return
+        }
+        failedReads = min(failedReads + 1, 30)
+        let delay = OwnProfileRetryRule.delay(afterFailedReads: failedReads)
+        retry = tasks.spawnCancellable { [weak self] in
+            do {
+                try await clock.sleep(for: delay)
+            } catch {
+                return
+            }
+            await self?.retried()
+        }
+    }
+
+    /// The retry's backoff passed: it reads again, as no longer pending, so the read it sends does not cancel it.
+    private func retried() async {
+        guard !Task.isCancelled else {
+            return
+        }
+        retry = nil
+        _ = await read(.asked)
+    }
+}
+
+/// Whether the own profile's reads try a read that failed for a passing reason again.
+nonisolated package enum OwnProfileRetryRule: Sendable {
+    /// After 2 s, 4 s, 8 s and so on of `clock` (the process's injected continuous clock), capped at 600 s, while the
+    /// follower runs.
+    case growing(on: any Clock<Duration>)
+    /// Never: reads of a backend that is not the account's shared one.
+    case never
+
+    /// The wait after `failed` reads in a row failed for a passing reason: the best-effort backoff without jitter.
+    package static func delay(afterFailedReads failed: Int) -> Duration {
+        RetryPolicy.backoff(profile: .bestEffort, attempt: (try? RetryAttempt(failed)) ?? .first, jitter: .none)
+    }
+}
+
+/// Whether a failed read of the own profile is worth trying again.
+extension ConnectionNotice {
+    /// Whether the failure may pass by itself, so the read is worth trying again: nothing reached the server, no answer
+    /// came, a rate limit, a server error, or an unreadable answer (a captive network's page). A refusal, a session that
+    /// needs the person, a restriction, a cancellation or a fault does not.
+    fileprivate var mayPass: Bool {
+        switch self {
+        case .offline, .noAnswer, .rateLimited, .serverUnavailable, .unreadableAnswer:
+            true
+        case .refused, .sessionNeedsAttention, .accountRestricted, .cancelled, .internalFault, .authenticationUnavailable:
+            false
+        }
     }
 }
 

@@ -97,7 +97,7 @@ extension MainWindowController: MenuCommandHandling {
             lockedSlots.state == .active && selectedRowOffers(.react)
         case .startVoiceCall, .startVideoCall, .shareMyScreen:
             lockedSlots.state == .active && canPerformCall(command)
-        case .showCallWindow:
+        case .showCallWindow, .answerCall, .declineCall:
             canPerformCall(command)
         case .togglePin, .toggleLowPriority, .toggleAlerts:
             lockedSlots.state == .active && menuRules.isEnabled(command)
@@ -156,7 +156,7 @@ extension MainWindowController: MenuCommandHandling {
         case .replyInThread: messageTimeline.replyInThreadToMessage(nil)
         case .react: messageTimeline.reactToMessage(nil)
         case .help: openHelp()
-        case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow: performCall(command)
+        case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow, .answerCall, .declineCall: performCall(command)
         }
     }
 

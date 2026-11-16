@@ -53,6 +53,12 @@ package enum UndecryptableStore {
         try txn.execute(UndecryptableDelete.one, event, effect: effect)
     }
 
+    /// Makes every undecryptable event of `session` wait for its key again, whatever its reason: the session's held copy
+    /// was replaced by one whose ratchet does not meet it (EI 1.21), so what the old copy made of them says nothing.
+    static func awaitKeyAgain(_ session: FabricCore.MegolmSessionId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(AwaitAgain.bySession, session.rawValue, effect: .bookkeeping)
+    }
+
     /// The events of `session` a copy starting at `heldFrom` can change, most urgent first, at most `limit`:
     /// every row whose reason waits for a key, and `ratchetedPastIndex` rows whose recorded first index is
     /// later than `heldFrom`.
@@ -221,6 +227,21 @@ private enum UndecryptableByEvent: StoreQuery {
 
     /// Read for every rendered undecryptable event.
     var heat: StatementHeat { .hot }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Sets every row of one session back to waiting for its key.
+private enum AwaitAgain: StoreStatement {
+    /// By session.
+    case bySession
+
+    /// The session.
+    typealias Bindings = String
+
+    /// The SQL; 1 is `keyNotYetReceived`.
+    var sql: StaticString { "UPDATE undecryptable SET reason = 1, reason_detail = NULL WHERE session_id = ?" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

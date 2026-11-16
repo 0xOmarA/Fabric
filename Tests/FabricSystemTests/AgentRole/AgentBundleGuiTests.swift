@@ -114,17 +114,12 @@ enum DataJobProbe {
 
     /// The job's estimate.
     static func total(_ store: String) throws -> Int64 {
-        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", store, "SELECT total FROM migration_job WHERE job_id = 'suite.footprint'"])
-        guard let total = Int64(outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw AgentRigError.tool("the fixture job has no row: \(outcome.standardOutput)")
-        }
-        return total
+        try StoreToolRead.integer("SELECT total FROM migration_job WHERE job_id = 'suite.footprint'", in: store)
     }
 
     /// Whether the job still has its row (the chunk that finishes it deletes it).
     static func isRunning(_ store: String) throws -> Bool {
-        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", store, "SELECT count(*) FROM migration_job WHERE job_id = 'suite.footprint'"])
-        return outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines) != "0"
+        try StoreToolRead.integer("SELECT count(*) FROM migration_job WHERE job_id = 'suite.footprint'", in: store) != 0
     }
 }
 

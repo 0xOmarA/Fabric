@@ -21,6 +21,7 @@ import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -107,38 +108,18 @@ class Oracle(Lines):
         return self.request({"cmd": command, "args": args}, timeout)
 
 
-class NioHost(Lines):
-    """One matrix-nio peer host (Tests/Peers/nio/peer_host.py) with the EI extensions on every peer."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with the EI extensions."""
 
     def __init__(self, t: Row):
-        super().__init__(t, [str(PEERS / "nio" / "peer_host.py")], "nio-host")
-        self.count = 0
-
-    def open(self, user: matrix.User, device_name: str) -> "NioPeer":
-        """A nio device of `user`, signed in with the password (a device of its own), its keys uploaded."""
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer", "args": {"extensions": [str(EI)]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.call("sync_once", timeout_ms=0)
-        peer.drain()  # the EI driver captures to-device events from its first call on
-        return peer
+        super().__init__(t, (nio_peers.EI,))
 
 
-class NioPeer:
-    """One nio device. Its sync is driven by the row (the EI commands sync by themselves), never by nio's own loop."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+NioPeer = nio_peers.NioPeer
 
-    def drain(self) -> List[Dict[str, Any]]:
-        """Syncs once and returns every to-device event the EI driver captured and no one took yet."""
-        return self.call("ext_ei_verify_drain", timeout_s=0)["events"]
+
 
 
 # The spec's SAS emoji table (client-server API, "SAS method: emoji"), index -> (emoji, name): written from the spec,

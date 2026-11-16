@@ -195,9 +195,10 @@ def maths_message(plain: str, html: str) -> Dict[str, Any]:
 def b22(t: Row) -> None:
     """bob sends, over the API, messages whose `formatted_body` carries `data-mx-maths` (spec `instant_messaging`,
     mathematical messages): a block formula, an inline formula, and a block whose TeX the app cannot set, whose
-    fallback must be drawn instead. A formula's label reads its source either way, so the check is the row's height in
-    Accessibility against controls bob sends as plain text with the same paragraphs: a typeset display fraction or a
-    three-row matrix is taller by more than a line; the fallback of three paragraphs is three lines tall."""
+    fallback must be drawn instead. A typeset formula's label reads its source, so the check of the drawing is the row's
+    height in Accessibility against controls bob sends as plain text with the same paragraphs: a typeset display
+    fraction or a three-row matrix is taller by more than a line; the fallback of three paragraphs is three lines tall.
+    The fallback's label must read the fallback it draws, and not the source (DESIGN C41)."""
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
@@ -254,6 +255,7 @@ def b22(t: Row) -> None:
     verdicts.check(height["fallback"] - height["one line"] > 1.5 * line,
                    f"the formula the app cannot set shows its three-paragraph fallback: {height['fallback']:.0f} pt "
                    f"against {height['one line']:.0f} pt for two paragraphs")
-    verdicts.check("first" in found["fallback"]["description"] and "third" in found["fallback"]["description"],
-                   f"the fallback's label reads the fallback the row draws: “{found['fallback']['description']}”")
+    verdicts.check("first" in found["fallback"]["description"] and "third" in found["fallback"]["description"]
+                   and UNKNOWN not in found["fallback"]["description"],
+                   f"the fallback's label reads the fallback the row draws, not its source: “{found['fallback']['description']}”")
     verdicts.finish()
