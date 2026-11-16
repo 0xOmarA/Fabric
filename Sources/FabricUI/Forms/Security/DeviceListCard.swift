@@ -306,7 +306,7 @@ package struct DeviceListCard: View {
                 HStack(spacing: 8) {
                     Button(DeviceListCopy.rename) { perform(.rename(selected.id)) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.rename)
                     if offersSignOut, !selected.isCurrent {
-                        Button(DeviceListCopy.signOut) { perform(.signOut(selected.id)) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(DeviceListCopy.signOut)
+                        Button(DeviceListCopy.signOut) { perform(.signOut(selected.id)) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(DeviceListCopy.signOut)
                     }
                 }
             }

@@ -95,6 +95,8 @@ package struct NotificationTextRenderer: Sendable {
             return fabricTitled(body: L10n.healthNoticeAccountPaused(account: account.user.rawValue, resolver: resolver))
         case .agentPaused:
             return fabricTitled(body: L10n.healthNoticeAgentPaused(resolver: resolver))
+        case .agentUpdated:
+            return fabricTitled(body: L10n.healthNoticeAgentUpdated(resolver: resolver))
         }
     }
 

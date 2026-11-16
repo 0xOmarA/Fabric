@@ -785,7 +785,7 @@ struct AccountInformationTab: View {
         let guest = facts.account.isGuest
         VStack(alignment: .leading, spacing: 0) {
             if guest, facts.createAccount {
-                PrefsButtonRow([PrefsButton(AccountFormCopy.createAccount) { model.perform(.createAccount) }])
+                PrefsButtonRow([PrefsButton(AccountFormCopy.createAccount, reach: .others) { model.perform(.createAccount) }])
                 PrefsText(AccountFormCopy.guestLine, role: .prefsHelp, colour: .fixed(.metaText))
                 PrefsSectionDivider()
             }
@@ -950,7 +950,7 @@ struct AccountInformationTab: View {
     private func departures(_ facts: AccountFormFacts) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if facts.signOut {
-                Button(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut) { model.perform(.signOut) }.buttonStyle(PrefsButtonStyle())
+                Button(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut) { model.perform(.signOut) }.buttonStyle(PrefsButtonStyle()).firstClick(.others)
                     .accessibilityLabel(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut)
                     .disabled(facts.removalBlocked)
                 if facts.removalBlocked {
@@ -958,10 +958,10 @@ struct AccountInformationTab: View {
                 }
             }
             if facts.signOutAll {
-                Button(AccountFormCopy.signOutAll) { model.perform(.signOutAll) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.signOutAll)
+                Button(AccountFormCopy.signOutAll) { model.perform(.signOutAll) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).accessibilityLabel(AccountFormCopy.signOutAll)
             }
             if facts.deactivate {
-                Button(AccountFormCopy.deactivate) { model.perform(.deactivate) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.deactivate)
+                Button(AccountFormCopy.deactivate) { model.perform(.deactivate) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).accessibilityLabel(AccountFormCopy.deactivate)
             }
         }
     }
@@ -1082,7 +1082,7 @@ package struct ChangePasswordSheet: View {
                 Button(AccountFormCopy.continueTitle) {
                     model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
                 }
-                .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
                 .disabled(sending || new.isEmpty || new != verify)
             }
