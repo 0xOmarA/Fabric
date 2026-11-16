@@ -223,7 +223,7 @@ struct ReadMarkerCapabilityTests {
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         return TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed,
-            scheduler: frames, pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: FreshnessBoard(),
+            scheduler: frames, pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: FreshnessBoard(),
             warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
     }

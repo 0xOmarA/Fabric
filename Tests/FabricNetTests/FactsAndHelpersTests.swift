@@ -139,12 +139,12 @@ struct FactsAndHelpersTests {
     }
 
     /// The schedule: acquisition always, wake after an hour of awake time, the app every six hours, the agent
-    /// never on a timer.
+    /// never on a timer, a due retry in both roles.
     @Test func factsScheduleFollowsRoleAndAwakeTime() {
         // Arrange
         let cases: [ServerFactsTrigger] = [
             .ownershipAcquired, .wake(awakeSinceRefresh: .seconds(3_599)), .wake(awakeSinceRefresh: .seconds(3_600)),
-            .periodic(awakeSinceRefresh: .seconds(21_600)),
+            .periodic(awakeSinceRefresh: .seconds(21_600)), .retryDue,
         ]
 
         // Act
@@ -152,8 +152,32 @@ struct FactsAndHelpersTests {
         let agent = cases.map { ServerFactsSchedule.decide($0, role: .agent) }
 
         // Assert
-        #expect(app == [.refreshNow, .notDue, .refreshNow, .refreshNow])
-        #expect(agent == [.refreshNow, .notDue, .refreshNow, .notDue])
+        #expect(app == [.refreshNow, .notDue, .refreshNow, .refreshNow, .refreshNow])
+        #expect(agent == [.refreshNow, .notDue, .refreshNow, .notDue, .refreshNow])
+    }
+
+    /// A refresh whose `/versions` read fails for a passing reason (no path, 503, 429, a timeout) while nothing is known
+    /// of it awaits a retry; a refusal for good, a value known before, or a read answered settles.
+    @Test(arguments: [
+        (NetworkFailure.connectivity(.noPath), FactsSettlement.awaitingRetry), (.serverUnavailable(status: 503), .awaitingRetry),
+        (.rateLimited(retryAfter: nil), .awaitingRetry), (.outcomeUnknown(.timedOutAfterSend), .awaitingRetry),
+        (.rejected(.forbidden, status: 403), .settled), (.rejected(.unrecognized, status: 404), .settled),
+    ])
+    func aPassingFailureOfAnUnknownFactAwaitsARetry(failure: NetworkFailure, settlement: FactsSettlement) async throws {
+        // Arrange
+        let sender = FailingVersions(failure: failure)
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let known = ServerFactValues(
+            versions: .known(SupportedVersions(versions: ["v1.11"])), capabilities: .confirmedAbsent,
+            mediaConfig: .confirmedAbsent, authMetadata: .confirmedAbsent)
+
+        // Act
+        let fromNothing = await ServerFactsJob(sender: sender).refresh(account: account, previous: .neverFetched, trace: .random())
+        let fromKnown = await ServerFactsJob(sender: sender).refresh(account: account, previous: known, trace: .random())
+
+        // Assert
+        #expect(fromNothing.settlement == settlement)
+        #expect(fromKnown.settlement == .settled)
     }
 
     /// The three HTTP date formats parse to the same homeserver instant; malformed dates are refused.
@@ -199,5 +223,24 @@ extension ServerFactValues {
     /// The media generation the versions imply.
     var mediaEndpointGeneration: MediaEndpointGeneration {
         MediaEndpointGeneration(versions: versions)
+    }
+}
+
+/// A server whose `/versions` read fails with one failure and that does not serve the other facts (`M_UNRECOGNIZED`).
+private struct FailingVersions: RequestSender {
+    /// The failure of every `/versions` read.
+    let failure: NetworkFailure
+
+    /// Fails `/versions` with `failure`; anything else is not served.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        guard endpoint.target == "/_matrix/client/versions" else {
+            throw .rejected(.unrecognized, status: 404)
+        }
+        throw failure
+    }
+
+    /// The same as `send`.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        try await send(endpoint, scope: scope, options: options.base)
     }
 }
