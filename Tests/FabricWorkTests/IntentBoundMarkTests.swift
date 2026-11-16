@@ -122,6 +122,23 @@ import Testing
         #expect(wait.waited == min(max(.zero, .zero - instantFromTheClock), Self.hour - IntentBoundMark.upgradeMargin))
     }
 
+    /// With no machine clock (the kernel refused `kern.bootsessionuuid`, which no supported macOS does), every judgement
+    /// is on the wall clock with the restart's rule: an hour by the wall clock is the hour; the wall clock set forward by
+    /// less than a week counts as waited, so the person is asked; set back, it takes back nothing the mark holds.
+    @Test(arguments: [(Duration.seconds(3_600), true), (.seconds(3_599), false), (.seconds(600 + 86_400), true), (.seconds(-86_400), false)])
+    func withoutAMachineClockTheWallClockJudgesWithinTheWeek(_ moved: Duration, held: Bool) {
+        // Arrange
+        let marked = IntentBoundMark.act(at: BoundReading(machine: nil, wall: Self.act)).anchored(at: BoundReading(machine: nil, wall: Self.act), waited: .seconds(600))
+        let later = BoundReading(machine: nil, wall: Self.act.advanced(by: moved))
+
+        // Act
+        let wait = marked.waited(at: later, bound: Self.hour)
+
+        // Assert
+        #expect((wait.waited >= Self.hour) == held)
+        #expect(wait.waited >= .seconds(600))
+    }
+
     /// A mark is written again only when it is of another boot or of version 4, never within its own boot.
     @Test func onlyAMarkOfAnotherBootIsWrittenAgain() {
         // Arrange
