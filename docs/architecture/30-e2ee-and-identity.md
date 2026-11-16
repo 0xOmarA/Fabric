@@ -1784,6 +1784,13 @@ already blocked on the lock when `stoppingOwners` committed cannot become an
 owner of that account, and the only holder of a `loggingOut` account's lock is
 the journal's wipe lease.
 
+Before Sign Out… or Remove Guest Account… starts the journal, the app ends
+every call of the account and waits for the hang-ups to be sent, at most 3 s
+(`AccountCalls.departureHangUpBound`): from `stoppingOwners` on nothing sends
+for the account again, so a hang-up queued after it would never reach the other
+side. An invite ringing here is not declined: it stops ringing here and rings
+on on the person's other devices.
+
 One order, in every process (attack R3-NOTIFICATIONS-10): owners stop at
 `stoppingOwners`; notifications are removed and files deleted only under the
 wipe lease. A notification presented by an owner's last segment before it

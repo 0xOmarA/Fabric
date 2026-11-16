@@ -30,6 +30,8 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
     private let feed: ChangeFeed
     /// The signals not yet delivered or failed.
     private let pending = Mutex<[PendingSignal]>([])
+    /// Moves each time a signal stops being followed (delivered, failed or cancelled), so `allSent(by:on:)` wakes.
+    private let left = WakeSignal()
     /// Wakes `run()` when a signal was added.
     private let added: TrackedStream<Void>.Continuation
     /// The wakeups of `run()`, a tracked wait (backbone 3.7).
@@ -76,6 +78,7 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             pending.removeAll { $0.call == call }
             return matching
         }
+        left.notify()
         for signal in cancelled {
             do {
                 _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: call.room, item: signal.transaction), lane: .independent))
@@ -174,6 +177,27 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
     /// Stops following a signal.
     private func drop(_ transaction: TransactionId) {
         pending.withLock { $0.removeAll { $0.transaction == transaction } }
+        left.notify()
+    }
+
+    /// Returns once no signal is followed any more (each delivered, failed or cancelled), or at `deadline` of `clock`,
+    /// whichever comes first: whether every signal was delivered or ended by then. Progress comes from `run()`, which must
+    /// be running for the wait to end before its deadline. A Quit and a sign-out wait here for the hang-ups they sent
+    /// while this process still sends for the account.
+    package func allSent(by deadline: ClockReading, on clock: OpenedClock) async -> SignalsSent {
+        while true {
+            let generation = left.generation
+            let remaining = followed
+            guard remaining > 0 else {
+                return .sent
+            }
+            switch await clock.wait(until: deadline, or: left, since: generation) {
+            case .signalled:
+                continue
+            case .deadline, .cancelled:
+                return .unsent(remaining)
+            }
+        }
     }
 
     /// Where the send of `transaction` stands in `snapshot`.
@@ -200,6 +224,14 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             return .waiting
         }
     }
+}
+
+/// Whether the signals followed were all delivered or ended before a deadline.
+nonisolated package enum SignalsSent: Sendable, Equatable {
+    /// None is followed any more.
+    case sent
+    /// This many were still on their way at the deadline; they stay in the account's outbox for its next owner.
+    case unsent(Int)
 }
 
 /// One signal being followed.
