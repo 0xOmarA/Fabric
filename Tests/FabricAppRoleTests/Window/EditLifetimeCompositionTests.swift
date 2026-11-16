@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import FabricWork
@@ -367,8 +368,7 @@ struct EditLifetimeCompositionTests {
         let conversation = window.pane.composerSurface
         let thread = window.threadCard.composerSurface
         let started = (conversation.formattingShown, thread.formattingShown, window.parts.preferences.formattingBarShown)
-        let suite = "fabric.tests.formatting.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "formatting")))
 
         // Act
         conversation.formattingButton.performClick(nil)
@@ -379,7 +379,6 @@ struct EditLifetimeCompositionTests {
         let fresh = stored.formattingBarShown
         stored.formattingBarShown = false
         let reread = DefaultsWindowPreferences(defaults: defaults).formattingBarShown
-        defaults.removePersistentDomain(forName: suite)
         relaunched.close()
         await bench.close()
 
