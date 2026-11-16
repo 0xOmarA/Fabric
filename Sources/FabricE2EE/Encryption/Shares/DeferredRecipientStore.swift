@@ -37,8 +37,8 @@ package enum DeferredRecipientStore {
     }
 
     /// The room sessions that hold `user` as a deferred recipient, each with its room: the shares owed to `user`
-    /// once its device list arrives. A session no longer in its room's outbound row is left out: the room's next
-    /// send rotates it and shares the new one.
+    /// once its device list arrives, the room's current session and its replaced sessions kept for owed devices
+    /// (`RetiredOutboundStore`, the audit's A-1) alike.
     package static func sessions(awaiting user: UserNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [DeferredSession] {
         try txn.query(DeferredByUserQuery.ofUser, user)
     }
@@ -103,7 +103,12 @@ private enum DeferredByUserQuery: StoreQuery {
         """
         SELECT o.room_nid, d.session_id FROM deferred_recipient AS d
         JOIN outbound_megolm AS o ON o.session_id = d.session_id
-        WHERE d.user_nid = ? ORDER BY o.room_nid
+        WHERE d.user_nid = ?1
+        UNION ALL
+        SELECT r.room_nid, d.session_id FROM deferred_recipient AS d
+        JOIN retired_outbound AS r ON r.session_id = d.session_id
+        WHERE d.user_nid = ?1
+        ORDER BY 1
         """
     }
 

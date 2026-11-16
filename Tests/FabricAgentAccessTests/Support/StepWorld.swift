@@ -73,18 +73,25 @@ actor MemoryStepStore: StepStore {
     var all: [AccessStepRow] {
         order.compactMap { rows[$0] }
     }
+
+    /// Deletes the row of `id`, as a trim, a recreated `agent.sqlite` or a change to the file would.
+    func remove(_ id: StepID) {
+        rows[id] = nil
+        order.removeAll { $0 == id }
+    }
 }
 
-/// The user's step answers in memory, with a change wakeup per answer.
+/// The user's step answers in memory, with a change wakeup per answer. Each answer covers the terms of the row it was
+/// given for, as the app's MAC does, so it never answers another row stored later under the same step id.
 final class MemoryStepAnswers: StepAnswerReading {
-    /// The answers by step.
-    private let answers = Mutex<[StepID: StepAnswer]>([:])
+    /// The answers by the terms they cover.
+    private let answers = Mutex<[StepAnswerTerms: StepAnswer]>([:])
     /// The subscribers.
     private let subscribers = Mutex<[TrackedStream<Void>.Continuation]>([])
 
-    /// The answer to `step`.
-    func answer(to step: StepID, on account: AccountKey) async throws(StoreFailure) -> StepAnswer? {
-        answers.withLock { $0[step] }
+    /// The answer to the row `terms` describe.
+    func answer(to terms: StepAnswerTerms) async throws(StoreFailure) -> StepAnswer? {
+        answers.withLock { $0[terms] }
     }
 
     /// A wakeup per answer, newest kept.
@@ -94,9 +101,9 @@ final class MemoryStepAnswers: StepAnswerReading {
         return pair.stream
     }
 
-    /// Records `answer` to `step`, as the app's verified `access_control` row would, and wakes the subscribers.
-    func answer(_ step: StepID, _ answer: StepAnswer) {
-        answers.withLock { $0[step] = answer }
+    /// Records `answer` to `row`, as the app's verified `access_control` row would, and wakes the subscribers.
+    func answer(_ row: AccessStepRow, _ answer: StepAnswer) {
+        answers.withLock { $0[StepAnswerTerms(row: row)] = answer }
         for subscriber in subscribers.withLock({ $0 }) {
             _ = subscriber.yield(())
         }

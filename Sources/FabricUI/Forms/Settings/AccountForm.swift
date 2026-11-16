@@ -144,6 +144,15 @@ nonisolated package enum AccountFormCopy {
     package static let zoom = "Zoom"
     /// The Photo sheet's picture, as VoiceOver names it; its arrow keys move it inside the circle.
     package static let photoPosition = "Photo position"
+    /// The Photo sheet picture's actions that move it inside the circle, as VoiceOver's Actions rotor offers them; the
+    /// arrow keys do the same.
+    package static let photoMoveUp = "Move Up"
+    /// Moves the picture down.
+    package static let photoMoveDown = "Move Down"
+    /// Moves the picture left.
+    package static let photoMoveLeft = "Move Left"
+    /// Moves the picture right.
+    package static let photoMoveRight = "Move Right"
     /// The Photo sheet's Save.
     package static let save = "Save"
     /// The help line of a server-managed photo.
