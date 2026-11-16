@@ -241,6 +241,28 @@ nonisolated package enum FormsCopy {
     /// New Group or Room's step 3 once the server has not answered the creation in time: it is still on its way.
     package static let creationStillOnItsWay =
         "Your server hasn't answered yet. Fabric keeps creating the room, and it appears in your list once it's made."
+    /// Join All's question: who sees the joins.
+    package static let joinAllSeen = "People in these rooms will see you join."
+    /// Join All's card while the space's remaining pages load: nothing is joined meanwhile.
+    package static let findingJoinsNothing = "Nothing is joined until you say so."
+    /// The accessibility name of Join All's list of rooms.
+    package static let joinAllListLabel = "Rooms to join"
+
+    /// Join All's question: "Join 23 rooms in Engineering?".
+    package static func joinAllQuestion(count: Int, space: String) -> String {
+        let rooms = count == 1 ? "1 room" : "\(count) rooms"
+        return space.isEmpty ? "Join \(rooms)?" : "Join \(rooms) in \(space)?"
+    }
+
+    /// Join All's card while the space's remaining pages load.
+    package static func findingEveryRoom(_ space: String) -> String {
+        space.isEmpty ? "Finding every room in this space…" : "Finding every room in \(space)…"
+    }
+
+    /// The rooms Join All leaves because they take a request, named apart.
+    package static func joinAllLeavesAsking(_ names: [String]) -> String {
+        "Not joined, as \(names.count == 1 ? "it takes" : "they take") a request to join: \(names.joined(separator: ", "))."
+    }
     /// The space browser's title while the space's name is not known.
     package static let conversationsTitle = "Conversations"
     /// The empty space's title.

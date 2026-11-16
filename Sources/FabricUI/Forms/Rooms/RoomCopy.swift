@@ -302,12 +302,27 @@ nonisolated package enum RoomCopy {
         switch notice {
         case .failed(let failure): RoomAdminCopy.failure(failure)
         case .timedOut: timedOut
-        case .joinedAll(let report):
-            "Joined \(report.joined), queued \(report.queued)"
-                + (report.failed.isEmpty ? "" : ", \(report.failed.count) failed")
-                + (report.unfinished == 0 ? "" : ", \(report.unfinished) did not finish")
-                + "."
+        case .joinedAll(let report): joinedAll(report)
+        case .nothingToJoin: nothingToJoin
         }
+    }
+
+    /// Join All found nothing it could join.
+    package static let nothingToJoin = "There's no room here you can join without asking."
+
+    /// How Join All ended: how many rooms were joined, how many will be shortly, and which were not.
+    package static func joinedAll(_ report: JoinAllReport) -> String {
+        var parts = [report.joined == 1 ? "Joined 1 room." : "Joined \(report.joined) rooms."]
+        if report.queued > 0 {
+            parts.append(report.queued == 1 ? "1 more will be joined shortly." : "\(report.queued) more will be joined shortly.")
+        }
+        if !report.failed.isEmpty {
+            parts.append("Couldn't join \(report.failed.joined(separator: ", ")).")
+        }
+        if !report.unfinished.isEmpty {
+            parts.append("No answer in time for \(report.unfinished.joined(separator: ", ")); \(report.unfinished.count == 1 ? "it" : "they") may still be joined.")
+        }
+        return parts.joined(separator: " ")
     }
 
     // MARK: Report
