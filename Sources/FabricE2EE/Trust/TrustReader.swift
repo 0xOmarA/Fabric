@@ -57,6 +57,14 @@ package struct TrustReader: Sendable {
         return unsigned
     }
 
+    /// Whether the last queries of `user`'s device list failed: their server did not answer (EI 1.14, `failing`).
+    package func deviceListFailing(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try snapshot.lookup(user), case .found(let tracked) = try TrackedUserStore.user(nid, in: snapshot) else {
+            return false
+        }
+        return tracked.listState.isFailing
+    }
+
     /// The authenticity of a decrypted event sent by `sender`.
     package func authenticity(of event: DecryptedEvent, sentBy sender: UserId, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> MessageAuthenticity

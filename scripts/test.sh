@@ -231,6 +231,11 @@ SWIFTPM_CACHE="$TOOLS/swiftpm-cache"
 
 fail() { echo "test.sh: $*" >&2; exit 1; }
 
+# Every build this script makes is the tests channel, the default of every build. Only scripts/bundle.sh names
+# another channel, through FABRIC_BUILD_CHANNEL and FABRIC_BUILD_BENCHMARKS in the environment of its own `swift build`
+# alone; with either set here, the tests would be compiled under a real app's names.
+[[ -z "${FABRIC_BUILD_CHANNEL+set}${FABRIC_BUILD_BENCHMARKS+set}" ]] || fail "FABRIC_BUILD_CHANNEL or FABRIC_BUILD_BENCHMARKS is set in the environment; only scripts/bundle.sh sets them, for its own build of a bundle, and a test, check or lint build must be the tests channel: unset them and run again"
+
 # runner_sleep SECONDS: every pause of the runner (the platform driver's ticks, the grace before a kill at the end of
 # a run) goes through FABRIC_SLEEP, `/bin/sleep` unless the runner's own tests name a stand-in that records the pause
 # and returns at once, so none of them waits on a clock.

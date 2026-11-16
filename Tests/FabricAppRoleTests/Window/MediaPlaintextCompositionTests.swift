@@ -94,6 +94,36 @@ struct MediaPlaintextCompositionTests {
         #expect(followed.isEmpty)
     }
 
+    /// The account signs out while the encrypted original it is opening is still downloading, and the download is answered
+    /// only afterwards: no decrypted copy is left in the account's temporary area, it follows none, and no viewer opens.
+    @Test func signingOutWhileTheFileDownloadsLeavesNoCopyAndNoViewer() async throws {
+        // Arrange
+        let started = try await Self.startOpeningEncryptedFile(download: .held)
+        let open = started.open
+        let viewing = open.session.viewing
+        let registry = try #require(open.composition.process?.registry)
+        let row = try #require(try await registry.accounts().first { $0.key == open.account.key })
+
+        // Act
+        _ = try await registry.transition(open.account.key, from: row.sequence, to: .retired(.sealingKeyLost))
+        let signedOut = await open.scene.rest()
+        for path in Self.downloadPaths {
+            open.scene.transport.answer(.get, pathPrefix: path, status: 200, bytes: started.ciphertext)
+        }
+        let answered = await open.scene.rest()
+        let after = Self.copies(in: started.area)
+        let followed = started.area.openFiles
+        let shown = viewing.quickLookShown.count
+        await open.close()
+
+        // Assert
+        #expect(signedOut == .resting)
+        #expect(answered == .resting)
+        #expect(after.isEmpty)
+        #expect(followed.isEmpty)
+        #expect(shown == 0)
+    }
+
     /// A process killed with a decrypted copy left its folder: the next launch deletes it once its runtime starts.
     @Test func theNextLaunchDeletesWhatAKillLeft() async throws {
         // Arrange
@@ -160,9 +190,32 @@ struct MediaPlaintextCompositionTests {
         #expect(rootListings <= 1)
     }
 
+    /// The paths the attachment's ciphertext is downloaded from, authenticated media and the older one.
+    static let downloadPaths = ["/_matrix/client/v1/media/download/fabric.test/secret", "/_matrix/media/v3/download/fabric.test/secret"]
+
     /// Launches with one room holding an encrypted file message whose ciphertext the server serves, opens it from the
-    /// timeline and waits for its decrypted copy in the temporary area.
+    /// timeline and waits until its decrypted copy is in the temporary area and the viewer window shows it: the copy is
+    /// written before the window opens (`MediaViewing.open` shows the file once the repository handed it over), so a
+    /// test that waited for the copy alone could find no viewer yet.
     static func openEncryptedFile() async throws -> OpenedEncryptedFile {
+        let started = try await startOpeningEncryptedFile(download: .served)
+        let open = started.open
+        let viewing = open.session.viewing
+        await open.scene.settle { !copies(in: started.area).isEmpty && !viewing.quickLookShown.isEmpty }
+        return OpenedEncryptedFile(open: open, area: started.area)
+    }
+
+    /// How the server answers the attachment's download.
+    enum Download {
+        /// With its ciphertext at once.
+        case served
+        /// Not until the test answers it with `ciphertext`.
+        case held
+    }
+
+    /// Launches with one room holding an encrypted file message, opens it from the timeline as the person does and
+    /// returns once its download was asked for; the server serves the ciphertext as `download` says.
+    static func startOpeningEncryptedFile(download: Download) async throws -> (open: OpenWindow, area: TemporaryPlaintextArea, ciphertext: [UInt8]) {
         var sink = MemoryAttachmentSink()
         let encryption = try AttachmentCipher.encrypt(source: MemoryByteSource(data: original), into: &sink)
         let ciphertext = sink.bytes
@@ -174,8 +227,12 @@ struct MediaPlaintextCompositionTests {
             content: #"{"msgtype":"m.file","body":"report.txt","file":\#(file),"info":{"mimetype":"text/plain","size":\#(original.count)}}"#,
             timestamp: 1_700_000_300_000)
         let open = try await OpenWindow.launch(rooms: 1, extra: [message]) { scene, _ in
-            scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/secret", status: 200, bytes: ciphertext)
-            scene.transport.answer(.get, pathPrefix: "/_matrix/media/v3/download/fabric.test/secret", status: 200, bytes: ciphertext)
+            for path in downloadPaths {
+                switch download {
+                case .served: scene.transport.answer(.get, pathPrefix: path, status: 200, bytes: ciphertext)
+                case .held: scene.transport.hold(.get, path)
+                }
+            }
         }
         let window = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -183,8 +240,9 @@ struct MediaPlaintextCompositionTests {
         let row = try SignedOutAccountCompositionTests.mediaRow("$secret:fabric.test", in: window)
         let area = open.session.surface.media.temporary
         window.pane.openRow(row, in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
-        await open.scene.settle { !copies(in: area).isEmpty }
-        return OpenedEncryptedFile(open: open, area: area)
+        let transport = open.scene.transport
+        await open.scene.settle { downloadPaths.contains { transport.count(.get, $0) > 0 } }
+        return (open, area, ciphertext)
     }
 
     /// The files of `area`'s folder holding the original's bytes.
