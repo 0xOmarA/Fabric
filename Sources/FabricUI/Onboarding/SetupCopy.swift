@@ -318,6 +318,20 @@ nonisolated package enum SetupCopy {
     package static let resetSessionExpired = "This reset expired. Go back and start again."
     /// The reset's session ended, back on its first page.
     package static let resetExpired = "That reset expired. Click Continue to send a new one."
+    /// A new reset session replaced one whose code was sent: that code no longer works.
+    package static let earlierCodeNoLongerWorks = "A code sent earlier no longer works. Use the one just sent."
+    /// A new reset session replaced one whose link was sent: that email's (or text's) link no longer works.
+    package static func earlierLinkNoLongerWorks(_ contact: ResetContact) -> String {
+        switch contact {
+        case .email: "An email sent earlier no longer works. Use the newest one."
+        case .phone: "A text sent earlier no longer works. Use the newest one."
+        }
+    }
+    /// The password change's answer was lost after the request left: the password may already be changed.
+    package static let resetAnswerLost =
+        "Fabric didn't hear back from the server, so your password may already be changed. Try signing in with the new one, or click Continue to change it again."
+    /// The link that checks the new password by signing in.
+    package static let signInWithNewPassword = "Sign In with the New Password"
     /// The server asked for the code to go to a host it does not run, so nothing was sent.
     package static func resetUntrustedServer(_ server: String) -> String {
         "\(server) asked Fabric to send the code to another server, so nothing was sent."
