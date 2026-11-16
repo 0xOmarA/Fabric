@@ -2478,6 +2478,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12).
     case timelineNotSentNoServer
 
+    /// A room form's notice when what it asked for waited an hour without a connection and was held: nothing was done, and nothing will be by itself (DESIGN 3.12.3).
+    case roomAdminHeldNoConnection
+
+    /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
+    case newConversationHeldNoConnection
+
+    /// Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3).
+    case timelineNotSentNoConnection
+
+    /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    case timelineReactionNotSentNoConnection
+
+    /// Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    case timelineEditNotSentNoConnection
+
+    /// Failure line under a message whose deletion Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    case timelineDeletionNotSentNoConnection
+
     /// Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12).
     case timelineNotSentIdentity
 
@@ -2504,6 +2522,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2).
     case timelineFixTryAgain
+
+    /// The inline fix and fix menu item that sends a message Fabric held after an hour without a connection (DESIGN 3.12.3).
+    case timelineFixSendNow
 
     /// The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3).
     case timelineFixDeleteMessage
@@ -2651,6 +2672,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2).
     case timelineReasonServerNotAnswering
+
+    /// First, disabled item of the fix menu of a message held after an hour without a connection (DESIGN 3.12.3).
+    case timelineReasonNoConnection
+
+    /// First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3).
+    case timelineReasonReactionNoConnection
+
+    /// First, disabled item of the fix menu of an edit held after an hour without a connection (DESIGN 3.12.3).
+    case timelineReasonEditNoConnection
+
+    /// First, disabled item of the fix menu of a deletion held after an hour without a connection (DESIGN 3.12.3).
+    case timelineReasonDeletionNoConnection
 
     /// The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2).
     case timelineReasonIdentityUnconfirmed
@@ -3185,6 +3218,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The message menu's destructive item that removes the account's own message for everyone, Slack's words (DESIGN.md C65).
     case messageMenuDelete
+
+    /// Message menu item that removes an own message still waiting to be sent, before anything of it reached the server; no question follows (DESIGN 3.12.3).
+    case messageMenuDeleteUnsent
 
     /// The message menu's item that opens the thread card to answer the message, in Slack's sentence case (DESIGN.md C65).
     case messageMenuReplyInThread
@@ -8059,6 +8095,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not sent · The server is not answering"),
             ])
+        case .roomAdminHeldNoConnection:
+            L10nTemplate(segments: [
+                .literal("Not done. There was no connection for over an hour. Try again to do it now."),
+            ])
+        case .newConversationHeldNoConnection:
+            L10nTemplate(segments: [
+                .literal("Not sent. There was no connection for over an hour. Press Send to send it now."),
+            ])
+        case .timelineNotSentNoConnection:
+            L10nTemplate(segments: [
+                .literal("Not sent. There was no connection for over an hour."),
+            ])
+        case .timelineReactionNotSentNoConnection:
+            L10nTemplate(segments: [
+                .literal("Reaction not sent. There was no connection for over an hour."),
+            ])
+        case .timelineEditNotSentNoConnection:
+            L10nTemplate(segments: [
+                .literal("Edit not sent. There was no connection for over an hour."),
+            ])
+        case .timelineDeletionNotSentNoConnection:
+            L10nTemplate(segments: [
+                .literal("Deletion not sent. There was no connection for over an hour."),
+            ])
         case .timelineNotSentIdentity:
             L10nTemplate(segments: [
                 .literal("Not sent · Fabric could not confirm this Mac's identity"),
@@ -8094,6 +8154,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineFixTryAgain:
             L10nTemplate(segments: [
                 .literal("Try Again"),
+            ])
+        case .timelineFixSendNow:
+            L10nTemplate(segments: [
+                .literal("Send Now"),
             ])
         case .timelineFixDeleteMessage:
             L10nTemplate(segments: [
@@ -8341,6 +8405,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReasonServerNotAnswering:
             L10nTemplate(segments: [
                 .literal("Your server isn't answering, so this message wasn't sent. Nothing left this Mac."),
+            ])
+        case .timelineReasonNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this message. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonReactionNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this reaction. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonEditNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this edit. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonDeletionNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this deletion. It goes only if you choose Send Now."),
             ])
         case .timelineReasonIdentityUnconfirmed:
             L10nTemplate(segments: [
@@ -9187,6 +9267,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .messageMenuDelete:
             L10nTemplate(segments: [
                 .literal("Delete message…"),
+            ])
+        case .messageMenuDeleteUnsent:
+            L10nTemplate(segments: [
+                .literal("Delete message"),
             ])
         case .messageMenuReplyInThread:
             L10nTemplate(segments: [
@@ -18309,6 +18393,54 @@ package enum L10n {
         resolver.render(.timelineNotSentNoServer, arguments: [])
     }
 
+    /// A room form's notice when what it asked for waited an hour without a connection and was held: nothing was done, and nothing will be by itself (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminHeldNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminHeldNoConnection, arguments: [])
+    }
+
+    /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newConversationHeldNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newConversationHeldNoConnection, arguments: [])
+    }
+
+    /// Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNoConnection, arguments: [])
+    }
+
+    /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReactionNotSentNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReactionNotSentNoConnection, arguments: [])
+    }
+
+    /// Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEditNotSentNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEditNotSentNoConnection, arguments: [])
+    }
+
+    /// Failure line under a message whose deletion Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDeletionNotSentNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDeletionNotSentNoConnection, arguments: [])
+    }
+
     /// Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12).
     ///
     /// - Parameters:
@@ -18379,6 +18511,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineFixTryAgain(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineFixTryAgain, arguments: [])
+    }
+
+    /// The inline fix and fix menu item that sends a message Fabric held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixSendNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixSendNow, arguments: [])
     }
 
     /// The fix menu's item that removes a message that never left this Mac (DESIGN 3.12.3).
@@ -18807,6 +18947,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReasonServerNotAnswering(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReasonServerNotAnswering, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of a message held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonNoConnection, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonReactionNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonReactionNoConnection, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of an edit held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonEditNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonEditNoConnection, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of a deletion held after an hour without a connection (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonDeletionNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonDeletionNoConnection, arguments: [])
     }
 
     /// The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2).
@@ -20348,6 +20520,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func messageMenuDelete(resolver: L10nResolver = .main) -> String {
         resolver.render(.messageMenuDelete, arguments: [])
+    }
+
+    /// Message menu item that removes an own message still waiting to be sent, before anything of it reached the server; no question follows (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuDeleteUnsent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuDeleteUnsent, arguments: [])
     }
 
     /// The message menu's item that opens the thread card to answer the message, in Slack's sentence case (DESIGN.md C65).

@@ -48,6 +48,10 @@ package protocol IntentKind: Sendable {
     static var payloadVersions: DeclaredPayloadVersions { get }
     /// What happens to the row when the intent succeeds.
     static var succeededRetention: SucceededRetention { get }
+    /// How long an intent on a lane of `kind` may wait for a connection, on the `IntentWallClock` from its creation or the
+    /// person's last Send Now (`IntentBound`), before the engine holds it for the person (`ParkReason.noConnection`, DESIGN
+    /// 3.12.3); `nil` waits as long as it takes. A kind with a bound on any lane is `.mayPark`.
+    static func connectivityBound(on lane: LaneKind) -> Duration?
     /// Decodes a payload stored at `version`, one of `payloadVersions`.
     static func decodePayload(_ json: JSONView, version: PayloadVersion) throws(JSONDecodingError) -> Payload
     /// Placement of each step.
@@ -95,6 +99,9 @@ package protocol IntentKind: Sendable {
 extension IntentKind {
     /// Succeeded intents are deleted in the recording transaction unless a kind keeps them for display.
     package static var succeededRetention: SucceededRetention { .delete }
+
+    /// No bound: the intent waits for a connection as long as it takes.
+    package static func connectivityBound(on lane: LaneKind) -> Duration? { nil }
 
     /// A kind with one payload encoding decodes every version with `Payload(json:)`.
     package static func decodePayload(_ json: JSONView, version: PayloadVersion) throws(JSONDecodingError) -> Payload {

@@ -3029,7 +3029,8 @@ package struct OperationReport<Outcome: ToolOutput>: ToolOutput {
     /// The mapped reason (10.3) and Fabric's sentence, when failed.
     let failure: OperationFailure?
     /// Why it waits: a registered reason (`for_owner`, `for_network`, `for_you_in_fabric`, `for_sign_in`,
-    /// `rate_limited_by_server`, and any a later kind registers, such as `for_other_person`). A `string` in the schema
+    /// `rate_limited_by_server`, `held` for a send that waited over an hour without a connection, which goes only if the
+    /// person chooses Send Now in Fabric, and any a later kind registers, such as `for_other_person`). A `string` in the schema
     /// with the known values documented, so a new reason changes no tool's output schema.
     let waiting: OperationWaitReason?
     /// True when the wait is on the user in Fabric (4.7); the model should tell the user.

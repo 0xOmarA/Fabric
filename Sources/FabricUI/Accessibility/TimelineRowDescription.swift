@@ -37,6 +37,9 @@ package struct TimelineRowDescription {
     /// nil for a row without a failure line. A cancelled upload's notice is heard the same way: its title, then its
     /// explanation.
     package static func failureLineLabel(of item: TimelineItem) -> String? {
+        if let held = heldLabel(of: item) {
+            return held
+        }
         guard case .outgoing(let echo) = item.content else {
             return nil
         }
@@ -49,6 +52,22 @@ package struct TimelineRowDescription {
         let head = words.hasPrefix(L10n.timelineNotSent()) ? L10n.timelineNotSent() : L10n.timelineNotDelivered()
         let reason = SendingFixes.of(item)?.reasons.joined(separator: " ") ?? ""
         return reason.isEmpty ? head : head + ", " + reason
+    }
+
+    /// What VoiceOver hears of a send held for want of a connection (DESIGN 3.12.3), an unsent message's or a message's
+    /// held reaction, edit or deletion: the line's sentences, then the fix menu's reason ("Not sent. There was no
+    /// connection for over an hour. Fabric held this message. It goes only if you choose Send Now."); nil otherwise.
+    static func heldLabel(of item: TimelineItem) -> String? {
+        let words: String
+        if let held = SendingFixes.heldWords(of: item) {
+            words = held
+        } else if case .outgoing(let echo) = item.content, case .parked(.noConnection) = echo.queue, case .failure(let line) = SendingState(echo) {
+            words = line
+        } else {
+            return nil
+        }
+        let reason = SendingFixes.of(item)?.reasons.joined(separator: " ") ?? ""
+        return reason.isEmpty ? words : words + " " + reason
     }
 
     /// The words structure and spoilers are announced with.
@@ -98,6 +117,9 @@ package struct TimelineRowDescription {
             let count = Int(clamping: replies.shownCount)
             parts.append(count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
         }
+        if let held = heldLabel(of: item) {
+            parts.append(held)
+        }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -122,6 +144,9 @@ package struct TimelineRowDescription {
         case .notice(let title, let text):
             return title + " " + text
         case .failure(let words):
+            if let held = heldLabel(of: item) {
+                return held
+            }
             let reason = fixes?.reasons.joined(separator: " ") ?? words
             return words.hasPrefix(L10n.timelineNotSent()) ? L10n.a11yNotSent(reason: reason) : L10n.a11yNotDelivered(reason: reason)
         case .status(let words):
@@ -302,6 +327,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case loadMissing
     /// Send an unsent message again (Try Again, DESIGN 3.12.3).
     case tryAgain
+    /// Send a message held after an hour without a connection (Send Now, DESIGN 3.12.3): the same route as Try Again.
+    case sendNow
     /// Send a text message the server found too long as a text file (DESIGN 3.12.2).
     case sendAsFile
     /// Open the page an account-limit refusal points to (DESIGN 3.12.2).
@@ -349,6 +376,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .report: L10n.messageMenuReport()
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
+        case .sendNow: L10n.timelineFixSendNow()
         case .sendAsFile: L10n.timelineFixSendAsFile()
         case .learnMore: L10n.timelineFixLearnMore()
         case .contactAdministrator: L10n.timelineFixContactAdministrator()
@@ -424,7 +452,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .edit: .account(.edit)
         case .delete: .account(.redact)
         case .report: .account(.report)
-        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
@@ -474,9 +502,23 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             if let fixes = SendingFixes.of(item) {
                 return fixes.actions
             }
-            return (echo.body == nil ? [] : [.copy]) + (uploadCancellable(echo) ? [.cancelUpload] : [])
+            let upload = uploadCancellable(echo)
+            return (echo.body == nil ? [] : [.copy]) + (upload ? [.cancelUpload] : []) + (!upload && waitingDeletable(echo) ? [.deleteUnsent] : [])
         case .collapsedRun, .boundary, .daySeparator, .readMarker:
             return []
+        }
+    }
+
+    /// Whether `echo` is a message still waiting to be sent that Delete takes back with nothing reaching the server
+    /// (DESIGN 3.12.3): queued, waiting or sending while no request of it can have left this Mac (`OutgoingWithdrawal`). A
+    /// send that may have left is never removed silently, so it offers no Delete.
+    private static func waitingDeletable(_ echo: OutgoingEchoItem) -> Bool {
+        guard echo.withdrawal == .possible else {
+            return false
+        }
+        switch echo.phase {
+        case .queued, .waiting, .sending: return true
+        case .uploading, .sent, .blocked, .failed, .withdrawn: return false
         }
     }
 
@@ -548,7 +590,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true
         }

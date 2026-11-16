@@ -176,6 +176,8 @@ enum ParkCase: String, Sendable, Hashable, CaseIterable {
     case storageUnavailable
     /// `ParkReason.documentNeedsAttention`.
     case documentNeedsAttention
+    /// `ParkReason.noConnection`.
+    case noConnection
 
     /// The case of `reason`.
     init(_ reason: ParkReason) {
@@ -187,6 +189,7 @@ enum ParkCase: String, Sendable, Hashable, CaseIterable {
         case .dependencyFailed: self = .dependencyFailed
         case .storageUnavailable: self = .storageUnavailable
         case .documentNeedsAttention: self = .documentNeedsAttention
+        case .noConnection: self = .noConnection
         }
     }
 
@@ -201,6 +204,7 @@ enum ParkCase: String, Sendable, Hashable, CaseIterable {
         case .dependencyFailed: [.dependencyFailed(IntentID.random())]
         case .storageUnavailable: [.storageUnavailable]
         case .documentNeedsAttention: try DocumentCase.allCases.map { .documentNeedsAttention(try $0.sample()) }
+        case .noConnection: [.noConnection]
         }
     }
 }
