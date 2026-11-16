@@ -112,6 +112,8 @@ struct ImagePackRenders {
             await scene.operate("scene.managePacks") { window.manageImagePacks(returningTo: composer) }
             try await scene.settle("the packs sheet") { window.form?.window.contentViewController is ManagePacksViewController }
             let sheetWindow = try #require(window.form?.window)
+            let sheetController = try #require(sheetWindow.contentViewController as? ManagePacksViewController)
+            let sheetRows = sheetController.rows.map(\.name.stringValue)
             let sheet = try #require(sheetWindow.contentView)
             sheet.layoutSubtreeIfNeeded()
             let size = sheet.fittingSize
@@ -124,12 +126,11 @@ struct ImagePackRenders {
                 sheetCard.addSubview(sheet)
                 content.addSubview(sheetCard)
             }
-            let sheetRows = (sheetWindow.contentViewController as? ManagePacksViewController)?.rows.map(\.name.stringValue) ?? []
             outputs += try await Self.renderWindow("manage-packs", in: scene, into: folder)
             await scene.operate("scene.closeSheet") {
                 sheetCard.removeFromSuperview()
                 sheetWindow.contentView = sheet
-                (sheetWindow.contentViewController as? ManagePacksViewController)?.done.performClick(nil)
+                sheetController.done.performClick(nil)
             }
             _ = try DesignAudits.write(outputs, surface: "s11-image-packs", context: .other, into: folder)
             return (outputs, menu, rows, sheetRows)
