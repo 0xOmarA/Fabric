@@ -266,6 +266,10 @@ SHARED_RENAMES = {
   'IdentityServer' => 'WellKnownIdentityServer'
 }.freeze
 
+# Integer members that are counts (`WireNumber.count`): every other integer member is only kept within canonical
+# JSON's range (`WireNumber.integer`, lint L48).
+WIRE_COUNT_KEY = /(\A|_)count\z|\Anum_|_count_estimate\z|\Acount\z/.freeze
+
 # Properties the specification requires but its own examples (or servers) leave out; decoded as optional so
 # one missing member never fails a whole response. Keyed by the model name then the JSON key.
 OPTIONAL_OVERRIDES = {
@@ -979,7 +983,7 @@ class SwiftEmitter
     lines = []
     if CORE_TYPES.any? { |name| text.match?(/\b#{name}\b/) }
       lines << 'package import FabricCore'
-    elsif text.match?(/\bBackupVersionID\b/)
+    elsif text.match?(/\b(BackupVersionID|WireNumber)\b/)
       lines << 'import FabricCore'
     end
     json = /\bJSON(Codable|Object|Value|View|Key|DecodingError|Map)\b/
@@ -1048,11 +1052,24 @@ class SwiftEmitter
     out << '    package init(json: JSONView) throws(JSONDecodingError) {'
     props.each do |prop|
       call = prop.required ? 'decode' : 'decodeOptional'
-      out << "        #{esc(prop.name)} = try json.#{call}(#{prop.type.spelling}.self, at: #{swift_string(prop.json_key)})"
+      read = "json.#{call}(#{prop.type.spelling}.self, at: #{swift_string(prop.json_key)})"
+      bound = wire_number_bound(prop)
+      out <<
+        if bound.nil? then "        #{esc(prop.name)} = try #{read}"
+        elsif prop.required then "        #{esc(prop.name)} = WireNumber.#{bound}(try #{read})"
+        else "        #{esc(prop.name)} = try #{read}.map(WireNumber.#{bound})"
+        end
     end
     out << '        extensions = try json.unmodelledMembers(except: Self.modelledKeys)'
     out << '    }'
     out.join("\n")
+  end
+
+  # The `WireNumber` range an integer member is brought into where it is decoded (lint L48): a count is never
+  # negative nor above a billion, any other integer stays within canonical JSON's range. `nil` for other types.
+  def wire_number_bound(prop)
+    return nil unless prop.type.spelling == 'Int64'
+    WIRE_COUNT_KEY.match?(prop.json_key.to_s) ? 'count' : 'integer'
   end
 
   def model_encoder(props)

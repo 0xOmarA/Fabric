@@ -73,8 +73,8 @@ package struct EncryptedFileKey: JSONCodable, Sendable, Hashable {
     package var keyType: JWKKeyType?
     /// The algorithm the key is for.
     package var algorithm: JWKAlgorithm
-    /// The key bytes as URL-safe unpadded Base64.
-    package var k: String
+    /// The key bytes as URL-safe unpadded Base64, held as a secret: nothing prints it.
+    package var k: AttachmentKeyText
     /// The permitted operations (`encrypt`, `decrypt`), when given.
     package var keyOperations: [String]?
     /// Whether the key is extractable, when given.
@@ -86,7 +86,7 @@ package struct EncryptedFileKey: JSONCodable, Sendable, Hashable {
     package init(
         keyType: JWKKeyType? = .oct,
         algorithm: JWKAlgorithm = .a256ctr,
-        k: String,
+        k: AttachmentKeyText,
         keyOperations: [String]? = nil,
         extractable: Bool? = nil,
         extensions: JSONObject = JSONObject()
@@ -104,7 +104,7 @@ package struct EncryptedFileKey: JSONCodable, Sendable, Hashable {
         var fields = try ContentFields(json)
         keyType = fields.lenient("kty", as: JWKKeyType.self)
         algorithm = try fields.required("alg", as: JWKAlgorithm.self)
-        k = try fields.required("k", as: String.self)
+        k = try fields.required("k", as: AttachmentKeyText.self)
         keyOperations = fields.lenient("key_ops", as: [String].self)
         extractable = fields.lenient("ext", as: Bool.self)
         extensions = try fields.extensions()

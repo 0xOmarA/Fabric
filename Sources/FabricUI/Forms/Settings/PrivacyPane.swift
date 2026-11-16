@@ -458,7 +458,7 @@ private struct BlockSheet: View {
         } footer: {
             Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(PrivacyCopy.cancel)
-            Button(PrivacyCopy.block) { finish(text) }.buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().keyboardShortcut(.defaultAction)
+            Button(PrivacyCopy.block) { finish(text) }.buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(PrivacyCopy.block).disabled(!(text.hasPrefix("@") && text.contains(":")))
         }
     }
@@ -834,7 +834,7 @@ private struct EncryptionCard: View {
 
     /// A push button at `.regular` size, drawn disabled with the reason while the account is not offered its work.
     private func control(_ control: EncryptionControl) -> some View {
-        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(control.title)
+        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(control.title)
             .gated(availability(of: control.accountAction), control.accountAction)
     }
 
@@ -870,7 +870,7 @@ private struct EncryptionStatusStrip: View {
             VStack(alignment: .leading, spacing: 6) {
                 PrefsText(title, role: .prefsLabel, colour: .fixed(.bodyText))
                 ForEach(consequences, id: \.self) { PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText)) }
-                PrefsButtonRow([PrefsButton(SecurityCopy.decline) { actions.decline() }, PrefsButton(SecurityCopy.confirm) { actions.confirm() }])
+                PrefsButtonRow([PrefsButton(SecurityCopy.decline) { actions.decline() }, PrefsButton(SecurityCopy.confirm, reach: .others) { actions.confirm() }])
                     .padding(.top, 4)
             }
             .padding(.bottom, 12)
@@ -888,7 +888,7 @@ private struct EncryptionStatusStrip: View {
                     Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                 }
                 if let followUp {
-                    PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway) { actions.begin(followUp) }])
+                    PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])
                 } else {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }])
                 }
@@ -940,7 +940,7 @@ struct RepairSheet: View {
                 close()
             }
             .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
-            .disabled(Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) == nil)
+            .disabled(Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) == nil).firstClick(.others)
         }
     }
 
@@ -984,10 +984,10 @@ struct ResetBackupSheet: View {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
             Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy)) }
-                .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SecurityCopy.resetWithoutKey)
+                .buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SecurityCopy.resetWithoutKey)
                 .disabled(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy) == nil)
             Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy)) }
-                .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
+                .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
                 .disabled(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy) == nil)
         }
     }

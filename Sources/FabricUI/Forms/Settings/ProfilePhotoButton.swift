@@ -140,6 +140,7 @@ package final class ProfilePhotoButton: NSView {
     private func customActions() -> [NSAccessibilityCustomAction] {
         var actions = [
             NSAccessibilityCustomAction(name: AccountFormCopy.choosePhotoAction) { [weak self] in
+                Log.ui.notice("profile photo: Choose Photo taken through Accessibility")
                 self?.onChoose()
                 return true
             }

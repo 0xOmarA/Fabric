@@ -24,10 +24,13 @@ package enum DockBadge {
 
     /// The badge for `rooms`, every room of every account in one snapshot.
     package static func value(_ rooms: [BadgeRoom]) -> BadgeValue {
+        // Every term and the running sum stop just past what the badge can show, so no count a server sent (stored
+        // counts included) can overflow the sum.
+        let enough = largestShownCount + 1
         var count = 0
         var activity = false
         for room in rooms {
-            count += room.addressed
+            count = min(count + min(max(room.addressed, 0), enough), enough)
             activity = activity || room.hasActivity
         }
         switch (count, activity) {

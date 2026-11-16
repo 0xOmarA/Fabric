@@ -148,7 +148,7 @@ private struct ReadableEvent {
 enum StoredAge {
     /// The age of `event` as received with `window`.
     static func of(_ event: StoredEvent, window: ObservationWindow) -> Knowledge<EventAge> {
-        let reported = (try? event.envelope?.root["unsigned"]?.member("age").int64()) ?? nil
+        let reported = ((try? event.envelope?.root["unsigned"]?.member("age").int64()) ?? nil).map(WireNumber.integer)
         return EventAge.atReceipt(reportedMilliseconds: reported, window: window)
     }
 
