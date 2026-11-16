@@ -192,6 +192,7 @@ extension MainWindowController {
         SettingsWindowParts(
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
+            unendedSessions: process.unendedSessions,
             openSession: process.openSession,
             linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
@@ -379,6 +380,8 @@ package struct WindowProcessParts {
     package let agentActivity: AgentActivityReader?
     /// The registry's signed-in accounts, in its order, or that the registry cannot be read now.
     package let accounts: () async -> AccountsReading
+    /// The users of the accounts this Mac signed out of whose session the server still lists (`AppProcess.unendedSessions`).
+    package let unendedSessions: () async -> [UserId]
     /// Reads the registry's signed-in accounts into the window, as at a change of the registry (its rows, its UI scopes,
     /// the departures it finds), and says whether the registry could be read.
     package let refreshAccounts: () async -> AccountsRefresh
@@ -405,6 +408,7 @@ package struct WindowProcessParts {
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
         devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, agentApprovals: AgentApprovals? = nil,
         agentActivity: AgentActivityReader? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
+        unendedSessions: @escaping () async -> [UserId] = { [] },
         refreshAccounts: @escaping () async -> AccountsRefresh = { .unreadable },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
@@ -422,6 +426,7 @@ package struct WindowProcessParts {
         self.agentApprovals = agentApprovals
         self.agentActivity = agentActivity
         self.accounts = accounts
+        self.unendedSessions = unendedSessions
         self.refreshAccounts = refreshAccounts
         self.openSession = openSession
         self.addAccount = addAccount
