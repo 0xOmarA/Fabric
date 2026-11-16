@@ -858,13 +858,15 @@ extension MainWindowController: MenuBarFacts {
     /// Show When I'm Online: sends what the Settings checkbox sends when clicked as the item showed it, the opposite of
     /// its checkmark, whatever was read since the menu opened.
     @objc func toggleShowOnline(_ sender: Any?) {
-        guard let presence = session?.settings.presence, let item = sender as? NSMenuItem else {
+        guard let session, let item = sender as? NSMenuItem else {
             return
         }
+        let presence = session.settings.presence
+        let ui = session.ui
         let show = item.state != .on
-        tasks.spawn {
+        tasks.spawn { [weak self] in
             if case .notRecorded(let failure) = await presence.setShowOnline(show) {
-                Log.ui.error("the presence choice could not be recorded: \(cases: failure)")
+                PressRecording.refused(.showOnline, failure, inform: { ui.inform($0, on: self?.window) })
             }
         }
     }
@@ -1254,9 +1256,10 @@ extension MainWindowController: MenuBarFacts {
         }
         let setting = DetailsPlan.setting(for: menu.levels[sender.tag])
         let alerts = session.alerts
-        tasks.spawn {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, setting))) {
-                Log.ui.error("a notification level could not be recorded: \(cases: failure)")
+                PressRecording.refused(.notificationLevel, failure, inform: { ui.inform($0, on: self?.window) })
             }
         }
     }
@@ -1272,9 +1275,10 @@ extension MainWindowController: MenuBarFacts {
             case .muted: .defaultSetting
             case .alerting: .mute
             }
-        tasks.spawn {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, choice))) {
-                Log.ui.error("an alerts change could not be recorded: \(cases: failure)")
+                PressRecording.refused(.alerts, failure, inform: { ui.inform($0, on: self?.window) })
             }
         }
     }
