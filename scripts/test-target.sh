@@ -100,17 +100,31 @@ RUNTIME_EXECUTABLES=(
 )
 
 cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
+# The folder of the products: SwiftPM points `<build folder>/<configuration>` at it on every build. The link is taken
+# only when the last build of this run wrote it (its own time is not older than that build's start), so a link left by
+# another build system or an older layout is never read; otherwise `swift build --show-bin-path` names the folder, as
+# before. That call starts the package manager once more, 0.7 to 0.8 s of a run whose build has nothing to do.
+BUILD_FOLDER="${SCRATCH[1]:-.build}"
+[[ "$BUILD_FOLDER" == /* ]] || BUILD_FOLDER="$REPO_ROOT/$BUILD_FOLDER"
+LINK="$BUILD_FOLDER/${CONFIGURATION[1]:-debug}"
+last_build_start=0
 for target in "${TARGETS[@]}"; do
+    last_build_start="$(date +%s)"
     swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --target $target failed"
     for entry in "${RUNTIME_EXECUTABLES[@]}"; do
         [[ "${entry%%:*}" == "$target" ]] || continue
         for product in ${entry#*:}; do
+            last_build_start="$(date +%s)"
             swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --product $product failed"
         done
     done
 done
 [[ $BUILD_ONLY -eq 0 ]] || exit 0
-BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
+if [[ -L "$LINK" && "$(stat -f %m "$LINK")" -ge "$last_build_start" ]] && BIN_PATH="$(cd -P "$LINK" 2>/dev/null && pwd -P)"; then
+    :
+else
+    BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
+fi
 
 HELPER="${FABRIC_TESTING_HELPER:-$(dirname "$(xcrun --find swift)")/../libexec/swift/pm/swiftpm-testing-helper}"
 [[ -x "$HELPER" ]] || fail "no swiftpm-testing-helper at $HELPER"
