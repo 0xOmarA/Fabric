@@ -345,256 +345,329 @@ code path falls back to an in-memory store (C81).
 
 The search file, `search.sqlite` beside an account's store (search engine options 4.1, 4.3), holds message text and a
 plaintext FTS5 index. It is opened only through `SealedPageVFS` (FabricSQLite), a SQLite file layer that seals every
-page with AES-GCM before it reaches the disk and opens it again when it is read, so that a copy of the file shows its
-size and nothing else. This section is the layer's design; the schema, the writer and the move are 3.6's and search
-engine options 4.3 to 4.6's. Facts marked *measured* come from a logging shim over the system SQLite 3.54.0
-(`PRAGMA compile_options`: `TEMP_STORE=1`, `USE_URI`, `DEFAULT_WAL_SYNCHRONOUS=1`, `MAX_MMAP_SIZE=1073741824`) run on
-2026-11-16; the tests named in 2.8.12 hold each of them.
+page with AES-GCM before it reaches the disk and opens it again when it is read. A copy of the files shows no message
+text, no word and no page content. It does show: the database file's size; in a copy of the WAL, each frame's page
+number, which frames end a commit, the database size at each commit and how often the log has restarted; and, between
+two copies, which pages changed (a changed page has a new nonce, an unchanged one the same bytes). Section 2.8.6 says
+what a WAL copy taken while the file is open adds.
 
-**The attacker.** Someone with a copy of the files (a backup, a disk image, another user of the Mac, a program that
-can read files but not the Keychain), possibly several copies taken at different times, possibly able to change bytes
-and put the files back. Not defended: anyone who can read the sealing key's Keychain item or runs as the person on the
-unlocked Mac (they read the store's sealing key and the open process's memory).
+This section is the layer's design; the schema, the writer, the reader and the move are 3.6's and search engine options
+4.3 to 4.6's. It answers the review of 2026-11-16 (`review-sealed-pages:docs/research/search-sealed-pages-review.md`);
+2.8.13 lists each finding and where it is answered. Facts marked *measured* come from logging shims over the system
+SQLite 3.54.0 (`PRAGMA compile_options`: `TEMP_STORE=1`, `USE_URI`, `DEFAULT_WAL_SYNCHRONOUS=1`,
+`MAX_MMAP_SIZE=1073741824`) run on 2026-11-16, or from the review's own runs; the tests of 2.8.12 hold each of them.
 
-#### 2.8.1 Page layout
+**The attacker.** Someone with copies of the files (a backup, a disk image, another user of the Mac, a program that can
+read files but not the Keychain), possibly several copies taken at different times, possibly able to change bytes,
+plant files and links in the account folder and put files back. Not defended: anyone who can read the sealing key's
+Keychain item or runs as the person on the unlocked Mac.
+
+#### 2.8.1 Page layout and the file's settings
 
 - Page size 4096, fixed. The database reserves 28 bytes at the end of every page (`SQLITE_FCNTL_RESERVE_BYTES`, set
-  on the empty file before its first page is written, the mechanism of SQLite's own `ext/misc/cksumvfs.c`). SQLite
-  never stores anything in reserved bytes.
-- On disk, page n is `ciphertext (4068) ‖ nonce (12) ‖ tag (16)`. The whole page is sealed, page 1 included: the file
-  does not begin with "SQLite format 3" and its header (page count, schema cookie, settings) is inside the seal.
+  on the empty file before its first page is written, the mechanism of SQLite's own `ext/misc/cksumvfs.c`).
+- On disk, page n is `ciphertext (4068) ‖ nonce (12) ‖ tag (16)`. The whole page is sealed, page 1 included.
 - The layer refuses to seal a page 1 whose header does not say page size 4096 and 28 reserved bytes, and refuses a
-  page 1 that opens with any other values: a file created without the reserve (SQLite would then put cell data where
-  the nonce and tag go) fails at its first write instead of corrupting itself.
+  page 1 that opens with other values, so a file created without the reserve fails at its first write.
+- `auto_vacuum = INCREMENTAL` from creation (finding 7). Free pages are given back by `PRAGMA
+  search.incremental_vacuum(n)` in bounded chunks, as the store does (2.1); *measured*: it opens no journal and no
+  temporary file in WAL. **`VACUUM` is never run on the search file**: with `temp_store = MEMORY` its work database is
+  the whole file in plaintext on the heap (2.35 GB at 5 million messages). `VACUUM INTO` is not usable either: its
+  output is in rollback mode (*measured*: header bytes 18 and 19 are 1) and switching it to WAL saves page 1 in a
+  journal, which the layer refuses. Compaction is therefore incremental, never a copy.
+- Creation: on the empty file, in this order, `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
+  `auto_vacuum = INCREMENTAL`, `journal_mode = WAL`. *Measured*: with the default journal, setting `auto_vacuum` and
+  then WAL writes page 1 as a page record into `search.sqlite-journal`; with the journal in memory no journal file is
+  ever opened. A crash during creation leaves a file with at most a torn page 1, which does not open; the owner then
+  creates the file again under a new salt (2.8.3).
 
 #### 2.8.2 The cipher, and what was considered instead
 
 AES-256-GCM from CryptoKit: authenticated, so a changed byte fails instead of decrypting to other data; hardware AES on
-Apple silicon (1.05 µs to open a page, search engine options 3.4); the same primitive as the store's sealed columns
-(2.4); a system framework (`docs/DEPENDENCIES.md`: the system first).
+Apple silicon (1.05 µs to open a page, search engine options 3.4); the primitive of the store's sealed columns (2.4); a
+system framework.
 
-- **The system SQLite's own codec** (`CODEC=see-cccrypt`, `HAS_CODEC_RESTRICTED`): `PRAGMA key` encrypts in
-  `/usr/bin/sqlite3`, but `sqlite3_key` is not in the SDK's `sqlite3.h` (not public API), and it is not authenticated:
-  a bit flipped at byte 2000 of page 2 of such a file read back without any error (measured). Refused.
-- **SQLCipher**: a new dependency, not a system library, and a second SQLite in the process. Not needed for this.
-- **ChaCha20-Poly1305**: the same 96-bit nonce limit, no hardware gain on this Mac.
-- **AES-GCM-SIV, XAES-256-GCM** (longer or misuse-resistant nonces): not in CryptoKit.
+- **The system SQLite's own codec** (`CODEC=see-cccrypt`, `HAS_CODEC_RESTRICTED`): `sqlite3_key` is not in the SDK's
+  `sqlite3.h`, and a bit flipped at byte 2000 of page 2 read back without any error (*measured*). Refused.
+- **SQLCipher, SQLite3 Multiple Ciphers, SEE**: each needs a SQLite of its own in place of the system's, for every
+  store in the process (two SQLite libraries share no locks). Safer than this layer on findings 1 to 3, and a decision
+  for another day (the lead, 2026-11-16).
+- **ChaCha20-Poly1305**: the same 96-bit nonce limit, no hardware gain. **AES-GCM-SIV, XAES-256-GCM**: not in CryptoKit.
 
-#### 2.8.3 The key
+#### 2.8.3 The key: per account, per generation, per file
 
-`PageKey` (FabricSQLite) is the 32-byte key of one file under one key generation:
-`HKDF-SHA256(account sealing key, info: "fabric.derived-key.search-pages.v1" ‖ generation as 4 bytes big-endian)`,
-derived by `SealingCodec` (`DerivedKeyPurpose.searchPages(generation:)`), the one file that touches the sealing key's
-bytes. It is unloggable (an empty mirror, no description), its bytes stay inside CryptoKit's `SymmetricKey`, and the
-layer holds it from `register(file:key:)` until `forget(file:)` (closing the account, sign-out). Each account has its
-own sealing key (EI 1.6), so a page of one account's file never opens under another's.
+`PageKey` (FabricSQLite) is the 32-byte key of exactly one file:
+`HKDF-SHA256(account sealing key, info: "fabric.derived-key.search-pages.v1" ‖ generation (4 bytes, big-endian) ‖
+salt (16 bytes))`, derived by `SealingCodec` (`DerivedKeyPurpose.searchPages(generation:salt:)`), the one file that
+touches the sealing key's bytes. The salt is 16 random bytes drawn each time a search file is created (a first
+creation, a rebuild after damage, the new file of a key change) and kept beside the generation in the account store's
+`search_state` (finding 8). So every file has its own key: two files never share one, whatever a restore of the
+account store does to the generation number, and every write count (2.8.4) is a count per key by construction.
 
-A second key is derived from the page key for one purpose only, the WAL checksum mask (2.8.6):
-`HKDF-SHA256(page key, info: "fabric.search-pages.checksum-mask.v1")`.
+`PageKey` is unloggable (an empty mirror), its bytes stay in CryptoKit's `SymmetricKey`, and the layer holds it from
+`register` until `forget`. The WAL checksum mask has its own key, derived from the page key (2.8.6).
 
-#### 2.8.4 The nonce: random, counted, and a new key before the limit
+#### 2.8.4 The nonce, the count and the limit
 
-Every page write draws a fresh 96-bit nonce from the system's generator (`AES.GCM.Nonce()`). A page sealed into a WAL
-frame and sealed again when the checkpoint copies it into the database file is two writes, each with its own nonce.
+Every sealed page write draws a fresh 96-bit nonce from the system's generator (`AES.GCM.Nonce()`); a page sealed into
+a WAL frame and again at the checkpoint is two writes. Two pages under the same key and nonce give away the XOR of
+their plaintexts and GCM's authentication subkey. Among q random 96-bit nonces the chance of any repeat is below
+q²/2^97: 2^-35 at 2^31, 2^-33 at 2^32 (the NIST SP 800-38D cap for random nonces).
 
-*Why the limit.* Two pages sealed under the same key and nonce give away the XOR of their plaintexts and GCM's
-authentication subkey, after which pages can be forged under that key. Among q random 96-bit nonces the chance of any
-repeat is below q²/2^97: 2^-35 at q = 2^31, 2^-33 at q = 2^32. NIST SP 800-38D (8.3) caps random 96-bit nonces at 2^32
-encryptions per key; the layer re-keys at 2^31, half of that.
+At the measured rates (1.3 to 1.6 million sealed writes per million messages built), a heavy account of 5 million
+messages writes about 112 million pages a year (2^26.7: ten rebuilds, live indexing, incremental compaction), 2^31
+after about 19 years. Since each file has its own key (2.8.3) and a rebuild makes a new file, the count of one key is
+far lower than that; the limit is there for faults such as a loop of writes.
 
-*How far away that is* (rates from search engine options 3.4: 131,241 sealed writes to build 100,000 messages, so
-1.3 to 1.6 million per million messages with checkpoints counted). A heavy account of 5 million messages: a full
-rebuild about 8 million writes; ten rebuilds a year (one per system update that changes word forms) 80 million;
-live indexing at 50,000 page writes a day 18 million a year; a monthly `VACUUM` (575,000 pages, written to the WAL and
-again at the checkpoint) 14 million a year. About 112 million a year, 2^26.7: 2^31 after about 19 years, when the
-chance of a repeat so far is 2^-35. The limit is reached in practice only by a fault, such as a rebuild that runs at
-every launch (80 million writes a day reaches 2^31 in 27 days); the count is there for that case.
+**A counter in the file was considered and refused.** It must never repeat, and three ordinary events repeat it: a
+power cut that loses the counter's update while a page sealed with it survives; an older copy put back (Time
+Machine), after which every write repeats nonces a later copy holds; several writers (the writer and the checkpoint
+connection, the app and its background part). Random nonces have none of these failure modes; their limit is a count.
 
-*The count.* The layer counts each file's sealed writes in memory, exactly (`SealedPageVFS.work(file:)`). The
-file's owner adds the count since its last report to `search_meta` (key `sealedWrites`, search-store-v3's to add) in
-the transaction after each checkpoint, and starts a re-key (2.8.9) when the stored total passes 2^31. A crash loses at
-most the writes since the last report (one checkpoint's worth: 4,000 frames and 4,000 pages, 2.1), so the stored count
-is low by at most 8,000 per crash; the factor of two between 2^31 and the NIST cap covers 268,000 such crashes.
+**The count and the limit (the lead's point a).** The layer counts each file's sealed writes in memory, exactly
+(`SealedPageVFS.work(file:)`). The owner registers the file with the count it stored (`sealedBefore`), adds the
+layer's count to `search_meta` (`sealedWrites`) in the transaction after each checkpoint, and so loses at most one
+checkpoint's writes (8,000) to a crash. The layer applies the budget itself, with the stored count as its start:
+- at 2^31 (`keyChangeAt`) the file's `writeState` is `keyChangeDue`, and the owner starts a key change (2.8.9);
+- at 3 × 2^30 (`refusedAt`) the layer refuses every further sealed write, the checkpoint's included, with
+  `SQLITE_IOERR_WRITE`, and `writeState` is `exhausted`. Reads go on. The writer checks `writeState` before each
+  search transaction and stops writing the search side (keeping its outbox rows), so the store's own transactions do
+  not fail with it; search then says it is rebuilding, never fails silently. A key change that cannot run (no disk
+  space, a crash loop) leaves the file in that state: answering from what it holds, refusing to pass the limit.
+- The thresholds can be given at registration (`SealedWriteBudget`), so a test injects a limit of 1,000.
 
-*Why not a counter kept in the file.* A counter nonce has no birthday limit, but it is safe only if no value is ever
-used twice, and three ordinary events reuse values:
-1. *A crash.* The counter must reach the disk before any page sealed with it does. The layer would reserve a range
-   ahead (write "next is n + 2^20", sync, then use n ..). A reservation write lost in a power cut while a page sealed
-   from that range survived (the WAL and the counter are separate writes; the power-loss model loses any unsynced
-   subset) restarts the counter below a nonce already on disk: a repeat. Reserving ahead with a full sync before every
-   range closes that, at one extra `F_FULLFSYNC` per range.
-2. *An older copy put back.* Time Machine, Migration Assistant or a person restoring a backup restores the counter with
-   the file. Every page written afterwards reuses a nonce that a later copy of the same file already holds: certain
-   repeats, under the same key, for an attacker who kept both copies. Nothing inside the file can notice.
-3. *Several writers.* The writer connection seals WAL frames and the checkpoint connection seals database pages at the
-   same time, and the app and the agent take turns owning the account; the counter would need a lock shared across
-   processes and connections.
-Random nonces have none of these failure modes: a crash, a restored copy or two writers make a repeat no likelier.
-Their one limit is a count, kept as above. So the layer uses random nonces.
+#### 2.8.5 Associated data
 
-#### 2.8.5 Associated data: what a page is bound to
+`"fabric.search-pages.v1" ‖ generation (4 bytes) ‖ role (1 byte: 1 database file, 2 WAL frame) ‖ page number (4
+bytes)`. The page number comes from the page's offset in the database file, and from the frame header in the WAL (the
+header of the same write, or the header the layer remembered or read for that frame, 2.8.6). So a page opens only at
+its own number, in its own file kind, under its own generation; another account's or another file's page does not
+open at all (another key, 2.8.3). The only page that still opens is the same page of an older copy of the same file
+(2.8.7).
 
-The associated data of every seal is
-`"fabric.search-pages.v1" ‖ generation (4 bytes) ‖ role (1 byte) ‖ page number (4 bytes)`, with role 1 for a page in
-the database file and 2 for a page in a WAL frame. The page number is read from the page's offset in the database
-file and from the frame header's first four bytes in the WAL (for a read of the page alone, the layer reads those four
-bytes from the frame header on disk).
+#### 2.8.6 Every file, and how SQLite's writes meet the layer
 
-So a page opens only where it was written: not at another page number, not in the WAL when it was written to the
-database file or the other way round (the checkpoint opens the frame's page and seals it again for the database
-file), not under another key generation, not in another account's file (another key). Under one account and one
-generation exactly one database file and its WAL exist (the re-key's new file is the next generation, 2.8.9), so
-account, generation and role together are the file's identity; no separate file identifier is stored. The only page
-that still opens is the same page of an older copy of the same file (2.8.7).
+Connections that attach the search file open their own main database through the layer too, as a pass-through for the
+store's files, with `SQLITE_OPEN_NOFOLLOW` and the folder's path resolved, so every file such a connection opens
+passes the layer. The layer opens only what is registered and refuses everything else (`SQLITE_CANTOPEN`, counted).
+The layer's base is the process's default VFS when it is first installed: `fabric-test` in a test process (installed
+first, so the power-loss tests see every write the layer makes), `unix` otherwise.
 
-#### 2.8.6 Every file SQLite can write for the search file
-
-Connections that attach the search file open their own main database through `SealedPageVFS` too, as a pass-through
-for the store's files. So every file any such connection opens, temporary files included, passes the layer, and the
-layer opens only what is registered: the sealed file and its WAL and journal, and the store file the connection was
-opened on and its WAL and journal (forwarded unchanged). Everything else is refused (`SQLITE_CANTOPEN`, counted as a
-refusal in the file's work).
+**Identity, not names (finding 1).** SQLite's `xFullPathname` follows links, so a link at `search.sqlite` to the
+store would hand the layer the store's own path. The layer decides by the file itself:
+- `register` refuses a sealed path that is a symbolic link or not a regular file;
+- every open of a sealed file (database, WAL) checks with `lstat` that the name is no link and the file has one link
+  (`st_nlink == 1`), and the open of the main file checks the same of its `-wal` and `-shm` names when they exist;
+- every open of a registered pass-through file is refused when its device and inode are those of a registered sealed
+  file;
+- the connection opens with `SQLITE_OPEN_NOFOLLOW`, which `ATTACH` inherits, so a link anywhere in the path fails.
+A link to the store, a link outside the folder and a hard link to the store are each refused, the store unchanged.
 
 | File | What happens | Proof (2.8.12) |
 |---|---|---|
-| `search.sqlite` | every page sealed | no-plaintext test, bit flips, swaps |
-| `search.sqlite-wal` | the 32-byte header (magic, page size, checkpoint sequence, salts, its own checksum over those) stays as SQLite writes it; each frame header keeps its page number, the database size at a commit and the salts; the frame's two checksum words are masked (below); the frame's page is sealed | no-plaintext test; power-loss tests |
-| `search.sqlite-shm` | SQLite's WAL index, shared memory mapped from the file: frame and page numbers, frame counts, salts, and the running checksum of the last frame (below). No page content. Deleted at the last clean close. | no-plaintext test searches it too |
-| `search.sqlite-journal` | opened once when the empty file is switched to WAL (*measured*: a 512-byte header, a 12-byte update, then deleted; the empty file has no page to save). Any write of a page record (4096 bytes or more) to it is refused, so a journal of the search file never holds page content; a file kept out of WAL fails its first write | journal refusal test, deliberate mistake 3 |
-| super-journal (`store.sqlite-mj…`) | made only when one transaction writes two or more files in rollback-journal mode; with both files in WAL it is never made (*measured*). Refused if ever asked | the attached pair test: none asked |
-| statement journals, temporary databases and journals, transient databases (sorts, `VACUUM`'s copy, materialised views, `GROUP BY` and `DISTINCT` tables) | nameless opens: refused. `temp_store = MEMORY` keeps every one in memory (`TEMP_STORE=1` honours the pragma); the attach checks the pragma reads 2 | temporary file test: passes on memory, refused on `FILE` |
-| `VACUUM INTO`, a backup or any other file through a connection that has the search file attached | not registered: refused | refusal test |
-| memory-mapped reads | `xFetch` answers "no mapping" and `SQLITE_FCNTL_MMAP_SIZE` is held at 0 for the sealed file, so SQLite reads every page through `xRead` even with the app's 256 MB `mmap_size` (*measured*: `VACUUM` asks `xFetch`) | read test at `mmap_size` 256 MB |
+| `search.sqlite` | every page sealed; its open checks page 1 before SQLite reads anything (2.8.7) | no plaintext; damage; identity |
+| `search.sqlite-wal` | header clear (magic, page size, checkpoint sequence, salts, its own checksum over those); frame headers keep page number, commit size and salts; checksum words masked; pages sealed | no plaintext; mask; power loss |
+| `search.sqlite-shm` | SQLite's WAL index: frame and page numbers, counts, salts and the running checksum of the last frame; no page content. Deleted at the last clean close, because the layer answers `SQLITE_FCNTL_PERSIST_WAL` with 0 for the sealed file (finding 3; Apple's SQLite keeps both by default, *measured* by the review) | no `-shm` after a clean close |
+| `search.sqlite-journal` | **never** (finding 2). Creation uses an in-memory journal (2.8.1); `xAccess` answers that it does not exist; `xOpen` is refused; a journal found beside the sealed file at its open is deleted and counted, never read. SQLite checks for a hot journal before it opens the WAL, so a planted journal would otherwise be played back into the file and sealed with the real key | planted hot journal |
+| super-journal | made only when one transaction writes two rollback-journal files; with both files in WAL never (*measured*); refused | the pair test |
+| statement journals, temporary databases and journals, transient databases | nameless opens: refused; `temp_store = MEMORY` keeps them in memory, checked at attach | temporary files test |
+| `VACUUM INTO`, a backup to another path, any unregistered file | refused | refusal test |
+| memory-mapped reads | the sealed file is never mapped (`xFetch` answers "no mapping", `SQLITE_FCNTL_MMAP_SIZE` held at 0); the store's own files keep their mapping, forwarded unchanged (finding 11) | `mmap_size` test |
 
-*The WAL checksums.* SQLite's frame checksum is a running sum over the frame header and the page as SQLite wrote it,
-the plaintext. Left in clear, every frame would show 64 bits of a fixed function of its page, chained from the
-previous frame's value, which is also in clear: a test of guesses for a page whose content is nearly known. The layer
-therefore stores `checksum ⊕ HMAC-SHA256(mask key, nonce of the frame's page)[0..<8]` and removes the mask when the
-words are read back. The mask needs only the nonce, so a read or write of a frame header alone (SQLite rewrites
-checksums of frames it changed in place, `walRewriteChecksums`) reads the frame's 12 nonce bytes from disk.
-What remains: the `-shm` holds the unmasked running checksum of the last frame while the file is open. One copy shows
-nothing by it (the chain value before it is masked and unknown, and the step from it is an invertible affine map, so
-the value is uniformly distributed whatever the page holds); two copies taken at different times give 64 bits of that
-non-cryptographic function of the frames written between them. Removing that needs shared memory of the layer's own
-(SQLite's locks live in the `-shm` file), which this design does not build.
+**The WAL checksum mask (the lead's point b).** SQLite's frame checksum is a running Fletcher-style sum over the frame
+header's first 8 bytes and the page as SQLite wrote it, the plaintext; it is affine in the data words modulo 2^32. The
+layer stores, in the frame header's bytes 16 to 23, `c ⊕ m` where
+- `c` is SQLite's two checksum words as SQLite wrote them (big-endian),
+- `m = HMAC-SHA256(K_mask, n)[0..<8]`,
+- `K_mask = HKDF-SHA256(page key, info: "fabric.search-pages.checksum-mask.v1", 32 bytes)`, a key used for nothing
+  else,
+- `n` is the 12-byte nonce of that frame's sealed page, which is in the page's reserved bytes;
+and removes `m` when SQLite reads the words. Why it cannot be used to test guesses: HMAC-SHA256 under a secret key is a
+pseudorandom function, and its input `n` never repeats under the key (the bound of 2.8.4), so every `m` is a fresh
+uniformly random value to anyone without the key, and `c ⊕ m` is uniformly distributed whatever the page holds: a
+one-time pad on 64 bits. The layer keeps every mask single-use: a frame whose header or page is written again gets a
+new nonce and its page is sealed again, so two different checksums are never masked with the same `m`. There is no
+precedent for this in SQLite's own extensions: `cksumvfs` adds checksums, it hides none.
 
-#### 2.8.7 What damage does
+What remains (finding 3, restated). The chain starts from the WAL header's own checksum, which is in clear and
+computable from the header; the `-shm` holds the unmasked value of the last frame. A copy of `-wal` and `-shm` taken
+together, while the file is open or after an unclean exit, therefore gives 64 bits of a known affine function of every
+frame since the last restart of the log. It can confirm a guess at a short commit whose pages are otherwise nearly
+known, such as the rewrite of the recent-searches page after a search (a name searched for, among a list of names); it
+cannot read the index. After a clean close neither file exists. Closing it entirely needs the WAL checksums taken over
+ciphertext, which only a patched SQLite does (SQLite3 Multiple Ciphers carries such a patch); a file layer cannot.
+
+**How SQLite's WAL writes meet the layer (finding 10).** The layer does not depend on how this build groups a frame:
+- a whole frame in one write (Apple's 3.54.0, *measured*): the page is sealed with a fresh nonce, the checksum masked;
+- a header alone at a frame whose page on disk does not open (stock SQLite writes the header first,
+  `walWriteOneFrame`): the layer draws the nonce now, masks the header with it, remembers it for that frame, and seals
+  the page with it when the page arrives;
+- a header alone at a frame whose page on disk opens (`walRewriteChecksums`): the page is opened, sealed again under a
+  fresh nonce, and the whole frame written;
+- a page alone at a frame without a remembered nonce (an in-place overwrite after a cache spill, `iReCksum`): the
+  header is read from disk and unmasked, the page sealed under a fresh nonce, and the whole frame written;
+- anything else touching part of a page or of a header: refused. The layer reports
+  `SQLITE_IOCAP_POWERSAFE_OVERWRITE` for the sealed file, so SQLite never pads or splits a frame at the sync point.
+
+#### 2.8.7 What damage does, and opens that fail closed
+
+**Fail closed (finding 4).** A trial open is not free: under a wrong key every frame fails in recovery, SQLite takes the
+log as empty and, at the last close, truncates or deletes it, losing every commit since the last checkpoint
+(*measured* by the review). So:
+- the open of the sealed main file reads page 1 (or, while the database file has no pages, the first frame of the
+  WAL) and opens it under the registered key **inside `xOpen`**, before SQLite reaches recovery; if it does not open,
+  the open is refused (`SQLITE_CANTOPEN`) and the authentication failure counted;
+- after any authentication failure outside recovery, and after that first-frame check failed, the registration
+  refuses every write, truncate and sync of the database file and its WAL, and the deletion of the WAL, until it is
+  forgotten: a wrong key can neither read nor change anything;
+- the owner's trial of generations reads page 1 itself (`SearchFileKeyChange.key(of:among:)`) and never opens the file
+  through SQLite to try a key.
 
 | Damage | Database file | WAL |
 |---|---|---|
-| Wrong key, wrong generation | page 1 does not open: the open fails with `SQLITE_IOERR_DATA`, and the layer counts the authentication failure | frames do not open: as below |
-| A changed bit anywhere in a page, a page swapped with another page or with the same page of another file | that page's read fails with `SQLITE_IOERR_DATA`; never different rows | in recovery, which reads whole frames, that frame and every frame after it are dropped, which is what SQLite does with any frame whose checksum fails: the file holds an older prefix of its commits, and the layer counts the failure. A read of the page alone (a query, a checkpoint) of a frame recovery accepted fails with `SQLITE_IOERR_DATA`, never zeros, so a checkpoint never copies a page it could not open |
-| Truncated | a length that is not a multiple of 4096, or a read past the end of a non-empty file: `SQLITE_IOERR_DATA` | the lost frames are lost commits: an older prefix |
-| A page, the WAL or the whole file from an older copy of the same file | **not defended**: it opens without error | same |
+| Wrong key, generation or salt | the open is refused; nothing read, nothing changed | not reached |
+| A changed bit, a page swapped with another page or with a page of another file | that page's read fails with `SQLITE_IOERR_DATA` and the file is closed to writes | recovery (whole-frame reads) ends the log there, as SQLite does for any bad frame: an older prefix of commits, counted. A read of the page alone of a frame recovery accepted fails with `SQLITE_IOERR_DATA`, never zeros, so a checkpoint never copies a page it could not open |
+| Truncated | a length not a multiple of 4096 or a read past the end of a non-empty file: `SQLITE_IOERR_DATA` | lost frames are lost commits |
+| A planted journal or link | refused, journal deleted (2.8.6) | |
+| Single pages, a WAL or the whole file from an older copy of the same file | **not defended** | **not defended** |
 
-The first three never return wrong rows: either a typed failure or an older state that SQLite itself would have
-reached after a power cut. The last one is a real gap and the design says so: sealing pages one by one cannot tell an
-old page from the current one, because both were sealed under the same key at the same position. What would defend it
-is a freshness root outside the file that an attacker cannot roll back: a hash tree over every page's tag with its root
-committed with each transaction somewhere a copy cannot restore. The account store is not such a place (it is copied
-and restored with the search file); the Keychain is not either (its items come back with a backup). Only a monotonic
-counter the system keeps for the app would be, and macOS offers none to apps. The consequence is bounded: an older
-search file answers from older contents, and the outbox and `appliedCommit` (search engine options 4.4) re-apply what
-the account store says is missing; deleted messages that a restore brings back are deleted again when the outbox or
-the move compares the two.
+**What an old page or WAL put back can do (finding 6, in the review's words).** A whole file put back at a consistent
+moment answers from older contents. Single pages, or an older `-wal` against a newer database file, give a mix of page
+versions that never existed together. Most mixes fail as corrupt. Some read as valid: a `search_record` leaf from before
+a redaction beside a current `search_meta` page, so the outbox has nothing to redo and `appliedCommit` says nothing is
+missing; FTS5 postings of one time with records of another, so a message is found by words it no longer contains, or a
+deleted record is found again. A person could be shown the text of a message its sender redacted, or of a
+conversation they forgot or left, in a result snippet or through MCP; it is the account's own past content, never
+anyone else's. The layer cannot tell an old page from the current one (both sealed under the same key at the same
+position), and macOS offers apps no monotonic counter a copy cannot restore. **The layer guarantees only that every
+page it returns was written by this account's key into this file at this position. Correctness of what is shown is the
+reader's**: before a hit is shown or returned it checks the account store (the event still there, not redacted, at this
+content version, in a conversation still joined and not forgotten), and the store keeps the search file's last
+`appliedCommit` as it saw it and compares the two at every open; a mismatch rebuilds. The lead gave this to the reader
+and the writer.
 
-#### 2.8.8 What is in memory in the clear, and for how long
+#### 2.8.8 What is in memory in the clear (finding 12)
 
-- Every page SQLite reads sits opened in that connection's page cache (`cache_size` of the `search` schema,
-  search-store-v3's choice) until it is evicted or the connection closes, as unsealed message text does today.
-- The layer's own copies: each read and write uses one page-sized buffer per call, zeroed before it is released.
-  CryptoKit's own working copies are CryptoKit's.
-- The page key and the mask key: from `register` to `forget`.
-- Swap and sleep images are FileVault's to protect (DC 2.4).
+Every page SQLite reads sits opened in that connection's page cache (`cache_size` of the `search` schema, kept small by
+search-store-v3) until it is evicted or the connection closes; so do the statement journals and sorts that
+`temp_store = MEMORY` keeps in memory, FTS5's pending tokens of a transaction, and the backup API's pages during a key
+change. CryptoKit returns each opened page in a new buffer and seals from a copy; neither is zeroed, and CryptoKit
+offers no way to decrypt into the caller's buffer. The layer zeroes the arrays it owns after each call, which narrows
+nothing that matters, and says no more than that. The page key and mask key stay in memory from `register` to
+`forget`. Swap and sleep images are FileVault's. Freed pages: this SQLite defaults to `secure_delete = FAST`
+(*measured* by the review: 2), so freed page content is zeroed when it shares a page write anyway.
 
-#### 2.8.9 Key change without a window
+#### 2.8.9 Key change (finding 5)
 
-A key change (2^31 sealed writes, or a new sealing key) never rewrites the file in place, where a page would be under
-the old key, the new one or, after a torn write, neither. It builds a whole second file and swaps the two:
+A key change never rewrites a file in place. It builds a whole new file under a new generation and a new salt and swaps
+the two:
 
-1. The account store records `pending generation g + 1` (search-store-v3's `search_state`) in a transaction.
-2. `search.sqlite.next` is created through the layer under generation g + 1 and filled from the current file by
-   SQLite's backup API, page by page through both layers (each page opened under g, sealed under g + 1), then
-   checkpointed into its database file with `TRUNCATE` and closed. Its pages are on disk under g + 1 only.
-3. Every connection detaches the current file; it is checkpointed (`TRUNCATE`, so its WAL holds nothing) and its
-   `-wal` and `-shm` are deleted.
-4. `rename(search.sqlite.next, search.sqlite)` replaces it in one step, and the folder is synced.
-5. The account store records `generation g + 1` and clears `pending`.
+1. The writer pauses the search side and keeps every outbox row from before the copy until step 6; nothing writes the
+   current file from here on.
+2. The account store records `pending: generation g + 1, salt s'` in a transaction.
+3. The writer's connection takes the current file exclusively: `PRAGMA search.locking_mode = EXCLUSIVE` and a write
+   transaction. *Measured*: the write fails with `SQLITE_BUSY` while any other connection, in this process or another
+   (the background part's), has the file open. The change stops there and is tried again later; it never proceeds on
+   an assumption.
+4. On that connection, the backup API copies `search` into `search.sqlite.next`, opened through the layer under
+   `(g + 1, s')`, in one step (`sqlite3_backup_step(-1)`, a snapshot nothing else can change, step 3); `.next` is
+   checkpointed (`TRUNCATE`) and closed. SQLite deletes its WAL and `-shm` at that last close (2.8.6).
+5. The connection detaches the current file; SQLite deletes its WAL and `-shm` at that last close. The layer refuses
+   the rename while either file exists, then renames `search.sqlite.next` over `search.sqlite` and syncs the folder.
+6. The account store records `generation g + 1, salt s'`, clears `pending`, and the writer resumes; the kept outbox
+   rows are re-applied.
 
-At every instant each file on disk is wholly under one generation. On opening, the owner tries the stored generation,
-then the pending one: a crash before step 4 leaves the old file under g (the half-built `.next` is deleted and the
-change starts again under the next unused generation, so no two files ever share one); a crash between 4 and 5
-leaves the new file under the pending generation, which page 1 opens, and step 5 is redone. Which generation a file is under is decided by whether page 1 opens, never guessed.
-Messages written to the current file during step 2 are re-applied from the outbox (the writer pauses the search side
-during steps 3 to 5, search engine options 4.4).
+On every open, the owner decides the file with `SearchFileKeyChange.choose`: it reads page 1 of `search.sqlite` and of
+`search.sqlite.next` (never through SQLite, 2.8.7) and tries the stored, the pending and the previous `(generation,
+salt)`. The newest that opens wins; a `.next` that opens is renamed into place first (step 5); a `.next` that does not
+is deleted. So a store that recorded step 6 while the rename was lost still finds the complete `.next`. At every
+instant each file on disk is wholly under one key. The test world gives the rename, the deletions and the folder sync
+I/O ordinals of their own, and the power-loss model loses a rename that no folder sync covered, so the cut test
+reaches every one of them.
 
-#### 2.8.10 A crash between the store's commit and the search file's
+#### 2.8.10 The search file's commits and the store's (finding 9)
 
-The search file is attached to the store's connections and written in the same SQLite transaction. In WAL mode SQLite
-makes each file atomic, not the pair (no super-journal is made, 2.8.6). It commits the store first: the store's WAL
-gets its commit frame and, under the store's `synchronous = FULL`, its sync, before the search file's frames are
-written (*measured* order: store frames, then search frames). So the layer guarantees, for any crash or power cut:
+The search file is attached to the store's connections and written in the same SQLite transaction; in WAL mode each
+file is atomic, the pair is not (no super-journal is made). SQLite's commit runs file by file, the store (schema 0)
+first, with its sync under `synchronous = FULL`, before the search file's frames are written. So the layer guarantees,
+for any crash or power cut: each file holds a prefix of its own commits and passes both integrity checks, and the
+search file's prefix never goes past the store's.
 
-- each file opens holding a prefix of its own commits, and passes `PRAGMA integrity_check` and FTS5's `integrity-check`;
-- the search file's prefix never goes past the store's: a transaction whose search side survived has a surviving store
-  side. The reverse, store committed and search not, happens and is the outbox's to repair (search engine options 4.4).
-
-That holds for either `synchronous` setting of the search file. `NORMAL` (the default for an attached WAL file here)
-can lose several recent search commits in one power cut, all of them repaired by the outbox; `FULL` loses at most the
-one in flight and costs one more full flush per commit. The choice is search-store-v3's; the layer works with both.
+It does not guarantee that a failed `COMMIT` changed nothing. If the search file's half fails after the store's half is
+on disk (`SQLITE_FULL`, an I/O error, the layer's refusal at the write limit), `COMMIT` returns the error and the
+store's half stays committed (the review, from `vdbeCommit` and `sqlite3WalUndo`; not reproduced here). The writer
+must treat a failed commit of a transaction that wrote both schemas as "store side unknown": reread and continue, never
+redo its effects from memory. That and its test are the writer's (the lead's decision).
 
 #### 2.8.11 Interface
 
 ```swift
 // FabricSQLite
-package struct PageKey: Sendable, CustomReflectable {         // 32 bytes and a generation, unloggable
-    package let generation: UInt32
-}
+package struct PageKey: Sendable, CustomReflectable { package let generation: UInt32 }   // unloggable
+package struct SealedWriteBudget: Sendable { package let keyChangeAt: UInt64; package let refusedAt: UInt64 }
 package enum SealedPageVFS {
-    package static let name: String                           // "fabric-sealed"
-    package static func register(file: URL, key: PageKey)     // before the first open of `file`
+    package static let name: String                                        // "fabric-sealed"
+    package static func register(file: URL, key: PageKey, sealedBefore: UInt64, budget: SealedWriteBudget) throws
+    package static func registerClear(file: URL) throws                    // a store file passed through
     package static func forget(file: URL)
-    package static func work(file: URL) -> SealedPageWork     // pages sealed and opened, reads, writes, refusals
+    package static func work(file: URL) -> SealedPageWork?                 // sealed, opened, reads, writes, failures, refusals
+    package static func writeState(file: URL) -> SealedWriteState?         // withinBudget, keyChangeDue, exhausted
 }
+extension SQLiteFileSystem { case sealedPages }                            // the layer over the default VFS
 // FabricStore
-extension PageKey { package init?(_ key: DerivedKey) }        // nil unless key is derivedKey(.searchPages(generation:))
-package enum DerivedKeyPurpose { case searchPages(generation: UInt32) /* … */ }
-package struct SearchFileAttachment { /* the file, its key; opens connections that attach it as `search` */ }
+package enum DerivedKeyPurpose { case searchPages(generation: UInt32, salt: SearchFileSalt) /* … */ }
+extension PageKey { package init?(_ key: DerivedKey) }                     // nil unless derived for searchPages
+package struct SearchFileAttachment   // registers, opens with NOFOLLOW on the layer, attaches as `search`, creates (2.8.1)
+package enum SearchFileKeyChange      // build, swap, key(of:among:), choose (2.8.9)
 ```
 
-`SearchFileAttachment` opens a store connection through the layer (the store's file as pass-through), registers the
-search file, attaches it as `search`, sets `search.page_size = 4096`, the 28 reserved bytes and
-`search.journal_mode = WAL` on a new file, checks `temp_store` reads 2, and gives back the connection. Until
-search-store-v3 uses it, no store connection changes.
+`ConnectionOpener` takes an optional `SearchFileAttachment`; with one, the connection opens on `sealedPages`, and its
+debug check accepts `fabric-sealed` when the layer's base is `fabric-test`. Until search-store-v3 passes one, no store
+connection changes.
 
 #### 2.8.12 Proof
 
-Tests (`FabricStoreTests/SealedPage*`, `FabricSQLiteTests` where none needs the store), each with the mistake it is
-there for:
+`FabricStoreTests/SealedPage*`; each test with the mistake it is there for.
 
 | Test | Fails on |
 |---|---|
-| no plaintext: heavy writing, a checkpoint, `VACUUM`, a rebuild; every file SQLite made (`.sqlite`, `-wal`, `-shm`, any journal) searched raw for every indexed word and record text | any page, frame, journal or temporary file written in the clear |
-| wrong key, wrong generation | a key not bound into the seal |
-| truncation at every page boundary and inside pages; one bit flipped in every page | a damaged page returning rows |
-| a page swapped with another page of the file; with the same page of another account's file and of the next generation | associated data without the page number, the role or the generation |
-| power loss: every prefix of a transaction's writes, torn and reordered by `PowerLossModel`, reopens to the old or the new transaction, passing both integrity checks | a sealed page torn into another, a checksum mask wrong after recovery, zeros copied by a checkpoint |
-| the attached pair under the same model: store prefix ⊇ search prefix | the order of the two commits |
-| key change cut at every write: exactly one generation opens page 1, rows unchanged | a window under no key or two |
-| two connections, a writer and a reader, and the checkpoint connection | per-connection state in the layer |
-| temporary files: `VACUUM`, a large sort, a large statement journal pass with `temp_store = MEMORY`; the same with `FILE` is refused | a temporary file of search data reaching the disk |
-| reads at `mmap_size` 256 MB | memory-mapped reads of sealed bytes |
-| counted cost: one sealed write per page written, one opened page per page read from disk, one extra 4-byte read per WAL page read, zero for pages in the cache | a later change that makes it slower |
+| no plaintext: heavy writing, a checkpoint, an FTS5 rebuild, more writing left in the log, a reader open; every file in the folder searched raw for every word and record text; after a clean close no `-wal` and no `-shm` | any page, frame, journal or temporary file in clear; a WAL or `-shm` kept (finding 3) |
+| identity: `search.sqlite` as a link to the store, as a link outside the folder, as a hard link to the store, and a link at `-shm` | the plaintext index written into the store (finding 1) |
+| planted hot journal: a valid journal with page 1 and another page beside a sealed file with an empty WAL | a journal read or played back (finding 2; deliberate mistake: journal reads forwarded) |
+| wrong key, wrong generation, wrong salt, each opened and closed over uncheckpointed commits, then the right key: the same rows | a trial open that loses the log (finding 4) |
+| truncation at every page boundary and inside every page; a bit flipped in every page | a damaged page returning rows |
+| a page swapped with another page, with another file's page, with a WAL frame's page | associated data without page number, role or generation (deliberate mistake 2) |
+| every nonce in the database file and the WAL after heavy writing, all distinct | a fixed or resetting nonce (deliberate mistake 1) |
+| the checksum mask recomputed from the documented construction for every frame | a checksum in clear (deliberate mistake 6) |
+| a damaged frame: recovery ends the log there; a page read alone fails; a checkpoint refuses | zeros for a page read alone (deliberate mistake 5) |
+| power loss: every call of a transaction and its checkpoint, five models; and with `cache_size = 2` and rewrites after a spill; and with every frame arriving as header then page | a torn or misordered frame, a wrong mask after recovery (finding 10) |
+| the attached pair under the same model: store prefix ⊇ search prefix, no super-journal | the order of the two commits |
+| key change cut at every call, the rename, the deletions and the folder sync: one key opens the file chosen by `choose`, all rows; refused while another connection holds the file | a window under no key or two; a change beside another connection (finding 5) |
+| injected limit of 1,000: `keyChangeDue`, then refusal at the limit with reads going on, then a key change resets the count | a layer that passes the limit |
+| incremental compaction in chunks: pages freed and sealed per chunk bounded; no journal, no temporary file | a compaction that builds the file in memory (finding 7) |
+| temporary files: sorts, temporary tables and large updates pass with `MEMORY`, are refused with `FILE`; `VACUUM INTO` refused | temporary search data on disk |
+| `mmap_size` 256 MB: the sealed file read through the layer | mapped reads of sealed bytes |
+| pass-through: the store's calls, bytes and counted work equal with and without the layer, with the search file attached too | a pass-through that changes the store (the lead's condition) |
+| counted cost per page: one seal per page written, one open and one read per page read, none from the cache | a later change that makes it slower |
+| two connections and a checkpoint connection through `ConnectionOpener` | state kept per connection |
+| the page key per generation and salt, from the sealing key | a generation or salt left out of the derivation |
 
-Deliberate mistakes, each reverted after it fails its named test: a fixed nonce; the page number dropped from the
-associated data; a journal page record written in the clear; an unsealed page inside a larger WAL write; zeros
-returned for an unopenable page read alone.
+Deliberate mistakes, each reverted after it fails its test: a fixed nonce; the page number dropped from the associated
+data; journal reads forwarded; zeros returned for a page read alone; the checksum left unmasked; the identity check
+skipped; the open's page-1 check skipped.
 
-Not proven by these tests: that `F_FULLFSYNC` and `rename` reach the medium (Apple's and SQLite's promise, DC 20.3's
-trust boundary; the power-loss model treats a rename as done when it returns); SQLite builds other than 3.54.0 (the
-read and write shapes above are this one's, and the tests fail if a later one changes them).
-
----
+Not proven here, and whose:
+- the reader's check of hits against the store, and a page-level rollback with a current `appliedCommit` (finding 6):
+  the reader and the writer;
+- a failed `COMMIT` with the store side committed (finding 9) and outbox rows kept through a key change: the writer;
+- the stored count short by at most one checkpoint's writes after a kill: search-store-v3, which owns `search_meta`;
+- the app and its background part as two processes taking turns: the background part does not open the search file
+  yet; the lock of step 3 is SQLite's own, which works across processes, and the test holds it against a second
+  connection;
+- that `F_FULLFSYNC` and the folder sync reach the medium (DC 20.3's trust boundary); 2.8.9's `choose` is there so a
+  lost rename does not matter;
+- SQLite builds other than 3.54.0; the layer no longer depends on how a build groups a frame (2.8.6), and the
+  header-then-page run exercises the stock order.
 
 ## 3. Schema
 
