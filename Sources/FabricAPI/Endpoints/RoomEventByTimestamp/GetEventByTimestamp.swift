@@ -108,7 +108,7 @@ package struct GetEventByTimestampResponse: JSONCodable, Equatable {
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         eventId = try json.decode(EventId.self, at: "event_id")
-        originServerTs = try json.decode(Int64.self, at: "origin_server_ts")
+        originServerTs = WireNumber.integer(try json.decode(Int64.self, at: "origin_server_ts"))
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

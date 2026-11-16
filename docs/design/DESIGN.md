@@ -19986,7 +19986,10 @@ the card never shows a state for several rows. Check: `conversationListSelectsOn
   only the account tile, so another account can be chosen [S19]. Symbol `externaldrive.badge.exclamationmark`;
   headline "Fabric Can't Read This Account" (new wording, for every case); the sentence and the actions are
   `BannerCopy`'s for the account's `StorageHealth` case (damaged, or written by a newer Fabric), the first action
-  tinted. Never an empty window.
+  tinted. Never an empty window. An older copy opened after a newer one changed the Mac's data (PN 1.2.3,
+  `NewerStoreCheck`) shows the same page before any account opens, with no account tile, the sentence "This is an
+  older version of Fabric. Your account was opened by a newer one. Open the newer Fabric." and Quit as its one
+  (tinted) button; check `anOlderCopyChangesNothingAndAsksToBeQuit`.
 
 Checks: [C38]'s `cardStatesAreTextOnly` and `fullPageOnlyForLockedAndStoreFailure`; 3.3's
 `storeCannotOpenShowsTheFullPage`; `emptyStatesUseTheirLayout` (new: every row of 3.31.4 rendered and its frames

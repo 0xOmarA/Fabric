@@ -68,7 +68,10 @@ package struct ReceiptEntry: Sendable, Equatable {
             return .malformed(raw, error)
         }
         let timestamp = HintField<ServerInstant>.read("ts", of: userMember.value) { view throws(JSONDecodingError) in
-            ServerInstant(milliseconds: try view.int64())
+            guard let instant = WireNumber.instant(try view.int64()) else {
+                throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "receipt.timestampWindow")))
+            }
+            return instant
         }
         return .valid(ReceiptEntry(event: event, type: type, user: user, timestamp: timestamp, thread: thread), raw)
     }
