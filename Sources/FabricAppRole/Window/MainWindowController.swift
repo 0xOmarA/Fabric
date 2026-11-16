@@ -114,6 +114,8 @@ package final class MainWindowController: NSWindowController {
     package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
     var searchNamings = 0
+    /// Each account's recent searches for the new suggestions panel, in memory until their store step (O6, V4).
+    var panelRecentSearches: [AccountKey: InMemoryRecentSearches] = [:]
     /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
     private var fullScreenObservation: NotificationObservation?
     /// Follows every menu's tracking, so each menu the window opens is registered with the scope of the accounts it may
