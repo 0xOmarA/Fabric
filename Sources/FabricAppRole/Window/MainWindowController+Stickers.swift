@@ -24,7 +24,7 @@ extension MainWindowController {
         stickerPicker?.close()
         let packs = session.surface.imagePacks
         let recents = parts.recentStickers
-        let encrypted = composer.model.roomEncryption == .encrypted
+        let encrypted = composer.conversationEncrypted
         let feed = session.surface.feed
         let locale = parts.locale
         // Both tab menu items write account data, which a guest cannot (`guest_access.md`).

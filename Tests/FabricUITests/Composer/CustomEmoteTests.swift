@@ -154,7 +154,7 @@ struct CustomEmoteTests {
         // Arrange
         func footer(encrypted: Bool, source: any AutocompleteSource) async -> String? {
             let fixture = ComposerControllerFixture(suggestions: source)
-            fixture.controller.autocomplete.encrypted = { encrypted }
+            fixture.controller.notEncrypted = !encrypted
             fixture.type(":wa")
             await fixture.controller.autocompleteSettled()
             return fixture.controller.autocompletePopup.footerText

@@ -311,6 +311,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         self.composer = composer
+        composer?.notEncrypted = subject.notEncrypted
         textObservers.forEach { $0.cancel() }
         textObservers = []
         measured = nil
@@ -345,6 +346,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return
         }
         self.subject = subject
+        composer?.notEncrypted = subject.notEncrypted
         refresh()
     }
 

@@ -26,6 +26,18 @@ internal import FabricSync
 package final class ComposerController: NSObject {
     /// The text view.
     package let textView: ComposerTextView
+    /// Whether the conversation lacks `m.room.encryption`, as the placeholder reads it (the surface showing the box sets
+    /// it); nil while no surface said.
+    package var notEncrypted: Bool?
+
+    /// Whether the conversation is encrypted, as the lines saying pack images are not encrypted read it (DESIGN.md C57,
+    /// C58: the same read as the placeholder): the placeholder's when the box is shown, else the room's rules.
+    package var conversationEncrypted: Bool {
+        switch notEncrypted {
+        case .some(let notEncrypted): !notEncrypted
+        case .none: model.roomEncryption == .encrypted
+        }
+    }
     /// The model.
     package let model: ComposerModel
     /// The room view hosting the composer.
@@ -131,7 +143,7 @@ package final class ComposerController: NSObject {
         textView.actions = self
         textView.delegate = self
         autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
-        autocomplete.encrypted = { [weak model = configuration.model] in model?.roomEncryption == .encrypted }
+        autocomplete.encrypted = { [weak self] in self?.conversationEncrypted ?? false }
         autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
     }
 

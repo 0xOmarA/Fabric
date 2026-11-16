@@ -145,6 +145,11 @@ struct ImagePackRenders {
         for output in outputs.prefix(2) {
             let drawn = RenderedTranscript.drawn(in: output.sidecar)
             #expect(drawn.contains { $0.contains("From") && $0.contains("Design Review") }, "\(output.sidecar.render): \(drawn)")
+            #expect(drawn.contains("Stickers aren't encrypted, so your server can see them."), "\(output.sidecar.render): \(drawn)")
+        }
+        for output in outputs.dropFirst(2).prefix(2) {
+            let drawn = RenderedTranscript.drawn(in: output.sidecar)
+            #expect(drawn.contains("Custom emoji aren't encrypted, so your server can see them."), "\(output.sidecar.render): \(drawn)")
         }
         for output in outputs.suffix(2) {
             let drawn = RenderedTranscript.drawn(in: output.sidecar)
