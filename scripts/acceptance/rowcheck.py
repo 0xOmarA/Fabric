@@ -16,6 +16,10 @@ A third rule: a row never calls the whole-window search under its old names, `st
 (`RENAMED`). The room list previews a conversation's last message, so that search passed "the message shows in the
 conversation" on the sidebar alone; a row says which it means: `steps.transcript_shows` / `wait_transcript_shows`
 for the open conversation's messages, `steps.shows_anywhere` / `wait_shows_anywhere` for anything else.
+
+A fourth rule: a rows file starts no matrix-nio peer host of its own (`peer_host.py`); the rows' other client is
+`nio_peers`, one class for all, whose reads of what the device received page back through the room's history when no
+sync carried an event. Thirteen copies did not, and B10 failed on it twice on 2026-11-15.
 """
 
 from __future__ import annotations
@@ -30,6 +34,8 @@ PROGRAMS = {"kill", "pkill", "killall"}
 RUNNERS = {"system", "popen", "run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"}
 # The names of facilities a release build leaves out (`#if DEBUG`), by what they are.
 DEBUG_ONLY = {"FABRIC_CRASH_POINTS": "fault injection"}
+# The matrix-nio peer host only nio_peers starts.
+PEER_HOST = "peer_host.py"
 # Names of the shared steps that are gone, with what a row uses instead.
 RENAMED = {"steps": {
     "shows": "steps.transcript_shows(app, room, text) for a message of the open conversation, "
@@ -83,6 +89,9 @@ def violations(source: str, name: str = "<rows file>") -> List[str]:
             if (callee in RUNNERS and isinstance(first, ast.Constant) and isinstance(first.value, str)
                     and program(first.value) in PROGRAMS):
                 report(node, f"runs {program(first.value)}; use App.kill, App.freeze or App.resume")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and node.value == PEER_HOST:
+            report(node, f"starts {PEER_HOST} itself; open the rows' other client through nio_peers (NioHost, open_peer)")
     found += debug_only_violations(tree, name)
     return sorted(set(found), key=lambda line: (line.split(":")[0], int(line.split(":")[1])))
 
