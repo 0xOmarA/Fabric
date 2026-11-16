@@ -7,6 +7,7 @@ Tests/FabricCoreTests/TimeSourceTests.swift:clock-now#1  # test of the system cl
 Tests/FabricCoreTests/TimeSourceTests.swift:clock-now#2  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it
 Tests/FabricCoreTests/TimeSourceTests.swift:system-time#1  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it
 Tests/FabricIntegrationTests/Media/MediaTransferReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
+Tests/FabricIntegrationTests/Pagination/SearchHistoryCostReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricInteropTests/Backup/BackupRestoreReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricNetTests/SystemSleepTests.swift:system-time#1  # test of the system sleep adapter itself (SystemSleep on TimeSource.system): it arms hour-long sleeps and ends each by cancellation, never waiting on the clock
 Tests/FabricNetTests/SystemSleepTests.swift:system-time#2  # test of the system sleep adapter itself (SystemSleep on TimeSource.system): it arms hour-long sleeps and ends each by cancellation, never waiting on the clock
