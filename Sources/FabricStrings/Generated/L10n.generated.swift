@@ -1980,6 +1980,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
     case composerReplyNotSent
 
+    /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
+    case composerForwardNoDestination
+
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
 
@@ -7466,6 +7469,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerReplyNotSent:
             L10nTemplate(segments: [
                 .literal("Your reply from a notification wasn't sent. It's here, ready to send."),
+            ])
+        case .composerForwardNoDestination:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because none of your conversations can take it right now."),
             ])
         case .composerSendAsText:
             L10nTemplate(segments: [
@@ -17234,6 +17241,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerReplyNotSent(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerReplyNotSent, arguments: [])
+    }
+
+    /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardNoDestination(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardNoDestination, arguments: [])
     }
 
     /// Button that sends an unknown slash command as ordinary text.
