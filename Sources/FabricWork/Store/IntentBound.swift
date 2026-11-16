@@ -9,8 +9,11 @@ internal import FabricStore
 /// counts sleep and never moves when the clock is set), within the boot it was read in. The homeserver's clock and this
 /// Mac's wall clock play no part in it within one boot. Across a restart the continuous clock starts again, so the wait
 /// is carried: what the mark holds, plus the time from the mark to this boot's start by the wall clock (a Mac switched
-/// off counts as waited) only when that time is between zero and a week, plus this boot's continuous time; and never
-/// more than the wall clock's time since the act, so a clock set back never lengthens it into a hold.
+/// off counts as waited) only when that time is between zero and a week, plus this boot's continuous time. The time off
+/// is never more than the wall clock's time since the act allows, and the wait is never less than the mark's wait and
+/// this boot's continuous time, which are certain: a clock set back takes back only the time off, so it never lets an act
+/// that really waited the hour go out unheld. A clock set forward across a restart by less than a week counts as time off
+/// (the person is asked; the other reading would send something days old unasked, DESIGN 3.12.2).
 ///
 /// | Row | Meaning | Written |
 /// |-----|---------|---------|
@@ -67,9 +70,12 @@ package struct IntentBoundMark: Sendable, Equatable {
         let bootStart = reading.wall.advanced(by: .zero - thisBoot)
         let gap = Self.distance(from: read ?? since, to: bootStart)
         let off = gap >= .zero && gap < Self.longestTimeOff ? gap : .zero
-        let carried = waited + off + thisBoot
+        // What is certain: the wait at the mark and this boot's continuous time. The wall clock may take back only the
+        // time off it vouched for, never these, so a clock set back before a restart never lets a stale act go unheld.
+        let certain = waited + thisBoot
+        let carried = certain + off
         let byWall = Self.distance(from: since, to: reading.wall)
-        return BoundWait(waited: max(.zero, min(carried, byWall)), judge: .acrossRestart(offCounted: off > .zero))
+        return BoundWait(waited: max(certain, min(carried, byWall)), judge: .acrossRestart(offCounted: off > .zero))
     }
 
     /// The mark of the same act at `reading`, having waited `waited`: what the engine writes when it judges a mark of

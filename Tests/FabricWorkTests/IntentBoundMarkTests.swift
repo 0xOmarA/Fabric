@@ -73,7 +73,7 @@ import Testing
 
     /// Across a restart, a wall clock that moved forward by a week or more, or moved back, counts nothing for the time
     /// off: only what was waited before and this boot's continuous time count, so a clock set a year forward holds
-    /// nothing, and one set back never shortens the wait below zero.
+    /// nothing, and one set back never takes back what was certainly waited.
     @Test(arguments: [Duration.seconds(31_536_000), .seconds(7 * 86_400), .seconds(-86_400), .seconds(-31_536_000)])
     func acrossARestartAWallClockOutsideTheWeekCountsNoTimeOff(_ moved: Duration) {
         // Arrange
@@ -86,13 +86,13 @@ import Testing
 
         // Assert
         #expect(wait.judge == .acrossRestart(offCounted: false))
-        #expect(wait.waited < Self.hour)
-        #expect(wait.waited <= .seconds(720))
+        #expect(wait.waited == .seconds(720))
     }
 
-    /// Across a restart the wall clock is the upper check: set back by a day before the restart, it reads less than the act
-    /// waited, and the smaller wins, so it never lengthens a wait into a hold.
-    @Test func acrossARestartTheSmallerOfTheTwoWins() {
+    /// Across a restart the wall clock may take back only the time off it vouched for: set back before the restart, it reads
+    /// less than the act certainly waited (fifty minutes marked, fifteen of this boot), and the certain wait stands, so an
+    /// act that really waited past the hour is held, never sent stale.
+    @Test func aClockSetBackAcrossARestartNeverTakesBackWhatWasWaited() {
         // Arrange
         let marked = Self.mark.anchored(at: Self.later(by: .seconds(3_000)), waited: .seconds(3_000))
         let after = BoundReading(machine: BoundMachineTime(boot: Self.nextBoot, sinceBoot: .seconds(900)), wall: Self.act.advanced(by: .seconds(1_200)))
@@ -101,7 +101,8 @@ import Testing
         let wait = marked.waited(at: after, bound: Self.hour)
 
         // Assert
-        #expect(wait.waited == .seconds(1_200))
+        #expect(wait.waited == .seconds(3_900))
+        #expect(wait.waited >= Self.hour)
     }
 
     /// A row the version 4 store held, its instant 21 days from this Mac's clock (a homeserver's estimate, as the scenario

@@ -108,8 +108,10 @@ struct BoundOnOneClockTests {
 
     /// Ten minutes offline, then the Mac is shut down: started again after a day (the wall clock a day and two minutes on,
     /// the new boot two minutes old), the day counts as waited and the message is held at once; started again with the
-    /// wall clock a year on, nothing of the year counts, and it is held only once it has waited the rest of its hour.
-    @Test(arguments: [RestartCase.dayOff, .clockAYearOn])
+    /// wall clock a year on, nothing of the year counts, and it is held only once it has waited the rest of its hour;
+    /// started again with the wall clock a day back, the ten minutes waited stand, and it is held at the same moment, never
+    /// later, so it is never sent stale.
+    @Test(arguments: [RestartCase.dayOff, .clockAYearOn, .clockADayBack])
     func aRestartCarriesTheWait(_ restart: RestartCase) async throws {
         // Arrange
         let harness = try await HeldAct.harness()
@@ -136,7 +138,7 @@ struct BoundOnOneClockTests {
         switch restart {
         case .dayOff:
             #expect(atStart.isHeld)
-        case .clockAYearOn:
+        case .clockAYearOn, .clockADayBack:
             #expect(atStart.state == .pending)
             #expect(short.state == .pending)
             #expect(atTheHour.isHeld)
@@ -150,6 +152,8 @@ enum RestartCase: String, Sendable, CustomTestStringConvertible {
     case dayOff
     /// Started again at once, the wall clock set a year forward.
     case clockAYearOn
+    /// Started again at once, the wall clock set a day back.
+    case clockADayBack
 
     /// The name in the test's arguments.
     var testDescription: String { rawValue }
@@ -159,6 +163,7 @@ enum RestartCase: String, Sendable, CustomTestStringConvertible {
         switch self {
         case .dayOff: .seconds(86_400 + 120)
         case .clockAYearOn: .seconds(31_536_000 + 120)
+        case .clockADayBack: .seconds(-86_400 + 120)
         }
     }
 }
