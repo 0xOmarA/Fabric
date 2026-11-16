@@ -142,7 +142,8 @@ package final class AccountSession {
     package var filterChanged: () -> Void = {}
     /// The user's own display name as the server's profile holds it, read once the runtime runs and again whenever a
     /// commit changes the name the user's own member events state (a rename on another device): 3.19's account menu, the
-    /// profile menu and the rail title the account with it. Nil while unread or when the profile names no one.
+    /// profile menu and the rail title the account with it. Until a read of the profile loads (before the first answer,
+    /// or while reads fail), the name the user's own stored member events state stands in; nil when neither names one.
     /// Observable, so Settings' pane list names the account as soon as the read ends.
     package var ownName: UserText? {
         storedOwnName.value
@@ -151,7 +152,7 @@ package final class AccountSession {
     private let storedOwnName = ObservedValue<UserText?>(nil)
     /// The user's own photo (`avatar_url`) as the server's profile holds it, read with `ownName` and again whenever the
     /// photo the user's own member events state changes (a new photo on another device): the rail's own avatar, the
-    /// account menu and the profile menu show it. Nil while unread or when the profile has none.
+    /// account menu and the profile menu show it. The stored member events' photo until a read loads; nil when none.
     package private(set) var ownPhoto: MxcUri?
     /// Called after `ownName` or `ownPhoto` changed.
     package var ownNameChanged: () -> Void = {}
@@ -185,6 +186,8 @@ package final class AccountSession {
     private var watching = false
     /// Whether `startFollowingOwnName()` ran.
     private var followingOwnName = false
+    /// Whether a read of the own profile has loaded it, after which the stored member events no longer stand in for it.
+    private var ownProfileLoaded = false
     /// The people's presence the list's rows show, taken at the last presence change.
     private var shownPresence = ListPresence()
     /// Whether the session's own followers stopped for good (`stopFollowing()`).
@@ -562,6 +565,8 @@ package final class AccountSession {
         }
         if case .loaded = reads.latest {
             ownProfileRead(reads.latest)
+        } else {
+            showStoredOwnProfile()
         }
         reads.startFollowing()
     }
@@ -582,16 +587,41 @@ package final class AccountSession {
     var personActivated: (@MainActor () -> Void)?
 
     /// A read of the own profile ended: its display name is the account's name, none when it names no one; an
-    /// unreadable profile keeps what was known.
+    /// unreadable profile keeps what was known, and while no read has loaded, the stored member events stand in.
     private func ownProfileRead(_ state: OwnProfileState) {
         guard case .loaded(let profile) = state else {
+            if !ownProfileLoaded {
+                showStoredOwnProfile()
+            }
             return
         }
-        let name = profile.displayName.flatMap { $0.isEmpty ? nil : UserText($0) }
-        guard name != ownName || profile.avatar != ownPhoto else {
+        ownProfileLoaded = true
+        showOwnProfile(name: profile.displayName.flatMap { $0.isEmpty ? nil : UserText($0) }, photo: profile.avatar)
+    }
+
+    /// Shows the name and photo the user's own stored member events state, unless a read of the profile has loaded
+    /// meanwhile.
+    private func showStoredOwnProfile() {
+        let reads = settings.ownProfile
+        tasks.spawn { [weak self] in
+            guard let stored = await reads.storedMemberProfile(), let self, !self.ownProfileLoaded, !self.stopped else {
+                return
+            }
+            let name: UserText? =
+                switch stored.name {
+                case .named(let name): name
+                case .unnamed: nil
+                }
+            self.showOwnProfile(name: name, photo: stored.photo.uri)
+        }
+    }
+
+    /// Shows `name` and `photo` as the account's own, telling the listeners when either changed.
+    private func showOwnProfile(name: UserText?, photo: MxcUri?) {
+        guard name != ownName || photo != ownPhoto else {
             return
         }
-        ownPhoto = profile.avatar
+        ownPhoto = photo
         if name != ownName {
             storedOwnName.value = name
         }
