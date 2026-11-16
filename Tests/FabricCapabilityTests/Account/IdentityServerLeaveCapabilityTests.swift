@@ -39,7 +39,9 @@ struct IdentityServerLeaveCapabilityTests {
             let turnedOff = try await scenario.accountData("m.identity_server", of: alice)
 
             // Assert
-            #expect(asked == IdentityServerLeaveState(server: "id.capability.test", addresses: [Self.address]))
+            #expect(asked?.server == "id.capability.test")
+            #expect(asked?.addresses == [Self.address])
+            #expect(asked?.problem == nil)
             #expect(whileAsking == ["base_url": .string("https://id.capability.test")])
             #expect(boundWhileAsking.count == 1)
             #expect(identity.unbinds == [Self.address])
