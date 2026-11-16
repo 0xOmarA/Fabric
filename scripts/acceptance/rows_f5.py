@@ -525,33 +525,18 @@ class Processes:
         self.thread.join(5)
 
 
-def log_leaks(t: Row, pids: Dict[int, str], secrets_: Dict[str, str], since: datetime) -> List[str]:
-    """Which secrets the unified log entries of `pids` hold since `since`, at every level, searched here (a `log`
-    predicate is itself logged). A marker the row writes through /usr/bin/logger must come back, and the app and agent
-    must have logged something, so an empty answer means the search worked."""
-    marker = f"f5-log-check-{secrets.token_hex(4)}"
-    subprocess.run(["/usr/bin/logger", marker], check=False, stdin=subprocess.DEVNULL, capture_output=True)
-    chosen = " OR ".join(f"processID == {pid}" for pid in sorted(pids))
-    result = kit.run(["/usr/bin/log", "show", "--start", since.strftime("%Y-%m-%d %H:%M:%S"), "--style", "ndjson",
-                      "--info", "--debug", "--predicate", f'({chosen}) OR eventMessage == "{marker}"'], check=False, timeout=600)
-    entries = []
-    for line in result.stdout.splitlines():
-        if line.startswith("{"):
-            try:
-                entries.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
-    own = [e for e in entries if e.get("processID") in pids]
+def log_leaks(t: Row, pids: Dict[int, str], secrets_: Dict[str, str]) -> List[str]:
+    """Which secrets the unified log entries of `pids` hold since the row began, at every level, searched here (a `log`
+    predicate is itself logged). The read is `kit.LeakScan`'s, made before the first launch as `t.leak_scan`: it counts
+    only when the debug marker each app wrote comes back in clear, so an empty answer means the search worked."""
+    own = [e for e in t.leak_scan.checked_entries(sorted(pids)) if e.get("processID") in pids]
     seen = {e.get("processID") for e in own}
-    if not any(e.get("eventMessage") == marker for e in entries) or not own:
-        raise Fail(f"the unified log search found its own marker: {any(e.get('eventMessage') == marker for e in entries)}, "
-                   f"entries of the bundle's pids: {len(own)}; it cannot vouch that nothing was logged")
     by_name: Dict[str, int] = {}
     for e in own:
         name = pids.get(e.get("processID"), "?")
         by_name[name] = by_name.get(name, 0) + 1
     t.note(f"read {len(own)} unified log entries of {len(seen)} of the {len(pids)} bundle processes seen "
-           f"({', '.join(f'{k} {v}' for k, v in sorted(by_name.items()))}) since {since:%H:%M:%S}")
+           f"({', '.join(f'{k} {v}' for k, v in sorted(by_name.items()))}) since the row began")
     leaks = []
     for name, value in secrets_.items():
         hits = [e for e in own if value in json.dumps(e)]
@@ -712,11 +697,13 @@ def f5(t: Row) -> None:
     journal = Journal(t, alice.user_id)
     problems: List[str] = []
     try:
+        t.leak_scan = kit.LeakScan(t)
         app = t.launch()
         device = steps.sign_in(t, app, server, alice)
+        t.leak_scan.mark()
         t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
-        steps.wait_shows(t, app, plain_name, 60)
-        steps.wait_shows(t, app, secret_name, 60)
+        steps.wait_shows_anywhere(t, app, plain_name, 60)
+        steps.wait_shows_anywhere(t, app, secret_name, 60)
         nio.sync()
         sent = nio.call("send_text", room=secret_room, body=marks["bobsecret"])["event_id"]
         held = next((e for e in alice.messages(secret_room) if e.get("event_id") == sent), {})
@@ -824,7 +811,7 @@ def f5(t: Row) -> None:
                       "alice's runner token": alice.token, "bob's runner token": bob.token})
         if found["handle"]:
             named["the queued send's operation handle"] = found["handle"]
-        leaks = log_leaks(t, processes.pids, named, t.wall_start)
+        leaks = log_leaks(t, processes.pids, named)
         problems += [f"the unified log holds {leak}" for leak in leaks]
         t.note(f"searched the bundle's unified log for {len(named)} secrets ({', '.join(named)}): {len(leaks)} found")
         if problems:

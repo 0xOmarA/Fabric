@@ -797,6 +797,14 @@ def f6(t: Row) -> None:
         return [e for e in nio.messages(room) if e.get("sender") == alice.user_id and e.get("body") == text]
 
     agents = sampler.agents | {agent1, agent2}
+
+    def owner_when_sent(send: Dict[str, Any]) -> bool:
+        """Whether the process that sent `send` held the store for writing when it went out: in the last sample of the
+        store's writers before the send or the first after it (a hand-over can fall between two samples)."""
+        before = [w for at, w in sampler.samples if at <= send["at"]][-1:]
+        after = [w for at, w in sampler.samples if at >= send["at"]][:1]
+        return any(send.get("pid") in writers for writers in before + after)
+
     for text, record in me.sends.items():
         final = record.get("final", {})
         t.wait(f"the nio peer to have synced up to “{text}”",
@@ -811,9 +819,15 @@ def f6(t: Row) -> None:
             continue
         if final.get("state") == "succeeded":
             event_id = (final.get("outcome") or {}).get("event_id")
+            answered = [e for e in proxy.sends_of(text) if e.get("status") == 200]
+            strangers = [(e.get("pid"), e.get("status")) for e in answered if not owner_when_sent(e)]
             verdict(len(on_server) == 1 and len(at_nio) == 1 and on_server[0]["event_id"] == event_id == at_nio[0].get(
-                "event_id"), f"“{text}” ({record['step']}): succeeded as {event_id}; the server and the nio peer each "
-                             f"hold it once under that id; sent by {senders}")
+                "event_id") and bool(answered) and not strangers,
+                    f"“{text}” ({record['step']}): succeeded as {event_id}; the server and the nio peer each hold it once "
+                    f"under that id; sent by {senders}, "
+                    + (f"each send by the store's writer at the time" if answered and not strangers else
+                       f"BUT sent by a process that did not hold the store then: {strangers}" if strangers else
+                       "BUT the proxy saw no answered send of it"))
             continue
         error = final.get("error") or final.get("failure")
         actionable = isinstance(error, dict) and bool(error.get("code"))

@@ -4855,6 +4855,9 @@
 /* @args size:text */
 "settingsMediaCacheUsage" = "Downloaded media uses %1$@ on this Mac.";
 
+/* Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so. */
+"settingsLogExportExplanation" = "Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens.";
+
 /* Settings › Messages & Media: the media cache line when its size cannot be read. */
 "settingsMediaCacheUnreadable" = "Fabric couldn't read the media cache's size.";
 

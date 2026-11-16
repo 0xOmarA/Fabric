@@ -272,6 +272,10 @@ package final class MainWindowController: NSWindowController {
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
     let tasks: ModelTasks
+    /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
+    /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
+    /// window never jumps back to an older destination after the person moved on.
+    private var navigationTicket = 0
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
     /// through for an account whose session is not open. Departure tears it down.
     package let scopes: AccountScopes
@@ -295,6 +299,13 @@ package final class MainWindowController: NSWindowController {
     package var dropReplacedMessage: @MainActor (AccountSession, TransactionId, RoomId) async throws -> Void = { session, transaction, room in
         try await session.actions.discardOutgoing(transaction, in: room)
     }
+    /// Runs once New Message looked up the conversation with the people in "To:" and before the answer shows
+    /// (`showConversation(with:in:)`); nothing in the app. Tests hold a lookup here, as a slow store would, and let a later
+    /// one land first.
+    package var newMessageLookup: @MainActor ([UserId]) async -> Void = { _ in }
+    /// Runs once a profile card's person was read and before the card shows (`showProfileCard`); nothing in the app. Tests
+    /// hold the read here, as a slow store would, and let a later card's read land first.
+    package var profileCardRead: @MainActor (UserId) async -> Void = { _ in }
     /// Reads the stored JSON View Source shows: the account's `source(of:)`. Tests hold it, as a slow store would, so the
     /// account can leave while it reads.
     package var sourceRead: @MainActor (RoomActions, EventId) async -> EventSourceReading = { actions, event in
@@ -674,6 +685,9 @@ package final class MainWindowController: NSWindowController {
                 return
             }
             self.refreshShell()
+        }
+        session.personNavigated = { [weak self] in
+            _ = self?.startNavigation()
         }
         session.shownChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
@@ -1159,12 +1173,33 @@ extension MainWindowController: DestinationNavigating {
         bringForward()
     }
 
+    /// Starts a navigation the person asked for and returns its number: every navigation started before it that has not
+    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list starts one too
+    /// (`AccountSession.personNavigated`).
+    func startNavigation() -> Int {
+        navigationTicket += 1
+        return navigationTicket
+    }
+
+    /// Whether the navigation numbered `ticket` is still the person's latest; one that is not lands nowhere, and says so in
+    /// the log.
+    func isLatestNavigation(_ ticket: Int) -> Bool {
+        guard ticket == navigationTicket else {
+            Log.ui.notice("a navigation that landed after a later one was dropped")
+            return false
+        }
+        return true
+    }
+
     /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`. An
-    /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`).
+    /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`). The navigation is
+    /// numbered `navigation`, the one a caller started before waiting itself, else a new one; when it has to wait for the
+    /// account's session, it lands only while it is still the latest.
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
-        then: @escaping (AccountSession) -> Void = { _ in }
+        navigation: Int? = nil, then: @escaping (AccountSession) -> Void = { _ in }
     ) {
+        let ticket = navigation ?? startNavigation()
         if let session, session.surface.key == account {
             guard isSignedIn(account) else {
                 refuseSignedOut(account)
@@ -1178,7 +1213,11 @@ extension MainWindowController: DestinationNavigating {
         let opener = openAccount
         tasks.spawn { [weak self] in
             let opened: AccountSession
-            switch await opener(account) {
+            let opening = await opener(account)
+            guard self?.isLatestNavigation(ticket) != false else {
+                return
+            }
+            switch opening {
             case .opened(let session):
                 opened = session
             case .notSignedIn:

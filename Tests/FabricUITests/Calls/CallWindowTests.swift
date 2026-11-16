@@ -135,6 +135,38 @@ struct CallWindowTests {
         #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
     }
 
+    /// A quick second press of the microphone or the camera, before the call's next snapshot reached the window (held
+    /// here: the window gets no new content at all), reverses the first instead of repeating it: muted, the presses ask
+    /// to unmute and then to mute again, and the control reads what the press before it asked for. The camera is the
+    /// same. Without it, both presses asked to unmute and the microphone stayed on although the person pressed it last to
+    /// mute.
+    @Test func aQuickSecondPressReversesTheFirstBeforeTheSnapshotArrives() async throws {
+        // Arrange
+        let facts = CallFacts.test(
+            .connected(.good), microphone: .muted, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
+        let window = makeWindow(facts)
+        let microphone = try #require(window.controller.button(for: .microphone))
+        let camera = try #require(window.controller.button(for: .camera))
+
+        // Act
+        microphone.performClick(nil)
+        let afterFirst = microphone.accessibilityLabel()
+        microphone.performClick(nil)
+        let afterSecond = microphone.accessibilityLabel()
+        camera.performClick(nil)
+        camera.performClick(nil)
+        let requests = await window.actions.next(4)
+
+        // Assert
+        #expect(afterFirst == "Mute")
+        #expect(afterSecond == "Unmute")
+        #expect(
+            requests == [
+                .setMute(.microphone, .unmuted, facts.room), .setMute(.microphone, .muted, facts.room),
+                .setMute(.camera, .muted, facts.room), .setMute(.camera, .unmuted, facts.room),
+            ])
+    }
+
     /// New content changes the same buttons in place: a hold disables the microphone with its reason as help text,
     /// a resume enables it again, and the button object the user may have focused stays the same.
     @Test func holdDisablesTheMuteButtonWithItsReasonWithoutReplacingIt() throws {

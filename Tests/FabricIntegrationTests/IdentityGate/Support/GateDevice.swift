@@ -225,7 +225,8 @@ final class GateDevice: Sendable {
             throw GateDeviceError.custody
         }
         let own = self.own
-        let keys = KeyMaintenance(creator: IntentCreator(kinds: try GateOwner.creationKinds(own: own, sender: sender)))
+        let readers = try ReaderPool(store: location, connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: own.account))
+        let keys = KeyMaintenance(creator: IntentCreator(kinds: try GateOwner.creationKinds(own: own, sender: sender, readers: readers)))
         _ = try await writer.write(.commandImport(TraceID.random()), context: commitContext) { txn throws(StoreFailure) in
             _ = try keys.createAccount(for: own, in: &txn)
         }

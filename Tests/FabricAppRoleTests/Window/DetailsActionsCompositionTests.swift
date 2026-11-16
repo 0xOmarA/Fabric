@@ -598,6 +598,40 @@ struct ProfileCardCompositionTests {
         #expect(linked.person == AppScene.alice.rawValue)
     }
 
+    /// Two names clicked quickly (Alice's, then the user's own): the store read of Alice's card is held, as a slow store
+    /// would hold it, the second card shows, then Alice's read lands. The second card stays, and it is the only one open; without
+    /// the order kept, the first person's card replaced it, pointing at the second name.
+    @Test func aCardWhoseReadLandsAfterALaterClickShowsNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let held = HeldFirstPass()
+        window.profileCardRead = { _ in await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
+        await open.scene.settle { held.gate.waiting == 1 }
+        window.showProfileCard(of: AppScene.me, in: open.session, at: CGPoint(x: 200, y: 340))
+        await open.scene.settle { window.details.card != nil }
+        let popover = window.profileCardPopover
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let shown = window.details.card?.content.userID
+        let samePopover = window.profileCardPopover === popover
+        let cards = window.statistics.profileCards
+        await open.close()
+
+        // Assert
+        #expect(shown == AppScene.me.rawValue, "the card open is \(String(describing: shown))")
+        #expect(samePopover)
+        #expect(cards == [AppScene.me])
+    }
+
     /// The card shows the presence and status message the runtime received for Alice: online is Slack's dot, unavailable
     /// its ring; Message starts the direct chat with her (nobody shares one with her yet) and closes the card.
     @Test func cardShowsReceivedPresenceAndMessageStartsTheChat() async throws {

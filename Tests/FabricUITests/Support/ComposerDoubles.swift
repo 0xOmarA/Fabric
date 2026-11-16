@@ -156,9 +156,13 @@ final class RecordingDrafts: DraftStoring {
     /// The drafts, the records and the tests waiting for saves.
     private let state: Mutex<RecordedDrafts>
 
-    /// Drafts holding `initial`.
-    init(initial: [DraftKey: RichDocument] = [:]) {
+    /// Where a read of a draft waits, as a slow store would; nil reads at once.
+    private let readGate: ComposerGate?
+
+    /// Drafts holding `initial`, each read waiting at `readGate` when one is given.
+    init(initial: [DraftKey: RichDocument] = [:], readGate: ComposerGate? = nil) {
         state = Mutex(RecordedDrafts(stored: initial))
+        self.readGate = readGate
     }
 
     /// Every save, in order.
@@ -184,9 +188,12 @@ final class RecordingDrafts: DraftStoring {
         reached.forEach { $0.continuation.resume() }
     }
 
-    /// The kept draft.
+    /// The kept draft as it was when the read began, handed over once `readGate` lets the read through: a slow store
+    /// that read the row before a later change of it.
     func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
-        state.withLock { $0.stored[key] }.map(DraftRead.saved) ?? .none
+        let read = state.withLock { $0.stored[key] }.map(DraftRead.saved) ?? .none
+        await readGate?.pass()
+        return read
     }
 
     /// Records and forgets.

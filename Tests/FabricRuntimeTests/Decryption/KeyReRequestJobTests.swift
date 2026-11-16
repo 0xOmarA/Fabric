@@ -33,6 +33,7 @@ struct KeyReRequestJobTests {
         try await unit.write { txn throws(StoreFailure) in
             let before = try KeyReRequests.askable(of: own, in: txn)
             try identity.install([phone, mac], in: &txn)
+            try identity.markVerifiedHere(in: &txn)
             try KeyReRequests.followed(from: before, to: try KeyReRequests.askable(of: own, in: txn), in: &txn)
         }
         let job = KeyReRequestJob(device: own, creator: unit.creator, policy: .ownDevices)
@@ -138,6 +139,7 @@ struct KeyReRequestJobTests {
         try await unit.write { txn throws(StoreFailure) in
             let before = try KeyReRequests.askable(of: own, in: txn)
             try identity.install([phone, mac], in: &txn)
+            try identity.markVerifiedHere(in: &txn)
             try KeyReRequests.followed(from: before, to: try KeyReRequests.askable(of: own, in: txn), in: &txn)
         }
         var batches: [Set<Int>] = []
