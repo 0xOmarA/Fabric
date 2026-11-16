@@ -1292,7 +1292,8 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `prefsSectionTitle` | 15 bold, one line, line height 20 | no | `bodyText` | [C69]; 3.24 pane layout |
 | `prefsDescription` (section descriptions, status lines, empty list cards) | 15 regular, line height 22 | no | `metaText` | [C69]; 3.24 pane layout; Slack's Preferences descriptions (`preferences/003`) |
 | `prefsBody` (checkbox and radio titles, read-only values) | 15 regular, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout |
-| `prefsHelp` (help under a control, "Here's an example:") | 13 regular, line height 18 | no | `metaText` | [C69]; 3.24 pane layout; Slack's "Here's an example:" (`preferences/045`) |
+| `prefsHelp` (help under a control) | 15 regular, line height 22 | no | `metaText` | [C69]; 3.24 pane layout; Slack sets every Preferences help line at 15 pt (`preferences/056`) |
+| `prefsCaption` ("Here's an example:", a Settings row's weather line, 3.21.1) | 13 regular, line height 18 | no | `metaText` | [C69]; 3.24 pane layout; Slack's "Here's an example:" (`preferences/045`) |
 | `prefsLabel` (the label line over a pop-up, field or value, a radio group's label) | 15 bold, one line, line height 22 | no | `bodyText` | [C69]; 3.24 pane layout; Slack's "What to notify you about" (`preferences/003`) |
 | `prefsNavRow` (pane rows and "Add Account…" in the pane list) | 15 regular, one line, line height 19.5, selected too | no | `prefsNavText`; selected `prefsNavSelectedText` | 3.24 pane list; Slack's labels measure #0F0F0F in light and #FFFFFF in dark (`preferences/003`, `004`) |
 | `prefsNavAccount` (an account row's display name) | 15 regular, one line, line height 19.5 | no | `prefsNavText`; selected `prefsNavSelectedText` | 3.24 pane list, as Slack's sidebar person rows set names |
@@ -7606,7 +7607,7 @@ Additions of CR-W14-22:
     link role.
   - Banner: a [C37] banner as wide as the measure at the top of the section
     it concerns (`states/036`).
-  - Example card: "Here's an example:" in `prefsHelp`, 6 pt, then a card
+  - Example card: "Here's an example:" in `prefsCaption`, 6 pt, then a card
     (radius 8, a 1 pt `hairline`, 12 pt padding) that draws real components
     at the setting's value: a message row [C40] for the text size
     (`preferences/040`).
@@ -16349,7 +16350,7 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   - Banner: a [C37 Banner] (warning, error or info) as wide as the measure, at the top of the section it concerns;
     one sentence and at most one button, as Slack's in-pane banners (`states/036`, `preferences/056`). Content, never
     glass.
-  - Example card: "Here's an example:" in `prefsHelp`, 6 pt, a card of radius 8 with a 1 pt `hairline` edge and 12 pt
+  - Example card: "Here's an example:" in `prefsCaption`, 6 pt, a card of radius 8 with a 1 pt `hairline` edge and 12 pt
     padding that draws real components at the setting's value (`preferences/040`).
 - Under the pointer (the lead's rules of 2026-11-13; in this window SwiftUI's own hover, the pointing hand through
   `PointerCursor`): everything a click acts on shows the pointing hand (buttons, pop-ups, checkbox and radio marks and

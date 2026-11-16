@@ -377,7 +377,7 @@ struct PrefsBanner: NSViewRepresentable {
     }
 }
 
-/// An example card (C69, 3.24): "Here's an example:" in `prefsHelp`, 6 pt, then a card of radius 8 on
+/// An example card (C69, 3.24): "Here's an example:" in `prefsCaption`, 6 pt, then a card of radius 8 on
 /// `cardBackground` with a 1 pt `hairline` edge and 12 pt padding, drawing real components at the setting's value.
 package struct PrefsExampleCard<Content: View>: View {
     /// The caption ("Here's an example:").
@@ -406,7 +406,7 @@ package struct PrefsExampleCard<Content: View>: View {
     /// The caption and the card.
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            PrefsText(caption, role: .prefsHelp, colour: .fixed(.metaText))
+            PrefsText(caption, role: .prefsCaption, colour: .fixed(.metaText))
             content.padding(Self.padding).frame(maxWidth: PreferencesRows.measure, alignment: .leading)
                 .background(colour(.cardBackground))
                 .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
