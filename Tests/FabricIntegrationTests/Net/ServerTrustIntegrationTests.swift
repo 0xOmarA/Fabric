@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricJSON
 import FabricNet
 @testable import FabricTestHarness
 import Foundation
