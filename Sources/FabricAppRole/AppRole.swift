@@ -192,10 +192,8 @@ package enum AppRole {
             return base
         }
         return PerfScenarioRecording(base: base, name: name, root: root) {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    NSApplication.shared.terminate(nil)
-                }
+            RunLoopQuitTurn().start {
+                NSApplication.shared.terminate(nil)
             }
         }
     }
