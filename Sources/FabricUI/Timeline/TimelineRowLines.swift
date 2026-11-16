@@ -2,6 +2,7 @@ package import AppKit
 internal import Foundation
 package import FabricCore
 internal import FabricE2EE
+internal import FabricMedia
 internal import FabricProtocol
 package import FabricPresentation
 internal import FabricStore
@@ -394,7 +395,7 @@ nonisolated package enum TimelineRowLines {
         case .media(let media) where media.kind == .sticker:
             break
         case .media(let media):
-            let name = media.media.filename ?? media.body.revealForDisplay()
+            let name = media.media.fileName(body: media.body.revealForDisplay()).value
             let font = RowLineStyle.fileName.font
             let nameWidth = min(ceil(measure(name, font: font)) + 1, max(textWidth - 16, 0))
             let lineTop = line + TimelineRowMetrics.fileNameAbove
@@ -431,16 +432,27 @@ nonisolated package enum TimelineRowLines {
         let card = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
         drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
         let tile = NSRect(x: card.minX + 10, y: card.minY + 10, width: 40, height: 40)
-        let name = media.media.filename ?? media.body.revealForDisplay()
+        let name = media.media.fileName(body: media.body.revealForDisplay()).value
         drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fileTile(named: name, audio: media.kind == .audio), edge: nil)))
         let symbol: SymbolName = media.kind == .audio ? .playFill : .docFill
         drawing.marks.append(RowMark(frame: tile, shape: .symbol(symbol, size: 17, weight: .regular, colour: .onPrimary)))
         let textX = tile.maxX + 12
         let textWidth = max(card.maxX - 12 - textX, 0)
         drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: card.minY + 11, width: textWidth, height: 19), style: .fileTitle))
-        let fileExtension = (name as NSString).pathExtension.uppercased()
-        let detail = media.kind == .audio ? L10n.previewAudio() : (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension)
+        let detail = media.kind == .audio ? L10n.previewAudio() : fileKindLine(name: name, declared: media.media.info?.mimeType ?? .absent)
         drawing.lines.append(RowLine(text: detail, frame: NSRect(x: textX, y: card.minY + 31, width: textWidth, height: 17), style: .fileName))
+    }
+
+    /// A file card's kind line: the name's extension in capitals ("File" without one), or, when the extension is one macOS
+    /// runs, installs or mounts, or the declared type differs from the name's, what kind of file it really is
+    /// (`ReceivedFileWarning`, hostile-input audit A5).
+    static func fileKindLine(name: String, declared: DeclaredMimeType) -> String {
+        let fileExtension = (name as NSString).pathExtension.uppercased()
+        switch ReceivedFileWarning.of(name: SafeFileName(untrusted: name, sniffedExtension: .unknown), declared: declared) {
+        case .runs(let kind): return L10n.timelineFileRunsKind(kind: kind)
+        case .typeDiffers(let kind, let declared): return L10n.timelineFileTypeDiffersKind(kind: kind, declared: declared)
+        case nil: return fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension
+        }
     }
 
     /// A received location's card (DESIGN C42): the file card's box and 40 pt tile with `location.fill`, the sender's

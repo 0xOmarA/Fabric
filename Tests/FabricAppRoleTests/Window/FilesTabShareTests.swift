@@ -72,6 +72,7 @@ struct FilesTabShareTests {
         let copiesBeforeTheService = Self.copies(in: area).count
         let url = await Self.load(file, in: open)
         let shared = url.flatMap { try? Data(contentsOf: $0) }
+        let agent = url.flatMap(ReceivedFileSafetyCompositionTests.quarantineAgent(of:))
         let copiesWhileShared = Self.copies(in: area).count
         file.end()
         let copiesAfter = Self.copies(in: area)
@@ -82,12 +83,13 @@ struct FilesTabShareTests {
 
         // Assert
         #expect(titles.suffix(2) == [StandInSharing.title, L10n.filesTabShowInConversation()], "\(titles)")
-        #expect(file.name == "plan.txt" && file.type == .plainText)
+        #expect(file.name == "plan.txt" && file.type == UTType.plainText.identifier)
         #expect(!askedBeforeTheService)
         #expect(downloadsBeforeTheService == 0)
         #expect(copiesBeforeTheService == 0)
         #expect(url?.lastPathComponent == "plan.txt")
         #expect(shared == FilesTabActionsTests.original)
+        #expect(agent == ReceivedFileMark.agentName)
         #expect(copiesWhileShared == 1)
         #expect(copiesAfter.isEmpty)
         #expect(left.isEmpty, "\(left)")

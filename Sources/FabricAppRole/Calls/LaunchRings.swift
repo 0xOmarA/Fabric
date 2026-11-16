@@ -17,7 +17,8 @@ internal import os
 ///    applied it), so a hangup or an answer elsewhere still in flight at launch is in the store first;
 /// 2. it reads the ledger's open rings whose invite was stored before the intake started (later invites are the
 ///    intake's), and hands each still-presentable invite to the registry, which shows its ring mirror (silent: the
-///    system's notification already rang, so the call rings once);
+///    system's notification already rang, so the call rings once), starting the TURN credentials' fetch first as the
+///    intake does for a ring, so an answer rarely waits for it;
 /// 3. it follows those rings until the ledger ends each, and ends the in-app presentation of one the ledger ended at its
 ///    deadline (`CallSessionRegistry.stopRinging(_:)`), since the registry, which cannot know how long the invite
 ///    waited in the store, times it from launch. Answers, declines and hangups reach the registry as call events through
@@ -70,6 +71,7 @@ nonisolated package struct LaunchRings: Sendable {
             else {
                 continue
             }
+            await intake.ringArrived()
             await registry.receive(invite, in: ring.call.room, age: age, sinceReceipt: .zero, joinRule: joinRule)
             followed.append(ring.call)
             Log.voip.info("an invite still ringing at launch is presented in the app")

@@ -43,14 +43,17 @@ package struct OperationRecord: Sendable, Hashable {
     package let payload: JSONValue?
     /// Its status.
     package let status: KindStatus
+    /// Where the user's answer stands, for an operation a Fabric-side step still holds or ended (4.7); `nil` otherwise.
+    package let approval: StepApproval?
 
     /// A record from its parts.
-    package init(command: CommandID, kind: CommandKindID, origin: CommandOrigin, payload: JSONValue?, status: KindStatus) {
+    package init(command: CommandID, kind: CommandKindID, origin: CommandOrigin, payload: JSONValue?, status: KindStatus, approval: StepApproval? = nil) {
         self.command = command
         self.kind = kind
         self.origin = origin
         self.payload = payload
         self.status = status
+        self.approval = approval
     }
 }
 

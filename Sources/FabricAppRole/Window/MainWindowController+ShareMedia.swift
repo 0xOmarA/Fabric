@@ -1,16 +1,15 @@
 internal import AppKit
 internal import FabricCore
 internal import FabricMedia
-internal import FabricProtocol
 internal import FabricStrings
 internal import FabricUI
 internal import Foundation
-internal import UniformTypeIdentifiers
 internal import os
 
 /// Share (DESIGN.md 3.26.3): the system's sharing services over a file's original. Building or showing the submenu
 /// fetches nothing; the original is fetched as opening it fetches it (decrypted for an encrypted room) only when a chosen
-/// service asks for the file, and copied under its safe file name into a folder of the account's private temporary area,
+/// service asks for the file, and copied under the name the card shows, with the received-file mark, into a folder of the
+/// account's private temporary area,
 /// which is deleted as soon as the service is done or cancelled (and with the area's other files when the account's media
 /// close: sign-out, removal, the app's quit).
 extension MainWindowController {
@@ -21,8 +20,8 @@ extension MainWindowController {
         }
         let opener = session.mediaOpener
         let area = session.surface.media.temporary
-        let name = SafeFileName(untrusted: entry.saveName, sniffedExtension: .unknown).value
-        let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
+        let name = entry.saveName
+        let type = ReceivedFileType.identifier(of: entry.fileName)
         let file = SharedFile(name: name, type: type) { [weak self, weak ui = session.ui] produced in
             guard let ui, ui.isLive else {
                 return produced(nil)
@@ -37,7 +36,7 @@ extension MainWindowController {
                 }
                 defer { opened.close() }
                 do {
-                    let shared = try Self.namedCopy(of: opened, as: name, in: area)
+                    let shared = try Self.namedCopy(of: opened, as: name, in: area, marking: opener.mark)
                     self?.statistics.mediaShared += 1
                     produced(shared)
                 } catch {
@@ -51,8 +50,11 @@ extension MainWindowController {
     }
 
     /// A copy of `opened` named `name`, in a `0700` folder derived from a new file of `area` (`<file>.share/<name>`), so the
-    /// area's sweep of its account's files deletes it with that file; removing it deletes the folder and the file.
-    private static func namedCopy(of opened: OpenedFile, as name: String, in area: TemporaryPlaintextArea) throws -> ProducedFile {
+    /// area's sweep of its account's files deletes it with that file, and carrying the received-file mark (`mark`) before
+    /// any service reads it; removing it deletes the folder and the file.
+    private static func namedCopy(
+        of opened: OpenedFile, as name: String, in area: TemporaryPlaintextArea, marking mark: ReceivedFileMark
+    ) throws -> ProducedFile {
         let anchor = try area.create()
         let folder = anchor.url.appendingPathExtension("share")
         let manager = FileManager.default
@@ -69,6 +71,7 @@ extension MainWindowController {
             case .temporary(let source):
                 try manager.copyItem(at: source.url, to: destination)
             }
+            try mark.apply(to: destination)
             return ProducedFile(url: destination) {
                 try? manager.removeItem(at: folder)
                 anchor.close()

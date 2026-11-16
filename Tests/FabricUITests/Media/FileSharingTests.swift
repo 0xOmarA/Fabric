@@ -30,7 +30,7 @@ struct FileSharingTests {
 
         /// The shared file over this producer.
         func file() -> SharedFile {
-            SharedFile(name: "report.txt", type: .plainText) { [self] produced in
+            SharedFile(name: "report.txt", type: UTType.plainText.identifier) { [self] produced in
                 runs += 1
                 let url = url
                 FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: bytes)

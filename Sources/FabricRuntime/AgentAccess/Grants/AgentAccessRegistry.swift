@@ -339,5 +339,5 @@ struct StoredGrantRowKey: Sendable {
 /// The sealed column of grant bodies: associated data `agent_access|access_grant|body|<row key>` (4.3).
 extension SealedColumn {
     /// `agent_access.access_grant.body`.
-    static let grantBody = SealedColumn(module: .agentAccess, table: "access_grant", column: "body")
+    package static let grantBody = SealedColumn(module: .agentAccess, table: "access_grant", column: "body")
 }

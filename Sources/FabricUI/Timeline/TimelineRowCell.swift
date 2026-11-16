@@ -138,8 +138,22 @@ package final class TimelineMessageElement: NSView {
         return nil
     }
 
-    /// Show Menu asked through the NSAccessibility method itself (AppKit's own request goes through `menu(for:)`): the
-    /// same card, once the request has been answered (`afterAnswering`).
+    /// A client's Show Menu, as AppKit hands an assistive application's request over (VoiceOver's VO-Shift-M): the
+    /// element answers it itself (`accessibilityPerformShowMenu`), so the card opens on the main queue's next turn after
+    /// the answer. Left to AppKit, the request is answered and the element is asked for its menu later, from a delayed
+    /// perform on a run loop timer (`_accessibilityShowMenu:`), which the main queue's work can overtake: a test that
+    /// looked one turn after the answer found no card in a whole-target run (2026-11-15). Any other action goes to
+    /// AppKit. Deprecated with AppKit's method, which it overrides.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
+    nonisolated package override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        let shown = action == .showMenu && MainActor.assumeIsolated { accessibilityPerformShowMenu() }
+        if !shown {
+            super.accessibilityPerformAction(action)
+        }
+    }
+
+    /// Show Menu asked through the NSAccessibility method itself or a client's request (`accessibilityPerformAction`):
+    /// the message's card, once the request has been answered (`afterAnswering`).
     package override func accessibilityPerformShowMenu() -> Bool {
         guard let row, row.hasMessageMenu else {
             return false

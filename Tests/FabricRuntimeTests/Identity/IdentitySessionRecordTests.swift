@@ -70,7 +70,7 @@ struct IdentitySessionRecordTests {
 
         // Assert
         #expect(version == AccountModule.currentVersion.value)
-        #expect(version == 3)
+        #expect(version == 4)
         #expect(rows == 0)
         #expect(credentials == 1)
     }

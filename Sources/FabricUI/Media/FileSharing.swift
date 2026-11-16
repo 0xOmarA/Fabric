@@ -1,6 +1,5 @@
 package import AppKit
 package import Foundation
-package import UniformTypeIdentifiers
 
 /// Makes the Share submenu over a file (DESIGN.md 3.26.3): the system's sharing services in the running app
 /// (`SystemFileSharing`), a stand-in in tests, where nothing opens.
@@ -16,15 +15,15 @@ package protocol FileSharing {
 /// menu is built or shown, and deleted as soon as the service is done or cancelled.
 ///
 /// ```swift
-/// let file = SharedFile(name: "plan.txt", type: .plainText, produce: { done in opener.open(entry) ... done(file) })
+/// let file = SharedFile(name: "plan.txt", type: "public.plain-text", produce: { done in opener.open(entry) ... done(file) })
 /// menu.addItem(sharing.shareMenuItem(for: file))
 /// ```
 @MainActor
 package final class SharedFile {
     /// The name the service sees, made safe by the caller.
     package let name: String
-    /// The file's type, by which the system chooses the services that take it.
-    package let type: UTType
+    /// The file's uniform type identifier, by which the system chooses the services that take it.
+    package let type: String
     /// Produces the file: calls its argument once with the produced file, or nil when it could not be produced.
     private let produce: @MainActor (@escaping @MainActor (ProducedFile?) -> Void) -> Void
     /// Where producing the file stands.
@@ -33,7 +32,7 @@ package final class SharedFile {
     private var waiting: [@MainActor (URL?) -> Void] = []
 
     /// A file named `name` of `type`, whose bytes `produce` makes when a service asks for them.
-    package init(name: String, type: UTType, produce: @escaping @MainActor (@escaping @MainActor (ProducedFile?) -> Void) -> Void) {
+    package init(name: String, type: String, produce: @escaping @MainActor (@escaping @MainActor (ProducedFile?) -> Void) -> Void) {
         self.name = name
         self.type = type
         self.produce = produce
@@ -158,7 +157,7 @@ package final class ShareSession: NSObject, NSSharingServicePickerDelegate, NSSh
         self.file = file
         let provider = NSItemProvider()
         provider.suggestedName = file.name
-        provider.registerFileRepresentation(forTypeIdentifier: file.type.identifier, fileOptions: [], visibility: .all) { [weak file] completion in
+        provider.registerFileRepresentation(forTypeIdentifier: file.type, fileOptions: [], visibility: .all) { [weak file] completion in
             Task { @MainActor in
                 guard let file else {
                     return completion(nil, false, CocoaError(.fileReadNoSuchFile))
