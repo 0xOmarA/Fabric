@@ -72,6 +72,23 @@ package enum SearchFileModule: SchemaModule {
     ]
     /// No steps yet.
     package static let steps: [MigrationStep] = []
+
+    /// What every connection that attaches the search file as `search` sets on it, after the file layer's own
+    /// settings (DC 2.8.11).
+    ///
+    /// `synchronous = NORMAL`: the store commits first and the search file never holds a commit the store lacks
+    /// (DC 2.8.10), so a power cut can lose only recent search commits, which the outbox repairs (search engine
+    /// options 4.4); `FULL` would add a flush to every commit for nothing the outbox does not already give.
+    /// `cache_size = -32768` (32 MiB per connection): a beginning such as `who*` at a million messages reads about
+    /// 10,000 pages, which missed the lab's 8 MiB cache (3,766 pages opened per run, 20 ms against 8.6 ms with them
+    /// cached, search engine options 3.4); decrypted pages stay in memory while cached (DC 2.8.8).
+    package static let attachedSettings: [StaticString] = [
+        "PRAGMA search.synchronous = NORMAL",
+        "PRAGMA search.cache_size = -32768",
+    ]
+
+    /// The schema name the search file is attached under.
+    package static let schemaName = "search"
 }
 
 extension SchemaModuleID {

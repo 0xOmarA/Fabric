@@ -18,9 +18,14 @@ internal import Synchronization
 /// reader pins keeps growing until the reader finishes, as it would under SQLite's own automatic checkpoint. `TRUNCATE`
 /// stays with the compaction job (`WALCheckpointer`).
 ///
+/// A writer that attaches the search file (`search`, search engine options 4.1) reports that file's log too; with
+/// `SearchCheckpoint.attach`, the checkpoint connection attaches it the same way and a `search` log over the
+/// threshold gets its own pass, `PRAGMA search.wal_checkpoint(PASSIVE)`. Without it, the search file's commits are
+/// ignored here and never schedule a pass of the store's file.
+///
 /// ```swift
 /// let checkpointer = BackgroundCheckpointer(file: url, kind: .registry, grant: .sharedFile, profile: .app, policy: .standard)
-/// try connection.observeWALCommits { frames in checkpointer.committed(frames) }
+/// try connection.observeWALCommits { schema, frames in checkpointer.committed(schema, frames) }
 /// // ...
 /// checkpointer.stop()   // when the writer closes
 /// ```
@@ -39,14 +44,19 @@ package final class BackgroundCheckpointer: Sendable {
     private let demand = Mutex(CheckpointDemand())
     /// The checkpoint connection and the passes run so far; used only on `queue`.
     private let link = Mutex(CheckpointLink())
+    /// Whether the search file is checkpointed too, and how its checkpoint connection attaches it.
+    private let search: SearchCheckpoint
+    /// Whether a pass of the search file's log is scheduled.
+    private let searchDemand = Mutex(CheckpointDemand())
 
     /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes; its connection counts in `census`.
     package init(
         file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile, policy: CheckpointPolicy,
-        census: ResourceCensus = .standalone()
+        census: ResourceCensus = .standalone(), search: SearchCheckpoint = .none
     ) {
         self.file = file
         self.grant = grant
+        self.search = search
         opener = ConnectionOpener(kind: kind, profile: profile, census: census)
         self.policy = policy
         queue = DispatchSerialQueue(label: "app.fabric.store.checkpoint")
@@ -56,24 +66,36 @@ package final class BackgroundCheckpointer: Sendable {
     /// because `PRAGMA wal_autocheckpoint` would replace the hook.
     static func attached(
         to writer: SQLiteConnection, file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile,
-        policy: CheckpointPolicy, census: ResourceCensus
+        policy: CheckpointPolicy, census: ResourceCensus, search: SearchCheckpoint = .none
     ) throws(StoreFailure) -> BackgroundCheckpointer {
-        let checkpointer = BackgroundCheckpointer(file: file, kind: kind, grant: grant, profile: profile, policy: policy, census: census)
+        let checkpointer = BackgroundCheckpointer(
+            file: file, kind: kind, grant: grant, profile: profile, policy: policy, census: census, search: search)
         do {
-            try writer.observeWALCommits { frames in checkpointer.committed(frames) }
+            try writer.observeWALCommits { schema, frames in checkpointer.committed(schema, frames) }
         } catch {
             throw StoreFailure(error)
         }
         return checkpointer
     }
 
-    /// The observer a writer's WAL hook calls after each commit, on the committing thread: when the log holds
-    /// at least the threshold and no pass is scheduled, queues one, and returns at once.
-    package func committed(_ frames: WALFrameCount) {
-        guard demand.withLock({ $0.observe(frames, under: policy) }) else {
+    /// The observer a writer's WAL hook calls after each commit, on the committing thread: when the log of `schema`
+    /// holds at least the threshold and no pass of it is scheduled, queues one, and returns at once. The search file's
+    /// log is followed only under `SearchCheckpoint.attach`; any other attached file is not this checkpointer's.
+    package func committed(_ schema: WALSchema, _ frames: WALFrameCount) {
+        switch (schema, search) {
+        case (.main, _):
+            guard demand.withLock({ $0.observe(frames, under: policy) }) else {
+                return
+            }
+            queue.async { self.pass() }
+        case (.attached(let name), .attach) where name == SearchFileModule.schemaName:
+            guard searchDemand.withLock({ $0.observe(frames, under: policy) }) else {
+                return
+            }
+            queue.async { self.searchPass() }
+        case (.attached, _):
             return
         }
-        queue.async { self.pass() }
     }
 
     /// Waits until every pass queued so far has ended, and returns what the checkpointer has done; a pass is
@@ -84,21 +106,34 @@ package final class BackgroundCheckpointer: Sendable {
             queue.async { resumer.resume(returning: ()) }
         }
         let largest = demand.withLock { $0.largest.frames }
-        return link.withLock { CheckpointHistory(passes: $0.passes, lastPass: $0.lastPass, largestLogFrames: largest) }
+        return link.withLock {
+            CheckpointHistory(
+                passes: $0.passes, lastPass: $0.lastPass, largestLogFrames: largest, searchPasses: $0.searchPasses,
+                lastSearchPass: $0.lastSearchPass)
+        }
     }
 
     /// Stops scheduling passes and closes the checkpoint connection after a running pass; never waits.
     package func stop() {
         demand.withLock { $0.stop() }
+        searchDemand.withLock { $0.stop() }
         queue.async { self.link.withLock { $0.close() } }
     }
 
     /// One `PASSIVE` pass, then the end of the scheduled demand; nothing runs once the writer has stopped.
     private func pass() {
         if !demand.withLock({ $0.isStopped }) {
-            link.withLock { $0.pass(file, opener: opener, grant: grant) }
+            link.withLock { $0.pass(file, opener: opener, grant: grant, search: search) }
         }
         demand.withLock { $0.finishPass() }
+    }
+
+    /// One `PASSIVE` pass of the search file's log, then the end of its scheduled demand.
+    private func searchPass() {
+        if !searchDemand.withLock({ $0.isStopped }) {
+            link.withLock { $0.searchPass(file, opener: opener, grant: grant, search: search) }
+        }
+        searchDemand.withLock { $0.finishPass() }
     }
 }
 
@@ -110,11 +145,21 @@ private struct CheckpointLink: ~Copyable {
     private(set) var passes = 0
     /// The result of the last pass.
     private(set) var lastPass: PassiveCheckpointOutcome?
+    /// Passes of the search file's log run.
+    private(set) var searchPasses = 0
+    /// The result of the last pass of the search file's log.
+    private(set) var lastSearchPass: PassiveCheckpointOutcome?
 
     /// Runs one pass on `file`, opening the connection with `opener` on first use.
-    mutating func pass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant) {
+    mutating func pass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
         passes += 1
-        lastPass = runPassive(file, opener: opener, grant: grant)
+        lastPass = runPassive(.passive, file, opener: opener, grant: grant, search: search)
+    }
+
+    /// Runs one pass of the search file's log through the same connection.
+    mutating func searchPass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
+        searchPasses += 1
+        lastSearchPass = runPassive(.passiveSearch, file, opener: opener, grant: grant, search: search)
     }
 
     /// Closes the connection.
@@ -123,24 +168,35 @@ private struct CheckpointLink: ~Copyable {
         connection = nil
     }
 
-    /// The checkpoint connection, opened on first use.
-    private mutating func openedConnection(_ file: URL, opener: ConnectionOpener, grant: WriteGrant) throws(StoreFailure)
-        -> SQLiteConnection
-    {
+    /// The checkpoint connection, opened on first use, with the search file attached under
+    /// `SearchCheckpoint.attach`.
+    private mutating func openedConnection(
+        _ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint
+    ) throws(StoreFailure) -> SQLiteConnection {
         if let connection {
             return connection
         }
         let opened = try opener.open(file, as: .checkpoint(grant))
+        if case .attach(let attach) = search {
+            do {
+                try attach(opened)
+            } catch {
+                opened.close()
+                throw StoreFailure(error)
+            }
+        }
         connection = opened
         return opened
     }
 
-    /// Runs `PRAGMA wal_checkpoint(PASSIVE)`; another checkpoint holding the log (the compaction job's
-    /// `TRUNCATE`) makes the pass `deferred`, and any other failure is logged and left to the next pass.
-    private mutating func runPassive(_ file: URL, opener: ConnectionOpener, grant: WriteGrant) -> PassiveCheckpointOutcome {
+    /// Runs `query`, a `PASSIVE` checkpoint; another checkpoint holding the log (the compaction job's `TRUNCATE`)
+    /// makes the pass `deferred`, and any other failure is logged and left to the next pass.
+    private mutating func runPassive(
+        _ query: PassiveCheckpointQuery, _ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint
+    ) -> PassiveCheckpointOutcome {
         do {
-            let opened = try openedConnection(file, opener: opener, grant: grant)
-            guard let row = try StatementRunner.rows(PassiveCheckpointQuery.passive, NoBindings(), on: opened).first else {
+            let opened = try openedConnection(file, opener: opener, grant: grant, search: search)
+            guard let row = try StatementRunner.rows(query, NoBindings(), on: opened).first else {
                 return .deferred
             }
             return .copied(PassiveCheckpointPass(logFrames: row.logFrames, copiedFrames: row.copiedFrames))
@@ -207,6 +263,20 @@ package struct CheckpointHistory: Sendable, Equatable {
     package let lastPass: PassiveCheckpointOutcome?
     /// The most frames a commit reported in the log.
     package let largestLogFrames: Int64
+    /// Passes of the search file's log run.
+    package let searchPasses: Int
+    /// The result of the last pass of the search file's log.
+    package let lastSearchPass: PassiveCheckpointOutcome?
+}
+
+/// Whether a background checkpointer also checkpoints the search file attached to its writer (search engine options
+/// 4.1; DC 2.8).
+package enum SearchCheckpoint: Sendable {
+    /// No: the writer attaches no search file, or another component checkpoints it.
+    case none
+    /// Yes: `attach` attaches the search file as `search` to the checkpoint connection, through the file layer, as it
+    /// does for every store connection (`SearchFileAttachment`).
+    case attach(@Sendable (SQLiteConnection) throws(SQLiteFailure) -> Void)
 }
 
 /// The result of one background pass.
@@ -294,8 +364,10 @@ private struct PassiveCheckpointRow: SQLRowDecodable, Sendable {
 
 /// The background checkpoint pragma.
 private enum PassiveCheckpointQuery: StoreQuery {
-    /// `PASSIVE` mode.
+    /// `PASSIVE` mode on the store's file.
     case passive
+    /// `PASSIVE` mode on the attached search file.
+    case passiveSearch
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -303,7 +375,17 @@ private enum PassiveCheckpointQuery: StoreQuery {
     typealias Row = PassiveCheckpointRow
 
     /// The SQL.
-    var sql: StaticString { "PRAGMA wal_checkpoint(PASSIVE)" }
-    /// The core module.
-    var module: SchemaModuleID { .core }
+    var sql: StaticString {
+        switch self {
+        case .passive: "PRAGMA wal_checkpoint(PASSIVE)"
+        case .passiveSearch: "PRAGMA search.wal_checkpoint(PASSIVE)"
+        }
+    }
+    /// The core module, or the search file's.
+    var module: SchemaModuleID {
+        switch self {
+        case .passive: .core
+        case .passiveSearch: .searchFile
+        }
+    }
 }

@@ -138,6 +138,9 @@ package enum SearchMetaKey: String, Sendable, CaseIterable {
     case appliedCommit
     /// Whether the move from the blind index has filled this file (4.6).
     case built
+    /// Sealed page writes under the current key generation, as the file's owner adds them up at each checkpoint
+    /// (DC 2.8.4): at 2^31 the key changes (DC 2.8.9).
+    case sealedWrites
 }
 
 /// The keys of the account store's `search_state` (search engine options 4.6); a missing key takes its default.
@@ -146,6 +149,10 @@ package enum SearchStateKey: String, Sendable, CaseIterable {
     case answering
     /// How far the move has filled the search file: the smallest document key copied, default none.
     case buildCursor
+    /// The key generation the search file's pages are sealed under (DC 2.8.3), default 1.
+    case generation
+    /// The generation a key change is building the next file under (DC 2.8.9 step 1), default none.
+    case pendingGeneration
 }
 
 /// Which index answers queries during the move (search engine options 4.6).
