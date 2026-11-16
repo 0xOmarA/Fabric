@@ -73,6 +73,35 @@ struct FirstClickReachesOthersTests {
         #expect(gateways.asked == afterSaveSecond + ["apply \(RoomSettingChange.guests(.allowed))"])
     }
 
+    /// Row A16's step 8 in the sheet's own window: a real first mouse-down on Save Changes in the Name sheet, while the
+    /// window is not key, is refused and keeps the typed name; Save Changes pressed after it, as the person's next click
+    /// and the row's driver press it (Accessibility's press), renames the room.
+    @Test func saveChangesPressedAfterARefusedFirstClickSaves() async throws {
+        // Arrange
+        let gateways = ScriptedRoomGateways()
+        let model = RoomSettingsModel(room: Self.room, settings: Self.settings, editor: gateways, time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        let window = InactiveWindowClick.window(sheet)
+        let box = try #require(InactiveWindowClick.views(of: FormTextBox.self, in: sheet.view).first)
+        box.text = "Ideas"
+        box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        InactiveWindowClick.lay(sheet)
+        let save = try #require(InactiveWindowClick.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+
+        // Act
+        let first = InactiveWindowClick.first("Save Changes", on: save)
+        await model.settled()
+        let afterFirst = (asked: gateways.asked, typed: box.text, enabled: save.isEnabled)
+        _ = save.accessibilityPerformPress()
+        await model.settled()
+        window.close()
+
+        // Assert
+        #expect(first.refused, "\(first)")
+        #expect(afterFirst.asked.isEmpty && afterFirst.typed == "Ideas" && afterFirst.enabled)
+        #expect(gateways.asked == ["apply \(RoomSettingChange.name("Ideas"))"])
+    }
+
     /// Add People's Add, then a failed row's Try Again, invite on the second click only; the sheet's Cancel × takes the
     /// first.
     @Test func addPeoplesAddAndTryAgainInviteOnlyOnTheSecondClick() async throws {
