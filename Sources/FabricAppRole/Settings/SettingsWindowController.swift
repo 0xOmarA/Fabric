@@ -635,7 +635,7 @@ package final class SettingsPanes {
         if let logs {
             return logs
         }
-        let model = LogExportModel(exporter: window.exporter, time: window.time)
+        let model = LogExportModel(exporter: window.exporter, time: window.time, poster: window.poster, screenReader: window.screenReader)
         logs = model
         return model
     }

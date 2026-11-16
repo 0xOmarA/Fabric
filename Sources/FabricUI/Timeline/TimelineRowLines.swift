@@ -33,6 +33,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var profileButton: IntroProfileButton?
     /// The "Not encrypted" mark of a message that arrived in clear in an encrypted conversation, with its tooltip.
     package var notEncrypted: NotEncryptedMark?
+    /// A poll's answers, each a control over its row (DESIGN C44).
+    package var pollOptions: [PollOptionControl] = []
 }
 
 /// The "Not encrypted" mark in the name row's badge slot (`AuthenticityMark.sentInClear`): its frame, which a tooltip
@@ -138,7 +140,7 @@ nonisolated package enum TimelineRowLines {
     ) -> RowDrawing {
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         switch TimelineRowMetrics.kind(of: item) {
-        case .message, .media, .file, .notice:
+        case .message, .media, .file, .notice, .poll:
             guard let header = TimelineRowHeader.header(of: item.content) else {
                 return RowDrawing()
             }
@@ -319,6 +321,21 @@ nonisolated package enum TimelineRowLines {
         drawing.notEncrypted = NotEncryptedMark(frame: glyph.union(text), help: help)
     }
 
+    /// `sender` within `width` with the user ID after a look-alike name kept whole ("Alice Smi… (@mallory:evil.org)"): the
+    /// name gives way first, since the ID is what tells two people of alike names apart (hostile-input A8); any other
+    /// name is left to the line's own truncation.
+    package static func fitted(_ sender: String, user: String, font: NSFont, width: CGFloat) -> String {
+        let suffix = " (\(user))"
+        guard sender.hasSuffix(suffix), measure(sender, font: font) > width else {
+            return sender
+        }
+        var name = String(sender.dropLast(suffix.count))
+        while !name.isEmpty, measure(name + "…" + suffix, font: font) > width {
+            name.removeLast()
+        }
+        return name.isEmpty ? String(suffix.dropFirst()) : name + "…" + suffix
+    }
+
     /// The baseline of the name row and of a message's first body line, from the line's top: Slack's 22 pt line holds
     /// its 15 pt text with the extra space split above and below.
     static func baseline(inLineOf height: CGFloat, font: NSFont) -> CGFloat {
@@ -360,10 +377,11 @@ nonisolated package enum TimelineRowLines {
             let nameFont = RowLineStyle.sender.font
             let timeFont = RowLineStyle.secondary.font
             let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
-            let nameWidth = min(ceil(measure(sender, font: nameFont)) + 1, max(textWidth - timeWidth - nameToTime, 0))
+            let shown = fitted(sender, user: user, font: nameFont, width: max(textWidth - timeWidth - nameToTime, 0) - 1)
+            let nameWidth = min(ceil(measure(shown, font: nameFont)) + 1, max(textWidth - timeWidth - nameToTime, 0))
             let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
             drawing.lines.append(
-                RowLine(text: sender, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: nameBaseline), width: nameWidth, height: nameHeight), style: .sender))
+                RowLine(text: shown, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: nameBaseline), width: nameWidth, height: nameHeight), style: .sender))
             if !time.isEmpty {
                 let timeHeight = ceil(timeFont.ascender - timeFont.descender) + 1
                 drawing.lines.append(
@@ -426,7 +444,10 @@ nonisolated package enum TimelineRowLines {
             // The place in the sender's words, as the message's body, not the kind's bare name.
             drawing.lines.append(
                 RowLine(text: location.body.revealForDisplay(), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
-        case .location, .poll:
+        case .poll(let poll):
+            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context))
+                .draw(top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
+        case .location:
             drawing.lines.append(
                 RowLine(text: TimelineText.summary(of: item.content, context: context), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
         case .media(let media) where media.kind == .file || media.kind == .audio:
@@ -1192,7 +1213,7 @@ nonisolated package enum TimelineRowLines {
     }
 
     /// The width `text` takes in `font` on one line.
-    static func measure(_ text: String, font: NSFont) -> CGFloat {
+    package static func measure(_ text: String, font: NSFont) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font]).width
     }
 }

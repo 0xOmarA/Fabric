@@ -80,14 +80,18 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 knocked = true
             }
             var people = DirectPeople.none
+            var peerTitle: UserText?
             if case .summarised(let record) = summary, record.directness == .direct {
                 people = try Self.directPeople(of: row.room, facts: facts, in: snapshot)
+                if let peer = people.peer {
+                    peerTitle = try LookAlikeNames.shownElsewhere(user: peer, in: row.room, in: snapshot)
+                }
             }
             entries.append(
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter.map { UserText($0) }, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
-                    personAvatar: people.avatar, directOthers: people.others))
+                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle))
         }
         return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
     }
@@ -234,7 +238,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         switch entry.summary {
         case .summarised(let summary):
             return RoomListItem(
-                id: row.room, section: row.section, title: RoomTitle(summary.displayName, locale: locale),
+                id: row.room, section: row.section, title: title(of: summary.displayName, peer: entry.peerTitle, locale: locale),
                 avatar: summary.avatar.map(RoomAvatar.media) ?? .none,
                 preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter),
                 badge: RoomBadge(row.unread),
@@ -252,6 +256,15 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 badge: RoomBadge(row.unread), directness: .notDirect, encryption: .unknown, sendQueue: row.sendQueue, health: row.health,
                 access: entry.access, alerts: entry.alerts, standing: entry.standing)
         }
+    }
+
+    /// A summarised row's title: a one-to-one conversation named after its person shows `peer`, their name with their
+    /// user ID, when that name looks like someone else's the account knows (hostile-input A8); any other its summary's.
+    private static func title(of name: RoomDisplayName, peer: UserText?, locale: Locale) -> RoomTitle {
+        if let peer, case .heroes(let names, others: 0) = name, names.count == 1 {
+            return .plain(peer)
+        }
+        return RoomTitle(name, locale: locale)
     }
 
     /// How many other members a room's title lists when it has no name (DC 10.2's heroes and the count after them).
@@ -445,6 +458,9 @@ nonisolated package struct RoomListEntry: Sendable {
     package var personAvatar: MxcUri? = nil
     /// How many others a group direct conversation holds, joined or invited; nil for any other room.
     package var directOthers: Int? = nil
+    /// A one-to-one conversation's person with their user ID, when their name looks like someone else's the account
+    /// knows; nil otherwise.
+    package var peerTitle: UserText? = nil
 }
 
 /// The people a direct conversation's row draws: its one other person, or a group's first other member, with that
