@@ -24,13 +24,15 @@ extension SignInFlows {
         }
     }
 
-    /// Whether the server's legacy flows let an OAuth-aware client use `/register` (S14): `false` when its
-    /// `m.login.sso` flow sets `oauth_aware_preferred`, or `GET /login` cannot be read.
-    package func allowsLegacyRegistration(on homeserver: HomeserverURL) async -> Bool {
+    /// Whether the server's legacy flows let an OAuth-aware client use `/register` (S14): `refused` when its
+    /// `m.login.sso` flow sets `oauth_aware_preferred`; `unread` when `GET /login` could not be read, which says nothing
+    /// about the server and is never told as a server that does not upgrade guests.
+    package func legacyRegistration(on homeserver: HomeserverURL) async -> LegacyRegistrationAnswer {
         do throws(NetworkFailure) {
-            return !(try await sender.read(GetLoginFlows(), scope: .anonymous(homeserver), options: readOptions()).value.prefersOAuth)
+            let flows = try await sender.read(GetLoginFlows(), scope: .anonymous(homeserver), options: readOptions()).value
+            return flows.prefersOAuth ? .refused : .allowed
         } catch {
-            return false
+            return .unread(error)
         }
     }
 
@@ -131,6 +133,16 @@ package enum TokenOwnerAnswer: Sendable, Equatable {
     case rejected(NetworkFailure)
     /// The read failed otherwise.
     case failed(NetworkFailure)
+}
+
+/// Whether the server lets a guest upgrade through the legacy `/register` (S14).
+package enum LegacyRegistrationAnswer: Sendable, Equatable {
+    /// `GET /login` was read and does not prefer OAuth.
+    case allowed
+    /// `GET /login` prefers OAuth (`oauth_aware_preferred`): the server does not upgrade guests this way.
+    case refused
+    /// `GET /login` could not be read: nothing is known, and the person may try again.
+    case unread(NetworkFailure)
 }
 
 /// What `whoami` reports of a token's user.
