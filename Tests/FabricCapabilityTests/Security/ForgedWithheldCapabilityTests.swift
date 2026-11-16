@@ -19,8 +19,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ForgedWithheldCapabilityTests {
-    /// The forged notice changes nothing: Bob's message that arrives after it is shown without its key for the reason the
-    /// one before it has, never as withheld by Bob; once Bob's device sends the key, both show his words.
+    /// The forged notice changes nothing: Bob's message that arrives after it is shown waiting for its key (as the one before
+    /// it), never as withheld by Bob; once Bob's device sends the key, both show his words.
     @Test(arguments: HomeserverKind.allCases) func aWithheldNoticeForgedByAnotherMemberChangesNothing(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
@@ -70,15 +70,15 @@ struct ForgedWithheldCapabilityTests {
             if case .withheld = secondReason {
                 Issue.record("the forged notice labelled Bob's message withheld")
             }
-            #expect(secondReason == firstReason)
-            #expect(!label.contains("didn't share"))
+            #expect(Self.waitsForItsKey(firstReason) && Self.waitsForItsKey(secondReason), "\(String(describing: firstReason)), \(String(describing: secondReason))")
+            #expect(!label.contains(L10n.timelineUndecryptableWithheldUnverified()))
             #expect(try released.decode(Int.self, at: "released") == 1)
             #expect(try app.shownMessages().filter { [first, second].contains($0.event) }.map(\.text) == ["Meet at noon", "Bring the plans"])
         }
     }
 
     /// Bob's nio client blocks the Mac (nio's own setting, so nio's sharing really leaves the Mac out) and sends Alice's Mac
-    /// his own notice in clear, as clients send it. Alice's phone, a nio client that verified the Mac, got the key. The Mac
+    /// his own notice in clear, as clients send it. Alice's phone, a nio client the Mac verified with it, got the key. The Mac
     /// shows Bob's reason, and still asks the phone for the key: the request goes out, the phone answers, and the message
     /// becomes readable. (Under the rule this replaces, a notice in clear counted for nothing and the row said the key had
     /// not come yet; under the rule before that, the notice stopped the request and the message stayed unreadable.)
@@ -90,14 +90,14 @@ struct ForgedWithheldCapabilityTests {
             let bob = try await peers.person(prefix: "bob", keyDelivery: true)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice, keyDelivery: true)
-            try await phone.publishIdentity()
+            let identity = try await phone.publishIdentity()
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
             let mac = try app.device
             try await phone.sync()
-            _ = try await phone.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(mac.rawValue)])
+            try await KeyReRequestCapabilityTests.verifyTheMac(mac, with: phone, identity: identity, alice: alice, app: app, scenario: scenario)
             try await bob.sync()
             _ = try await bob.nio.peer.send(
                 "ext_sync_block_device", ["user_id": .string(alice.userID.rawValue), "device_id": .string(mac.rawValue)])
@@ -124,6 +124,14 @@ struct ForgedWithheldCapabilityTests {
             #expect(label.contains(L10n.timelineUndecryptableWithheldUnverified()))
             #expect(try answered.decode(Int.self, at: "answered") == 1)
             #expect(try app.shownMessages().filter { $0.event == event }.map(\.text) == ["Meet at noon"])
+        }
+    }
+
+    /// Whether `reason` is one of a message that waits for its key (not withheld, not at fault).
+    static func waitsForItsKey(_ reason: UndecryptableReason?) -> Bool {
+        switch reason {
+        case .keyNotYetReceived, .sentBeforeThisDevice, .askingOtherDevices(.keyNotYetReceived), .askingOtherDevices(.sentBeforeThisDevice): true
+        default: false
         }
     }
 

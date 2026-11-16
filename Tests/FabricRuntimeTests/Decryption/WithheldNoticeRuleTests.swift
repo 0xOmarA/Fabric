@@ -14,9 +14,9 @@ import Testing
 /// notice over the Olm channel of the device that created the session outweighs one in clear.
 @Suite(.scratchDirectory)
 struct WithheldNoticeRuleTests {
-    /// Bob's own notice in clear names the reason of his message already waiting and of the one that arrives after it,
-    /// and the Mac still asks its other devices for the key: one request, its intent queued. When the key comes, both
-    /// messages are readable.
+    /// Bob's own notice in clear arrives before his messages: both show his reason, and the Mac still asks its other
+    /// devices for the key (one request, its intent queued). When the key comes, both messages are readable. (A message
+    /// already waiting when the notice arrives is relabelled too: `WithheldNoticeSenderInteropTests`.)
     @Test func aSendersNoticeInClearNamesTheReasonAndTheMacStillAsksItsOtherDevices() async throws {
         // Arrange
         let unit = try await KeySharingTests.ownDevices()
@@ -25,15 +25,13 @@ struct WithheldNoticeRuleTests {
         let initial = try Megolm.newOutbound()
         var session = initial
         let id = try MegolmSessionIdText.of(initial)
-        let before = try await unit.events(["$before:fabric.test"], from: bob, session: &session)
-        _ = try await unit.decrypt(before)
-
-        // Act
         let summary = try await DecryptionServiceTests.applyToDevice(
             [DecryptionServiceTests.withheld(session: id, room: unit.room, sender: creator, from: bob)], in: unit)
-        let after = try await unit.events(["$after:fabric.test"], from: bob, session: &session)
-        _ = try await unit.decrypt(after)
-        let shown = [try await unit.reason(of: before[0]), try await unit.reason(of: after[0])]
+
+        // Act
+        let messages = try await unit.events(["$first:fabric.test", "$second:fabric.test"], from: bob, session: &session)
+        _ = try await unit.decrypt(messages)
+        let shown = [try await unit.reason(of: messages[0]), try await unit.reason(of: messages[1])]
         let request = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: id, in: txn) }
         let intents = try await unit.unit.intents(of: RequestKeyKind.id)
         _ = try await unit.deliver(initial, creator: creator, provenance: .backup(try BackupVersion("1")))
@@ -47,7 +45,7 @@ struct WithheldNoticeRuleTests {
         }
         #expect(asked.state == .pending)
         #expect(intents == 1)
-        for event in before + after {
+        for event in messages {
             guard case .decrypted = try await unit.read(event) else {
                 Issue.record("the key came and \(event.id) still shows \(String(describing: try await unit.reason(of: event)))")
                 continue
