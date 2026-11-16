@@ -1069,6 +1069,36 @@ CREATE VIRTUAL TABLE people_word USING fts5(display_name, user_id,
 Room and people tables hold names that are already plaintext in room state;
 only message text goes through the blind index.
 
+Version 3 (`search-store-v3`, search engine options 4.3) adds the account store's side of the search file, empty, in a
+constant-time step; the blind tables above keep answering until the search file is built, and version 4 drops them:
+
+```sql
+CREATE TABLE search_outbox (              -- search-file changes this store committed and the search file is not yet
+  event_nid       INTEGER PRIMARY KEY,    --   seen to hold; a row found at open is applied again (idempotent by version)
+  change          INTEGER NOT NULL,       -- SearchOutboxChange: 1 upsert, 2 removal
+  content_version BLOB    NOT NULL,       -- the version written; empty for a removal
+  written_commit  INTEGER NOT NULL
+) STRICT;
+CREATE TABLE search_state (               -- SearchStateKey -> value; a missing key takes its default:
+  key   TEXT    PRIMARY KEY,              --   answering (SearchIndexGeneration, default blind), buildCursor,
+  value INTEGER NOT NULL                  --   generation (the page key's, default 1), pendingGeneration (2.8.9)
+) STRICT, WITHOUT ROWID;
+```
+
+The search file, `search.sqlite` beside the store, sealed page by page (2.8) and attached to the store's connections
+as `search`, has its own module `searchFile` (version 1, `SearchFileModule`): `search_record` (one row per indexed
+message, kept when eviction deletes the event: text, conversation, sender, thread root, kinds, content version, the
+analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless with deletes, over the tokenizer
+`fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
+the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
+`analyzer`, `appliedCommit`, `built`, `sealedWrites`), `use_conversation` and `use_person` (R7, R8, R12: last send or
+reply time and up to ten local opening times, the lead's exception to Law 14) and `recent_search` (at most five). A
+connection that attaches it sets `search.synchronous = NORMAL` and `search.cache_size = -32768`
+(`SearchFileModule.attachedSettings`); the background checkpointer follows its log with a pass of its own when its
+writer attaches it (`SearchCheckpoint.attach`), and the WAL hook names the database each commit wrote (`WALSchema`).
+The tokenizer and the function `fabric_instances` (each match's phrase, column and position) are FabricSQLite's
+`FTS5Bridge`; `MatchPlan` (FabricSearch) writes the MATCH expression and turns instances into grades and closeness.
+
 ---
 ## 4. Projections
 

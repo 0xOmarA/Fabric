@@ -1918,7 +1918,13 @@ reading the delivered list (PN 1.8.3, 1.9).
 | Display and diagnostics | `Date`, only in FabricPresentation, FabricUI and log export (lint L4). |
 
 Persisted state never contains a local clock instant: only `ServerInstant`
-values (homeserver clock) and counts. Retry state persists attempt counts and
+values (homeserver clock) and counts. One exception, decided by the lead on
+2026-11-16 for search's frecency (spec R7, R12): the local times this Mac's own
+clock gives when the person opens a conversation or a person, at most the last
+ten per conversation and per person, stored only inside the sealed search file
+(`use_conversation.openings`, `use_person.openings`, DC 3.6), never sent
+anywhere, deleted at sign-out and when the person clears recent searches; they
+only rank results, never decide a deadline or a retry. Retry state persists attempt counts and
 the last failure class; a restarted engine recomputes delays from its own
 clock. Every clock is injected through `TimeSource` from the composition
 root that chose it, and no component has a default clock (lint L18: no
