@@ -23,6 +23,8 @@ struct AgentAccessWaitCountTests {
             // Arrange
             let run = try await ConnectedIdleRun.start(rig)
             let clients = try await run.connectApproved()
+            try await Self.fence(clients)
+            try await rig.time.settle()
             let before = MemberResidue.sleepers(of: run.agent.time).sorted()
 
             // Act
@@ -30,6 +32,7 @@ struct AgentAccessWaitCountTests {
             for client in clients {
                 calls.append(try await client.startCall("wait_for_events", arguments: ["timeout_seconds": 50]))
             }
+            try await Self.fence(clients)
             try await rig.time.settle()
             let waiting = MemberResidue.sleepers(of: run.agent.time).sorted()
             try await rig.time.advance(by: .seconds(50))
@@ -54,6 +57,15 @@ struct AgentAccessWaitCountTests {
             #expect(try answers.map { try $0.member("structured").member("events").elements().count } == [0, 0, 0, 0])
             #expect(answers.map { ((try? $0.member("progress").elements()) ?? []).count } == [0, 0, 0, 0])
             #expect(Self.labels(after) == Self.labels(before))
+        }
+    }
+
+    /// One answered call on each of `clients`' connections: a connection's lines reach the agent in order, so once it
+    /// answered, the agent has read every line the client wrote before it (its wait among them), and a settle of the rig
+    /// then sees the work they started. The relays are processes outside the rig, which a settle alone cannot wait for.
+    static func fence(_ clients: [MCPClientPeer]) async throws {
+        for client in clients {
+            _ = try await client.callTool("wait_for_events", arguments: ["timeout_seconds": 0])
         }
     }
 

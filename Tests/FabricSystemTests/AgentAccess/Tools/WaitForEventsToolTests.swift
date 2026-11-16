@@ -91,7 +91,7 @@ struct WaitForEventsToolTests {
             #expect(missing.map { rooms[$0] } == [gap.room])
             #expect(messages.sorted { $0.rawValue < $1.rawValue } == gap.sent.sorted { $0.rawValue < $1.rawValue })
             #expect(Set(rooms) == [gap.room])
-            let behindAt = try events.firstIndex { try $0.decode(String.self, at: "event_id") == behind.rawValue }
+            let behindAt = events.firstIndex { (try? $0.decode(String.self, at: "event_id")) == behind.rawValue }
             #expect(missing.first.map { first in behindAt.map { first < $0 } ?? false } == true)
         }
     }
