@@ -17102,6 +17102,15 @@ and for a guest.
   null`); nothing is ever written as a migration. The row follows changes another client makes. Under None every
   identity feature is left out: the find-me checkboxes of 3.24.2 and their line, and W14.10's email and phone
   invitations by W14.10's own rule (CR-W14-19, 3.17.4). Under Ask When Needed both are drawn and their first use asks.
+- Leaving a server that may find the account. Choosing None, the suggestion or Other… while the server in use finds
+  the account by a listed address, or could not be asked, first reads the addresses again and then asks in a [C67]
+  sheet (420 pt) "Stop people finding you first?": "People can find you on id.example.org by these addresses. Once you
+  change identity server, Fabric can't stop that any more. Checked addresses stop being findable there first.", one
+  checked box per address ("Stop people finding me by noor@example.org"), Cancel and Continue (`primaryGreen`).
+  Continue stops each checked address there (the find-me box's unbind) with the small spinner at the leading end of
+  the button row, then switches as chosen; the first stop that fails says "Fabric couldn't stop people finding you by
+  noor@example.org on id.example.org. Your identity server wasn't changed." under the boxes and switches nothing.
+  Cancel changes nothing. Without an address the server may find the account by, the choice switches at once.
 - Other… opens a [C67] sheet "Identity Server" with one field ("https://"), Cancel and Use (`primaryGreen`). Use checks
   the server (https only, then the v2 status check, `GET /_matrix/identity/v2`, the check client-server `_index.md`
   "Well-known URIs" gives for an identity server; Fabric does not ask `/_matrix/identity/versions`, added only in v1.1

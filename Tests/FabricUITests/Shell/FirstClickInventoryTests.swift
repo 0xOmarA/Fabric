@@ -236,7 +236,7 @@ struct FirstClickInventoryTests {
         "AgentsPane.swift": (7, 1, "Allow for a connected program refuses; Don't Allow, Copy Setup, Review, Forget All (asks first) and Try Again take it"),
         "DeviceListCard.swift": (4, 1, "a device's Sign Out refuses; Get Sign-In Code, Try Again and Rename (opens the name field) take it"),
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
-        "IdentityServerSection.swift": (3, 2, "Use and Accept Terms refuse; Cancel takes it"),
+        "IdentityServerSection.swift": (5, 3, "Use, Accept Terms and the leave question's Continue (it stops being findable) refuse; both Cancels take it"),
         "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
         "LocalPanes.swift": (2, 0, "Clear Media Cache and Open Privacy Settings act on this Mac only"),
         "LogExportView.swift": (2, 0, "Export Logs… asks where first; Done"),
