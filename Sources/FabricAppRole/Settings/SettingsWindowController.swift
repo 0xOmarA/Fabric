@@ -477,8 +477,6 @@ package final class SettingsPanes {
             return
         }
         figure.value = StorageFigure(reading: .measured(facts.keeping(keep)), keepFailed: false)
-        // A report read started before the click says what the store held then: it must not put the box back.
-        retentionReads[key] = (retentionReads[key] ?? 0) + 1
         let commands = session.surface.commands
         let readBack = StorageChoiceReadBack(readers: session.surface.readers, feed: session.surface.feed)
         tasks.spawn {
