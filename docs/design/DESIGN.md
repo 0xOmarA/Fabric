@@ -5208,7 +5208,7 @@ of the message's More actions menu [C65].
 - Failure ([S12] owns the phases, strings and fixes): every failed message shows the failure line, the one line a
   message can have under it, 4 pt under its last block and 16 pt tall, so the row grows by 20 pt when it fails: a red `exclamationmark.circle.fill` (16 pt,
   `failure`) centred in the avatar column, then in the text column [S12]'s words ("Not delivered", "Not sent · Too
-  large", "Not delivered · Limit reached", "Not sent · Ava Chen and Ben Ortiz have new devices") in 13 pt `failure`
+  large", "Not delivered · Limit reached", "Not sent · Ava Chen and Ben Ortiz changed identity") in 13 pt `failure`
   (`failureLine`), then 8 pt after them the row's one inline fix in `link` where [S12] lists one (Try Again, else its
   first fix) and Delete, a quiet `metaText` dot between the two, as Slack offers retry and delete. The fix and Delete
   keep their width and the words give way: in a narrow column (the thread card) long words end in an ellipsis, so
@@ -5243,7 +5243,13 @@ of the message's More actions menu [C65].
     verified" over "Ask them to verify their devices. Your next messages will reach them."; "…: their app doesn't use
     verification" over "To share with them, choose Also people who don't verify in this conversation's details.";
     "…: you share only with people you've verified" over "Verify them to share your next messages with them.";
-    "…on one of their devices yet" over "Fabric sends the key as soon as it can reach them." At most five people, then
+    "…on one of their devices yet" over "Fabric couldn't set up a secure connection to them yet, and sends the key as
+    soon as it can."; "…yet: their server didn't answer" over "Fabric sends the key when their server answers.";
+    "…yet: Fabric is still getting their devices" over "Fabric sends the key as soon as their devices arrive." The
+    reason is the one recorded when the key was withheld (`withheld_share.reason`), and a device counts against a
+    message only from the message it was entitled to the key from (`from_index`): a device added later never had the
+    earlier messages to miss; and a device given the key later (its owner signed it) is named on the messages before the
+    one it got the key from (`readable_from`), since a late share starts at the next message. At most five people, then
     "3 more people can't read this on some of their devices". The row in the transcript stays an ordinary sent message:
     a send never alarms. The account's own devices are not listed (Settings speaks of them).
   - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
@@ -11541,7 +11547,7 @@ What changed from revision 2:
 | `sent` | normal | "Delivered 9:14 AM" (accepted by your server), then 3.10's Seen by | | |
 | A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | no line under any message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
 | `blocked(.contentTooLarge / .fileTooLarge)` | normal | (the failure line) | "Not sent · Too large"; inline Send as File (text only) | first item "This message is longer than example.org accepts." or "This file is larger than example.org accepts (100 MB)." (without the size when the limit is unknown); Send as File (text), Delete Message, Copy. Send as File sends one file per message, also across a relaunch: the file's send carries a transaction ID made from the message's, so once it is recorded Send as File only removes the message again |
-| `blocked(.trustPolicy)` | normal | (the failure line) | "Not sent · Ava Chen has a new device" ("Ava Chen and Ben Ortiz have new devices", "3 people have new devices"); inline Review Devices… | first item "Ava Chen has a new device, so Fabric paused this message until you review their devices."; Review Devices…, Send Anyway, Delete Message; the composer's pause row [C56] ([C60]'s trust-policy state). The line names everyone holding the message, people whose verified identity changed first. Send Anyway accepts the changed identities of exactly the people the row names (someone whose identity changed after the row was drawn is not accepted, and the row then names them); when one of them was verified it first asks "You verified Ava Chen, but their identity has changed." with Send Anyway and Cancel, and Cancel accepts no one (`end_to_end_encryption.md`'s more aggressive warning for a verified user). With no one named it runs the message again |
+| `blocked(.trustPolicy)` | normal | (the failure line) | "Not sent · Ava Chen's identity changed" ("Not sent · Ava Chen and Ben Ortiz changed identity", "Not sent · 3 people changed identity"); inline Review Devices… | first item "Ava Chen's identity changed, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."; Review Devices…, Send Anyway, Delete Message; the composer's pause row [C56] ([C60]'s trust-policy state). The line names everyone holding the message, people whose verified identity changed first. Send Anyway accepts the changed identities of exactly the people the row names (someone whose identity changed after the row was drawn is not accepted, and the row then names them); when one of them was verified it first asks "You verified Ava Chen, but their identity has changed." with Send Anyway and Cancel, and Cancel accepts no one (`end_to_end_encryption.md`'s more aggressive warning for a verified user). With no one named it runs the message again |
 | `failed(.rejected(code))` | normal | (the failure line) | "Not delivered"; inline Try Again | first item the sentence from the RoomAdminCopy-style table; Try Again, Delete Message, Copy |
 | `failed(.rejected(M_USER_LIMIT_EXCEEDED))` (v1.18, `_index.md` 151 to 176) | normal | (the failure line) | "Not delivered · Limit reached"; inline Try Again | disabled "You've reached a limit on your account at example.org.", a second disabled line "Your server says this limit can be raised." only when `can_upgrade` is true, Learn More (opens `info_uri` in the default browser; present only when `info_uri` is an `http` or `https` URL), Try Again, Delete Message, Copy |
 | `failed(.rejected(M_RESOURCE_LIMIT_EXCEEDED))` (`_index.md` 120 to 130; the `adminContact` the W6.1 repair keeps) | normal | (the failure line) | "Not delivered"; inline Try Again | disabled "example.org has reached a usage limit.", then the contact by W14.13's rule for its resource-limit card [S20], with the same labels: Contact Administrator… (opens `admin_contact` through `NSWorkspace.open` when it is a `mailto:` or `https:` URI); any other value as a second disabled line "Administrator: …" with no item; with no `admin_contact` and a support document that lists a contact or page, Contact Server Support… (opens [S30]'s sheet); then Try Again, Delete Message, Copy |
@@ -12056,9 +12062,13 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   own role needs [S18]'s question, which the Roles card does not offer either); it is absent for a creator in room
   version 12 or later, whose power is fixed. Each role is present only when `RoomCapabilities.powerLevelChange`
   accepts giving it to that member, so no one is offered a role above their own (rooms v12). Choosing one writes
-  through `SharedDocumentEdit.powerLevels`, the backend [S18] uses, and the trailing role text moves on the echo;
-  lowering the user's own role first asks with [S18]'s alert for that case, its wording and buttons unchanged, so the
-  two surfaces never differ.
+  through `SharedDocumentEdit.powerLevels`, the backend [S18] uses, and the trailing role text moves on the echo.
+  A change the user could not undo is asked about first, with the one alert the Roles card asks with too
+  (`confirmLevelChange`), so the two surfaces never differ: a role at exactly the user's own level asks "You won't be
+  able to undo this.", "Alice will have the same power as you in this conversation.", Cancel and "Make Admin" (the
+  role's name); lowering the user's own level (the Roles card's Make Someone a Moderator or Admin… naming the user)
+  asks "You won't be able to raise it again yourself.", "Your role in this conversation will be Moderator.", Cancel
+  and Change My Role. Cancel sends nothing. A creator in room version 12 or later, above every level, is never asked.
 - Remove From Conversation… asks with an alert ([C68], [S30]) over the sheet (`states/055`): "Remove Alice from
   “Design Review”?", "Alice can join again if the conversation allows it.", an optional Reason field (sent as the
   `reason`), Cancel and Remove. Cancel Invitation… sends the same kick and asks "Cancel Alice's invitation to “Design
@@ -12768,8 +12778,8 @@ sits in the transcript at the position where the change was seen, so later messa
   `localNoticeNeverTakesReturn`).
 - The band is content: no glass, no shadow (DIR §5.3). Reduce Transparency changes nothing.
 - Trust-policy pause (C69): while the room's trust policy blocks sending, the composer shows [C60]'s pause caption
-  "Sending is paused until you verify Ava Chen or choose Send Anyway", and failed rows carry 3.12's "Not sent · Ava
-  Chen has a new device" with the Review Devices sheet.
+  "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." (the
+  trust row, 3.11.8), and held rows carry 3.12's "Not sent · Ava Chen's identity changed" with Review Devices….
 - Own identity changes take the account status card (tier 3) [S20].
 - VoiceOver: [C47]'s group, read "Only visible to you, Ava Chen's identity changed, This can happen when…"; its two
   buttons are also custom actions on the group.
