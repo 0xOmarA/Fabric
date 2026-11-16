@@ -345,6 +345,19 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await sends.submit(send, origin: .ui)
     }
 
+    /// A vote in the poll `poll` of `room`: the response with `selections`, the whole vote as it stands (empty takes it
+    /// back), on the room's lane like any message (MSC3381; `SendRoomEventCommand.pollResponse`). The poll shows it at
+    /// once as the account's vote, marked as being sent until the server has it, and says so if its send fails.
+    package func vote(in poll: EventId, of room: RoomId, selections: [String]) async throws(CommandSubmitFailure) {
+        _ = try await sends.submit(try SendRoomEventCommand.pollResponse(room: room, poll: poll, selections: selections), origin: .ui)
+    }
+
+    /// Ends the poll `poll` of `room` for everyone (`SendRoomEventCommand.pollEnd`), with `fallback` for apps that do
+    /// not show polls.
+    package func endPoll(_ poll: EventId, of room: RoomId, fallback: String) async throws(CommandSubmitFailure) {
+        _ = try await sends.submit(try SendRoomEventCommand.pollEnd(room: room, poll: poll, fallback: fallback), origin: .ui)
+    }
+
     /// Queues the redaction of `target` on the room's lane without a reason.
     private func submitRedaction(of target: SendTarget, in room: RoomId) async throws(CommandSubmitFailure) {
         let redaction = RedactCommand(room: room, target: target, reason: .none, transaction: .generate())

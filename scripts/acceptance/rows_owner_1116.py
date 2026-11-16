@@ -1,5 +1,5 @@
 """The owner's reports of 2026-11-16 as real-app rows, each written to fail where the fault is reproducible and to say
-what it saw: K13 the rail's active tile, C6 an image in the thread card, B26 the end of a conversation, C7 images load.
+what it saw: K13 the rail's active tile, C6 an image in the thread card, B28 the end of a conversation, C7 images load.
 
 K13. Every order of two choices among Home, DMs, Mentions and two spaces, each chosen by a real click on its rail tile
 (and a chosen space clicked again, which leaves it for Home): exactly one tile is active, the one whose content the
@@ -13,7 +13,7 @@ the card's frame and keeps its proportions, with the card at its narrowest and i
 card's range; "about 550" is past its widest) and after the window is resized narrower and wider. The card's width is
 changed by a real drag of the divider before it.
 
-B26. A room where a line about unverified devices shows above the message box (bob's matrix-nio device is not
+B28. A room where a line about unverified devices shows above the message box (bob's matrix-nio device is not
 verified), with 240 older messages and, newest, a two-line thread root with replies and a reaction, opened from another
 room: after real scroll-wheel events towards the end, the newest message's whole frame lies inside the transcript's
 visible frame and above the message box and the line. Nobody has reproduced the fault; the row guards the fix.
@@ -286,7 +286,7 @@ def c6(t: Row) -> None:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
 
 
-# MARK: B26
+# MARK: B28
 
 
 def transcript(app: kit.App) -> Optional[Dict[str, Any]]:
@@ -300,8 +300,8 @@ def scroll_area_of(app: kit.App, table: Dict[str, Any]) -> Optional[Dict[str, An
     return max(holders, key=lambda n: n["path"].count("/")) if holders else None
 
 
-@row("B26", "The end of a conversation can be reached: the newest message shows whole above the message box", unlocked=True)
-def b26(t: Row) -> None:
+@row("B28", "The end of a conversation can be reached: the newest message shows whole above the message box", unlocked=True)
+def b28(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)

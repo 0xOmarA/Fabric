@@ -58,6 +58,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     package let grid = FilesCollectionView()
     /// The scroll view around the grid.
     private let scroll = NSScrollView()
+    /// The grid as VoiceOver reads it: a group named "Files" around the scroll view, whose items are every entry of the
+    /// tab (`FilesGridArea`).
+    package let gridArea = FilesGridArea()
     /// The footer's line.
     package let statusLabel = NSTextField(labelWithString: "")
     /// The footer's Load More.
@@ -72,6 +75,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private var entries: [EventId: GalleryEntry] = [:]
     /// The entries in their shown order.
     package private(set) var shownEntries: [GalleryEntry] = []
+    /// The stand-ins VoiceOver reaches for the entries the grid has not loaded, by event (`FilesItemElement`).
+    private var standIns: [EventId: FilesItemElement] = [:]
 
     /// The top row's height.
     static let topRowHeight: CGFloat = 44
@@ -154,10 +159,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         grid.setDraggingSourceOperationMask([], forLocal: true)
         grid.onOpenSelection = { [weak self] in self?.openSelection() }
         grid.onFocus = { [weak self] focused in self?.showFocus(focused) }
+        gridArea.itemElements = { [weak self] in self?.itemElements() ?? [] }
         hover.element = { [weak self] point in self?.hoverTarget(at: point) }
         hover.elementKind = { $0 == nil ? .none : .fileItem }
         hover.changed = { [weak self] _, _ in self?.showHover() }
-        grid.setAccessibilityLabel(MediaStrings.filesTab)
+        // The area is the group VoiceOver reads; the scroll view and the collection view would only hand an outside client
+        // AppKit's own section of the loaded items, so they stand aside and their items read as the area's.
+        scroll.setAccessibilityElement(false)
+        grid.setAccessibilityElement(false)
         dataSource = NSCollectionViewDiffableDataSource(collectionView: grid) { [weak self] collection, indexPath, id in
             self?.item(in: collection, at: indexPath, for: id) ?? NSCollectionViewItem()
         }
@@ -170,7 +179,10 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         ) { [weak self] in
             self?.hover.recompute(.scroll)
         }
-        for subview in [segments, filterButton, countLabel, scroll, statusLabel, olderButton] as [NSView] {
+        scroll.frame = gridArea.bounds
+        scroll.autoresizingMask = [.width, .height]
+        gridArea.addSubview(scroll)
+        for subview in [segments, filterButton, countLabel, gridArea, statusLabel, olderButton] as [NSView] {
             root.addSubview(subview)
         }
         view = root
@@ -190,7 +202,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         countLabel.frame = CGRect(x: countX, y: (top - 16) / 2, width: max(bounds.width - countX - Self.sideInset, 0), height: 16)
         let footer = statusLabel.stringValue.isEmpty && olderButton.isHidden ? 0 : Self.footerHeight
         let body = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top - footer, 0))
-        scroll.frame = body
+        gridArea.frame = body
+        scroll.frame = gridArea.bounds
         stateView?.frame = body
         hover.install(on: scroll)
         olderButton.sizeToFit()
@@ -257,6 +270,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         let content = model.content
         shownEntries = content.entries
         entries = Dictionary(content.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        standIns = standIns.filter { id, element in entries[id] == element.entry }
         var snapshot = NSDiffableDataSourceSnapshot<Int, EventId>()
         snapshot.appendSections([0])
         snapshot.appendItems(content.entries.map(\.id))
@@ -362,6 +376,60 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// The selection was taken away.
     package func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
         showBars()
+    }
+
+    /// Every entry of the tab as VoiceOver reaches it, in the shown order (DESIGN.md 3.13.8): the loaded item's view for
+    /// an entry on screen, and for one the grid has not loaded (it lays out only what is near the visible rect) a
+    /// stand-in that reads the same name, is pressed to scroll to the entry and open it, and offers its menu's actions,
+    /// so a VoiceOver user can reach and name every file, not only the ones that fit.
+    func itemElements() -> [Any] {
+        let loaded = Dictionary(
+            grid.visibleItems().compactMap { $0 as? FilesThumbnailItem }.compactMap { item in item.entry.map { ($0.id, item.view) } },
+            uniquingKeysWith: { first, _ in first })
+        return shownEntries.map { entry -> Any in
+            if let view = loaded[entry.id] {
+                return view
+            }
+            if let standIn = standIns[entry.id] {
+                return standIn
+            }
+            let standIn = FilesItemElement(tab: self, entry: entry, parent: gridArea)
+            standIns[entry.id] = standIn
+            return standIn
+        }
+    }
+
+    /// Where the grid lays out the item of `entry`, in screen coordinates, whether or not it is on screen; zero when the
+    /// entry is no longer shown.
+    func screenFrame(of entry: GalleryEntry) -> NSRect {
+        guard let index = shownEntries.firstIndex(where: { $0.id == entry.id }), let window = FormKit.window(of: grid),
+            let frame = grid.collectionViewLayout?.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+        else {
+            return .zero
+        }
+        return window.convertToScreen(grid.convert(frame, to: nil))
+    }
+
+    /// Scrolls the grid until the item of `entry` is on screen and selects it, as the arrow keys would; returns whether
+    /// the entry is still shown.
+    @discardableResult
+    func reveal(_ entry: GalleryEntry) -> Bool {
+        guard let index = shownEntries.firstIndex(where: { $0.id == entry.id }) else {
+            return false
+        }
+        let path = IndexPath(item: index, section: 0)
+        grid.scrollToItems(at: [path], scrollPosition: .nearestHorizontalEdge)
+        grid.selectionIndexPaths = [path]
+        showBars()
+        return true
+    }
+
+    /// The VoiceOver press of an entry the grid had not loaded: scrolls to it and opens it, as the loaded item's press does.
+    func pressStandIn(of entry: GalleryEntry) {
+        guard reveal(entry) else {
+            return
+        }
+        open(entry)
     }
 
     /// The loaded item of `id`, if the grid has it.
@@ -521,7 +589,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         case .waiting:
             shown = NSView()
         case .loading:
-            shown = SkeletonView(shapes: skeletonShapes(), surface: .card, frame: scroll.frame)
+            shown = SkeletonView(shapes: skeletonShapes(), surface: .card, frame: gridArea.frame)
         case .empty:
             shown =
                 switch segment {
@@ -533,6 +601,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             shown = TextStateView(title: MediaStrings.filesReadFailed, body: MediaStrings.filesReadFailedBody, actions: [retry], appearance: appearance)
         }
         scroll.isHidden = shown != nil
+        gridArea.isHidden = shown != nil
         if let shown {
             view.addSubview(shown)
             stateView = shown
@@ -886,6 +955,37 @@ package final class FilesSegmentedControl: NSSegmentedControl {
     }
 }
 
+/// The Files tab's grid as VoiceOver reads it: a group named "Files" around the scroll view whose children are every entry of the tab
+/// in the shown order (`FilesTabViewController.itemElements()`). The collection view answers an outside client with
+/// AppKit's own section element, which holds only the items it has loaded, and does not ask an override of its children,
+/// so the files past the visible rect could not be reached at all; this plain view's children reach a client as given.
+package final class FilesGridArea: NSView {
+    /// Every entry's element in the shown order.
+    var itemElements: () -> [Any] = { [] }
+
+    /// Every entry's element.
+    override package func accessibilityChildren() -> [Any]? {
+        itemElements()
+    }
+
+    /// The area is an element itself, so the entries it lists are served under it, the parent each of them names, as
+    /// the emoji grid's are (`EmojiGridView`).
+    override package func isAccessibilityElement() -> Bool {
+        true
+    }
+
+    /// A group of files: AppKit serves a list's children from its own subviews to an outside client, whatever this view
+    /// answers, while a group's children reach the client as given.
+    override package func accessibilityRole() -> NSAccessibility.Role? {
+        .group
+    }
+
+    /// "Files".
+    override package func accessibilityLabel() -> String? {
+        MediaStrings.filesTab
+    }
+}
+
 /// The grid, which opens the selected item on Return and Space, moves the selection with the arrow keys (the
 /// collection view's own), and says when it gains or loses the keyboard focus.
 package final class FilesCollectionView: NSCollectionView {
@@ -933,4 +1033,72 @@ package final class FilesCollectionView: NSCollectionView {
     private static let returnKey: UInt16 = 36
     /// The key code of Space.
     private static let spaceKey: UInt16 = 49
+}
+
+/// An entry of the Files tab the grid has not loaded, as VoiceOver reaches it (`FilesTabViewController.itemElements()`):
+/// a button named as the entry's item reads it, placed where the grid lays the item out, pressed to scroll to the entry
+/// and open it, with the item's menu actions. `NSAccessibilityElement` is not main-actor isolated, so neither is this
+/// subclass; assistive applications call it on the main thread, where it reaches the tab.
+nonisolated final class FilesItemElement: NSAccessibilityElement {
+    /// The tab.
+    private weak var tab: FilesTabViewController?
+    /// The entry.
+    let entry: GalleryEntry
+
+    /// The stand-in of `entry` in `tab`, a child of `parent`, the grid's area.
+    @MainActor
+    init(tab: FilesTabViewController, entry: GalleryEntry, parent: NSView) {
+        self.tab = tab
+        self.entry = entry
+        super.init()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(entry.spokenDescription)
+        setAccessibilityParent(parent)
+    }
+
+    /// Where the grid lays the entry out now, on the screen.
+    override func accessibilityFrame() -> NSRect {
+        let tab = tab
+        let entry = entry
+        return MainActor.assumeIsolated { tab?.screenFrame(of: entry) ?? .zero }
+    }
+
+    /// Enabled: an element of the app's own answers false by default, which VoiceOver reads as "dimmed".
+    override func isAccessibilityEnabled() -> Bool {
+        true
+    }
+
+    /// Scrolls to the entry and opens it, after the assistive application's call has been answered.
+    override func accessibilityPerformPress() -> Bool {
+        let tab = tab
+        let entry = entry
+        TimelineMessageElement.afterAnswering { tab?.pressStandIn(of: entry) }
+        return tab != nil
+    }
+
+    /// The entry's menu actions, as the loaded item offers them, each run after the assistive application's call has
+    /// been answered.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        let tab = tab
+        let entry = entry
+        let offered: [(action: FilesMenuAction, name: String)] = MainActor.assumeIsolated {
+            tab.map { tab in tab.menuActions(for: entry).map { ($0, $0.name) } } ?? []
+        }
+        return offered.map { offer in
+            NSAccessibilityCustomAction(name: offer.name) { [weak self] in
+                self?.perform(offer.action)
+                return true
+            }
+        }
+    }
+
+    /// Does the menu's `action` on the entry, on the main actor's next turn.
+    private func perform(_ action: FilesMenuAction) {
+        let tab = tab
+        let entry = entry
+        MainActor.assumeIsolated {
+            TimelineMessageElement.afterAnswering { tab?.perform(action, on: entry) }
+        }
+    }
 }

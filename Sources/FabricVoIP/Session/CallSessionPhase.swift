@@ -734,9 +734,14 @@ package enum CallEndReason: Sendable, Equatable {
     case remoteHangup(RemoteEnd)
     /// Capture or the engine failed.
     case mediaFailed(CallMediaFailure)
-    /// A signalling send did not succeed within 10 s of its first transmit attempt, failed, or an invite or
-    /// answer was still unsent when the invite's lifetime ended.
+    /// A signalling send did not succeed within 10 s of its first transmit attempt, the server never answered it, or an
+    /// invite or answer was still unsent when the invite's lifetime ended.
     case signallingFailed
+    /// The server refused one of the call's events (a power level, a membership or a limit of the room or account).
+    case signallingRefused
+    /// The Mac slept through 30 s or more of an established call: the other side has given up on it, so it ends at wake
+    /// with `ice_timeout` instead of reconnecting into a call that is over.
+    case asleep
 }
 
 /// How the other side ended a call.

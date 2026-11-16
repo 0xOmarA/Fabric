@@ -92,14 +92,19 @@ package final class RingMirrorView: NSView {
         accessibilityLabel() ?? ""
     }
 
-    /// Shows `content` naming the caller `name` with `face`: the sentence with the account when there are two, and
-    /// Accept only where the answering fact holds.
+    /// Shows `content` naming the caller `name` with `face`: the sentence with the account when there are two, and the
+    /// buttons `content` holds, each enabled as it says (`RingResponse`).
     func show(_ content: RingMirrorContent, name: UserText, face: AvatarContent) {
         self.content = content
         avatar.show(face)
         sentence.attributedStringValue = Self.sentence(content, name: name)
-        let answerable = content.controls.contains { $0.control == .answer }
-        buttons[.answer]?.isHidden = !answerable
+        for (control, button) in buttons {
+            let state = content.controls.first { $0.control == control }
+            button.isHidden = state == nil
+            if let state {
+                button.apply(state)
+            }
+        }
         buttons[.answer]?.show(glyph: content.kind.acceptSymbol)
         setAccessibilityLabel(content.kind.announcement(name))
         paint()

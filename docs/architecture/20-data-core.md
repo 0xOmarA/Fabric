@@ -486,12 +486,13 @@ CREATE TABLE room_member (               -- decoded index of m.room.member rows 
   membership      INTEGER NOT NULL,       -- Membership: 1 join, 2 invite, 3 knock, 4 leave, 5 ban, 6 unknown(raw kept in event)
   display_name    TEXT,                   -- present iff the content has a string displayname
   avatar_mxc      TEXT,                   -- present iff the content has a valid mxc avatar_url
-  name_fold       TEXT,                   -- locale-independent fold of display_name for search; present iff display_name
+  name_fold       TEXT,                   -- DisplayNames.key of display_name (look-alike key, 10.1); present iff it has something visible
   PRIMARY KEY (room_nid, user_nid)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX room_member_by_user ON room_member (user_nid, membership);
 CREATE INDEX room_member_by_membership ON room_member (room_nid, membership, user_id);  -- heroes in user-ID order (10.2)
-CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership);  -- members sharing a name (10.1)
+CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership);
+CREATE INDEX room_member_by_fold ON room_member (room_nid, name_fold, membership, display_name);  -- members whose names look alike (10.1)
 
 CREATE TABLE room_member_count (         -- maintained by the state writer with every room_member row (10.2)
   room_nid  INTEGER PRIMARY KEY,
@@ -746,7 +747,9 @@ CREATE TABLE outgoing (                  -- local echo and send state of room-sc
   lane_seq        INTEGER NOT NULL,       -- display order equals queue order
   kind            INTEGER NOT NULL,       -- OutgoingKind: 1 message, 2 media, 3 reaction, 4 edit, 5 redaction, 6 sticker,
                                           --   7 poll, 8 stateChange, 9 callSignal, 10 location, 11 verification
-                                          --   (an in-room verification event, never an echo row or a preview, 12.1)
+                                          --   (an in-room verification event, never an echo row or a preview, 12.1),
+                                          --   12 pollResponse, 13 pollEnd (sync 13: a vote and a poll's end, never
+                                          --   an echo row or a preview; a queued vote is the poll's own vote, 8.10)
   target_kind     INTEGER NOT NULL,       -- RelationTarget: 1 none, 2 event, 3 pendingTxn
   target_event_nid INTEGER,               -- present iff target_kind = 2
   target_txn      TEXT,                   -- present iff target_kind = 3
@@ -2638,6 +2641,22 @@ leaves out the references an ignored user sent before choosing each voter's
 latest response (9.9, CR-W12-78); the poll's own sender is never left out, so
 an end event keeps ending the poll.
 
+The fold counts by MSC3381, which the stable spec has not taken in: an end
+counts from the poll's sender or from a member whose power reaches the room's
+`redact` level and the `m.room.redaction` event level (read from the room's
+current power levels; while they are unknown only the sender's end counts), and
+the earliest valid one by `origin_server_ts` ends the poll; only responses sent
+at or before the end's `origin_server_ts` count; each voter's latest such
+response counts even when invalid; its selections are cut to `max_selections`
+(one when absent or below one) before a repeated answer counts once, and a
+response naming any answer the poll does not offer (answers past the twentieth
+included) is spoiled whole. The account's newest queued response (`outgoing`
+kind 12) is its vote while the poll is open: the counts follow it at once and
+the poll reads it as being sent, or, when its send failed, keeps the counted
+vote and says the new one was not sent. Fabric sends votes and ends in the
+unstable spelling, since no room version supports extensible events, and
+reads both.
+
 ---
 ## 9. Rooms, membership, invites, spaces, DMs
 
@@ -3142,9 +3161,12 @@ row per known room; a room whose summary computation throws gets a row with
 Its cost follows the change, never the room (Law 11, attack R1-P6). Member
 names are maintained set-based: one read of the commit's member keys through
 `room_state_by_commit` with their stored names, one read of every member
-sharing an affected name (a changed member's old or new display name, compared
-byte for byte) through `room_member_by_name`, and a write per name that
-differs; a member whose row is gone loses its name in the same pass. The
+sharing an affected key (a changed member's old or new display name's look-alike
+key, `DisplayNames.key`: invisible and directional characters removed, NFKC, then
+ICU's UTS #39 confusable skeleton, so "Alice", "Alice" with a zero-width space and a
+Cyrillic "Аlice" collide; hostile-input A8) through `room_member_by_fold`, and a
+write per name that differs; a name is stored as drawn, with nothing invisible or
+directional in it; a member whose row is gone loses its name in the same pass. The
 member facts of the display name (counts and heroes) are read only when the
 room has neither a name nor an alias (an invitation still reads them, because
 an unnamed room's avatar is its only other member's), and reading them is
@@ -3156,7 +3178,7 @@ joined or invited, and the heroes are an index-ordered read of
 asserts that one member's rename in an unnamed room costs the same projection
 steps in both rooms. A repair rebuilds the room in chunks
 (`ChunkedRoomRebuild`, 6.9): names a batch of members at a time in user order,
-each counted against its exact display name through `room_member_by_name`,
+each counted against its look-alike key through `room_member_by_fold`,
 then the row. `WriteTransaction.projectionSteps` counts the SQLite steps of a
 transaction's projection pass; `snapshotChunkProjectionWorkIsEqualInARoomTenTimesLarger`
 asserts that the same snapshot chunk costs the same in both rooms.
@@ -3876,6 +3898,7 @@ edit is still queued.
 | `m.key_backup` | set(enabled) | Writes `enabled` as a boolean; unknown keys kept (EI 1.27). |
 | `m.identity_server` | use(url), disable | Writes `base_url` as the chosen `https` URL text or `null`; other keys kept. Written only for the user's answer to the identity question or a choice in Settings, never for a default (EI 1.37; spec "Clients SHOULD NOT update the account data with the default identity server"). |
 | `m.accepted_terms` | accept(urls) | Appends each URL `accepted` lacks, in order, once; earlier URLs and other keys kept; an `accepted` that is not an array parks `documentNeedsAttention` (EI 1.37). |
+| `app.fabric.activity_lines`, global and per room (being built on `activity-lines-settings`; DESIGN 3.8.8) | global: set(kind, show or hide); room: setKinds([kind: always show, always hide or none]), one edit for the conversation sheet's Save Changes | `{"v": 1, "kinds": {…}}`; the patch touches only the kinds it names, a kind set to none is removed, and every key it does not name (a kind a newer build added, an unknown top-level key) is kept verbatim. An absent document, or one that is not an object, reads as every kind following its default (global: show; room: Settings'); a patch onto one that is not an object parks `documentNeedsAttention` with "replace this entry". A `v` above 1 is a newer build's: it reads as absent and the edit is refused before it is queued (`preconditionFailed(latest)` if it appears between queueing and `merge`). Not offered to a guest (13.1). Synced like any account data (the `account_data` table stores every type's exact bytes; the live sync filter does not narrow account data), so no store version changes. The two new `SharedDocumentEdit` cases change the shared-document kind's payload, which backbone 4.2 says bumps its `payload_version` with the decoder of version 1 kept, so an older agent leaves such an edit waiting instead of failing it. |
 
 ---
 
@@ -3885,10 +3908,21 @@ edit is still queued.
 
 One search model (SEARCH-08): the local index covers every stored event of
 every room, encrypted or not, and answers first; for unencrypted rooms whose
-stored history does not reach the room start, the user can extend a query to
-the server (`POST /search`, 14.9). Results are merged by event ID, labelled
-by source, rendered by the normal timeline row renderer, and carry coverage
-per room.
+stored history does not reach the room start, the server is searched by itself
+when results open and when the person scrolls past the last local hit, never
+while typing (`POST /search`, 14.9; search spec C2, open choice O3, decided
+2026-11-16). Results are merged by event ID, labelled by source, ranked
+together, rendered by the normal timeline row renderer, and carry coverage per
+room.
+
+What a query means is the search spec of 2026-11-16
+(`docs/research/search-spec-proposal.md`, the owner's order on search, the
+lead's decisions on its open choices): M1 to M26 what a term matches, Q1 to
+Q17 the query language, R1 to R12 the order, C1 to C9 coverage, P1 to P5
+speed and freshness, T1 to T7 typing mistakes, V1 to V5 privacy at rest.
+DESIGN.md 3.6.8 is the window being built over it (3.6.1 to 3.6.7 are the window drawn today). The engine chosen on 2026-11-16 keeps search in its own database sealed page by page (`docs/research/search-engine-options.md` 4.1, 4.3); a copy of that file shows only its size, which makes privacy at rest better than today's blind index (V1 to V5). 14.5 states what changes for the query;
+how the index stores what those statements need (14.3, 14.4) is rewritten by
+the engine work, and until then 14.3 describes the index as built.
 
 ### 14.2 What is indexed
 
@@ -3948,10 +3982,27 @@ and co-occurrence, not the text.
 
 ### 14.5 Queries
 
+#### 14.5.0 What a query means (search spec, 2026-11-16)
+
+These rules replace the "Parse", "Plan" and "Post-filter" rows of the table
+below where they differ, and the order those rows give. The table describes
+the code as built until the engine work rewrites it.
+
+| Stage | Rule |
+|-------|------|
+| Parse | One parser (`Sources/FabricSearch/Language`) reads the text by the grammar of Q1 to Q8: clauses separated by spaces are ANDed, uppercase `OR` between two clauses ORs them, `-` excludes, `"…"` is a phrase, `term*` a prefix of three scalars or more (one in CJK), and `name:value` a modifier of Q10 to Q13's table (`from:`, `in:`, `with:`, `mentions:`, `before:`, `after:`, `on:`, `during:`, `has:`, `hasmy:`, `is:thread`, `is:dm`, `type:`). An unknown modifier is text (Q4); parsing never fails (Q6); an unresolved value yields no results and is reported, never dropped. Nothing becomes FTS syntax (Q7, SEARCH-03, kept). The window, the engine and `search_messages` (AA 15.17) share this parser. |
+| Words | Text and terms are cut by Unicode word boundaries after today's normalisation (M1); compounds and their parts (M2, M10, M11; letters and digits stay together), numbers with and without group separators (M3), links (M4), mention pills by shown name and user ID (M5), emoji ignoring skin tone (M6). CJK by character sequence (M20), Korean by a word's beginning (M22), Thai and its neighbours by dictionary breaking (M23). |
+| Match | A term matches the same word (M9), another form of it, the form given by the system's tagger, which chooses the language itself (M12, M13; the language recogniser does not run per message; derived words do not), a whole part of a compound (M11), a beginning only with `*` (M15) or, in the suggestions only, for the last term being typed (M16, open choice O1). Another form matches when the term as written or its form equals the message word as written or its form, never form against form only; a word with no form is matched as written; forms come from the system's data for English, German, French, Spanish, Italian and Turkish, asked per language at run time (`docs/research/search-word-forms-apple.md`). Never the inside of a word: `search` never matches "research" (M9). One or two letters match whole words only (M17, M24). Accents and case never decide a match (M18, M19). The old substring post-filter ("every term as a substring") is retired: a candidate is verified against these rules on its unsealed text. |
+| Filters | Modifiers are applied on the index where it can (the room token for `in:`, 14.3) and otherwise on each candidate's stored facts: sender, time (the document key's clamped time, 14.3), thread relation, `m.mentions` and pills, msgtype, annotations, pins, DM membership. `before:` and `after:` leave out the day given (Q12, O2). |
+| Order | Three sorts (R1): Most Relevant (the default, inside one conversation too, O4), Newest, Oldest; all three list the same messages (R2). Most Relevant follows R4 to R9 and starts from R10's weights; the target is to rank every match, and ranking only the newest N is allowed only on the engine's measured numbers, stated in coverage (R11, O9). Closeness (R5) comes from the positions stored in the sealed search file, not from opening message texts at query time (V2). |
+| Corrections | A term of five or more letters that finds nothing may be corrected to a word of this account's own index within one or two edits (T1, T2); the page says so (T4, T5). The word list is the search index's own, inside the sealed search file (V3). |
+| Freshness | A message is findable in the transaction that makes it visible; an edit by its new text and not its old; a redaction removes it in its own transaction; a late decryption indexes it then (P5, kept from 14.4). |
+| Speed | The first page of 30 ranked hits within 100 ms at a million messages, suggestions within 50 ms, proven by counted statement steps (P1, P2, 17). |
+
 ```swift
-/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). Results
-/// are always newest message first (14.3 document key): `detail=none` keeps no term frequencies, so FTS5's
-/// `bm25()` is 0.0 for every row (D23) and Fabric offers no relevance order.
+/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). As built
+/// before 2026-11-16: results newest message first only (14.3 document key; `detail=none` keeps no term
+/// frequencies, so FTS5's `bm25()` is 0.0 for every row, D23). The query's meaning since then is 14.5.0.
 package struct SearchQuery: Sendable, Equatable {
     /// The user's text, never interpreted as FTS syntax.
     package let text: UserText
@@ -4004,6 +4055,15 @@ package enum HistoryReach: Sendable, Equatable {
     case reachesVisibilityLimit
 }
 ```
+
+How far back a room is searched (search spec C4, C6) is read apart from the counters, in a snapshot, by
+`SearchedHistoryReading.of(rooms, in:)` (FabricSearch, `Index/SearchedHistory.swift`): `all(.roomStart)` or
+`all(.visibilityLimit)` when the main timeline has no gap and that boundary is on top; `back(to:)` the origin time of
+the first event above the newest gap of the main timeline, since search covers exactly the stored events and nothing
+between that event and the live end is missing; `nothing` when no event lies above the newest gap or the room has no
+main timeline. Three index seeks per room (the main sequence, its newest gap through `timeline_gap_sequence` and
+`timeline_item_gap`, the first event item above it by the item's primary key), whatever the room's history; the
+joins are `CROSS JOIN` because SQLite's own plan walked every item above the gap.
 
 | Stage | Rule |
 |-------|------|
@@ -4073,8 +4133,13 @@ written: the damage is logged, and the next query that meets it reports it again
 
 ### 14.9 Server search
 
-For unencrypted rooms whose coverage is `gapsRemain`, "search older messages
-on the server" issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
+For unencrypted rooms whose coverage is `gapsRemain`, the server is searched by
+itself when results open and when the person scrolls past the last local hit,
+never while typing (search spec C2, O3; until 2026-11-16 a "search older
+messages on the server" button did it). The request carries the query in the
+server's terms (a phrase stays a phrase; modifiers the filter can express go in
+the filter, the rest are applied to the hits locally) and asks `order_by: rank`
+under Most Relevant and `recent` under Newest and Oldest. As built it issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
 `event_context` with 3 before and after, filter restricted to those rooms).
 Results and their context are merged as islands (7.5, `Arrival.serverSearch`)
 and indexed inline, so opening a result needs no further request and the

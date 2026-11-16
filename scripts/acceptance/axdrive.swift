@@ -78,6 +78,10 @@
 //                                           does not move
 //   axdrive resize <pid> <width> <height>   sets the app's standard window to that size through Accessibility, inside
 //                                           the built-in display's visible area
+//   axdrive system-note <name>              posts the distributed note <name> (app.fabric.test.<prefix>.willSleep,
+//                                           didWake, pathLost or pathRestored), delivered at once: a test copy started
+//                                           with FABRIC_SUITE_SYSTEM_EVENTS=<prefix> takes it as the sleep, the wake or
+//                                           the network path change it names (rows E14 and G8); nothing else observes it
 //   axdrive find <pid> <query>              prints the tree's JSON line of the element <query> matches, reading only
 //                                           what the query tests and stopping at the match
 //   axdrive texts <pid> [depth]             every element's non-empty title, description and value in the tree's order,
@@ -1538,6 +1542,19 @@ case "resize":
     setSize(window, kAXSizeAttribute, target)
     let now = size(window, kAXSizeAttribute)
     print("resize: \(Int(now.width)) by \(Int(now.height)) at \(Int(origin.x)),\(Int(origin.y))")
+case "system-note":
+    // A test copy's stand-in for a sleep, a wake or the network path going and coming back (FABRIC_SUITE_SYSTEM_EVENTS):
+    // a distributed note under the run's own prefix, delivered at once also to a copy that is not the active app. Only
+    // names of the test namespace are posted, so no other process on the Mac observes them.
+    let notes = ["willSleep", "didWake", "pathLost", "pathRestored"]
+    guard arguments.count == 2, arguments[1].hasPrefix("app.fabric.test."), let note = arguments[1].split(separator: ".").last,
+        notes.contains(String(note))
+    else {
+        fail(64, "usage: axdrive system-note app.fabric.test.<prefix>.<\(notes.joined(separator: "|"))>")
+    }
+    DistributedNotificationCenter.default().postNotificationName(
+        Notification.Name(arguments[1]), object: nil, userInfo: nil, deliverImmediately: true)
+    print("posted \(arguments[1])")
 case "area":
     guard let area = builtinArea() else {
         fail(4, "no built-in display")
