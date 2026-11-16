@@ -109,7 +109,7 @@ package final class BackgroundCheckpointer: Sendable {
         return link.withLock {
             CheckpointHistory(
                 passes: $0.passes, lastPass: $0.lastPass, largestLogFrames: largest, searchPasses: $0.searchPasses,
-                lastSearchPass: $0.lastSearchPass)
+                lastSearchPass: $0.lastSearchPass, searchCheckpointedCommit: $0.checkpointedCommit)
         }
     }
 
@@ -151,6 +151,8 @@ private struct CheckpointLink: ~Copyable {
     private(set) var lastSearchPass: PassiveCheckpointOutcome?
     /// The layer's count already added to `search_meta.sealedWrites` by this checkpointer.
     private var reportedSealedWrites: UInt64 = 0
+    /// The last `checkpointedCommit` this checkpointer recorded.
+    private(set) var checkpointedCommit: Int64?
 
     /// Runs one pass on `file`, opening the connection with `opener` on first use.
     mutating func pass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
@@ -158,23 +160,34 @@ private struct CheckpointLink: ~Copyable {
         lastPass = runPassive(.passive, file, opener: opener, grant: grant, search: search)
     }
 
-    /// Runs one pass of the search file's log through the same connection, then adds the layer's sealed writes since
-    /// the last report to `search_meta.sealedWrites` in a transaction of its own (DC 2.8.4): a kill loses at most the
-    /// writes since the last pass. A pass that did not run reports nothing.
+    /// Runs one pass of the search file's log through the same connection. Just before it, reads the file's
+    /// `appliedCommit`; when the pass copies every frame, every change up to that commit is in the database file, so it
+    /// records that commit as `checkpointedCommit`, the bound up to which the writer may delete outbox rows (search
+    /// engine options 4.4). Then adds the layer's sealed writes since the last report to `sealedWrites` (DC 2.8.4), so
+    /// a kill loses at most the writes since the last pass. A pass that did not run records nothing. Both values are
+    /// written to the search file's log; a power cut that loses them only leaves them lower, which is safe.
     mutating func searchPass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
         searchPasses += 1
+        var applied: Int64?
+        if let opened = try? openedConnection(file, opener: opener, grant: grant, search: search) {
+            applied = (try? StatementRunner.rows(SearchMetaQuery.appliedCommit, NoBindings(), on: opened))?.first?.value
+        }
         lastSearchPass = runPassive(.passiveSearch, file, opener: opener, grant: grant, search: search)
-        guard case .copied = lastSearchPass, case .attach(let attachment) = search, let connection,
-            let count = attachment.sealedWrites(), count > reportedSealedWrites
-        else {
+        guard case .copied(let pass) = lastSearchPass, case .attach(let attachment) = search, let connection else {
             return
         }
         do {
-            try StatementRunner.run(
-                SealedWritesStatement.add, Int64(clamping: count - reportedSealedWrites), on: connection)
-            reportedSealedWrites = count
+            if pass.copiedFrames == pass.logFrames, let applied {
+                try StatementRunner.run(SearchMetaStatement.checkpointedCommit, applied, on: connection)
+                checkpointedCommit = applied
+            }
+            if let count = attachment.sealedWrites(), count > reportedSealedWrites {
+                try StatementRunner.run(
+                    SealedWritesStatement.add, Int64(clamping: count - reportedSealedWrites), on: connection)
+                reportedSealedWrites = count
+            }
         } catch {
-            Log.store.error("sealed write count not stored: \(cases: error)")
+            Log.store.error("search file's checkpoint facts not stored: \(cases: error)")
         }
     }
 
@@ -283,6 +296,8 @@ package struct CheckpointHistory: Sendable, Equatable {
     package let searchPasses: Int
     /// The result of the last pass of the search file's log.
     package let lastSearchPass: PassiveCheckpointOutcome?
+    /// The last `checkpointedCommit` recorded in the search file.
+    package let searchCheckpointedCommit: Int64?
 }
 
 /// Whether a background checkpointer also checkpoints the search file attached to its writer (search engine options
@@ -380,6 +395,52 @@ private enum DemandPhase {
     case scheduled
     /// The writer closed; no pass will be scheduled again.
     case stopped
+}
+
+/// The search file's `appliedCommit`, read on the checkpoint connection just before a pass of its log.
+private enum SearchMetaQuery: StoreQuery {
+    /// `appliedCommit`.
+    case appliedCommit
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The value.
+    typealias Row = SearchMetaInteger
+
+    /// The SQL.
+    var sql: StaticString { "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'" }
+    /// The search file's module.
+    var module: SchemaModuleID { .searchFile }
+}
+
+/// An integer value of `search_meta`.
+private struct SearchMetaInteger: SQLRowDecodable, Sendable {
+    /// The value.
+    let value: Int64
+
+    /// Decodes `value`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        value = try row.int64(0)
+    }
+}
+
+/// Records the search file's `checkpointedCommit`, never lowering it.
+private enum SearchMetaStatement: StoreStatement {
+    /// `checkpointedCommit`.
+    case checkpointedCommit
+
+    /// The commit.
+    typealias Bindings = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO search.search_meta (key, value) VALUES ('checkpointedCommit', ?1)
+        ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)
+        """
+    }
+    /// The search file's module.
+    var module: SchemaModuleID { .searchFile }
 }
 
 /// Adds the file layer's sealed writes since the last report to the search file's `search_meta.sealedWrites`

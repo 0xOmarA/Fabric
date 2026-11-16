@@ -53,7 +53,14 @@ struct SearchFileAttachedTests {
     @Test func searchFileWorksAttachedToAnAccountStoreConnection() async throws {
         // Arrange
         let fixture = try StoreFixture.fresh()
-        let storeFile = fixture.store.paths.store
+        let original = fixture.store.paths.store
+        // A copy of the real account store under another name, so the production opener's scratch grant may write it
+        // without the owner's lock (it refuses `store.sqlite` itself); same schema, same connection settings.
+        let storeFile = original.deletingLastPathComponent().appending(path: "account-copy.sqlite")
+        for suffix in ["", "-wal"] where FileManager.default.fileExists(atPath: original.path(percentEncoded: false) + suffix) {
+            try FileManager.default.copyItem(
+                atPath: original.path(percentEncoded: false) + suffix, toPath: storeFile.path(percentEncoded: false) + suffix)
+        }
         let searchFile = storeFile.deletingLastPathComponent().appending(path: "search.sqlite")
         try Self.createSearchFile(at: searchFile)
         let opener = ConnectionOpener(kind: .accountStore, profile: .host)
