@@ -18,7 +18,8 @@ struct WithheldShareRecordIntegrationTests {
     /// and the record names the phone; the session then rotates, and the record of the first session still names the
     /// phone, whose refused share the replaced session keeps for the catch-up (EI 1.18). Bob signs the phone: Alice's next
     /// message shares the current session with it from the first message it was refused, and the next syncs catch it up
-    /// on the replaced session too, from its first message. The phone decrypts all three messages, and no record names it
+    /// on the replaced session too, from its first message (a sync batch queues the replaced session's completion, which
+    /// the engine then runs). The phone decrypts all three messages, and no record names it
     /// any more: every message it was refused is now readable there.
     @Test
     func theRecordNamesTheRefusedDeviceOutlivesRotationAndLetsGoOnceTheDeviceIsCaughtUp() async throws {
@@ -57,7 +58,6 @@ struct WithheldShareRecordIntegrationTests {
             }
             try await phone.syncOnce()
             let readByPhone = try await phone.waitForMessage(body: "once the phone is signed")
-            // The catch-up: a sync batch queues the replaced session's completion, which the engine then runs.
             for _ in 0..<3 {
                 try await device.sync()
                 try await device.settle()
