@@ -1801,6 +1801,11 @@ every call of the account and waits for the hang-ups to be sent, at most 3 s
 for the account again, so a hang-up queued after it would never reach the other
 side. An invite ringing here is not declined: it stops ringing here and rings
 on on the person's other devices.
+Sign Out of All Devices… and Deactivate… end the account's calls where they
+really proceed, with the same bound: Sign Out of All Devices… once the person
+confirmed, since `POST /logout/all` asks for no authentication; Deactivate…
+once the person answered the server's authentication step, before the request
+that acts, so a deactivation cancelled at the password leaves the call going.
 
 One order, in every process (attack R3-NOTIFICATIONS-10): owners stop at
 `stoppingOwners`; notifications are removed and files deleted only under the
