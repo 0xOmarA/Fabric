@@ -282,11 +282,14 @@ package final class SettingsPanes {
         publishAccounts()
         followLinkPreviewReach()
         let read = window.accounts
+        let unended = window.unendedSessions
         tasks.spawn { [weak self] in
             let reading = await read()
+            let notices = await unended()
             guard let self else {
                 return
             }
+            self.settings.showUnendedSessions(notices)
             switch reading {
             case .listed(let rows):
                 self.rows = rows

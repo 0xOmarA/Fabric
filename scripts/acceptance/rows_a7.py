@@ -318,7 +318,11 @@ def guest_row(t: Row) -> None:
                    f"{'the preview offered Join, and after it ' if offered_join else 'the preview offered no Join; '}"
                    f"the window {'says' if said else 'never says'} “{refusal}”; the server shows the guest's membership "
                    f"as {membership or 'none'}")
-    #    New Group or Room… explains instead of creating.
+    #    New Group or Room… explains instead of creating. The refusal above is an alert on the window, which stays
+    #    until it is answered; a second explanation would wait behind it, unseen, so it is answered first.
+    if said and app.find(role="AXButton", exact="OK"):
+        app.press("role=AXButton;exact=OK")
+        findings.within(f"the alert saying “{refusal}” to close", lambda: not shows(app, refusal), 10)
     explanation = "Guest accounts can't create rooms."
     app.menu("File/New Group or Room…")
     explained = findings.within("the window's explanation that a guest can't create rooms",
@@ -371,10 +375,15 @@ def guest_row(t: Row) -> None:
     by_insert = findings.within("Continue to be enabled after the password was inserted into both fields",
                                 lambda: sheet_continue(app).get("enabled"), 15)
     dots = [len(n.get("value") or "") for n in app.tree() if n["subrole"] == "AXSecureTextField"]
+    # How each set reached the fields, as the app logs it (the route only, never the text): which route a SwiftUI-hosted
+    # field's element takes is known only in the real app.
+    routes = [e.get("eventMessage", "")[:120] for e in t.log(f'processID == {app.pid} AND eventMessage BEGINSWITH "secure field:"')]
+    t.note(f"the app's record of the clients' sets on the password fields: {routes or 'none'}")
     if not by_insert:
         raise Fail(f"Create an Account's Continue stayed disabled after the password was typed into both fields as an "
                    f"assistive tool types it (focus, then insertion at the field editor's selection: {typed}; the "
-                   f"fields show {dots} characters), and after their AXValue was set; the upgrade cannot be sent")
+                   f"fields show {dots} characters), and after their AXValue was set; the upgrade cannot be sent; the "
+                   f"app's record of the sets: {routes or 'none'}")
     t.note(f"after focus and insertion ({typed[0][0]}), the fields show {dots} characters and Continue is enabled")
     registers_before = len(register_answers(server))
     app.press(f"path={sheet_continue(app)['path']}")

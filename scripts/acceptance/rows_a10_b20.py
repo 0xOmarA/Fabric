@@ -698,10 +698,28 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
         raise Fail(" | ".join(problems))
     t.note(f"the profile photo offers {sorted(named)} as actions through Accessibility, besides {[a for a in actions if not a.startswith('Name:')]}")
     chose_at = time.monotonic()
+    saves_before = {n["path"] for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Save"}
     act(app, "action", PHOTO, named["Choose Photo"])
-    save = t.wait("the Photo sheet with its Save after Choose Photo", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Save"
-         and any(n["path"].startswith(s["path"] + "/") for s in app.tree() if s["role"] == "AXSheet")), None), 20)
+
+    def photo_save() -> Optional[Dict[str, Any]]:
+        # The Photo sheet's Save: a Save the window did not show before Choose Photo, or one inside a sheet (a SwiftUI
+        # sheet need not be an AXSheet to an outside client).
+        tree = app.tree()
+        sheets = [s["path"] + "/" for s in tree if s["role"] == "AXSheet"]
+        return next((n for n in tree if n["role"] == "AXButton" and n.get("title") == "Save"
+                     and (n["path"] not in saves_before or any(n["path"].startswith(s) for s in sheets))), None)
+
+    try:
+        save = t.wait("the Photo sheet with its Save after Choose Photo", photo_save, 20)
+    except kit.Fail:
+        # What the app did with the action, step by step, as it logs it: the action taken, the chooser's answer, the
+        # picture read or not, the sheet opened; and what the window says about the photo.
+        steps_logged = [e.get("eventMessage", "")[:140] for e in t.log(
+            f'processID == {app.pid} AND (eventMessage BEGINSWITH "profile photo:" OR eventMessage BEGINSWITH '
+            f'"the suite\'s file chooser" OR eventMessage CONTAINS "request came with no window on screen")')]
+        said = [x for x in app.texts() if "photo" in x.lower() or "picture" in x.lower()]
+        raise kit.Fail(f"the Photo sheet with its Save after Choose Photo did not happen within 20 s; the app logged "
+                       f"{steps_logged or 'nothing of it'}; the window says {said}")
     t.note("Choose Photo took the chooser folder's file (no open panel) and opened the Photo sheet")
     act(app, "press", f"path={save['path']}")
 

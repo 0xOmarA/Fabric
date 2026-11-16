@@ -546,9 +546,11 @@ package final class SettingsAccountModels {
             // actor and shown in the Photo sheet, and nothing is uploaded before its Save.
             tasks.spawn { [weak self] in
                 guard let image = await ProfileSettings.preview(of: file) else {
+                    Log.ui.notice("profile photo: the chosen file is not a picture Fabric reads")
                     self?.ended { AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: $0) }
                     return
                 }
+                Log.ui.notice("profile photo: the Photo sheet opens with the chosen picture")
                 self?.form.showPhotoSheet(ProfilePhotoDraft(file: file, image: image))
             }
         case .savePhoto(let crop):
@@ -1103,6 +1105,8 @@ package struct SettingsWindowParts {
     /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order, or that the registry
     /// cannot be read now.
     package let accounts: () async -> AccountsReading
+    /// The users of the accounts signed out of this Mac whose session the server still lists (`AppProcess.unendedSessions`).
+    package var unendedSessions: () async -> [UserId] = { [] }
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
     /// Whether the link preview rows have anything to set for the signed-in accounts (3.24.7).
