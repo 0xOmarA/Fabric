@@ -51,12 +51,12 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         guard let plan = MatchPlan(request.query), lowest <= highest, request.pageSize > 0 else {
             return RankedPage(
                 hits: [], next: nil, ranked: .everyMatch,
-                work: EnginePageWork(statementSteps: 0, pageRequests: 0, matchesScored: 0, authorityReads: 0), withheld: [:])
+                work: EnginePageWork(statementSteps: 0, pageRequests: 0, matchesScored: 0, authorityReads: 0), refused: [])
         }
         let span = KeySpan(lowest: lowest, highest: highest)
         var refused: Set<SearchDocKey> = []
         var orphans: Set<SearchDocKey> = []
-        var withheld: [WithheldReason: Int] = [:]
+        var refusals: [RefusedHit] = []
         var scored = 0
         var reads: Int64 = 0
         var round = 0
@@ -73,19 +73,17 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
             orphans.formUnion(found.orphans)
             let judged = try judge(found.entries)
             reads += judged.reads
-            for (key, reason) in judged.refused {
-                refused.insert(key)
-                withheld[reason, default: 0] += 1
+            for hit in judged.refused {
+                refused.insert(hit.key)
+                refusals.append(hit)
             }
             if judged.refused.isEmpty || round >= Self.authorityRounds {
-                if !orphans.isEmpty {
-                    withheld[.noRecord, default: 0] += orphans.count
-                }
+                refusals += orphans.sorted().map { RefusedHit(key: $0, event: nil, reason: .noRecord) }
                 let after = store.work
                 let work = EnginePageWork(
                     statementSteps: after.statementSteps - before.statementSteps, pageRequests: after.pageRequests - before.pageRequests,
                     matchesScored: scored, authorityReads: reads)
-                return RankedPage(hits: judged.hits, next: found.next(refused), ranked: .everyMatch, work: work, withheld: withheld)
+                return RankedPage(hits: judged.hits, next: found.next(refused), ranked: .everyMatch, work: work, refused: refusals)
             }
         }
     }
@@ -97,13 +95,13 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         for record in try store.records(entries.map(\.row.key)) {
             byKey[record.key] = record
         }
-        var refused: [(SearchDocKey, WithheldReason)] = []
+        var refused: [RefusedHit] = []
         var present: [(entry: TopRanked.Entry, record: SearchRecord)] = []
         for entry in entries {
             if let record = byKey[entry.row.key] {
                 present.append((entry, record))
             } else {
-                refused.append((entry.row.key, .noRecord))
+                refused.append(RefusedHit(key: entry.row.key, event: nil, reason: .noRecord))
             }
         }
         let answer = try authority.standing(of: present.map(\.record))
@@ -112,7 +110,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
             let standing = index < answer.standings.count ? answer.standings[index] : .withheld(.noRecord)
             switch standing {
             case .withheld(let reason):
-                refused.append((item.record.key, reason))
+                refused.append(RefusedHit(key: item.record.key, event: item.record.event, reason: reason))
             case .shown(let shown):
                 hits.append(RankedHit(record: item.record, score: item.entry.score, matches: [], standing: shown))
             }
@@ -196,8 +194,8 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
 private struct Judged {
     /// The hits it lets through, in order.
     let hits: [RankedHit]
-    /// The keys it refused, with why.
-    let refused: [(SearchDocKey, WithheldReason)]
+    /// The hits it refused, with why.
+    let refused: [RefusedHit]
     /// Its point reads.
     let reads: Int64
 }

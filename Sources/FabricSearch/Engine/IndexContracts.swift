@@ -232,17 +232,39 @@ package struct RankedPage: Sendable, Equatable {
     package let ranked: RankingBound
     /// The page's counted work.
     package let work: EnginePageWork
-    /// Hits the account store refused, by reason (review of the sealed file layer, finding 6). Any at all means the
-    /// search file disagrees with the store: the caller marks it for a rebuild.
-    package let withheld: [WithheldReason: Int]
+    /// Hits the account store did not vouch for (review of the sealed file layer, finding 6; the lead's ledger of
+    /// 2026-11-17). Each goes to the damage sink, so the writer re-indexes or deletes it.
+    package let refused: [RefusedHit]
 
     /// A page from its parts.
-    package init(hits: [RankedHit], next: EngineCursor?, ranked: RankingBound, work: EnginePageWork, withheld: [WithheldReason: Int]) {
+    package init(hits: [RankedHit], next: EngineCursor?, ranked: RankingBound, work: EnginePageWork, refused: [RefusedHit]) {
         self.hits = hits
         self.next = next
         self.ranked = ranked
         self.work = work
-        self.withheld = withheld
+        self.refused = refused
+    }
+
+    /// The refused hits counted by reason.
+    package var withheld: [WithheldReason: Int] {
+        refused.reduce(into: [:]) { counts, hit in counts[hit.reason, default: 0] += 1 }
+    }
+}
+
+/// A hit the account store did not vouch for.
+package struct RefusedHit: Sendable, Hashable {
+    /// Its document key in the search file.
+    package let key: SearchDocKey
+    /// Its event, when the search file holds its record.
+    package let event: EventId?
+    /// Why.
+    package let reason: WithheldReason
+
+    /// A refused hit from its parts.
+    package init(key: SearchDocKey, event: EventId?, reason: WithheldReason) {
+        self.key = key
+        self.event = event
+        self.reason = reason
     }
 }
 

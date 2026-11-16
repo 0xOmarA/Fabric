@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 
 /// Why a hit was kept from the page (review of the sealed file layer, finding 6): the search file is advisory, and
@@ -14,6 +14,9 @@ package enum WithheldReason: Sendable, Hashable, CaseIterable {
     case deleted
     /// The store holds another version of the event's content (an edit, a late decryption).
     case otherVersion
+    /// The store no longer holds the event and keeps no version of it, or another one (`search_kept`): it does not
+    /// vouch for the record.
+    case notKept
     /// The search file found the key but holds no record for it: postings and records of different times.
     case noRecord
 }
@@ -57,7 +60,7 @@ package enum HitStanding: Sendable, Hashable {
 
     /// Joined, the event held as the record says.
     package static let current = HitStanding.shown(ShownHit(conversation: .joined, event: .held))
-    /// Joined, the event evicted, and the store knows of no change since.
+    /// Joined, the event evicted, and the store keeps the record's version.
     package static let evicted = HitStanding.shown(ShownHit(conversation: .joined, event: .evicted))
 }
 
@@ -82,16 +85,18 @@ package protocol SearchAuthority {
 }
 
 /// The account store's reads behind `SearchAuthority`: one read per conversation of the page (its own membership
-/// and whether it waits to be forgotten) and one per hit (the event's conversation, redaction and content version),
-/// about thirty a page.
+/// and whether it waits to be forgotten), one per hit (the event's conversation, redaction and content version),
+/// and, for a hit whose event row eviction deleted, one more of the version the store keeps for it (`search_kept`,
+/// the lead's ledger of 2026-11-17): no kept version, or another one, and the hit is not shown. At most two reads a
+/// hit, about sixty a page of thirty.
 ///
-/// What it cannot see yet: a change to a message the store no longer holds. Eviction deletes the event row and,
-/// once nothing names it, the redaction that deleted it, so an old record of a message redacted or edited after
-/// (or before) its eviction reads as `evicted` here. Closing that needs a store table this branch does not own
-/// (the hand-in names it).
+/// `search_kept` arrives with the `search` 3 step on `search-store-v3` and is not declared yet, so the kept version
+/// is read through `kept`, which the store's reader supplies; its statement is written when the table lands.
 package enum StoreSearchAuthority {
     /// The standings of `records` in `snapshot`.
-    package static func standing(of records: [SearchRecord], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> AuthorityAnswer {
+    package static func standing(
+        of records: [SearchRecord], in snapshot: borrowing ReadTransaction, kept: KeptVersionReading
+    ) throws(StoreFailure) -> AuthorityAnswer {
         var reads: Int64 = 0
         var rooms: [RoomId: RoomVerdict] = [:]
         var standings: [HitStanding] = []
@@ -114,8 +119,12 @@ package enum StoreSearchAuthority {
             let event = try snapshot.query(EventStandingQuery.byID, record.event.rawValue).first
             reads += 1
             switch Self.verdict(of: record, event: event) {
-            case .success(let held):
-                standings.append(.shown(ShownHit(conversation: conversation, event: held)))
+            case .success(.held):
+                standings.append(.shown(ShownHit(conversation: conversation, event: .held)))
+            case .success(.evicted):
+                let version = try kept(record.event, snapshot)
+                reads += 1
+                standings.append(version == record.contentVersion ? .shown(ShownHit(conversation: conversation, event: .evicted)) : .withheld(.notKept))
             case .failure(let refusal):
                 standings.append(.withheld(refusal.reason))
             }
@@ -160,6 +169,10 @@ package enum StoreSearchAuthority {
         return event.contentVersion == record.contentVersion ? .success(.held) : .failure(Refusal(reason: .otherVersion))
     }
 }
+
+/// Reads the content version the account store keeps for an event whose row eviction deleted (`search_kept`), nil
+/// when it keeps none.
+package typealias KeptVersionReading = (EventId, borrowing ReadTransaction) throws(StoreFailure) -> [UInt8]?
 
 /// What the store says of a conversation.
 private enum RoomVerdict {
