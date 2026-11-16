@@ -208,6 +208,24 @@ package final class DisplayLinkFrames: FrameSourceMaking {
     }
 }
 
+/// The window's display link as every bundle has it, and beside it a second display link that times every refresh of
+/// the window's display (`FrameWatch`): only a suite bundle that asks for it (`FABRIC_SUITE_FRAMES=watched`,
+/// `SuiteFramesChoice.watchedDisplay`), so row I2 can read frame time from the unified log without a tool that attaches
+/// to the process. The window's own source still pauses when it has nothing to draw; the watch never pauses.
+package final class WatchedDisplayLinkFrames: FrameSourceMaking {
+    /// One watch per window, kept for the window's life.
+    private var watches: [FrameWatch] = []
+
+    /// The factory.
+    package init() {}
+
+    /// `DisplayLinkFrameSource` over `window`, and a watch on its display.
+    package func makeSource(for window: NSWindow) -> any FrameSource {
+        watches.append(FrameWatch(window: window))
+        return DisplayLinkFrameSource(window: window)
+    }
+}
+
 /// A timer for each window (`TimerFrameSource`), whether or not a display shows it: only a suite bundle that asks for it
 /// (`FABRIC_SUITE_FRAMES=timer`, `SuiteFramesChoice`).
 package final class TimerFrames: FrameSourceMaking {
