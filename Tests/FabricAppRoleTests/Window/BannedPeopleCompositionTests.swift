@@ -69,7 +69,7 @@ struct BannedPeopleCompositionTests {
     }
 
     /// A right mouse-down, which a row's `menu(for:)` answers.
-    static func rightClick() -> NSEvent {
+    static func contextMenuEvent() -> NSEvent {
         NSEvent.mouseEvent(
             with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
             ?? NSEvent()
@@ -92,8 +92,8 @@ struct BannedPeopleCompositionTests {
 
     /// An admin sees Bob's ban with its reason and Carol's without one, each row read as one sentence with an Unban
     /// action and offering Unban in its right-click menu; Unban's button refuses a click that only brings Fabric
-    /// forward; a click on Bob's Unban, reached by the sheet window's own hit test, records the unban of Bob with no
-    /// reason and asks nothing.
+    /// forward; a click on Bob's Unban, reached by the sheet window's own hit test once the row is scrolled into view
+    /// (the card sits below the tab's own cards), records the unban of Bob with no reason and asks nothing.
     @Test func anAdminSeesEachBanWithItsReasonAndLiftsOneWithoutAQuestion() async throws {
         // Arrange
         let open = try await OpenWindow.launch(
@@ -114,12 +114,11 @@ struct BannedPeopleCompositionTests {
         // Act
         let spoken = rows.map { Self.plain($0.accessibilityLabel() ?? "") }
         let shownWords = Self.words(in: card)
-        let menus = rows.map { $0.menu(for: Self.rightClick()) ?? NSMenu() }.map { $0.items.map(\.title) }
+        let menus = rows.map { $0.menu(for: Self.contextMenuEvent()) ?? NSMenu() }.map { $0.items.map(\.title) }
         let actions = rows.map { ($0.accessibilityCustomActions() ?? []).map(\.name) }
         let bobs = try #require(rows.first { $0.user == Self.bob.rawValue }, "\(spoken)")
         let button = try #require(bobs.button)
         let firstClick = button.acceptsFirstMouse(for: nil)
-        // The card sits below the tab's own cards: the row scrolls into view first, as a person scrolls to it.
         button.scrollToVisible(button.bounds)
         sheetWindow.layoutIfNeeded()
         let hit = sheetWindow.contentView?.hitTest(button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil))
@@ -166,7 +165,7 @@ struct BannedPeopleCompositionTests {
         let spoken = rows.map { $0.accessibilityLabel() ?? "" }
         let bobs = try #require(rows.first { $0.user == Self.bob.rawValue }, "\(spoken)")
         let carols = try #require(rows.first { $0.user == Self.carol.rawValue }, "\(spoken)")
-        let bobsMenu = bobs.menu(for: Self.rightClick())
+        let bobsMenu = bobs.menu(for: Self.contextMenuEvent())
         let bobsActions = bobs.accessibilityCustomActions() ?? []
         let carolsButton = carols.button?.title
         await open.close()
@@ -195,15 +194,15 @@ struct BannedPeopleCompositionTests {
         #expect(rows.isEmpty)
     }
 
-    /// The server refuses Bob's unban (403 `M_FORBIDDEN`, and his membership read back is still `ban`): the window says
-    /// so once the server answered, and the refused unban leaves the room's lane.
+    /// The server refuses Bob's unban (403 `M_FORBIDDEN`; after a refusal the app reads his membership back, still
+    /// `ban`, so the refusal stands): the window says so once the server answered, and the refused unban leaves the
+    /// room's lane (no intent stays in state 5, `IntentState.failed`).
     @Test func anUnbanTheServerRefusesIsSaid() async throws {
         // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), Self.ban(Self.bob, name: "Bob Stone", reason: nil)]]
         ) { scene, _ in
             scene.transport.answer(.post, Self.unbanPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
-            // After a refusal the app reads Bob's membership back; it is still a ban, so the refusal stands.
             scene.transport.answer(.get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@bob:fabric.test", status: 200, body: #"{"membership":"ban"}"#)
         }
         let tab = try await Self.openSettings(of: open)
@@ -215,7 +214,6 @@ struct BannedPeopleCompositionTests {
         button.performClick(nil)
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let said = open.scene.prompts.informations
-        // A failed intent's state is 5 (`IntentState.failed`); a dismissed one is no longer failed.
         let states = try await open.scene.waitForIntentStates(MembershipKind.id.rawValue, of: open.account.key, feed: open.session.surface.feed) {
             !$0.contains(5)
         }

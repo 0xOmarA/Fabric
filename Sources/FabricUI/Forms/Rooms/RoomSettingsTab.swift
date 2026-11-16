@@ -32,7 +32,7 @@ package struct SettingsPersonRow {
     /// The person's user ID, which picks their default avatar.
     package let user: String
     /// The name shown.
-    package let name: String
+    package let name: UserText
     /// The lines under the name, each in `metaText`.
     package let lines: [String]
     /// What VoiceOver reads for the row.
@@ -41,7 +41,7 @@ package struct SettingsPersonRow {
     package let button: (title: String, action: Selector)?
 
     /// A row of its parts.
-    package init(user: String, name: String, lines: [String], spoken: String, button: (title: String, action: Selector)?) {
+    package init(user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?) {
         self.user = user
         self.name = name
         self.lines = lines
@@ -68,7 +68,7 @@ package final class SettingsPersonRowView: NSView {
         let avatar = AvatarView(side: 28, surface: .card)
         avatar.translatesAutoresizingMaskIntoConstraints = false
         avatar.show(.defaultAvatar(userID: row.user))
-        let name = FormKit.label(row.name, font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
+        let name = FormKit.label(row.name.revealForDisplay(), font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
         let lines = row.lines.map { FormKit.label($0, font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2) }
         let text = FormKit.column([name] + lines, spacing: 2)
         addSubview(avatar)

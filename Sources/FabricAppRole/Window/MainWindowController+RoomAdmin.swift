@@ -321,10 +321,10 @@ extension MainWindowController {
         var rows: [SettingsRow] = []
         var handlers: [@MainActor () -> Void] = []
         for member in banned.members {
-            let name: String =
+            let name: UserText =
                 switch member.name {
-                case .known(let text): text.revealForDisplay()
-                case .notStated: member.user.rawValue
+                case .known(let text): text
+                case .notStated: UserText(member.user.rawValue)
                 }
             let by = memberName(of: member.bannedBy)
             let date = TimeFormatter.date(of: member.bannedAt)
@@ -335,9 +335,9 @@ extension MainWindowController {
             switch member.reason {
             case .stated(let reason):
                 lines.append(reason)
-                spoken = L10n.roomAdminBannedSpokenReason(name: UserText(name), by: UserText(by), date: spokenDay, reason: UserText(reason))
+                spoken = L10n.roomAdminBannedSpokenReason(name: name, by: UserText(by), date: spokenDay, reason: UserText(reason))
             case .none:
-                spoken = L10n.roomAdminBannedSpoken(name: UserText(name), by: UserText(by), date: spokenDay)
+                spoken = L10n.roomAdminBannedSpoken(name: name, by: UserText(by), date: spokenDay)
             }
             lines.append(L10n.roomAdminBannedBy(name: UserText(by), date: shown))
             let mayUnban = capabilities?.unban(member.user) == .allowed
