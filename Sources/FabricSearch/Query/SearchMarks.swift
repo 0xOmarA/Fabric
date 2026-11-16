@@ -21,6 +21,26 @@ package enum SearchMarkRule: Sendable, Equatable {
 /// SearchMarks.ranges(in: "Research on search", query: "search", rule: .message)   // the second word only
 /// ```
 package enum SearchMarks {
+    /// The marks of `query` as typed: each term as written, a phrase in its double quotes, terms that normalise to
+    /// nothing or repeat an earlier one left out. Joined with spaces they parse back to the same terms (`ranges`).
+    ///
+    /// ```swift
+    /// SearchMarks.marks(of: #"Plans "for Q3" plans"#)   // ["Plans", "\"for Q3\""]
+    /// ```
+    package static func marks(of query: String) -> [String] {
+        var seen = Set<SearchTerm>()
+        return QueryParser.pieces(of: query).compactMap { piece in
+            let term = SearchTerm(normalized: SearchNormalizer.normalize(piece.text), form: piece.form)
+            guard !term.normalized.isEmpty, seen.insert(term).inserted else {
+                return nil
+            }
+            switch piece.form {
+            case .word: return piece.text
+            case .phrase: return "\"" + piece.text + "\""
+            }
+        }
+    }
+
     /// The ranges of `text` matching a term of `query`, in text order.
     package static func ranges(in text: String, query: String, rule: SearchMarkRule) -> [Range<String.Index>] {
         var ranges: [Range<String.Index>] = []

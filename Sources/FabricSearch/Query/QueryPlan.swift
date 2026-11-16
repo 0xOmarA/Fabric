@@ -64,6 +64,13 @@ enum TermMatching: Sendable, Hashable {
 enum QueryParser {
     /// The normalised, de-duplicated terms of `text`, in input order; terms that normalise to nothing are dropped.
     static func terms(of text: String) -> [SearchTerm] {
+        var seen = Set<SearchTerm>()
+        return pieces(of: text).map { SearchTerm(normalized: SearchNormalizer.normalize($0.text), form: $0.form) }
+            .filter { !$0.normalized.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// The terms of `text` as written, phrases unquoted, in input order, empty ones included.
+    static func pieces(of text: String) -> [(text: String, form: TermForm)] {
         var raw: [(text: String, form: TermForm)] = []
         var current = ""
         var phrase = false
@@ -84,9 +91,7 @@ enum QueryParser {
             index += 1
         }
         raw.append((current, .word))
-        var seen = Set<SearchTerm>()
-        return raw.map { SearchTerm(normalized: SearchNormalizer.normalize($0.text), form: $0.form) }
-            .filter { !$0.normalized.isEmpty && seen.insert($0).inserted }
+        return raw
     }
 }
 
