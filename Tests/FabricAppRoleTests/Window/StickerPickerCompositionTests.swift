@@ -4,6 +4,7 @@ import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricProtocol
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -34,6 +35,17 @@ struct StickerPickerCompositionTests {
         return try #require(open.window.stickerPicker)
     }
 
+    /// The shown timeline's row of a sticker on its way: the echo the window draws, dimmed with "Sending…", until the
+    /// server's event is placed.
+    static func stickerEcho(in open: OpenWindow) -> OutgoingEchoItem? {
+        for item in open.window.timeline.displayed {
+            if case .outgoing(let echo) = item.content, echo.kind == .sticker {
+                return echo
+            }
+        }
+        return nil
+    }
+
     /// Stickers opens the picker over the room's pack, and nothing is recorded until a sticker is clicked; the click
     /// records the `m.sticker`, closes the picker, shows the outgoing row, and Recents gains the sticker.
     @Test func clickedStickerIsSentAsAStickerAndShownAtOnce() async throws {
@@ -51,14 +63,8 @@ struct StickerPickerCompositionTests {
         await open.scene.settled { wave.performClick(nil) }
         await open.scene.settle { open.window.statistics.stickersSent == 1 }
         let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.kind == .sticker }
-        await open.scene.settle {
-            open.window.timeline.displayed.contains { item in
-                guard case .item(.outgoing) = item.id, case .media(let media) = item.content else {
-                    return false
-                }
-                return media.kind == .sticker
-            }
-        }
+        await open.scene.settle { Self.stickerEcho(in: open) != nil }
+        let echo = Self.stickerEcho(in: open)
         let recents = open.window.parts.recentStickers.keys
         let stillOpen = open.window.stickerPicker
         await open.close()
@@ -69,6 +75,8 @@ struct StickerPickerCompositionTests {
         #expect(sent?.content["body"] == "Waving hand")
         #expect(sent?.content["url"] == "mxc://fabric.test/wave")
         #expect(sent?.content["info"] == ["w": 256, "h": 256, "mimetype": "image/png"])
+        #expect(echo?.body == UserText("Waving hand"))
+        #expect(echo?.media == .visual(.valid(try PixelSize(width: 256, height: 256))))
         #expect(recents == [StickerKey(pack: ImagePackID(room: room, stateKey: "party"), shortcode: "wave")])
         #expect(stillOpen == nil)
     }
