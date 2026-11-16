@@ -113,7 +113,9 @@ struct ReadMarkerCapabilityTests {
     /// row). Both receipt types the app sends are shown: the private one every notification's Mark as Read sends (the
     /// type `ReceiptKindRule` gives a switch the notification's process cannot read), and the public one of a
     /// conversation whose Send Read Receipts is on; before 2026-11-16 only a public receipt, which the notification
-    /// action never sends, was tried on a real server. A marker the server refuses fails its intent, which ends the wait
+    /// action never sends, was tried on a real server. Only the receipts at the two events the app marked are compared:
+    /// tuwunel also keeps an unthreaded private receipt of its own for the account, at an event the app never marked. A
+    /// marker the server refuses fails its intent, which ends the wait
     /// too, so it fails the assertions instead of leaving the test waiting.
     @Test(arguments: [Self.notificationActionReceipt, ReceiptKindRule.kind(conversation: .on, account: nil)])
     func ownMarkersReachTheServerWithTheirFieldsAndThreads(_ receipt: OwnReceiptKind) async throws {
@@ -156,8 +158,6 @@ struct ReadMarkerCapabilityTests {
                 try snapshot.query(AcknowledgedOutboxProbe.ofRoom, room.rawValue).first ?? 0
             }.value
             let fullyRead = try await otherDevice.fullyRead(in: room)
-            // Only the two events the app marked: tuwunel keeps a private receipt of its own for the account (unthreaded,
-            // at an event the app never marked), which the app did not send.
             let receipts = try await otherDevice.ownReadReceipts(in: room, type: receipt == .read ? "m.read" : "m.read.private")
                 .filter { [main, reply].contains($0.key) }
 
