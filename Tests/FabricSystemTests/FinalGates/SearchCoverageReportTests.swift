@@ -35,7 +35,7 @@ struct SearchCoverageReportTests {
             let signedIn = try await rig.signIn(account.manifest.main, through: app)
             let store = StoreRows(file: rig.root.appending(path: "accounts/\(signedIn.key.rawValue)/store.sqlite", directoryHint: .notDirectory))
 
-            // Act 1: the first sign-in, then ten minutes of nothing.
+            // Act
             try await rig.settle()
             let atRest = try Coverage.read(store, account)
             let pagesAtRest = try await Self.messagesRequests(app)
@@ -44,7 +44,6 @@ struct SearchCoverageReportTests {
             let afterTen = try Coverage.read(store, account)
             let pagesAfterTen = try await Self.messagesRequests(app)
 
-            // Act 2: the person scrolls three screens up in five conversations.
             for index in Self.scrolled {
                 let room = try #require(account.rooms.first { $0.index == index }).room
                 _ = try await app.command(
@@ -53,7 +52,6 @@ struct SearchCoverageReportTests {
             try await rig.settle()
             let scrolled = try Coverage.read(store, account)
 
-            // Act 3: one busy channel scrolled to its start through the host's pagination.
             let deep = try #require(account.rooms.first { $0.index == 1 })
             let before = try await app.listener.counters()
             let clock = ContinuousClock()
@@ -76,13 +74,12 @@ struct SearchCoverageReportTests {
                 "SELECT name || ' ' || SUM(pgsize) FROM dbstat GROUP BY name ORDER BY SUM(pgsize) DESC LIMIT 25")) ?? ["dbstat unavailable"]
             try await app.quit()
 
-            // Act 4: the same history paged raw at three page sizes.
             var raw: [String] = []
             for limit in [50, 100, 1_000] {
                 raw.append(try await Self.pageRaw(deep.room, limit: limit, as: account.manifest.main, on: rig.instance))
             }
 
-            // Assert (a report: only that the coverage rows exist)
+            // Assert
             #expect(atRest.rows == account.rooms.count, "every conversation has a coverage row")
 
             Self.line("after first sign-in, at rest: \(atRest.summary(total: total, readable: readable)); /messages requests \(pagesAtRest)")
