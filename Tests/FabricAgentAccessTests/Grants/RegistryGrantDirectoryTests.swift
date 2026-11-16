@@ -47,13 +47,13 @@ struct RegistryGrantDirectoryTests {
     }
 
     /// The standing follows the module: not approved, then approved with the grant's scope, account, user and its file,
-    /// first-contact and joining options (both asked here, off by default), then denied; an unmeasured principal is
+    /// ask choices (renaming turned off here, every other ask on), then denied; an unmeasured principal is
     /// unidentifiable.
     @Test func standingFollowsTheRegistryAtEachRequest() async throws {
         // Arrange
         let world = try await Self.world("standing")
         let peer = AccessWorld.measuredPeer(Self.client).principal
-        let options = GrantOptions(encrypted: .included, newPeople: .ask, joining: .ask, files: .dontAsk, sends: .notify, pushes: .off)
+        let options = GrantOptions(encrypted: .included, asks: AskChoices(notAsked: [.renaming]), files: .dontAsk, sends: .notify, pushes: .off)
         let body = GrantBody(scope: .readAndSend, options: options, consentedClasses: [.read, .converse], grantedAt: nil)
 
         // Act
@@ -75,8 +75,7 @@ struct RegistryGrantDirectoryTests {
         #expect(standing.grants.first?.scope == .readAndSend)
         #expect(standing.grants.first?.consentedClasses == [.read, .converse])
         #expect(standing.grants.first?.files == .sendWithoutAsking)
-        #expect(standing.grants.first?.newPeople == .ask)
-        #expect(standing.grants.first?.joining == .ask)
+        #expect(standing.grants.first?.asks == AskChoices(notAsked: [.renaming]))
         #expect(denied == .denied(Self.client.key))
         #expect(stranger == .unidentifiable)
     }
@@ -87,7 +86,7 @@ struct RegistryGrantDirectoryTests {
         // Arrange
         let world = try await Self.world("read-only")
         let peer = AccessWorld.measuredPeer(Self.client).principal
-        let options = GrantOptions(encrypted: .included, newPeople: .dontAsk, joining: .dontAsk, files: .dontAsk, sends: .notify, pushes: .off)
+        let options = GrantOptions(encrypted: .included, asks: .everything, files: .dontAsk, sends: .notify, pushes: .off)
         let body = GrantBody(scope: .read, options: options, consentedClasses: [.read], grantedAt: nil)
 
         // Act

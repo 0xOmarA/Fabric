@@ -1,4 +1,5 @@
 package import FabricMCP
+package import FabricRuntime
 package import FabricWork
 
 /// A tool's arguments; their schema is derived from `shape` (agent access 5.1).
@@ -31,6 +32,12 @@ package protocol AccessTool: Sendable {
     static var alsoActsIn: Set<ActionClass> { get }
     /// What the tool changes (5.7).
     static var effect: ToolEffect { get }
+    /// What other people can see of what its commands do; the description ends with one sentence per effect, and a
+    /// prepared command with an effect not listed here is refused (`OthersSee`). Empty by default.
+    static var othersSee: Set<VisibleEffect> { get }
+    /// The kinds of action the user is asked about first, per the grant's choices (4.2); empty by default. The
+    /// description then says the operation waits for approval.
+    static var asksAbout: Set<AskKind> { get }
     /// The owner-decision-15 facts that must hold (5.6).
     static var gate: ToolGate<Input> { get }
     /// The rate bucket; defaults to the effect's class (12.1).
@@ -47,6 +54,10 @@ extension AccessTool {
     package static var actionClass: ActionClass { .read }
     /// No other class.
     package static var alsoActsIn: Set<ActionClass> { [] }
+    /// Nothing anyone else sees.
+    package static var othersSee: Set<VisibleEffect> { [] }
+    /// Nothing asked.
+    package static var asksAbout: Set<AskKind> { [] }
     /// The effect's rate class.
     package static var rate: AccessRateClass { effect.defaultRate }
     /// Twenty seconds.

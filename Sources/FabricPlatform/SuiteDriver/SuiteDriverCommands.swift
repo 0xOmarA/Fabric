@@ -18,6 +18,7 @@ internal import Foundation
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
+/// | `quit-event <pid> [logout]` | in-app only: the copy sends its own process the quit Apple event (with loginwindow's log-out reason for `logout`), the event `tell application … to quit`, the Dock's Quit and a log out send, after the answer (`SuiteQuitEvent`); the sender is the app itself, so no Automation consent is involved, and the event is sent with `kAEDoNotPromptForUserConsent`, so it can never prompt |
 /// | `attention <pid> [attended\|idle]` | in-app only: switches the stand-in of a copy started with `FABRIC_SUITE_ATTENTION` to the value and prints what it does now (`SuiteAttention`); refuses (64) in a copy started without it |
 ///
 /// Exit statuses: 0 done, 2 no windows, 3 no match, 4 the action failed, 6 the element to press is not enabled (a press on
@@ -95,6 +96,12 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .done("\(count)\n"), then: nil)
         case "attention":
             return Outcome(answer: switchAttention(of: attention, to: rest.first), then: nil)
+        case "quit-event":
+            guard let reason = SuiteQuitEvent.Reason(rest) else {
+                return Outcome(answer: .failed(64, "usage: axdrive quit-event <pid> [logout]"), then: nil)
+            }
+            let event = SuiteQuitEvent(pid: pid, reason: reason)
+            return Outcome(answer: .done("sending \(reason.rawValue)\n"), then: { event.send() })
         default:
             return Outcome(answer: .failed(64, "unknown command \(command)"), then: nil)
         }
@@ -660,5 +667,73 @@ package enum SuiteDriverCommands {
             return "{}"
         }
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// The quit Apple event a test copy sends its own process (`quit-event`): the event an outside quit addressed to the
+/// app sends ('aevt'/'quit', with loginwindow's `kAEReallyLogOut` reason at a log out), so the app's own handling of it
+/// is what a row sees, without an outside process sending one: macOS asks the person at the Mac for Automation consent
+/// before another process's quit event reaches an app (`AEDeterminePermissionToAutomateTarget` answers -1744 for the
+/// runner's driver), and `NSRunningApplication.terminate()` sends the same event from the caller without the flag that
+/// forbids that question. An event to the sender's own process needs no consent, and `options` forbids the question
+/// all the same, so a send that would need one fails instead of asking.
+///
+/// ```swift
+/// SuiteQuitEvent(pid: getpid(), reason: .logout).send()
+/// ```
+@MainActor
+package struct SuiteQuitEvent {
+    /// Why the app is asked to quit.
+    package enum Reason: String, Sendable {
+        /// A plain quit, as a script or the Dock sends it.
+        case quit
+        /// A log out, restart or shut down, as loginwindow sends it.
+        case logout
+
+        /// The reason the command's arguments after the pid name: none, or `logout`; nil for anything else.
+        init?(_ arguments: [String]) {
+            switch arguments {
+            case []: self = .quit
+            case ["logout"]: self = .logout
+            default: return nil
+            }
+        }
+    }
+
+    /// `kAEDoNotPromptForUserConsent`: a send that would need consent fails with `errAEEventWouldRequireUserConsent`
+    /// instead of asking.
+    static let doNotPromptForUserConsent = NSAppleEventDescriptor.SendOptions(rawValue: 0x0002_0000)
+    /// How the event is sent: no reply awaited, never a question.
+    package static let options: NSAppleEventDescriptor.SendOptions = [.noReply, doNotPromptForUserConsent]
+
+    /// The process the event goes to: the copy's own.
+    package let pid: pid_t
+    /// Why.
+    package let reason: Reason
+
+    /// The event to `pid` for `reason`.
+    package init(pid: pid_t, reason: Reason) {
+        self.pid = pid
+        self.reason = reason
+    }
+
+    /// The event: 'aevt'/'quit' to `pid`, with the log-out reason for `logout`.
+    package var event: NSAppleEventDescriptor {
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid),
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        if reason == .logout {
+            event.setAttribute(NSAppleEventDescriptor(typeCode: OSType(kAEReallyLogOut)), forKeyword: AEKeyword(kAEQuitReason))
+        }
+        return event
+    }
+
+    /// Sends the event; a failure is logged, and the row waiting for the app to end reports it.
+    package func send() {
+        do {
+            _ = try event.sendEvent(options: Self.options, timeout: 5)
+        } catch {
+            Log.platform.error("the suite's quit event was not sent: \(cases: error)")
+        }
     }
 }

@@ -70,9 +70,6 @@ package actor TokenRefresher {
     /// the failure again without a request, so neither the timer, nor the requests that find their token expired, nor
     /// their rejections ask a failing server faster than the growing pace; the stored token is used meanwhile.
     var pace = RefreshPace.clear
-    /// Whether this refresher saw the server refuse the stored pair's refresh token (`refusedWhileUsable`): the session
-    /// then ends, at the access token's first rejection, as `refreshTokenExpired`.
-    var refreshRefused = false
     /// Schedule changes, for the proactive timer.
     private let scheduleUpdates = Broadcast<TokenSchedule>()
 
@@ -189,7 +186,7 @@ package actor TokenRefresher {
                 return .unchanged
             }
             return .attempted(await singleFlight(.scheduled(known.generation)))
-        case (.inFlight, .notRefreshable), (.idle, .notRefreshable):
+        case (.inFlight, .notRefreshable), (.idle, .notRefreshable), (.refused, _):
             return .unchanged
         }
     }
@@ -290,7 +287,6 @@ package actor TokenRefresher {
         }
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
-        refreshRefused = false
         reactive = .none
         pace = .clear
         return next
@@ -321,7 +317,6 @@ package actor TokenRefresher {
         }
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
-        refreshRefused = false
         reactive = .none
         pace = .clear
         return next
