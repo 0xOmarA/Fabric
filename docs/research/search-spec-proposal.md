@@ -91,11 +91,13 @@ A term is one word or compound of the query (rule 2 cuts the query by the same M
   word's form out of context can be wrong (German `Haus` alone gets "Hau"), so form is never compared with form only,
   and a word the data does not know is matched as written (`search-word-forms-apple.md`, findings 2 and 4). The system
   gives forms for English, German, French, Spanish, Italian and Turkish (finding 1); other languages follow M14.
-- **M13. The language of a message** is the dominant language the system's on-device language recogniser finds in its
-  text, among the languages Fabric has inflection data for. A message shorter than four words, or one the recogniser is
-  not sure of, takes each language of the person's preferred languages (System Settings > Language & Region). A query
-  term is matched against its lemmas in every language of the person's preferred languages plus every language that
-  holds at least 1% of this account's indexed messages. Nothing is sent anywhere to decide this.
+- **M13. The language of a message** is the one the system's tagger chooses for it when it gives the message's word
+  forms: the tagger is given no language and decides by itself. The system's language recogniser does not run per
+  message (it costs 1.6 ms a message, 27 minutes a million, against the tagger's 0.135 ms; `search-engine-options.md`
+  3.4, decided by the lead 2026-11-16); it may run where the tagger cannot say, for a short message or once per
+  conversation. A query term is matched against its forms in every language of the person's preferred languages (System
+  Settings > Language & Region) plus every language that holds at least 1% of this account's indexed messages, and the
+  either-side rule of M12 applies. Nothing is sent anywhere to decide this.
 - **M14. Languages without inflection data** match whole words only (M9) and say nothing about it; the yardstick lists
   which languages have it.
 - **M15. Prefix.** A term written `term*` matches every word beginning with `term` (`deploy*` matches "deployment",
@@ -556,22 +558,31 @@ back.
 
 **Provisional rule:** not weaker than today unless the lead decides so with the numbers in front of him.
 
-**Verdict: kept, with what this spec adds listed so the lead can decide.** Everything a person or a program searches for
-stays on this Mac, except C2's server search for unencrypted conversations (whose text the server already holds) and
-the people directory query (as today).
+**Verdict: kept and made stronger: privacy at rest gets better than today** (decided by the lead 2026-11-16 on
+`search-engine-options.md` 4.1 and 4.2). Everything a person or a program searches for stays on this Mac, except C2's
+server search for unencrypted conversations (whose text the server already holds) and the people directory query (as
+today).
 
-- **V1.** Lemma tokens (M12), compound parts (M11) and number forms (M3) are functions of the message text, stored as
-  keyed hashes as today's words are (DC 14.3). They add no information an attacker without the key can read beyond what
-  word hashes already reveal: more frequencies of the same kind.
-- **V2.** Closeness (R5) and the excerpt around a match (S17) are computed from the sealed text of candidates when the
-  query runs, not from stored positions.
-- **V3.** Typing-mistake correction (T2) needs the list of words this account has used. If the engine keeps one (part
-  C), it is sealed as decrypted payloads are (DC 2.4), held in memory only while the account is open, and rebuilt from
-  the index if lost. A plaintext word list on disk is weaker than today and needs the lead's decision.
-- **V4.** Recent searches (S2) are sealed in the store, at most 5 kept, cleared by "Clear", by signing out and by
+How it gets better: today a copy of the store shows, for every word and every three-letter piece, which messages share
+it (the blind index keeps keyed hashes, but their co-occurrence is readable), and a colleague holding 1% of the
+messages can turn that into about half the words of all the others (`search-engine-options.md` 1.2). The engine chosen
+keeps search in a database of its own, `search.sqlite`, opened only through a layer that seals every page with AES-GCM
+under a key derived from the account's sealing key; a copy of that file shows its size and nothing else. Its tokens,
+positions, the search record (text, conversation, sender, kinds), the word list, recent searches and use facts are all
+inside it. The per-message rows of today's blind index (`search_doc`) go; the rest of the store is unchanged. What
+remains exposed: the file's size, and decrypted pages in memory while the account is open, as unsealed message text is
+today.
+
+- **V1.** Word forms (M12), compound parts (M11) and number forms (M3) are stored as plaintext tokens inside the sealed
+  search file, at the word's own position; nothing of them is readable from a copy of the file.
+- **V2.** Closeness (R5) and the stretch shown around a match (S17) come from the positions stored in the sealed search
+  file, not from opening message texts when the query runs.
+- **V3.** Typing-mistake correction (T2) uses the index's own word list, inside the sealed search file; there is no
+  word list outside it.
+- **V4.** Recent searches (S2) are kept inside the sealed search file, at most 5 kept, cleared by "Clear", by signing out and by
   turning recent searches off (a setting under Settings > Privacy & Security, "Remember recent searches", on by default).
-- **V5.** Ranking signals (R7, R8, R12) use only what the store already holds (sends, read receipts, openings) or a
-  sealed count of openings per conversation.
+- **V5.** Ranking signals (R7, R8, R12) use only what the store already holds (sends, read receipts, openings) or use
+  facts kept inside the sealed search file.
 
 ---
 
