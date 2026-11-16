@@ -77,8 +77,11 @@ struct CallShellCompositionTests {
         await open.scene.settle { controller.failureText == nil }
         let afterThree = controller.nameCapsuleText
         control.performClick(nil)
-        await open.scene.settle { controller.failureText != nil }
-        let captureFailed = (text: controller.nameCapsuleText, enabled: controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled)
+        // The failure text comes when the share ends; the control's availability follows the call's negotiation, which
+        // reports apart from it, so the wait covers both.
+        let enabledAgain = { controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled }
+        await open.scene.settle { controller.failureText != nil && enabledAgain() }
+        let captureFailed = (text: controller.nameCapsuleText, enabled: enabledAgain())
         let spoken = open.scene.announcements.spoken.filter { $0 == "Couldn't share your screen" }.count
         await calls.registry.hangUp(in: room)
         await open.close()

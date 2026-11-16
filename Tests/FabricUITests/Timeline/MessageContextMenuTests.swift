@@ -94,7 +94,10 @@ struct MessageContextMenuTests {
         try await store.sync(Self.events())
         let window = TimelineWindow(store: store)
         let model = await window.show(Self.room)
-        await window.run { model.backward == .idle && window.scheduler.state == .paused }
+        // Delete on an own message shows only once the room's rules were read (RoomCapabilitiesModel), a read of its
+        // own that lands after the rows: the wait covers the read, never what it allows, so the menu's items stay the
+        // assertions' to check.
+        await window.run { model.backward == .idle && window.scheduler.state == .paused && window.timeline.roomRulesRead }
         let field = Self.hostInTheMainWindowsField(window)
         let table = window.timeline.table
         let rowView = { (id: String) -> TimelineRowView? in
