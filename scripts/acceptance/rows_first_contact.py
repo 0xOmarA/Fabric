@@ -1031,6 +1031,20 @@ def settings_rows(app: kit.App) -> List[Dict[str, Any]]:
     return [n for n in nodes if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == listing["path"]]
 
 
+def pane_name(app: kit.App, row: Dict[str, Any]) -> str:
+    """The name a Settings sections row reads: its first element with a title or description."""
+    return next((n.get("title") or n.get("description") for n in app.tree() if n["path"].startswith(row["path"] + "/")
+                 and (n.get("title") or n.get("description"))), "") or (row.get("title") or row.get("description") or "")
+
+
+def settings_title(app: kit.App) -> str:
+    """The Settings window's title, which names the pane it shows."""
+    nodes = app.tree()
+    window = d7.settings_window(app, nodes)
+    node = next((n for n in nodes if window and n["path"] == window), None)
+    return (node or {}).get("title") or ""
+
+
 def every_settings_pane(t: Row, app: kit.App) -> List[str]:
     """Opens Settings and selects each pane row in turn (the rows after the account, Add Account… and the separator),
     waiting for the pane's words to change; returns what each pane's first words were."""
@@ -1048,11 +1062,16 @@ def every_settings_pane(t: Row, app: kit.App) -> List[str]:
     rows = t.wait("the Settings sections' rows, read twice the same", complete_rows, 30)
     seen: List[str] = []
     for index in range(3, len(rows)):
-        before = d7.settings_texts(app)
         target = t.wait(f"the Settings sections' {len(rows)} rows", lambda: (lambda listed: listed[index] if len(listed) >= len(rows) else None)(settings_rows(app)), 30)
+        name = pane_name(app, target)
         d7.act(t, app, "select", lambda: target, f"Settings row {index}", 30)
-        # A pane that never showed was never looked at: the stage would vouch for a pane it did not open.
-        t.wait(f"Settings pane {index} to show", lambda: d7.settings_texts(app) != before, 20)
+        # A pane that never showed was never looked at: the stage would vouch for a pane it did not open. It shows when
+        # the Settings window is titled for it (each pane titles the window, row K6S), which holds also for the pane
+        # Settings opens on, whose selection changes nothing on screen (2026-11-16: "Settings pane 3 to show" waited for
+        # the window's words to change while the first pane already showed).
+        t.wait(f"Settings pane {index} (“{name}”) to show, the window titled for it",
+               lambda: (lambda title: bool(title) and bool(name) and (title.startswith(name) or name.startswith(title)))(
+                   settings_title(app)), 20)
         texts = [s for s in d7.settings_texts(app) if len(s) > 3]
         seen.append(f"row {index}: " + " | ".join(texts[1:4])[:100])
         t.wait(f"pane {index} to settle", lambda: not any(s.endswith("…") and s.startswith(("Checking", "Loading", "Reading"))

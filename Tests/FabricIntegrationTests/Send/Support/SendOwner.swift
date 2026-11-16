@@ -103,8 +103,8 @@ struct SendOwner: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: readers))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: sender.clock, time: time)
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
+        let encryptionContext = EncryptionContext(device: own, facts: DataCoreRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: sender.clock, time: time)
         try kinds.register(CompleteSharesKind(context: encryptionContext, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: me, accountKey: net.account, sender: sender)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
@@ -116,7 +116,7 @@ struct SendOwner: Sendable {
         let encryption = EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds))
         let context: (VerificationService) -> SendContext = { verification in
             SendContext(
-                device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me), encryption: encryption,
+                device: own, sender: sender, transfers: net.coordinator, facts: DataCoreRoomFacts(account: me), encryption: encryption,
                 verification: verification, custody: custody, readers: readers, feed: feed, staging: staging, temporary: setup.temporary,
                 uploadLimit: FixedUploadLimit(limit: setup.uploadLimit), versions: ServerAskedVersions(sender: sender, scope: own.scope),
                 homeserverClock: sender.clock, time: time)

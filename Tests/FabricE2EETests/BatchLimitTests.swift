@@ -203,6 +203,11 @@ private struct NoRoomFacts: RoomFactsSource {
     func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
         .unknown(.notYetLoaded)
     }
+
+    /// No refresh: these fixed facts never leave a room waiting for one.
+    func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        nil
+    }
 }
 
 /// A sealing key that is never available: the reader pool under test is opened, never read from.

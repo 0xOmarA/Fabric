@@ -531,6 +531,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
             if let pendingOriginal {
                 seekOriginal(pendingOriginal, asked: .again)
             }
+            // A window that grew through stored rows that draw nothing changes no row either: the list asks beyond it
+            // again, until it draws rows or the store holds no more (`TimelineModel.loadOlder()`).
+            askForHistory()
             return
         }
         apply(target, context: context, width: width, model: model)
@@ -704,7 +707,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
-            previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale)
+            previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points))
     }
 
     /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).
@@ -1264,6 +1267,7 @@ nonisolated enum TimelineFocus: Equatable {
 nonisolated enum AskedAt: Equatable {
     /// Never.
     case never
-    /// At this revision of the shown rows.
-    case revision(UInt64)
+    /// At this revision of the shown rows and this read of the model's window (`TimelineModel.windowReads`): a window
+    /// read again that draws the same rows (it grew through rows that draw nothing) may be asked beyond again.
+    case update(rows: UInt64, window: UInt64)
 }

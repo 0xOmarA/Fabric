@@ -1,33 +1,21 @@
 package import FabricAPI
-import FabricJSON
+internal import FabricJSON
 
-/// The `NetworkFailure` a test double reports for a server's HTTP error answer or connection fault, following ES
-/// 1.3.4 in the cases unit tests of other packages need, without FabricNet: the real rules and their tests are
-/// FabricNet's `FailureClassifier`, which runtime compositions reach through `MemoryTransport`. Shared by
-/// `MemoryHomeserver`'s `RequestSender` conformance and FabricTestDoubles' `FakeRequestSender`.
+/// The `NetworkFailure` a test double reports for a server's HTTP error answer or connection fault (ES 1.3.4). An error
+/// answer is classified by the app's own rule, FabricAPI's `AnswerClassifier`, which FabricNet's `FailureClassifier` runs
+/// for every real request: before 2026-11-16 this was a copy of it that already differed (a 403 `M_UNKNOWN_TOKEN` ended
+/// the session here and not in the app, an `M_LIMIT_EXCEEDED` without a 429 was a rejection, `Retry-After` was ignored,
+/// a 413 without a body and a 404 `M_UNKNOWN` read otherwise), so a test of session ends or rate limits tested the copy.
+/// Shared by `MemoryHomeserver`'s `RequestSender` conformance and FabricTestDoubles' `FakeRequestSender`.
 package enum ServerAnswerClassification {
-    /// The failure an answer with a non-2xx `status` and `body` stands for: the status first, then the Matrix error
-    /// body.
-    package static func failure(status: Int, body: [UInt8]) -> NetworkFailure {
-        let document = try? JSONDocument.parse(body)
-        let flows = document.flatMap { try? UIAChallenge(json: $0.root) }
-        let error = document.flatMap { try? MatrixErrorBody(json: $0.root) }
-        switch (status, flows, error?.kind) {
-        case (429, _, .some(.limitExceeded(let delay))): return .rateLimited(retryAfter: delay.duration)
-        case (429, _, _): return .rateLimited(retryAfter: nil)
-        case (501, _, _): return .rejected(.unrecognized, status: status)
-        case (500...599, _, _): return .serverUnavailable(status: status)
-        case (401, .some(let challenge), _): return .interactiveAuthRequired(challenge)
-        case (_, _, .some(.unknownToken(let softLogout))):
-            return .authentication(.tokenRejected(generation: .initial, softLogout: softLogout))
-        case (_, _, .some(.userLocked)): return .authentication(.accountRestricted(.locked, reason: error?.message))
-        case (_, _, .some(.userSuspended)):
-            return .authentication(.accountRestricted(.suspended, reason: error?.message))
-        case (_, _, .some(let kind)): return .rejected(kind, status: status)
-        case (401, _, _): return .authentication(.tokenRejected(generation: .initial, softLogout: .hard))
-        case (404, _, _), (405, _, _): return .rejected(.unrecognized, status: status)
-        default: return .rejected(.noMatrixBody, status: status)
-        }
+    /// The failure an answer with a non-2xx `status`, `headers` and `body` stands for, by the app's rule, for a request
+    /// of `family` that carried the stored token: the token the in-memory server sees is always the one Fabric sent.
+    package static func failure(
+        status: Int, headers: ResponseHeaders = ResponseHeaders(fields: []), body: [UInt8], family: EndpointFamily = .matrix
+    ) -> NetworkFailure {
+        AnswerClassifier.failure(
+            of: HTTPResponse(status: status, headers: headers, body: .memory(body)), credentials: .asSent,
+            context: ClassificationContext(effect: .read, authorization: .token(.initial), family: family))
     }
 
     /// The failure a connection fault stands for, given what repeating the request does: before the request left it is

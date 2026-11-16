@@ -143,6 +143,32 @@ struct EncryptionRemindersCapabilityTests {
         page.parts.lazy.compactMap { part -> String? in if case .notice(.refusal(let text)) = part { text } else { nil } }.first
     }
 
+    /// F7: Alice's identity was published by another client's device, which signed out before this Mac signed in, and she
+    /// has no recovery. This Mac does not hold the identity and nothing can verify it, so Set Up Recovery could only fail:
+    /// first run leaves Keep Your Messages Safe out and goes straight to Get Notified.
+    @Test func keepYourMessagesSafeIsLeftOutWhereThisMacCannotHoldTheIdentity() async throws {
+        try await SecurityPeers.run { scenario, peers in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let phone = try await peers.anotherDevice(of: alice)
+            _ = try await phone.publishIdentity()
+            _ = try await phone.nio.peer.send("raw_request", ["method": "POST", "path": "/_matrix/client/v3/logout", "body": [:]])
+            let app = try await scenario.launchApp()
+
+            // Act
+            _ = try await app.signIn(alice)
+            let window = try app.window
+            try await app.settle("first run shown") { window.firstRun?.controller != nil }
+            let pages = try #require(window.firstRun?.controller)
+            let readiness = try app.securityOverview()?.recoveryReadiness
+
+            // Assert
+            #expect(readiness == .identityNotHeld)
+            #expect(!pages.plan.steps.contains(.keepSafe), "\(pages.plan.steps)")
+            #expect(pages.step == .notify)
+        }
+    }
+
     /// A new account's first run offers Keep Your Messages Safe, which makes nothing until Set Up Recovery; then it
     /// shows the recovery key it made, which opens the secret storage tuwunel holds; typing the key's last group and Continue moves on, Get Notified and Done follow, and no
     /// reminder is left. A Mac whose identity is new has nothing to verify, so Verify This Mac never shows.

@@ -276,6 +276,10 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func showMainWindow(_ sender: Any?) { deliver(.showMainWindow, sender) }
     /// Window › Call Window. Hands it to its registered responder.
     @objc package func showCallWindow(_ sender: Any?) { deliver(.showCallWindow, sender) }
+    /// Window › Answer Call.
+    @objc package func answerCall(_ sender: Any?) { deliver(.answerCall, sender) }
+    /// Window › Decline Call.
+    @objc package func declineCall(_ sender: Any?) { deliver(.declineCall, sender) }
     /// Help › Fabric Help. Hands it to its registered responder.
     @objc package func showFabricHelp(_ sender: Any?) { deliver(.showFabricHelp, sender) }
     /// Help › Export Logs…. Hands it to its registered responder.

@@ -61,8 +61,9 @@ extension MainWindowController: MenuBarFacts {
         return MessageSends(messageRefused: !room.allows(.reply), reactionRefused: !room.allows(.react))
     }
 
-    /// The account's calls as 3.29's call states read them; a call ringing for the user reads the room's answering fact
-    /// (3.25.5's second row) as the ring mirror does, so where the room refuses `m.call.answer` the header shows no Join.
+    /// The account's calls as 3.29's call states read them; a call ringing for the user carries what the ring offers
+    /// (`CallSurfaceCoordinator.response(for:)`, the rule the ring mirror and Window › Answer Call read), so where the room
+    /// refuses `m.call.answer` or the account cannot send the header shows no Join, and offline its Join is disabled.
     package var callActivity: AccountCallActivity {
         guard let session else {
             return .none
@@ -71,8 +72,7 @@ extension MainWindowController: MenuBarFacts {
         if let room = shown, let call = session.calls.live[room] {
             switch call.phase.activity {
             case .waiting:
-                let refused = session.calls.coordinator.roomFacts(of: room)?.answering == false
-                return .inThisConversation(.ringingForUser(refused ? .mayNotAnswer : .mayAnswer))
+                return .inThisConversation(.ringingForUser(session.calls.coordinator.response(for: room)))
             case .active: return .inThisConversation(.underWay)
             case .finished: break
             }
@@ -200,8 +200,8 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
-    /// The menu's facts are cleared at once, so no item acts on the conversation shown before with its facts; the header
-    /// and the title keep what they show until the new conversation's facts are read. Find in Conversation's scope
+    /// The menu's facts are cleared at once when another conversation is shown, so no item acts on the conversation shown
+    /// before with its facts; the header and the title keep what they show until the new conversation's facts are read. Find in Conversation's scope
     /// lasts only while its conversation is shown: another conversation or none puts the search field back on the whole
     /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
@@ -215,7 +215,10 @@ extension MainWindowController: MenuBarFacts {
         showMessagesTab()
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
-        conversation = .none
+        // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts
+        // it was read with while they are read again: clearing them refused View › Show Details and every other
+        // conversation item without a word until the read ended, so the first ⌥⌘I after a draft closed did nothing.
+        conversation = shownFacts.flatMap { $0.room == session?.shownRoom ? $0.menu : nil } ?? .none
         if search?.isOpen != true, case .conversation(let scoped) = searchField.scope, scoped != session?.shownRoom {
             searchField.choose(.everywhere, name: nil)
         }
@@ -855,13 +858,15 @@ extension MainWindowController: MenuBarFacts {
     /// Show When I'm Online: sends what the Settings checkbox sends when clicked as the item showed it, the opposite of
     /// its checkmark, whatever was read since the menu opened.
     @objc func toggleShowOnline(_ sender: Any?) {
-        guard let presence = session?.settings.presence, let item = sender as? NSMenuItem else {
+        guard let session, let item = sender as? NSMenuItem else {
             return
         }
+        let presence = session.settings.presence
+        let ui = session.ui
         let show = item.state != .on
-        tasks.spawn {
+        tasks.spawn { [weak self] in
             if case .notRecorded(let failure) = await presence.setShowOnline(show) {
-                Log.ui.error("the presence choice could not be recorded: \(cases: failure)")
+                PressRecording.refused(.showOnline, failure, inform: { ui.inform($0, on: self?.window) })
             }
         }
     }
@@ -961,8 +966,8 @@ extension MainWindowController: MenuBarFacts {
         return "\(title) – \(user.rawValue)"
     }
 
-    /// The rail's tabs mark the list's view (3.5.1): DMs and Mentions while they are shown; in the Home view, Home for
-    /// every conversation and none while a space or a filter narrows the list. The space tiles ring the chosen space.
+    /// The rail lights the one tile of what the window shows (3.5.1, C31): the session's `railSelection`, a tab or the
+    /// space the Home view shows, never both.
     func followListScope() {
         guard let session else {
             shell.rail.choose(.home)
@@ -970,12 +975,8 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         showMentionsList(session.listView.tab == .mentions)
-        switch (session.listView.tab, session.listModel.filter) {
-        case (.mentions, _): shell.rail.choose(.mentions)
-        case (.directMessages, _), (.home, .people): shell.rail.choose(.directMessages)
-        case (.home, .all): shell.rail.choose(.home)
-        case (.home, .unread), (.home, .section), (.home, .space): shell.rail.choose(nil)
-        }
+        shell.rail.choose(session.railSelection.tab)
+        session.markChosenSpace()
         // The DMs view is Slack's wider list with previews; every other view takes the Home list's width (3.3.3).
         switch (session.listView.tab, session.listModel.filter) {
         case (.directMessages, _), (.home, .people): split.showListView(.directMessages)
@@ -1251,9 +1252,10 @@ extension MainWindowController: MenuBarFacts {
         }
         let setting = DetailsPlan.setting(for: menu.levels[sender.tag])
         let alerts = session.alerts
-        tasks.spawn {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, setting))) {
-                Log.ui.error("a notification level could not be recorded: \(cases: failure)")
+                PressRecording.refused(.notificationLevel, failure, inform: { ui.inform($0, on: self?.window) })
             }
         }
     }
@@ -1269,9 +1271,10 @@ extension MainWindowController: MenuBarFacts {
             case .muted: .defaultSetting
             case .alerting: .mute
             }
-        tasks.spawn {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, choice))) {
-                Log.ui.error("an alerts change could not be recorded: \(cases: failure)")
+                PressRecording.refused(.alerts, failure, inform: { ui.inform($0, on: self?.window) })
             }
         }
     }

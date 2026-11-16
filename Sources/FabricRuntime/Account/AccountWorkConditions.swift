@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+internal import FabricNet
 internal import FabricStore
 package import FabricWork
 internal import Synchronization
@@ -88,11 +89,13 @@ package final class AccountWorkConditions: WorkConditions {
     }
 }
 
-/// The process's network path and wakes as the work engines see them (backbone 4.6): fed by the runtime from
-/// `SystemEvents`, shared by every account.
+/// The process's network path, changes of its primary interface and wakes as the work engines and the owner's loops see
+/// them (backbone 4.6): fed by the runtime from `SystemEvents`, shared by every account.
 package final class ProcessConditions: Sendable {
     /// The path now.
     private let state = Mutex(FabricWork.PathStatus.satisfied)
+    /// The primary interface of the last satisfied path reported, none before the first.
+    private let interface = Mutex<PrimaryInterface?>(nil)
     /// The continuous clock the time online is measured on; nil where nobody measures it.
     private let clock: OpenedClock?
     /// The time online up to the last path change, and when that change was.
@@ -122,11 +125,20 @@ package final class ProcessConditions: Sendable {
         state.withLock { $0 }
     }
 
-    /// Records a system event: a path change or a wake.
+    /// Records a system event: a path change, a change of the primary interface of a satisfied path (`networkChanged`),
+    /// or a wake.
     package func record(_ event: SystemEvent) {
         switch event {
-        case .path(.satisfied):
+        case .path(.satisfied(let primary)):
+            let wasSatisfied = state.withLock { $0 } == .satisfied
+            let previous = interface.withLock { known in
+                defer { known = primary }
+                return known
+            }
             update(.satisfied)
+            if wasSatisfied, let previous, previous != primary {
+                changes.publish(.networkChanged)
+            }
         case .path(.unsatisfied):
             update(.unsatisfied)
         case .didWake:

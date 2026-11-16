@@ -74,24 +74,28 @@ extension TimelineViewController {
     /// to it, wherever it sits in the window (its first row included), from the side the reader comes to it; asks the
     /// model for older rows when the viewport's top comes within 1.5 screens of a window whose first row is not a gap
     /// (growing or moving the window), and for newer rows near the bottom of a window that does not reach the live end,
-    /// once per update each. Nothing is asked while an update is applied: it asks from the position it ends at.
+    /// once per update each (an update of the rows or a new read of the model's window, which may draw the same rows).
+    /// A window that draws no row at all asks too: its stored rows may all draw nothing (hidden activity lines), and the
+    /// model grows it through them (`TimelineModel.loadOlder()`). Nothing is asked while an update is applied: it asks
+    /// from the position it ends at.
     func askForHistory() {
-        guard let model, !displayed.isEmpty, !applyingUpdate else {
+        guard let model, !applyingUpdate else {
             return
         }
         let viewport = scrollView.contentView.documentVisibleRect
         let distance = viewport.height * Self.paginationDistance
-        if let next = gapToFill(near: viewport, within: distance) {
+        if !displayed.isEmpty, let next = gapToFill(near: viewport, within: distance) {
             requestGap(next.gap, reading: next.reading)
         }
+        let asked = AskedAt.update(rows: revision, window: model.windowReads)
         let topIsGap = if case .gap = displayed.first?.content { true } else { false }
-        if viewport.minY < distance, !topIsGap, olderAsked != .revision(revision) {
-            olderAsked = .revision(revision)
+        if viewport.minY < distance, !topIsGap, olderAsked != asked {
+            olderAsked = asked
             statistics.olderRequests += 1
             model.loadOlder()
         }
-        if table.bounds.height - viewport.maxY < distance, newerAsked != .revision(revision) {
-            newerAsked = .revision(revision)
+        if table.bounds.height - viewport.maxY < distance, newerAsked != asked {
+            newerAsked = asked
             model.loadNewer()
         }
     }
@@ -273,7 +277,7 @@ extension TimelineViewController: TimelineRowHandling {
             }
             model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

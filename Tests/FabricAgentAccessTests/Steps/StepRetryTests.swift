@@ -42,7 +42,7 @@ struct StepRetryTests {
         let first = await server.callTool(try AccessWorld.call("first_contact_probe", Self.arguments, line: 1), for: AccessWorld.peer())
         let handle = try #require(first.handle)
         let row = try #require(await world.steps.store.all.first)
-        world.steps.answers.answer(row.id, .allowed)
+        world.steps.answers.answer(row, .allowed)
         _ = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#, line: 2), for: AccessWorld.peer())
 
         // Act

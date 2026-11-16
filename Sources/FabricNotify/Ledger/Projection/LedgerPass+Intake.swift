@@ -109,6 +109,11 @@ extension LedgerPass {
             return .awaitingDecryption
         }
         if case .undetermined(let missing, _) = evaluation.push, provisional == .afterGraceOnly, row.arrival == .live || !isDecidingCatchUpNow {
+            // A live message in the conversation the person is looking at is being read (PN 1.7.9): it never notifies,
+            // so it does not wait for its room's push context, which would decide it later against a later attention.
+            if row.arrival == .live, try isFocused(on: row, roomId: roomId, in: txn) {
+                return .suppressed(.focused)
+            }
             try requestContext(row, missing: missing, in: &txn)
             return row.arrival == .live ? .awaitingContext : .pendingCatchUp
         }
@@ -122,7 +127,7 @@ extension LedgerPass {
         guard row.arrival == .live else {
             return configuration.policy.isTooOld(row.age) ? .suppressed(.tooOld) : .pendingCatchUp
         }
-        if case .app = attention, attention.isFocused(account: configuration.accountKey, room: roomId, thread: try threadSelection(row, in: txn), at: now) {
+        if try isFocused(on: row, roomId: roomId, in: txn) {
             return .suppressed(.focused)
         }
         if provisional == .afterGraceOnly, try awaitsSenderDevices(event.nid, sender: sender, evaluation: evaluation, in: txn) {
@@ -189,7 +194,9 @@ extension LedgerPass {
             switch basis {
             case .fresh:
                 let original =
-                    evaluation.form == .decrypted ? try notificationAuthenticity(of: eventNid, sender: sender, room: row.room, in: txn) : .standard
+                    evaluation.form == .decrypted
+                    ? try notificationAuthenticity(of: eventNid, sender: sender, room: row.room, in: txn)
+                    : try clearAuthenticity(of: eventNid, room: row.room, in: txn)
                 authenticity = original.combined(with: edit)
             case .posted(let posted):
                 authenticity = posted.combined(with: edit)
@@ -220,6 +227,27 @@ extension LedgerPass {
         }
     }
 
+    /// The authenticity of the clear `event` of `room`: `sentInClear` when it arrived in clear where this Mac knows the
+    /// room to be encrypted (`ClearArrival`), as its row and the room list's preview say.
+    private func clearAuthenticity(of event: EventNid, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> NotificationAuthenticity
+    {
+        guard let stored = try EventReads.event(event, in: txn) else {
+            return .standard
+        }
+        let relation = (try? JSONDocument.parse(stored.raw))?.root["content"]?["m.relates_to"]
+        let target: EventId?
+        if (try? relation?.decode(String.self, at: "rel_type")) == "m.replace" {
+            target = try? relation?.decode(EventId.self, at: "event_id")
+        } else {
+            target = try? relation?["m.in_reply_to"]?.decode(EventId.self, at: "event_id")
+        }
+        let related = try ClearArrival.relation(to: target, in: txn)
+        let stateKey: ClearArrivalStateKey = stored.stateKey == nil ? .absent : .present
+        let marked = try ClearArrival.room(room, in: txn).marks(event, type: stored.type, stateKey: stateKey, relation: related, in: txn)
+        return marked ? .sentInClear : .standard
+    }
+
     /// The authenticity of `event`'s latest edit when that edit is encrypted and decrypted: its content is what the
     /// notification shows, so a bridged or unverified edit carries its own exception.
     private func editAuthenticity(of event: EventNid, sender: UserId, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
@@ -231,6 +259,15 @@ extension LedgerPass {
             return .standard
         }
         return try notificationAuthenticity(of: edit, sender: sender, room: room, in: txn)
+    }
+
+    /// Whether the person is looking at the candidate's conversation (or thread) at its live edge in this transaction's
+    /// attention facts (PN 1.7.9).
+    func isFocused(on row: CandidateRow, roomId: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .app = attention else {
+            return false
+        }
+        return attention.isFocused(account: configuration.accountKey, room: roomId, thread: try threadSelection(row, in: txn), at: now)
     }
 
     /// The thread selection of a candidate for the focus predicate.

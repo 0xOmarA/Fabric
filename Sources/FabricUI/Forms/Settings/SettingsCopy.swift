@@ -68,7 +68,7 @@ nonisolated package enum SettingsCopy {
         case .messagesAndMedia: .textBubble
         case .calls: .video
         case .privacyAndSecurity: .lock
-        case .agents: .appConnectedToAppBelowFill
+        case .agents: .point3ConnectedTrianglepathDotted
         case .storage: .internaldrive
         case .advanced: .gearshape
         }

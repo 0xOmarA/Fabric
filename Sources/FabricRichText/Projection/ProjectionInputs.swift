@@ -30,6 +30,23 @@ package struct NoMentionNames: MentionNameLookup {
     }
 }
 
+/// How a projection reads a formula (`data-mx-maths`): as its LaTeX source, or as the timeline draws it, which only
+/// the typesetter (FabricTextLayout, above this layer) can say.
+package enum ProjectedMaths: Sendable {
+    /// Every formula as its LaTeX source: what search, export, the outgoing body and notifications read.
+    case source
+    /// As drawn (DESIGN C41): a formula `typesetter` sets reads as its source; one it cannot set reads as the fallback
+    /// the row draws in its place, or the source where that fallback shows nothing (`MathsDisplay`). VoiceOver's label
+    /// of a message.
+    case asDrawn(any MathsTypesetting)
+}
+
+/// Whether the typesetter sets a formula, the one decision the text layout draws by (`MathsFormula.typesets`).
+package protocol MathsTypesetting: Sendable {
+    /// Whether the formula of `source` is typeset rather than shown as its fallback.
+    func typesets(_ source: UserText) -> Bool
+}
+
 /// The localised words some projections insert, supplied by the caller from FabricStrings (which sits at the
 /// same layer, so it cannot be imported here).
 package struct ProjectionVocabulary: Sendable, Hashable {
