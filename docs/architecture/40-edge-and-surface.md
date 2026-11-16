@@ -748,7 +748,12 @@ in the anonymous scope, without a token (1.2.4, EI 1.9). The job runs in the run
 refreshes the four documents on ownership acquisition and on wake when the
 last refresh is older than 1 hour of awake time; the app additionally refreshes
 every 6 hours of awake time, the agent never on a timer (backbone 9.1 agent idle
-rule; `ServerFactsSchedule`); the requests are idempotent reads, and a refresh
+rule; `ServerFactsSchedule`). In either role, a refresh that left a fact unknown
+because its read failed for a reason that may pass (no network, a 5xx, a 429, a
+timeout, an undecodable body, a rejected token; `FactsSettlement`) is followed by
+another after 2 s, 4 s, 8 s and so on of awake time, capped at 600 s
+(`ServerFactsSchedule.retryDelay`, the best-effort backoff without jitter), until
+a refresh settles every fact; the requests are idempotent reads, and a refresh
 that changed anything is recorded by one fenced transaction (origin
 `edge.serverFacts`) that writes the `edge` module's one-row table
 `server_facts` (`singleton`, `document`: the `ServerFacts` JSON) and marks
@@ -2546,9 +2551,17 @@ the `access` parameter, without a default, and `PreviewSkip.guestAccount`):
 | `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
 | `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
 
-Fetches use `preview_url` (authenticated), visible priority, negative caching;
-the preview block is inserted below the message through the anchored update;
-a failure renders nothing and never affects the message (MEDIA-08).
+Fetches use `preview_url` (authenticated), visible priority, negative caching:
+an answer (a preview, an answer with nothing to show, a refusal) is kept for an
+hour, a failure that may pass (no network, no answer, a 429, a 5xx;
+`LinkPreviewOutcome.mayPass`) only for 2 s, 4 s, 8 s and so on, capped at 600 s
+(the best-effort backoff, or the server's longer rate-limit delay), and a
+network change ends that pause. A row whose link failed that way asks again
+after the same backoff while it is within one screen of the viewport, and when
+it next comes near if the backoff passed away from it
+(`TimelineLinkPreviews`); the preview block is inserted below the message
+through the anchored update; a failure renders nothing and never affects the
+message (MEDIA-08).
 
 #### 1.5.9 File names, saving, copying, dragging
 

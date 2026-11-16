@@ -8,6 +8,9 @@ internal import Synchronization
 /// The owner's refresh of the account's server facts as a supervised loop (ES 1.2.5): `ServerFactsJob`'s four
 /// idempotent reads when this process becomes the owner, after a wake once the last refresh is 1 hour of awake time
 /// old, and in the app every 6 hours of awake time (`ServerFactsSchedule`); the agent keeps no timer (backbone 9.1).
+/// In either role, a refresh that left a fact unknown after a failure that may pass (no network yet, a 5xx, a
+/// timeout) is followed by another after `ServerFactsSchedule.retryDelay` of awake time, growing from 2 s to 600 s, until
+/// one settles every fact: the facts of a server unreachable at launch are never left unknown for hours.
 ///
 /// A refresh merges into the stored facts and, when anything changed, records them in one fenced transaction marking
 /// `serverFacts`, so the window's media repository follows the endpoint generation the new `/versions` implies (C92).
@@ -32,18 +35,21 @@ package struct ServerFactsLoop: SupervisedLoop {
         self.parts = parts
     }
 
-    /// Refreshes at once, then on every due wake and, in the app, every 6 hours of awake time, until cancelled or the
-    /// writer is fenced.
+    /// Refreshes at once, then on every due wake, on every due retry and, in the app, every 6 hours of awake time, until
+    /// cancelled or the writer is fenced.
     package func run(liveness: LivenessReporter) async throws(LoopExit) {
         let events = parts.conditions.subscribe()
         let awake = OpenedClock.suspending(of: parts.time)
         let moments = RefreshMoments()
+        let retries = FactsRetries()
+        let firstSettlement: FactsSettlement
         do {
-            try await refresh()
+            firstSettlement = try await refresh()
         } catch {
             throw LoopExit(error)
         }
         moments.refreshed(at: awake.elapsed())
+        let firstRetry = retries.record(firstSettlement, at: awake.elapsed())
         liveness.progressed()
         let triggers = TrackedStream<FactsTrigger>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let sink = triggers.continuation
@@ -59,18 +65,35 @@ package struct ServerFactsLoop: SupervisedLoop {
             if case .app = role {
                 group.addTask("serverFacts.timer") { await Self.tick(awake: awake, moments: moments, sink: sink) }
             }
+            if let firstRetry {
+                group.addTask("serverFacts.retry") { await Self.retry(at: firstRetry, awake: awake, sink: sink) }
+            }
             for await trigger in triggers.stream {
-                let since = awake.elapsed() - moments.last
-                guard case .refreshNow = ServerFactsSchedule.decide(trigger.scheduled(awakeSinceRefresh: since), role: role) else {
+                let now = awake.elapsed()
+                // A retry that came due decides whatever woke the loop, so a wake that replaced the retry's trigger in
+                // the one-place buffer never drops it; a retry woken by a plan an earlier refresh replaced is ignored.
+                let scheduled: ServerFactsTrigger
+                if retries.isDue(at: now) {
+                    scheduled = .retryDue
+                } else if let other = trigger.scheduled(awakeSinceRefresh: now - moments.last) {
+                    scheduled = other
+                } else {
                     continue
                 }
+                guard case .refreshNow = ServerFactsSchedule.decide(scheduled, role: role) else {
+                    continue
+                }
+                let settlement: FactsSettlement
                 do throws(StoreFailure) {
-                    try await refresh()
+                    settlement = try await refresh()
                 } catch {
                     group.cancelAll()
                     return .failed(error)
                 }
                 moments.refreshed(at: awake.elapsed())
+                if let due = retries.record(settlement, at: awake.elapsed()) {
+                    group.addTask("serverFacts.retry") { await Self.retry(at: due, awake: awake, sink: sink) }
+                }
                 liveness.progressed()
             }
             group.cancelAll()
@@ -98,12 +121,23 @@ package struct ServerFactsLoop: SupervisedLoop {
         }
     }
 
-    /// One refresh: the stored facts, the four reads merged into them, and the record of a change.
-    private func refresh() async throws(StoreFailure) {
+    /// Wakes the loop once the awake clock reads `due`, unless the loop ends first.
+    private static func retry(at due: Duration, awake: OpenedClock, sink: TrackedStream<FactsTrigger>.Continuation) async {
+        do {
+            try await awake.sleep(until: ClockReading(sinceOrigin: due))
+        } catch {
+            return
+        }
+        sink.yield(.retry)
+    }
+
+    /// One refresh: the stored facts, the four reads merged into them, and the record of a change; answers whether a
+    /// fact is still unknown after a passing failure.
+    private func refresh() async throws(StoreFailure) -> FactsSettlement {
         let stored = try await storedFacts()
         let update = await parts.facts.refresh(account: parts.account, previous: stored.values, trace: TraceID.random())
         guard case .changed = update.change else {
-            return
+            return update.settlement
         }
         _ = try await parts.writer.write(.job(Self.job, TraceID.random()), context: parts.context()) { txn throws(StoreFailure) in
             let current = try txn.storeMeta().commitSeq
@@ -116,6 +150,7 @@ package struct ServerFactsLoop: SupervisedLoop {
             try ServerFactsRecord.record(update.facts(refreshedAt: commit), in: &txn)
         }
         Log.network.info("server facts recorded for account \(parts.account.rawValue, privacy: .private(mask: .hash))")
+        return update.settlement
     }
 
     /// The stored facts; a document this build cannot read is replaced by the refresh as if nothing had been recorded.
@@ -171,13 +206,43 @@ private enum FactsTrigger: Sendable {
     case wake
     /// The app's timer fired.
     case periodic
+    /// A retry's delay passed.
+    case retry
 
-    /// The schedule's trigger, with the awake time since the last refresh.
-    func scheduled(awakeSinceRefresh since: Duration) -> ServerFactsTrigger {
+    /// The schedule's trigger, with the awake time since the last refresh; none for a retry that is no longer due.
+    func scheduled(awakeSinceRefresh since: Duration) -> ServerFactsTrigger? {
         switch self {
         case .wake: .wake(awakeSinceRefresh: since)
         case .periodic: .periodic(awakeSinceRefresh: since)
+        case .retry: nil
         }
+    }
+}
+
+/// The retry plan after refreshes that left a fact unknown: how many in a row did, and when the next is due on the
+/// loop's awake clock. Read and written by the loop's own task only; a class so the loop's group closure can hold it.
+private final class FactsRetries: Sendable {
+    /// The failed refreshes in a row and the reading the next retry is due at.
+    private let plan = Mutex<(failed: Int, due: Duration?)>((0, nil))
+
+    /// Records the settlement of a refresh that ended at `moment`; answers when the next retry is due, if one is.
+    func record(_ settlement: FactsSettlement, at moment: Duration) -> Duration? {
+        plan.withLock { plan in
+            switch settlement {
+            case .settled:
+                plan = (0, nil)
+            case .awaitingRetry:
+                let failed = min(plan.failed + 1, 30)
+                let attempt = (try? RetryAttempt(failed)) ?? .first
+                plan = (failed, moment + ServerFactsSchedule.retryDelay(afterFailedRefreshes: attempt))
+            }
+            return plan.due
+        }
+    }
+
+    /// Whether a retry is due at `moment`.
+    func isDue(at moment: Duration) -> Bool {
+        plan.withLock { plan in plan.due.map { moment >= $0 } ?? false }
     }
 }
 
