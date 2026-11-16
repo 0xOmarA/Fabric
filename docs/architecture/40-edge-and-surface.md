@@ -2756,6 +2756,8 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting`, `connected` | negotiate offer | answer with an `m.call.negotiate` answer; the peer's already negotiated audio turned `sendonly` or `inactive` is a remote hold (a new send-only `m.screenshare` section is not), its sending video is the remote video | unchanged |
 | `renegotiating`, callee | negotiate offer (collision) | polite: give up an own change (undone as above) or turn an ICE restart into answering, then answer | `connected` or `renegotiating(.iceRestart)` |
 | `renegotiating`, caller | negotiate offer (collision) | impolite: ignore | unchanged |
+| `renegotiating`, awaiting its answer | negotiate answer the server says was sent before this negotiation began (its known age plus its wait for a key exceeds the time since the negotiation started; an unknown age says nothing) | ignore: it answers an earlier offer of this device's, given up since | unchanged |
+| `connecting`, `connected`, `renegotiating` | the engine's answer to a negotiate offer of the peer that the call answered outside a negotiation of its own | send it as that offer's answer; a negotiation this device began meanwhile goes on (the engine makes answers in the order asked, and the session counts the ones it owes the peer, `CallSession.plainAnswers`) | unchanged |
 | any established | negotiate whose known age (plus its wait for a key) reached its `lifetime`, or any negotiate of a version 0 call | ignore, send nothing | unchanged |
 | any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
 | any non-ended | remote hangup, or the other party leaves the room | | `ended(.remoteHangup(reason))` |
