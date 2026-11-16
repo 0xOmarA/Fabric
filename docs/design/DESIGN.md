@@ -16188,8 +16188,8 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   `NSVisualEffectView` or `NSSplitView` in the columns, no view of the list allowing vibrancy, the band between the
   selections and the column the surface's colour from top to bottom, light and dark); `GlassAudit` rule
   `settingsWindowCarriesNoFabricGlass`.
-- Slack's measures at 2x: the first row's selection starts 16 pt under the header's hairline; every row but the hairline
-  is 32 pt, its selection 28 pt tall (2 pt inside the row) from 16 pt in to the list's trailing edge at 221 pt, radius
+- Slack's measures at 2x: the first row's selection starts 16 pt under the header's hairline; every row
+  is 32 pt (Add Account… 49 pt, the hairline's band under its 32), its selection 28 pt tall (2 pt inside the row) from 16 pt in to the list's trailing edge at 221 pt, radius
   4; glyphs centre 16.5 pt inside the selection, labels start 32 pt inside it on a baseline 19 pt under its top.
   Check: `rowsSitOnSlacksLines`, `chosenRowIsSlacksBluePillAndHoverIsSlacksGrey`.
 - Account rows come first: one per signed-in account, in the order the accounts were added (the account menu's order,
@@ -16212,7 +16212,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   VoiceOver's press, or Return or Space while the arrow keys rest on it opens the sign-in window [S22] and the list keeps
   its selection. Check: `addAccountTileIsTheListsNeutralGrey`. Check: `addAccountRowOpensSignIn`, `voiceOverReadsEveryAccountAndPaneInTheList`.
 - A 1 pt `hairline` along the selections' span (16 pt to the list's trailing edge), 8 pt above and below, as Slack's
-  sidebar separates its groups.
+  sidebar separates its groups: drawn by Add Account…'s row in a 17 pt band under its 32 pt, never a row of its own
+  (AppKit lists every table row to an assistive application out of process, and a hairline row read as an empty row
+  and cell). The band takes no click and no hover. Check: `theHairlineIsDrawnUnderAddAccountAndIsNoRow`.
 - Pane rows, 32 pt each: a 13 pt SF Symbol (Slack's glyphs are 13 to 14 pt across and 13 pt tall) in `prefsNavGlyph`,
   Slack's neutral glyph grey (monochrome, as Slack's outline glyphs are and as Fabric's own sidebar glyphs are, 3.4),
   then the pane's name in `prefsNavRow`, in Slack's row ink `prefsNavText`. Slack's own outline icons are its artwork;
@@ -16257,15 +16259,15 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   Mac is unverified (3.14's Settings badge). On the selected row the pill and dot turn `prefsNavSelectedText`. Nothing
   else carries a badge. Check: `settingsNavBadgesFollowTheirFacts` (the pill counts pending requests and goes at
   zero; the dot shows exactly while an account's `SecurityOverview` reports this Mac unverified).
-- Keyboard: ↑ and ↓ move the selection to the previous or next account or pane row and choose it at once, passing
-  over the hairline and staying at either end; they also rest on Add Account…, which then draws Slack's focus look on
+- Keyboard: ↑ and ↓ move the selection to the previous or next account or pane row and choose it at once, staying
+  at either end; they also rest on Add Account…, which then draws Slack's focus look on
   its pill (`channel-management/032`, `042`): a 1 pt `prefsNavFocusRing` line in a 3 pt `prefsNavFocusHalo` halo that
   reaches the pill's edge, the line 3:1 on the card in all four appearances (the selection's dark blue is not) and
   never the selection's blue, so it reads as focus and not as a second selection, while the selection stays where it
   was, and Return or Space opens sign-in
   from there; type-select works on names; Tab leaves the list.
-  VoiceOver: the list reads as a list, "Settings sections", with one row for each account, Add Account… and each pane, never the
-  hairline; rows read "Ava Chen, @ava:example.org, account", "Guest account" for a guest, "Add Account…", "Agents, 1
+  VoiceOver: the list reads as a list, "Settings sections", with one row for each account, Add Account… and each pane, and nothing
+  else; rows read "Ava Chen, @ava:example.org, account", "Guest account" for a guest, "Add Account…", "Agents, 1
   request waiting", "Privacy & Security, this Mac isn't verified", and the chosen row reads as selected. Check:
   `upAndDownStopOnAddAccountAndMoveTheSelectionWithAFocusRing`, `addAccountRowOpensSignIn`, `voiceOverReadsEveryAccountAndPaneInTheList`,
   `aLoneAccountShowsItsWholeName`;
