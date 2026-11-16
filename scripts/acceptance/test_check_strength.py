@@ -219,6 +219,28 @@ class Transcript(unittest.TestCase):
         app = FakeApp(window(ROOM, ["live message 0 9f8e"], [f"{ROOM}, live message 0 9f8e"]))
         self.assertTrue(steps.transcript_shows(app, ROOM, "live message 0 9f8e"))
 
+    # Row B10 on develop e6cc887e9, 2026-11-16: the direct chat with carol, its header and its transcript as the row's
+    # failure printed them. The message was drawn; the row asked for "carol", and the chat is "carol 💕".
+    B10_TRANSCRIPT = ["Today", "alice 💕, 1:11\u202fPM, first to carol a7d1d4",
+                      "carol 💕, 1:11\u202fPM, \u2068carol 💕\u2069 joined",
+                      "alice 💕, 1:11\u202fPM, from the Mac in carol 7b3400", "New messages",
+                      "carol 💕, 1:11\u202fPM, from carol in carol fe707b"]
+
+    def b10_window(self, header: str) -> List[Dict[str, Any]]:
+        tree = window(header, [], ["carol 💕, from carol in carol fe707b"])
+        table = next(n["path"] for n in tree if n["role"] == "AXTable")
+        tree += [node(f"{table}/{i}/0", "AXCell", description=text) for i, text in enumerate(self.B10_TRANSCRIPT)]
+        return tree
+
+    def test_b10s_direct_chat_is_named_by_the_persons_whole_display_name(self) -> None:
+        app = FakeApp(self.b10_window("carol 💕"))
+        self.assertFalse(steps.transcript_shows(app, "carol", "from carol in carol fe707b"))
+        self.assertTrue(steps.transcript_shows(app, "carol 💕", "from carol in carol fe707b"))
+
+    def test_a_name_isolated_in_direction_marks_is_the_same_name(self) -> None:
+        app = FakeApp(self.b10_window("\u2068carol 💕\u2069"))
+        self.assertTrue(steps.transcript_shows(app, "carol 💕", "from carol in carol fe707b"))
+
     def test_the_header_names_the_room_by_its_heading_too(self) -> None:
         tree = window(ROOM, ["hello"], [ROOM])
         tree[next(i for i, n in enumerate(tree) if n["role"] == "AXGroup")]["value"] = ""
@@ -547,6 +569,18 @@ class OwnerSampler(unittest.TestCase):
         sampler = self.sampler([float(i) for i in range(1, 10)], [0.0, 10.0])
         sampler.thread = DeadThread()
         self.assertTrue(sampler.gaps())
+
+    def test_the_row_waits_for_five_readings_of_its_own_before_it_marks_a_hand_over(self) -> None:
+        sampler = self.sampler([0.5, 0.7, 1.1, 1.4, 1.6], [0.0])
+        sampler.settle(fake_row(), "without a client")
+
+    def test_a_sampler_that_stopped_reading_fails_the_wait_for_its_readings(self) -> None:
+        sampler = self.sampler([0.5, 0.7], [0.0])
+        sampler.SETTLE_BOUND = 1
+        with quick_clock(), mock.patch.object(kit.time, "monotonic", side_effect=itertools.count(0.0, 0.5)):
+            with self.assertRaises(kit.Fail) as failure:
+                sampler.settle(fake_row(), "without a client")
+        self.assertIn("fewer than 5 readings", str(failure.exception))
 
     def test_five_readings_between_each_pair_of_waits_vouch(self) -> None:
         self.assertEqual(self.sampler([float(i) for i in range(1, 20)], [0.0, 6.5, 13.0]).gaps(), [])
