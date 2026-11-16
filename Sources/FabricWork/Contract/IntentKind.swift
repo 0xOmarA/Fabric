@@ -190,6 +190,11 @@ package enum Verification: Sendable, Hashable {
 package enum StepResult<Step: IntentStep, Payload: IntentPayload>: Sendable {
     /// Continue; the new payload commits before the next step runs.
     case next(Step, Payload)
+    /// Continue after `pause`: the new payload commits now and the next step runs once the pause has passed on the
+    /// engine's clock, holding no request slot meanwhile. For work the server refused, which the kind tries again at a
+    /// growing pace of its own (counted in its payload), since entering a step resets the attempts the profile's
+    /// backoff grows with. The pause lives in the engine's memory: after a restart or a handover the step runs at once.
+    case nextAfter(Step, Payload, pause: Duration)
     /// Wait for observation in the store of the given condition.
     case awaitObservation(Step, Payload)
     /// Done.

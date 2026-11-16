@@ -33,8 +33,8 @@ package final class TimelineRowView: NSTableRowView {
     /// the row's actions.
     private let fixButton = RowFixButton()
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
-    /// the failure glyph (DESIGN 3.12.5).
-    private let failureLine = NSAccessibilityElement()
+    /// the failure glyph (DESIGN 3.12.5), framed where the row draws the line now.
+    private lazy var failureLine = DrawnGroupElement(view: self) { ($0 as? TimelineRowView)?.failureLineFrame ?? .zero }
     /// The failure line's frame in the row's coordinates.
     private var failureLineFrame = NSRect.zero
     /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08); not an element of its own either.
@@ -56,6 +56,9 @@ package final class TimelineRowView: NSTableRowView {
     package let senderPictureTarget = SenderTargetView()
     /// The click target over the run's sender name: opens their profile, underlined while hovered (3.13.3).
     package let senderNameTarget = SenderTargetView()
+    /// The tooltip over the "Not encrypted" mark (`RowDrawing.notEncrypted`); VoiceOver hears its sentence in the row's
+    /// description, so the view is not an element of its own.
+    private let notEncryptedTip = RowToolTipView()
     /// The person whose profile the intro's button opens.
     private var profilePerson: UserId?
     /// A rich reply's context in the name row.
@@ -152,7 +155,7 @@ package final class TimelineRowView: NSTableRowView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
             lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
+            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, notEncryptedTip,
         ] as [NSView] {
             addSubview(view)
         }
@@ -168,7 +171,6 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.action = #selector(inlineFix(_:))
         fixButton.act = { [weak self] in self?.configuration.flatMap { SendingFixes.of($0.item)?.inline } }
         fixButton.hideFromVoiceOver(because: .rowAction)
-        failureLine.setAccessibilityRole(.group)
         failureLine.setAccessibilityParent(self)
         failureLine.setAccessibilityChildren([glyphButton])
         deleteButton.isBordered = false
@@ -301,7 +303,7 @@ package final class TimelineRowView: NSTableRowView {
     private var parts: [NSView] {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
+            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, notEncryptedTip,
         ] + previewCards
     }
 
@@ -619,6 +621,7 @@ package final class TimelineRowView: NSTableRowView {
             avatar.isHidden = true
         }
         placeSenderTargets(over: drawing)
+        placeNotEncryptedTip(over: drawing)
         if let shown = drawing.introAvatar {
             introAvatar.isHidden = false
             let photo = shown.photo.flatMap { configuration.photos[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }
@@ -735,7 +738,6 @@ package final class TimelineRowView: NSTableRowView {
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
         failureLineFrame = LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) })
         failureLine.setAccessibilityParent(accessibilityHost)
-        failureLine.setAccessibilityFrameInParentSpace(accessibilityHost.convert(failureLineFrame, from: self))
         glyphButton.setAccessibilityParent(failureLine)
     }
 
@@ -784,6 +786,8 @@ package final class TimelineRowView: NSTableRowView {
         introAvatar.isHidden = true
         senderPictureTarget.isHidden = true
         senderNameTarget.isHidden = true
+        notEncryptedTip.isHidden = true
+        notEncryptedTip.toolTip = nil
         profileButton.isHidden = true
         profileButton.setHovering(false)
         profilePerson = nil
@@ -1045,7 +1049,6 @@ package final class TimelineRowView: NSTableRowView {
         }
         if !glyphButton.isHidden {
             failureLine.setAccessibilityParent(host)
-            failureLine.setAccessibilityFrameInParentSpace(host.convert(failureLineFrame, from: self))
             children.append(failureLine)
         }
         if !pills.isHidden {
@@ -1203,6 +1206,23 @@ package final class TimelineRowView: NSTableRowView {
         } else {
             senderNameTarget.isHidden = true
         }
+    }
+
+    /// Places the tooltip over the "Not encrypted" mark the row draws, or hides it where none is drawn.
+    private func placeNotEncryptedTip(over drawing: RowDrawing) {
+        guard let mark = drawing.notEncrypted else {
+            notEncryptedTip.isHidden = true
+            notEncryptedTip.toolTip = nil
+            return
+        }
+        notEncryptedTip.frame = mark.frame
+        notEncryptedTip.toolTip = mark.help
+        notEncryptedTip.isHidden = false
+    }
+
+    /// The tooltip the "Not encrypted" mark shows, nil where the row draws none (tests read it).
+    package var notEncryptedToolTip: String? {
+        notEncryptedTip.isHidden ? nil : notEncryptedTip.toolTip
     }
 
     /// Reveal Spoiler (VoiceOver's action, Space on the message the arrows chose): every spoiler of the message's text is
@@ -1444,4 +1464,25 @@ private enum DrawnPicture: Equatable {
     case placeholder
     /// The picture of this message is drawn.
     case drawn(MediaItem)
+}
+
+/// A view that only carries a tooltip over part of a row's drawing: no element of its own for VoiceOver, never a target of
+/// a click (the row's own handling sees it).
+private final class RowToolTipView: NSView {
+    /// A tip view.
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityElement(false)
+        isHidden = true
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Clicks pass to the row beneath.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
 }

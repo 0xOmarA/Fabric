@@ -20,6 +20,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message.
     case notificationUnconfirmedSenderVia
 
+    /// First line of a notification body for a message that arrived without encryption in an encrypted conversation.
+    case notificationNotEncrypted
+
     /// Body of a notification for a message from a device its owner has not verified; the message itself is never shown.
     case notificationFromUnverifiedDevice
 
@@ -289,6 +292,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Agent activity: a read of a resource that does not exist (a URI Fabric does not offer).
     case agentsToolReadResource
+
+    /// Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed).
+    case agentsToolReadMedia
+
+    /// Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB".
+    case agentsToolReadMediaOfSize
+
+    /// Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB".
+    case agentsToolReadNamedMedia
 
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
     case agentsToolPushWithText
@@ -1085,6 +1097,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Window menu item that shows the call window.
     case menuCallWindow
+
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    case menuAnswerCall
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    case menuDeclineCall
 
     /// Title of the Help menu.
     case menuHelp
@@ -2400,6 +2418,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
     case a11yAuthenticityUnconfirmedKey
 
+    /// The red mark on the name row of a message that arrived without encryption in an encrypted conversation.
+    case timelineNotEncryptedMark
+
+    /// The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation.
+    case timelineNotEncryptedMessage
+
+    /// The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied.
+    case timelineNotEncryptedEdit
+
     /// VoiceOver's warning on a message sent from a device that has since been removed.
     case a11yAuthenticityDeletedDevice
 
@@ -3515,6 +3542,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Room preview of a latest message that is an attachment without text.
     case roomPreviewAttachment
+
+    /// The room list's preview of a latest message that arrived without encryption in an encrypted conversation.
+    case roomPreviewNotEncrypted
 
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
     case roomPreviewFromUnverifiedDevice
@@ -4703,6 +4733,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Unconfirmed sender, via "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .notificationNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Not encrypted"),
+            ])
         case .notificationFromUnverifiedDevice:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -5110,6 +5144,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsToolReadResource:
             L10nTemplate(segments: [
                 .literal("Read a resource"),
+            ])
+        case .agentsToolReadMedia:
+            L10nTemplate(segments: [
+                .literal("Read an attachment"),
+            ])
+        case .agentsToolReadMediaOfSize:
+            L10nTemplate(segments: [
+                .literal("Read an attachment ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .agentsToolReadNamedMedia:
+            L10nTemplate(segments: [
+                .literal("Read “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(")"),
             ])
         case .agentsToolPushWithText:
             L10nTemplate(segments: [
@@ -6203,6 +6255,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuCallWindow:
             L10nTemplate(segments: [
                 .literal("Call Window"),
+            ])
+        case .menuAnswerCall:
+            L10nTemplate(segments: [
+                .literal("Answer Call"),
+            ])
+        case .menuDeclineCall:
+            L10nTemplate(segments: [
+                .literal("Decline Call"),
             ])
         case .menuHelp:
             L10nTemplate(segments: [
@@ -8055,6 +8115,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Fabric can't confirm who sent this message: its key came from a backup or another device."),
             ])
+        case .timelineNotEncryptedMark:
+            L10nTemplate(segments: [
+                .literal("Not encrypted"),
+            ])
+        case .timelineNotEncryptedMessage:
+            L10nTemplate(segments: [
+                .literal("This message was sent without encryption."),
+            ])
+        case .timelineNotEncryptedEdit:
+            L10nTemplate(segments: [
+                .literal("This edit was sent without encryption and was ignored."),
+            ])
         case .a11yAuthenticityDeletedDevice:
             L10nTemplate(segments: [
                 .literal("Sent from a device that has since been removed."),
@@ -8845,7 +8917,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .stateEncryptionEnabled:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" turned on encryption"),
+                .literal(" turned on encryption. Earlier messages are not encrypted."),
             ])
         case .stateRoomCreated:
             L10nTemplate(segments: [
@@ -9042,7 +9114,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .eventEncryptionEnabled:
             L10nTemplate(segments: [
-                .literal("turned on encryption"),
+                .literal("turned on encryption. Earlier messages are not encrypted."),
             ])
         case .eventRoomCreated:
             L10nTemplate(segments: [
@@ -9761,6 +9833,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomPreviewAttachment:
             L10nTemplate(segments: [
                 .literal("Attachment"),
+            ])
+        case .roomPreviewNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Not encrypted: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .roomPreviewFromUnverifiedDevice:
             L10nTemplate(segments: [
@@ -11884,6 +11961,14 @@ package enum L10n {
         resolver.render(.notificationUnconfirmedSenderVia, arguments: [.user(owner)])
     }
 
+    /// First line of a notification body for a message that arrived without encryption in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func notificationNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.notificationNotEncrypted, arguments: [])
+    }
+
     /// Body of a notification for a message from a device its owner has not verified; the message itself is never shown.
     ///
     /// - Parameters:
@@ -12639,6 +12724,33 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsToolReadResource(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsToolReadResource, arguments: [])
+    }
+
+    /// Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadMedia, arguments: [])
+    }
+
+    /// Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB".
+    ///
+    /// - Parameters:
+    ///   - size: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadMediaOfSize(size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadMediaOfSize, arguments: [.plain(size)])
+    }
+
+    /// Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB".
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - size: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadNamedMedia(name: UserText, size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadNamedMedia, arguments: [.user(name), .plain(size)])
     }
 
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
@@ -14787,6 +14899,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuCallWindow(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuCallWindow, arguments: [])
+    }
+
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAnswerCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAnswerCall, arguments: [])
+    }
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuDeclineCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuDeclineCall, arguments: [])
     }
 
     /// Title of the Help menu.
@@ -18365,6 +18493,30 @@ package enum L10n {
         resolver.render(.a11yAuthenticityUnconfirmedKey, arguments: [])
     }
 
+    /// The red mark on the name row of a message that arrived without encryption in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotEncryptedMark(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotEncryptedMark, arguments: [])
+    }
+
+    /// The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotEncryptedMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotEncryptedMessage, arguments: [])
+    }
+
+    /// The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotEncryptedEdit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotEncryptedEdit, arguments: [])
+    }
+
     /// VoiceOver's warning on a message sent from a device that has since been removed.
     ///
     /// - Parameters:
@@ -21516,6 +21668,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewAttachment(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewAttachment, arguments: [])
+    }
+
+    /// The room list's preview of a latest message that arrived without encryption in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - preview: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotEncrypted(preview: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotEncrypted, arguments: [.user(preview)])
     }
 
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.

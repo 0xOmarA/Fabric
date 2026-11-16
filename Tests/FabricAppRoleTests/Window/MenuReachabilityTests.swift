@@ -29,6 +29,8 @@ struct MenuReachabilityTests {
     static let disabledInTheRichState: [String: String] = [
         "Forward": "nothing ahead in the history",
         "Call Window": "no call",
+        "Answer Call": "no call ringing",
+        "Decline Call": "no call ringing",
     ].merging(openUntilTheirBranchesLand.filter { $0.key == contactServerSupport }) { first, _ in first }
 
     /// The only shown controls that do nothing yet, each with the branch that makes it act or hides it; when that
@@ -402,9 +404,9 @@ struct MenuReachabilityTests {
         #expect(shown == nil)
     }
 
-    /// Window › Fabric ⌘0, Settings… and the Help items keep working once the main window is closed (3.29.2): with no
-    /// window in the responder chain they reach the app's delegate, which hands them to the main window's router, so
-    /// ⌘0 brings the window back; a window item (Reply) reaches nothing then.
+    /// Window › Fabric ⌘0, Call Window, Answer Call, Decline Call, Settings… and the Help items keep working once the main
+    /// window is closed (3.29.2): with no window in the responder chain they reach the app's delegate, which hands them to
+    /// the main window's router, so ⌘0 brings the window back; a window item (Reply) reaches nothing then.
     @Test func appItemsReachTheWindowAfterCloseWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -433,7 +435,7 @@ struct MenuReachabilityTests {
         await open.close()
 
         // Assert
-        #expect(targets.count == 7)
+        #expect(targets.count == 9)
         #expect(targets.allSatisfy { $0 === delegate })
         #expect(enabled)
         #expect(settingsEnabled)

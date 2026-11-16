@@ -107,6 +107,15 @@ package enum ShareProgress: Sendable, Equatable {
     /// session exists.
     case withheldRetrying(notice: NoticeBatch)
 
+    /// Whether the device is still owed the key and has not got it: planned and not yet encrypted to it, or told by an
+    /// `m.no_olm` notice that it follows. A replaced session that owes any device is kept for it (`RetiredOutboundStore`).
+    var isOwed: Bool {
+        switch self {
+        case .pending, .withheldRetrying: true
+        case .encrypted, .sent, .withheld: false
+        }
+    }
+
     /// Whether the device may already hold the key (or will once its request goes out): a device in this state
     /// that stops qualifying forces rotation (EI 1.19).
     var mayHoldKey: Bool {

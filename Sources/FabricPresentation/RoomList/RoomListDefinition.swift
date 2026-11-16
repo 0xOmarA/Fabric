@@ -282,6 +282,12 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         switch latest {
         case .unverifiedDevice(let sender): return .fromUnverifiedDevice(sender)
         case .described(let line): return .event(line)
+        case .notEncrypted:
+            switch summary.preview {
+            case .text(let text): return .notEncrypted(.text(text))
+            case .media: return .notEncrypted(.media)
+            case .undecryptable, .redacted, .none: break
+            }
         case .ordinary: break
         }
         return switch (summary.preview, summary.latest) {

@@ -47,6 +47,7 @@ package enum SetAStates {
         ]),
         StateTableKeys(section: "3.8.3", states: [
             "notcrosssigned", "identitylessdevice", "unauthenticatedsource", "deleteddevice", "otherusersdevice", "senderidentitychanged",
+            "sentinclear-message", "sentinclear-ignorededit",
         ]),
         StateTableKeys(section: "3.8.5", states: [
             "loading-a-cold-room", "empty-conversation", "offline", "encrypted", "not-encrypted", "unverified-sender", "identity-changed",

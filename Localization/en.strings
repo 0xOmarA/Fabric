@@ -33,6 +33,9 @@
 /* @args owner:user */
 "notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";
 
+/* First line of a notification body for a message that arrived without encryption in an encrypted conversation. */
+"notificationNotEncrypted" = "Not encrypted";
+
 /* Body of a notification for a message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
 "notificationFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
@@ -335,6 +338,17 @@
 
 /* Agent activity: a read of a resource that does not exist (a URI Fabric does not offer). */
 "agentsToolReadResource" = "Read a resource";
+
+/* Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed). */
+"agentsToolReadMedia" = "Read an attachment";
+
+/* Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB". */
+/* @args size:text */
+"agentsToolReadMediaOfSize" = "Read an attachment (%1$@)";
+
+/* Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB". */
+/* @args name:user, size:text */
+"agentsToolReadNamedMedia" = "Read “%1$@” (%2$@)";
 
 /* Agent activity: events pushed into the app's session with the names and message text of the people who wrote them. */
 "agentsToolPushWithText" = "Push events with names and text";
@@ -1157,6 +1171,12 @@
 
 /* Window menu item that shows the call window. */
 "menuCallWindow" = "Call Window";
+
+/* Window menu item that answers the call ringing for the user, from whichever window is in front. */
+"menuAnswerCall" = "Answer Call";
+
+/* Window menu item that declines the call ringing for the user, from whichever window is in front. */
+"menuDeclineCall" = "Decline Call";
 
 /* Title of the Help menu. */
 "menuHelp" = "Help";
@@ -2538,6 +2558,15 @@
 /* VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed. */
 "a11yAuthenticityUnconfirmedKey" = "Fabric can't confirm who sent this message: its key came from a backup or another device.";
 
+/* The red mark on the name row of a message that arrived without encryption in an encrypted conversation. */
+"timelineNotEncryptedMark" = "Not encrypted";
+
+/* The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation. */
+"timelineNotEncryptedMessage" = "This message was sent without encryption.";
+
+/* The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied. */
+"timelineNotEncryptedEdit" = "This edit was sent without encryption and was ignored.";
+
 /* VoiceOver's warning on a message sent from a device that has since been removed. */
 "a11yAuthenticityDeletedDevice" = "Sent from a device that has since been removed.";
 
@@ -3109,7 +3138,7 @@
 
 /* Timeline row of encryption being turned on. */
 /* @args sender:user */
-"stateEncryptionEnabled" = "%1$@ turned on encryption";
+"stateEncryptionEnabled" = "%1$@ turned on encryption. Earlier messages are not encrypted.";
 
 /* Timeline row of the room's creation. */
 /* @args sender:user */
@@ -3257,7 +3286,7 @@
 "eventAvatarChanged" = "changed the room picture";
 
 /* A room change's sentence under the name of the person who made it: encryption was turned on. */
-"eventEncryptionEnabled" = "turned on encryption";
+"eventEncryptionEnabled" = "turned on encryption. Earlier messages are not encrypted.";
 
 /* A room change's sentence under the name of the person who made it: the room was created. */
 "eventRoomCreated" = "created the room";
@@ -3792,6 +3821,10 @@
 
 /* Room preview of a latest message that is an attachment without text. */
 "roomPreviewAttachment" = "Attachment";
+
+/* The room list's preview of a latest message that arrived without encryption in an encrypted conversation. */
+/* @args preview:user */
+"roomPreviewNotEncrypted" = "Not encrypted: %1$@";
 
 /* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */

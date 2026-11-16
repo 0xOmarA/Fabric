@@ -16,6 +16,9 @@ nonisolated package enum LatestMessageSource: Sendable, Hashable {
     case unverifiedDevice(UserText)
     /// A membership change or a call, which the row says as its transcript row does.
     case described(LatestEventLine)
+    /// A message that arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): its preview is prefixed
+    /// "Not encrypted", as its row is marked.
+    case notEncrypted
 }
 
 /// Reads `LatestMessageSource` of a room's latest event at read time, through EI's `TrustReader`, so a device its owner
@@ -74,6 +77,10 @@ nonisolated struct LatestMessageReader {
                 authenticity = .noRecord
             }
         } else {
+            let clear = try ClearArrival.room(room, in: snapshot)
+            if try clear.marks(reference.nid, type: row.type, stateKey: .absent, relation: .none, in: snapshot) {
+                return .notEncrypted
+            }
             authenticity = try TrustReader(device: own).authenticity(of: reference.nid, sentBy: sender, in: snapshot)
         }
         guard case .decrypted(.notCrossSigned) = authenticity else {
