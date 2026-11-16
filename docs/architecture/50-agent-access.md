@@ -4539,7 +4539,7 @@ counted twin yet. Measured once on 2026-11-16 and 17 from a debug build (`FABRIC
 each: AA-B3, four clients each waiting 50 seconds at a time for ten minutes: the agent's CPU 0.61% (target 0.1%), 48
 waits answered and 20 requests; AA-B4, eight clients after 1,000 mixed reads each with a wait pending on each and one
 4 MiB media read: peak footprint 23.5 MB (target under 40 MB), 7.3 MB above the no-client baseline of 16.2 MB
-(target 4 MB), and 3.8 MB above it a minute after the clients left (target 0.5 MB). Two of these pass their target
+(target 4 MB), and 3.8 MB above it a minute after the clients left (target 0.5 MB). Of the four figures with a
 and three do not; a debug build's figures are not the release report's, which `scripts/test.sh report` gives; AA-B2's second leg reads the serving plan and the requests, and its census reading is
 W12.7j's. `Reports/AgentAccessReportTests` reports `access.idle` (CPU over 10
 minutes and the footprint, A/B against `--agent-access off`, which is AA-P16's footprint A/B), `access.connectedIdle`,
