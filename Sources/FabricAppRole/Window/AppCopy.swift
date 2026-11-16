@@ -160,8 +160,6 @@ nonisolated package enum AppCopy {
     }
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
-    /// The question of a link to a room the account has not joined.
-    package static let joinQuestion = "Join this room?"
     /// What joining a linked room does.
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
@@ -220,6 +218,19 @@ nonisolated package enum AppCopy {
         case .locationNotRemovable(.file): "Fabric couldn't remove where this file was made, so it wasn't sent."
         case .locationNotCheckable(.file): "Fabric can't check this kind of file for location details yet, so it wasn't sent."
         }
+    }
+
+    /// The question before opening `name`, a received file `warning` describes (hostile-input audit A5): what kind of file
+    /// it is, and that opening it can run it.
+    package static func openReceivedFileQuestion(_ name: String, _ warning: ReceivedFileWarning) -> Confirmation {
+        let detail: String =
+            switch warning {
+            case .runs(let kind):
+                "“\(name)” is \(kind), which can run commands or install software on this Mac. Open it only if you trust the person who sent it."
+            case .typeDiffers(let kind, let declared):
+                "“\(name)” was sent as \(declared), but its name makes it \(kind). Open it only if you trust the person who sent it."
+            }
+        return Confirmation(message: "Open “\(name)”?", detail: detail, confirmTitle: "Open")
     }
 
     /// The Appearance pane's text size label.

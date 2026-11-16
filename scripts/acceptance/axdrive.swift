@@ -26,6 +26,7 @@
 //   axdrive press <pid> <query>             performs AXPress on the first element matching <query>
 //   axdrive action <pid> <query> <action>   performs <action> on it
 //   axdrive set <pid> <query> <text>        sets its AXValue
+//   axdrive set-date <pid> <query> <secs>   sets its AXValue to the date <secs> after 1970 (a calendar's day)
 //   axdrive focus <pid> <query>             sets its AXFocused
 //   axdrive insert <pid> <query> <text>     sets its AXFocused, then inserts <text> at the selection of the element
 //                                           that then has focus (a field's editor), as assistive tools type
@@ -954,7 +955,7 @@ case "audit":
         fail(64, "usage: axdrive audit <pid> [depth]")
     }
     audit(pid, depth: arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60)
-case "press", "action", "set", "focus", "insert", "select":
+case "press", "action", "set", "set-date", "focus", "insert", "select":
     guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive \(command) <pid> <query> ...")
     }
@@ -969,6 +970,12 @@ case "press", "action", "set", "focus", "insert", "select":
     case "set":
         guard arguments.count >= 4 else { fail(64, "usage: axdrive set <pid> <query> <text>") }
         report(AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, arguments[3] as CFString), "set")
+    case "set-date":
+        // A date control's value as a date (a calendar's chosen day), as VoiceOver sets it: no keystroke, no click.
+        guard arguments.count >= 4, let seconds = Double(arguments[3]) else {
+            fail(64, "usage: axdrive set-date <pid> <query> <seconds since 1970>")
+        }
+        report(AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, Date(timeIntervalSince1970: seconds) as CFDate), "set-date")
     case "focus":
         report(AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue), "focus")
     case "insert":

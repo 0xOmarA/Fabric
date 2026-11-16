@@ -107,7 +107,8 @@ extension MediaRepository {
             options: SendOptions(
                 priority: order.priority,
                 dependency: key.uri.server == dependencies.homeserver ? .homeserverOnly : .remoteServer(key.uri.server),
-                trace: .random()))
+                trace: .random()),
+            limit: dependencies.downloadLimit.current)
         do {
             _ = try await dependencies.transfers.download(request, into: DownloadTarget(destination: destination), progress: transfer)
         } catch .cancelled {
