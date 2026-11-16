@@ -62,7 +62,8 @@ package struct QueryEcho: Sendable, Hashable {
         package let modifier: String
         /// The value as typed, unquoted.
         package let value: String
-        /// Why: `not_found`, `ambiguous` or `unreadable`.
+        /// Why: `not_found`, `ambiguous`, `unreadable` (a value no modifier takes), or `lookup_failed` (the
+        /// directories could not be read, so nothing is known about the value; never to be told as "no such").
         package let reason: String
         /// For `ambiguous`, whom or what it may mean.
         package let candidates: [Named]
@@ -235,6 +236,8 @@ extension ResolvedSearchQuery {
             candidates = found.map { QueryEcho.Named(id: $0.userID.rawValue, name: $0.displayName) }
         case .notFound:
             reason = "not_found"
+        case .lookupFailed:
+            reason = "lookup_failed"
         case .person, nil:
             break
         }
@@ -244,6 +247,8 @@ extension ResolvedSearchQuery {
             candidates = found.map { QueryEcho.Named(id: $0.roomID.rawValue, name: $0.name) }
         case .notFound:
             reason = "not_found"
+        case .lookupFailed:
+            reason = "lookup_failed"
         case .conversations, nil:
             break
         }

@@ -4133,9 +4133,14 @@ name that begins with what was typed, then by use, then alphabetical), from at
 most 200 ranked directory rows; with nothing typed, the most used ones, then
 the rest alphabetically. Use comes from `SearchUseHistory` (the last ten
 openings of each item, weighed by `SearchFrecency`); until the new search store
-keeps openings, `NoSearchUse` answers that nothing was opened. A store failure
-answers `.notFound` (the protocol has no failure case), directory damage first
-reported to the sink of 14.8.
+keeps openings, `NoSearchUse` answers that nothing was opened. A resolution
+that cannot read the directories answers `.lookupFailed` (the echo's
+`lookup_failed`), never `.notFound`, directory damage first reported to the
+sink of 14.8. People are resolved and listed over the whole account whatever a
+caller's visibility, as `search_people` lists them under the same grant (agent
+access 4.10, 15.7); only the direct conversations `@person` answers follow the
+visibility. A conversation this Mac left is reached by its room ID and not by
+its address: the room directory holds joined, invited and knocked rooms only.
 
 ### 14.7 Back-fill for coverage
 

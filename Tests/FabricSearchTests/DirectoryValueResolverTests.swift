@@ -132,6 +132,64 @@ struct DirectoryValueResolverTests {
         #expect(echo.unresolved[1].candidates.isEmpty)
     }
 
+    /// A directory that cannot be read (a damaged first leaf of `people_word` and `room_directory_word`) answers
+    /// `lookupFailed` for a person and a conversation, never `notFound`, reports the damage so the directories are
+    /// rebuilt, and the echo for programs gives the reason `lookup_failed`. Mistake caught: a failed read answered as
+    /// `notFound` (a program telling the person there is no such conversation when it could not look).
+    @Test func aFailedLookupIsNeverToldAsNotFound() async throws {
+        // Arrange
+        let fixture = try await Fixture.make()
+        let root = fixture.store.root
+        await fixture.store.close()
+        try await StoreSurgery.corruptFirstLeafHeader(root: root, of: .peopleWord)
+        try await StoreSurgery.corruptFirstLeafHeader(root: root, of: .roomWord)
+        let store = try await SearchStore.open(root: root)
+        let damage = RecordingDamage()
+        let resolver = DirectoryValueResolver(
+            readers: store.readers, account: SearchStore.alice, damage: damage, use: NoSearchUse(), visibility: .everyConversation,
+            now: { Fixture.now })
+        let query = try LanguageFixture.parse(#"deploy from:"Ava Chen" in:General"#)
+
+        // Act
+        let person = await resolver.resolve(person: .name("Ava Chen"))
+        let conversation = await resolver.resolve(conversation: .name("General"))
+        let echo = await query.resolved(by: resolver).echo
+        await store.close()
+
+        // Assert
+        #expect(person == .lookupFailed)
+        #expect(conversation == .lookupFailed)
+        #expect(echo.unresolved.map(\.reason) == ["lookup_failed", "lookup_failed"])
+        #expect(damage.targets.contains(.directories))
+    }
+
+    /// People under a caller's access: a person who is only in a conversation the caller may not see is still resolved
+    /// by name, by local part and by user ID, and offered in the From list, exactly as `search_people` lists people
+    /// under the same grant (agent access 4.10, 15.7); the direct conversation with them stays hidden. Mistakes caught:
+    /// people filtered more strictly than `search_people` (the window and the tool disagreeing), the hidden direct
+    /// conversation answered through `@person`.
+    @Test func peopleUnderAnAccessAreThePeopleSearchPeopleLists() async throws {
+        // Arrange
+        let fixture = try await Fixture.make()
+        let resolver = fixture.resolver(visibility: .only([Fixture.generalHere]))
+        let ben = ResolvedPerson(userID: TestIDs.user("@ben:fabric.test"), displayName: "Ben Ortiz")
+
+        // Act
+        let byName = await resolver.resolve(person: .name("Ben Ortiz"))
+        let byLocal = await resolver.resolve(person: .localpart("ben"))
+        let byID = await resolver.resolve(person: .userID("@ben:fabric.test"))
+        let listed = try await resolver.people(beginning: "be", limit: 10).map(\.userID)
+        let direct = await resolver.resolve(conversation: .direct(.localpart("ben")))
+        await fixture.store.close()
+
+        // Assert
+        #expect(byName == .person(ben))
+        #expect(byLocal == .person(ben))
+        #expect(byID == .person(ben))
+        #expect(listed.contains(ben.userID))
+        #expect(direct == .notFound)
+    }
+
     /// R12: after `from:` "av" offers the two "Ava Chen"s (their names begin with it) before "Beatrice Avalos" (a later
     /// word does), and the one opened an hour ago first among the Avas; after `in:` "re" offers "Release Train" before
     /// "Design Review" even when only "Design Review" was opened; an empty In popover offers the most used conversation

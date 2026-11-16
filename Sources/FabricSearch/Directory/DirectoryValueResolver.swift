@@ -39,8 +39,13 @@ package enum ConversationVisibility: Sendable, Equatable {
 /// does, then by use (`SearchUseHistory`, `SearchFrecency` at `now`), then alphabetical; the query language's echo
 /// gives each unresolved clause its stable reason (`not_found`, `ambiguous`, `unreadable`).
 ///
-/// A store failure answers `.notFound` (the protocol has no failure case); directory damage is reported to `damage`
-/// first, as `DirectorySearch` reports it.
+/// A directory that cannot be read answers `.lookupFailed`, never `.notFound` (the echo for programs says
+/// `lookup_failed`): nothing is known about the value, so nothing may say it names no one. Directory damage is
+/// reported to `damage` first, as `DirectorySearch` reports it.
+///
+/// People are resolved and listed over the whole account, whatever `visibility` says, as the `search_people` tool lists
+/// them under the same grant (agent access 4.10, 15.7: "People are listed; `direct_conversation` is left out when that
+/// chat is hidden"); `@person` as a conversation still answers only the direct conversations the caller may see.
 ///
 /// ```swift
 /// let resolver = DirectoryValueResolver(readers: readers, account: me, damage: sink, use: NoSearchUse(),
@@ -89,7 +94,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
             found = try await personCandidates(of: value)
         } catch {
             await report(error)
-            return .notFound
+            return .lookupFailed
         }
         switch found.count {
         case 0: return .notFound
@@ -114,7 +119,7 @@ package struct DirectoryValueResolver: SearchValueResolver {
             }
         } catch {
             await report(error)
-            return .notFound
+            return .lookupFailed
         }
     }
 
