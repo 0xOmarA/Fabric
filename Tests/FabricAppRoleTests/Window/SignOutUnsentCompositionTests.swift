@@ -21,9 +21,10 @@ struct SignOutUnsentCompositionTests {
     /// The path every text send into the room starts with.
     static let sendPrefix = SendQueueCompositionTests.sendPrefix
 
-    /// Two refused messages: the question says "2 messages haven't been sent yet. Signing out discards them." before
-    /// what it says about keys. One of them is sent while the question is open; at the press the sign-out goes ahead
-    /// without asking again, and what it discards is the one still unsent.
+    /// A refused message and one queued behind it in the room's lane: the question says "2 messages haven't been sent
+    /// yet. Signing out discards them." before what it says about keys. Both are sent while the question is open (Try
+    /// Again on the refused one, which the server now takes); at the press the sign-out goes ahead without asking
+    /// again, and it discards nothing, as the queue counts at the press.
     @Test func theQuestionCountsUnsentMessagesAndASendThatCompletesMeanwhileIsNotDiscarded() async throws {
         // Arrange
         let open = try await SendQueueCompositionTests.launch()
@@ -31,10 +32,10 @@ struct SignOutUnsentCompositionTests {
         transport.answer(.put, pathPrefix: Self.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Not now"}"#)
         let first = SendQueueCompositionTests.message("first")
         let second = SendQueueCompositionTests.message("second")
-        for send in [first, second] {
-            _ = try await open.session.surface.sends.submit(send, origin: .ui)
-            _ = await SendQueueCompositionTests.item(send.transaction, in: open) { if case .failed = $0.phase { true } else { false } }
-        }
+        _ = try await open.session.surface.sends.submit(first, origin: .ui)
+        _ = await SendQueueCompositionTests.item(first.transaction, in: open) { if case .failed = $0.phase { true } else { false } }
+        _ = try await open.session.surface.sends.submit(second, origin: .ui)
+        _ = await SendQueueCompositionTests.storedItem(second.transaction, in: open)
         let prompts = open.scene.prompts
         prompts.holds = true
         open.window.askToLeave(open.account.key, guest: false)
@@ -42,7 +43,8 @@ struct SignOutUnsentCompositionTests {
         let asked = prompts.confirmations.map(\.detail)
         transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"$delivered:fabric.test"}"#)
         try await open.session.actions.retryOutgoing(first.transaction, in: SendQueueCompositionTests.room)
-        _ = await SendQueueCompositionTests.settledItem(first.transaction, in: open) { if case .sent = $0.phase { true } else { false } }
+        let firstSent = await SendQueueCompositionTests.settledItem(first.transaction, in: open) { if case .sent = $0.phase { true } else { false } }
+        let secondSent = await SendQueueCompositionTests.settledItem(second.transaction, in: open) { if case .sent = $0.phase { true } else { false } }
 
         // Act
         prompts.held.last?.answer(.confirmed)
@@ -54,12 +56,13 @@ struct SignOutUnsentCompositionTests {
         // Assert
         #expect(asked.count == 1)
         #expect(asked.first?.hasPrefix("2 messages haven't been sent yet. Signing out discards them. This Mac's conversations") == true)
+        #expect(firstSent != nil && secondSent != nil)
         #expect(questions == 1)
-        #expect(discarded == [.counted(1)])
+        #expect(discarded == [.counted(0)])
     }
 
     /// One refused message: the question says "1 message hasn't been sent yet. Signing out discards it." Another is
-    /// refused while the question is open; the press does not sign out but asks again with "2 messages", and Cancel
+    /// written while the question is open and waits behind it; the press does not sign out but asks again with "2 messages", and Cancel
     /// there signs nothing out.
     @Test func aSendAddedWhileTheQuestionIsOpenHasItAskedAgain() async throws {
         // Arrange
@@ -75,7 +78,7 @@ struct SignOutUnsentCompositionTests {
         await open.commandsSettled()
         let later = SendQueueCompositionTests.message("later")
         _ = try await open.session.surface.sends.submit(later, origin: .ui)
-        _ = await SendQueueCompositionTests.item(later.transaction, in: open) { if case .failed = $0.phase { true } else { false } }
+        _ = await SendQueueCompositionTests.storedItem(later.transaction, in: open)
 
         // Act
         prompts.held.last?.answer(.confirmed)
