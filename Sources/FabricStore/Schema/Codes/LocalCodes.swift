@@ -65,6 +65,11 @@ package enum OutgoingKind: Int64, PersistedCode, CaseIterable {
     /// An in-room verification event of a flow with another user (EI 1.24): sent on the room's verification lane
     /// and never shown as an echo row or a preview, since the flow itself is what the user sees.
     case verification = 11
+    /// A response to a poll (`org.matrix.msc3381.poll.response`, sync version 13): shown as the poll's own vote while
+    /// queued, never as an echo row or a preview.
+    case pollResponse = 12
+    /// The end of a poll (`org.matrix.msc3381.poll.end`, sync version 13): never an echo row or a preview.
+    case pollEnd = 13
 }
 
 /// `outgoing.target_kind`: what an outgoing item relates to (DC 12.2).

@@ -149,6 +149,12 @@ struct OwnerParts: Sendable {
         case .running(let running): await environment.credentials.attach(context.key, readers: readers, route: .owner(running))
         case .absent: await environment.credentials.attach(context.key, readers: readers, route: .nonOwner(PassiveRefreshRequests()))
         }
+        // Before any loop runs: a program command an older build imported, which this build would not import without
+        // the approval its grant now asks for, is cancelled while it has not left this Mac (agent access 4.2, 4.7).
+        let agentGate = AgentAskImportGate(paths: environment.paths, profile: role.connectionProfile, sealing: context.sealing)
+        await AgentIntentSweep.run(
+            writer: writer, readers: readers, kinds: assembly.kinds, gate: agentGate, account: context.key, context: environment.attention.workContexts,
+            time: environment.time)
         let trigger = ImportTrigger()
         let moments = TrackedFanOut<RefreshMoment>(buffering: .bufferingNewest(64))
         await environment.network.control.ownershipAcquired()
@@ -173,7 +179,8 @@ struct OwnerParts: Sendable {
             submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
             importer: CommandImporter(
                 inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
-                context: environment.attention.workContexts, wallClock: Self.boundClock(context.estimate, time: environment.time)),
+                context: environment.attention.workContexts, wallClock: Self.boundClock(context.estimate, time: environment.time),
+                agentGate: agentGate, account: context.key),
             importTrigger: trigger, importWakeups: TrackedFanOut(buffering: .bufferingNewest(1)),
             drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), refreshMoments: moments,
             firstSegments: FirstSegmentWatch(feed: feed, moments: moments),

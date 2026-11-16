@@ -80,7 +80,7 @@ final class TimelineWindow {
         scheduler = FrameScheduler(source: frames)
         publisher = AttentionPublisher(scheduler: scheduler, clock: clock, sink: recorder)
         announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
-        let layout = TimelineTextLayout(heights: heights, prepared: prepared, names: NoMentionNames(), style: .standard, meter: meter)
+        let layout = TimelineTextLayout(heights: heights, prepared: prepared, style: .standard, meter: meter)
         textLayout = layout
         let publisher = publisher
         let announcer = announcer
@@ -172,4 +172,15 @@ enum TimelineWindowContent {
     case timeline
     /// A thread card, as the main window's right card holds one.
     case threadCard
+}
+
+extension TimelineViewController {
+    /// Whether the rows shown were configured with the room's rules read (`RoomCapabilitiesModel`'s first read, which
+    /// lands after the rows): what the rows offer that the rules decide (Delete, Pin, a preview's fetch) is decided.
+    var roomRulesRead: Bool {
+        guard case .read(let rules) = shownRoomCapabilities else {
+            return false
+        }
+        return rules != RoomCapabilities.notRead(user: rules.user)
+    }
 }

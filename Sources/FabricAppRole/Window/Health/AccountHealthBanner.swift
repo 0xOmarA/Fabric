@@ -64,6 +64,10 @@ package final class AccountHealthBanner {
     package private(set) var heldHealth = DeliveryHealth.healthy
     /// Called whenever `heldHealth` changed.
     package var heldHealthChanged: () -> Void = {}
+    /// The delivery health of the latest read of the board that landed, before the hold: what the hold is timing now.
+    /// Tests wait for it before they move the clock by the hold, since the hold starts when the read lands, not when the
+    /// board changed.
+    package private(set) var lastRead = DeliveryHealth.healthy
     /// The facts as last shown.
     private var delivery = DeliveryHealth.healthy
     /// Every delivery problem as last read, the ones `delivery` hides included.
@@ -230,6 +234,7 @@ package final class AccountHealthBanner {
         guard deliveryReading == reading else {
             return
         }
+        lastRead = facts.delivery
         deliveryDue = hold.read(facts, at: inputs.time.continuousNow)
         showHeld()
     }

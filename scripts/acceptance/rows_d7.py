@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -256,51 +257,25 @@ class Oracle(Lines):
         return self.request({"cmd": command, "args": args}, timeout)
 
 
-class NioHost(Lines):
-    """One nio peer host for the row (Tests/Peers/nio/peer_host.py) with the EI and sync extensions and this row's own."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with EI, sync and this row's own session extension."""
 
     def __init__(self, t: Row):
-        super().__init__(t, [str(PEERS / "nio" / "peer_host.py")], "nio-host")
-        self.extensions = [str(EI), str(PEERS / "sync"), str(self._own(t))]
-        self.count = 0
-
-    @staticmethod
-    def _own(t: Row) -> Path:
         folder = t.folder / "nio-d7"
         folder.mkdir(exist_ok=True)
         (folder / "ext_d7_sessions.py").write_text(NIO_SESSIONS)
-        return folder
-
-    def open(self, user: matrix.User, device_name: str) -> "NioPeer":
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer", "args": {"extensions": self.extensions}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.sync()
-        peer.call("ext_ei_verify_drain")
-        return peer
+        super().__init__(t, (nio_peers.EI, nio_peers.SYNC, folder), peer_class=NioPeer)
 
 
-class NioPeer:
-    """One nio device; its sync is driven by the row, never by nio's own loop (the EI extension syncs by itself)."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user = host, name, user
-        self.device_id = ""
+
+class NioPeer(nio_peers.NioPeer):
+    """The shared device (`nio_peers`); this row's restores and key requests take up to 120 s an answer."""
 
     def call(self, command: str, timeout: float = 120, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+        return super().call(command, timeout, **args)
 
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
 
-    def decrypted(self, room: str) -> Dict[str, str]:
-        """event id -> body of the room messages this peer's syncs delivered and nio decrypted."""
-        with self.host.lock:
-            return {e["data"]["event_id"]: e["data"].get("body") for e in self.host.events
-                    if e.get("peer") == self.name and e.get("event") == "room_message"
-                    and e["data"].get("room_id") == room and e["data"].get("decrypted")}
 
 
 # MARK: The server's view

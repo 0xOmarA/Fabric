@@ -28,7 +28,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
         .toggleLowPriority, .startVideoCall, .startVoiceCall, .shareMyScreen, .nextConversation, .previousConversation,
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
-        .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem, .showUnread, .toggleJoinsAndLeaves, .editLastMessage,
+        .showMainWindow, .showCallWindow, .answerCall, .declineCall, .showFabricHelp, .exportLogs, .reportProblem, .showUnread, .toggleJoinsAndLeaves, .editLastMessage,
         .copyConversationLink, .goToPinned, .goToFirstUnpinned, .verifyPerson, .forgetConversation, .jumpToDate,
         .showThreads, .showMentions,
     ]
@@ -76,6 +76,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .leaveConversation: return .leaveRoom
         case .showMainWindow: return .showMainWindow
         case .showCallWindow: return .showCallWindow
+        case .answerCall: return .answerCall
+        case .declineCall: return .declineCall
         case .showFabricHelp: return .help
         case .exportLogs: return .exportLogs
         case .reportProblem: return .reportProblem
@@ -193,6 +195,10 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func showMainWindow(_ sender: Any?) { run(.showMainWindow, sender) }
     /// Window › Call Window.
     @objc package func showCallWindow(_ sender: Any?) { run(.showCallWindow, sender) }
+    /// Window › Answer Call.
+    @objc package func answerCall(_ sender: Any?) { run(.answerCall, sender) }
+    /// Window › Decline Call.
+    @objc package func declineCall(_ sender: Any?) { run(.declineCall, sender) }
     /// Help › Fabric Help.
     @objc package func showFabricHelp(_ sender: Any?) { run(.showFabricHelp, sender) }
     /// Help › Export Logs….

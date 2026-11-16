@@ -155,6 +155,9 @@ package final class CallSurfaceCoordinator {
     private var closing: Set<RoomId> = []
     /// The open ring panels.
     private var rings: [RoomId: RingMirrorPanel] = [:]
+    /// The calls whose ring VoiceOver was told of, by room: each ring is announced once, not again when its mirror
+    /// returns after Fabric was in the background or when its content changes.
+    private var announced: [RoomId: CallID] = [:]
     /// When each room's call connected, on the dependencies' clock.
     private var connectedAt: [RoomId: ClockReading] = [:]
     /// The clock of the dependencies' time.
@@ -207,6 +210,15 @@ package final class CallSurfaceCoordinator {
     /// The rooms whose ring is mirrored in a panel now, in room order.
     package var ringRooms: [RoomId] {
         rings.keys.sorted { $0.rawValue < $1.rawValue }
+    }
+
+    /// The rooms whose call rings for the user now, in room order: a presented invite not yet answered or declined,
+    /// with its room's facts read where the coordinator waits for them. `answerable` keeps only those the room lets the
+    /// user answer (3.25.5's answering fact). Answer Call and Decline Call in the Window menu act on these, whether or not
+    /// the mirror shows.
+    package func ringingRooms(answerable: Bool) -> [RoomId] {
+        facts.values.filter { $0.isRinging && isReady($0.room) && (!answerable || roomFacts[$0.room]?.answering != false) }.map(\.room)
+            .sorted { $0.rawValue < $1.rawValue }
     }
 
     /// The call window of `room`.
@@ -461,6 +473,7 @@ package final class CallSurfaceCoordinator {
     /// Forgets everything about the call of `room`.
     private func forget(_ room: RoomId) {
         facts[room] = nil
+        announced[room] = nil
         roomFacts[room] = nil
         retained.remove(room)
         closed.remove(room)
@@ -510,6 +523,19 @@ package final class CallSurfaceCoordinator {
         rings[room] = panel
         panel.place(ringAnchor(), display: dependencies.display)
         panel.present(dependencies.display)
+        announce(content, name: name, from: panel)
+    }
+
+    /// Tells VoiceOver once that a call rings, who calls and how ("Voice call from Ava Chen", 3.25.3), at high priority
+    /// so a person typing elsewhere hears it at once: the mirror is a panel VoiceOver does not move to by itself.
+    private func announce(_ content: RingMirrorContent, name: UserText, from panel: RingMirrorPanel) {
+        let room = content.facts.room
+        let call = content.facts.call
+        guard announced[room] != call, let element = panel.panel.contentView else {
+            return
+        }
+        announced[room] = call
+        dependencies.poster.announce(content.kind.announcement(name), priority: .high, from: element)
     }
 
     /// Places every open ring mirror again (3.25.3): where `ringAnchor` says now, or at `anchor`. The main window calls it

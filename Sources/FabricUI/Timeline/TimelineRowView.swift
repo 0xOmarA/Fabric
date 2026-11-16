@@ -33,8 +33,8 @@ package final class TimelineRowView: NSTableRowView {
     /// the row's actions.
     private let fixButton = RowFixButton()
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
-    /// the failure glyph (DESIGN 3.12.5).
-    private let failureLine = NSAccessibilityElement()
+    /// the failure glyph (DESIGN 3.12.5), framed where the row draws the line now.
+    private lazy var failureLine = DrawnGroupElement(view: self) { ($0 as? TimelineRowView)?.failureLineFrame ?? .zero }
     /// The failure line's frame in the row's coordinates.
     private var failureLineFrame = NSRect.zero
     /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08); not an element of its own either.
@@ -43,6 +43,8 @@ package final class TimelineRowView: NSTableRowView {
     private let glyphButton = KeyStopButton()
     /// The link after a notice's words (`RowDrawing.inlineAction`): Show Message, or Encryption Settings….
     private let inlineActionButton = KeyStopButton()
+    /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
+    var pollButtons: [PollOptionButton] = []
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
     /// The avatar of a run's first row.
@@ -168,7 +170,6 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.action = #selector(inlineFix(_:))
         fixButton.act = { [weak self] in self?.configuration.flatMap { SendingFixes.of($0.item)?.inline } }
         fixButton.hideFromVoiceOver(because: .rowAction)
-        failureLine.setAccessibilityRole(.group)
         failureLine.setAccessibilityParent(self)
         failureLine.setAccessibilityChildren([glyphButton])
         deleteButton.isBordered = false
@@ -302,7 +303,7 @@ package final class TimelineRowView: NSTableRowView {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
-        ] + previewCards
+        ] + previewCards + pollButtons
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -655,6 +656,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
+        layoutPollOptions(drawing.pollOptions)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
         let bodyBottom =
@@ -688,7 +690,7 @@ package final class TimelineRowView: NSTableRowView {
             return false
         }
         switch TimelineRowMetrics.kind(of: item) {
-        case .message, .echo, .media, .file, .notice: return true
+        case .message, .echo, .media, .file, .notice, .poll: return true
         case .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }
@@ -735,7 +737,6 @@ package final class TimelineRowView: NSTableRowView {
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
         failureLineFrame = LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) })
         failureLine.setAccessibilityParent(accessibilityHost)
-        failureLine.setAccessibilityFrameInParentSpace(accessibilityHost.convert(failureLineFrame, from: self))
         glyphButton.setAccessibilityParent(failureLine)
     }
 
@@ -787,6 +788,9 @@ package final class TimelineRowView: NSTableRowView {
         profileButton.isHidden = true
         profileButton.setHovering(false)
         profilePerson = nil
+        for button in pollButtons {
+            button.isHidden = true
+        }
         jumpFlash = nil
         jumpOptions = nil
         messageText.matches = []
@@ -1007,6 +1011,7 @@ package final class TimelineRowView: NSTableRowView {
                 return true
             }
         }
+        actions += pollVoteActions
         if openableQuote != nil {
             actions.append(
                 NSAccessibilityCustomAction(name: L10n.actionsShowOriginal()) { [weak self] in
@@ -1044,7 +1049,6 @@ package final class TimelineRowView: NSTableRowView {
         }
         if !glyphButton.isHidden {
             failureLine.setAccessibilityParent(host)
-            failureLine.setAccessibilityFrameInParentSpace(host.convert(failureLineFrame, from: self))
             children.append(failureLine)
         }
         if !pills.isHidden {

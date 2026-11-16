@@ -139,7 +139,7 @@ private enum ShareRig {
         switch result {
         case .next(let step, _): .next(step)
         case .succeeded: .succeeded
-        case .awaitObservation, .park, .failed: .other
+        case .nextAfter, .awaitObservation, .park, .failed: .other
         }
     }
 
@@ -277,5 +277,10 @@ private struct NoRoomFacts: RoomFactsSource {
     /// Unknown.
     func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
         .unknown(.notYetLoaded)
+    }
+
+    /// No refresh: these fixed facts never leave a room waiting for one.
+    func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        nil
     }
 }

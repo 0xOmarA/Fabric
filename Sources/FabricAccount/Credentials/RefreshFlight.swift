@@ -19,9 +19,13 @@ final class RefreshFlight: Sendable {
     let ended = WakeSignal()
     /// The parked callers, or the outcome once the flight ended.
     private let state = Mutex(FlightState.running([]))
+    /// Notified each time a caller parks on the flight (`TokenRefresher.joinChanges`).
+    private let joined: WakeSignal
 
-    /// A flight that is running.
-    init() {}
+    /// A flight that is running, notifying `joined` as callers park on it.
+    init(joined: WakeSignal) {
+        self.joined = joined
+    }
 
     /// The flight's outcome: at once when it already ended, otherwise once the running caller finishes it. The wait
     /// ignores the caller's cancellation: the refresh it joined still ends, and its outcome is what the caller reports.
@@ -31,6 +35,7 @@ final class RefreshFlight: Sendable {
                 switch state {
                 case .running(let waiters):
                     state = .running(waiters + [resumer])
+                    joined.notify()
                     return nil
                 case .ended(let outcome):
                     return outcome
@@ -38,6 +43,16 @@ final class RefreshFlight: Sendable {
             }
             if let ended {
                 resumer.resume(returning: ended)
+            }
+        }
+    }
+
+    /// The callers parked on the flight now; none once it ended.
+    var parked: Int {
+        state.withLock { state in
+            switch state {
+            case .running(let waiters): waiters.count
+            case .ended: 0
             }
         }
     }

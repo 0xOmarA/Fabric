@@ -144,6 +144,15 @@ nonisolated package enum AccountFormCopy {
     package static let zoom = "Zoom"
     /// The Photo sheet's picture, as VoiceOver names it; its arrow keys move it inside the circle.
     package static let photoPosition = "Photo position"
+    /// The Photo sheet picture's actions that move it inside the circle, as VoiceOver's Actions rotor offers them; the
+    /// arrow keys do the same.
+    package static let photoMoveUp = "Move Up"
+    /// Moves the picture down.
+    package static let photoMoveDown = "Move Down"
+    /// Moves the picture left.
+    package static let photoMoveLeft = "Move Left"
+    /// Moves the picture right.
+    package static let photoMoveRight = "Move Right"
     /// The Photo sheet's Save.
     package static let save = "Save"
     /// The help line of a server-managed photo.
@@ -997,10 +1006,12 @@ private struct StatusFieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
-            TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
-                .frame(width: PreferencesRows.measure).padding(.top, 6)
-                .onSubmit(save)
-                .onExitCommand { draft.revert() }
+            PrefsTextField(
+                label: AccountFormCopy.status, placeholder: AccountFormCopy.statusPlaceholder, text: $draft.text, focused: $focused, submit: save,
+                exit: { draft.revert() }
+            )
+            .prefsField(focused: focused)
+            .frame(width: PreferencesRows.measure).padding(.top, 6)
                 .onChange(of: focused) { _, isFocused in
                     if !isFocused {
                         save()
@@ -1265,8 +1276,11 @@ package enum SettingsPaneViews {
     }
 
     /// Storage.
-    package static func storage(_ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void) -> AnyView {
-        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll))
+    package static func storage(
+        _ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void,
+        remeasure: @escaping (AccountKey) -> Void = { _ in }
+    ) -> AnyView {
+        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure))
     }
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).
