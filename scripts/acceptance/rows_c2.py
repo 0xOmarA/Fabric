@@ -30,6 +30,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import kit
 import matrix
 import steps
 from kit import App, Fail, Row, row
@@ -297,6 +298,7 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     choose = t.choose_files()
     chooser = Path(choose["FABRIC_SUITE_CHOOSE"])
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch(agent=False, extra_env=choose)
 
     class Through:
@@ -491,7 +493,7 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
     # The test's own secrets and message bodies stay out of the unified log.
     # One read of the app's entries, searched here, so no secret goes on a command line; a hit names where it was
     # logged, never the entry's text.
-    entries = t.log(f"processIdentifier == {app.pid}")
+    entries = t.leak_scan.checked_entries([app.pid])
     secrets_and_bodies = [(token, "alice's access token") for token in tokens] + [
         (sent[k].name, f"the {k}'s file name (its message body)") for k in sent]
     leaks = []

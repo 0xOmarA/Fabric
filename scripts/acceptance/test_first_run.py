@@ -88,7 +88,7 @@ class Window:
 
     def texts(self) -> List[str]:
         if self.changing() and self.windowless:
-            return []
+            raise kit.ReadFailed("texts", 2, "no windows")
         page = self.page()
         if page is None:
             return ["Home"]
@@ -96,7 +96,7 @@ class Window:
 
     def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
         if self.changing() and self.windowless:
-            return []
+            raise kit.ReadFailed(f"tree {depth}", 2, "no windows")
         frame = [{"role": "AXWindow", "title": "Home"}] + ([{"role": "AXSheet"}] if self.sheet() else [])
         return frame + (self.drawn() if depth > 1 else [])
 
@@ -127,9 +127,12 @@ class Row:
     def wait(self, what: str, predicate: Callable[[], Any], timeout: float, interval: float = 0.25) -> Any:
         deadline = self.clock.now + timeout
         while True:
-            value = predicate()
-            if value:
-                return value
+            try:
+                value = predicate()
+                if value:
+                    return value
+            except kit.ReadFailed:
+                pass
             if self.clock.now > deadline:
                 raise kit.Fail(f"{what} did not happen within {timeout:g} s")
             self.clock.now += interval

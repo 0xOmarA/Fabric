@@ -67,7 +67,7 @@ def set_text(t: Row, app: kit.App, label: str, value: str, secure: bool = False,
 
 
 def shows(app: kit.App, text: str) -> bool:
-    return steps.shows(app, text)
+    return steps.shows_anywhere(app, text)
 
 
 # MARK: Settings > Account information

@@ -154,16 +154,24 @@ MENU_UNREACHABLE = ("File menu commands that act on the window do nothing in a t
                     "(b10.md)")
 
 
-def open_by_address(t: Row, app: kit.App, address: str) -> bool:
-    """File › Browse Public Rooms…, the address, Open; False when the sheet never opens (MENU_UNREACHABLE)."""
+def open_by_address(t: Row, app: kit.App, address: str) -> None:
+    """Browse Public Rooms…, the address, Open. File › Browse Public Rooms… first; a test copy that is not frontmost
+    drops that menu bar command (MENU_UNREACHABLE), so then the rail's Create menu through the in-app step, as B15
+    opens the directory. Fails when neither opens it: a guest check that could not be reached is never passed."""
+    field = "#room:example.org"
     app.menu("File/Browse Public Rooms…")
     try:
-        t.wait("Browse Public Rooms' address box", lambda: app.find(role="AXTextField", label="#room:example.org"), 20)
+        t.wait("Browse Public Rooms' address box", lambda: app.find(role="AXTextField", label=field), 20)
     except Fail:
-        return False
-    app.set("role=AXTextField;label=#room:example.org", address)
+        t.note(f"File › Browse Public Rooms… opened nothing ({MENU_UNREACHABLE}); the rail's Create menu instead")
+        try:
+            app.in_app_menu("role=AXButton;exact=Create", "Browse Public Rooms…", "the rail's Create menu")
+        except Fail as failure:
+            raise Fail(f"blocked: Browse Public Rooms… could not be opened: the menu bar command is dropped in a test "
+                       f"copy, and the rail's Create menu answered: {failure}") from None
+        t.wait("Browse Public Rooms' address box", lambda: app.find(role="AXTextField", label=field), 30)
+    app.set(f"role=AXTextField;label={field}", address)
     app.press("role=AXButton;exact=Open")
-    return True
 
 
 def open_account_information(t: Row, app: kit.App, anchor: str) -> None:
@@ -281,22 +289,13 @@ def guest_row(t: Row) -> None:
     t.note(f"the name typed on the guest page, “{name}”, is {guest}'s display name on the server")
 
     # 2. A room that allows guests, joined by its address, and a message each way.
-    by_address = open_by_address(t, app, f"#{open_alias}:localhost")
-    if by_address:
-        app.wait_for(f"the preview's Join of “{open_name}”", 30, role="AXButton", exact="Join")
-        app.press("role=AXButton;exact=Join")
-        how = f"by its address #{open_alias}:localhost from Browse Public Rooms and the preview's Join, with no invitation"
-    else:
-        t.note(f"not reachable yet: Browse Public Rooms… never opened ({MENU_UNREACHABLE}); the guest joins by invitation")
-        alice.invite(room, guest)
-        steps.wait_shows(t, app, open_name, timeout=30)
-        app.select(f"role=AXCell;label={open_name}")
-        app.wait_for(f"the Accept button of “{open_name}”", 20, role="AXButton", exact="Accept")
-        app.press("role=AXButton;exact=Accept")
-        how = "by the invitation's Accept"
+    open_by_address(t, app, f"#{open_alias}:localhost")
+    app.wait_for(f"the preview's Join of “{open_name}”", 30, role="AXButton", exact="Join")
+    app.press("role=AXButton;exact=Join")
+    how = f"by its address #{open_alias}:localhost from Browse Public Rooms and the preview's Join, with no invitation"
     t.wait(f"the server to show {guest} joined to “{open_name}”", lambda: alice.membership(room, guest) == "join", 30)
     t.note(f"{how}: alice sees {guest} joined to “{open_name}”, whose guest access is can_join")
-    steps.wait_shows(t, app, f"hello guests {tag}", timeout=30)
+    steps.wait_transcript_shows(t, app, open_name, f"hello guests {tag}", timeout=30)
     app.wait_for(f"the composer of “{open_name}”", 20, role="AXTextArea", label="Message")
     text = f"a guest writes {secrets.token_hex(3)}"
     app.set("role=AXTextArea;label=Message", text)
@@ -306,57 +305,45 @@ def guest_row(t: Row) -> None:
 
     # 3. What a guest may not do. A public room that does not allow guests: its join is refused and said so.
     refusal = "This room doesn't allow guests."
-    if not by_address and is_synapse(server):
-        # Synapse refuses a guest's join of a room without guest access even when the guest is invited, so the
-        # invitation's Accept stands in for the address there.
-        t.note(f"not reachable yet: New Group or Room…'s explanation ({MENU_UNREACHABLE})")
-        alice.invite(closed, guest)
-        steps.wait_shows(t, app, closed_name, timeout=30)
-        app.select(f"role=AXCell;label={closed_name}")
-        offered = findings.within(f"the Accept button of “{closed_name}”",
-                                  lambda: app.find(role="AXButton", exact="Accept"), 20)
-        if offered:
-            app.press("role=AXButton;exact=Accept")
-        said = findings.within(f"the window to say “{refusal}”", lambda: shows(app, refusal), 30)
-        membership = alice.membership(closed, guest)
-        findings.check(said and membership == "invite",
-                       f"a guest invited to “{closed_name}”, a public room without guest access: "
-                       f"{'Accept was offered and pressed; ' if offered else 'no Accept was offered; '}the window "
-                       f"{'says' if said else 'never says'} “{refusal}”; Synapse shows the guest's membership as "
-                       f"{membership or 'none'}")
-    elif not by_address:
-        t.note(f"not reachable yet: the join of a public room without guest access by its address, and New Group or "
-               f"Room…'s explanation ({MENU_UNREACHABLE}); an invitation is no test on tuwunel, which lets an invited "
-               f"guest join such a room")
-    else:
-        open_by_address(t, app, f"#{closed_alias}:localhost")
-        seen = findings.within(f"the preview of “{closed_name}”: its Join or “{refusal}”",
-                               lambda: app.find(role="AXButton", exact="Join") or shows(app, refusal), 30)
-        offered_join = bool(app.find(role="AXButton", exact="Join"))
-        if seen and offered_join:
-            app.press("role=AXButton;exact=Join")
-        said = findings.within(f"the window to say “{refusal}”", lambda: shows(app, refusal), 30)
-        membership = alice.membership(closed, guest)
-        findings.check(said and membership in (None, "leave"),
-                       f"a guest's join of “{closed_name}”, a public room without guest access: "
-                       f"{'the preview offered Join, and after it ' if offered_join else 'the preview offered no Join; '}"
-                       f"the window {'says' if said else 'never says'} “{refusal}”; the server shows the guest's membership "
-                       f"as {membership or 'none'}")
-        #    New Group or Room… explains instead of creating. The refusal above is an alert on the window, which stays
-        #    until it is answered; a second explanation would wait behind it, unseen, so it is answered first.
-        if said and app.find(role="AXButton", exact="OK"):
-            app.press("role=AXButton;exact=OK")
-            findings.within(f"the alert saying “{refusal}” to close", lambda: not shows(app, refusal), 10)
-        app.menu("File/New Group or Room…")
-        explained = findings.within("the window's explanation that a guest can't create rooms",
-                                    lambda: shows(app, "Guest accounts can't create rooms."), 20)
-        findings.check(explained and not app.find(label="New group or room"),
-                       "New Group or Room… says “Guest accounts can't create rooms.” and opens no creation sheet (seen in "
-                       "the window only)" if explained else "New Group or Room… did not say “Guest accounts can't create rooms.”")
-        for button in ("OK", "Not Now"):
-            if app.find(role="AXButton", exact=button):
-                app.press(f"role=AXButton;exact={button}")
-                break
+    open_by_address(t, app, f"#{closed_alias}:localhost")
+    seen = findings.within(f"the preview of “{closed_name}”: its Join or “{refusal}”",
+                           lambda: app.find(role="AXButton", exact="Join") or shows(app, refusal), 30)
+    offered_join = bool(app.find(role="AXButton", exact="Join"))
+    if seen and offered_join:
+        app.press("role=AXButton;exact=Join")
+    said = findings.within(f"the window to say “{refusal}”", lambda: shows(app, refusal), 30)
+    membership = alice.membership(closed, guest)
+    findings.check(said and membership in (None, "leave"),
+                   f"a guest's join of “{closed_name}”, a public room without guest access: "
+                   f"{'the preview offered Join, and after it ' if offered_join else 'the preview offered no Join; '}"
+                   f"the window {'says' if said else 'never says'} “{refusal}”; the server shows the guest's membership "
+                   f"as {membership or 'none'}")
+    #    New Group or Room… explains instead of creating. The refusal above is an alert on the window, which stays
+    #    until it is answered; a second explanation would wait behind it, unseen, so it is answered first.
+    if said and app.find(role="AXButton", exact="OK"):
+        app.press("role=AXButton;exact=OK")
+        findings.within(f"the alert saying “{refusal}” to close", lambda: not shows(app, refusal), 10)
+    explanation = "Guest accounts can't create rooms."
+    app.menu("File/New Group or Room…")
+    explained = findings.within("the window's explanation that a guest can't create rooms",
+                                lambda: shows(app, explanation), 20)
+    if not explained:
+        # The menu bar command is dropped in a test copy that is not frontmost (MENU_UNREACHABLE): the rail's Create
+        # menu through the in-app step, or a finding that names why the check was not reached.
+        try:
+            app.in_app_menu("role=AXButton;exact=Create", "New Group or Room…", "the rail's Create menu")
+            explained = findings.within("the window's explanation that a guest can't create rooms, from the rail's "
+                                        "Create menu", lambda: shows(app, explanation), 20)
+        except Fail as failure:
+            findings.check(False, f"New Group or Room… could not be reached: the menu bar command is dropped in a "
+                                  f"test copy and the rail's Create menu answered: {failure}")
+    findings.check(explained and not app.find(label="New group or room"),
+                   "New Group or Room… says “Guest accounts can't create rooms.” and opens no creation sheet (seen in "
+                   "the window only)" if explained else "New Group or Room… did not say “Guest accounts can't create rooms.”")
+    for button in ("OK", "Not Now"):
+        if app.find(role="AXButton", exact=button):
+            app.press(f"role=AXButton;exact={button}")
+            break
     #    Account information offers nothing a guest cannot use.
     open_account_information(t, app, "Create Account…")
     tree = app.tree()
