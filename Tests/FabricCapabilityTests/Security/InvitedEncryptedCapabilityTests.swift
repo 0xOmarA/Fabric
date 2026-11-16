@@ -16,6 +16,10 @@ import Testing
 struct InvitedEncryptedCapabilityTests {
     /// The words Alice sends.
     static let words = "on my way, never in clear"
+    /// The name of Alice's held syncs: from just before she accepts until her message is at the server, so all her app
+    /// knows of the room when it sends is the invitation and what it reads from the server itself, never the join's sync
+    /// (the long poll in flight when the hold begins is woken first by another invitation).
+    static let heldSyncs = "Alice's syncs after the invitation"
 
     /// The room is encrypted from its creation, so the invitation's stripped state shows it.
     @Test(arguments: HomeserverKind.allCases) func anInvitationThatShowsEncryptionIsAnsweredOnlyEncrypted(on server: HomeserverKind) async throws {
@@ -62,14 +66,20 @@ struct InvitedEncryptedCapabilityTests {
         _ room: RoomId, as alice: TestAccount, app: CapabilityApp, scenario: CapabilityScenario, reader: TestAccount
     ) async throws -> [CapabilityStoredEvent] {
         let bar = try await app.openInvite(room)
+        let server = scenario.server
+        let held = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: heldSyncs, until: .release))
+        _ = try await server.createRoom(as: reader, CapabilityRoomSetup(name: "Wakes the long poll in flight", invite: [alice.userID]))
+        _ = try await app.listener.awaitPending(.holdsNamed(heldSyncs), .atLeast(1))
         await app.act { bar.accept(nil) }
         try await app.settle("the composer in the bar's place") { (try? app.window.pane.standing) == .composer }
         try await app.send(words)
-        let server = scenario.server
-        try await app.settle("her message at the server", untilAsync: {
+        try await app.settle("her message at the server while her syncs are held", untilAsync: {
             (try? await server.storedEvents(of: room, as: reader))?.contains { $0.sender == alice.userID && $0.stateKey == nil } == true
         })
-        return try await server.storedEvents(of: room, as: reader).filter { $0.sender == alice.userID && $0.stateKey == nil }
+        let stored = try await server.storedEvents(of: room, as: reader).filter { $0.sender == alice.userID && $0.stateKey == nil }
+        try await app.listener.removeRule(held)
+        _ = try await app.listener.release(name: heldSyncs)
+        return stored
     }
 
     /// The server holds one event from Alice, `m.room.encrypted`, showing nothing beyond the envelope.
