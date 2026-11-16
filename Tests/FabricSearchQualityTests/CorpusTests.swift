@@ -17,10 +17,15 @@ struct CorpusTests {
         let again = CorpusGenerator.make(messageCount: 3_000, seed: 7)
         let other = CorpusGenerator.make(messageCount: 3_000, seed: 8)
 
+        let texts = Self.fillerTexts(first)
+        let otherTexts = Self.fillerTexts(other)
+        let alike = zip(texts, otherTexts).filter { $0 == $1 }.count
+
         // Assert
         #expect(first.messages == again.messages)
         #expect(first.people == again.people)
-        #expect(first.messages != other.messages)
+        #expect(texts.count == otherTexts.count)
+        #expect(alike * 5 < texts.count, "\(alike) of \(texts.count) filler texts are the same under seeds 7 and 8")
         #expect(Self.planted(first) == Self.planted(other))
     }
 
@@ -200,6 +205,11 @@ struct CorpusTests {
         #expect(names.contains("Daniel Kim"))
         #expect(corpus.conversations.contains { $0.openDays >= 3 } && corpus.conversations.contains { $0.openDays == 0 })
         #expect(corpus.messages.map(\.time) == corpus.messages.map(\.time).sorted())
+    }
+
+    /// The filler texts of `corpus`, oldest first.
+    private static func fillerTexts(_ corpus: Corpus) -> [String] {
+        corpus.messages.filter { $0.id.raw.hasPrefix("f") }.map(\.text)
     }
 
     /// The planted messages of `corpus`, in order.
