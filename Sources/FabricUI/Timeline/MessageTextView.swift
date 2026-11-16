@@ -42,7 +42,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// The lines drawn, once prepared.
     private var prepared: PreparedText?
     /// The accessibility elements of the shown text's links and pills, kept while it shows (`regionElements`).
-    private var regions: (text: PreparedText, elements: [(InteractiveRegion, TextRegionElement)])?
+    private var regions: (text: PreparedText, revealed: Set<SpoilerID>, elements: [(InteractiveRegion, TextRegionElement)])?
     /// The selected text.
     private var selection = TextSelection.none
     /// The spoilers revealed in this message.
@@ -115,9 +115,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
 
     /// The link or pill under `point` (window coordinates), if any: a message's context menu opened there leads with it.
+    /// One under a covered spoiler is none, so the menu offers nothing the person has not seen.
     package func linkTarget(at point: CGPoint) -> RegionTarget? {
         let local = convert(point, from: nil)
-        guard let prepared, let region = prepared.region(at: LayoutPoint(x: local.x, y: local.y)) else {
+        guard let prepared, let region = prepared.region(at: LayoutPoint(x: local.x, y: local.y), revealed: revealed) else {
             return nil
         }
         switch region.target {
@@ -194,12 +195,12 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         return prepared.underline(of: prepared.interactiveRegions[hoveredLink]).map(\.cgRect)
     }
 
-    /// The region under `point` (window coordinates) that a click there reaches, if any: not a spoiler already revealed
-    /// (its click selects), not under something lying over the text.
+    /// The region under `point` (window coordinates) that a click there reaches, if any (`PreparedText.region(at:revealed:)`):
+    /// a covered spoiler before the link inside it, never a spoiler already revealed (its click selects), not under
+    /// something lying over the text.
     private func reachableRegion(at point: CGPoint) -> Int? {
         let local = convert(point, from: nil)
-        guard let prepared, let index = prepared.interactiveRegions.firstIndex(where: { $0.contains(LayoutPoint(x: local.x, y: local.y)) }),
-            !isRevealedSpoilerRegion(prepared.interactiveRegions[index]), receivesClick(at: point)
+        guard let prepared, let index = prepared.regionIndex(at: LayoutPoint(x: local.x, y: local.y), revealed: revealed), receivesClick(at: point)
         else {
             return nil
         }
@@ -664,7 +665,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             return
         }
         let point = layoutPoint(of: event)
-        if let region = prepared.region(at: point), !isRevealedSpoilerRegion(region) {
+        if let region = prepared.region(at: point, revealed: revealed) {
             press = .region(region.target, start: point)
             return
         }
@@ -765,17 +766,23 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             regions = nil
             return []
         }
-        if regions?.text !== prepared {
+        if regions?.text !== prepared || regions?.revealed != revealed {
+            let shown = revealed
             let made = prepared.interactiveRegions.compactMap { region -> (InteractiveRegion, TextRegionElement)? in
                 switch region.target {
                 case .link, .mention:
+                    // A link or pill under a covered spoiler is no element: VoiceOver would read and press what the
+                    // person has not chosen to see.
+                    guard !Self.isCovered(region, in: prepared, revealed: shown) else {
+                        return nil
+                    }
                     let rect = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
                     return (region, TextRegionElement(label: prepared.text(in: region.range), target: region.target, rect: rect, view: self))
                 case .spoiler, .disclosure:
                     return nil
                 }
             }
-            regions = (prepared, made)
+            regions = (prepared, revealed, made)
         }
         let elements = regions?.elements.map(\.1) ?? []
         for element in elements {
@@ -795,12 +802,18 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         pasteboard.setString(prepared.text(in: range), forType: .string)
     }
 
-    /// Whether a click lands on a spoiler already revealed, which then selects text instead.
-    private func isRevealedSpoilerRegion(_ region: InteractiveRegion) -> Bool {
-        guard case .spoiler(let spoiler) = region.target else {
+    /// Whether `region` lies under a spoiler `revealed` does not hold: a press at the middle of its first rectangle
+    /// reaches a covered spoiler.
+    private static func isCovered(_ region: InteractiveRegion, in prepared: PreparedText, revealed: Set<SpoilerID>) -> Bool {
+        guard let rect = region.rects.first,
+            let reached = prepared.region(at: LayoutPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2), revealed: revealed)
+        else {
             return false
         }
-        return revealed.contains(spoiler)
+        if case .spoiler = reached.target {
+            return true
+        }
+        return false
     }
 
     /// The event's location in the text's coordinates.
