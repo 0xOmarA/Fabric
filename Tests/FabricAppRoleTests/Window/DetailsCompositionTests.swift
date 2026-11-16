@@ -280,8 +280,6 @@ struct DetailsPersonPageTests {
         let openPage = { (afterDraft: Bool) async throws -> ProfileBodyView in
             window.perform(.toggleInspector)
             _ = await bench.scene.rest()
-            // One press opens the details, also right after the New Message draft closed, before the conversation's
-            // facts were read again.
             #expect(window.details.sheet != nil || window.details.opening != nil, "after the draft: \(afterDraft)")
             await bench.scene.settle { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == alice } == true }
             let sheet = try #require(window.details.sheet)
