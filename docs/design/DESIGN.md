@@ -15813,7 +15813,12 @@ Again's Cancel closing the sheet once).
   methods as on the method page (3.22.5): the browser buttons, the "OR" divider and the password field. Primary: Sign
   In, which over an empty password refuses it ("Enter your password.") and sends nothing; Cancel at its foot closes
   the sheet (also on a server that offers no method) and leaves the account soft logged out with its banner, and
-  while an attempt runs the page is busy and Cancel stops the attempt. Check: `escapeClosesEveryFormSheet`. When an
+  while an attempt runs the page is busy and Cancel stops the attempt. Once the server accepted, the status line reads
+  "Checking that this is still your Mac's session…" while Fabric checks that the session is still this Mac's device;
+  when that check fails for a reason that can pass it reads "Couldn't reach example.org. Trying again…" and the check
+  goes again on the app's growing pause until it is answered, and Cancel still stops it. Nothing ends this Mac's
+  session except an answer that proves another account or another device (EI 1.11 in 30-e2ee-and-identity.md). Check:
+  `checkingTheDeviceIsShownAndCancelStopsIt`, `escapeClosesEveryFormSheet`. When an
   app's request started it (an intent of agent-access origin), the sheet shows the "Requested by" block of 3.24 "Agent-started parks" above the method, so
   the user knows an app asked before typing a password (CR-W14-30). A refused password is a refusal of input under the
   field. Check: `reauthAndVerificationSheetsSayWhichAppAsked`; renders with and without the block.
