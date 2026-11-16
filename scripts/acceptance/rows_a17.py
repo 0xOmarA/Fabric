@@ -110,8 +110,14 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
             raise Fail(f"step 1: a click on Try Again of “{text}”, made from another app, sent the message again: that "
                        "click may only bring the window forward")
         time.sleep(0.25)
+    # The 3 s of nothing count only from reads that worked: the proxy did see the refused sends, and the room's whole
+    # history, read back to its beginning, holds no copy of the text.
+    absent, why = author.text_absent(room, text)
+    if proxy.refusals == 0 or not absent:
+        raise Fail(f"step 1: the proxy saw {proxy.refusals} refused send(s) and the room's history: {why}, so “sent "
+                   f"nothing” after the click on Try Again cannot be vouched for")
     t.note(f"step 1: a real click on Try Again at {point} of the failure line, from another app, sent nothing in 3 s "
-           "(no send reached the proxy)")
+           f"(no send reached the proxy, which had refused {proxy.refusals}; {why})")
     cell = message_cell(app, text)
     actions = [a for a in (cell or {}).get("actions", []) if a == "Try Again"]
     if not actions:
@@ -144,7 +150,7 @@ def leave_nothing_failed(t: Row, app: kit.App, text_prefix: str) -> None:
 def open_settings_tab(t: Row, app: kit.App, name: str) -> None:
     """Details › Settings of `name`, as row B11 opens them, with waits long enough for a loaded Mac."""
     app.select(f"role=AXCell;label={name}")
-    app.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
+    steps.wait_open(t, app, name, 60)
     try:
         b11.open_details(t, app, name)
     except Fail:
@@ -171,11 +177,17 @@ def save_changes_after_refusal(t: Row, app: kit.App, room: str, name: str, admin
     t.wait("Save Changes to be enabled", lambda: (app.find(role="AXButton", exact="Save Changes") or {}).get("enabled"), 10)
     app.click("role=AXButton;exact=Save Changes")
     refused_until = time.monotonic() + 3
+    current = None
     while time.monotonic() < refused_until:
-        if (b11.state(admin, room, "m.room.name") or {}).get("name") == renamed:
+        current = (b11.state(admin, room, "m.room.name") or {}).get("name")
+        if current == renamed:
             raise Fail(f"step 2: a click on Save Changes, made from another app, renamed the room to “{renamed}”: that "
                        "click may only bring the window forward")
         time.sleep(0.25)
+    # The reads that saw no rename must have read the room's name: the one it had before.
+    if current != name:
+        raise Fail(f"step 2: the server's m.room.name read “{current}” during the 3 s, not the room's name “{name}”, so "
+                   f"“saved nothing” cannot be vouched for")
     if not app.find(role="AXButton", exact="Save Changes"):
         raise Fail("step 2: a click on Save Changes, made from another app, closed the Name sheet")
     t.note("step 2: a real click on Save Changes from another app saved nothing in 3 s and the sheet stayed")
@@ -202,7 +214,7 @@ def a17(t: Row) -> None:
     alice.join(second)
     steps.wait_shows_anywhere(t, app, SECOND, timeout=30)
     app.select(f"role=AXCell;label={SECOND}")
-    app.wait_for(f"the composer of “{SECOND}”", 30, role="AXTextArea", label=SECOND)
+    steps.wait_open(t, app, SECOND, 30)
     t.note(f"the copy was built from {kit.built_from(t.bundle)}; signed in through the row's proxy; “{SECOND}” is open")
 
     failures: List[str] = []
