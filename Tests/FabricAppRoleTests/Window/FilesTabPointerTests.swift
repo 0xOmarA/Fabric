@@ -253,10 +253,11 @@ struct FilesTabPointerTests {
             L10n.filesTabOpenInQuickLook(), L10n.filesTabSave(), L10n.filesTabCopyImage(), L10n.actionCopyLink(), L10n.actionsMenuForward(),
             L10n.filesTabShowInConversation(),
         ]
-        #expect(photoItems == every)
-        #expect(secondaryClick == every)
+        let menu = Array(every.dropLast()) + [StandInSharing.title, L10n.filesTabShowInConversation()]
+        #expect(photoItems == menu)
+        #expect(secondaryClick == menu)
         #expect(voiceOver == every)
-        #expect(documentItems == every.filter { $0 != L10n.filesTabCopyImage() })
+        #expect(documentItems == menu.filter { $0 != L10n.filesTabCopyImage() })
         #expect(series?.entries.map(\.id.rawValue) == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test"])
         #expect(series.map { $0.entries[$0.index].id } == photo.id)
     }

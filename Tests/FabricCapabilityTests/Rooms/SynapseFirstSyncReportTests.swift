@@ -379,8 +379,7 @@ private final class StorePoll: Sendable {
 
     /// The integer `query` selects in `store`, `nil` when it cannot be read.
     private func integer(_ query: String, in store: URL) -> Int? {
-        SynapseFirstSyncReportTests.command("/usr/bin/sqlite3", ["-readonly", "-cmd", ".timeout 5000", store.path(percentEncoded: false), "\(query);"])
-            .last.flatMap { Int($0) }
+        (try? StoreToolRead.values(of: query, in: store.path(percentEncoded: false)))?.last.flatMap { Int($0) }
     }
 }
 

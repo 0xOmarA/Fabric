@@ -623,7 +623,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         refresh()
     }
 
-    /// Asks the media repository for `photo`'s thumbnail once; a decoded one shows on its tile.
+    /// Asks the media repository for `photo`'s thumbnail once and follows it through passing failures
+    /// (`SearchThumbnailStep`); a decoded one shows on its tile.
     private func askForPicture(_ photo: SearchPhoto) {
         guard let files, let media = photo.media, !picturesAsked.contains(photo.event), let pixels = try? TargetPixels(144),
             case .request(let request) = GalleryMediaRequests.thumbnail(of: GalleryEntry(media), pixels: pixels, automaticLimit: downloadLimit)
@@ -635,15 +636,17 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         let asked = generation
         tasks.spawn { [weak self] in
             let subscription = await files.subscribe(request, for: MediaConsumer())
-            for await state in subscription.states {
-                if case .ready(.still(let decoded)) = state {
+            following: for await state in subscription.states {
+                switch SearchThumbnailStep.after(state) {
+                case .show(let image):
                     if let self, self.generation == asked {
-                        self.pictureDecoded(decoded.image, for: event)
+                        self.pictureDecoded(image, for: event)
                     }
-                    break
-                }
-                if case .failed = state {
-                    break
+                    break following
+                case .stop:
+                    break following
+                case .keepFollowing:
+                    continue
                 }
             }
             await files.release(subscription)

@@ -77,6 +77,8 @@ package final class WindowBannerActions: BannerActions {
             window?.openEncryptionReminder(.verifyThisMac)
         case .setUpRecovery:
             window?.openEncryptionReminder(.setUpRecovery)
+        case .showRecoveryKey:
+            window?.openEncryptionReminder(.showRecoveryKey)
         }
     }
 }
