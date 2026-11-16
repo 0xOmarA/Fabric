@@ -128,6 +128,7 @@ package final class InviteSheetController: FormSheetController {
         let hints = FormKit.column([], spacing: 4)
         self.hints = hints
         let add = FormKit.dialogButton(FormsCopy.add, style: .green)
+        add.refusesFirstClick = true
         add.target = self
         add.action = #selector(addPressed)
         add.keyEquivalent = "\r"
@@ -237,6 +238,7 @@ private final class InviteResultRow: NSView {
             ]
         case .notInvitedByEmail(let refusal)?:
             let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: 24)
+            button.refusesFirstClick = true
             button.target = target
             button.action = retry
             trailing = [FormKit.label(RoomCopy.emailRefusal(refusal), font: FormKit.metaFont, ink: .metaText, lines: 2), button]
@@ -244,11 +246,13 @@ private final class InviteResultRow: NSView {
             trailing = [FormKit.label(FormsCopy.alreadyMember, font: FormKit.metaFont, ink: .metaText)]
         case .failed(let failure)?:
             let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: 24)
+            button.refusesFirstClick = true
             button.target = target
             button.action = retry
             trailing = [FormKit.label(RoomAdminCopy.failure(failure), font: FormKit.metaFont, ink: .metaText), button]
         case nil:
             let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: 24)
+            button.refusesFirstClick = true
             button.target = target
             button.action = retry
             trailing = [FormKit.label(FormsCopy.noAnswer, font: FormKit.metaFont, ink: .metaText), button]
