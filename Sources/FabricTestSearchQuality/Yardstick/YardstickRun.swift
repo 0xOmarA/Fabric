@@ -20,6 +20,7 @@ package struct YardstickRun: Sendable {
     package static let pageLimit = 40
 
     /// Asks `engine` every question of `corpus`.
+    @concurrent
     package static func measure(_ engine: some SearchEngineUnderTest, on corpus: Corpus) async throws -> YardstickRun {
         var answers: [String: QueryAnswers] = [:]
         for query in corpus.queries {

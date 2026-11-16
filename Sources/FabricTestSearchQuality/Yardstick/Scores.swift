@@ -33,9 +33,13 @@ package struct Scores: Sendable {
     private static func measures(of query: GradedQuery, in run: YardstickRun)
         -> (success: Double, precision: Double, ndcg: Double, reciprocal: Double, exact: Bool?)
     {
+        /// What the engine answered.
         let answers = run.answers(to: query)
+        /// The gains of the first ten hits.
         let gains = answers.relevant.prefix(10).map { query.grades[$0.message]?.gain ?? 0 }
+        /// Every hit, in order.
         let returned = answers.relevant.map(\.message)
+        /// Whether the hits are exactly the relevant set.
         let exact = !answers.truncated && Set(returned) == query.relevant && returned.count == query.relevant.count
         return (
             gains.first == 3 ? 1 : 0, Double(gains.prefix(5).filter { $0 >= 2 }.count) / 5, ndcg(gains, ideal: query.grades.values.map(\.gain)),
