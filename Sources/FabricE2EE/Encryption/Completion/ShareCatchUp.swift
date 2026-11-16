@@ -6,7 +6,8 @@ internal import Synchronization
 
 /// Catching a refused device up (EI 1.18): a device whose share of a session was withheld with `m.unverified` (its owner
 /// had not cross-signed it, or the account's choice left it out) and that qualifies later, because the account widened its
-/// choice or the device's owner verified it, gets that session from the first message index it was refused, for every
+/// choice or the device's owner verified it, gets that session from the first message index it was refused (while the
+/// session is at most a week old, `ShareContext.reach`; never a message older than that), for every
 /// session this Mac still holds that refused it: the room's active session and the replaced ones `retired_outbound` keeps
 /// for it (seven days at most). The messages already sent become readable there without being sent again.
 ///

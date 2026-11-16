@@ -13428,7 +13428,9 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   "Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such
   a device.", "Devices their owners haven't verified can't read your new messages here.",
   "People who haven't set up verification can read your new messages on any of their devices." or "Only people you've
-  verified can read your new messages here." Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
+  verified can read your new messages here." A second line of the same style follows under every choice: "If you let more devices in, devices that
+  were left out will also be able to read your messages from the last 7 days." (EI 1.18: a widened choice catches the
+  devices it lets in up on the last week's messages, never older ones). Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
   repair) for messages sent from then on; Use Default clears the override. The policy lives on this Mac, so no server
   fact gates it and it stays enabled offline.
 - Fabric's documents define no per-person device list, so details draw none: a person's devices are verified through
@@ -18325,7 +18327,8 @@ sections with full-width hairlines and never box a section's contents.
   Verification" needed about 242 pt; W14.8's override took the shorter one too (4.4). Help text under the row, which may wrap: "Devices that don't get keys can't read your new messages in
   encrypted conversations. People who don't verify haven't set up verification at all."; with the first choice, the
   line that says its risk instead: "Devices their owners haven't verified can read what you send. Anyone who gets into
-  a person's account can add such a device." The pop-up shows the stored
+  a person's account can add such a device." Either line is followed by "If you let more devices in, devices that were
+  left out will also be able to read your messages from the last 7 days." The pop-up shows the stored
   policy; choosing issues `setSharingPolicy(.account, …)`. Check: `sharingPolicyPopUpWritesSetSharingPolicy`.
 
 Renders: the pane with and without blocked people, the empty well, the encryption section's five groups (stand-ins in

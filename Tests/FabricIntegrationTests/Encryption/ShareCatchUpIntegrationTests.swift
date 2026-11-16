@@ -137,6 +137,45 @@ struct ShareCatchUpIntegrationTests {
         }
     }
 
+    /// Bob leaves after a message his phone was refused, alice sends one while he is out, he rejoins, and alice then
+    /// chooses every device: the phone is caught up on the message sent while he was in the room and refused (the session
+    /// replaced at his leave keeps it), and never on the one sent while he was out.
+    @Test
+    func aMemberWhoLeftAndRejoinedIsCaughtUpOnWhatTheyWereRefusedWhileInAndNothingSentWhileOut() async throws {
+        try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
+            // Arrange
+            let people = try await Self.people(in: scenario)
+            let device = scenario.device
+
+            let reads = try await device.withEngine { engine in
+                let driver = SendDriver(device: device, engine: engine)
+                let whileIn = try await driver.send(try .text("while bob is in"), to: people.room).sent()
+                try await people.laptop.leave(people.room)
+                try await device.sync()
+                try await scenario.settle()
+                let whileOut = try await driver.send(try .text("while bob is out"), to: people.room).sent()
+                let path = "/_matrix/client/v3/rooms/\(people.room.rawValue)/invite"
+                _ = try await scenario.server.request(
+                    RawAdminRequest(method: .post, path: path, body: ["user_id": .string(people.bob.rawValue)]), as: scenario.alice
+                ).requiring(status: 200..<300, path: path)
+                try await people.laptop.syncOnce()
+                try await people.laptop.join(people.room)
+                try await people.phone.syncOnce()
+                try await device.sync()
+                try await scenario.settle()
+
+                // Act
+                try await Self.choose(.allDevices, in: scenario)
+                try await Self.catchUp(scenario)
+                return try await Self.read([whileIn, whileOut], at: people.phone, in: people.room)
+            }
+
+            // Assert
+            await people.stop()
+            #expect(reads == [Read(decrypted: true, body: "while bob is in"), Read(decrypted: false, body: nil)])
+        }
+    }
+
     /// The three messages' words.
     static let three = ["one", "two", "three"]
 

@@ -4134,6 +4134,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What sending keys only to verified people means.
     case detailsKeysVerifiedPeopleEffect
 
+    /// Under every key sharing choice, in a conversation's details and in Settings: widening the choice also opens the earlier messages of the last week to the devices it lets in (EI 1.18's catch-up).
+    case detailsKeysWidening
+
     /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
     case privacyKeysEveryone
 
@@ -10834,6 +10837,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsKeysVerifiedPeopleEffect:
             L10nTemplate(segments: [
                 .literal("Only people you've verified can read your new messages here."),
+            ])
+        case .detailsKeysWidening:
+            L10nTemplate(segments: [
+                .literal("If you let more devices in, devices that were left out will also be able to read your messages from the last 7 days."),
             ])
         case .privacyKeysEveryone:
             L10nTemplate(segments: [
@@ -23685,6 +23692,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsKeysVerifiedPeopleEffect(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsKeysVerifiedPeopleEffect, arguments: [])
+    }
+
+    /// Under every key sharing choice, in a conversation's details and in Settings: widening the choice also opens the earlier messages of the last week to the devices it lets in (EI 1.18's catch-up).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysWidening(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysWidening, arguments: [])
     }
 
     /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
