@@ -31,6 +31,11 @@ nonisolated package struct RowDrawing: Equatable {
     package var spinner: NSRect?
     /// The direct conversation intro's View Profile button.
     package var profileButton: IntroProfileButton?
+    /// Where the message's time is drawn, in the row: the name row's time or a continuation's gutter time (laid out
+    /// whether or not the gutter time shows), which carries the full date and time as its tooltip (C40).
+    package var time: NSRect?
+    /// The part a click opens the message's file from, in the row: a file's card, or a picture's or video's name (C42).
+    package var opens: NSRect?
     /// The "Not encrypted" mark of a message that arrived in clear in an encrypted conversation, with its tooltip.
     package var notEncrypted: NotEncryptedMark?
     /// A poll's answers, each a control over its row (DESIGN C44).
@@ -222,7 +227,7 @@ nonisolated package enum TimelineRowLines {
         let row = NSRect(x: 0, y: 0, width: width, height: height)
         drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .threadRootTint, edge: nil)))
         if reveal == .revealed {
-            drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .rowHover, edge: nil)))
+            drawing.marks.append(RowMark(frame: row, shape: RowMark.hoverFill))
         }
     }
 
@@ -361,6 +366,13 @@ nonisolated package enum TimelineRowLines {
         return TimeFormatter.date(of: instant).formatted(style)
     }
 
+    /// The full date and time of a message, its time's tooltip (C40, Slack's `messages/012`): "Wednesday, October 28,
+    /// 2026 at 9:44:12 AM" in the user's locale, calendar and time zone.
+    package static func fullTime(of instant: ServerInstant, locale: Locale) -> String {
+        let calendar = Calendar.autoupdatingCurrent
+        return TimeFormatter.date(of: instant).formatted(Date.FormatStyle(date: .complete, time: .standard, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+    }
+
     /// The name row of a run's first row (avatar, name, time) or a continuation's gutter time.
     private static func nameRow(
         of item: TimelineItem, sender: String, user: String, photo: MxcUri?, time: String, textWidth: CGFloat, reveal: RowReveal, locale: Locale,
@@ -384,10 +396,9 @@ nonisolated package enum TimelineRowLines {
                 RowLine(text: shown, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: nameBaseline), width: nameWidth, height: nameHeight), style: .sender))
             if !time.isEmpty {
                 let timeHeight = ceil(timeFont.ascender - timeFont.descender) + 1
-                drawing.lines.append(
-                    RowLine(
-                        text: time, frame: NSRect(x: leading + nameWidth + nameToTime, y: top(of: timeFont, onBaseline: nameBaseline), width: timeWidth, height: timeHeight),
-                        style: .secondary))
+                let frame = NSRect(x: leading + nameWidth + nameToTime, y: top(of: timeFont, onBaseline: nameBaseline), width: timeWidth, height: timeHeight)
+                drawing.lines.append(RowLine(text: time, frame: frame, style: .secondary))
+                drawing.time = frame
             }
         case .continuation:
             guard reveal == .revealed, let header = TimelineRowHeader.header(of: item.content) else {
@@ -396,12 +407,9 @@ nonisolated package enum TimelineRowLines {
             let font = RowLineStyle.gutterTime.font
             let baseline = TimelineRowMetrics.continuationTop + baseline(inLineOf: TimelineRowMetrics.noticeHeight, font: bodyFont)
             let trailing = TimelineRowMetrics.leadingInset + TimelineRowMetrics.avatarSide
-            drawing.lines.append(
-                RowLine(
-                    text: gutterTime(of: header.timestamp, locale: locale),
-                    frame: NSRect(
-                        x: trailing - gutterTimeWidth, y: top(of: font, onBaseline: baseline), width: gutterTimeWidth, height: ceil(font.ascender - font.descender) + 1),
-                    style: .gutterTime, alignment: .trailing))
+            let frame = NSRect(x: trailing - gutterTimeWidth, y: top(of: font, onBaseline: baseline), width: gutterTimeWidth, height: ceil(font.ascender - font.descender) + 1)
+            drawing.lines.append(RowLine(text: gutterTime(of: header.timestamp, locale: locale), frame: frame, style: .gutterTime, alignment: .trailing))
+            drawing.time = frame
         }
     }
 
@@ -459,8 +467,9 @@ nonisolated package enum TimelineRowLines {
             let font = RowLineStyle.fileName.font
             let nameWidth = min(ceil(measure(name, font: font)) + 1, max(textWidth - 16, 0))
             let lineTop = line + TimelineRowMetrics.fileNameAbove
-            drawing.lines.append(
-                RowLine(text: name, frame: NSRect(x: leading, y: lineTop, width: nameWidth, height: TimelineRowMetrics.fileNameHeight), style: .fileName))
+            let nameFrame = NSRect(x: leading, y: lineTop, width: nameWidth, height: TimelineRowMetrics.fileNameHeight)
+            drawing.lines.append(RowLine(text: name, frame: nameFrame, style: .fileName))
+            drawing.opens = nameFrame
             drawing.marks.append(
                 RowMark(
                     frame: NSRect(x: leading + nameWidth + 3, y: lineTop + 1, width: 12, height: 14),
@@ -491,6 +500,7 @@ nonisolated package enum TimelineRowLines {
         let leading = TimelineRowMetrics.textLeading
         let card = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
         drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
+        drawing.opens = card
         let tile = NSRect(x: card.minX + 10, y: card.minY + 10, width: 40, height: 40)
         let name = media.media.fileName(body: media.body.revealForDisplay()).value
         drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fileTile(named: name, audio: media.kind == .audio), edge: nil)))

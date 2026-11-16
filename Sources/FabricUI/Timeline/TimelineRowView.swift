@@ -25,6 +25,10 @@ package final class TimelineRowView: NSTableRowView {
     private let messageText = MessageTextView()
     /// A media row's box.
     private let media = MediaBoxView()
+    /// The target over a file's card or a picture's name line, which opens the file on a click (C42).
+    let openTarget = RowOpenTargetView()
+    /// The full date and time over the message's time, as its tooltip (C40).
+    private let timeTip = TimeTipView()
     /// The gap row's button.
     private let gapButton = KeyStopButton()
     /// The gap row's progress.
@@ -106,7 +110,7 @@ package final class TimelineRowView: NSTableRowView {
     package var tableKeyboardFocus = RowFocus.unfocused {
         didSet {
             needsDisplay = true
-            needsLayout = true
+            applyReveal()
         }
     }
     /// The jump flash of a search result opened at this row (3.6.5), if it is that row.
@@ -125,6 +129,10 @@ package final class TimelineRowView: NSTableRowView {
     private let threadBar = NSView()
     /// The parts the row frames by hand, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
+    /// The keyboard selection's 2 pt `accent` bar at the row's leading edge (C40).
+    private let selectionBar = NSView()
+    /// The keyboard focus ring: 2 pt of `focusRing`, inset 2 pt from the row, with 6 pt corners (C40).
+    private let focusRing = NSView()
 
     /// The tint the jump flash draws now (tests and diagnostics): none without a flash.
     package var jumpTintColour: CGColor? {
@@ -157,10 +165,11 @@ package final class TimelineRowView: NSTableRowView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
             lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, notEncryptedTip,
+            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
         ] as [NSView] {
             addSubview(view)
         }
+        openTarget.isHidden = true
         for target in [senderPictureTarget, senderNameTarget] {
             target.isHidden = true
             target.hideFromVoiceOver(because: .rowAction)
@@ -243,6 +252,33 @@ package final class TimelineRowView: NSTableRowView {
         addSubview(jumpTint, positioned: .below, relativeTo: lines)
         addSubview(threadBar)
         addSubview(jumpBar)
+        for view in [selectionBar, focusRing] {
+            view.wantsLayer = true
+            view.isHidden = true
+            addSubview(view)
+        }
+        focusRing.layer?.borderWidth = Self.focusRingWidth
+        focusRing.layer?.cornerRadius = Self.focusRingRadius
+        focusRing.layer?.cornerCurve = .continuous
+    }
+
+    /// The focus ring's stroke (C40).
+    static let focusRingWidth: CGFloat = 2
+    /// The focus ring's inset from the row's edges (C40).
+    static let focusRingInset: CGFloat = 2
+    /// The focus ring's corner radius (C40).
+    static let focusRingRadius: CGFloat = 6
+    /// The keyboard selection bar's width (C40).
+    static let selectionBarWidth: CGFloat = 2
+
+    /// The keyboard selection's look as drawn now (tests read the layers, not the row's state): the accent bar's frame
+    /// and colour and the focus ring's frame, colour and corner radius; nil while the row shows no selection.
+    package var selectionLook: (bar: CGRect, barColour: CGColor?, ring: CGRect, ringColour: CGColor?, ringRadius: CGFloat)? {
+        updateLayer()
+        guard !selectionBar.isHidden, !focusRing.isHidden else {
+            return nil
+        }
+        return (selectionBar.frame, selectionBar.layer?.backgroundColor, focusRing.frame, focusRing.layer?.borderColor, focusRing.layer?.cornerRadius ?? 0)
     }
 
     /// Shows the jump flash in `phase` (nil: none), the matched words on `searchMatchFill`: a phase change after the
@@ -305,7 +341,7 @@ package final class TimelineRowView: NSTableRowView {
     private var parts: [NSView] {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, notEncryptedTip,
+            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
         ] + previewCards + pollButtons
     }
 
@@ -364,6 +400,34 @@ package final class TimelineRowView: NSTableRowView {
         let short = drawnLines.filter { !$0.text.isEmpty }.map(\.frame)
         let message = messageText.isHidden ? [] : messageText.lineFrames.map { convert($0, from: messageText) }
         return short + message
+    }
+
+    /// The tooltip over a media row's box: a sticker's body, its description, as hovering a sticker shows it (C42); none
+    /// over a picture or video, whose name line above it already says it.
+    static func mediaToolTip(of item: TimelineItem) -> String? {
+        guard case .media(let media) = item.content, media.kind == .sticker else {
+            return nil
+        }
+        let body = media.body.revealForDisplay().trimmingCharacters(in: .whitespacesAndNewlines)
+        return body.isEmpty ? nil : body
+    }
+
+    /// The message's time's tooltip and where it lies in the row, while the row shows one (tests read it).
+    package var timeToolTip: (frame: NSRect, text: String)? {
+        guard !timeTip.isHidden, let text = timeTip.toolTip else {
+            return nil
+        }
+        return (timeTip.frame, text)
+    }
+
+    /// The target over a file's card or a picture's name line while it shows (tests click it).
+    package var openTargetFrame: NSRect? {
+        openTarget.isHidden ? nil : openTarget.frame
+    }
+
+    /// The media box (tests read its pointer shape and click it).
+    package var mediaBox: MediaBoxView {
+        media
     }
 
     /// The gap row's button title, when it shows one.
@@ -427,7 +491,7 @@ package final class TimelineRowView: NSTableRowView {
     package var drawsHighlight: Bool {
         updateLayer()
         let fill = layer?.backgroundColor.map { $0.alpha > 0 } ?? false
-        return fill || (layer?.borderWidth ?? 0) > 0
+        return fill || !focusRing.isHidden || !selectionBar.isHidden
     }
 
     /// The run's avatar's frame in the row while it shows (tests click it).
@@ -499,6 +563,11 @@ package final class TimelineRowView: NSTableRowView {
         } else {
             media.isHidden = true
         }
+        // One click opens a picture, a video or a file where the message offers Open, as Slack's do (C42, 3.26.1).
+        let opens: (() -> Void)? = pressAction == .open ? { [weak self] in self?.perform(.open) } : nil
+        media.onOpen = opens
+        openTarget.onOpen = opens
+        media.toolTip = Self.mediaToolTip(of: configuration.item)
         configureGap(configuration)
         configureInteractions(configuration)
         configurePreviews(configuration)
@@ -572,6 +641,9 @@ package final class TimelineRowView: NSTableRowView {
         }
     }
 
+    /// How many times the row was laid out (tests count it: moving the pointer lays no row out).
+    package private(set) var layoutPasses = 0
+
     /// How far the New line's label reaches above and below its one-point row.
     static let newLineOverhang: CGFloat = 12
 
@@ -581,6 +653,7 @@ package final class TimelineRowView: NSTableRowView {
     /// own text gives it (ES 1.7.5).
     package override func layout() {
         super.layout()
+        layoutPasses += 1
         guard let configuration else {
             return
         }
@@ -598,7 +671,9 @@ package final class TimelineRowView: NSTableRowView {
             lines.frame = bounds
             lines.bounds = NSRect(origin: .zero, size: bounds.size)
         }
-        let reveal: RowReveal = isSelected && tableKeyboardFocus == .focused ? .revealed : hovered
+        // Laid out revealed once; hover and selection only switch whether the revealed parts draw (`applyReveal`).
+        let reveal = RowReveal.revealed
+        applyReveal()
         var drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread)
         let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         // A rich reply's context follows the time, and the badge slot follows the context (`contextToBadge`), so the
@@ -651,6 +726,22 @@ package final class TimelineRowView: NSTableRowView {
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
             media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth))
         }
+        if let time = drawing.time, let header = TimelineRowHeader.header(of: item.content) {
+            let tip = TimelineRowLines.fullTime(of: header.timestamp, locale: configuration.context.locale)
+            if timeTip.toolTip != tip {
+                timeTip.toolTip = tip
+            }
+            timeTip.frame = time
+            timeTip.isHidden = false
+        } else {
+            timeTip.isHidden = true
+        }
+        if let opens = drawing.opens, openTarget.onOpen != nil {
+            openTarget.frame = opens
+            openTarget.isHidden = false
+        } else {
+            openTarget.isHidden = true
+        }
         if case .gap(let gap) = item.content {
             let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
             gapButton.frame = TimelineRowLines.gapPill(for: text, width: width, height: bounds.height)
@@ -672,20 +763,50 @@ package final class TimelineRowView: NSTableRowView {
         jumpTint.frame = bounds
         jumpBar.frame = jumpBarFrame
         applyThreadBar()
+        placeSelectionLook()
     }
 
-    /// Draws hover as `rowHover` across the row, and the message the arrow keys chose with `rowHover` and the keyboard
-    /// focus ring while the table holds keyboard focus (DESIGN C40).
+    /// What hover or keyboard selection reveals now: a continuation's gutter time and the hover fill over an open
+    /// thread's root.
+    private var reveal: RowReveal {
+        keyboardSelected ? .revealed : hovered
+    }
+
+    /// Whether the arrow keys chose this message and the table holds keyboard focus: a selection draws only then, so one
+    /// left when focus moved elsewhere shows nothing (owner, 2026-11-13).
+    private var keyboardSelected: Bool {
+        isSelected && tableKeyboardFocus == .focused
+    }
+
+    /// Draws or hides what hover and selection reveal, laying nothing out.
+    private func applyReveal() {
+        lines.reveal = reveal
+    }
+
+    /// Frames the selection bar at the leading edge (the right one in a right-to-left language) and the focus ring
+    /// inside the row.
+    private func placeSelectionLook() {
+        selectionBar.frame = LayoutMirror(self)(CGRect(x: 0, y: 0, width: Self.selectionBarWidth, height: bounds.height))
+        focusRing.frame = bounds.insetBy(dx: Self.focusRingInset, dy: Self.focusRingInset)
+    }
+
+    /// Draws hover as `rowHover` across the row, and the message the arrow keys chose with `rowHover`, the 2 pt `accent`
+    /// bar at the leading edge and the keyboard focus ring inset 2 pt with 6 pt corners while the table holds keyboard
+    /// focus (DESIGN C40).
     package override func updateLayer() {
-        let focused = isSelected && tableKeyboardFocus == .focused
-        // A selection draws only while the table holds keyboard focus: one left when focus moved elsewhere shows
-        // nothing, so no message stays highlighted without the person knowing why (owner, 2026-11-13).
+        let focused = keyboardSelected
         let highlighted = (hovering && rowTakesHover) || focused
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = highlighted ? FabricColor.color(.rowHover).cgColor : NSColor.clear.cgColor
-            layer?.borderColor = FabricColor.color(.focusRing).cgColor
+            selectionBar.layer?.backgroundColor = FabricColor.color(.accent).cgColor
+            focusRing.layer?.borderColor = FabricColor.color(.focusRing).cgColor
         }
-        layer?.borderWidth = focused ? 2 : 0
+        layer?.borderWidth = 0
+        selectionBar.isHidden = !focused
+        focusRing.isHidden = !focused
+        if focused, focusRing.frame.size != bounds.insetBy(dx: Self.focusRingInset, dy: Self.focusRingInset).size {
+            placeSelectionLook()
+        }
     }
 
     /// Whether hover draws on this row: message rows only, never dividers, the New line, gaps or system rows (C51).
@@ -707,7 +828,7 @@ package final class TimelineRowView: NSTableRowView {
     package override var isSelected: Bool {
         didSet {
             needsDisplay = true
-            needsLayout = true
+            applyReveal()
             if isSelected != oldValue, tableKeyboardFocus == .focused {
                 configuration?.handler?.hoverChanged(self, hovering: isSelected)
             }
@@ -782,8 +903,13 @@ package final class TimelineRowView: NSTableRowView {
         thread = .closed
         messageText.show(nil)
         media.show(box: nil, image: nil)
+        media.onOpen = nil
+        media.toolTip = nil
+        openTarget.onOpen = nil
+        openTarget.isHidden = true
         accessibilityFocus = .unfocused
         hovering = false
+        applyReveal()
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
@@ -865,8 +991,9 @@ package final class TimelineRowView: NSTableRowView {
         }
         self.hovering = hovering
         HoverWork.lookChanges += 1
+        // A redraw of this row only: the fill on its layer and the revealed parts of its lines; nothing is laid out.
         needsDisplay = true
-        needsLayout = true
+        applyReveal()
         pills.showAddPill(hovering)
         configuration?.handler?.hoverChanged(self, hovering: hovering)
     }
