@@ -33,6 +33,9 @@ package actor SignInFlows {
     let activity: Activity
     /// The jitter of the pauses before a finishing request goes again (backbone 4.6); tests fix it.
     let jitter: JitterSource
+    /// The versions each homeserver advertised in this executor's discoveries, which decide the names of the Matrix scope
+    /// tokens an OAuth sign-in asks it for (`MatrixScopeNames`).
+    var advertised: [HomeserverURL: SupportedVersions] = [:]
 
     /// An executor over `sender` that opens `authenticator` for browser stages and pauses its retries with `jitter`.
     package init(
@@ -80,6 +83,12 @@ package actor SignInFlows {
             Log.identity.notice(
                 "could not end a discarded sign-in session: \(cases: failure.failureClass)")
         }
+    }
+
+    /// The names of the Matrix scope tokens to ask `homeserver` for: as the versions its discovery advertised say, the
+    /// stable names when no discovery of it ran here (the specification's current names).
+    func scopeNames(on homeserver: HomeserverURL) -> MatrixScopeNames {
+        advertised[homeserver].map(MatrixScopeNames.asked(of:)) ?? .stable
     }
 
     /// The issue instant of tokens in `received`: its `Date` header, which also feeds the estimate, or the

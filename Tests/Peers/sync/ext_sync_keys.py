@@ -14,6 +14,14 @@ ext_sync_send_withheld   {"room": id, "count": n, "user_id": u, "device_id": d, 
 ext_sync_release_held    {"session_ids": [s], "user_id": u, "device_id": d}
                          send the kept ``m.room_key`` of each session to ``d`` of ``u`` over nio's Olm session
                          with that device (claimed first when nio has none). Returns ``{"released": n}``.
+ext_sync_block_device    {"user_id": u, "device_id": d}
+                         blacklist ``d`` of ``u`` in nio's store (nio's own setting): nio's sharing skips the device,
+                         so every message nio sends from then on is withheld from it. nio 0.26 sends no
+                         ``m.room_key.withheld`` itself.
+ext_sync_send_withheld_notice  {"room": id, "user_id": u, "device_id": d, "code": c}
+                         send ``d`` of ``u``, in clear through nio's to-device call as the specification sends it, an
+                         ``m.room_key.withheld`` notice with code ``c`` about nio's current outbound session of ``room``,
+                         naming nio's own Curve25519 key. Returns ``{"session_id": s}``.
 ext_sync_verify_device   {"user_id": u, "device_id": d}
                          mark ``d`` of ``u`` verified in nio's store (querying keys first when nio does not know it),
                          so nio shares keys with it.
@@ -115,6 +123,31 @@ async def ext_sync_release_held(peer, args):
     return {"released": released}
 
 
+async def ext_sync_block_device(peer, args):
+    device = await ensure_device(peer, args["user_id"], args["device_id"])
+    peer.client.blacklist_device(device)
+    return {"blocked": True}
+
+
+async def ext_sync_send_withheld_notice(peer, args):
+    client = peer.client
+    room = args["room"]
+    session = client.olm.outbound_group_sessions.get(room)
+    if session is None:
+        raise RuntimeError(f"nio holds no outbound session of {room}")
+    content = {
+        "algorithm": "m.megolm.v1.aes-sha2",
+        "room_id": room,
+        "session_id": session.id,
+        "sender_key": client.olm.account.identity_keys["curve25519"],
+        "code": args["code"],
+        "reason": "This device does not share keys with unverified devices.",
+    }
+    message = ToDeviceMessage("m.room_key.withheld", args["user_id"], args["device_id"], content)
+    peer.require(await client.to_device(message))
+    return {"session_id": session.id}
+
+
 async def ext_sync_verify_device(peer, args):
     device = await ensure_device(peer, args["user_id"], args["device_id"])
     peer.client.verify_device(device)
@@ -156,5 +189,7 @@ async def ext_sync_answer_key_requests(peer, args):
 def register(peer):
     peer.commands["ext_sync_send_withheld"] = ext_sync_send_withheld
     peer.commands["ext_sync_release_held"] = ext_sync_release_held
+    peer.commands["ext_sync_block_device"] = ext_sync_block_device
+    peer.commands["ext_sync_send_withheld_notice"] = ext_sync_send_withheld_notice
     peer.commands["ext_sync_verify_device"] = ext_sync_verify_device
     peer.commands["ext_sync_answer_key_requests"] = ext_sync_answer_key_requests

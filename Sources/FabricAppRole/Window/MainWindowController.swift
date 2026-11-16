@@ -192,6 +192,9 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var quitSheet: QuitSheetModel?
     /// The quit alert while it asks (DESIGN.md 3.30.4).
     package internal(set) var quitAlert: QuitAlert?
+    /// The drafts of every composer of the window, held in memory until the file has them, made over the first store the
+    /// window's sessions are given (`DraftKeeper`).
+    package internal(set) var draftKeeper: DraftKeeper?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The window or sheet the verification sheet is on, while one shows.
@@ -367,7 +370,7 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
                 today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions,
-                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
+                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census)))
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
@@ -390,7 +393,7 @@ package final class MainWindowController: NSWindowController {
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
                     reactions: reactions, options: parts.displayOptions, slot: .thread,
-                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
+                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census)))
         }
         threadCard.composerSurface.choose = pane.composerSurface.choose
         conversationCard = ConversationCardController(pane: pane)
@@ -514,6 +517,9 @@ package final class MainWindowController: NSWindowController {
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
+        pane.endPoll = { [weak self] event, timeline in
+            self?.endPoll(event, in: timeline)
+        }
         pane.forward = { [weak self] event, timeline in
             self?.forwardEvent(event, in: timeline)
         }
@@ -636,8 +642,10 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// The parts every account session of this window uses.
-    package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
-        SessionServices(
+    package func services(drafts store: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
+        let drafts = draftKeeper ?? DraftKeeper(store: store)
+        draftKeeper = drafts
+        return SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, screenReader: parts.screenReader, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
@@ -941,7 +949,9 @@ package final class MainWindowController: NSWindowController {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter, time: parts.time), chooser: parts.chooser) { [weak self] sheet in
+        let sheet = ExportLogsSheet(
+            model: LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader), chooser: parts.chooser
+        ) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet
@@ -1399,6 +1409,10 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaOpens = 0
     /// Media originals saved where the user chose (Save to File…).
     package var mediaSaved = 0
+    /// Media originals written for a sharing service that asked for them (Share).
+    package var mediaShared = 0
+    /// Media originals written where a drop of the Files tab's file promise asked.
+    package var mediaDraggedOut = 0
     /// Questions asked before opening a received file macOS would run or whose type differs from its name's.
     package var openQuestions = 0
     /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.

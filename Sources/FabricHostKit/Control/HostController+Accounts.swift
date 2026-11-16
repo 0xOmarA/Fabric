@@ -234,6 +234,8 @@ private struct SubmittedCommand {
         case "edit": kind = .edit
         case "sticker": kind = .sticker
         case "poll": kind = .poll
+        case "pollResponse": kind = .pollResponse
+        case "pollEnd": kind = .pollEnd
         case "location": kind = .location
         case "callSignal": kind = .callSignal
         default: throw .badRequest("submit event has an unknown kind")

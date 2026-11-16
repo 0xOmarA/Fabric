@@ -5,7 +5,7 @@ internal import FabricStore
 
 /// Gathers the facts `UTDClassifier` decides from, inside the transaction that records the reason (EI 1.20).
 ///
-/// Its own reads are the withheld notice of the session, `identity_binding.device_since` (FabricAccount's row,
+/// Its own reads are `identity_binding.device_since` (FabricAccount's row,
 /// read as `IdentityBindingStore` reads the binding) and whether `olm_repair` holds a repair in flight for the
 /// sending device the event names in its (deprecated, optional) `sender_key`; membership and backup come from
 /// the sources.
@@ -19,13 +19,8 @@ enum UTDFactsReader {
         for event: EncryptedEventRef, room: RoomId, session: FabricCore.MegolmSessionId, ciphertext: MegolmCiphertext,
         held: HeldSession, sources: DecryptionSources, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> UTDFacts {
-        let withheld: WithheldCode? =
-            switch try WithheldNoticeStore.notice(for: session, in: txn) {
-            case .found(let code): code
-            case .confirmedAbsent: nil
-            }
         return UTDFacts(
-            session: held, withheld: withheld, membership: try sources.membership.membership(at: event, in: room, txn: txn),
+            session: held, membership: try sources.membership.membership(at: event, in: room, txn: txn),
             deviceSince: try deviceSince(in: txn), sentAt: event.originServerTimestamp,
             backup: try sources.backup.status(of: session, in: room, txn: txn), channel: try channel(of: ciphertext, in: txn))
     }

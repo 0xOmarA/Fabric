@@ -169,7 +169,7 @@ extension CallSession {
             out.append(.addRemote(party.session, candidates))
         case .negotiate(let negotiate) where fromRemote && party.level == .current && !arrival.expired(lifetime: negotiate.lifetime):
             redescribe(party, as: negotiate.streams, &out)
-            negotiated(negotiate.description, at: now, &out)
+            negotiated(negotiate.description, arrival, at: now, &out)
         case .invite, .answer, .candidates, .selectAnswer, .reject, .hangup, .negotiate, .streamMetadataChanged:
             return
         }
@@ -197,14 +197,20 @@ extension CallSession {
 
     /// A remote `m.call.negotiate`: an offer is answered with an `m.call.negotiate` answer (spec lines 28-30), and its
     /// directions decide the peer's side of the hold and whether it sends video; in a collision only the polite callee
-    /// answers, giving up a change of its own first. An answer completes this device's own negotiation.
-    private mutating func negotiated(_ description: SignallingPayload<SessionDescription>, at now: ClockReading, _ out: inout EffectList) {
+    /// answers, giving up a change of its own first (spec "Politeness", WebRTC perfect negotiation). An answer completes
+    /// this device's own negotiation, unless the server says it was sent before that negotiation began: then it answers
+    /// an earlier offer of this device's, given up since, and is not applied.
+    private mutating func negotiated(
+        _ description: SignallingPayload<SessionDescription>, _ arrival: SignalArrival, at now: ClockReading, _ out: inout EffectList
+    ) {
         switch (description.descriptionType, phase) {
         case (.offer, .connecting(let party, let since)):
             enter(.connecting(party.offered(description), since: since))
+            plainAnswers += 1
             out.append(.answer(party.session, description))
         case (.offer, .connected(let party, let media)):
             enter(.connected(party.offered(description), media.linking(media.link.answeredPeer(at: now))))
+            plainAnswers += 1
             out.append(.answer(party.session, description))
         case (.offer, .renegotiating(let party, let negotiation)):
             guard case .callee = party.role else {
@@ -216,10 +222,10 @@ extension CallSession {
                 out.append(.answer(party.session, description))
             case .hold, .resume, .addVideo, .removeStream:
                 abandon(party, negotiation, rollingBack: false, &out)
-                negotiated(description, at: now, &out)
+                negotiated(description, arrival, at: now, &out)
             }
         case (.answer, .renegotiating(let party, let negotiation)):
-            guard case .awaitingAnswer = negotiation.progress else {
+            guard case .awaitingAnswer = negotiation.progress, !arrival.sent(before: negotiation.started, now: now) else {
                 return
             }
             out.append(.accept(party.session, description))

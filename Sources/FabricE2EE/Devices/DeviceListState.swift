@@ -3,9 +3,11 @@ package import FabricCore
 /// What Fabric knows about one user's device list (EI 1.14; the mandatory cases of backbone 5.5).
 ///
 /// `tracked_user.list_state` stores the case, `fresh_seq` the commit of `fresh` and `failures` the count of
-/// `failing`. Only `neverQueried` and `dirty` lists are queried by the query loop; a `failing` list is queried
-/// again only when the server reports a change for the user or a caller asks for it, so a dead remote
-/// server costs a bounded number of requests while the account idles (C75).
+/// `failing`. Only `neverQueried` and `dirty` lists are queried by the query loop; a `failing` list is marked dirty
+/// again when the server reports a change for the user, when a send needs it (`DeviceListReadiness`, which then does
+/// not wait for it), and by the owner's timer after a pause that doubles with each failure from 1 minute to an hour
+/// (`FailingListRetries`, the audit's A-2), so a dead remote server costs a bounded number of requests while the
+/// account idles (C75) and a server that recovers is asked again.
 package enum DeviceListState: Sendable, Equatable {
     /// Not yet queried since the user became tracked.
     case neverQueried
