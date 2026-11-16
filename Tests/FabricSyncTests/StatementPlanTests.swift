@@ -272,6 +272,27 @@ struct StatementPlanTests {
         #expect(!details.contains { $0.contains("TEMP B-TREE") || $0.hasPrefix("SCAN") || $0.contains(" SCAN ") }, "\(details)")
     }
 
+    /// The room list's read of the rooms expected encrypted runs once per page: it walks only `room_expected_encryption`,
+    /// one row per room the account created or was invited to as encrypted, and finds each room's ID by primary key.
+    @Test func expectedEncryptedRoomsReadWalksOnlyItsOwnTable() throws {
+        // Arrange
+        let sources = try SourceStatements.shared.get()
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let reads = sources.statements.filter { $0.file.hasSuffix("Rooms/State/ClearArrival.swift") && $0.sql.contains("room_expected_encryption") }
+
+        // Act
+        let plans = try reads.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(plans.count == 1)
+        let details = plans.first ?? []
+        #expect(details.contains { $0.contains("SCAN x") }, "\(details)")
+        #expect(details.contains { $0.contains("SEARCH r USING INTEGER PRIMARY KEY (rowid=?)") }, "\(details)")
+        #expect(details.count == 2, "\(details)")
+    }
+
     /// The summary's send-queue read (DC 12.3) runs for every summarised room, so it probes `outgoing_room` and
     /// builds no temporary b-tree: a `DISTINCT` over the phases opened and freed one per room.
     @Test func sendQueueReadProbesItsRoomIndexWithoutTemporaryTree() throws {

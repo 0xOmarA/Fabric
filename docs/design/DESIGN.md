@@ -9605,8 +9605,11 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   2. The query row: `magnifyingglass`, the query in 13.5 pt Semibold, then "Search messages, conversations and files"
      in `metaText`. Return on it opens the results card (3.6.3).
   3. "Conversations": up to eight matches from DC's local index of joined and invited conversations and spaces,
-     matched on name, address, topic and the members of direct conversations (SEARCH-06), recomputed on each keystroke
-     off the main actor, with the matched characters in `searchMatchFill`. This replaces ES's quick switcher, as in
+     matched by the name the row shows (SEARCH-06; DC 14.6): every typed word must begin a word of the conversation's
+     name or of its address's local part, or, for one with neither, of its members' names (the account's own
+     excepted). Never by its topic, a member of a named conversation, or a server's name in an
+     address: one typed letter offers only conversations whose shown name has a word beginning with it. Recomputed on
+     each keystroke off the main actor, with the matched word beginnings in `searchMatchFill`. This replaces ES's quick switcher, as in
      revision 2. A click or Return opens the conversation as the window's conversation, closes the panel and clears
      the field.
   The first row is selected when the text changes. In a scoped search (Find in Conversation) only the query row shows.
@@ -9687,8 +9690,9 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   indexed." Offline it adds "Server results appear when you're back online."
 - Group headers (All tab): 13 pt Bold `bodyText`, 10 pt above, 4 pt below, 18 pt leading inset; where a group is cut,
   "Show All 5" in 12.5 pt Semibold `link` trails it and chooses that group's tab.
-- All tab order: Conversations (up to three), Files (one row of up to six), Messages (every result, newest first,
-  loaded in pages as the list scrolls), then the server search row and the server's footnote (3.6.4). Each other tab
+- All tab order: Conversations (up to three), Files (one row of up to six), Messages (every result, loaded in pages as
+  the list scrolls: first the messages in which every typed word is a whole word, newest first, then those in which a
+  typed word only begins a word, newest first; DC 14.5 "Order"), then the server search row and the server's footnote (3.6.4). Each other tab
   lists its own kind in full, the Messages tab ending with the server row and the footnote.
 - Conversation rows [C64], 46 pt, 18 pt side insets: a 32 pt tile (radius 8) holding the room's [C28 Avatar and monogram]
   avatar, or its `number` or `lock` glyph (15 pt) on `tileFill`, or the space's avatar; 10 pt; the name in 14 pt
@@ -9711,7 +9715,9 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
     body in 13.5 / 19 pt, at most four lines, tail-truncated. The body is drawn by the transcript's row renderer [C40]
     at the card's width (SEARCH-04), so a result shows the event's current text (its latest valid edit), mentions as
     pills, and the decryption placeholder of [S8.3] when it cannot be decrypted. Matched words sit on
-    `searchMatchFill` behind `searchMatchText`, Semibold.
+    `searchMatchFill` behind `searchMatchText`, Semibold: what is marked is what matched (DC 14.5 "Render"), a word or
+    a word's beginning, never a fragment inside another word ("search" marks nothing in "research", "a" marks the
+    word "a" and no other letter a).
   - A hit the server found puts the server's `highlights` words on `searchMatchFill` instead of the query terms, so a
     stemmed match ("planning" for "plans") marks the word that matched.
   - A name or topic change the server found is a card whose body is the change as a [C46] system row ("Alice named the
@@ -9722,8 +9728,10 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   5.1). Photos and videos are 96 pt square thumbnails (radius 8, 1 pt `hairline`, 6 pt gaps) with the sender's 20 pt
   avatar at the top trailing corner; documents are 52 pt rows: a 36 pt `QLThumbnailGenerator` thumbnail (radius 6),
   the name in 13.5 pt Semibold with matches marked, and "Ava Chen · #design-review · Oct 12" in 12 pt `metaText`.
-- Server results (W6.3 repair): every result of a server page is listed, merged with the local hits by event ID,
-  newest first. A hit found both ways, or only on this Mac, shows nothing more. A hit only the server found carries
+- Server results (W6.3 repair): every result of a server page is listed, merged with the local hits by event ID. A
+  hit found both ways keeps its place among the local hits; a hit only the server's own matching found (a stemmed
+  word, a word that only contains the term, a name or topic change) follows the local hits, newest first, and is never
+  hidden, marked by the server's highlights. A hit found both ways, or only on this Mac, shows nothing more. A hit only the server found carries
   the "On Server" chip and "on server" in its VoiceOver label.
 - Checks: `messageResultsAreMessageCards` (replaces `messageResultsAreMiniBubbles`: card geometry, the row renderer,
   four-line cap, match marking, the context line for a room, a thread and a direct conversation);
@@ -10918,10 +10926,13 @@ edit history; [C46] draws the removal row.
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in the name row's badge slot [C40], in `metaText`, and in `failure` only for `otherUsersDevice`; a click opens the [C66] popover with the case's sentence and, only where the table below names one, its fix [S14] |
 | From an unverified device (`notCrossSigned`; owner decision 16, answer 5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: the name row with its shield and a body of "Sent from a device Alice hasn't verified" in italic `metaText`, then " · Show message" in `link`. Show message expands the row in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |
+| Not encrypted (a message that arrived in clear in a conversation this Mac knows to be encrypted; hostile input audit A1, the lead's decision of 2026-11-16) | the message shows normally, its name row's badge slot holding `shield.slash` at 11 pt and, 3 pt after it, "Not encrypted" in the failure line's type, both in `failure`; the tooltip over them and VoiceOver say "This message was sent without encryption." Marked: a message (`m.room.message`, `m.sticker`, `m.poll.start`) in clear after the conversation's encryption event in its order, one whose place against that event this Mac cannot tell (the event or the message has no place in the room's order, they stand in different sequences, or the room is expected encrypted and its event was never seen), and a reply or an edit in clear to an encrypted message wherever it stands. Never marked: a message from before encryption was turned on (the encryption line says "Alice turned on encryption. Earlier messages are not encrypted." once), state events, removals and reactions. An edit in clear never replaces an encrypted message's text (its type differs, so the relations index refuses it): the original keeps its text and the edit shows as its own row, marked, its tooltip "This edit was sent without encryption and was ignored." The conversation row's preview reads "Not encrypted: " and the text (or "Attachment"); the notification's body starts with the line "Not encrypted" above its preview (alone at "Show sender only"); a connected program reads `not_encrypted: true` in the message's fields |
 | Encrypted by another user's device (`otherUsersDevice(U)`, the spec's MUST for bridges, `end_to_end_encryption.md` 81 to 90) | the message shows normally with the shield in `failure`; never hidden. Only a session whose creator device its owner cross-signed reaches this row: the spec accepts such messages only "provided the session creator's device is cross-signed", and EI 1.20's payload validation gives every other session from another user's device `invalid(.senderMismatch)`, which is the Undecryptable row above and never shows the text, so this row never shows an untrusted bridge's text |
 
-Popover sentences, one per `MessageAuthenticity` case that draws the shield (`verified` and
-`crossSignedUnverifiedUser` draw nothing; `sharedByInviter` is [C46]'s shared-history row):
+Sentences, one per case that draws a mark in the name row's badge slot: the popover's for each `MessageAuthenticity`
+case that draws the shield (`verified` and `crossSignedUnverifiedUser` draw nothing; `sharedByInviter` is [C46]'s
+shared-history row), and the tooltip's and VoiceOver's for each case of the "Not encrypted" mark, which opens no
+popover:
 
 | Case | Sentence | Fix |
 |------|----------|-----|
@@ -10931,6 +10942,8 @@ Popover sentences, one per `MessageAuthenticity` case that draws the shield (`ve
 | `deletedDevice` | "The device that sent this message has been signed out, so Fabric can't check it anymore." | none |
 | `otherUsersDevice(U)` | "This message was encrypted by U's device, not Alice's. A bridge may have sent it." | none |
 | `senderIdentityChanged` | "Alice's identity changed after this message arrived." | Verify Alice… |
+| `sentInClear(.message)` | "This message was sent without encryption." | none |
+| `sentInClear(.ignoredEdit)` | "This edit was sent without encryption and was ignored." | none |
 
 The row redraws when trust changes (a verification, an identity change, a better copy of the key), so a shield appears
 or goes without reopening the conversation. Received messages always show; only the shield and the collapse depend on
@@ -10939,8 +10952,10 @@ trust, never on the server's version.
 Checks: `bridgeSessionMessageShowsRedAuthenticityGlyph`; `authenticityGlyphPopoverNamesTheCase`;
 `unverifiedDeviceMessageIsCollapsedWithShowMessage`; `showMessageRevealsAndKeepsTheShield`;
 `waitingMessageReservesItsHeight`; [C61]'s history expand and collapse; `editNotDecryptedSaysSo`;
-`removalRowCarriesTheRedactionReason`; `removedThreadRootKeepsItsRepliesBar` [C46]; render of every row of the table
-in light, dark, both accessibility settings and the inactive window.
+`removalRowCarriesTheRedactionReason`; `removedThreadRootKeepsItsRepliesBar` [C46];
+`onlyAClearMessageAfterTheEncryptionEventIsMarked`, `aClearEditOfAnEncryptedMessageNeverReplacesItAndIsMarked`,
+`theMarkedRowDrawsTheRedMarkWithItsSentence`; render of every row of the table in light, dark, both accessibility
+settings and the inactive window.
 
 #### 3.8.4 Reactions
 
@@ -17526,8 +17541,11 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   AppKit's hosting lets a SwiftUI button (`FirstClick.swift`, `FirstClickInventoryTests` counts every button). Hovering
   changes nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
   `SettingsHoverReadingTests`.
-- Every change is applied when it is made (Settings has no Apply and no Save), and its effect reaches the main window
-  at once. Writes that go to a server show their progress in the row (a small spinner after the control while the
+- Switches, boxes and choices are applied when they are made (Settings has no Apply), and their effect reaches the
+  main window at once. Typed text that everyone sees, the display name and the status, is the exception: it is saved
+  on Return or with the Save button that appears beside its field, with Cancel (Escape) putting the server's text back,
+  while the text differs from the server's; leaving the field keeps the draft and the two buttons, and saving an empty
+  name asks first (3.24.2). Writes that go to a server show their progress in the row (a small spinner after the control while the
   write runs) and their failure as an inline error line (2.11 part 1) under the row with Try Again; the row returns to the
   stored value. Check: `settingsWritesApplyAtOnce` (each local row changes the main window without a relaunch);
   `failedSettingsWriteRestoresTheRowAndSaysWhy`.
@@ -17621,6 +17639,8 @@ account becomes a full account (W12.4's upgrade), its rows appear at the next co
 | Server facts not read yet | the server-gated controls disabled (3.24.1) | `oauthAccountsNeverOfferDeviceDeletion` |
 | Offline | rows that need the server keep the last answer; their writes are disabled with the [C36 Health line] in the main window; local rows work | `emailAndPhoneListStates` |
 | Account restricted | the alert of 3.24.8 after a refused operation | `restrictedOperationsEndInTheRestrictionAlert` |
+| Name or status edited, not saved | Cancel and Save (`primaryGreen`) beside the field while its text differs from the server's; leaving the field keeps both and the text | `nameSavesOnlyWithSaveAndCancelPutsTheNameBack` |
+| Removing the display name | under the emptied name field "Remove your display name? People will see your user ID instead." with Cancel and Remove; nothing is written until Remove | `anEmptiedNameAsksBeforeItIsRemoved` |
 
 ##### Checks for the window
 
@@ -17770,8 +17790,11 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   ("Photo position": VoiceOver's adjust zooms) whose arrow keys move it, with the actions Move Up, Move Down, Move Left
   and Move Right moving it by the arrow keys' step, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
   `photoOverTheUploadLimitShowsTooLarge`.
-- Name: a field row that commits on Return or when it loses focus and reverts on Escape (`setProfileField`
-  `displayname`; an emptied field sends `deleteProfileField`). Matrix ID: a value row, selectable.
+- Name: a field row saved on Return or with Save, which shows beside the field with Cancel while the text differs from
+  the server's; Cancel or Escape puts the server's name back, and leaving the field keeps the draft and both buttons
+  (`setProfileField` `displayname`). Saving an emptied field asks first, under it, "Remove your display name? People
+  will see your user ID instead." with Cancel and Remove; Remove sends `deleteProfileField`. Save and Remove refuse a
+  click that only brings Fabric forward. Matrix ID: a value row, selectable.
 - Online status section. Show when I'm online: a checkbox row with the help text "When this is off, people see you as
   offline." Off sends `set_presence=offline` on `/sync` (DC `sync.setPresence`); the choice survives a relaunch.
   Guests have it too. While it is on, presence follows whether the person is using the Mac, as Slack's does: online
@@ -17788,8 +17811,8 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   off), sends nothing. Checks: `showWhenOnlineSetsPresence`, `appSyncSaysUnavailableOnceThePersonIsIdle`,
   `AttendancePresenceTests`, `windowSaysUnavailableWhileThePersonIsIdle`, `lockSendsAwayOnceAndCarolSeesIt` (tuwunel
   and Synapse), `agentAloneNeverShowsThePersonOnline`, `presenceSwitchedOffStaysOffThroughTheAgent`.
-- Status: a field row, placeholder "Add a status", committed on Return or when it loses focus, cleared by emptying
-  it; it sends the user's presence with `status_msg` (`setPresence`). While Show when I'm online is off it is disabled
+- Status: a field row, placeholder "Add a status", saved on Return or with Save beside it as the name is (Cancel or
+  Escape puts it back, leaving the field keeps the draft), cleared by saving it empty; it sends the user's presence with `status_msg` (`setPresence`). While Show when I'm online is off it is disabled
   with the help text "People see your status only while Show when I'm online is on." Check:
   `statusFieldSendsStatusMessage`.
 - Time zone section. Share my time zone (owner decision 16, answer 7): a checkbox row, off by default, help text
@@ -18292,6 +18315,10 @@ sections with full-width hairlines and never box a section's contents.
   exporting keys is a rare manual step and the policy a choice made once. Import Keys… ends with one line that says the
   import finished and how many keys it imported, held until a message needs them, and refused, then those already on
   this Mac when there were any and each reason for a refusal with its count (`SecurityCopy.importFinished`).
+- Closing Settings, or choosing another pane or tab, while the status strip shows a recovery key drops the key's text
+  from the window and from memory, as Later does: it is never "I saved it", the key stays sealed on this Mac, the
+  Recovery row and the window's foot keep reminding, and Show Recovery Key… shows it again. Check:
+  `leavingWhileTheKeyShowsDropsItsTextAndShowRecoveryKeyBringsItBack`.
 - The group's anatomy, which 3.14.12 leaves to this section: the group's title in `prefsLabel`; 4 pt; the slot's
   view, laid out in the measure (496 pt); 20 pt to the next group. A slot view holds one
   status line in `prefsDescription` (a sentence ending with a period), at most one push button at `.regular` size (24
