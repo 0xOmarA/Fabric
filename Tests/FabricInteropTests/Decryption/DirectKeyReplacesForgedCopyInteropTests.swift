@@ -64,24 +64,30 @@ import Testing
         }
     }
 
-    /// The other way round changes nothing: a forged backup copy at a lower index never replaces Bob's direct copy, and his
-    /// message still decrypts.
+    /// The other way round changes nothing: Bob's direct copy is held from index 5, and a forged backup copy at the lower
+    /// index 0, whose ratchet does not meet it, is refused; the held copy stays Bob's and his message at index 5 still
+    /// decrypts.
     @Test func forgedCopyNeverReplacesTheDirectOne() async throws {
         try await Vodozemac.with { oracle in
             // Arrange
             let world = try await ForgedWorld.make(oracle)
             _ = try await world.deliver(
-                try await world.group.inboundCopy(at: 0),
+                try await world.group.inboundCopy(at: 5),
                 as: .direct(.pendingDevice(curve25519: world.bob.device.curve25519, claimedEd25519: world.bob.device.ed25519)))
-            let refs = try await world.bobWrites("Read with Bob's key")
+            var refs: [EncryptedEventRef] = []
+            for index in 0..<6 {
+                refs += try await world.bobWrites("Message \(index)")
+            }
 
             // Act
             let summary = try await world.deliver(try await world.forgedCopy(), as: .backup(try BackupVersion("1")))
 
             // Assert
-            #expect(summary.unchanged == 1)
-            #expect(try await world.device.contents(of: refs[0])?.content.bytes == world.built[0].payload.contentBytes)
-            #expect(try await world.held().capability == .direct)
+            #expect(summary.rejected == 1)
+            #expect(try await world.device.contents(of: refs[5])?.content.bytes == world.built[5].payload.contentBytes)
+            let held = try await world.held()
+            #expect(held.capability == .direct)
+            #expect(held.state.firstKnownIndex == MessageIndex(5))
         }
     }
 }
