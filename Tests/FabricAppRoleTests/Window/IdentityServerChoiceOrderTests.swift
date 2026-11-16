@@ -38,7 +38,8 @@ struct IdentityServerChoiceOrderTests {
         transport.keepAccountData(.write, pathPrefix: Self.accountData)
         transport.hold(.get, Self.hashDetails)
         let pane = IdentityServerPane(
-            settings: open.session.settings.identityServer, form: { nil }, tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+            settings: open.session.settings.identityServer, contacts: open.session.settings.contacts, form: { nil },
+            tasks: ModelTasks(census: open.scene.system.census), redraw: {})
         pane.perform(.use(Self.checked))
         await transport.waitForRequests(1, .get, prefix: Self.hashDetails)
 
