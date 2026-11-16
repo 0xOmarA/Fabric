@@ -194,17 +194,22 @@ HALF_LIFE_BAND = (0.45, 0.6)
 the first quiet moment after it."""
 
 TAKEOVER_PATIENCE = 15.0
-"""How soon, in seconds, a new owner that never saw when its token arrived (no `Date`) must refresh it after taking the
-account over: once it holds the store and its first sync segment has committed."""
+"""How soon, in seconds, a new owner that never saw when its token arrived (no readable `Date`) must refresh it after
+taking the account over: counted from its first sync answer after the take-over, the first moment the row can see that
+it holds the store and its first sync segment can commit."""
+
+UNREADABLE_DATES = ("none", "doubled")
+"""The proxy's `Date` modes that leave the app no server clock to read: none at all, or two dates joined in one value,
+which the app reads as none (token-refresh-2)."""
 
 
 def refresh_schedule(proxy: TokenProxy, takeovers: List[float]) -> List[str]:
     """The refreshes that broke the schedule: each token's refresh must come between `HALF_LIFE_BAND` of its lifetime.
-    A token whose answer had no `Date` is scheduled on the receiving process's estimate of the server's clock when that
-    process read a `Date` earlier, and otherwise counted from the answer's arrival in that process; an owner that took
-    the account over (at one of `takeovers`) after the token was issued and can read no server clock never saw it arrive,
-    so it refreshes such a token once within `TAKEOVER_PATIENCE` of taking over. Either way it comes before the token
-    expires."""
+    A token whose answer had no readable `Date` (`UNREADABLE_DATES`) is scheduled on the receiving process's estimate of
+    the server's clock when that process read a `Date` earlier, and otherwise counted from the answer's arrival in that
+    process; an owner that took the account over (at one of `takeovers`) after the token was issued and can read no
+    server clock never saw it arrive, so it refreshes such a token once within `TAKEOVER_PATIENCE` of its first sync
+    answer after taking over. Either way it comes before the token expires."""
     with proxy.lock:
         grants = list(proxy.issued)
     broken = []
@@ -218,14 +223,33 @@ def refresh_schedule(proxy: TokenProxy, takeovers: List[float]) -> List[str]:
         age = grant["at"] - replaced["at"]
         taken = [at for at in takeovers if replaced["at"] < at <= grant["at"]]
         in_band = HALF_LIFE_BAND[0] <= age / lifetime <= HALF_LIFE_BAND[1]
-        if replaced["dates"] == "none" and taken:
-            if (grant["at"] - taken[-1] > TAKEOVER_PATIENCE and not in_band) or age >= lifetime:
-                broken.append(f"token {short(replaced['access'])} refreshed {grant['at'] - taken[-1]:.1f} s after its new "
-                              f"owner took over, {age:.1f} s of {lifetime:.0f}")
+        if replaced["dates"] in UNREADABLE_DATES and taken:
+            started = first_sync_answer(proxy, taken[-1]) or taken[-1]
+            if (grant["at"] - started > TAKEOVER_PATIENCE and not in_band) or age >= lifetime:
+                broken.append(f"token {short(replaced['access'])} ({replaced['dates']} Date) refreshed "
+                              f"{grant['at'] - started:.1f} s after its new owner's first sync answer, {age:.1f} s of "
+                              f"{lifetime:.0f}{takeover_timing(proxy, taken, grant['at'])}")
         elif not in_band:
             broken.append(f"token {short(replaced['access'])} ({replaced['dates']} Date) refreshed {age:.1f} s of "
-                          f"{lifetime:.0f} after issue")
+                          f"{lifetime:.0f} after issue{takeover_timing(proxy, taken, grant['at'])}")
     return broken
+
+
+def first_sync_answer(proxy: TokenProxy, since: float) -> Optional[float]:
+    """When the first sync request that arrived after `since` was answered 200, or None when none was."""
+    return next((r["done"] for r in proxy.seen(since) if r["path"].endswith("/sync") and r["status"] == 200), None)
+
+
+def takeover_timing(proxy: TokenProxy, taken: List[float], refreshed: float) -> str:
+    """For a refresh that broke the schedule after another process took the account over (`taken`, the take-overs
+    between the token's issue and its refresh): when, after the last of them, the new owner's first sync answer came
+    and when the refresh came, so a failure says whether the new owner was late to start or late to refresh."""
+    if not taken:
+        return ""
+    since = taken[-1]
+    synced_at = first_sync_answer(proxy, since)
+    first = f"{synced_at - since:.1f} s" if synced_at is not None else "never"
+    return f"; the new owner took over before it: first sync answer {first} after the take-over, refresh {refreshed - since:.1f} s after it"
 
 
 def first_token_after(proxy: TokenProxy, after: float) -> Optional[str]:
@@ -244,6 +268,19 @@ def synced(proxy: TokenProxy, token: str, event_id: str, after: float) -> bool:
     """Whether a sync request with `token` that arrived after `after` was answered with `event_id`."""
     return any(r["path"].endswith("/sync") and r["token"] == token and r["status"] == 200
                and event_id.encode() in r["body"] for r in proxy.seen(after))
+
+
+def exchanges_since(proxy: TokenProxy, since: float, event_id: str) -> str:
+    """What the agent exchanged since `since`, for a failed wait: the refreshes and their tokens, then the last 25
+    requests (seconds after `since`, method, path, status, token, error code, and whether a sync answer held
+    `event_id`), so a failure says whether the agent stopped syncing, synced with another token, or was refused."""
+    grants = [f"+{g['at'] - since:.1f} s {short(g['presented'] or '')}→{short(g['access'])}" for g in proxy.grants("refresh", after=since)]
+    lines = []
+    for r in proxy.seen(since)[-25:]:
+        held = " holds the message" if r["path"].endswith("/sync") and event_id.encode() in r["body"] else ""
+        lines.append(f"+{r['at'] - since:.1f}..{r['done'] - since:.1f} s {r['method']} {r['path']} {r['status']} "
+                     f"{short(r['token'] or '')}{' ' + r['errcode'] if r['errcode'] else ''}{held}")
+    return f"refreshes since the quit: {grants or 'none'}; the agent's last requests: {lines or 'none'}"
 
 
 def stale_use(proxy: TokenProxy, grace: float = 3.0) -> List[str]:
@@ -389,8 +426,9 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
             + (f"; LATE: {late}" if late else ""))
     broken = refresh_schedule(proxy, takeovers)
     t.check(not broken, f"each token's first refresh came at half its lifetime (between {HALF_LIFE_BAND[0]:g} and "
-            f"{HALF_LIFE_BAND[1]:g} of it), or, for a token issued without a Date, within {TAKEOVER_PATIENCE:g} s of "
-            "another process taking the account over" + (f"; OFF: {broken}" if broken else ""))
+            f"{HALF_LIFE_BAND[1]:g} of it), or, for a token issued without a readable Date (none, or two in one value), "
+            f"within {TAKEOVER_PATIENCE:g} s of the first sync answer of another process that took the account over"
+            + (f"; OFF: {broken}" if broken else ""))
     t.note(f"refreshes: {len(proxy.grants('refresh'))}, requests through the proxy: {len(proxy.seen())}")
 
 
@@ -460,9 +498,12 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     background = f"bob while only the agent runs {secrets.token_hex(3)}"
     texts.append(background)
     event = bob.send_text(t.room, background)
-    t.wait("a sync answer with bob's message to the agent's refreshed token",
-           lambda: any(synced(proxy, g["access"], event, agent_refresh["at"])
-                       for g in proxy.grants("refresh", after=quit_at)), 60)
+    try:
+        t.wait("a sync answer with bob's message to the agent's refreshed token",
+               lambda: any(synced(proxy, g["access"], event, agent_refresh["at"])
+                           for g in proxy.grants("refresh", after=quit_at)), 60)
+    except Fail as failure:
+        raise Fail(f"{failure}; {exchanges_since(proxy, quit_at, event)}") from failure
     t.note(f"the agent's sync with its refreshed token received bob's {event}")
     note_agent()
 
