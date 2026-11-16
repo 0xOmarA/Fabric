@@ -13,7 +13,7 @@ Protocol: JSON lines on standard input and output, unpadded standard Base64 for 
 
 Commands: configure, bootstrap_identity, new_secret_storage_key, describe_key, store_secret, set_default,
 put_account_data, get_account_data, full_reset, create_backup, upload_backup_keys, get_backup_version,
-delete_backup, new_passphrase_key, send_backed_up_message, shutdown.
+delete_backup, new_passphrase_key, send_backed_up_message, restore_backup, shutdown.
 """
 
 import json
@@ -303,6 +303,64 @@ class Driver:
     def cmd_get_backup_version(self, args):
         status, answer = self.request("GET", "/_matrix/client/v3/room_keys/version", allow=(404,))
         return {"version": answer if status == 200 else None}
+
+    def cmd_restore_backup(self, args):
+        """Restores the current backup as a new client of the user would, with only the secret-storage key `key`
+        (unpadded Base64, the recovery key's 32 bytes): opens `m.megolm_backup.v1` under the default key with the spec's
+        secret-storage cipher, checks the private key against the version's public key, decrypts every backed-up session
+        with vodozemac's `PkDecryption`, imports each with `InboundGroupSession.import_session`, and decrypts every
+        `m.room.encrypted` event of `room` it can (spec "Server-side key backups"). Shares no code with Fabric.
+        Returns {"opened": false, "reason": ...} when the key opens nothing, else the version, the sessions and, per
+        event, its session and body or the reason it stayed closed."""
+        key = unb64(args["key"])
+        default = (self.request("GET", self.account_data_path("m.secret_storage.default_key"), allow=(404,))[1] or {}).get("key")
+        _, content = self.request("GET", self.account_data_path("m.megolm_backup.v1"), allow=(404,))
+        entry = ((content or {}).get("encrypted") or {}).get(default)
+        if entry is None:
+            return {"opened": False, "reason": "no backup key under the default key"}
+        try:
+            aes_key, mac_key = ssss_driver.derive(key, "m.megolm_backup.v1")
+            ciphertext = unb64(entry["ciphertext"])
+            if ssss_driver.mac_of(mac_key, ciphertext) != unb64(entry["mac"]):
+                return {"opened": False, "reason": "the key does not open the backup key (MAC)"}
+            private = unb64(ssss_driver.ctr(aes_key, unb64(entry["iv"])).decrypt(ciphertext).decode("ascii"))
+        except (KeyError, ValueError) as error:
+            return {"opened": False, "reason": f"the backup key entry does not decrypt: {error}"}
+        status, version = self.request("GET", "/_matrix/client/v3/room_keys/version", allow=(404,))
+        if status != 200:
+            return {"opened": False, "reason": "no backup version"}
+        if x_public(private) != version["auth_data"]["public_key"]:
+            return {"opened": False, "reason": "the backup key is not the version's"}
+        decryption = vodozemac.PkDecryption.from_key(vodozemac.Curve25519SecretKey.from_bytes(private))
+        quoted = urllib.parse.quote(version["version"], safe="")
+        _, backed = self.request("GET", f"/_matrix/client/v3/room_keys/keys?version={quoted}")
+        sessions = {}
+        for room_id, room in (backed.get("rooms") or {}).items():
+            for session_id, item in (room.get("sessions") or {}).items():
+                data = item["session_data"]
+                message = vodozemac.Message.from_base64(data["ciphertext"], data["mac"], data["ephemeral"])
+                plain = json.loads(decryption.decrypt(message))
+                session = vodozemac.InboundGroupSession.import_session(vodozemac.ExportedSessionKey(plain["session_key"]))
+                if session.session_id != session_id:
+                    return {"opened": False, "reason": f"session {session_id} is filed under another ID than its key's"}
+                sessions[(room_id, session_id)] = session
+        room = args["room"]
+        path = f"/_matrix/client/v3/rooms/{urllib.parse.quote(room, safe='')}/messages?dir=b&limit=100"
+        _, page = self.request("GET", path)
+        events = []
+        for event in page.get("chunk", []):
+            if event.get("type") != "m.room.encrypted":
+                continue
+            content = event.get("content", {})
+            session = sessions.get((room, content.get("session_id")))
+            if session is None:
+                events.append({"event_id": event["event_id"], "session_id": content.get("session_id"), "body": None,
+                               "reason": "no backed-up session"})
+                continue
+            decrypted = session.decrypt(vodozemac.MegolmMessage.from_bytes(unb64(content["ciphertext"])))
+            body = json.loads(decrypted.plaintext).get("content", {}).get("body")
+            events.append({"event_id": event["event_id"], "session_id": content["session_id"], "body": body, "reason": None})
+        return {"opened": True, "version": version["version"], "sessions": sorted(s for _, s in sessions), "events": events}
 
     def cmd_delete_backup(self, args):
         self.request("DELETE", f"/_matrix/client/v3/room_keys/version/{urllib.parse.quote(args['version'], safe='')}", allow=(404,))
