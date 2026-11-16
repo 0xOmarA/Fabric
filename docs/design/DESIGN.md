@@ -10398,7 +10398,8 @@ This is the window's summary of the spec; the statements are the requirement.
   - "4 replies" under a card: the thread card beside the results, scrolled to that reply.
   - A conversation: the conversation where [S8] opens one. An invitation: its preview [S15]. A space: closes search and
     chooses the space's rail tile ([S5]). A person: the profile panel (3.13). A file: its message; Space or a double
-    click opens Quick Look over the listed files.
+    click opens a photo or a video in the media viewer [C71] and any other file in Quick Look over the listed files that
+    are not photos or videos.
 - The card beside the results is the real conversation: its header (3.7) with a 28 pt glass close circle after the
   header's buttons, its messages and its composer, which sends as usual. The close circle closes that card and the
   results card widens to the content area; in a right-to-left language the circle mirrors with the header

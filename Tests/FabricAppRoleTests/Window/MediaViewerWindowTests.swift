@@ -140,37 +140,36 @@ struct MediaViewerWindowTests {
         #expect(shown.1 == 1 && shown.2 == 1)
     }
 
-    /// The click that only brings Fabric forward from another app opens nothing: the picture's box under the pointer
-    /// refuses that click, and a press the table itself took as a first click (AppKit asks the table about it, as on the
-    /// row around the picture) opens no picture either; the next click on the same picture opens it. The content view fills
-    /// the window, so the window's coordinates are the ones its `hitTest` takes.
+    /// The click that only brings Fabric forward from another app opens nothing: the view the window finds under the
+    /// picture is the picture's box, which refuses that click, so AppKit spends it on the window and the box never gets
+    /// it; the next click, pressed and released on the box, opens the picture in the viewer on its release. The content
+    /// view fills the window, so the window's coordinates are the ones its `hitTest` takes.
     @Test func theFirstClickOnAPictureOpensNothingAndTheNextOpensIt() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
-        let table = open.window.timeline.table
         let index = try #require(Self.row("$beach:fabric.test", in: open.window))
         let point = try Self.pictureMiddle(at: index, in: open.window)
         let hit = window.contentView?.hitTest(point)
         let first = try #require(Self.press(at: point, in: window, number: 1))
-        let second = try #require(Self.press(at: point, in: window, number: 2))
 
         // Act
         let takes = hit?.acceptsFirstMouse(for: first)
-        _ = table.acceptsFirstMouse(for: first)
-        table.pressEnded(first)
         let afterFirst = MediaViewer.showing(in: window)
-        table.pressEnded(second)
-        let afterSecond = MediaViewer.showing(in: window)
-        afterSecond?.close()
+        let pressed = try Self.click(at: index, in: open.window, releasing: false)
+        let onPress = MediaViewer.showing(in: window)
+        try Self.release(on: pressed, in: open.window)
+        let onRelease = MediaViewer.showing(in: window)
+        onRelease?.close()
         await open.close()
 
         // Assert
         #expect(hit is MediaBoxView, "\(String(describing: hit))")
         #expect(takes == false)
         #expect(afterFirst == nil)
-        #expect(afterSecond != nil)
+        #expect(onPress == nil)
+        #expect(onRelease != nil)
     }
 
     /// A picture opened from a search result starts alone and then pages through its conversation's pictures as the
@@ -287,17 +286,36 @@ struct MediaViewerWindowTests {
         return row.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
     }
 
-    /// A single click on the picture of the row at `index`, as the table hands it on.
-    static func click(at index: Int, in window: MainWindowController) throws {
-        let table = window.timeline.table
+    /// One click on the picture of the row at `index`, delivered to the view the window finds there as AppKit delivers a
+    /// click to an active window: the press, then, when `releasing`, the release; returns the box pressed. A box that
+    /// opens nothing (a sticker's) is not pressed.
+    @discardableResult
+    static func click(at index: Int, in window: MainWindowController, releasing: Bool = true) throws -> MediaBoxView {
+        let shell = try #require(window.window)
         let point = try pictureMiddle(at: index, in: window)
-        table.clicked(at: table.convert(point, from: nil))
+        let box = try #require(shell.contentView?.hitTest(point) as? MediaBoxView)
+        // A box that opens nothing hands its press to the table, whose tracking loop a test never runs: it is not pressed.
+        guard box.onOpen != nil else {
+            return box
+        }
+        box.mouseDown(with: try #require(Self.press(at: point, in: shell, number: 1)))
+        if releasing {
+            try release(on: box, in: window)
+        }
+        return box
     }
 
-    /// A left mouse-down at `point` of `window`, numbered `number`.
-    static func press(at point: CGPoint, in window: NSWindow, number: Int) -> NSEvent? {
+    /// The release of a press on `box`, at its middle.
+    static func release(on box: MediaBoxView, in window: MainWindowController) throws {
+        let shell = try #require(window.window)
+        let point = box.convert(CGPoint(x: box.bounds.midX, y: box.bounds.midY), to: nil)
+        box.mouseUp(with: try #require(Self.press(at: point, in: shell, number: 1, type: .leftMouseUp)))
+    }
+
+    /// A left mouse event of `type` at `point` of `window`, numbered `number`.
+    static func press(at point: CGPoint, in window: NSWindow, number: Int, type: NSEvent.EventType = .leftMouseDown) -> NSEvent? {
         NSEvent.mouseEvent(
-            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: TimeInterval(number), windowNumber: window.windowNumber, context: nil,
+            with: type, location: point, modifierFlags: [], timestamp: TimeInterval(number), windowNumber: window.windowNumber, context: nil,
             eventNumber: number, clickCount: 1, pressure: 1)
     }
 
