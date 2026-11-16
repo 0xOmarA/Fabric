@@ -7,6 +7,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -597,7 +598,7 @@ private struct FocusScene {
         let context = TimelineContext(
             account: PresentationStore.account, ownUser: PresentationStore.me, ownDevice: PresentationStore.device, reader: reader,
             feed: store.feed, scheduler: frames,
-            pagination: pagination, events: RecordingFetches(), echoes: NoEchoes(), freshness: board, warm: WarmTimelines(),
+            pagination: pagination, events: RecordingFetches(), retryClock: ManualTimeSource().timeSource.continuous, echoes: NoEchoes(), freshness: board, warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")),
             capabilities: LiveCapabilities(AccountCapabilities(access: access, versions: known)))
         let model = TimelineModel(context: context, room: FocusOutcomeTests.room, thread: .main)

@@ -13,8 +13,9 @@ extension OwnerParts {
     /// The owner's helpers: the watchdog, the stream freshness's following of the process's path (CR-W13-164) and of the
     /// coordinator's connectivity of the account's homeserver (CR-W13-169), the custody mirror (a lag inherited from the
     /// previous lease is written at once, then after every commit) and its state, the conditions, the credential store's
-    /// follow-ups, the refresh timer, the announcement of the first segment of the lease and of every wake, the wakeup
-    /// forwarders, the cross-process commit signal, and in the agent the `app.lock` check at every commit.
+    /// follow-ups, the recoveries of the sync, the bootstrap and the job drain, the refresh timer, the announcement of the
+    /// first segment of the lease and of every wake, the wakeup forwarders, the cross-process commit signal, and in the
+    /// agent the `app.lock` check at every commit.
     ///
     /// Building the helpers takes the subscriptions of every helper that follows a source which replays nothing: the
     /// feed's for the commit follower, the poster, the custody mirror and the credential store, the lease's moments for
@@ -42,6 +43,7 @@ extension OwnerParts {
         let mirrorStates = mirror.stateChanges()
         let processEvents = processConditions.subscribe()
         let generations = credentials.generationChanges(account)
+        let recoveries = processConditions.subscribe()
         var helpers: [@Sendable () async -> Void] = [
             { await owner.watchdog.watch() },
             { await owner.freshness.follow(owner.processConditions) },
@@ -51,6 +53,7 @@ extension OwnerParts {
             { await owner.custody.followMirror(mirrorStates) },
             { await owner.conditions.follow(processEvents) },
             { await owner.conditions.follow(generations, of: account, in: credentials) },
+            { await owner.followRecoveries(recoveries) },
             { await credentials.follow(account, commits: credentialCommits) },
             { await credentials.follow(account, sealingKey: custodian.sealingKey(for: account)) },
             {
@@ -91,6 +94,25 @@ extension OwnerParts {
             helpers.append { await timer.run(moments) }
         }
         return LeaseHelpers(tasks: helpers, built: HelpersBuilt())
+    }
+
+    /// Hands every recovery of the process's conditions (the network path returned, its primary interface changed, the
+    /// Mac woke: backbone 4.6's attempt reset triggers, which the intent engine follows from the same conditions) to the
+    /// lease's loops that pace themselves: the sync engine and the bootstrap job (`SyncStopSwitch.retrySoon()`) and the
+    /// deferred-job drain (`drainRecoveries`, then a wakeup). Each admits at most one recovery a minute
+    /// (`RecoveryResets`): an admitted one ends its pause, so it tries once at once and falls back to its growing pause if
+    /// that fails.
+    func followRecoveries(_ events: TrackedStream<WorkConditionEvent>) async {
+        for await event in events {
+            switch event {
+            case .path(.satisfied), .networkChanged, .wake:
+                stop.retrySoon()
+                drainRecoveries.request()
+                drainWakeups.publish(())
+            case .path(.unsatisfied), .credentials:
+                break
+            }
+        }
     }
 
     /// Follows commits for the lease: every commit wakes the drain; the first committed final segment clears the agent's

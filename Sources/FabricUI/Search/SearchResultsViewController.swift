@@ -908,13 +908,15 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         let event = file.event
         tasks.spawn { [weak self] in
             let subscription = await files.subscribe(request, for: MediaConsumer())
-            for await state in subscription.states {
-                if case .ready(.still(let decoded)) = state {
-                    self?.pictureDecoded(decoded.image, for: event)
-                    break
-                }
-                if case .failed = state {
-                    break
+            following: for await state in subscription.states {
+                switch SearchThumbnailStep.after(state) {
+                case .show(let image):
+                    self?.pictureDecoded(image, for: event)
+                    break following
+                case .stop:
+                    break following
+                case .keepFollowing:
+                    continue
                 }
             }
             await files.release(subscription)

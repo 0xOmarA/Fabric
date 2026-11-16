@@ -63,7 +63,7 @@ final class EncryptionDevice: Sendable {
         let store = try await E2EEStore.create(account: account)
         let custody = ImmediateCustody()
         let clock = ObservedHomeserverClock(continuous: time.continuous)
-        let context = EncryptionContext(device: own, facts: DCRoomFacts(account: user), policy: policy, homeserverClock: clock, time: time.timeSource)
+        let context = EncryptionContext(device: own, facts: DataCoreRoomFacts(account: user), policy: policy, homeserverClock: clock, time: time.timeSource)
         // Built twice, as the owner builds its kinds: every kind's creator, the device-list answers' late-share wake
         // (`DeferredShareWake`, which the owner registers) included, sees the whole registry of the first pass.
         let register = { (creators: IntentKindRegistry) throws -> IntentKindRegistry in

@@ -59,7 +59,7 @@ struct GalleryTests {
             }
             let model = gallery.model
             await gallery.run("every file is listed") { model.content.entries.count == history.files.count }
-            let opener = MediaOpener(files: media.repository)
+            let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
             for entry in model.content.entries {
                 try await opener.open(entry).close()
             }

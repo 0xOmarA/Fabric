@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricTestScratchTesting
 import FabricTestTime
+import Synchronization
 import Testing
 
 /// A refused request leads to one refresh, and the coordinator resends it once with the new token (EI 1.10). When the
@@ -58,7 +59,10 @@ struct RefusedFreshTokenTests {
     }
 
     /// Five requests rejected together with the token a refusal led to wait for one paced refresh, and all five get its
-    /// generation: the pace is the flight's, never one per request.
+    /// generation: the pace is the flight's, never one per request. The pace ends only once all five are inside the
+    /// flight, one running it asleep on the clock and four joined to it, so a caller that took another path (returned
+    /// early, started a refresh of its own) shows in the outcomes or the request count instead of passing unseen; a caller
+    /// that returns before the pace ends the wait for the others, so the test ends either way.
     @Test func requestsRefusedTogetherWaitForOnePacedRefresh() async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
@@ -68,18 +72,37 @@ struct RefusedFreshTokenTests {
         let refresher = fixture.refresher
         let one = try CredentialGeneration(1)
         _ = await refresher.refresh(after: .initial, reported: .soft)
+        var joinedBeforeThePace = 0
+        var returnedBeforeThePace = 0
+        let returned = Mutex(0)
 
         // Act
         let outcomes = await withTaskGroup(of: RefreshOutcome.self) { group -> [RefreshOutcome] in
             for _ in 0..<5 {
-                group.addTask { await refresher.refresh(after: one, reported: .soft) }
+                group.addTask {
+                    let outcome = await refresher.refresh(after: one, reported: .soft)
+                    returned.withLock { $0 += 1 }
+                    refresher.joinChanges.notify()
+                    return outcome
+                }
             }
             await fixture.time.continuous.sleepers(atLeast: 1)
+            while true {
+                let generation = refresher.joinChanges.generation
+                if await refresher.callersJoined() >= 4 || returned.withLock({ $0 }) > 0 {
+                    break
+                }
+                await refresher.joinChanges.wait(since: generation)
+            }
+            returnedBeforeThePace = returned.withLock { $0 }
+            joinedBeforeThePace = await refresher.callersJoined()
             await fixture.time.advance(by: .seconds(2))
             return await group.reduce(into: []) { $0.append($1) }
         }
 
         // Assert
+        #expect(joinedBeforeThePace == 4)
+        #expect(returnedBeforeThePace == 0)
         #expect(outcomes == Array(repeating: .refreshed(try CredentialGeneration(2)), count: 5))
         #expect(fixture.sender.requests(.refresh).count == 2)
         #expect(try await fixture.stage() == .active)
