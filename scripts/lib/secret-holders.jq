@@ -20,8 +20,10 @@
 # wider and none is generic. `unnamed`: private, fileprivate or generic, so only its conformances can be read. The
 # printable conformances are those that let a value into a log line or out as text: CustomStringConvertible,
 # CustomDebugStringConvertible, LosslessStringConvertible, TextOutputStreamable, Encodable, PublicLogValue and a
-# subclass of an Objective-C class (NSObject below it), declared on the type or in an extension of it in any module. A subclass of NSObject prints its
-# class name and address, so it counts as printable only when it declares `description` or `debugDescription` itself.
+# subclass of an Objective-C class (NSObject below it, directly or through Swift superclasses), declared on the type, a
+# superclass or an extension of either in any module. A subclass of NSObject prints its
+# class name and address, so it counts as printable only when it or a Swift superclass declares `description` or
+# `debugDescription`.
 
 def types: ["swift.struct", "swift.enum", "swift.class", "swift.actor"];
 
@@ -58,6 +60,8 @@ def rank: {"private": 0, "fileprivate": 1, "internal": 2, "package": 3, "public"
 | (reduce ($relations[] | select((.kind == "conformsTo" and printable[.target] != null)
             or (.kind == "inheritsFrom" and (.target | startswith("c:objc(cs)"))))) as $r ({};
         .[$extended[$r.source] // $r.source] += [if $r.kind == "inheritsFrom" then "NSObject" else printable[$r.target] end])) as $prints
+# class USR -> its superclass's USR (a Swift class, or an Objective-C one: `c:objc(cs)...`)
+| ($relations | map(select(.kind == "inheritsFrom") | {key: ($extended[.source] // .source), value: .target}) | from_entries) as $superclass
 # type USR -> the names of its members, for `description` overrides of NSObject subclasses
 | (reduce ($relations[] | select(.kind == "memberOf")) as $r ({}; .[$extended[$r.target] // $r.target] += [$r.source])) as $memberIds
 | ($symbols | map({key: .identifier.precise, value: (.pathComponents | last)}) | from_entries) as $memberName
@@ -79,14 +83,19 @@ def rank: {"private": 0, "fileprivate": 1, "internal": 2, "package": 3, "public"
 | [(.set + ($roots | map({key: ., value: true}) | from_entries)) | keys[] | $byId[.] | select(.module | test($skip) | not)]
 | sort_by(.module, (.pathComponents | join(".")))[]
 | . as $type
+# the type and its superclasses, so a subclass of a Swift class that subclasses NSView is an Objective-C class, and what
+# a superclass declares (a printable conformance, a `description`) counts for it
+| [.identifier.precise | recurse($superclass[.] // empty)] as $lineage
+| ([$lineage[] | ($prints[.] // [])[]] | unique) as $printsAll
+| ([$lineage[] | ($memberIds[.] // [])[] | $memberName[.]] | any(. == "description" or . == "debugDescription")) as $describes
 # the type and every type it is nested in
 | [range(1; (.pathComponents | length) + 1) as $n | $byPath[$type.module + "|" + ($type.pathComponents[:$n] | join("."))] // empty] as $path
 | ($path | all((.accessLevel | rank) >= 2 and ((.swiftGenerics.parameters // []) | length) == 0)) as $nameable
 | [.module, (.pathComponents | join(".")), (if $nameable then "named" else "unnamed" end),
-   (($prints[.identifier.precise] // []) | unique
-    | if index("NSObject") and (($memberIds[$type.identifier.precise] // []) | map($memberName[.]) | any(. == "description" or . == "debugDescription") | not)
+   ($printsAll
+    | if index("NSObject") and ($describes | not)
       then map(select(. != "NSObject" and . != "CustomStringConvertible" and . != "CustomDebugStringConvertible")) else . end
     | if length == 0 then "-" else join(",") end),
    ((.location.uri | ltrimstr($sources + "/")) + ":" + ((.location.position.line + 1) | tostring)),
-   (if ($prints[.identifier.precise] // []) | index("NSObject") then "objc" else "swift" end)]
+   (if $printsAll | index("NSObject") then "objc" else "swift" end)]
 | @tsv

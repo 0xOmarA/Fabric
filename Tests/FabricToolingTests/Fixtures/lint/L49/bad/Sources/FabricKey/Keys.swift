@@ -18,3 +18,9 @@ package final class Controller: NSObject {
 extension Bundle: CustomStringConvertible {
     var description: String { "bundle" }
 }
+
+package class BaseView: NSView {}
+
+package final class RowView: BaseView {
+    let key: RoomKey
+}

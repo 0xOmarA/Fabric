@@ -287,6 +287,94 @@
     "Bundle"
    ],
    "accessLevel": "private"
+  },
+  {
+   "kind": {
+    "identifier": "swift.class"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey8BaseViewC",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "BaseView"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "class"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 17,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.class"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey7RowViewC",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "RowView"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "class"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 19,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.property"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey7RowViewC3keyvp",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "RowView",
+    "key"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "let"
+    },
+    {
+     "kind": "text",
+     "spelling": " key: "
+    },
+    {
+     "kind": "typeIdentifier",
+     "spelling": "RoomKey",
+     "preciseIdentifier": "s:9FabricKey7RoomKeyV"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 20,
+     "character": 4
+    }
+   }
   }
  ],
  "relationships": [
@@ -333,6 +421,26 @@
   {
    "kind": "conformsTo",
    "source": "s:e:s:9FabricKey6BundleV",
+   "target": "s:s23CustomStringConvertibleP"
+  },
+  {
+   "kind": "inheritsFrom",
+   "source": "s:9FabricKey8BaseViewC",
+   "target": "c:objc(cs)NSView"
+  },
+  {
+   "kind": "inheritsFrom",
+   "source": "s:9FabricKey7RowViewC",
+   "target": "s:9FabricKey8BaseViewC"
+  },
+  {
+   "kind": "memberOf",
+   "source": "s:9FabricKey7RowViewC3keyvp",
+   "target": "s:9FabricKey7RowViewC"
+  },
+  {
+   "kind": "conformsTo",
+   "source": "s:9FabricKey7RowViewC",
    "target": "s:s23CustomStringConvertibleP"
   }
  ]
