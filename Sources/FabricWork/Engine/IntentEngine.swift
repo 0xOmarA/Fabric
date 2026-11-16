@@ -119,6 +119,7 @@ package actor IntentEngine {
             time: time)
         path = conditions.current().path
         credentials = conditions.current().credentials
+        /// The engine's start on the wall clock: a connection already working counts from here.
         let started = self.wallClock.now()
         startedAt = started
         connection = path == .satisfied ? .since(started) : .down

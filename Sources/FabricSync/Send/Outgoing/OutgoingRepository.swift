@@ -92,16 +92,21 @@ package struct OutgoingRepository: Sendable {
     /// How many of the account's outgoing items, in every room, have not reached the server: messages, edits, files,
     /// reactions and removals still queued, waiting, uploading, sending, held or refused. An item the server took (sent,
     /// waiting only for its placed event) or withdrawn is not counted. The three sources are read as `items(in:)` reads
-    /// them and merged by transaction ID, so an item moving between them is counted once. Sign Out says this count,
-    /// since signing out discards every such item (H-2).
+    /// them and merged by transaction ID, so an item moving between them is counted once. A first message to someone
+    /// new whose conversation was held for want of a connection (DESIGN 3.12.3) counts too: it is in no room's queue
+    /// yet, since the conversation was never made. Sign Out says this count, since signing out discards every such
+    /// item (H-2).
     package func unsentCount() async throws(StoreFailure) -> Int {
         let submitted = submissions.all().map { OutgoingItem(submitted: $0.command, source: .submitted) }
         let inboxed = try await inboxSends()
-        let stored = try await readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(OutgoingAllQuery.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
+        let (stored, heldConversations) = try await readers.read { snapshot throws(StoreFailure) in
+            (
+                try snapshot.query(OutgoingAllQuery.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) },
+                try HeldConversations.all(in: snapshot).count
+            )
         }.value
         var seen = Set<TransactionId>()
-        return (stored + inboxed + submitted).filter { seen.insert($0.transaction).inserted && $0.isUnsent }.count
+        return (stored + inboxed + submitted).filter { seen.insert($0.transaction).inserted && $0.isUnsent }.count + heldConversations
     }
 
     /// Every item that needs the user: blocked or failed rows, and rows whose intent parked or failed. Redactions are not

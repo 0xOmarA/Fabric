@@ -1,4 +1,5 @@
 import AppKit
+import FabricRuntime
 import FabricStrings
 import FabricTestTime
 import FabricUI
@@ -21,6 +22,7 @@ import Testing
 
         // Act
         list.showHeld(["Ava Chen", "Bob and Carol"])
+        list.view.layoutSubtreeIfNeeded()
         let titles = list.heldStrip.buttons.map(\.title)
         let strip = list.heldStrip.frame
         let rows = list.heldStrip.buttons.map(\.frame)
@@ -28,7 +30,7 @@ import Testing
         list.heldStrip.buttons[1].performClick(nil)
 
         // Assert
-        #expect(titles == ["Not sent: a message to Ava Chen", "Not sent: a message to Bob and Carol"])
+        #expect(titles == ["Not sent: a message to \u{2068}Ava Chen\u{2069}", "Not sent: a message to \u{2068}Bob and Carol\u{2069}"])
         #expect(strip.height == 56)
         #expect(strip.maxY == bare.maxY)
         #expect(shifted.maxY == strip.minY)

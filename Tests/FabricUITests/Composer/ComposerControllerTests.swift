@@ -260,8 +260,9 @@ struct ComposerControllerTests {
         await drafted.drafts.untilSaved(1)
 
         // Assert
-        #expect(drafted.controller.textView.document == RichDocument(blocks: saved.blocks + held.blocks))
-        #expect(drafted.drafts.saves == [RichDocument(blocks: saved.blocks + held.blocks)])
+        let joined = RichDocument(blocks: [.paragraph([.styled(.italic, [.text("later")]), .lineBreak, .text("hello Bob")])])
+        #expect(drafted.controller.textView.document == joined)
+        #expect(drafted.drafts.saves == [joined])
         #expect(typed.controller.textView.string == "now\nhello Bob")
     }
 

@@ -32,7 +32,7 @@ package final class HeldConversationsStrip: NSView {
             button.contentTintColor = FabricColor.color(.destructive)
             button.attributedTitle = NSAttributedString(
                 string: title, attributes: [.font: FabricFont.font(size: 13, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.failure)])
-            button.setAccessibilityLabel(title)
+            button.setVoiceOverLabel(title)
             addSubview(button)
             return button
         }

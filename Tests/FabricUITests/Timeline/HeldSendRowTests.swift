@@ -19,7 +19,7 @@ import Testing
 /// line under a message whose reaction, edit or deletion is held, drawn in the real timeline window; Delete offered only
 /// while the cancel would be honoured.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct HeldSendRowTests {
     /// A held message: the line's words, Send Now inline then Delete, the fix menu's Send Now, Delete Message and Copy
     /// with the reason, the VoiceOver line and custom actions; Send Now and Delete reach the timeline with the row.
@@ -273,8 +273,8 @@ struct HeldSendRowTests {
         await store.release()
     }
 
-    /// Runs `window`'s frames until `done` holds, at most 500 of them. A row that never shows and asks for no frame ends at
-    /// the suite's time limit, which cancels the frame source's wait, so the test fails instead of hanging.
+    /// Runs `window`'s frames until `done` holds, at most 500 of them. A row that never shows and asks for no frame waits
+    /// until the runner's no-progress watchdog ends the run, which fails it (lint L21: the watchdog is the only hang guard).
     private static func run(_ window: TimelineWindow, until done: () -> Bool) async {
         var frames = 0
         await window.run {

@@ -43,7 +43,8 @@ struct HeldNewChatTests {
     }
 
     /// A held new chat is listed for the conversation list's top with the person written to and the first message's text,
-    /// and a waiting one is not: the list shows only what the person must decide on.
+    /// and a waiting one is not: the list shows only what the person must decide on. Sign Out's count of unsent messages
+    /// includes its first message.
     @Test func aHeldNewChatIsListedWithItsPersonAndText() async throws {
         // Arrange
         let harness = try await SendHarness.make()
@@ -59,9 +60,12 @@ struct HeldNewChatTests {
         let held = try await harness.read { snapshot throws(StoreFailure) in try HeldConversations.all(in: snapshot) }
         await run.stop()
 
+        let unsent = try await OutgoingRepository(readers: harness.readers, submissions: OutgoingSubmissions(), inbox: .none).unsentCount()
+
         // Assert
         #expect(waiting.isEmpty)
         #expect(held == [HeldConversation(intent: creation, people: [Self.bob], body: "hello Bob")])
+        #expect(unsent == 1)
     }
 
     /// One second short of the hour: the chat is created when the path returns, and its first message is queued with the

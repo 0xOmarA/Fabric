@@ -536,6 +536,7 @@ nonisolated package struct HeldActAnswers: Sendable {
     }
 }
 
+/// What a discard reads of an inbox entry.
 nonisolated extension InboxEntry {
     /// The command of the entry, readable or not.
     fileprivate var command: CommandID {

@@ -1,3 +1,4 @@
+import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
@@ -6,6 +7,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricUI
 import FabricWork
 import Foundation
 import Synchronization
@@ -108,7 +110,7 @@ struct HeldSendCompositionTests {
 
         // Assert
         #expect(before == 0)
-        #expect(row == "Not sent: a message to @bob:fabric.test")
+        #expect(row == "Not sent: a message to \u{2068}@bob:fabric.test\u{2069}")
         #expect(people == [bob])
         #expect(text == "hello Bob")
         #expect(remaining.isEmpty)
