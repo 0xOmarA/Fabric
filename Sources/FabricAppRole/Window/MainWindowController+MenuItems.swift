@@ -8,6 +8,7 @@ internal import FabricStore
 internal import FabricStrings
 package import FabricSync
 internal import FabricUI
+internal import FabricWork
 internal import os
 
 /// The menu bar's items the shell answers over features the window already has (DESIGN.md 3.29): View › Unread and
@@ -218,15 +219,13 @@ extension MainWindowController {
         }
         let actions = session.actions
         let read = shownReadState == .read
-        session.ui.spawn { _ in
-            do {
+        session.ui.spawn { [weak self] ui in
+            await PressRecording.record(read ? .markUnread : .markRead, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 if read {
                     try await actions.markUnread(room)
                 } else {
                     try await actions.markRead(room)
                 }
-            } catch {
-                Log.ui.error("mark as read or unread could not be recorded: \(cases: error)")
             }
         }
     }

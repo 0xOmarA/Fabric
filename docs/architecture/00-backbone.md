@@ -2725,7 +2725,10 @@ command submitted (any process, inbox commit, echo visible)
   survives), so no later change rewrites bytes bound to that transaction ID.
   The one exception is a cancel, which reads committed data, never memory:
   the transmission marker (`intent_transmission`, DC 5.1) is written `clear`
-  by the freeze, `armed` by the step's `RequestStartGate` right before
+  by the freeze (or at creation, for an intent created at a frozen remote
+  step whose creator asks for it, `CreationTransmission.trackedFromCreation`:
+  so far only reports; any other intent created frozen has no marker and a
+  cancel answers `bytesFrozen` from its creation), `armed` by the step's `RequestStartGate` right before
   FabricNet starts a request of the frozen bytes (after admission and the
   slot, EI 1.3.1), back to `clear` when that request ends with
   `RemoteFailure.notSent` (the transport's own metrics prove no byte was
@@ -2804,10 +2807,19 @@ Backoff: delay = jitter × min(cap, 1 s × 2^attempt), jitter uniform in
 | `bestEffort` (typing, prefetch) | 600 s | after 8 attempts | not surfaced |
 | `maintenance` (back-fill, pruning, backup upload) | 3,600 s | never | in settings progress |
 
-Attempts reset when the path becomes satisfied after being unsatisfied, on
-wake, and on ownership acquisition, at most once per 60 s per intent (a
+Attempts reset when the path becomes satisfied after being unsatisfied, when
+a satisfied path's primary interface changes (a VPN connecting, Wi-Fi to
+Ethernet: `WorkConditionEvent.networkChanged`), on wake, and on ownership
+acquisition, at most once per 60 s per intent or loop (`RecoveryResets`; a
 flapping path or VPN rekey must not hold backoff at its first step, attack
-R1-P11). Per-remote-server circuit breakers and
+R1-P11). A reset ends the pause in progress, the pause after a connection
+failure on a satisfied path included, so the work is tried once at once and
+falls back to its growing pace if that fails; a recovery within the minute
+changes nothing, so a burst of recoveries costs each intent or loop at most
+one extra try a minute. The loops that pace themselves outside the intent
+engine follow the same recoveries from the process's conditions: the sync
+engine and the bootstrap job (`SyncStopSwitch.retrySoon()`, which the app's
+activation also sends) and the deferred-job drain (`RecoveryRequests`). Per-remote-server circuit breakers and
 negative caches live in the coordinator (ES): after 3 consecutive failures
 for requests that depend on one remote server (key queries and claims for its
 users, its media), only that server's requests wait (30 s doubling to 1 h);

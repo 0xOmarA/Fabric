@@ -675,6 +675,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The call's status while this side holds it, in the call window's status line and held label.
     case callOnHold
 
+    /// The call's status from the moment Hold Call is chosen until the other side answers the hold, in the call window's status line and held label; never "On hold" before the hold is known to have worked.
+    case callHolding
+
+    /// The call's status from the moment Resume Call is chosen until the other side answers the resume.
+    case callResuming
+
+    /// The call window's failure text when a hold did not work: the call goes on as it was and the other side hears this side.
+    case callHoldFailed
+
+    /// The call window's failure text when a resume did not work: the call stays on hold.
+    case callResumeFailed
+
     /// The call's status while the other side holds it.
     case callPeerHeld
 
@@ -702,8 +714,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of a call control that is disabled until the call connects.
     case callAvailableOnConnect
 
+    /// Help text of a ringing call's Join that is disabled while the account is offline: no answer can be sent then (DESIGN 3.25.3).
+    case callOfflineReason
+
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
+
+    /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
+    case callNotOneToOne
+
+    /// Said when a call the person asked for was not placed because the conversation's settings now refuse the user the call invite (DESIGN 3.25.1, 3.25.5).
+    case callBelowInviteLevel
+
+    /// Said when a call the person asked for could not start on this Mac (its microphone or camera, or Fabric itself), and nothing was sent (DESIGN 3.25.1).
+    case callNotStarted
 
     /// Help text of the call window's screen share control while the share it started is being added to the call.
     case callShareStarting
@@ -2339,6 +2363,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     case bannerRecoveryNotSetUp
+
+    /// The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it.
+    case bannerRecoveryKeyNotSaved
+
+    /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
+    case bannerShowRecoveryKey
 
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
     case bannerSessionRenewalStopped
@@ -4308,6 +4338,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The identity server sheet's error when the text is not an address.
     case identityServerAddressInvalid
 
+    /// The title of the question before leaving an identity server that may find the account by its email or phone.
+    case identityServerLeaveTitle
+
+    /// The body of that question.
+    case identityServerLeaveBody
+
+    /// One box of that question: stop people finding the account by this address at the server it leaves.
+    case identityServerLeaveStop
+
+    /// Under the question's boxes when one stop failed: nothing was switched.
+    case identityServerLeaveStopFailed
+
     /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
     case identityServerNotAnIdentityServer
 
@@ -5690,6 +5732,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("On hold"),
             ])
+        case .callHolding:
+            L10nTemplate(segments: [
+                .literal("Putting the call on hold…"),
+            ])
+        case .callResuming:
+            L10nTemplate(segments: [
+                .literal("Resuming the call…"),
+            ])
+        case .callHoldFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't put the call on hold"),
+            ])
+        case .callResumeFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't resume the call"),
+            ])
         case .callPeerHeld:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -5731,9 +5789,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Available when the call connects"),
             ])
+        case .callOfflineReason:
+            L10nTemplate(segments: [
+                .literal("You're offline, so the call can't be answered"),
+            ])
         case .callAnotherCallReason:
             L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callNotOneToOne:
+            L10nTemplate(segments: [
+                .literal("This conversation isn't with one other person now, so no call was placed"),
+            ])
+        case .callBelowInviteLevel:
+            L10nTemplate(segments: [
+                .literal("This conversation's settings don't let you start a call"),
+            ])
+        case .callNotStarted:
+            L10nTemplate(segments: [
+                .literal("Couldn't start the call"),
             ])
         case .callShareStarting:
             L10nTemplate(segments: [
@@ -8021,6 +8095,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .bannerRecoveryNotSetUp:
             L10nTemplate(segments: [
                 .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerRecoveryKeyNotSaved:
+            L10nTemplate(segments: [
+                .literal("You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerShowRecoveryKey:
+            L10nTemplate(segments: [
+                .literal("Show Recovery Key…"),
             ])
         case .bannerSessionRenewalStopped:
             L10nTemplate(segments: [
@@ -10989,6 +11071,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Enter the identity server's address, starting with https://."),
             ])
+        case .identityServerLeaveTitle:
+            L10nTemplate(segments: [
+                .literal("Stop people finding you first?"),
+            ])
+        case .identityServerLeaveBody:
+            L10nTemplate(segments: [
+                .literal("People can find you on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" by these addresses. Once you change identity server, Fabric can't stop that any more. Checked addresses stop being findable there first."),
+            ])
+        case .identityServerLeaveStop:
+            L10nTemplate(segments: [
+                .literal("Stop people finding me by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityServerLeaveStopFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't stop people finding you by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". Your identity server wasn't changed."),
+            ])
         case .identityServerNotAnIdentityServer:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -13845,6 +13950,38 @@ package enum L10n {
         resolver.render(.callOnHold, arguments: [])
     }
 
+    /// The call's status from the moment Hold Call is chosen until the other side answers the hold, in the call window's status line and held label; never "On hold" before the hold is known to have worked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callHolding(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callHolding, arguments: [])
+    }
+
+    /// The call's status from the moment Resume Call is chosen until the other side answers the resume.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callResuming(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callResuming, arguments: [])
+    }
+
+    /// The call window's failure text when a hold did not work: the call goes on as it was and the other side hears this side.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callHoldFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callHoldFailed, arguments: [])
+    }
+
+    /// The call window's failure text when a resume did not work: the call stays on hold.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callResumeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callResumeFailed, arguments: [])
+    }
+
     /// The call's status while the other side holds it.
     ///
     /// - Parameters:
@@ -13922,12 +14059,44 @@ package enum L10n {
         resolver.render(.callAvailableOnConnect, arguments: [])
     }
 
+    /// Help text of a ringing call's Join that is disabled while the account is offline: no answer can be sent then (DESIGN 3.25.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callOfflineReason(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callOfflineReason, arguments: [])
+    }
+
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNotOneToOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNotOneToOne, arguments: [])
+    }
+
+    /// Said when a call the person asked for was not placed because the conversation's settings now refuse the user the call invite (DESIGN 3.25.1, 3.25.5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callBelowInviteLevel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callBelowInviteLevel, arguments: [])
+    }
+
+    /// Said when a call the person asked for could not start on this Mac (its microphone or camera, or Fabric itself), and nothing was sent (DESIGN 3.25.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNotStarted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNotStarted, arguments: [])
     }
 
     /// Help text of the call window's screen share control while the share it started is being added to the call.
@@ -18366,6 +18535,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func bannerRecoveryNotSetUp(resolver: L10nResolver = .main) -> String {
         resolver.render(.bannerRecoveryNotSetUp, arguments: [])
+    }
+
+    /// The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRecoveryKeyNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRecoveryKeyNotSaved, arguments: [])
+    }
+
+    /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerShowRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerShowRecoveryKey, arguments: [])
     }
 
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
@@ -23879,6 +24064,42 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func identityServerAddressInvalid(resolver: L10nResolver = .main) -> String {
         resolver.render(.identityServerAddressInvalid, arguments: [])
+    }
+
+    /// The title of the question before leaving an identity server that may find the account by its email or phone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveTitle, arguments: [])
+    }
+
+    /// The body of that question.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveBody(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveBody, arguments: [.plain(server)])
+    }
+
+    /// One box of that question: stop people finding the account by this address at the server it leaves.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveStop(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveStop, arguments: [.plain(address)])
+    }
+
+    /// Under the question's boxes when one stop failed: nothing was switched.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - server: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveStopFailed(address: String, server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveStopFailed, arguments: [.plain(address), .plain(server)])
     }
 
     /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
