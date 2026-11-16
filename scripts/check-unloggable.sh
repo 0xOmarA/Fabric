@@ -136,7 +136,8 @@ else
     fi
     TABLE="$(echo "$DEFAULT_TABLE"; awk -F'\t' '$3 == "named" { print $1, $2 }' "$WORK/holders.tsv")"
 fi
-TABLE="$(echo "$TABLE" | sed -E 's/#.*//' | awk 'NF > 0' | awk '{ for (i = 2; i <= NF; i++) types[$1] = types[$1] " " $i } END { for (m in types) print m types[m] }' | sort)"
+TABLE="$(echo "$TABLE" | sed -E 's/#.*//' | awk 'NF > 0' | awk '{ if (!($1 in types)) order[++n] = $1; for (i = 2; i <= NF; i++) types[$1] = types[$1] " " $i }
+    END { for (k = 1; k <= n; k++) print order[k] types[order[k]] }')"
 [[ -n "$TABLE" ]] || { echo "check-unloggable: the wrapper table is empty" >&2; exit 1; }
 
 # The facade every snippet logs through lives in FabricCore, so the default build always includes it.
