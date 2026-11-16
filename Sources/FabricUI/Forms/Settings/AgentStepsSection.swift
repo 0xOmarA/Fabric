@@ -19,6 +19,35 @@ nonisolated package enum AgentStepsCopy {
     }
     /// The line while an answer is being written or could not be.
     package static let answerFailed = "Your answer couldn't be saved. Try again."
+
+    /// The line after an answer to an ask that no longer waited, so nothing was done.
+    package static func ended(_ ended: AgentAskEnded) -> String {
+        switch ended {
+        case .withdrawn: "The app withdrew that request before your answer, so nothing was done."
+        case .lapsed: "That request lapsed before your answer, so nothing was done."
+        case .answered: "That request was already answered."
+        }
+    }
+}
+
+/// Why an ask the person answered no longer waited for an answer (AA 4.7).
+nonisolated package enum AgentAskEnded: Sendable, Hashable {
+    /// The app withdrew it.
+    case withdrawn
+    /// It lapsed.
+    case lapsed
+    /// It was answered already.
+    case answered
+}
+
+/// What became of an answer to an ask (AA 4.7).
+nonisolated package enum AgentAskAnswer: Sendable, Hashable {
+    /// Recorded.
+    case kept
+    /// Not written.
+    case failed
+    /// The ask no longer waited, so nothing was recorded.
+    case ended(AgentAskEnded)
 }
 
 /// One ask waiting for the person (AA 4.7): which app asks, its sentence, the labelled rows (people and conversations
@@ -69,15 +98,18 @@ package struct AgentStepsSection: View {
     let steps: [AgentPendingStep]
     /// Whether the last answer could not be written.
     let failed: Bool
+    /// Why the last answer did nothing, when its ask no longer waited.
+    let ended: AgentAskEnded?
     /// Carries out the answers.
     let perform: (AgentsAction) -> Void
     /// The person's locale, for the times.
     @Environment(\.locale) private var locale
 
     /// A card of `steps`.
-    package init(steps: [AgentPendingStep], failed: Bool, perform: @escaping (AgentsAction) -> Void) {
+    package init(steps: [AgentPendingStep], failed: Bool, ended: AgentAskEnded? = nil, perform: @escaping (AgentsAction) -> Void) {
         self.steps = steps
         self.failed = failed
+        self.ended = ended
         self.perform = perform
     }
 
@@ -109,6 +141,9 @@ package struct AgentStepsSection: View {
             }
             if failed {
                 PrefsStatusLine(AgentStepsCopy.answerFailed).padding(.bottom, 10)
+            }
+            if let ended {
+                PrefsStatusLine(AgentStepsCopy.ended(ended)).padding(.bottom, 10)
             }
         }
     }

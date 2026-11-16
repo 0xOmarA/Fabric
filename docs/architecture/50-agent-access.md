@@ -1811,8 +1811,11 @@ another person's or a server's choice (a room ID, a user ID, a name) has no slot
   and the step's terms (`StepAnswerTerms`): the step id, the client, the account, the tool, the argument digest (the
   act's person or conversation and its text, or a file's path and identity) and the instant the step lapses. The ask
   card keeps the terms of the row it drew beside each ask and the answer names them, so it covers exactly the row the
-  person was shown; the app host's `answerAgentStep` line and `StepConsentSubmitter` answer the open row's terms, and
-  the submitter refuses as `changed` a row that no longer matches what its sheet showed. The agent reads an answer only
+  person was shown; the app host's `answerAgentStep` line answers the stored row's terms, and `StepConsentSubmitter`
+  refuses as `changed` a row that no longer matches what its sheet showed. The card and the line record an answer only
+  while that row still waits (`AccessGrantWriter.answer`): the card can still show an ask the program withdrew a moment
+  before the click, so an answer to a withdrawn, lapsed or already answered ask records nothing and the card says which
+  ("The app withdrew that request before your answer, so nothing was done."). The agent reads an answer only
   when its MAC verifies over the terms of the row it is settling. So an Allow is used for one row: a row stored again
   under the same step id after the first went (a `client_request_id` reused once the old row was trimmed, deleted or
   lost with a recreated `agent.sqlite`, and the inbox's record aged out) has another lapse, and with other arguments

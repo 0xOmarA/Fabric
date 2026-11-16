@@ -125,6 +125,24 @@ package actor AccessGrantWriter: StepAnswerRecording {
         signals.post(.agentAccessChanged)
     }
 
+    /// The person's answer to the ask `shown` describes, as the ask card or the step sheet gives it (4.7): recorded only
+    /// while that very row still waits for an answer in `steps` (`agent.sqlite`). An ask the program withdrew, one that
+    /// lapsed or one already answered records nothing and says which, so the window can say why nothing happened; an ask
+    /// whose row is gone, or is no longer the row that was shown, is `unknown`.
+    package func answer(_ answer: StepAnswer, to shown: StepAnswerTerms, steps: AgentStatusStore) async throws(StoreFailure) -> StepAnswerOutcome {
+        guard let row = try await steps.accessStep(shown.step), StepAnswerTerms(row: row) == shown else {
+            return .unknown
+        }
+        switch row.state {
+        case .pending:
+            try await record(answer, to: shown)
+            return .recorded
+        case .withdrawn: return .notWaiting(.withdrawn)
+        case .expired: return .notWaiting(.lapsed)
+        case .allowed, .refused, .done: return .notWaiting(.answered)
+        }
+    }
+
     /// Clear History… (11): asks the agent to delete the activity rows of `file` below `beforeSeq`, with one MAC per
     /// account in `accounts`, and signals.
     package func clearActivity(of file: AgentFileID, before beforeSeq: Int64, accounts: [AccountKey]) async throws(GrantWriteFailure) {

@@ -393,6 +393,26 @@ package struct StepAnswerTerms: Sendable, Hashable {
     }
 }
 
+/// What became of the person's answer to an ask (agent access 4.7, `AccessGrantWriter.answer`).
+package enum StepAnswerOutcome: Sendable, Hashable {
+    /// The answer was recorded; the agent acts on it.
+    case recorded
+    /// The ask no longer waits for an answer, so nothing was recorded.
+    case notWaiting(StepEnded)
+    /// No ask by that id is stored, or the one stored is not the one that was shown.
+    case unknown
+}
+
+/// Why an ask no longer waits for an answer.
+package enum StepEnded: String, Sendable, Hashable {
+    /// The program withdrew it (`cancel_operation`), or its access ended.
+    case withdrawn
+    /// It lapsed unanswered.
+    case lapsed
+    /// It was answered already.
+    case answered
+}
+
 /// The step answers the agent reads (agent access 4.7): the app records each answer in the registry's `access_control`
 /// rows with an HMAC under the account's control key over the answer and the step's terms (`StepAnswerTerms`), and only
 /// an answer whose MAC verifies over the terms of the row being settled is returned. W12.7d backs it; the framework

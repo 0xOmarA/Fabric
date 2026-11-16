@@ -6,6 +6,7 @@ internal import FabricStore
 package import FabricUI
 internal import Foundation
 internal import os
+internal import Synchronization
 
 /// The asks waiting in Settings › Agents (agent access 4.7): every open step of the signed-in accounts, read from
 /// `agent.sqlite` with the display the agent sealed for it under the account's sealing key, and the person's answer,
@@ -37,19 +38,34 @@ extension AgentApprovals {
     }
 
     /// The answer to the ask `step` of `account`, named as the card drew it (`AgentPendingStep.id`, the step row's
-    /// `StepAnswerTerms` as text): Allow or Don't Allow, recorded with its MAC over those terms, so it answers the row
-    /// the person was shown and no other row stored later under the same step id; whether it was kept.
-    package func answerStep(_ step: String, account: AccountKey, allow: Bool) async -> Bool {
+    /// `StepAnswerTerms` as text): Allow or Don't Allow, recorded with its MAC over those terms while that row still waits,
+    /// so it answers the row the person was shown and no other row stored later under the same step id. An ask the app
+    /// withdrew, one that lapsed or one already answered records nothing and says which, since the card can still show
+    /// an ask the app withdrew a moment before the click.
+    package func answerStep(_ step: String, account: AccountKey, allow: Bool) async -> AgentAskAnswer {
         guard let terms = StepAnswerTerms(text: step), terms.account == account else {
-            return false
+            return .failed
         }
-        return await write { writer throws(GrantWriteFailure) in
+        let outcome = Mutex<StepAnswerOutcome?>(nil)
+        let agentStore = agentStore
+        let written = await write { writer throws(GrantWriteFailure) in
             do throws(StoreFailure) {
-                try await writer.record(allow ? .allowed : .refused, to: terms)
+                let answered = try await writer.answer(allow ? .allowed : .refused, to: terms, steps: agentStore)
+                outcome.withLock { $0 = answered }
             } catch {
                 throw .storage
             }
-        } == .kept
+        }
+        guard written == .kept, let answered = outcome.withLock({ $0 }) else {
+            return .failed
+        }
+        switch answered {
+        case .recorded: return .kept
+        case .notWaiting(.withdrawn): return .ended(.withdrawn)
+        case .notWaiting(.lapsed): return .ended(.lapsed)
+        case .notWaiting(.answered): return .ended(.answered)
+        case .unknown: return .failed
+        }
     }
 
     /// One step as the card shows it: its display opened under `account`'s keyring, or the unreadable line. Its id is
