@@ -118,7 +118,8 @@ package struct UseFacts: Sendable, Equatable {
 /// the sealed search file, at most the last ten per conversation and person, gone at sign-out and when the person
 /// clears recent searches (the lead's exception to Law 14, 2026-11-16).
 package enum UseEvent: Sendable, Equatable {
-    /// The person opened a conversation, at local `atMs`.
+    /// A conversation became the window's conversation (not a preview from search), at local `atMs`: its openings
+    /// and its days opened (R7, R12).
     case openedConversation(RoomId, atMs: Int64)
     /// The person opened a person's profile or direct conversation, at local `atMs`.
     case openedPerson(UserId, atMs: Int64)

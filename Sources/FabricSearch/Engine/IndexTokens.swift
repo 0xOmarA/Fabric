@@ -25,8 +25,10 @@ package enum TokenMark: UInt8, Sendable, Hashable, CaseIterable {
     case word = 0
     /// The word with its accents kept, only where folding changed it (M18).
     case accented = 1
-    /// A part of a compound or of a camelCase word, at the compound's position for camelCase and at its own position
-    /// inside a joined compound, marked so a whole word outranks it (M2, M11).
+    /// A part of a compound or of a camelCase word, marked so a whole word outranks it (M2, M11). Inside a compound
+    /// joined by `_ - . / : @ # + '` each part is also the `word` token of its own position, with this mark beside it,
+    /// so `PR-1234` matches "PR 1234" as a phrase of words and `1234` alone grades as a part; a camelCase word's parts
+    /// carry only this mark, at the word's position.
     case part = 2
     /// The word's form from the system's word data, only where it differs from the word (M12).
     case form = 3

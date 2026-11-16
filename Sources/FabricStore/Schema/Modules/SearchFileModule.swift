@@ -2,6 +2,14 @@
 /// record of every indexed message, the FTS5 index over Fabric's own tokens, the facts ranking reads (use of
 /// conversations and people) and the recent searches.
 ///
+/// Use facts are written when a conversation becomes the window's conversation (not a preview from search) and when a
+/// person's profile or direct conversation opens, and read by a list of conversations or people in one statement
+/// (primary-key probes; the suggestions panel orders a few hundred names a keystroke). Recent searches (O6, V4): one row
+/// per distinct query text, newest first by `last_run`, at most five (the writer deletes the oldest beyond five);
+/// removed by Clear, by removing one, by sign-out and by turning the setting off. The setting "Remember recent
+/// searches" is not here: it lives in the account's settings, readable before and without the search file, because a
+/// search file that is unreadable or being rebuilt must not turn remembering back on.
+///
 /// The file is opened only through the sealed-page file layer (`search-sealed-pages`), so every table holds its values
 /// in clear inside a file whose pages are sealed; nothing here is a sealed column. Eviction of events never touches
 /// `search_record`: a message stays findable after its event row is gone (part D's provisional decision of
@@ -36,6 +44,7 @@ package enum SearchFileModule: SchemaModule {
         ) STRICT
         """,
         "CREATE INDEX search_record_room ON search_record (room_id, doc_id)",
+        "CREATE INDEX recent_search_newest ON recent_search (last_run)",
         """
         CREATE VIRTUAL TABLE search_text USING fts5(
           t, f, content='', contentless_delete=1, detail=full, tokenize='fabric', prefix='3'
@@ -51,7 +60,8 @@ package enum SearchFileModule: SchemaModule {
         CREATE TABLE use_conversation (
           room_id      TEXT PRIMARY KEY,
           last_sent_ms INTEGER,                  -- origin_server_ts of this person's last message there
-          openings     BLOB NOT NULL             -- OpeningTimes: up to ten local ms, newest first
+          openings     BLOB NOT NULL,            -- OpeningTimes: up to ten local ms, newest first (R12)
+          opened_days  BLOB NOT NULL             -- OpeningDays: the distinct local days of the last 14 it was opened on (R7)
         ) STRICT, WITHOUT ROWID
         """,
         """
@@ -64,10 +74,10 @@ package enum SearchFileModule: SchemaModule {
         """,
         """
         CREATE TABLE recent_search (
-          slot  INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 5),
-          query BLOB    NOT NULL,                -- the structured query, encoded
-          at_ms INTEGER NOT NULL                 -- local ms
-        ) STRICT
+          text     TEXT    PRIMARY KEY,          -- the query as typed: the same text is kept once
+          query    BLOB    NOT NULL,             -- the structured query, encoded
+          last_run INTEGER NOT NULL              -- local ms of the last run; the writer keeps the newest five
+        ) STRICT, WITHOUT ROWID
         """,
     ]
     /// No steps yet.
