@@ -1428,6 +1428,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What the roles mean.
     case roomAdminRoleDetail
 
+    /// The question before giving a person the account's own power level, which the account cannot take back.
+    case roomAdminSameLevelQuestion
+
+    /// What giving a person the account's own power level means.
+    case roomAdminSameLevelDetail
+
+    /// The button that gives a person the account's own role.
+    case roomAdminSameLevelConfirm
+
+    /// The question before the account lowers its own power level, which it cannot raise again itself.
+    case roomAdminLowerOwnQuestion
+
+    /// What lowering the account's own power level means.
+    case roomAdminLowerOwnDetail
+
+    /// The button that lowers the account's own role.
+    case roomAdminLowerOwnConfirm
+
     /// Action of the Roles card that gives someone a role.
     case roomAdminAddRole
 
@@ -6535,6 +6553,34 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminRoleDetail:
             L10nTemplate(segments: [
                 .literal("Admins can change everything. Moderators can remove and ban people and delete messages."),
+            ])
+        case .roomAdminSameLevelQuestion:
+            L10nTemplate(segments: [
+                .literal("You won't be able to undo this."),
+            ])
+        case .roomAdminSameLevelDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" will have the same power as you in this conversation."),
+            ])
+        case .roomAdminSameLevelConfirm:
+            L10nTemplate(segments: [
+                .literal("Make "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .roomAdminLowerOwnQuestion:
+            L10nTemplate(segments: [
+                .literal("You won't be able to raise it again yourself."),
+            ])
+        case .roomAdminLowerOwnDetail:
+            L10nTemplate(segments: [
+                .literal("Your role in this conversation will be "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .roomAdminLowerOwnConfirm:
+            L10nTemplate(segments: [
+                .literal("Change My Role"),
             ])
         case .roomAdminAddRole:
             L10nTemplate(segments: [
@@ -15362,6 +15408,57 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminRoleDetail(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminRoleDetail, arguments: [])
+    }
+
+    /// The question before giving a person the account's own power level, which the account cannot take back.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminSameLevelQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminSameLevelQuestion, arguments: [])
+    }
+
+    /// What giving a person the account's own power level means.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminSameLevelDetail(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminSameLevelDetail, arguments: [.user(name)])
+    }
+
+    /// The button that gives a person the account's own role.
+    ///
+    /// - Parameters:
+    ///   - role: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminSameLevelConfirm(role: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminSameLevelConfirm, arguments: [.plain(role)])
+    }
+
+    /// The question before the account lowers its own power level, which it cannot raise again itself.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminLowerOwnQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminLowerOwnQuestion, arguments: [])
+    }
+
+    /// What lowering the account's own power level means.
+    ///
+    /// - Parameters:
+    ///   - role: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminLowerOwnDetail(role: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminLowerOwnDetail, arguments: [.plain(role)])
+    }
+
+    /// The button that lowers the account's own role.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminLowerOwnConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminLowerOwnConfirm, arguments: [])
     }
 
     /// Action of the Roles card that gives someone a role.
