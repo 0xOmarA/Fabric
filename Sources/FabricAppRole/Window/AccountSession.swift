@@ -776,6 +776,13 @@ package final class AccountSession {
         }
         shownTyping?.end()
         shown = .room(room, model, composer)
+        // Room pills show the rooms' names as the account's list holds them, never the text a sender wrapped them in.
+        services.timeline.environment.textLayout.names.learn(rooms: listModel.content.items.compactMap { item in
+            guard case .plain(let name) = item.title else {
+                return nil
+            }
+            return (id: item.id, alias: nil, name: name)
+        })
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
         let bar = standingBar(for: room)

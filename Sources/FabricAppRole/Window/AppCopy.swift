@@ -160,8 +160,6 @@ nonisolated package enum AppCopy {
     }
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
-    /// The question of a link to a room the account has not joined.
-    package static let joinQuestion = "Join this room?"
     /// What joining a linked room does.
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.

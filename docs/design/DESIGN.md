@@ -4478,7 +4478,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   side. A pill naming another person, a room or `@room` is 14 pt Medium
   (`mentionOther`) in `mentionOtherText` on `mentionOtherFill`.
   Clicking a person pill opens the profile card [S13]; a room pill opens the
-  room or its preview [S15].
+  room or its preview [S15]. A pill reads the person's or room's name as this
+  Mac knows it, else its identifier, never the text the sender wrapped the link
+  in. `@room` is drawn as a pill but is no link: the arrow, nothing to press.
 - The pointer over a link, a person pill or a room pill is the pointing hand,
   as Slack's, and the arrow over the rest of the text; the hand shows only
   where a click would reach the link (the rule of the hover, [C51]), so never
@@ -13334,8 +13336,9 @@ quotes the message it asks about: a bordered card (12 pt radius, 1 pt `hairline`
 sentences in 14/20 `metaText`; then, on the Ask to join sheet, the message field; then the buttons, Cancel outlined and
 Join or Ask to Join in `primaryGreen`. Neither button is destructive.
 
-Wording: the title names the room by its name, else its alias, else reads "Join this conversation?" ("Ask to join this
-conversation?"). Under the title, in this order: the room card with the room's address and member count when known
+Wording: the title names the room by its name, else its alias, else its ID, so a person always sees which room they
+are asked about (the hostile-input audit's A7). A link to a message of a room the account cannot preview asks
+'Join "#alias:server"?' (or the room's ID) the same way, never naming it by the link's text. Under the title, in this order: the room card with the room's address and member count when known
 ("#climbing:example.org · 212 members"; with neither, no card); with more than one account signed in, the account the
 request goes from ("You're joining as @omar:example.org." on the Join sheet, "You're asking as @omar:example.org." on
 the Ask to join sheet); and on the Ask to join sheet only, "The people who manage it decide whether to let you in." The

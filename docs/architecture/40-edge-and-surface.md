@@ -3311,10 +3311,15 @@ package indirect enum RichInline: Sendable, Hashable {
 - `MentionExtractor.mentions(in:)` returns the user and room mentions of a
   document (for legacy events without `m.mentions`, and for the composer's
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
-- Mentions render as pills whose names come from `MentionNames` (DC's member
-  store, synchronous lookup, no network); unknown members fall back to the
-  link text and update in place when known, without changing the row height
-  (pill width is reserved from the fallback text and remeasured off-main).
+- Mentions render as pills whose names come from the timeline's
+  `TimelineMentionNames` (synchronous lookup, no network): a person by the member
+  name their messages in a shown conversation carry, a room by its name in the
+  account's room list. A target this Mac does not know shows its identifier
+  (`@user:server`, `!room:server`, `#alias:server`), never the link text the
+  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A
+  row laid out before a name is learned keeps the identifier until it is laid
+  out again. `@room` is drawn as a pill but is no link: no interactive region,
+  the arrow pointer, nothing to press, no VoiceOver link element.
 - Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
   basic LaTeX2e and TeX maths commands and present the fallback for syntax they
   cannot render; owner decision 16, answers 9 and 19; W12.6, CR-W12-99):
