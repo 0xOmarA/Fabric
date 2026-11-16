@@ -31,20 +31,27 @@ struct DecryptionUnit {
     var decryption: DecryptionService { ingest.decryption }
 
     /// A fresh store whose `device_since` is 1,000 ms, whose notification relevance is `relevance` (every event
-    /// muted unless given).
-    static func make(relevance: any NotificationRelevance = UnitMutedRelevance()) async throws -> DecryptionUnit {
+    /// muted unless given). With `backup`, the decryption reads the key backup's state from the store (`KeyBackupStatus`)
+    /// and may start the on-demand fetch (`BackupFetchKind`, whose network is unreachable: a test settles its answer);
+    /// without, no backup is usable.
+    static func make(relevance: any NotificationRelevance = UnitMutedRelevance(), backup: Bool = false) async throws -> DecryptionUnit {
         let unit = try await CoreUnitStore.make()
         var kinds = unit.kinds
         try kinds.register(RequestKeyKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody()))
         try kinds.register(CancelKeyRequestKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody()))
-        let creator = IntentCreator(kinds: kinds)
         let events = UnitStoredEvents()
+        let sources = DecryptionSources(
+            events: events, membership: UnitVisibleMembership(), relevance: relevance, backup: backup ? KeyBackupStatus() : NoKeyBackup())
+        if backup {
+            let decryption = CryptoIngest(device: unit.own, creator: IntentCreator(kinds: kinds), sources: sources).decryption
+            try kinds.register(BackupFetchKind(device: unit.own, sender: UnreachableServer(), decryption: decryption))
+        }
+        let creator = IntentCreator(kinds: kinds)
         let own = unit.own
         try await unit.write { txn throws(StoreFailure) in
             _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
             try txn.execute(UnitDeviceSince.set, Int64(1_000), effect: .bookkeeping)
         }
-        let sources = DecryptionSources(events: events, membership: UnitVisibleMembership(), relevance: relevance, backup: NoKeyBackup())
         return DecryptionUnit(
             unit: unit, creator: creator, events: events, ingest: CryptoIngest(device: unit.own, creator: creator, sources: sources),
             room: try RoomId("!room:fabric.test"), sources: sources)

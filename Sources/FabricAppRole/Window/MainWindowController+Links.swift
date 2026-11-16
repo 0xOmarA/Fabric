@@ -27,11 +27,33 @@ extension MainWindowController {
             guard case .confirmed = answer else {
                 return
             }
-            self?.tasks.spawn {
-                do {
+            let ui = session.ui
+            self?.tasks.spawn { [weak self] in
+                await PressRecording.record(.deleteMessage, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.redact(event, in: timeline.room, reason: .none)
+                }
+            }
+        }
+    }
+
+    /// End Poll… on the poll `event` of `timeline`: after the alert "End this poll?" is confirmed, the end is queued on
+    /// the room's lane; the results are then final for everyone once it is placed (DESIGN C44, C68).
+    func endPoll(_ event: EventId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        let question = Confirmation(message: L10n.pollEndConfirmTitle(), detail: L10n.pollEndConfirmMessage(), confirmTitle: L10n.pollEndConfirmButton())
+        session.ui.confirm(question, on: window) { [weak self] answer in
+            guard case .confirmed = answer else {
+                return
+            }
+            session.ui.spawn { ui in
+                do {
+                    try await actions.endPoll(event, of: timeline.room, fallback: L10n.pollEndFallback())
                 } catch {
-                    Log.ui.error("a deletion could not be recorded: \(cases: error)")
+                    Log.ui.error("a poll's end could not be recorded: \(cases: error)")
+                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
                 }
             }
         }
@@ -50,11 +72,10 @@ extension MainWindowController {
             return
         }
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            await PressRecording.record(.tryAgain, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 try await actions.retryOutgoing(transaction, in: timeline.room)
-            } catch {
-                Log.ui.error("a retry could not be recorded: \(cases: error)")
             }
         }
     }
@@ -65,11 +86,10 @@ extension MainWindowController {
             return
         }
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            await PressRecording.record(.deleteUnsent, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 try await actions.discardOutgoing(transaction, in: timeline.room)
-            } catch {
-                Log.ui.error("an unsent message could not be dropped: \(cases: error)")
             }
         }
     }

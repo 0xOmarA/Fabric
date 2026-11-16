@@ -41,6 +41,13 @@ enum EventReads {
         -> Knowledge<SenderLabel>
     {
         if let name = try txn.query(MemberDisplayNameQuery.ofMember, Parameters(room, sender)).first {
+            // A direct chat's sender titles its notification; a name that looks like someone else's the account knows
+            // carries their user ID, as the room's own disambiguation would show it (hostile-input A8).
+            if try isDirect(room: room, in: txn), case .interned(let roomId) = try txn.identifier(of: room),
+                let shown = try LookAlikeNames.shownElsewhere(user: senderId, in: roomId, in: txn)
+            {
+                return .known(.name(shown))
+            }
             return .known(.name(UserText(name)))
         }
         if let lookup = try txn.query(SenderLookupQuery.ofMember, Parameters(room, sender)).first, lookup == SenderLookupOutcome.pending.rawValue {

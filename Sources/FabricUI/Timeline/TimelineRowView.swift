@@ -43,6 +43,8 @@ package final class TimelineRowView: NSTableRowView {
     private let glyphButton = KeyStopButton()
     /// The link after a notice's words (`RowDrawing.inlineAction`): Show Message, or Encryption Settings….
     private let inlineActionButton = KeyStopButton()
+    /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
+    var pollButtons: [PollOptionButton] = []
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
     /// The avatar of a run's first row.
@@ -301,7 +303,7 @@ package final class TimelineRowView: NSTableRowView {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
-        ] + previewCards
+        ] + previewCards + pollButtons
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -654,6 +656,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
+        layoutPollOptions(drawing.pollOptions)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
         let bodyBottom =
@@ -687,7 +690,7 @@ package final class TimelineRowView: NSTableRowView {
             return false
         }
         switch TimelineRowMetrics.kind(of: item) {
-        case .message, .echo, .media, .file, .notice: return true
+        case .message, .echo, .media, .file, .notice, .poll: return true
         case .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }
@@ -785,6 +788,9 @@ package final class TimelineRowView: NSTableRowView {
         profileButton.isHidden = true
         profileButton.setHovering(false)
         profilePerson = nil
+        for button in pollButtons {
+            button.isHidden = true
+        }
         jumpFlash = nil
         jumpOptions = nil
         messageText.matches = []
@@ -1005,6 +1011,7 @@ package final class TimelineRowView: NSTableRowView {
                 return true
             }
         }
+        actions += pollVoteActions
         if openableQuote != nil {
             actions.append(
                 NSAccessibilityCustomAction(name: L10n.actionsShowOriginal()) { [weak self] in

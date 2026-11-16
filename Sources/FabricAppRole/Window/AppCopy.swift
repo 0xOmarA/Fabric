@@ -276,11 +276,21 @@ nonisolated package enum AppCopy {
         }
     }
 
-    /// The sign-out question's sentences about the message keys it loses.
+    /// The warning card of Sign Out of All Devices? (DESIGN 3.30.5, Y-38): the keys-at-risk sentence when this Mac holds
+    /// message keys no trusted backup has, and also when the backup's state could not be read (`risk` nil), since not
+    /// knowing is not safe; no card only when every key is known to be backed up or there are none.
+    package static func signOutEverywhereKeys(_ risk: SignOutRisk?) -> String? {
+        guard let risk else {
+            return keysLost(nil)
+        }
+        return risk.keysAtRisk > 0 ? keysLost(risk) : nil
+    }
+
+    /// The sign-out question's sentences about the message keys it loses; when the backup's state could not be read
+    /// (`risk` nil) it says so and what is at stake, never that nothing is.
     static func keysLost(_ risk: SignOutRisk?) -> String {
         guard let risk else {
-            return "Fabric couldn't check whether your message keys are backed up. Any that aren't can't be read again after you sign out "
-                + "unless another device has them."
+            return "Fabric couldn't check whether your message keys are backed up. If they are not, you will lose access to your encrypted messages."
         }
         let keys = risk.keysAtRisk == 1 ? "1 message key" : "\(risk.keysAtRisk) message keys"
         switch (risk.trustedBackup, risk.keysAtRisk) {

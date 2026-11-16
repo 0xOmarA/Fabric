@@ -146,6 +146,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "room_list_entry": .rooms,
         "room_user_tag": .rooms,
         "room_list_rekey": .bookkeeping,
+        "member_name_refold": .bookkeeping,
         "space_edge": .rooms,
         "space_closure": .rooms,
         "room_opened": .rooms,
