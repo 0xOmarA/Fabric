@@ -2044,6 +2044,9 @@
 /* Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made. */
 "composerForwardUnreadable" = "The message wasn't forwarded because it was removed or can't be read any more.";
 
+/* The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again. */
+"composerReplyNotSent" = "Your reply from a notification wasn't sent. It's here, ready to send.";
+
 /* Button that sends an unknown slash command as ordinary text. */
 "composerSendAsText" = "Send as Text";
 
@@ -4940,3 +4943,7 @@
 /* Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben"). */
 /* @args names:user */
 "newMessageDraftLineGroup" = "You, %1$@ haven't talked as a group yet. Sending your first message creates the conversation and invites them.";
+
+/* The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied. */
+/* @args reply:user */
+"appReplyNotKept" = "Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “%1$@”";

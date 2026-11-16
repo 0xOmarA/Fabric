@@ -1935,6 +1935,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made.
     case composerForwardUnreadable
 
+    /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
+    case composerReplyNotSent
+
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
 
@@ -4568,6 +4571,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
     case newMessageDraftLineGroup
+
+    /// The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied.
+    case appReplyNotKept
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -7281,6 +7287,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerForwardUnreadable:
             L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because it was removed or can't be read any more."),
+            ])
+        case .composerReplyNotSent:
+            L10nTemplate(segments: [
+                .literal("Your reply from a notification wasn't sent. It's here, ready to send."),
             ])
         case .composerSendAsText:
             L10nTemplate(segments: [
@@ -11210,6 +11220,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("You, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
+            ])
+        case .appReplyNotKept:
+            L10nTemplate(segments: [
+                .literal("Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
             ])
         }
     }
@@ -16820,6 +16836,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerForwardUnreadable(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerForwardUnreadable, arguments: [])
+    }
+
+    /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyNotSent, arguments: [])
     }
 
     /// Button that sends an unknown slash command as ordinary text.
@@ -24164,5 +24188,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageDraftLineGroup(names: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageDraftLineGroup, arguments: [.user(names)])
+    }
+
+    /// The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied.
+    ///
+    /// - Parameters:
+    ///   - reply: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func appReplyNotKept(reply: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.appReplyNotKept, arguments: [.user(reply)])
     }
 }
