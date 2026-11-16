@@ -128,6 +128,7 @@ extension TimelineViewController {
         let dayChanged = context.today != rowContext.today
         let liveChanged = [rowContext.liveCall, context.liveCall].compactMap(\.self)
         let introChanged = context.intro != rowContext.intro
+        let rulesArrived = !rowContext.room.rulesRead && context.room.rulesRead
         rowContext = context
         followPreviews()
         if introChanged {
@@ -148,6 +149,9 @@ extension TimelineViewController {
         }
         // The bar already showing follows the new rules: a reaction the room no longer allows goes from it.
         refreshHoverBar()
+        if rulesArrived {
+            menuGainsWhatTheRulesAllow()
+        }
     }
 
     /// Reconfigures the day dividers, whose words follow the current day ("Today" becomes "Yesterday" at midnight); a

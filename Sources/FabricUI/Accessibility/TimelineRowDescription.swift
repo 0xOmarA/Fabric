@@ -566,6 +566,15 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
     /// The shown room's rules.
     case read(RoomCapabilities)
 
+    /// Whether the room's rules were read: false before the first read lands (`RoomCapabilitiesModel`), and for a
+    /// context with no timeline model.
+    package var rulesRead: Bool {
+        switch self {
+        case .notRead: false
+        case .read(let capabilities): capabilities != RoomCapabilities.notRead(user: capabilities.user)
+        }
+    }
+
     /// The room's encryption, which decides a guest's sends (ES 1.4.7); unknown while no rules were read.
     var encryption: CapabilityEncryption {
         switch self {

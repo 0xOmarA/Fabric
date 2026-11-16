@@ -930,6 +930,20 @@ package final class TimelineRowView: NSTableRowView {
         return menu.items.isEmpty ? nil : menu
     }
 
+    /// The growth of `menu`, this row's message menu (`messageMenu()`): it gains, as its last group, what the room's
+    /// rules allow when they are read while it shows (DESIGN.md C65). Nil for an unsent message's fix menu.
+    package func messageMenuGrowth(of menu: NSMenu) -> MessageMenuGrowth? {
+        guard let configuration, fixMenu == nil else {
+            return nil
+        }
+        let item = configuration.item
+        let timeline = configuration.handler?.shownTimeline
+        return MessageMenuGrowth(
+            item: item.id, menu: menu, offered: TimelineRowAction.available(for: item, in: configuration.context),
+            rulesRead: configuration.context.room.rulesRead, target: self, selector: #selector(menuAction(_:))
+        ) { TimelineMenuAction(action: $0, item: item, timeline: timeline) }
+    }
+
     /// Whether the row has a message menu: an unsent message's fix menu, or any action on the item. Asked when an
     /// assistive application lists the message's actions, so it builds no menu and reads no receipts.
     package var hasMessageMenu: Bool {
