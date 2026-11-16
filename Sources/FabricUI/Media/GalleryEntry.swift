@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricMedia
 package import FabricPresentation
 package import FabricProtocol
 
@@ -61,9 +62,21 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
         media = item.media
     }
 
-    /// The name a save panel offers for the entry's original: the message's file name as sent.
+    /// The one name the file is shown and written under (`MediaMessage.fileName(body:)`): `filename`, else the body, made
+    /// safe; the save panel offers it, and a drag, a share and Quick Look's title use it.
+    package var fileName: SafeFileName {
+        media.fileName(body: name.revealForDisplay())
+    }
+
+    /// The name a save panel offers for the entry's original: `fileName`.
     package var saveName: String {
-        name.revealForDisplay()
+        fileName.value
+    }
+
+    /// What the file's name and declared type say about it: a file macOS would run, or a type that differs from the
+    /// name's; nil for an ordinary file.
+    package var warning: ReceivedFileWarning? {
+        ReceivedFileWarning.of(name: fileName, declared: media.info?.mimeType ?? .absent)
     }
 
     /// Every content URI of the message: the file and its thumbnail, plain and encrypted forms, without

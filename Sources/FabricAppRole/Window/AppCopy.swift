@@ -54,6 +54,11 @@ nonisolated package enum AppCopy {
     package static let dockAccountsUnreadable = "Can't read the list of accounts right now"
     /// The store page's button, which opens Settings › Storage.
     package static let openStorageSettings = "Open Storage Settings…"
+    /// The store page of a copy of Fabric older than the Mac's data (`NewerStoreCheck`): a newer copy already changed the
+    /// account's data, so this one changes nothing and asks to be quit.
+    package static let olderVersion = "This is an older version of Fabric. Your account was opened by a newer one. Open the newer Fabric."
+    /// The older-version page's one button, which quits Fabric.
+    package static let quit = "Quit"
     /// The pane while the process could not be composed.
     package static let startupFailed = "Fabric couldn't open its data. Your data is unchanged. Export Logs from the Help menu to report this."
     /// The sidebar while the room list loads.
@@ -140,10 +145,21 @@ nonisolated package enum AppCopy {
     package static let deleteConfirm = "Delete"
     /// A row's View Source when the store no longer holds the event.
     package static let sourceUnavailable = "Fabric no longer keeps this event's source."
+    /// The question before a link whose text shows another address than the one it goes to opens (ES 1.7.4): the real
+    /// host first, then the one the text shows; Open Link opens it, Cancel, the default, does not.
+    package static func mismatchedLink(shown: String, real: String) -> Confirmation {
+        Confirmation(
+            message: "This link goes to \(real).", detail: "The text shows \(shown).", confirmTitle: "Open Link", defaultButton: .cancel)
+    }
+    /// The question before a link whose address itself misleads opens: one that begins with a name before an `@`
+    /// (`reads`), which a person takes for the site, or whose host is written to look like another (`reads` nil).
+    package static func misleadingLink(real: String, reads: String?) -> Confirmation {
+        let detail =
+            reads.map { "Its address begins with \($0), which is not where it goes." } ?? "Its address is written to look like another site's."
+        return Confirmation(message: "This link goes to \(real).", detail: detail, confirmTitle: "Open Link", defaultButton: .cancel)
+    }
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
-    /// The question of a link to a room the account has not joined.
-    package static let joinQuestion = "Join this room?"
     /// What joining a linked room does.
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
@@ -204,6 +220,19 @@ nonisolated package enum AppCopy {
         }
     }
 
+    /// The question before opening `name`, a received file `warning` describes (hostile-input audit A5): what kind of file
+    /// it is, and that opening it can run it.
+    package static func openReceivedFileQuestion(_ name: String, _ warning: ReceivedFileWarning) -> Confirmation {
+        let detail: String =
+            switch warning {
+            case .runs(let kind):
+                "“\(name)” is \(kind), which can run commands or install software on this Mac. Open it only if you trust the person who sent it."
+            case .typeDiffers(let kind, let declared):
+                "“\(name)” was sent as \(declared), but its name makes it \(kind). Open it only if you trust the person who sent it."
+            }
+        return Confirmation(message: "Open “\(name)”?", detail: detail, confirmTitle: "Open")
+    }
+
     /// The Appearance pane's text size label.
     package static let textSizeLabel = "Text size:"
     /// A text size in points.
@@ -227,17 +256,41 @@ nonisolated package enum AppCopy {
     /// The question before Sign Out… signs `user` out of this Mac (3.24.2), saying what the sign-out loses (EI 1.11's
     /// logout confirmation): the message keys no backup this Mac trusts holds and whether such a backup exists, with
     /// where to keep them first; `risk` nil when it could not be read, which is never said to be safe.
-    package static func signOutQuestion(_ user: String, risk: SignOutRisk?) -> Confirmation {
+    /// With anything still waiting to be sent (`unsent`, the send queue's own count, H-2), the detail first says how many
+    /// and that signing out discards them; with nothing waiting it reads as before; a count that could not be read is
+    /// never said to be none.
+    package static func signOutQuestion(_ user: String, risk: SignOutRisk?, unsent: UnsentSends = .counted(0)) -> Confirmation {
         Confirmation(
-            message: "Sign out of \(user)?", detail: "This Mac's conversations and keys for this account are removed. " + keysLost(risk),
+            message: "Sign out of \(user)?",
+            detail: unsentLost(unsent) + "This Mac's conversations and keys for this account are removed. " + keysLost(risk),
             confirmTitle: "Sign Out", destructive: true)
     }
 
-    /// The sign-out question's sentences about the message keys it loses.
+    /// The sign-out question's sentences about the sends it discards, each ending with a space; none when nothing waits.
+    static func unsentLost(_ unsent: UnsentSends) -> String {
+        switch unsent {
+        case .counted(let count) where count <= 0: ""
+        case .counted(1): "1 message hasn't been sent yet. Signing out discards it. "
+        case .counted(let count): "\(count) messages haven't been sent yet. Signing out discards them. "
+        case .unreadable: "Fabric couldn't check whether any messages are still waiting to be sent. Signing out discards any that are. "
+        }
+    }
+
+    /// The warning card of Sign Out of All Devices? (DESIGN 3.30.5, Y-38): the keys-at-risk sentence when this Mac holds
+    /// message keys no trusted backup has, and also when the backup's state could not be read (`risk` nil), since not
+    /// knowing is not safe; no card only when every key is known to be backed up or there are none.
+    package static func signOutEverywhereKeys(_ risk: SignOutRisk?) -> String? {
+        guard let risk else {
+            return keysLost(nil)
+        }
+        return risk.keysAtRisk > 0 ? keysLost(risk) : nil
+    }
+
+    /// The sign-out question's sentences about the message keys it loses; when the backup's state could not be read
+    /// (`risk` nil) it says so and what is at stake, never that nothing is.
     static func keysLost(_ risk: SignOutRisk?) -> String {
         guard let risk else {
-            return "Fabric couldn't check whether your message keys are backed up. Any that aren't can't be read again after you sign out "
-                + "unless another device has them."
+            return "Fabric couldn't check whether your message keys are backed up. If they are not, you will lose access to your encrypted messages."
         }
         let keys = risk.keysAtRisk == 1 ? "1 message key" : "\(risk.keysAtRisk) message keys"
         switch (risk.trustedBackup, risk.keysAtRisk) {
@@ -330,5 +383,24 @@ nonisolated package enum AppCopy {
     /// A thread's reply count when the server reported more replies than are known.
     package static func threadRepliesAtLeast(_ count: Int64) -> String {
         "\(count)+ replies"
+    }
+}
+
+/// How many of an account's messages, edits, files, reactions and removals have not reached the server, as the sign-out
+/// question says it (H-2).
+nonisolated package enum UnsentSends: Sendable, Equatable {
+    /// The send queue counted this many.
+    case counted(Int)
+    /// The queue could not be read (no session of the account is open, or its store failed); never read as none.
+    case unreadable
+
+    /// Whether a sign-out confirmed with `shown` in front of the person would discard more than it said: a larger count,
+    /// or a count that can no longer be read after one that could.
+    package func exceeds(_ shown: UnsentSends) -> Bool {
+        switch (self, shown) {
+        case (.counted(let now), .counted(let said)): now > said
+        case (.unreadable, .counted): true
+        case (.counted, .unreadable), (.unreadable, .unreadable): false
+        }
     }
 }

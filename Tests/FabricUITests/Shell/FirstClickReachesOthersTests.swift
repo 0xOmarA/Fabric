@@ -73,6 +73,35 @@ struct FirstClickReachesOthersTests {
         #expect(gateways.asked == afterSaveSecond + ["apply \(RoomSettingChange.guests(.allowed))"])
     }
 
+    /// Row A16's step 8 in the sheet's own window: a real first mouse-down on Save Changes in the Name sheet, while the
+    /// window is not key, is refused and keeps the typed name; Save Changes pressed after it, as the person's next click
+    /// and the row's driver press it (Accessibility's press), renames the room.
+    @Test func saveChangesPressedAfterARefusedFirstClickSaves() async throws {
+        // Arrange
+        let gateways = ScriptedRoomGateways()
+        let model = RoomSettingsModel(room: Self.room, settings: Self.settings, editor: gateways, time: ManualTimeSource().timeSource)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        let window = InactiveWindowClick.window(sheet)
+        let box = try #require(InactiveWindowClick.views(of: FormTextBox.self, in: sheet.view).first)
+        box.text = "Ideas"
+        box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        InactiveWindowClick.lay(sheet)
+        let save = try #require(InactiveWindowClick.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+
+        // Act
+        let first = InactiveWindowClick.first("Save Changes", on: save)
+        await model.settled()
+        let afterFirst = (asked: gateways.asked, typed: box.text, enabled: save.isEnabled)
+        _ = save.accessibilityPerformPress()
+        await model.settled()
+        window.close()
+
+        // Assert
+        #expect(first.refused, "\(first)")
+        #expect(afterFirst.asked.isEmpty && afterFirst.typed == "Ideas" && afterFirst.enabled)
+        #expect(gateways.asked == ["apply \(RoomSettingChange.name("Ideas"))"])
+    }
+
     /// Add People's Add, then a failed row's Try Again, invite on the second click only; the sheet's Cancel × takes the
     /// first.
     @Test func addPeoplesAddAndTryAgainInviteOnlyOnTheSecondClick() async throws {
@@ -276,6 +305,33 @@ struct FirstClickReachesOthersTests {
         #expect(held.performed == [.reviewDevices])
     }
 
+    /// Row A17's way to Try Again, in the row's own window: the failure line's accessibility frame is where the row
+    /// draws the line, so a click probed across it at its middle, as the row probes it, meets the inline Try Again (the
+    /// fix button). The frame was once handed over in the flipped row's space and read from its bottom, over the
+    /// message's words, where no probe met Try Again.
+    @Test func theFailureLinesFrameIsWhereTryAgainIsDrawn() throws {
+        // Arrange
+        let view = TranscriptSendingTests.rowView(showing: try TranscriptSendingTests.echo("refused", phase: .failed(.noAnswer)))
+        let window = Self.rowWindow(view)
+        let line = try #require(view.failureLineElement)
+        let tryAgain = try #require(view.inlineFixButton)
+
+        // Act
+        let frame = window.convertFromScreen(line.accessibilityFrame())
+        let fix = tryAgain.convert(tryAgain.bounds, to: nil)
+        let met = stride(from: frame.minX + 4, to: frame.maxX, by: 6).compactMap { x -> String? in
+            guard case .view(let hit) = view.windowHit(at: CGPoint(x: x, y: frame.midY)) else {
+                return nil
+            }
+            return String(describing: type(of: hit))
+        }
+        window.close()
+
+        // Assert
+        #expect(frame.contains(CGPoint(x: fix.midX, y: fix.midY)), "line \(frame), Try Again \(fix)")
+        #expect(met.contains("RowFixButton"), "\(met)")
+    }
+
     /// The rule reads the act: every act that sends refuses the first click, and only the acts that open or show
     /// something, or touch only what never left this Mac, take it; an act added later refuses until it is decided.
     @Test func theFixesRuleReadsTheAct() {
@@ -352,6 +408,32 @@ struct FirstClickReachesOthersTests {
         #expect(afterSecond == [.emoji("👍")])
         #expect(others.filter { !$0.acted }.isEmpty, "\(others)")
         #expect(pressed == [.emoji("👍"), .addReaction, .replyInThread, .more])
+    }
+
+    /// A poll's answer in a row of a window that is not key votes on the second click only: the first meets the answer's
+    /// button and only brings the window forward, and nothing is voted.
+    @Test func aPollAnswerVotesOnlyOnTheSecondClick() throws {
+        // Arrange
+        let item = try PollCardTests.poll(tally: PollCardTests.tally([0, 0, 0]))
+        let handler = PollRowHandler()
+        let row = PollCardTests.row(item, room: try PollCardTests.room(), handler: handler)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: PollCardTests.width, height: row.bounds.height), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(row)
+        row.layoutSubtreeIfNeeded()
+        let answer = try #require(row.pollOptionButtons.first { $0.answer == "wed" })
+
+        // Act
+        let first = InactiveWindowClick.first("Wednesday", on: answer)
+        let afterFirst = handler.interactions
+        let second = InactiveWindowClick.second("Wednesday", on: answer)
+        window.close()
+
+        // Assert
+        #expect(first.refused, "\(first)")
+        #expect(afterFirst.isEmpty)
+        #expect(second.acted, "\(second)")
+        #expect(handler.interactions == [.vote(["wed"])])
     }
 
     // MARK: Details rows

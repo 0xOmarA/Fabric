@@ -3,9 +3,9 @@ package import FabricCore
 /// The one display-name function of DC 10.2, used by the room list, the header, notifications, search and
 /// Spotlight (Law 18, `oneImplementationPerConcern`).
 ///
-/// The rules, in order: a valid non-empty `m.room.name` (whitespace trimmed); the valid canonical alias; for
-/// an invite or knock, the inviter; up to five heroes with the count of further members while anyone else is
-/// joined or invited; "empty" with the names of members who left once the room is known to hold nobody else;
+/// The rules, in order: for a direct-chat invitation, its inviter (the other party); a valid non-empty
+/// `m.room.name` (whitespace trimmed); the valid canonical alias; for an invite or knock, the inviter; up to five
+/// heroes with the count of further members while anyone else is joined or invited; "empty" with the names of members who left once the room is known to hold nobody else;
 /// the room ID when nothing else is known. `RoomNameFacts` are read from the store by
 /// `RoomNameFacts.read(room:account:in:)`, so the summary projection and an on-demand caller (PN's notification
 /// builder) compute the same value.
@@ -25,6 +25,11 @@ package enum RoomNaming {
 
     /// The display name with its texts as read from state (the projection's form).
     static func resolve(_ facts: RoomNameFacts) -> ResolvedRoomName {
+        // A direct-chat invitation names its other party, the inviter, whatever name its stripped state carries: the
+        // inviter chooses that name, and a chat titled with someone else's name would pass for them (hostile-input A6).
+        if case .invitedToDirectChat(let inviter) = facts.invitation {
+            return .invitedBy(inviter)
+        }
         if let name = facts.name {
             return .named(name)
         }
@@ -75,6 +80,9 @@ package enum NamingInvitation: Sendable, Hashable {
     case notInvited
     /// Invited or knocked; the inviter's display name, else their ID, else the room ID (DC 9.2 fallbacks).
     case invited(inviter: String)
+    /// Invited to a direct chat (the invitation's `is_direct`); the inviter's display name, else their ID. The room is
+    /// named by them before any name its stripped state carries.
+    case invitedToDirectChat(inviter: String)
 }
 
 /// What is known about a room's other members for naming.

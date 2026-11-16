@@ -48,6 +48,8 @@ extension ToolError {
             "No person by that ID was found."
         case .personBlocked:
             "The user ignores this person in Fabric, so Fabric won't contact them for this client."
+        case .otherServerNotAllowed:
+            "This app has Read Only access, and this would make the user's server contact another server with a value the app chose, which could carry what it read out of this account. Name a conversation the user has already joined, or a person the user shares a conversation with, or search the user's own server."
         case .encryptedConversationsExcluded:
             "This app isn't allowed encrypted conversations, and the chat with this person would be one. Ask the user to allow encrypted conversations in Fabric > Settings > Agents."
         case .noPendingInvite:
@@ -96,6 +98,8 @@ extension ToolError {
             "The confirmation was declined, so nothing was done."
         case .tooLarge(let bytes):
             "The file is larger than Fabric can send (\(bytes) bytes at most)."
+        case .attachmentTooLarge(let bytes):
+            "The attachment is \(bytes) bytes, larger than the \(AccessLimits.mediaRead) bytes (4 MiB) Fabric reads for a client. Nothing was read."
         case .fileNotAllowed(let rule):
             "Fabric does not send files from this location (\(rule.rawValue)). Choose a file in an ordinary folder of the home folder."
         case .fileUnreadable(.changed):
@@ -151,6 +155,10 @@ extension ToolError {
         if case .tooLarge(let bytes) = self {
             object["limit_bytes"] = .number(JSONNumber(bytes))
         }
+        if case .attachmentTooLarge(let bytes) = self {
+            object["size_bytes"] = .number(JSONNumber(bytes))
+            object["limit_bytes"] = .number(JSONNumber(Int64(AccessLimits.mediaRead)))
+        }
         if case .fileNotAllowed(let rule) = self {
             object["rule"] = .string(rule.rawValue)
         }
@@ -204,9 +212,9 @@ extension ToolError {
         case .accountUnavailable, .waitingForOwner, .serverUnreachable, .factsUnknown:
             .unavailable
         case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
-            .personBlocked, .encryptedConversationsExcluded, .notCancellable, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
+            .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .notCancellable, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
             .refused
-        case .resultTooLarge, .tooLarge:
+        case .resultTooLarge, .tooLarge, .attachmentTooLarge:
             .tooLarge
         case .cursorExpired:
             .cursorExpired

@@ -17,6 +17,36 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchNavigationTests {
+    /// The person moves quickly down the list: the first conversation's draft restore is slow (held here), the second
+    /// conversation opens and is kept, then the first's write lands. The next launch opens on the second, the one the
+    /// person stopped on; without the order kept, the first's late write left the earlier conversation.
+    @Test func anEarlierOpenWhoseDraftWasSlowerDoesNotKeepItsConversation() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let state = try #require(open.composition.process).uiState.database
+        let stored: () async -> StoredSelection? = { try? await SelectionStore(database: state).selection() }
+        let account = open.account.key
+        let held = HeldFirstPass()
+        open.session.selectionKeeping = { _ in await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle { held.gate.waiting == 1 }
+        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.scene.settle(untilAsync: { await stored() == .room(account, open.rooms[1]) })
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let kept = await stored()
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(shown == open.rooms[1])
+        #expect(kept == .room(account, open.rooms[1]), "the next launch would open on \(String(describing: kept))")
+    }
+
     /// Return on a result makes its conversation the window's (its list row selected, search closed); Back shows the
     /// results again with their query, tab and chosen result; Back again leaves them for the conversation search started
     /// from, as the history's Back (no new visit of it); Forward shows them again and Forward again the result, as a
@@ -397,9 +427,11 @@ struct SearchNavigationTests {
         #expect(widened.1.more.minX == widened.1.circle.maxX + SearchBesideCloseView.gap, "\(widened.1)")
     }
 
-    /// Photo results can be opened (3.6.5): the Files tab draws the photos as a row of tiles, a click on a tile chooses
-    /// that photo and shows its message beside the results with the tile marked, → chooses the next photo, ↓ the
-    /// document under them, Space opens Quick Look over the tab's files (the photos and the document, in the list's
+    /// Photo results can be opened (3.6.5): the Files tab lists its files in the results' order, so the document
+    /// "photo-notes.pdf", where "photo" is a whole word, comes before the photos "photo0.png" to "photo2.png", where it
+    /// only begins a word (DC 14.5 "Order", the interim of the search spec's O1), and draws the photos as a row of
+    /// tiles; a click on a tile chooses that photo and shows its message beside the results with the tile marked, →
+    /// chooses the next photo, Space opens Quick Look over the tab's files (the document and the photos, in the list's
     /// order) from the chosen one, and Return makes the chosen photo's message the window's conversation.
     @Test func photoResultsOpenTheirMessageAndQuickLookOverTheTabsFiles() async throws {
         // Arrange
@@ -439,23 +471,25 @@ struct SearchNavigationTests {
 
         // Assert
         #expect(files.count == 4)
-        #expect(files.last?.event == (try EventId("$notes:fabric.test")))
-        #expect(clicked.0 == files[1].event)
+        #expect(files.first?.event == (try EventId("$notes:fabric.test")))
+        #expect(documentRow < tilesRow)
+        #expect(clicked.0 == files[2].event)
         #expect(clicked.1 == tilesRow)
-        #expect(clicked.2 == files[1].event)
+        #expect(clicked.2 == files[2].event)
         #expect(clicked.3)
-        #expect(stepped == files[2].event)
+        #expect(stepped == files[3].event)
         #expect(photoLook?.entries.map(\.id) == files.map(\.event))
-        #expect(photoLook?.index == 2)
-        #expect(documentLook?.index == 3)
+        #expect(photoLook?.index == 3)
+        #expect(documentLook?.index == 0)
         #expect(committed.0 == false)
         #expect(committed.1 == open.rooms[0])
         #expect(committed.2 == open.rooms[0])
     }
 
     /// A double-click on a file opens Quick Look over the Files tab's files and leaves the results open, as Space does:
-    /// on the document row, on a photo tile (its first click choosing it), and on the row of photos around its tiles
-    /// (from the photo chosen there); none of them makes the file's message the window's conversation.
+    /// on the document row (first in the list: "photo" is a whole word of its name, DC 14.5 "Order"), on a photo tile
+    /// (its first click choosing it), and on the row of photos around its tiles (from the photo chosen there); none of
+    /// them makes the file's message the window's conversation.
     @Test func doubleClickOnAFileOpensQuickLookNotItsMessage() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: (0..<3).map { Self.image($0) } + [Self.photoNotes()])
@@ -492,13 +526,13 @@ struct SearchNavigationTests {
         await open.close()
 
         // Assert
-        #expect(onDocument.0 == 3)
+        #expect(onDocument.0 == 0)
         #expect(onDocument.1)
         #expect(onDocument.2 == open.rooms[1])
-        #expect(onTile.0 == 2)
+        #expect(onTile.0 == 3)
         #expect(onTile.1)
-        #expect(onTile.2 == files[2].event)
-        #expect(onRow.0 == 2)
+        #expect(onTile.2 == files[3].event)
+        #expect(onRow.0 == 3)
         #expect(onRow.1)
         #expect(onRow.2 == 3)
     }

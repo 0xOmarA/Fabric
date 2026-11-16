@@ -121,6 +121,46 @@ struct BootstrapSingleRequestTests {
         #expect(observer.standings == [.fetching])
     }
 
+    /// A retry request of the runtime (the path returned or changed, the Mac woke, the person acted) ends the pause
+    /// after a failed chunk (L-4: up to an hour under `maintenance`): the chunk refused once waits 2 s, and the request
+    /// asks it again at once, with the clock where it was, and every room is done.
+    @Test func aRetryRequestEndsThePauseAfterAFailedChunk() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        let rooms = (0..<3).map { "!back\($0):example.org" }
+        local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: rooms.enumerated().map { Self.skeletonRoom($1, ts: 1_000 + $0) })))
+        try await local.apply(through: "s1")
+        local.server.answerOtherChunks { room in Self.snapshotRoom(room) }
+        local.server.failChunks(with: [.connectivity(.refused)])
+        let stop = SyncStopSwitch()
+        let job = BootstrapJob(parts: local.parts(), stop: stop)
+        let task = local.time.activity.root("bootstrap") { () async -> Result<BootstrapReport, SyncEngineFailure> in
+            do throws(SyncEngineFailure) {
+                return .success(try await job.drain())
+            } catch {
+                return .failure(error)
+            }
+        }
+        await local.time.settle()
+        let inThePause = (requests: local.server.chunkLog.count, pause: local.time.nextDeadline?.after)
+        let clockBefore = local.time.continuous.now.offset
+
+        // Act
+        stop.retrySoon()
+        await local.time.settle()
+        let afterTheRequest = local.server.chunkLog.count
+        let clock = local.time.continuous.now.offset
+        await local.time.advance(by: .seconds(2))
+        let report = try await task.value.get()
+
+        // Assert
+        #expect(inThePause.requests == 1)
+        #expect(inThePause.pause == .seconds(2))
+        #expect(afterTheRequest == 2)
+        #expect(clock == clockBefore)
+        #expect(report.rooms == 3)
+    }
+
     /// A server that never answers the snapshot in time: after `BootstrapJob.slowServerLimit` identical tries, each
     /// unanswered and each but the last followed by a backoff, the job reports `serverSlow` once and returns without a
     /// further request; every room is still pending for the next run, with no attempt spent.

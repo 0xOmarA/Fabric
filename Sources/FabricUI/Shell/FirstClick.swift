@@ -26,8 +26,8 @@ internal import SwiftUI
 // and its rows' Try Again, Create Room's Create and its Try Again, the confirming button of a prompt whose confirm others
 // see (Leave, Remove, Forward, a role's or an address's Save Changes), a failed message's inline fix where it sends
 // (Try Again, Send as File, and whatever else is not on `TimelineRowAction.takesFirstClick`'s list), Delete in Delete
-// Message, a quick reaction on the bar over a message, a details row that joins, verifies or places a conversation, and
-// the ended call window's Call Back.
+// Message, a quick reaction on the bar over a message, a poll's answer (`PollOptionButton`, a vote), a details row that
+// joins, verifies or places a conversation, and the ended call window's Call Back.
 //
 // Two exceptions, decided by the lead: the incoming call's Join and Not Now act on the first click, as AppKit's buttons
 // do; and in a live call's window, Mute, Camera, Share Screen, More and Leave act on it too, as in Slack and FaceTime,

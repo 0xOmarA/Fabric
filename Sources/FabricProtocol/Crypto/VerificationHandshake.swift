@@ -23,7 +23,7 @@ package struct VerificationRequest: Sendable, Hashable {
         VerificationRequest(
             fromDevice: try fields.required("from_device", as: DeviceId.self),
             methods: try fields.required("methods", as: [VerificationMethod].self),
-            timestamp: fields.lenient("timestamp", as: Int64.self))
+            timestamp: fields.lenient("timestamp", as: Int64.self).flatMap(WireNumber.instant)?.milliseconds)
     }
 
     /// Writes the members.

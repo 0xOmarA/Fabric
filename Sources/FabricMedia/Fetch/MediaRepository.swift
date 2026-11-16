@@ -145,8 +145,13 @@ package actor MediaRepository {
     }
 
     /// A network epoch (wake, path restored, interface change; ES 1.3.7): forgets every attempt budget and
-    /// restarts what failed on the network, so images that failed overnight load after wake (MEDIA-03).
+    /// restarts what failed on the network, so images that failed overnight load after wake (MEDIA-03), and ends the
+    /// pause of every link preview that failed for a reason that may pass, so the next ask asks the server.
     package func networkChanged() {
+        let now = continuous.now
+        for (url, kept) in previews where kept.outcome.mayPass {
+            previews[url] = kept.expired(at: now)
+        }
         for key in Array(records.keys) {
             guard var record = records[key] else {
                 continue

@@ -1,7 +1,7 @@
 package import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
-internal import FabricProtocol
+package import FabricProtocol
 internal import FabricRichText
 package import FabricStore
 
@@ -60,13 +60,15 @@ package struct ConversationMessages: AgentRoomReadable {
             let ignored = Set(try IgnoredUsersReading.list(in: snapshot))
             let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
             let highlights = try own.map { user throws(StoreFailure) in try EventHighlights.prepare(room: roomID, account: user, in: snapshot) }
+            let clear = try ClearArrival.room(roomID, in: snapshot)
             return try window.items.map { row throws(StoreFailure) -> AssembledRow in
                 switch row.content {
                 case .event(let event):
                     guard !ignored.contains(event.sender) else {
                         return AssembledRow(cursor: row.cursor, event: event.id, message: nil, mark: .event)
                     }
-                    let assembler = MessageAssembler(cursor: row.cursor, own: own, events: events, trust: trust, highlights: highlights)
+                    let assembler = MessageAssembler(
+                        cursor: row.cursor, own: own, events: events, trust: trust, highlights: highlights, clear: clear)
                     let message = try assembler.message(event, in: snapshot)
                     return AssembledRow(cursor: row.cursor, event: event.id, message: message, mark: .event)
                 case .gap(let gap):
@@ -371,6 +373,8 @@ package struct ConversationMessage: Sendable, Hashable {
     package let decryption: MessageDecryption?
     /// Its attachment's facts.
     package let media: MessageMedia?
+    /// Whether it arrived in clear in a conversation this Mac knows to be encrypted (`ClearArrival`).
+    package var clear: ClearArrivalMark = .unmarked
 }
 
 /// A message's kind (agent access 15.4).
@@ -423,7 +427,8 @@ package struct MessageReaction: Sendable, Hashable {
     package let includesYou: Bool
 }
 
-/// An attachment's declared facts.
+/// An attachment's declared facts, and where its bytes are fetched from (agent access 9: a media read resolves the
+/// stored event again and fetches from here, so a handle never carries the source itself).
 package struct MessageMedia: Sendable, Hashable {
     /// Its file name.
     package let name: UserText?
@@ -431,6 +436,28 @@ package struct MessageMedia: Sendable, Hashable {
     package let mimeType: String?
     /// Its declared size in bytes.
     package let sizeBytes: Int64?
+    /// Its declared width and height in pixels, for a picture or a video.
+    package let pixels: PixelSize?
+    /// Where the file is fetched from; an encrypted source wins over a plain one. `nil` when the content names none.
+    package let source: MediaSource?
+    /// Where the sender's thumbnail of it is fetched from, when the content names one.
+    package let thumbnail: MediaSource?
+    /// The thumbnail's declared MIME type.
+    package let thumbnailMimeType: String?
+
+    /// An attachment's facts; a test names only what it reads.
+    package init(
+        name: UserText?, mimeType: String? = nil, sizeBytes: Int64? = nil, pixels: PixelSize? = nil, source: MediaSource? = nil, thumbnail: MediaSource? = nil,
+        thumbnailMimeType: String? = nil
+    ) {
+        self.name = name
+        self.mimeType = mimeType
+        self.sizeBytes = sizeBytes
+        self.pixels = pixels
+        self.source = source
+        self.thumbnail = thumbnail
+        self.thumbnailMimeType = thumbnailMimeType
+    }
 }
 
 /// One window row with what it assembled to.
@@ -467,9 +494,26 @@ private struct MessageAssembler {
     let trust: SenderDeviceTrust
     /// The push rules' highlights of the room, absent for a store bound to no one.
     let highlights: EventHighlights?
+    /// What this Mac knows of the room's encryption, which marks a message in clear (`ClearArrival`).
+    let clear: ClearArrivalRoom
 
-    /// The message `event` is, or `nil` for an event that is not one.
+    /// The message `event` is, or `nil` for an event that is not one; a message in clear in a conversation this Mac knows
+    /// to be encrypted says so (`ClearArrival`).
     func message(_ event: TimelineEventRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationMessage? {
+        guard var message = try assembled(event, in: snapshot) else {
+            return nil
+        }
+        if event.type.rawValue != "m.room.encrypted", event.redaction == .none, message.kind != .event {
+            let related = try ClearArrival.relation(to: message.replyTo, in: snapshot)
+            if try clear.marks(event.nid, type: event.type.rawValue, stateKey: .absent, relation: related, in: snapshot) {
+                message.clear = .notEncrypted
+            }
+        }
+        return message
+    }
+
+    /// The message `event` is, as it reads before its mark.
+    private func assembled(_ event: TimelineEventRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationMessage? {
         let outer = try? JSONDocument.parse(event.raw).root
         let outerContent = outer?["content"]
         let isState = outer?["state_key"] != nil
@@ -645,7 +689,14 @@ private struct MessageAssembler {
     private static func media(of kind: MessageKind) -> MessageMedia? {
         switch kind {
         case .image(let media), .video(let media), .audio(let media), .file(let media):
-            return MessageMedia(name: media.filename.map(UserText.init), mimeType: nil, sizeBytes: nil)
+            let info = media.info
+            let mimeType: String? = if case .hint(let type)? = info?.mimeType { type.rawValue } else { nil }
+            let size: Int64? = if case .valid(let count)? = info?.byteCount { count.value } else { nil }
+            let pixels: PixelSize? = if case .valid(let pixels)? = info?.size { pixels } else { nil }
+            let thumbnailType: String? = if case .hint(let type)? = info?.thumbnailInfo?.mimeType { type.rawValue } else { nil }
+            return MessageMedia(
+                name: media.filename.map(UserText.init), mimeType: mimeType, sizeBytes: size, pixels: pixels, source: media.source,
+                thumbnail: info?.thumbnailSource, thumbnailMimeType: thumbnailType)
         case .text, .emote, .notice, .location, .serverNotice, .keyVerificationRequest, .unknown:
             return nil
         }

@@ -74,7 +74,7 @@ extension EncryptionService {
         case .unmet(let preparation): return bounded(preparation, send: send)
         case .met(let met): inputs = met
         }
-        let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, in: &txn)
+        let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, failing: .askAgain, in: &txn)
         if !lists.pending.isEmpty {
             let waited = context.waits.elapsed(.deviceLists, of: send)
             guard waited >= context.bounds.deviceLists else {

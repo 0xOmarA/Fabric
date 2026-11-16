@@ -274,6 +274,11 @@ final class MemoryOperations: AccountOperations {
         state.withLock { $0.senders[event] = sender }
     }
 
+    /// Forgets the inbox's record of `id`, as intent retention does once its days have passed.
+    func forget(_ id: CommandID) {
+        state.withLock { $0.records[id] = nil }
+    }
+
     /// Makes the next `count` lookups read `.unknown`, as if another call's submission of the same name committed just
     /// after each of them read.
     func hideLookups(_ count: Int) {

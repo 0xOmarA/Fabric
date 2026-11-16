@@ -7,9 +7,9 @@ internal import os
 
 /// `e2ee.requestKey` (EI 1.22, 1.34): asks this account's other devices for one session's key.
 ///
-/// Steps: `freeze` (local) chooses the own devices cross-signed by the current self-signing key (never this
+/// Steps: `freeze` (local) chooses the own devices this Mac trusts (`OwnTrustedDevices`; never this
 /// device, never another user's) and commits the plaintext `m.room_key_request` with a fresh transaction ID;
-/// with nobody to ask, or when this device is no longer cross-signed (nobody would answer it), the request is
+/// with nobody to ask, or when this device is no longer verified (nobody would answer it), the request is
 /// cancelled and the intent succeeds. `send` then awaits observation for 10 s:
 /// if the key arrives meanwhile (the request row is no longer pending) the intent succeeds without sending;
 /// otherwise the frozen request goes out and the row becomes `sent`. `answer` then awaits the key for

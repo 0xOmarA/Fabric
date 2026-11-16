@@ -8,7 +8,8 @@ default: without it the checks refuse to run (exit 64), and the bundle fails whe
 executable, its identifier or its display name is not the named channel's. Every check prints PASS or FAIL with its evidence:
 the signature and what `bundle.sh verify` checks, the identifier and version, the entitlements, an Info.plist without a
 test-suite mark, that no test setting reaches the app (from the Info.plist and the code that reads the settings), the
-background agent's plist, that the only listeners are the agent-access service and the suite-gated test driver, row
+background agent's plist, that the test-copy settings that change trust or system events (`SUITE_ONLY`) are read only on
+the suite path, that the only listeners are the agent-access service and the suite-gated test driver, row
 K1's inspection (no web view, nothing made by Element), and the log subsystem.
 
 Exit status: 0 every check passed, 1 one failed, 64 bad arguments.
@@ -40,6 +41,13 @@ SUITE_KEY = "FabricTestSuite"
 # Info.plist keys a shipping bundle must not carry: the test-suite mark that turns the test settings on, the audit
 # bundle's log persistence, and LSEnvironment, which would hand every LaunchServices launch environment variables.
 FORBIDDEN_INFO_KEYS = (SUITE_KEY, "OSLogPreferences", "LSEnvironment")
+
+# Test-copy settings that would change what the owner's app trusts or hears if a release build read them: each must be
+# found in the compiled modules' code and read only on the suite path (`settings.Scan`, classification "gated").
+SUITE_ONLY: Dict[str, str] = {
+    "FABRIC_SUITE_TRUST": "trusts a row's own certificate authority for loopback servers (row B21's identity server)",
+    "FABRIC_SUITE_SYSTEM_EVENTS": "takes the runner's stand-in notes for sleep, wake and the network path (rows E14 and G8)",
+}
 
 # Every file of the compiled modules that opens a listener (a network or Unix socket, or a Mach service), with what it
 # serves. The test driver's socket must refuse a bundle without the suite mark before it binds (DRIVER_GATE).
@@ -316,6 +324,12 @@ def check_settings(app: Path, source: Path) -> None:
            "read in every build: " + "; ".join(f"{n} ({settings.ALWAYS[n]})" for n in sorted(by_class.get("always", [])))
            + (f"; named but not read: {sorted(by_class['unused'])}" if by_class.get("unused") else "")
            + (f"; UNCLASSIFIED, so not proven ignored: {unclassified}" if unclassified else ""))
+    off_path = {name: (scan.settings[name].classification if name in scan.settings else "not found")
+                for name in SUITE_ONLY}
+    off_path = {name: found for name, found in off_path.items() if found != "gated"}
+    report(not off_path, "the test-copy trust and system-event settings are read only on the suite path",
+           "; ".join(f"{name}: {why}" for name, why in SUITE_ONLY.items())
+           + (f"; NOT ONLY ON THE SUITE PATH: {off_path}" if off_path else ""))
     listeners = sorted(path for path, text in scan.files.raw.items() if LISTENER.search(settings.strip_comments(text)))
     unexpected = sorted(set(listeners) - set(LISTENERS))
     report(not unexpected, "the only listeners are known",
@@ -369,21 +383,21 @@ def check_subsystem(source: Path) -> None:
     log = (source / "Sources" / "FabricCore" / "Observability" / "Log.swift").read_text()
     identity = (source / "Sources" / "FabricCore" / "Paths" / "BuildIdentity.swift").read_text()
     bundle = (source / "scripts" / "bundle.sh").read_text()
+    manifest = (source / "Package.swift").read_text()
     named = f'case .{CHANNEL}: "{IDENTIFIER}"' in identity
-    checked_in = re.search(r"^    package static let channel: Channel = \.(\w+)$", identity, re.M)
-    if checked_in and checked_in.group(1) == "tests":
-        # The checked-in channel is the tests one; bundle.sh writes a real bundle's --channel in its place for the build
-        # (`build_channel` answers it when no --suite is given, `write_build_identity` sets it) and restores the file.
-        compiled = ('echo "$CHANNEL"' in bundle and 'BUILD_CHANNEL="$(build_channel)"' in bundle
-                    and 'write_build_identity "$BUILD_IDENTITY" "$BUILD_CHANNEL"' in bundle)
-        how = (f"which bundle.sh compiles in for a {CHANNEL} bundle in place of the checked-in tests channel "
-               "(app.fabric.mac.tests, the one every test executable and suite bundle logs under)")
-    elif CHANNEL == "development":
-        compiled = "s/channel: Channel = \\.release/channel: Channel = .development/" in bundle
-        how = "which bundle.sh compiles as the development channel's identifier for this build"
-    else:
-        compiled = bool(checked_in) and checked_in.group(1) == "release" and 'if [[ "$IDENTITY_KEY" == development' in bundle
-        how = "the checked-in channel, which bundle.sh changes only for a development build"
+    # No script rewrites BuildIdentity.swift (2026-11-16): the file picks its channel under a compiler flag, the manifest
+    # defines that flag for FabricCore from FABRIC_BUILD_CHANNEL, and bundle.sh gives that variable to the swift build of
+    # a real bundle. Without it the channel is the tests one, which every test executable and suite bundle logs under.
+    flag = {"release": "FABRIC_CHANNEL_RELEASE", "development": "FABRIC_CHANNEL_DEVELOPMENT"}[CHANNEL]
+    selected = re.search(rf"#(?:else)?if {flag}\n(?:[ \t]*///[^\n]*\n)*[ \t]*package static let channel: Channel = \.{CHANNEL}\n",
+                         identity) is not None
+    defined = (f'case "{CHANNEL}": [.define("{flag}")]' in manifest
+               and 'Context.environment["FABRIC_BUILD_CHANNEL"]' in manifest)
+    given = 'echo "FABRIC_BUILD_CHANNEL=$channel"' in bundle
+    compiled = selected and defined and given
+    how = (f"which the build compiles in for a {CHANNEL} bundle: bundle.sh gives its swift build FABRIC_BUILD_CHANNEL, "
+           f"Package.swift defines {flag} from it, and BuildIdentity.swift picks .{CHANNEL} under that flag (no script "
+           "rewrites the file; without the flag the channel is app.fabric.mac.tests)")
     ok = "OSLog(subsystem: BuildIdentity.bundleIdentifier" in log and named and compiled
     report(ok, "log subsystem", f'"{IDENTIFIER}": every log channel is OSLog(subsystem: BuildIdentity.bundleIdentifier), '
            f"{how}; filter with /usr/bin/log show --predicate 'subsystem == \"{IDENTIFIER}\"'")

@@ -714,67 +714,6 @@ enum UploadMethod: Sendable, Equatable {
     case direct
 }
 
-/// DC's room facts in EI's terms, over the store's own reads (the forwarding conformance the runtime provides).
-struct SyncRoomFacts: RoomFactsSource {
-    /// DC's facts.
-    let facts: RoomFacts
-
-    /// Facts of `account`.
-    init(account: UserId) {
-        facts = RoomFacts(account: account)
-    }
-
-    /// The tri-state in a snapshot.
-    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact {
-        Self.fact(try facts.encryption(of: room, in: snapshot))
-    }
-
-    /// The tri-state in the writer's transaction.
-    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact {
-        Self.fact(try facts.encryption(of: room, in: txn))
-    }
-
-    /// Joined plus admitted invited members, from a complete list only.
-    func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
-        try facts.recipients(of: room, in: txn).map { ShareRecipients(joined: $0.joined, invited: $0.invited) }
-    }
-
-    /// The history visibility.
-    func historyVisibility(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<HistoryVisibility> {
-        try facts.historyVisibility(of: room, in: txn)
-    }
-
-    /// The refresh the room waits for.
-    func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
-        try facts.pendingStateRefresh(of: room, in: txn)
-    }
-
-    /// The account's membership.
-    func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
-        try facts.ownMembership(of: room, in: txn).map { fact in
-            switch fact {
-            case .joined: .joined
-            case .invited: .invited
-            case .knocked: .knocked
-            case .left: .left
-            case .banned: .banned
-            }
-        }
-    }
-
-    /// DC's tri-state in EI's terms (only the plaintext case matters to these tests).
-    private static func fact(_ encryption: FabricSync.RoomEncryption) -> RoomEncryptionFact {
-        switch encryption {
-        case .unknown:
-            .unknown
-        case .unencrypted(let confirmation):
-            .unencrypted(confirmedBy: PlaintextConfirmation(evidence: .completeSnapshot, commit: confirmation.commit))
-        case .encrypted(let settings, _):
-            .encrypted(RoomEncryptionParameters(algorithm: settings.algorithm, period: .specDefault, messages: .specDefault), downgrade: .none)
-        }
-    }
-}
-
 /// A custody mirror that is always writable and has every watermark.
 struct OpenSendCustody: SendCustody {
     /// Writable.
