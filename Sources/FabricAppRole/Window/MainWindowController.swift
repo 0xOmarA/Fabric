@@ -808,6 +808,18 @@ package final class MainWindowController: NSWindowController {
     /// can be chosen; with `account`, the tile shows that account (its server's letter, its user ID as tooltip and
     /// VoiceOver label) and the account menu checks it. Showing an account takes it all down.
     package func showStoreUnavailable(_ text: String, of account: RegisteredAccount? = nil) {
+        showStorePage(text, of: account, actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }))
+    }
+
+    /// Shows the store page for a copy of Fabric older than the Mac's data (`NewerStoreCheck`): no account, the
+    /// older-version sentence and Quit as its one button, which asks AppKit to quit (`quit`). Nothing else of the window
+    /// works: no process was opened behind it.
+    package func showNewerVersionPage(quit: @escaping () -> Void) {
+        showStorePage(AppCopy.olderVersion, of: nil, actions: .primary(StateAction(title: AppCopy.quit, perform: quit)))
+    }
+
+    /// The store page ([S31], 3.3.5) with `text` and `actions`, for `account` when one is named.
+    private func showStorePage(_ text: String, of account: RegisteredAccount?, actions: FullPageActions) {
         showStatus(text)
         departedShownAccount = nil
         storePageAccount = account?.key
@@ -826,10 +838,7 @@ package final class MainWindowController: NSWindowController {
         // The four appearances, so Increase Contrast (the system's high-contrast appearance, or the display options)
         // gives the page its high-contrast colours.
         let appearance = DesignAppearance(window?.effectiveAppearance ?? NSAppearance.currentDrawing(), contrast: shell.options.options.contrast)
-        let page = FullPageStateView.storeCannotOpen(
-            sentence: text,
-            actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }),
-            appearance: appearance)
+        let page = FullPageStateView.storeCannotOpen(sentence: text, actions: actions, appearance: appearance)
         page.frame = pane.view.bounds
         page.autoresizingMask = [.width, .height]
         pane.view.addSubview(page)

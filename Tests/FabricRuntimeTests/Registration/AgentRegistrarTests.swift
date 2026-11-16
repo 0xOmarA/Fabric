@@ -485,6 +485,24 @@ struct AgentRegistrarTests {
         #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
         #expect(launchd.calls == ["register"])
     }
+
+    /// The log line of step 4 names whose background part this copy puts its own in place of: after an older copy
+    /// opened from the Desktop took the item, the next launch of this copy says that it takes it back.
+    @Test func stepFourNamesWhoseBackgroundPartItReplaces() {
+        // Arrange
+        let own = RegistrationRig.own
+        let stamps: [StampReading] = [
+            .absent, .present(RegistrationStamp(build: RegistrationRig.olderBuild, path: RegistrationRig.otherPath)),
+            .present(RegistrationStamp(build: RegistrationRig.olderBuild, path: own.path)),
+            .present(RegistrationStamp(build: own.build, path: RegistrationRig.otherPath)), .present(own),
+        ]
+
+        // Act
+        let takeovers = stamps.map { RegistrationTakeover(stamp: $0, own: own) }
+
+        // Assert
+        #expect(takeovers == [.unstamped, .anotherCopy, .anotherBuildHere, .thisBuildMoved, .thisCopy])
+    }
 }
 
 /// The three ways PN-T22 reaches a registration.
