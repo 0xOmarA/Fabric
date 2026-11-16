@@ -28,8 +28,8 @@ struct SearchMessagesPagingTests {
     }
 
     /// A page of 50 long results with five context messages each would pass 48,000 characters: it stops before the
-    /// budget, keeps at least one result and gives a cursor. Mistake it catches: excerpts not cut (each result then
-    /// passes the budget on its own, and the call fails `result_too_large`).
+    /// budget, keeps at least one result and gives a cursor; each result's text is an excerpt of at most 600
+    /// characters, marked as cut, and each context message's at most 300. Mistake it catches: excerpts not cut.
     @Test func pageStopsBeforeTheResultBudget() async throws {
         // Arrange
         let server = try SearchWorld.server(try Self.world(count: 60, filler: "lorem ipsum dolor ", length: 130))
@@ -43,6 +43,12 @@ struct SearchMessagesPagingTests {
         #expect(results.count < 50)
         #expect(outcome.resultText.count <= 48_000)
         #expect(outcome.structured?[member: "next_cursor"]?.text != nil)
+        let found = outcome.structured?[member: "results"]?.elements ?? []
+        #expect(found.allSatisfy { ($0[member: "message"]?[member: "text"]?.text?.count ?? 0) <= 600 })
+        #expect(found.allSatisfy { $0[member: "message"]?[member: "text_truncated"] == .bool(true) })
+        let around = found.flatMap { ($0[member: "context"]?[member: "before"]?.elements ?? []) + ($0[member: "context"]?[member: "after"]?.elements ?? []) }
+        #expect(!around.isEmpty)
+        #expect(around.allSatisfy { ($0[member: "text"]?.text?.count ?? 0) <= 300 })
     }
 
     /// Paging with each page's cursor returns every match once, newest first, and a message that arrives after the
