@@ -19,14 +19,14 @@ struct StandInRoom: Sendable {
     /// Whether it is encrypted.
     let encrypted: Bool
     /// How much of its history this Mac holds.
-    let history: HistoryReach
+    let history: SearchHistoryReach
     /// Messages never readable.
     let unreadable: Int64
     /// Messages waiting for keys.
     let waitingForKeys: Int64
 
     /// A room, complete and readable unless said otherwise.
-    init(_ id: RoomId, _ name: String, encrypted: Bool = false, history: HistoryReach = .complete, unreadable: Int64 = 0, waitingForKeys: Int64 = 0) {
+    init(_ id: RoomId, _ name: String, encrypted: Bool = false, history: SearchHistoryReach = .complete, unreadable: Int64 = 0, waitingForKeys: Int64 = 0) {
         self.id = id
         self.name = name
         self.encrypted = encrypted

@@ -284,7 +284,7 @@ enum HistoryValue: String, SchemaEnumValue {
     case notDownloaded = "not_downloaded"
 
     /// The value of `reach`.
-    init(_ reach: HistoryReach) {
+    init(_ reach: SearchHistoryReach) {
         switch reach {
         case .complete: self = .complete
         case .partial: self = .partial

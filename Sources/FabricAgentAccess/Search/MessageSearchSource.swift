@@ -213,7 +213,7 @@ package struct ConversationCoverage: Sendable, Hashable {
     /// Whether it is encrypted: the server is never asked about it (C3).
     package let encrypted: Bool
     /// How much of its history this Mac holds.
-    package let history: HistoryReach
+    package let history: SearchHistoryReach
     /// The oldest message from which everything newer is held, in milliseconds since 1970.
     package let searchedBackTo: Int64?
     /// Messages that will never be readable (keys withheld or lost).
@@ -223,7 +223,7 @@ package struct ConversationCoverage: Sendable, Hashable {
 
     /// Facts from their parts.
     package init(
-        room: RoomId, name: UserText, encrypted: Bool, history: HistoryReach, searchedBackTo: Int64?, unreadable: Int64, waitingForKeys: Int64
+        room: RoomId, name: UserText, encrypted: Bool, history: SearchHistoryReach, searchedBackTo: Int64?, unreadable: Int64, waitingForKeys: Int64
     ) {
         self.room = room
         self.name = name
@@ -236,7 +236,7 @@ package struct ConversationCoverage: Sendable, Hashable {
 }
 
 /// How much of a conversation's history this Mac holds (spec C4).
-package enum HistoryReach: String, Sendable, Hashable, CaseIterable {
+package enum SearchHistoryReach: String, Sendable, Hashable, CaseIterable {
     /// All of it.
     case complete
     /// Back to a date, with older history missing.

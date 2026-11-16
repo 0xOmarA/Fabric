@@ -291,7 +291,7 @@ enum SearchMessages: PagedTool {
     /// The order of the coverage list: no history downloaded first, then partial history covering the least time, then
     /// the most unreadable messages; the room ID breaks ties.
     private static func lessCovered(_ left: ConversationCoverage, _ right: ConversationCoverage) -> Bool {
-        let rank: (HistoryReach) -> Int = { reach in
+        let rank: (SearchHistoryReach) -> Int = { reach in
             switch reach {
             case .notDownloaded: 0
             case .partial: 1
