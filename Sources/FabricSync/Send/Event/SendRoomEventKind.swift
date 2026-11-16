@@ -36,8 +36,16 @@ package struct SendRoomEventKind: IntentKind {
     package static let profile = RetryProfile.roomSend
     /// The first step.
     package static let initialStep = SendRoomEventStep.prepare
-    /// A trust-policy block parks in order (C69).
+    /// A trust-policy block parks in order (C69); so does a send on a room's lane held for want of a connection.
     package static let userParking = UserParking.mayPark
+    /// What the person sends into a room (messages, reactions, edits) is held after an hour without a connection; call
+    /// and verification events keep their own lifetimes and are never held.
+    package static func connectivityBound(on lane: LaneKind) -> Duration? {
+        switch lane {
+        case .room: ConnectivityBounds.roomWork
+        default: nil
+        }
+    }
     /// Room, call and verification lanes.
     package static let permittedLanes: Set<LaneKind> = [.room, .call, .verification]
     /// Version 2 adds the verification lane (`SendLane.verification`); version 1 payloads read unchanged, and a

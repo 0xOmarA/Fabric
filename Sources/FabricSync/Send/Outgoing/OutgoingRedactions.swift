@@ -1,6 +1,7 @@
 package import FabricCore
 internal import FabricJSON
 package import FabricStore
+internal import FabricWork
 
 /// The redactions of a room's queue as the events they target see them (DC 12.7, CR-W14-20): which stored event a
 /// queued or sending `sync.redact` targets, and which redactions the server refused.
@@ -26,6 +27,10 @@ package enum OutgoingRedactions {
         var pending: [EventId: PendingRedaction] = [:]
         for redaction in try rows(of: room, in: snapshot) {
             guard case .event(let target) = redaction.target, pending[target] == nil else {
+                continue
+            }
+            // A redaction held for want of a connection is not on its way: its message shows it held (`OutgoingHeld`).
+            if case .found(let header) = try IntentRecords.header(of: redaction.intent, in: snapshot), OutgoingHeld.isHeld(header) {
                 continue
             }
             let progress: RedactionProgress
