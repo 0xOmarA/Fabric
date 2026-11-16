@@ -134,7 +134,8 @@ struct HealthCompositionTests {
     /// change of the background-delivery agent, so two reads can be in flight at once. Forced here: a read started by an
     /// agent change while the account could not sync is held; the problem clears and the board's read of that lands;
     /// then the held read lands. The newer facts stand, so the banner goes away and stays away; with the older read kept
-    /// the banner came back and said the account could not sync although it had recovered.
+    /// the banner came back and said the account could not sync although it had recovered. The scene's own sync may be
+    /// catching up meanwhile, which is progress and never a problem.
     @Test func anOlderReadOfTheDeliveryFactsLandingLastIsDropped() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -171,7 +172,6 @@ struct HealthCompositionTests {
 
         // Assert
         #expect(shownBefore == .banner(.delivery(.syncStalled)))
-        // The scene's own sync may be catching up meanwhile, which is progress and never a problem.
         #expect(!Self.isDegraded(boardHealth), "\(boardHealth)")
         #expect(shown == .none, "the banner shows \(shown) for an account that recovered")
         #expect(!Self.isDegraded(heldHealth), "the window holds \(heldHealth) for an account that recovered")
