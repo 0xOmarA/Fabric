@@ -1265,8 +1265,11 @@ package enum SettingsPaneViews {
     }
 
     /// Storage.
-    package static func storage(_ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void) -> AnyView {
-        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll))
+    package static func storage(
+        _ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void,
+        remeasure: @escaping (AccountKey) -> Void = { _ in }
+    ) -> AnyView {
+        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure))
     }
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).

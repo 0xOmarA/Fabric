@@ -70,7 +70,7 @@ package enum FormHosting {
 
     /// Settings → Storage.
     package static func storage(_ model: StorageSettingsModel) -> NSViewController {
-        NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }).padding(32))
+        NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }, remeasure: { _ in }).padding(32))
     }
 
     /// Settings → Advanced.
