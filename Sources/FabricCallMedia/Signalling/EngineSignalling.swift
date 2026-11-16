@@ -76,6 +76,8 @@ enum EngineSignalling {
         case .prompt:
             configuration.iceConnectionReceivingTimeout = 1_000
             configuration.iceCheckIntervalStrongConnectivity = 250
+            configuration.iceUnwritableTimeout = 1_000
+            configuration.iceUnwritableMinChecks = 3
         }
         return configuration
     }

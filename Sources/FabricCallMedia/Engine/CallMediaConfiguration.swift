@@ -61,8 +61,9 @@ package struct CallMediaConfiguration: Sendable, Equatable {
 package enum IceTiming: Sendable, Hashable {
     /// WebRTC's own timings: the app, and every test but one that cuts a route.
     case webRTCDefaults
-    /// A connection counts as lost after 1 s without a packet and a working one is pinged every 250 ms, so a test that cuts
-    /// the route between two stacks on the loopback interface sees the loss within its time.
+    /// A connection counts as lost after 1 s (and three checks) without an answer, where WebRTC waits 5 s, and a working
+    /// one is pinged every 250 ms, so a test that cuts the route between two stacks on the loopback interface sees the
+    /// loss within its time.
     case prompt
 }
 
