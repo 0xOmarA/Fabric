@@ -498,7 +498,7 @@ class Peer:
             blob = getattr(item, "blob", None)
             if blob is not None:
                 data = base64.b64decode(blob)
-                entry = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "mimeType": item.mimeType}
+                entry = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "mimeType": getattr(item, "mime_type", None)}
                 meta = getattr(item, "meta", None)
                 if meta:
                     entry["meta"] = meta

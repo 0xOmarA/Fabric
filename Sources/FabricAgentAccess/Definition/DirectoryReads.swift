@@ -150,9 +150,6 @@ package struct DirectoryReads: Sendable {
         }
     }
 
-    /// Runs `read` through the sender the source hands out for the account, waiting for one, under `deadline`: when it
-    /// passes first, `waiting_for_owner` while the read still waits for an owner (no sender yet, or a rejected token
-    /// whose refresh the owner has not made), `server_unreachable` naming `server` otherwise.
     /// The bound of an attachment read (agent access 9): one file of at most 4 MiB.
     package static let attachmentDeadline: Duration = .seconds(60)
 
@@ -189,6 +186,9 @@ package struct DirectoryReads: Sendable {
         }
     }
 
+    /// Runs `read` through the sender the source hands out for the account, waiting for one, under `deadline`: when it
+    /// passes first, `waiting_for_owner` while the read still waits for an owner (no sender yet, or a rejected token
+    /// whose refresh the owner has not made), `server_unreachable` naming `server` otherwise.
     private func within<Value: Sendable>(
         _ deadline: Duration, naming server: ServerName, _ read: @escaping @Sendable (any RequestSender) async throws(ToolError) -> Value
     ) async throws(ToolError) -> Value {
