@@ -77,7 +77,8 @@ struct MatchPlanTests {
         // Arrange
         let fixture = try ReaderFixture()
         try fixture.add("NOT budget OR plan", daysAgo: 1)
-        let hostile = [#"a" OR "b"#, "NOT", "OR", "t:x", "(", "^start", "NEAR(a b)", #"""#, "*"]
+        let quote = "\u{22}"
+        let hostile = ["a\u{22} OR \u{22}b", "NOT", "OR", "t:x", "(", "^start", "NEAR(a b)", quote, "*"]
         let tokens = hostile.map { IndexToken(position: 0, mark: .word, text: $0) }
         let query = EngineQuery(
             requirements: tokens.map { token in
@@ -94,8 +95,8 @@ struct MatchPlanTests {
         let page = try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.noUse)
 
         // Assert
-        #expect(plan.expression.contains(#"t : "a"" OR ""b""#))
-        #expect(plan.expression.contains(#"t : """""#))
+        #expect(plan.expression.contains("t : \u{22}a\u{22}\u{22} OR \u{22}\u{22}b\u{22}"))
+        #expect(plan.expression.contains("t : " + String(repeating: quote, count: 4)))
         #expect(page.hits.isEmpty)
     }
 
