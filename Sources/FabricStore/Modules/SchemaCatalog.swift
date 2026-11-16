@@ -81,7 +81,7 @@ extension SchemaModuleSet {
 
     /// The identifiers of the set's modules, in registration order.
     package var moduleIDs: [SchemaModuleID] {
-        modules.map(\.id)
+        modules.map { $0.id }
     }
 }
 
