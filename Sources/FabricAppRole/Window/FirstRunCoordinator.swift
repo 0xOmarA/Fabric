@@ -155,6 +155,9 @@ package final class FirstRunCoordinator: FirstRunHandling {
         case (.setUpRecovery, _):
             Log.ui.notice("first run could not make the recovery key")
             controller.recoveryKeyFailed()
+        case (.confirmRecoveryKeySaved, _) where !result.succeeded:
+            // The key stays kept, so the reminders go on and offer it again.
+            Log.ui.notice("first run could not record that the recovery key was saved: \(cases: result)")
         case (.enterRecovery, _) where !result.succeeded:
             controller.recoveryRefused(SecurityCopy.result(result))
         case (.startVerification, _) where !result.succeeded:
@@ -199,21 +202,31 @@ package final class FirstRunCoordinator: FirstRunHandling {
         NSPasteboard.general.setString(key, forType: .string)
     }
 
-    /// Writes the key to a file the user chooses.
+    /// Writes the key to a file the user chooses, in a save panel on first run's own sheet (on the window the sheet is
+    /// on, it would wait behind first run and show only once it ended). The page says it was saved only once the file
+    /// holds the key on disk (`RecoveryKeyFile`), and says a failure; the key stays on the page either way.
     package func save(_ key: String) {
         guard let window else {
             return
         }
-        window.parts.chooser.chooseExportDestination(suggestedName: "Fabric Recovery Key.txt", on: window.window) { url in
+        window.parts.chooser.chooseExportDestination(suggestedName: "Fabric Recovery Key.txt", on: sheet ?? window.window) { [weak self] url in
             guard let url else {
+                self?.controller?.recoveryKeySaveEnded(.cancelled)
                 return
             }
-            do {
-                try Data((key + "\n").utf8).write(to: url, options: [.atomic, .completeFileProtection])
+            do throws(RecoveryKeyFileFailure) {
+                try RecoveryKeyFile.write(key, to: url)
+                self?.controller?.recoveryKeySaveEnded(.saved(url.lastPathComponent))
             } catch {
-                Log.ui.error("the recovery key file could not be written: \(cases: error)")
+                Log.ui.error("the recovery key file could not be saved: \(cases: error)")
+                self?.controller?.recoveryKeySaveEnded(.failed(url.lastPathComponent))
             }
         }
+    }
+
+    /// The person typed the key's last group and pressed Continue: this Mac forgets the key it kept.
+    package func recoveryKeySaved(_ key: String) {
+        begin(.confirmRecoveryKeySaved(RecoveryKeyText(key)))
     }
 
     /// Asks for the notification permission.

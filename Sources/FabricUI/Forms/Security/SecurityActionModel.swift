@@ -24,7 +24,7 @@ nonisolated package enum SecurityActionState: Sendable, Equatable {
         case .resetBackup(let entry), .resetBackupLosingKeys(let entry, _): return .resetBackupLosingKeys(entry, keysAtRisk: count)
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .disableBackup, .exportKeys,
             .importKeys, .startVerification, .withdrawVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault,
-            .removeOtherCopies:
+            .removeOtherCopies, .showKeptRecoveryKey, .confirmRecoveryKeySaved:
             return nil
         }
     }
@@ -137,7 +137,8 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         case .resetBackup, .resetBackupLosingKeys: run(action, consent: DestructiveConsent(confirming: .keyBackup(account)))
         case .removeOtherCopies: run(action, consent: DestructiveConsent(confirming: .secretStorageCopies(account)))
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .disableBackup, .exportKeys,
-            .importKeys, .startVerification, .withdrawVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault:
+            .importKeys, .startVerification, .withdrawVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault,
+            .showKeptRecoveryKey, .confirmRecoveryKeySaved:
             run(action, consent: nil)
         }
     }
