@@ -82,7 +82,7 @@ package enum MediaChangeOutcome: Sendable, Equatable {
     /// The call does not offer the change now: no connected call, a version 0 peer, a peer without
     /// `sdp_stream_metadata` where one is needed, another negotiation running, or nothing to change.
     case unavailable
-    /// The change was undone; the window states the failure ("Couldn't put the call on hold", CR-W14-17 "Gating").
+    /// The change was undone; the window states the failure ("Couldn't put the call on hold", "Couldn't resume the call").
     case failed(MediaChangeFailure)
 }
 

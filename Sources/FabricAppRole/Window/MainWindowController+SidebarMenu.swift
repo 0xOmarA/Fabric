@@ -10,6 +10,7 @@ internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
+internal import FabricWork
 internal import os
 
 /// The sidebar's context menus (DESIGN.md 3.4.5): a room or direct message row's, in Slack's channel-menu order mapped to
@@ -256,15 +257,13 @@ extension MainWindowController {
     /// Marks `room` read (its receipt and read marker at its newest event, every thread included) or unread.
     func setRead(_ room: RoomId, to read: Bool, in session: AccountSession) {
         let actions = session.actions
-        session.ui.spawn { _ in
-            do {
+        session.ui.spawn { [weak self] ui in
+            await PressRecording.record(read ? .markRead : .markUnread, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 if read {
                     try await actions.markRead(room)
                 } else {
                     try await actions.markUnread(room)
                 }
-            } catch {
-                Log.ui.error("mark as read or unread could not be recorded: \(cases: error)")
             }
         }
     }
@@ -272,9 +271,10 @@ extension MainWindowController {
     /// Hides or shows `room`'s alerts through the per-room notification edit.
     func setAlertsHidden(_ room: RoomId, to hidden: Bool, in session: AccountSession) {
         let alerts = session.alerts
-        tasks.spawn {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, hidden ? .mute : .defaultSetting))) {
-                Log.ui.error("an alerts change could not be recorded: \(cases: failure)")
+                PressRecording.refused(.alerts, failure, inform: { ui.inform($0, on: self?.window) })
             }
         }
     }
@@ -282,15 +282,14 @@ extension MainWindowController {
     /// Moves `room` to Low Priority or out of it.
     func setLowPriority(_ room: RoomId, to low: Bool, in session: AccountSession) {
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            await PressRecording.record(.lowPriority, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 if low {
                     try await actions.moveToLowPriority(room)
                 } else {
                     try await actions.removeFromLowPriority(room)
                 }
-            } catch {
-                Log.ui.error("a low priority change could not be recorded: \(cases: error)")
             }
         }
     }

@@ -1,0 +1,73 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricRuntime
+import FabricStrings
+import FabricTestScratchTesting
+import FabricUI
+import FabricVoIP
+import Testing
+
+/// A call the person asks for and that is not placed always says why (DESIGN.md 3.25.1: a press the rule refuses is
+/// never dropped without a word; accessibility audit B3): VoiceOver and a keyboard user otherwise press Start Voice Call
+/// and hear nothing while no window opens. In the production window over the account's one-to-one conversation with
+/// Alice.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct CallStartRefusalsCompositionTests {
+    /// The header's call button drawn enabled, then the network path gone with every path that redraws the header held
+    /// back (as any input that changes without a redraw would leave it): its press places nothing, redraws the button
+    /// disabled and says the offline line.
+    @Test func aStaleCallButtonsPressSaysWhy() async throws {
+        // Arrange
+        let events = ScriptedSystemEvents()
+        let open = try await CallStatesCompositionTests.launchWithAlicesPanel(systemEvents: events)
+        let window = open.window
+        let calls = open.session.calls
+        open.session.health.connectivityChanged = {}
+        calls.surfacesChanged = {}
+        calls.changed = {}
+        events.goOffline()
+        await open.scene.settle { open.session.health.isOffline }
+        let stale = window.header.content?.call
+        let before = open.scene.prompts.informations.count
+
+        // Act
+        window.header.callButton.performClick(nil)
+        let redrawn = window.header.content?.call
+        await open.scene.settle { open.scene.prompts.informations.count > before }
+        let told = Array(open.scene.prompts.informations.dropFirst(before))
+        let invites = open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.call.invite/")
+        await open.close()
+
+        // Assert
+        #expect(stale == .menu(.enabled))
+        #expect(redrawn == .menu(.disabled))
+        #expect(told == ["You are offline. Fabric reconnects by itself."], "\(told)")
+        #expect(invites.isEmpty)
+    }
+
+    /// Each way a start ends without a call says so in the window, besides the header redrawn as the rule now reads: the
+    /// conversation stopped being one to one, its settings refuse the call, the call's capture or identifier failed.
+    @Test func everyRefusedStartSaysWhy() async throws {
+        // Arrange
+        let open = try await CallStatesCompositionTests.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
+        let window = open.window
+        let room = open.rooms[0]
+        let outcomes: [CallStartOutcome] = [.notOneToOne, .belowInviteLevel, .refused(.identifierUnavailable), .captureFailed(.noDevice(.microphone))]
+        var told: [[String]] = []
+
+        // Act
+        for outcome in outcomes {
+            let before = open.scene.prompts.informations.count
+            window.callStartEnded(outcome, in: room)
+            await open.scene.settle { open.scene.prompts.informations.count > before }
+            told.append(Array(open.scene.prompts.informations.dropFirst(before)))
+        }
+        await open.close()
+
+        // Assert
+        #expect(told == [[L10n.callNotOneToOne()], [L10n.callBelowInviteLevel()], [L10n.callNotStarted()], [L10n.callNotStarted()]], "\(told)")
+    }
+}
