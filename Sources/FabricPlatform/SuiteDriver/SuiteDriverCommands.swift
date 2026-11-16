@@ -18,6 +18,7 @@ internal import Foundation
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
+/// | `log-marker <pid> <text>` | in-app only: logs `text` once at debug level as a private value under the platform category, the marker a leak check of the real-app rows reads back before it trusts a log read that found no secret (`scripts/acceptance/kit.py`, `LeakScan`) |
 /// | `quit-event <pid> [logout]` | in-app only: the copy sends its own process the quit Apple event (with loginwindow's log-out reason for `logout`), the event `tell application … to quit`, the Dock's Quit and a log out send, after the answer (`SuiteQuitEvent`); the sender is the app itself, so no Automation consent is involved, and the event is sent with `kAEDoNotPromptForUserConsent`, so it can never prompt |
 /// | `attention <pid> [attended\|idle]` | in-app only: switches the stand-in of a copy started with `FABRIC_SUITE_ATTENTION` to the value and prints what it does now (`SuiteAttention`); refuses (64) in a copy started without it |
 ///
@@ -96,6 +97,10 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .done("\(count)\n"), then: nil)
         case "attention":
             return Outcome(answer: switchAttention(of: attention, to: rest.first), then: nil)
+        case "log-marker":
+            guard let text = rest.first, !text.isEmpty else { return usage(command) }
+            Log.platform.debug("suite driver log marker \(text, privacy: .private)")
+            return Outcome(answer: .done("logged\n"), then: nil)
         case "quit-event":
             guard let reason = SuiteQuitEvent.Reason(rest) else {
                 return Outcome(answer: .failed(64, "usage: axdrive quit-event <pid> [logout]"), then: nil)

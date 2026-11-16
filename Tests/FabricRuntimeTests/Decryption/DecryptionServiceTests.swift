@@ -128,6 +128,41 @@ struct DecryptionServiceTests {
     }
     #endif
 
+    #if DEBUG
+    /// Backbone 7.2: a withheld notice's code is chosen by the sending device. A code the spec names is logged as it is;
+    /// a code of the sender's own making is recorded and re-classifies the waiting event as withheld, and no emission,
+    /// private values included, holds its text: the line says `unknown`.
+    @Test func withheldCodeOfTheSendersMakingIsNeverLogged() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let bob = try UserId("@bob:fabric.test")
+        let creator = try UnitCreator.of(bob)
+        let chosen = "chosen-by-bob-\(UInt64.random(in: 1_000_000...9_999_999))"
+        let known = try Megolm.newOutbound()
+        let made = try Megolm.newOutbound()
+        var madeSession = made
+        let waiting = try await unit.events(["$m:fabric.test"], from: bob, session: &madeSession)
+        _ = try await unit.decrypt(waiting)
+        let notices = [
+            Self.withheld(session: try MegolmSessionIdText.of(known), room: unit.room, sender: creator, from: bob),
+            Self.withheld(session: try MegolmSessionIdText.of(made), room: unit.room, sender: creator, from: bob, code: chosen),
+        ]
+
+        // Act
+        let lines = try await LogTap.listen { tap in
+            _ = try await Self.applyToDevice(notices, in: unit)
+            return tap.records.filter { $0.category == .crypto && $0.text.hasPrefix("withheld notice ") }
+        }
+        let holding = lines.filter { $0.text.contains(chosen) || $0.publicText.contains(chosen) }
+
+        // Assert
+        #expect(try await unit.reason(of: waiting[0]) == .withheld(.unknown(chosen)))
+        #expect(lines.contains { $0.publicText.hasPrefix("withheld notice m.unverified recorded;") })
+        #expect(lines.contains { $0.publicText.hasPrefix("withheld notice unknown recorded; 1 waiting events") })
+        #expect(holding.isEmpty, "\(holding.map(\.publicText))")
+    }
+    #endif
+
     /// EI 1.20: an unencrypted withheld notice from another user than the events' sender is recorded but
     /// re-classifies none of the waiting events, so nobody can relabel someone else's messages as withheld.
     @Test func withheldNoticeFromAnotherUserLeavesWaitingEventsAlone() async throws {
@@ -334,13 +369,15 @@ struct DecryptionServiceTests {
         return try await unit.write { txn throws(StoreFailure) in try ingest.applyToDevice(batch, context: context, in: &txn) }
     }
 
-    /// A plaintext `m.room_key.withheld` with code `m.unverified` for `session`.
-    static func withheld(session: FabricCore.MegolmSessionId, room: RoomId, sender: UnitCreator, from user: UserId) -> JSONValue {
+    /// A plaintext `m.room_key.withheld` with `code` (`m.unverified` unless given) for `session`.
+    static func withheld(
+        session: FabricCore.MegolmSessionId, room: RoomId, sender: UnitCreator, from user: UserId, code: String = "m.unverified"
+    ) -> JSONValue {
         [
             "sender": user.jsonValue(), "type": "m.room_key.withheld",
             "content": [
                 "algorithm": "m.megolm.v1.aes-sha2", "room_id": room.jsonValue(), "session_id": session.jsonValue(),
-                "sender_key": .string(sender.curve.base64), "code": "m.unverified",
+                "sender_key": .string(sender.curve.base64), "code": .string(code),
             ],
         ]
     }
