@@ -279,6 +279,21 @@ nonisolated package enum TimelineRowLines {
                 shape: .symbol(.exclamationmarkShield, size: 11, weight: .regular, colour: colour)))
     }
 
+    /// `sender` within `width` with the user ID after a look-alike name kept whole ("Alice Smi… (@mallory:evil.org)"): the
+    /// name gives way first, since the ID is what tells two people of alike names apart (hostile-input A8); any other
+    /// name is left to the line's own truncation.
+    package static func fitted(_ sender: String, user: String, font: NSFont, width: CGFloat) -> String {
+        let suffix = " (\(user))"
+        guard sender.hasSuffix(suffix), measure(sender, font: font) > width else {
+            return sender
+        }
+        var name = String(sender.dropLast(suffix.count))
+        while !name.isEmpty, measure(name + "…" + suffix, font: font) > width {
+            name.removeLast()
+        }
+        return name.isEmpty ? String(suffix.dropFirst()) : name + "…" + suffix
+    }
+
     /// The baseline of the name row and of a message's first body line, from the line's top: Slack's 22 pt line holds
     /// its 15 pt text with the extra space split above and below.
     static func baseline(inLineOf height: CGFloat, font: NSFont) -> CGFloat {
@@ -320,10 +335,11 @@ nonisolated package enum TimelineRowLines {
             let nameFont = RowLineStyle.sender.font
             let timeFont = RowLineStyle.secondary.font
             let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
-            let nameWidth = min(ceil(measure(sender, font: nameFont)) + 1, max(textWidth - timeWidth - nameToTime, 0))
+            let shown = fitted(sender, user: user, font: nameFont, width: max(textWidth - timeWidth - nameToTime, 0) - 1)
+            let nameWidth = min(ceil(measure(shown, font: nameFont)) + 1, max(textWidth - timeWidth - nameToTime, 0))
             let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
             drawing.lines.append(
-                RowLine(text: sender, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: nameBaseline), width: nameWidth, height: nameHeight), style: .sender))
+                RowLine(text: shown, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: nameBaseline), width: nameWidth, height: nameHeight), style: .sender))
             if !time.isEmpty {
                 let timeHeight = ceil(timeFont.ascender - timeFont.descender) + 1
                 drawing.lines.append(
@@ -431,7 +447,9 @@ nonisolated package enum TimelineRowLines {
         let card = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
         drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
         let tile = NSRect(x: card.minX + 10, y: card.minY + 10, width: 40, height: 40)
-        let name = media.media.filename ?? media.body.revealForDisplay()
+        // Nothing invisible or directional is drawn in a file name, which could make "invoice\u{202E}fdp.terminal" read as
+        // a PDF (hostile-input A8, B2).
+        let name = DisplayNames.visible(media.media.filename ?? media.body.revealForDisplay())
         drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fileTile(named: name, audio: media.kind == .audio), edge: nil)))
         let symbol: SymbolName = media.kind == .audio ? .playFill : .docFill
         drawing.marks.append(RowMark(frame: tile, shape: .symbol(symbol, size: 17, weight: .regular, colour: .onPrimary)))
