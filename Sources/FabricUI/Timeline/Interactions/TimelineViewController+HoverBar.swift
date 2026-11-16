@@ -270,6 +270,7 @@ extension TimelineViewController {
         }
         menuCard = card
         menuCardItem = item.id
+        menuCardTimeline = model?.key
         return true
     }
 
@@ -283,6 +284,7 @@ extension TimelineViewController {
         }
         menuCard = card
         menuCardItem = id
+        menuCardTimeline = model?.key
         return true
     }
 
@@ -296,6 +298,7 @@ extension TimelineViewController {
     private func itemMenuClosed() {
         menuCard = nil
         menuCardItem = nil
+        menuCardTimeline = nil
     }
 
     /// A secondary click on `row` at `point`: its message menu opens there.
@@ -310,6 +313,7 @@ extension TimelineViewController {
         menuItem = nil
         menuCard = nil
         menuCardItem = nil
+        menuCardTimeline = nil
         hoverBar.pressMore(false)
         let place = pointerReport.map { pointerPlace(at: $0.point, crossing: $0.crossing) } ?? .nothing
         pointerOver = place

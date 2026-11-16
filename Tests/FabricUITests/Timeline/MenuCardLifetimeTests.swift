@@ -60,6 +60,33 @@ struct MenuCardLifetimeTests {
         #expect(performed.isEmpty, "\(performed)")
     }
 
+    /// A change of appearance or text size shows the same conversation again from nothing (`showAgain`): the card stays,
+    /// and Reply chosen from it still acts on its message; another room shown in its place closes it.
+    @Test func aCardStaysWhenItsConversationShowsAgainAndClosesWhenAnotherRoomShows() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let timeline = scene.window.timeline
+        let model = try #require(timeline.model)
+        let menu = scene.card.view.cardMenu
+        let reply = try #require(menu.items.firstIndex { $0.title == TimelineRowAction.reply.title }, "no Reply in \(menu.items.map(\.title))")
+
+        // Act
+        timeline.showAgain(model, history: scene.window.pagination)
+        await scene.window.run { !timeline.displayed.isEmpty }
+        let kept = (scene.card.isShown, MenuCard.showing(in: scene.window.window) === scene.card)
+        menu.performActionForItem(at: reply)
+        let performed = scene.window.actions.performed
+        _ = await scene.window.show(Self.next)
+        let afterNext = (scene.card.isShown, MenuCard.showing(in: scene.window.window) != nil)
+        scene.window.close()
+        await scene.store.release()
+
+        // Assert
+        #expect(kept == (true, true), "showing the same conversation again closed its menu: \(kept)")
+        #expect(performed == [PerformedAction(action: .reply, row: scene.first)], "\(performed)")
+        #expect(afterNext == (false, false), "\(afterNext)")
+    }
+
     /// The card closes when an update takes its message out of the transcript, and stays while one keeps it.
     @Test func aCardClosesWhenItsMessageLeavesTheTranscript() async throws {
         // Arrange
