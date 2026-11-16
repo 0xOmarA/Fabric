@@ -300,10 +300,14 @@ struct HealthCompositionTests {
     /// once the wait ends without this build's agent, it is `agentNotRunning`, whose banner says so and opens the
     /// notification settings.
     @Test func anUpdatingBackgroundItemIsSaidUntilItRunsOrTheWaitEnds() {
+        // Arrange
+        let waiting = AgentStatusReading.state(.updating)
+        let gaveUp = AgentStatusReading.state(.notRunning(.noLiveAgent))
+
         // Act
-        let updating = AccountHealthBanner.delivery(.healthy, agent: .state(.updating), preference: .on)
-        let updatingProblems = AccountHealthBanner.problems([], agent: .state(.updating), preference: .on)
-        let ended = AccountHealthBanner.delivery(.healthy, agent: .state(.notRunning(.noLiveAgent)), preference: .on)
+        let updating = AccountHealthBanner.delivery(.healthy, agent: waiting, preference: .on)
+        let updatingProblems = AccountHealthBanner.problems([], agent: waiting, preference: .on)
+        let ended = AccountHealthBanner.delivery(.healthy, agent: gaveUp, preference: .on)
 
         // Assert
         #expect(updating == .degraded(.agentOutdated))
