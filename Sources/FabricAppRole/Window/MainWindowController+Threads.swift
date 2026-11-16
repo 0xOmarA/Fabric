@@ -2,8 +2,10 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricUI
+internal import FabricWork
 
 /// The thread card and the rows' interactions (DESIGN.md C49 to C54): a reaction pill or emoji toggles the account's
 /// reaction, Add Reaction opens the picker, the replies bar and Reply in Thread open the thread card beside the
@@ -52,11 +54,10 @@ extension MainWindowController {
         switch interaction {
         case .toggleReaction(let key):
             let actions = session.actions
-            tasks.spawn {
-                do {
+            let ui = session.ui
+            tasks.spawn { [weak self] in
+                await PressRecording.record(.reaction, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
-                } catch {
-                    Log.ui.error("a reaction could not be recorded: \(cases: error)")
                 }
             }
         case .addReaction:
@@ -65,6 +66,16 @@ extension MainWindowController {
             openThread(event, in: timeline)
         case .showOriginal(let original):
             showOriginal(original, of: item, in: timeline)
+        case .vote(let selections):
+            let actions = session.actions
+            session.ui.spawn { [weak self] ui in
+                do {
+                    try await actions.vote(in: event, of: timeline.room, selections: selections)
+                } catch {
+                    Log.ui.error("a vote could not be recorded: \(cases: error)")
+                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
+                }
+            }
         }
     }
 

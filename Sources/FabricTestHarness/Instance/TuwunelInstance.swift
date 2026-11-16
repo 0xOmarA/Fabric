@@ -164,10 +164,15 @@ package actor TuwunelInstance {
     }
 
     /// Registers a user by raw two-step UIA with the instance's registration token (never through FabricAPI).
+    /// A registration whose request never got an answer is begun again under a new name (`SetupRetry`).
     package func registerUser(prefix: String) async throws(HarnessFailure) -> TestAccount {
-        let localpart = "\(prefix.lowercased())-\(UUID().uuidString.lowercased().prefix(8))"
-        return try await RawUIARegistration(http: http, registrationToken: registrationToken)
-            .register(localpart: localpart, password: "pw-\(UUID().uuidString.lowercased())")
+        let http = http
+        let token = registrationToken
+        return try await SetupRetry.standard.run("POST /_matrix/client/v3/register") { _ throws(HarnessFailure) in
+            let localpart = "\(prefix.lowercased())-\(UUID().uuidString.lowercased().prefix(8))"
+            return try await RawUIARegistration(http: http, registrationToken: token)
+                .register(localpart: localpart, password: "pw-\(UUID().uuidString.lowercased())")
+        }
     }
 
     /// The server's admin: the operator account its template registered first, whatever the test registered since.
@@ -200,9 +205,9 @@ package actor TuwunelInstance {
         let room = try await adminRoomID()
         let encoded = room.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? room
         let body: JSONValue = ["msgtype": "m.text", "body": .string("!admin \(command)")]
-        _ = try await http.send(
+        _ = try await SetupRetry.standard.send(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(encoded)/send/m.room.message/op-\(UUID().uuidString)", body: body),
-            bearer: admin.accessToken)
+            bearer: admin.accessToken, through: http)
     }
 
     /// The admin room's ID, resolved from its `#admins` alias as the admin. Only the operator is a member, so a test
@@ -211,7 +216,7 @@ package actor TuwunelInstance {
         let admin = try await admin()
         let alias = "#admins:\(variant.serverName)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         let path = "/_matrix/client/v3/directory/room/\(alias)"
-        let resolved = try await http.send(RawAdminRequest(method: .get, path: path), bearer: admin.accessToken)
+        let resolved = try await SetupRetry.standard.send(RawAdminRequest(method: .get, path: path), bearer: admin.accessToken, through: http)
             .requiring(status: 200..<300, path: path)
         do {
             return try resolved.document().root.decode(String.self, at: "room_id")
@@ -223,12 +228,12 @@ package actor TuwunelInstance {
     /// Raw admin request as the admin user.
     package func adminRequest(_ request: RawAdminRequest) async throws(HarnessFailure) -> RawJSONResponse {
         let admin = try await admin()
-        return try await http.send(request, bearer: admin.accessToken)
+        return try await SetupRetry.standard.send(request, bearer: admin.accessToken, through: http)
     }
 
     /// A raw request as `account`, or unauthenticated when `account` is `nil`.
     package func request(_ request: RawAdminRequest, as account: TestAccount?) async throws(HarnessFailure) -> RawJSONResponse {
-        try await http.send(request, bearer: account?.accessToken)
+        try await SetupRetry.standard.send(request, bearer: account?.accessToken, through: http)
     }
 
     /// Last lines of the server log, attached to failing tests.
@@ -247,6 +252,16 @@ package actor TuwunelInstance {
         FarmServer(
             homeserver: .tuwunel, registrar: .registrationToken, configuration: variant.configuration, process: process,
             serverURL: baseURL, registrationToken: registrationToken, operatorAccount: operatorAccount, broker: broker)
+    }
+
+    /// A tenant of this instance for the harness's own tests: its requests go to `serverURL` (a proxy listener in front
+    /// of the instance) and its set-up calls are tried again by `retry`.
+    package nonisolated func tenant(test: String, at serverURL: URL, retry: SetupRetry) -> TestTenant {
+        TestTenant(
+            server: FarmServer(
+                homeserver: .tuwunel, registrar: .registrationToken, configuration: variant.configuration, process: process,
+                serverURL: serverURL, registrationToken: registrationToken, operatorAccount: operatorAccount, broker: broker),
+            naming: TenantNaming(test: test, ordinal: 0), retry: retry)
     }
 
     /// Ends the server (its lifeline closes: tuwunel gets `SIGTERM`, then `SIGKILL` after its

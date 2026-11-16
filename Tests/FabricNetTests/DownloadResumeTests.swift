@@ -67,6 +67,23 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: silent.file.path(percentEncoded: false)))
     }
 
+    /// An answer cut for passing its bound (`ResponseBounds`) leaves nothing to continue, though it offered ranges: its
+    /// bytes are longer than any file the server holds, so continuing them would only fetch more of the same.
+    @Test func answerCutAsTooLargeIsNeverContinued() throws {
+        // Arrange
+        let directory = try TestScratch.newFolder(named: "resume-unit")
+        let partial = PartialDownload(destination: directory.appending(path: "large.bin"), resource: "/media/large")
+        try Data(repeating: 7, count: 600).write(to: partial.file)
+        let offered = ResponseHead(status: 200, headers: Self.headers(["Accept-Ranges": "bytes", "ETag": "\"v1\""]))
+
+        // Act
+        partial.settle(after: offered, start: .wholeBody, failure: .protocolViolation(.tooLarge(limit: 500)))
+
+        // Assert
+        #expect(partial.resumePoint() == .wholeBody)
+        #expect(!FileManager.default.fileExists(atPath: partial.file.path(percentEncoded: false)))
+    }
+
     /// A record of another request is never continued, and a definitive refusal deletes the bytes and the
     /// record; a continuation that failed before any answer keeps both.
     @Test func recordOfAnotherResourceOrRefusalIsNeverContinued() throws {

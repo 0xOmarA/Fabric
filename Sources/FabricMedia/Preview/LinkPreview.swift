@@ -56,6 +56,26 @@ package enum LinkPreviewOutcome: Sendable, Equatable {
     case preview(LinkPreview)
     /// Nothing to show.
     case unavailable(PreviewUnavailable)
+
+    /// Whether the outcome is a failure that may pass by itself, so the link is worth asking again soon: the request
+    /// found no network or no answer, was rate limited, met a server error (a 502 when the server's own fetch of the
+    /// page timed out), came back unreadable, or the answer could not be stored. A preview, an answer with nothing to
+    /// show and a refusal (403, 404, previews turned off) are answers, kept for `MediaRepository.previewLifetime`.
+    package var mayPass: Bool {
+        switch self {
+        case .preview, .unavailable(.empty):
+            false
+        case .unavailable(.storage):
+            true
+        case .unavailable(.network(let failure)):
+            switch failure.failureClass {
+            case .connectivity, .outcomeUnknown, .rateLimited, .serverTransient, .protocolViolation, .credentialsRejected:
+                true
+            case .storageTransient, .storageFull, .sessionEnded, .needsUser, .permanent, .ownershipLost, .storageFatal, .localFault, nil:
+                false
+            }
+        }
+    }
 }
 
 /// Why a preview has nothing to show.

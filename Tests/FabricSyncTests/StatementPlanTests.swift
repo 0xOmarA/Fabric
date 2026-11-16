@@ -74,8 +74,8 @@ struct StatementPlanTests {
     }
 
     /// Law 11 for member names (DC 10.1): the read of a commit's member keys (`ChangedMemberQuery`) seeks
-    /// `room_state_by_commit` and the read of the members sharing a name (`MemberNameInputQuery`) seeks
-    /// `room_member_by_name` once per name, with the names as the outer loop, so neither walks the room.
+    /// `room_state_by_commit` and the read of the members sharing a look-alike key (`MemberNameInputQuery`) seeks
+    /// `room_member_by_fold` once per key, with the keys as the outer loop, so neither walks the room.
     @Test func memberNameReadsSeekTheirIndexes() throws {
         // Arrange
         let sources = try SourceStatements.shared.get()
@@ -95,7 +95,8 @@ struct StatementPlanTests {
         #expect(changedPlans.first?.first?.hasPrefix("SEARCH s USING COVERING INDEX room_state_by_commit") == true, "\(changedPlans)")
         #expect(sharingPlans.count == 1)
         #expect(sharingPlans.first?.first?.hasPrefix("SCAN n VIRTUAL TABLE") == true, "\(sharingPlans)")
-        #expect(sharingPlans.first?.dropFirst().first?.hasPrefix("SEARCH m USING COVERING INDEX room_member_by_name") == true, "\(sharingPlans)")
+        let member = sharingPlans.first?.dropFirst().first
+        #expect(member?.hasPrefix("SEARCH m USING") == true && member?.contains("INDEX room_member_by_fold (room_nid=? AND name_fold=?)") == true, "\(sharingPlans)")
     }
 
     /// Law 11 for the own-join term (DC 11.3, 11.4): every read of the user's own member events, in the term's fallback
@@ -247,6 +248,49 @@ struct StatementPlanTests {
         #expect(details.contains { $0.contains("SEARCH c USING PRIMARY KEY (space_nid=?)") }, "\(details)")
         #expect(details.contains { $0.contains("SEARCH u USING PRIMARY KEY (room_nid=? AND thread=? AND root_nid=?)") }, "\(details)")
         #expect(!details.contains { $0.contains("SCAN c") || $0.contains("SCAN u") }, "\(details)")
+    }
+
+    /// The reason of each rendered undecryptable event (EI 1.20), read on the launch path for every row of a page, seeks
+    /// the event by its row id and its withheld notice by the notice's session and sender, the leading columns of its
+    /// primary key, and sorts nothing in a temporary tree: the primary key orders the at most two rows by channel.
+    @Test func undecryptableReasonReadSeeksTheEventAndItsNotice() throws {
+        // Arrange
+        let sources = try SourceStatements.shared.get()
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let reads = sources.statements.filter { $0.sql.contains("FROM undecryptable AS u WHERE u.event_nid = ?") }
+
+        // Act
+        let plans = try reads.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(plans.count == 1)
+        let details = plans.first ?? []
+        #expect(details.contains { $0.contains("SEARCH u USING INTEGER PRIMARY KEY (rowid=?)") }, "\(details)")
+        #expect(details.contains { $0.contains("SEARCH w USING PRIMARY KEY (session_id=? AND sender_nid=?)") }, "\(details)")
+        #expect(!details.contains { $0.contains("TEMP B-TREE") || $0.hasPrefix("SCAN") || $0.contains(" SCAN ") }, "\(details)")
+    }
+
+    /// The room list's read of the rooms expected encrypted runs once per page: it walks only `room_expected_encryption`,
+    /// one row per room the account created or was invited to as encrypted, and finds each room's ID by primary key.
+    @Test func expectedEncryptedRoomsReadWalksOnlyItsOwnTable() throws {
+        // Arrange
+        let sources = try SourceStatements.shared.get()
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let reads = sources.statements.filter { $0.file.hasSuffix("Rooms/State/ClearArrival.swift") && $0.sql.contains("room_expected_encryption") }
+
+        // Act
+        let plans = try reads.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(plans.count == 1)
+        let details = plans.first ?? []
+        #expect(details.contains { $0.contains("SCAN x") }, "\(details)")
+        #expect(details.contains { $0.contains("SEARCH r USING INTEGER PRIMARY KEY (rowid=?)") }, "\(details)")
+        #expect(details.count == 2, "\(details)")
     }
 
     /// The summary's send-queue read (DC 12.3) runs for every summarised room, so it probes `outgoing_room` and

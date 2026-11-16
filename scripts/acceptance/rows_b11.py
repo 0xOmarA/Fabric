@@ -2,9 +2,15 @@
 
 The row signs alice in through the window and works in three rooms:
 
-- "Settings room": alice created it over the API, so she holds power 100; bob is promoted to 100 as well. Each setting
-  is changed from the window's Details > Settings tab and read back from the server as its state event; then bob
-  changes each one over the API and the tab must show his value.
+- "Settings room": alice created it over the API, so she holds power 100; bob is promoted to 100 as well, and carol
+  joins at the default level. Each setting is changed from the window's Details > Settings tab and read back from the
+  server as its state event; then bob changes each one over the API and the tab must show his value. Then, from the
+  same tab: a picture chosen through Name and photo's Edit (its VoiceOver action Choose Photo…, answered by the test
+  copy's chooser folder, so no open panel shows) and saved becomes the server's `m.room.avatar`; a permission's Edit
+  changes its level in `m.room.power_levels`; Make Someone a Moderator or Admin… makes carol a moderator and her row's
+  Change makes her a member again; the published address is set (the server's directory resolves it and
+  `m.room.canonical_alias` names it), an alternative is added and removed (`alt_aliases`). Each time the card shows
+  what the server then holds. The pop-up of a level choice is picked with the in-app menu step.
 - "Bob's room": bob created it and alice joined at power 0. The Details sheet must not offer the Settings tab, nor any
   Edit or Allow guests control.
 - The same room after bob lets power 0 change the topic only: the Settings tab may show, with Edit on Topic and no
@@ -15,6 +21,7 @@ Every part runs even when an earlier one failed, so one run lists every defect; 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 import struct
@@ -68,6 +75,15 @@ def upload(user: matrix.User, data: bytes, name: str) -> str:
     request.add_header("Authorization", "Bearer " + user.token)
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read().decode())["content_uri"]
+
+
+def download(user: matrix.User, mxc: str) -> bytes:
+    """The bytes the server serves for `mxc`, fetched as `user` (authenticated media)."""
+    server_name, media = mxc[len("mxc://"):].split("/", 1)
+    request = urllib.request.Request(f"{user.base}/_matrix/client/v1/media/download/{server_name}/{media}")
+    request.add_header("Authorization", "Bearer " + user.token)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.read()
 
 
 # MARK: The window's side
@@ -174,6 +190,46 @@ def edit_and_save(t: Row, app: App, label: str, change: Callable[[], None]) -> N
     t.wait(f"the {label} sheet to close", lambda: not app.find(role="AXButton", exact="Save Changes"), 15)
 
 
+def group_with(app: App, *words: str) -> Optional[dict]:
+    """The first group whose description holds every one of `words` (a card's label row reads "<label>, <value>[, <line>]")."""
+    return next((n for n in app.tree() if n["role"] == "AXGroup"
+                 and all(w in n.get("description", "") for w in words)), None)
+
+
+def button_in(app: App, group: dict, words: str) -> Optional[dict]:
+    """The button named `words` inside `group`."""
+    return next((n for n in app.tree() if n["path"].startswith(group["path"] + "/") and n["role"] == "AXButton"
+                 and words in (n.get("title"), n.get("description"))), None)
+
+
+def prompt_button(app: App, words: str, besides: Optional[dict] = None) -> Optional[dict]:
+    """The enabled button named `words` that is not inside `besides` (a card row whose link has the same name)."""
+    return next((n for n in app.tree() if n["role"] == "AXButton" and words in (n.get("title"), n.get("description"))
+                 and n.get("enabled") and not (besides and n["path"].startswith(besides["path"] + "/"))), None)
+
+
+def answer_prompt(t: Row, app: App, confirm: str = "Save Changes", besides: Optional[dict] = None) -> None:
+    """Presses the open prompt's `confirm` and waits until it closed."""
+    button = t.wait(f"the prompt's {confirm}", lambda: prompt_button(app, confirm, besides), 15)
+    app.press(f"path={button['path']}")
+    t.wait(f"the prompt's {confirm} to go", lambda: confirm not in (
+        (node_by_path(app, button["path"]) or {}).get("title"), (node_by_path(app, button["path"]) or {}).get("description")), 15)
+
+
+def levels_of(user: matrix.User, room: str) -> dict:
+    return state(user, room, "m.room.power_levels") or {}
+
+
+def resolves(user: matrix.User, alias: str) -> Optional[str]:
+    """The room the server's directory names for `alias`, or None."""
+    try:
+        return user.call("GET", f"/_matrix/client/v3/directory/room/{matrix.quote(alias)}").get("room_id")
+    except matrix.MatrixError as error:
+        if error.status == 404:
+            return None
+        raise
+
+
 def media_files(root: Path) -> Dict[str, bytes]:
     """The account's media cache under the data root: every cached file (not the import folder) and its first bytes."""
     found = {}
@@ -213,7 +269,12 @@ def b11(t: Row) -> None:
 def run_b11(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    carol = server.register("carol")
+    # Name and photo's Choose Photo… answers this picture from the test copy's chooser folder, so no open panel shows.
+    chosen = t.folder / "room-photo-source" / "room-photo.png"
+    chosen.parent.mkdir(exist_ok=True)
+    chosen.write_bytes(png(96))
+    app = t.launch(agent=False, extra_env=t.choose_files(chosen))
     steps.sign_in(t, app, server, alice)
     failures: List[str] = []
 
@@ -233,8 +294,9 @@ def run_b11(t: Row) -> None:
     # The admin's room.
     tag = secrets.token_hex(2)
     name = f"Settings room {tag}"
-    room = alice.create_room(name, invite=[bob.user_id])
+    room = alice.create_room(name, invite=[bob.user_id, carol.user_id])
     bob.join(room)
+    carol.join(room)
     levels = state(alice, room, "m.room.power_levels") or {}
     levels.setdefault("users", {})[bob.user_id] = 100
     put_state(alice, room, "m.room.power_levels", levels)
@@ -355,10 +417,124 @@ def run_b11(t: Row) -> None:
     part("history from bob", bob_history)
     part("guest access from bob", bob_guests)
     part("picture from bob", bob_picture)
-    t.note("picture from the app: not driven; Name and photo > Edit > Choose Photo… opens only the system open panel "
-           "(FilePanels.system), and the suite bundle offers no other way to choose a file")
 
-    # 3. Without the power, no control.
+    # 3. Picture, permissions, roles and addresses changed in the app's Settings tab; the server holds each change and
+    # the card shows it.
+    def app_picture() -> None:
+        before = (state(bob, room, "m.room.avatar") or {}).get("url")
+        edit = t.wait("Edit on the Name row", lambda: edit_of(app, "Name"), 15)
+        app.press(f"path={edit['path']}")
+        app.wait_for("the Name and photo sheet's Save Changes", 15, role="AXButton", exact="Save Changes")
+        photo = t.wait("the photo's Edit with its VoiceOver action Choose Photo…", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXButton"
+             and any(a.startswith("Name:Choose Photo") for a in n.get("actions", []))), None), 15)
+        action = next(a for a in photo["actions"] if a.startswith("Name:Choose Photo"))
+        t.note(f"the photo's Edit offers {photo['actions']} through Accessibility")
+        app.ax("action", f"path={photo['path']}", action)
+        t.wait("Save Changes of the Name and photo sheet to be enabled after Choose Photo…",
+               lambda: (app.find(role="AXButton", exact="Save Changes") or {}).get("enabled"), 20)
+        app.press("role=AXButton;exact=Save Changes")
+        t.wait("the Name and photo sheet to close", lambda: not app.find(role="AXButton", exact="Save Changes"), 15)
+        url = t.wait("m.room.avatar on the server to name a new picture",
+                     lambda: (lambda u: u if u and u != before else None)(
+                         (state(bob, room, "m.room.avatar") or {}).get("url")), 45)
+        data = download(bob, url)
+        kind = "PNG" if data.startswith(b"\x89PNG") else "JPEG" if data.startswith(b"\xff\xd8") else repr(data[:4])
+        same = hashlib.sha256(data).hexdigest() == hashlib.sha256(chosen.read_bytes()).hexdigest()
+        t.check(kind in ("PNG", "JPEG"),
+                f"Choose Photo… took the chooser folder's file without a panel and Save Changes set m.room.avatar to "
+                f"{url}, which the server serves to bob as a {kind} image ({len(data)} bytes, "
+                f"{'the chosen file byte for byte' if same else 'not byte for byte the chosen file'})")
+
+    def app_permission() -> None:
+        label = "Invite people"
+        current = levels_of(bob, room).get("invite", 0)
+        target, words = (50, "Moderators and admins") if current != 50 else (100, "Admins only")
+        edit = t.wait(f"Edit on the {label} row", lambda: edit_of(app, label), 20)
+        t.note(f"the Permissions card reads “{setting_value(app, label)}” for {label} (the server's invite level is "
+               f"{current})")
+        app.press(f"path={edit['path']}")
+        app.wait_for(f"the {label} prompt's choice", 15, role="AXPopUpButton", exact=label)
+        app.in_app_menu(f"role=AXPopUpButton;exact={label}", words, f"the {label} prompt's choice")
+        answer_prompt(t, app)
+        t.wait(f"m.room.power_levels on the server to hold invite {target}",
+               lambda: levels_of(bob, room).get("invite") == target, 20)
+        t.wait(f"the {label} row to read “{words}”", lambda: (setting_value(app, label) or "").startswith(words), 20)
+        t.note(f"{label}: Edit, “{words}”, Save Changes: the server's m.room.power_levels holds invite {target} and "
+               f"the card reads “{setting_value(app, label)}”")
+
+    def app_roles() -> None:
+        grant = t.wait("Make Someone a Moderator or Admin… in the Roles card",
+                       lambda: app.find(role="AXButton", exact="Make Someone a Moderator or Admin…"), 20)
+        app.press(f"path={grant['path']}")
+        app.wait_for("the prompt's field for a Matrix ID", 15, role="AXTextField", exact="Who should get a role?")
+        app.set("role=AXTextField;exact=Who should get a role?", carol.user_id)
+        answer_prompt(t, app, "Next")
+        app.wait_for("the role's choice", 15, role="AXPopUpButton", label="'s role")
+        app.in_app_menu("role=AXPopUpButton;label='s role", "Moderator", "the role prompt's choice")
+        answer_prompt(t, app)
+        t.wait(f"m.room.power_levels on the server to give {carol.user_id} 50",
+               lambda: levels_of(bob, room).get("users", {}).get(carol.user_id) == 50, 20)
+        row = t.wait(f"the Roles card to list {carol.user_id} as Moderator",
+                     lambda: group_with(app, carol.user_id, "Moderator"), 20)
+        t.note(f"Make Someone a Moderator or Admin…, {carol.user_id}, Moderator: the server gives her 50 and the "
+               f"Roles card reads “{row['description']}”")
+        change = t.wait("Change on carol's row", lambda: button_in(app, row, "Change"), 15)
+        app.press(f"path={change['path']}")
+        app.wait_for("the role's choice", 15, role="AXPopUpButton", label="'s role")
+        app.in_app_menu("role=AXPopUpButton;label='s role", "Member", "the role prompt's choice")
+        answer_prompt(t, app)
+        default = levels_of(bob, room).get("users_default", 0)
+        t.wait(f"m.room.power_levels on the server to put {carol.user_id} back at the default",
+               lambda: levels_of(bob, room).get("users", {}).get(carol.user_id, default) == default, 20)
+        t.wait(f"the Roles card to stop listing {carol.user_id}", lambda: not group_with(app, carol.user_id), 20)
+        t.note(f"Change, Member: the server holds {carol.user_id} at the default level {default} and the Roles card "
+               f"no longer lists her")
+
+    main_alias = f"#b11-{tag}:localhost"
+    other_alias = f"#b11-other-{tag}:localhost"
+
+    def app_addresses() -> None:
+        label = "Published address"
+        edit = t.wait(f"Edit on the {label} row", lambda: edit_of(app, label), 20)
+        app.press(f"path={edit['path']}")
+        app.wait_for(f"the {label} prompt's field", 15, role="AXTextField", exact=label)
+        app.set(f"role=AXTextField;exact={label}", main_alias)
+        answer_prompt(t, app)
+        t.wait(f"the server's directory to resolve {main_alias} to the room", lambda: resolves(bob, main_alias) == room, 20)
+        t.wait(f"m.room.canonical_alias on the server to name {main_alias}",
+               lambda: (state(bob, room, "m.room.canonical_alias") or {}).get("alias") == main_alias, 20)
+        t.wait(f"the {label} row to read {main_alias}", lambda: (setting_value(app, label) or "").startswith(main_alias), 20)
+        t.note(f"{label}: Edit, {main_alias}, Save Changes: the server's directory resolves it to the room, "
+               f"m.room.canonical_alias names it, and the card reads “{setting_value(app, label)}”")
+        add = t.wait("Add an Alternative Address… in the Addresses card",
+                     lambda: app.find(role="AXButton", exact="Add an Alternative Address…"), 15)
+        app.press(f"path={add['path']}")
+        app.wait_for("the alternative's field", 15, role="AXTextField", exact="Add an alternative address")
+        app.set("role=AXTextField;exact=Add an alternative address", other_alias)
+        answer_prompt(t, app)
+        t.wait(f"m.room.canonical_alias on the server to list {other_alias} as an alternative",
+               lambda: other_alias in (state(bob, room, "m.room.canonical_alias") or {}).get("alt_aliases", []), 20)
+        row = t.wait(f"the Addresses card to list {other_alias}", lambda: group_with(app, "Alternative address", other_alias), 20)
+        t.note(f"Add an Alternative Address…, {other_alias}: the server's alt_aliases list it, its directory resolves it "
+               f"to the room ({resolves(bob, other_alias) == room}), and the card reads “{row['description']}”")
+        remove = t.wait("Remove on the alternative's row", lambda: button_in(app, row, "Remove"), 15)
+        app.press(f"path={remove['path']}")
+        answer_prompt(t, app, "Remove", besides=row)
+        t.wait(f"m.room.canonical_alias on the server to drop {other_alias}",
+               lambda: other_alias not in (state(bob, room, "m.room.canonical_alias") or {}).get("alt_aliases", []), 20)
+        t.wait(f"the Addresses card to stop listing {other_alias}",
+               lambda: not group_with(app, "Alternative address", other_alias), 20)
+        t.note(f"Remove: the server's alt_aliases no longer list {other_alias}, the card no longer shows it, and the "
+               f"address itself stays on the server as the question said (the directory resolves it: "
+               f"{resolves(bob, other_alias) == room})")
+
+    part("picture from the app", app_picture)
+    part("power levels from the app", app_permission)
+    part("roles from the app", app_roles)
+    part("addresses from the app", app_addresses)
+
+    # 4. Without the power, no control.
     plain = f"Bob's room {tag}"
     other = bob.create_room(plain, invite=[alice.user_id])
     alice.join(other)
@@ -400,22 +576,6 @@ def run_b11(t: Row) -> None:
     part("no power: no controls", no_power)
     part("topic-only power: only the topic's control", topic_only)
 
-    # 4. Power levels and addresses: their controls are being built; until the shared app has them, the row only says
-    # whether the Settings tab offers any, and checks nothing about them.
-    def power_and_addresses() -> None:
-        close_details(t, app)
-        shown = (state(alice, room, "m.room.name") or {}).get("name", name)
-        open_details(t, app, shown)
-        open_settings_tab(t, app)
-        tree = app.tree()
-        sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), "-")
-        words = [n.get("description") or n.get("title") or "" for n in tree if n["path"].startswith(sheet + "/")
-                 and n["role"] in ("AXGroup", "AXButton", "AXRadioButton", "AXCheckBox")]
-        found = [w for w in words if any(k in w.lower() for k in ("permission", "power", "role", "address", "alias"))]
-        t.note(f"power levels and addresses: not checked; the Settings tab offers {found or 'no control for either'} "
-               f"(its cards and controls: {' | '.join(w for w in words if w)[:400]})")
-
-    part("power levels and addresses (probe only)", power_and_addresses)
 
     if failures:
         raise Fail(f"{len(failures)} part(s) failed: " + " ; ".join(failures))

@@ -45,13 +45,16 @@ package struct QueryContext: Sendable {
     /// The process's continuous clock, the host's injected one in a test host, for a body that paces its own steps
     /// (`fixture_long`, 7.3).
     package let clock: QueryClock
+    /// The agent start and clock media handles are issued on (4.8, 9).
+    package let media: MediaHandleClock
 
     /// A context; only the dispatcher builds one.
     init(
         client: ApprovedClient, device: DeviceReads, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
         budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, events: EventReads, keys: any AccessKeySource,
-        offers: ToolOffers, clock: QueryClock
+        offers: ToolOffers, clock: QueryClock, media: MediaHandleClock
     ) {
+        self.media = media
         self.offers = offers
         self.clock = clock
         self.events = events
@@ -77,7 +80,7 @@ package struct QueryContext: Sendable {
     var withoutRaised: QueryContext {
         QueryContext(
             client: client, device: device, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
-            raised: nil, events: events, keys: keys, offers: offers, clock: clock)
+            raised: nil, events: events, keys: keys, offers: offers, clock: clock, media: media)
     }
 
     /// The account the framework resolved from the input's account field, or the only granted account; a tool with no

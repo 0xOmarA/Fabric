@@ -133,4 +133,30 @@ struct ComposerTrustRowTests {
             ])
         #expect(ComposerTrustCopy(.quiet) == nil)
     }
+
+    /// Devices Fabric could not get come after a changed identity and before devices nobody verified: the row says what
+    /// is sent may not reach the person yet and that Fabric keeps asking, with no button, for one, two or more people.
+    @Test func devicesFabricCouldNotGetComeBetweenAChangedIdentityAndUnverifiedDevices() {
+        // Arrange
+        let unread = [(Self.alice, "alice"), (Self.bob, "bob"), (Self.carol, "carol")].map { UnreadDevicesOwner(user: $0.0, name: UserText($0.1)) }
+        let unsigned = [UnsignedDevicesOwner(user: Self.bob, name: UserText("bob"), devices: 1)]
+        let changed = [HeldPerson(user: Self.alice, name: UserText("alice"), verified: false)]
+
+        // Act
+        let one = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: unsigned, unreadDevices: Array(unread.prefix(1))))
+        let two = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], unreadDevices: Array(unread.prefix(2))))
+        let many = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], unreadDevices: unread))
+        let withChange = ComposerTrustCopy(ConversationTrust(changed: changed, unsigned: [], unreadDevices: unread))
+
+        // Assert
+        #expect(
+            one.map { Self.plain($0.sentence) }
+                == "Fabric couldn't get alice's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers.")
+        #expect(
+            two.map { Self.plain($0.sentence) }
+                == "Fabric couldn't get the devices of alice and bob from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.")
+        #expect(many.map { Self.plain($0.sentence) }?.hasPrefix("Fabric couldn't get the devices of 3 people here") == true)
+        #expect(one?.offersReview == false)
+        #expect(withChange?.offersReview == true)
+    }
 }

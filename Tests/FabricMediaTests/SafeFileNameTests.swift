@@ -30,6 +30,12 @@ struct SafeFileNameTests {
         Case(untrusted: "", sniffed: .known("png"), expected: "file.png"),
         Case(untrusted: "folder/", sniffed: .unknown, expected: "file"),
         Case(untrusted: "...", sniffed: .known("gif"), expected: "file.gif"),
+        Case(untrusted: "Q3 report" + String(repeating: " ", count: 200) + ".terminal", sniffed: .unknown, expected: "Q3 report .terminal"),
+        Case(untrusted: "pay\u{200B}\u{200D}\u{2060}ment\u{FEFF}.pdf", sniffed: .unknown, expected: "payment.pdf"),
+        Case(untrusted: "a\u{00A0}\u{3000}\u{2003}b.txt", sniffed: .unknown, expected: "a b.txt"),
+        Case(untrusted: "report.pdf\u{3000} . ", sniffed: .unknown, expected: "report.pdf"),
+        Case(untrusted: "in\u{00AD}voice\u{2800}\u{3164}.pdf\u{FE0F}", sniffed: .unknown, expected: "invoice.pdf"),
+        Case(untrusted: "\u{E0041}x\u{034F}.png", sniffed: .unknown, expected: "x.png"),
     ])
     func untrustedNameBecomesSafeLeafName(_ testCase: Case) {
         // Arrange

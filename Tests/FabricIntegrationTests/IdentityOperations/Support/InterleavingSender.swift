@@ -41,10 +41,33 @@ final class InterleavingSender: RequestSender {
         state.withLock { $0.observer = action }
     }
 
-    /// Answers the next `count` requests of `operation` with the last answer the server gave to one before this call,
-    /// without forwarding them: a worker or cache behind the server that has not caught up with a write.
-    func answerWithEarlier(_ operation: OperationID, times count: Int) {
-        state.withLock { $0.stale[operation, default: 0] += count }
+    /// Lets the next `skip` requests of `endpoint` through, then answers the `count` after them with the last answer the
+    /// server gave to one before this call, without forwarding them: a worker or cache behind the server that has not
+    /// caught up with a write. Nothing is armed when no such answer was given yet.
+    func answerWithEarlier<E: Endpoint>(_ endpoint: E.Type, times count: Int, after skip: Int = 0) {
+        let key = ObjectIdentifier(endpoint)
+        state.withLock { state in
+            guard let answer = state.answers[key] else {
+                return
+            }
+            state.stale[key] = StaleAnswers(answer: answer, skip: skip, count: count)
+        }
+    }
+
+    /// The last answer the server gave to a request of `endpoint`, to serve later with `answer(_:with:times:after:)`.
+    func lastAnswer<E: Endpoint>(_ endpoint: E.Type) -> EarlierAnswer? {
+        state.withLock { $0.answers[ObjectIdentifier(endpoint)].map(EarlierAnswer.init) }
+    }
+
+    /// Lets the next `skip` requests of `endpoint` through, then answers the `count` after them with `earlier`, without
+    /// forwarding them.
+    func answer<E: Endpoint>(_ endpoint: E.Type, with earlier: EarlierAnswer, times count: Int, after skip: Int = 0) {
+        state.withLock { $0.stale[ObjectIdentifier(endpoint)] = StaleAnswers(answer: earlier.answer, skip: skip, count: count) }
+    }
+
+    /// The requests answered with an earlier answer, by their index in `requests`.
+    var servedEarlier: [Int] {
+        state.withLock { $0.servedEarlier }
     }
 
     /// Stops observing.
@@ -75,15 +98,22 @@ final class InterleavingSender: RequestSender {
         if let hook, case .before = hook.timing {
             await run(hook)
         }
-        let operation = E.operation
+        let endpointKey = ObjectIdentifier(E.self)
         let earlier = state.withLock { state -> Received<E.Response>? in
-            guard state.stale[operation, default: 0] > 0, let answer = state.answers[operation] as? Received<E.Response> else {
+            guard var stale = state.stale[endpointKey], stale.count > 0, let answer = stale.answer as? Received<E.Response> else {
                 return nil
             }
-            state.stale[operation, default: 0] -= 1
+            guard stale.skip == 0 else {
+                stale.skip -= 1
+                state.stale[endpointKey] = stale
+                return nil
+            }
+            stale.count -= 1
+            state.stale[endpointKey] = stale
             return answer
         }
         if let earlier {
+            state.withLock { $0.servedEarlier.append($0.sent.count - 1) }
             return earlier
         }
         let received: Received<E.Response>
@@ -92,7 +122,7 @@ final class InterleavingSender: RequestSender {
         } catch .rejected(let kind, let status) {
             try await answered(rejection: .rejected(kind, status: status), hook: hook)
         }
-        state.withLock { $0.answers[operation] = received }
+        state.withLock { $0.answers[endpointKey] = received }
         if let observer = state.withLock({ $0.observer }) {
             do {
                 try await observer(request)
@@ -205,8 +235,26 @@ private struct InterleavingState {
     var failures: [String] = []
     /// The observer of every answered request.
     var observer: (@Sendable (SentRequest) async throws -> Void)?
-    /// The last answer the server gave per operation.
-    var answers: [OperationID: any Sendable] = [:]
-    /// Requests per operation still to be answered with that earlier answer.
-    var stale: [OperationID: Int] = [:]
+    /// The last answer the server gave per endpoint type.
+    var answers: [ObjectIdentifier: any Sendable] = [:]
+    /// The indices in `sent` of the requests answered with an earlier answer.
+    var servedEarlier: [Int] = []
+    /// Per endpoint type, the earlier answer armed and how many requests it still answers.
+    var stale: [ObjectIdentifier: StaleAnswers] = [:]
+}
+
+/// An answer the server gave earlier, kept to serve again.
+struct EarlierAnswer: Sendable {
+    /// The answer.
+    let answer: any Sendable
+}
+
+/// An earlier answer armed for an operation's next requests.
+private struct StaleAnswers {
+    /// The answer, fixed when it was armed.
+    let answer: any Sendable
+    /// Requests still let through first.
+    var skip: Int
+    /// Requests still to be answered with it.
+    var count: Int
 }

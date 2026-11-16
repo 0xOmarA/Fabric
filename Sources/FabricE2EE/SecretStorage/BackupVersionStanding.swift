@@ -73,7 +73,7 @@ package struct HeldBackupVersion: Sendable, Equatable {
 package enum BackupVersionStanding: Sendable, Equatable {
     /// Signed by the account's master key, which this device trusts.
     case signedByMaster
-    /// Signed by an own device cross-signed by the current self-signing key.
+    /// Signed by an own device this Mac trusts (`OwnTrustedDevices`).
     case signedByVerifiedOwnDevice
     /// Its public key matches the backup private key this device holds.
     case keyMatchesHeldKey
