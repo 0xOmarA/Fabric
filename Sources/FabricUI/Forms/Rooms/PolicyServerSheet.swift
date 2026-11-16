@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricPresentation
 internal import FabricStrings
 
 /// What the Set Policy Server sheet found for the name typed (DESIGN 3.18.8).
