@@ -117,11 +117,13 @@ final class IdentityServerPane {
     private func askBeforeLeaving(then next: IdentityServerSwitch) {
         failure = nil
         let contacts = contacts
+        // Nothing to ask while no server is in use for finding the account: the choice takes effect in this turn, so
+        // Other… shows its sheet at once rather than a turn or more later.
+        guard case .offered(let server) = contacts.findMe else {
+            switchTo(next)
+            return
+        }
         tasks.spawn { [weak self] in
-            guard case .offered(let server) = contacts.findMe else {
-                self?.switchTo(next)
-                return
-            }
             await contacts.refresh()
             guard let self else {
                 return

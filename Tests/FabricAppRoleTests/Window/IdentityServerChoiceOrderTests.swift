@@ -24,6 +24,26 @@ struct IdentityServerChoiceOrderTests {
     /// The server the earlier choice names.
     static let checked = "https://id.example.org"
 
+    /// Other… with no server in use for finding the account: the sheet for typing a server is on the form in the same
+    /// turn as the choice, as the pop-up closes, not a turn or more later when a task of the pane runs.
+    @Test func otherOpensItsSheetInTheTurnItIsChosen() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let form = AccountFormModel(facts: try Self.formFacts()) { _ in }
+        let pane = IdentityServerPane(
+            settings: open.session.settings.identityServer, contacts: open.session.settings.contacts, form: { form },
+            tasks: ModelTasks(census: open.scene.system.census), redraw: {})
+
+        // Act
+        pane.perform(.choose(.other))
+        let sheet = form.identityServerSheet
+        await open.close()
+
+        // Assert
+        #expect(sheet == .entering(problem: nil))
+    }
+
     /// The person types a server whose check waits at its `/hash_details`, then chooses None: None is written, and the
     /// earlier check, answered afterwards, writes nothing.
     @Test func anEarlierChoicesCheckWritesNothingAfterNoneWasChosen() async throws {
@@ -54,5 +74,13 @@ struct IdentityServerChoiceOrderTests {
         // Assert
         #expect(writes.count == 1)
         #expect(writes.compactMap { try? $0.decode(String.self, at: "base_url") } == [])
+    }
+
+    /// Facts of a form the pane draws into.
+    static func formFacts() throws -> AccountFormFacts {
+        AccountFormFacts(
+            account: SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@me:fabric.test"), displayName: nil, access: .member),
+            server: "fabric.test", displayName: "Me", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil, password: nil, signOut: true,
+            createAccount: false, signOutAll: false, deactivate: false, photoEditable: true, hasPhoto: false, photo: nil, photoUploading: false)
     }
 }
