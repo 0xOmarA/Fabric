@@ -40,6 +40,12 @@ struct FetchRecord {
         subscribers.values.map(\.request.demand).max { $0.permissiveness < $1.permissiveness } ?? .automatic
     }
 
+    /// How many bytes a download may write: the widest bound of the live subscriptions' demands (`ReceivedMediaBounds`).
+    /// The user's approval lifts the automatic limit, never this bound.
+    var downloadBound: DownloadBound {
+        ReceivedMediaBounds.download(for: subscribers.values.map(\.request.demand))
+    }
+
     /// Whether the network may be used now, given the demand and the user's approval.
     var networkPermission: NetworkPermission {
         switch (approval, demand) {

@@ -53,7 +53,7 @@ struct RepositoryHarness: Sendable {
             let repository = MediaRepository(
                 MediaDependencies(
                     scope: .account(try AccountKey("00112233445566778899aabbccddeeff")), homeserver: try ServerName(server),
-                    generation: generation, transfers: transfers, cache: cache, decoded: decoded, gate: DecodeGate(),
+                    generation: generation, transfers: transfers, meter: transfers, cache: cache, decoded: decoded, gate: DecodeGate(),
                     outgoing: outgoing, temporary: area, time: time.timeSource, census: census))
             let harness = RepositoryHarness(
                 root: root, time: time, transfers: transfers, outgoing: outgoing, cache: cache, decoded: decoded, area: area,

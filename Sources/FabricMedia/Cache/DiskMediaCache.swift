@@ -181,6 +181,17 @@ package actor DiskMediaCache {
         try? FileManager.default.removeItem(at: file(for: key))
     }
 
+    /// Deletes what a download of `key` left that is not indexed: its file, its partial file and the partial's resume
+    /// record (`.<hex>.download`, `.<hex>.download-resume`), so a download cut past its bound (`ReceivedMediaBounds`)
+    /// leaves nothing to resume or to sweep. The claim stays, as a failed download's does.
+    package func discardDownload(of key: MediaKeyDigest) {
+        let url = file(for: key)
+        let partial = directory.appending(path: ".\(key.hex).download", directoryHint: .notDirectory)
+        for leftover in [url, partial, directory.appending(path: ".\(key.hex).download-resume", directoryHint: .notDirectory)] {
+            try? FileManager.default.removeItem(at: leftover)
+        }
+    }
+
     /// Writes the batched access order.
     package func flushAccesses() throws(MediaStorageFailure) {
         guard !pendingAccesses.isEmpty else {

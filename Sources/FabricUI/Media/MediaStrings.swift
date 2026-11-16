@@ -74,4 +74,8 @@ nonisolated enum MediaStrings {
     static var openCannotDecrypt: String { L10n.mediaOpenCannotDecrypt() }
     /// The text when Fabric cannot store the file.
     static var openStorage: String { L10n.mediaOpenStorage() }
+    /// The text when the server sent far more of the file than its message declared.
+    static var openLargerThanDeclared: String { L10n.mediaOpenLargerThanDeclared() }
+    /// The text when Copy Image found a picture too large to decode.
+    static var copyTooLarge: String { L10n.mediaCopyTooLarge() }
 }

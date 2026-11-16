@@ -819,6 +819,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The text when Fabric cannot store the file.
     case mediaOpenStorage
 
+    /// The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4).
+    case mediaOpenLargerThanDeclared
+
+    /// The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5).
+    case mediaCopyTooLarge
+
     /// Title of the application menu.
     case menuFabric
 
@@ -5777,6 +5783,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaOpenStorage:
             L10nTemplate(segments: [
                 .literal("Fabric could not store the file. Check the free space on this Mac."),
+            ])
+        case .mediaOpenLargerThanDeclared:
+            L10nTemplate(segments: [
+                .literal("This file is larger than its message said, so Fabric stopped downloading it."),
+            ])
+        case .mediaCopyTooLarge:
+            L10nTemplate(segments: [
+                .literal("This picture is too large to copy."),
             ])
         case .menuFabric:
             L10nTemplate(segments: [
@@ -13913,6 +13927,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaOpenStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaOpenStorage, arguments: [])
+    }
+
+    /// The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenLargerThanDeclared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenLargerThanDeclared, arguments: [])
+    }
+
+    /// The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaCopyTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaCopyTooLarge, arguments: [])
     }
 
     /// Title of the application menu.

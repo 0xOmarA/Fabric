@@ -108,11 +108,15 @@ extension MediaRepository {
                 priority: order.priority,
                 dependency: key.uri.server == dependencies.homeserver ? .homeserverOnly : .remoteServer(key.uri.server),
                 trace: .random()))
-        do {
-            _ = try await dependencies.transfers.download(request, into: DownloadTarget(destination: destination), progress: transfer)
-        } catch .cancelled {
+        switch await bounded(request, into: DownloadTarget(destination: destination), progress: transfer, bound: order.bound) {
+        case .received(let receipt) where !order.bound.isPassed(byWritten: Int64(clamping: receipt.byteCount)):
+            break
+        case .received, .pastBound:
+            await cache.discardDownload(of: key.digest)
+            return .failed(.largerThanAllowed(order.bound))
+        case .failed(.cancelled), .unwatched:
             return .cancelled
-        } catch {
+        case .failed(let error):
             return .network(error)
         }
         if case .encrypted(let file) = key.source {
@@ -132,6 +136,38 @@ extension MediaRepository {
             return .cached(CachedMedia(key: key, file: try await cache.commit(key.digest, pool: order.pool, content: content)))
         } catch {
             return .failed(.storage(error))
+        }
+    }
+
+    /// Runs the download of `request` into `target` while the meter watches its written bytes, and cuts it once they pass
+    /// `bound` (`ReceivedMediaBounds`): the download is cancelled and has ended when this returns. A download with the
+    /// request layer's bound alone is not watched.
+    private nonisolated func bounded(
+        _ request: DownloadRequest, into target: DownloadTarget, progress transfer: TransferID, bound: DownloadBound
+    ) async -> BoundedDownload {
+        let transfers = dependencies.transfers
+        let meter = dependencies.meter
+        return await withTrackedTaskGroup(in: dependencies.time.activity, of: BoundedDownload.self) { group in
+            group.addTask("media.download") {
+                do throws(NetworkFailure) {
+                    return .received(try await transfers.download(request, into: target, progress: transfer))
+                } catch {
+                    return .failed(error)
+                }
+            }
+            if bound != .requestLayer {
+                group.addTask("media.download.bound") {
+                    await meter.watch(transfer) { bound.isPassed(byWritten: $0) } ? .pastBound : .unwatched
+                }
+            }
+            while let next = await group.next() {
+                if case .unwatched = next {
+                    continue
+                }
+                group.cancelAll()
+                return next
+            }
+            return .unwatched
         }
     }
 
@@ -269,6 +305,18 @@ extension MediaRepository {
         case .serverThumbnail(let bucket, let animation): locator.thumbnail(key.uri, bucket, animation)
         }
     }
+}
+
+/// How a bounded download ended.
+private enum BoundedDownload: Sendable {
+    /// The file is installed.
+    case received(DownloadReceipt)
+    /// The download failed, or was cancelled.
+    case failed(NetworkFailure)
+    /// Its written bytes passed its bound, and it was cut.
+    case pastBound
+    /// The meter stopped watching first (the counts ended or the fetch was cancelled); the download decides.
+    case unwatched
 }
 
 /// A finished decode and its memory cost.

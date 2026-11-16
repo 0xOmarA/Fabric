@@ -72,6 +72,10 @@ package enum MediaFailure: Error, Sendable, Equatable {
     case awaitingUserAction(DeclaredByteCount)
     /// The cache directory failed (disk full, I/O); the image shows a placeholder and retries later.
     case storage(MediaStorageFailure)
+    /// The server served more bytes than the download's bound (`ReceivedMediaBounds`): far more than the message
+    /// declared, or more than any picture Fabric fetches without asking needs. The download was cut and its bytes
+    /// deleted; fetched again only on user action, and cut at the same bound.
+    case largerThanAllowed(DownloadBound)
 }
 
 /// Why an attachment cannot be opened.

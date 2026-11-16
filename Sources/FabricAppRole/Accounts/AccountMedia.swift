@@ -71,7 +71,7 @@ nonisolated package struct AccountMedia: Sendable {
         let repository = MediaRepository(
             MediaDependencies(
                 scope: .account(account.key), homeserver: account.userId.server, generation: facts.mediaEndpointGeneration(for: account.access),
-                transfers: environment.network.transfers, cache: cache, decoded: shared.decoded, gate: shared.gate,
+                transfers: environment.network.transfers, meter: shared.meter, cache: cache, decoded: shared.decoded, gate: shared.gate,
                 outgoing: StagedUploads(records: OutgoingMediaRecords(readers: readers, staging: paths.staging), staging: paths.staging),
                 temporary: temporary, time: environment.time, census: environment.resources))
         self.repository = repository
@@ -159,11 +159,14 @@ nonisolated package struct SharedMedia: Sendable {
     package let decoded: DecodedImageCache
     /// At most four decodes at once.
     package let gate: DecodeGate
+    /// The bytes each download has written, which cuts one past its bound (`ReceivedMediaBounds`).
+    package let meter: any DownloadMeter
 
-    /// A new cache, counted in `census`, and gate.
-    package init(census: ResourceCensus = .standalone()) {
+    /// A new cache, counted in `census`, and gate, with downloads watched by `meter`.
+    package init(census: ResourceCensus = .standalone(), meter: any DownloadMeter) {
         decoded = DecodedImageCache(census: census)
         gate = DecodeGate()
+        self.meter = meter
     }
 }
 

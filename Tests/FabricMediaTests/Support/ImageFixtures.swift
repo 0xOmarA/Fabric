@@ -106,6 +106,45 @@ enum ImageFixtures {
         return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + chunk("IHDR", header) + chunk("IDAT", stream) + chunk("IEND", []))
     }
 
+    /// A 1 × 1 GIF of `frames` frames of 20 ms each, written by hand (about 23 bytes a frame), so a file of a hundred
+    /// thousand frames takes no time to make.
+    static func tinyGIF(frames: Int) -> Data {
+        var bytes = Array("GIF89a".utf8) + [1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255]
+        bytes += [0x21, 0xFF, 0x0B] + Array("NETSCAPE2.0".utf8) + [3, 1, 0, 0, 0]
+        let frame: [UInt8] = [0x21, 0xF9, 4, 0, 2, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0]
+        bytes.reserveCapacity(bytes.count + frame.count * frames + 1)
+        for _ in 0..<frames {
+            bytes += frame
+        }
+        return Data(bytes + [0x3B])
+    }
+
+    /// A one-page PDF of a 14,400-point square page with a red square on it, written by hand: ImageIO decodes it, and its
+    /// properties state no pixel size.
+    static func pdf() -> Data {
+        let content = "1 0 0 rg 0 0 100 100 re f"
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 14400 14400] /Contents 4 0 R >>",
+            "<< /Length \(content.utf8.count) >>\nstream\n\(content)\nendstream",
+        ]
+        var text = "%PDF-1.4\n"
+        var offsets: [Int] = []
+        for (index, object) in objects.enumerated() {
+            offsets.append(text.utf8.count)
+            text += "\(index + 1) 0 obj\n\(object)\nendobj\n"
+        }
+        let table = text.utf8.count
+        text += "xref\n0 \(objects.count + 1)\n0000000000 65535 f \n"
+        for offset in offsets {
+            let digits = String(offset)
+            text += String(repeating: "0", count: 10 - digits.count) + digits + " 00000 n \n"
+        }
+        text += "trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(table)\n%%EOF\n"
+        return Data(text.utf8)
+    }
+
     /// Encodes `images` as one file of `type`.
     private static func encode(_ images: [CGImage], type: String, properties: [CFString: Any]) -> Data {
         let data = NSMutableData()
