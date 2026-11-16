@@ -84,7 +84,7 @@ final class SetupInputCell: NSTextFieldCell {
 /// as AppKit draws them, since the secure field editor (`NSSecureTextView`, AppKit's own) draws its bullets on a line of
 /// its own, about 5 pt above where Lato's text sits (measured at 2x), and AppKit's secure cell draws them on that same
 /// line, so the bullets stay where they are when the field is clicked.
-final class SetupSecureInputCell: NSSecureTextFieldCell {
+final class SetupSecureInputCell: AccessibleSecureFieldCell {
     /// Draws the placeholder on the field editor's line while the field holds nothing; the bullets as AppKit does.
     override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
         guard stringValue.isEmpty, (controlView as? NSControl)?.currentEditor() == nil else {

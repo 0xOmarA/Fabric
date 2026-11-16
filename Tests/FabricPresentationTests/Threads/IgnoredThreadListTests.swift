@@ -3,6 +3,7 @@ import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -113,7 +114,7 @@ struct IgnoredThreadListTests {
     static func model(over store: PresentationStore, frames: TestFrames) -> ThreadListModel {
         ThreadListModel(
             room: room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
-            formatter: store.timelineContext(frames: frames).formatter, history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches())
+            formatter: store.timelineContext(frames: frames).formatter, history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches(), clock: ManualClock())
     }
 
     /// A thread reply of `sender` to `root`.

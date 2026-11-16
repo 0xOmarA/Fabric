@@ -134,13 +134,22 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     private let tasks: ModelTasks
     /// Whether a frame is asked for.
     private var frameRequest = ControllerFrameRequest.idle
+    /// The list's hover (the shared tracker, C34's rule for a list): the result under the pointer, a message card, a
+    /// conversation or document row, or a photo or video tile. Hover is a look and the pointing hand only: it never
+    /// chooses a result, so it opens nothing and sends nothing (a result only looked at sends no receipt).
+    package let hover: HoverTracker<SearchHoverTarget>
+    /// The pointer's shape over the list: the pointing hand over a result.
+    package let pointerCursor = PointerCursor()
+    /// Follows the list's scrolling, which moves results under a resting pointer.
+    private var scrollObservation: NotificationObservation?
 
     /// Results of `account`'s searches, applied at `scheduler`'s frames, described by `describer` and opened through
-    /// `open`.
+    /// `open`; the hover's trace counts its lines on `clock`.
     package init(
         account: AccountKey, scheduler: any FrameScheduling, describer: (any SearchResultsDescribing)? = nil, census: ResourceCensus = .standalone(),
-        open: @escaping (Destination) -> Void
+        clock: any InstantClock = TimeSourceInstantClock(.system), open: @escaping (Destination) -> Void
     ) {
+        hover = HoverTracker(container: .searchResults, clock: clock)
         tasks = ModelTasks(census: census)
         self.account = account
         self.scheduler = scheduler
@@ -152,6 +161,15 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         serverRow.button.action = #selector(searchServer(_:))
         serverRow.retry.target = self
         serverRow.retry.action = #selector(searchServer(_:))
+        hover.element = { [weak self] point in self?.hoverTarget(at: point) }
+        hover.elementKind = { target in
+            switch target {
+            case .none: .none
+            case .tile: .fileItem
+            case .some: .row
+            }
+        }
+        hover.changed = { [weak self] _, _ in self?.showHover() }
     }
 
     /// Controllers are built in code only.
@@ -160,7 +178,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     }
 
     /// The server row's button.
-    package var serverButton: NSButton {
+    package var serverButton: SearchOutlinedButton {
         serverRow.button
     }
 
@@ -202,6 +220,12 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         container.addSubview(scrollView)
         container.addSubview(header)
         view = container
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.hover.recompute(.scroll)
+        }
     }
 
     /// Frames the header and the list.
@@ -212,6 +236,60 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         scrollView.frame = CGRect(x: 0, y: Self.headerHeight, width: bounds.width, height: max(bounds.height - Self.headerHeight, 0))
         table.tableColumns.first?.width = scrollView.contentSize.width
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<items.count))
+        hover.install(on: scrollView)
+        rowsMovedUnderThePointer()
+    }
+
+    /// The result a click at `point` (window coordinates) would reach: the list's row there when the window's hit test
+    /// lands in the list (nothing over it takes the click), a tile of a row of tiles where one is; nil elsewhere, and on
+    /// a row that is no result.
+    private func hoverTarget(at point: CGPoint) -> SearchHoverTarget? {
+        switch table.windowHit(at: point) {
+        case .view(let hit):
+            guard hit.isDescendant(of: scrollView) else {
+                return nil
+            }
+        case .nothing:
+            return nil
+        case .outsideWindow:
+            break
+        }
+        let row = table.row(at: table.convert(point, from: nil))
+        guard items.indices.contains(row) else {
+            return nil
+        }
+        switch items[row] {
+        case .message(let card): return .message(card.hit.event)
+        case .conversation(let conversation): return .conversation(conversation.room)
+        case .document(let file): return .document(file.event)
+        case .visuals:
+            guard let tiles = table.rowView(atRow: row, makeIfNecessary: false) as? SearchVisualsRowView,
+                let index = tiles.tileIndex(at: tiles.convert(point, from: nil))
+            else {
+                return nil
+            }
+            return .tile(tiles.files[index].event)
+        default: return nil
+        }
+    }
+
+    /// Shows the hover look on the loaded result the hover is on and on no other, and the pointing hand while one is.
+    private func showHover() {
+        if hover.current == nil {
+            pointerCursor.leave()
+        } else {
+            pointerCursor.follow(.pointingHand)
+        }
+        table.enumerateAvailableRowViews { view, _ in
+            (view as? SearchRowView)?.showHover(of: hover.current)
+        }
+    }
+
+    /// The results were laid out again or reloaded under a pointer that may not have moved: the hover is decided again,
+    /// and every loaded row shows it or not.
+    private func rowsMovedUnderThePointer() {
+        hover.recompute(.layout)
+        showHover()
     }
 
     /// Shows `model`'s results.
@@ -598,6 +676,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         }
         items = rows
         table.reloadData()
+        defer { rowsMovedUnderThePointer() }
         if let chosen, let row = items.firstIndex(where: { Self.event(of: $0) == chosen }) {
             reselecting = true
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
@@ -760,9 +839,18 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         }
     }
 
-    /// Return in the list commits the chosen result.
+    /// Return in the list commits the chosen result; on the server row or the unavailable state's row it presses the
+    /// button the row shows (Search Older Messages on the Server, or Try Again), as the arrows reach those rows (3.6.6).
     override package func insertNewline(_ sender: Any?) {
-        openChosen(row: table.selectedRow)
+        let row = table.selectedRow
+        guard items.indices.contains(row) else {
+            return
+        }
+        switch items[row] {
+        case .serverRow: _ = serverRow.pressShown()
+        case .unavailable: (table.rowView(atRow: row, makeIfNecessary: false) as? SearchUnavailableRowView)?.retry.performClick(nil)
+        default: openChosen(row: row)
+        }
     }
 
     /// Escape in the list closes search.
@@ -872,7 +960,11 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
             return nil
         }
         let view = makeRowView(row)
-        if self.tableView(tableView, shouldSelectRow: row), let result = view as? SearchRowView, result.readsThroughTarget {
+        if let result = view as? SearchRowView {
+            result.showHover(of: hover.current)
+            result.keyboardChosen = tableView.selectedRow == row && Self.pressesOnReturn(items[row])
+        }
+        if Self.isResult(items[row]), let result = view as? SearchRowView, result.readsThroughTarget {
             // VoiceOver's press chooses the result as a click does.
             result.pressTarget.press = { [weak self, weak result] in
                 guard let self, let result else {
@@ -900,7 +992,9 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         case .groupHeader(let tab, let count):
             return SearchGroupHeaderView(tab: tab, showAll: count, target: self, action: #selector(showAll(_:)))
         case .conversation(let conversation):
-            return SearchConversationRowView(conversation: conversation, query: query)
+            let view = SearchConversationRowView(conversation: conversation, query: query)
+            view.chosen = table.selectedRow == row
+            return view
         case .visuals(let files):
             files.forEach(askForPicture)
             let view = SearchVisualsRowView(files: files, pictures: pictures)
@@ -913,7 +1007,9 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
             }
             return view
         case .document(let file):
-            return SearchDocumentRowView(file: file, query: query)
+            let view = SearchDocumentRowView(file: file, query: query)
+            view.chosen = file.event == chosen
+            return view
         case .message(let card):
             let view = SearchMessageCardView(card: card)
             view.chosen = card.hit.event == chosen
@@ -937,14 +1033,44 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         nil
     }
 
-    /// Messages, conversations, documents and the photos and videos of a row of tiles can be chosen.
+    /// Messages, conversations, documents and the photos and videos of a row of tiles can be chosen; the server row
+    /// while it offers a button and the unavailable state's row can be selected too, so ↑ and ↓ reach them and Return
+    /// presses their button (3.6.6: "the server row is reached by the arrows like any result").
     package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
         guard items.indices.contains(row) else {
             return false
         }
-        switch items[row] {
-        case .message, .conversation, .document, .visuals: return true
-        default: return false
+        return Self.isResult(items[row]) || Self.pressesOnReturn(items[row]) && rowOffersPress(items[row])
+    }
+
+    /// Whether `item` is a result, which choosing opens beside the card.
+    static func isResult(_ item: SearchListItem) -> Bool {
+        switch item {
+        case .message, .conversation, .document, .visuals: true
+        default: false
+        }
+    }
+
+    /// Whether `item` is a row whose button Return presses.
+    static func pressesOnReturn(_ item: SearchListItem) -> Bool {
+        switch item {
+        case .serverRow, .unavailable: true
+        default: false
+        }
+    }
+
+    /// Whether the row of `item` shows a button that can be pressed now: the server row offering its search or Try
+    /// Again, or the unavailable state's Try Again.
+    private func rowOffersPress(_ item: SearchListItem) -> Bool {
+        switch item {
+        case .serverRow(let state):
+            switch state {
+            case .offered(let enabled): enabled
+            case .failed: true
+            case .searching, .noneFound: false
+            }
+        case .unavailable: true
+        default: false
         }
     }
 
@@ -953,6 +1079,7 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
     package func tableViewSelectionDidChange(_ notification: Notification) {
         let row = table.selectedRow
         guard items.indices.contains(row) else {
+            markChosen()
             return
         }
         let item = items[row]
@@ -967,14 +1094,25 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         markChosen()
     }
 
-    /// Marks the chosen card, row and tile.
+    /// Marks the chosen card, row and tile: a card, document or tile by the chosen event, a conversation row by the list's
+    /// selection (a conversation opens with no event chosen), and the server or unavailable row the arrows are on.
     private func markChosen() {
-        table.enumerateAvailableRowViews { view, _ in
+        let selected = table.selectedRow
+        table.enumerateAvailableRowViews { view, row in
             if let card = view as? SearchMessageCardView {
                 card.chosen = card.card.hit.event == chosen
             }
             if let tiles = view as? SearchVisualsRowView {
                 tiles.chosen = chosen
+            }
+            if let conversation = view as? SearchConversationRowView {
+                conversation.chosen = row == selected
+            }
+            if let document = view as? SearchDocumentRowView {
+                document.chosen = document.file.event == chosen
+            }
+            if let result = view as? SearchRowView, items.indices.contains(row) {
+                result.keyboardChosen = row == selected && Self.pressesOnReturn(items[row])
             }
         }
     }
@@ -983,6 +1121,18 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
     @objc private func retryQuery(_ sender: NSButton) {
         search(query, scope: scope)
     }
+}
+
+/// What the results list's hover is on: a result, by what it shows (never a row index, which a reload moves).
+nonisolated package enum SearchHoverTarget: Hashable, Sendable {
+    /// A message card.
+    case message(EventId)
+    /// A conversation row.
+    case conversation(RoomId)
+    /// A document row.
+    case document(EventId)
+    /// A photo or video tile.
+    case tile(EventId)
 }
 
 /// The hits a listing describes.

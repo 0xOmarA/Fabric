@@ -22,12 +22,22 @@ extension AgentStatusStore {
     /// Inserts `step` unless a row of its id exists, keeps the newest closed rows, and answers the row now stored for
     /// the id: `step`, or the row that was there.
     package func insertAccessStep(_ step: AccessStepRow) async throws(StoreFailure) -> AccessStepRow {
+        try await insertAccessStep(step, display: nil)
+    }
+
+    /// Inserts `step` as `insertAccessStep(_:)` does and, when the row is new, its sealed `display` for the app's ask
+    /// card in the same transaction; closed steps' displays go with their rows.
+    package func insertAccessStep(_ step: AccessStepRow, display: SealedBlob?) async throws(StoreFailure) -> AccessStepRow {
         let bindings = Parameters(
             step.id.bytes, step.client.bytes, Array(step.account.rawValue.utf8), step.kind.rawValue, step.tool.rawValue, step.arguments.bytes,
             step.command.bytes, step.state.rawValue, step.body.bytes, step.expiresAt.milliseconds)
         let stored = try await database.write { txn throws(StoreFailure) in
             try txn.execute(AccessStepInsert.row, bindings)
+            if let display, try txn.changes() == 1 {
+                try txn.execute(AccessStepDisplayInsert.row, Parameters(step.id.bytes, display.bytes))
+            }
             try txn.execute(AccessStepTrim.keepNewestClosed, Int64(Self.retainedClosedAccessSteps))
+            try txn.execute(AccessStepDisplayTrim.orphans, NoBindings())
             return try txn.query(AccessStepQuery.byID, step.id.bytes).first
         }
         guard let stored, let row = stored.row else {
@@ -315,6 +325,93 @@ enum AccessStepOpenRows: StoreQuery {
         """
         SELECT step_id, client_key, account_key, kind, tool, arguments, command_id, state, body, expires_at FROM access_step
         WHERE state IN (1, 2) ORDER BY rowid
+        """
+    }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// The step displays the app's ask card reads (agent access 4.7).
+extension AgentStatusStore {
+    /// Every open step (pending or allowed) with its sealed display, oldest first; a step an older agent stored has none.
+    package func openStepDisplays() async throws(StoreFailure) -> [OpenStepDisplay] {
+        try await database.read { txn throws(StoreFailure) in
+            try txn.query(AccessStepDisplayQuery.open, NoBindings())
+        }
+    }
+}
+
+/// One open step as the ask card reads it.
+package struct OpenStepDisplay: Sendable, Equatable, SQLRowDecodable {
+    /// The step's id bytes.
+    package let step: [UInt8]
+    /// The account it acts on.
+    package let account: AccountKey?
+    /// When it lapses, on the account's homeserver clock.
+    package let expiresAt: ServerInstant
+    /// Its sealed display; absent for a step an older agent stored.
+    package let display: SealedBlob?
+
+    /// A row from its parts, for tests.
+    package init(step: [UInt8], account: AccountKey?, expiresAt: ServerInstant, display: SealedBlob?) {
+        self.step = step
+        self.account = account
+        self.expiresAt = expiresAt
+        self.display = display
+    }
+
+    /// Decodes `step_id, account_key, expires_at, display`.
+    package init(row cursor: borrowing RowCursor) throws(StoreFailure) {
+        step = try cursor.blob(0)
+        account = try? AccountKey(String(decoding: try cursor.blob(1), as: UTF8.self))
+        expiresAt = ServerInstant(milliseconds: try cursor.int64(2))
+        display = try cursor.optionalBlob(3).map(SealedBlob.init(bytes:))
+    }
+}
+
+/// Writes one step display.
+enum AccessStepDisplayInsert: StoreStatement {
+    /// The display of a new step.
+    case row
+
+    /// The step id and the sealed display.
+    typealias Bindings = Parameters<[UInt8], [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString { "INSERT INTO access_step_display (step_id, display) VALUES (?, ?) ON CONFLICT (step_id) DO NOTHING" }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// Deletes the displays whose step row is gone.
+enum AccessStepDisplayTrim: StoreStatement {
+    /// Every orphan.
+    case orphans
+
+    /// None.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM access_step_display WHERE step_id NOT IN (SELECT step_id FROM access_step)" }
+    /// `agent`.
+    var module: SchemaModuleID { .agentStatus }
+}
+
+/// The open steps with their displays.
+enum AccessStepDisplayQuery: StoreQuery {
+    /// Pending or allowed, oldest first.
+    case open
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// A row.
+    typealias Row = OpenStepDisplay
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT s.step_id, s.account_key, s.expires_at, d.display FROM access_step s LEFT JOIN access_step_display d ON d.step_id = s.step_id
+        WHERE s.state IN (1, 2) ORDER BY s.rowid
         """
     }
     /// `agent`.

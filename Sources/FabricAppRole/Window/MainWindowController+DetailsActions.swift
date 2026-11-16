@@ -4,6 +4,7 @@ internal import FabricCore
 internal import FabricE2EE
 internal import FabricNotify
 internal import FabricPresentation
+internal import FabricProtocol
 internal import FabricRichText
 internal import FabricStore
 internal import FabricStrings
@@ -311,12 +312,14 @@ extension MainWindowController {
     }
 
     /// The member menu of the Members tab (3.13.5, `channel-management/026`), on a member's ⋯ and a right-click on the
-    /// member: for another person Message and Verify… as their person page offers them, then the person page's ⋯ menu
-    /// (Copy User ID, Block… or Unblock and Report… under their gates, Remove and Ban where the room's rules let the
-    /// account do them to this person now); the user's own row offers what that menu offers on their own page. Each item
-    /// does what the person page's control does; building the menu reads only what the open details hold and sends
-    /// nothing. The member's group in the list is their membership until a read says otherwise, so Remove and Ban are
-    /// judged on it.
+    /// member: for another person Message and Verify… as their person page offers them, and Mention while this
+    /// conversation's message box is shown and the user may post in it; then the person page's ⋯ menu (Copy User ID,
+    /// Block… or Unblock and Report… under their gates, Remove (Cancel Invitation… for an invited person) and Ban where the
+    /// room's rules let the account do them to this person now), with Role › after Copy User ID where the room's power
+    /// levels let the user change this person's level; the user's own row offers what that menu offers on their own
+    /// page. Each item does what the matching control elsewhere does; building the menu reads only what the open details
+    /// hold and sends nothing. The member's group in the list is their membership until a read says otherwise, so Remove,
+    /// Cancel Invitation and Ban are judged on it.
     func memberMenu(of user: UserId, in room: RoomId) -> NSMenu? {
         guard let session, details.room == room else {
             return nil
@@ -342,10 +345,85 @@ extension MainWindowController {
                     self?.handleDetails(.verify, room: room, person: user)
                 })
         }
+        if mayMention(in: room, session: session) {
+            leading.append(DetailsMenuItem(title: L10n.detailsMentionPerson()) { [weak self] in self?.mention(user, in: room) })
+        }
         for (index, item) in leading.enumerated() {
             menu.insertItem(item, at: index)
         }
+        if let role = roleItem(of: user, in: room), let copy = menu.items.firstIndex(where: { $0.title == L10n.detailsCopyUserID() }) {
+            menu.insertItem(.separator(), at: copy + 1)
+            menu.insertItem(role, at: copy + 2)
+        }
         return menu
+    }
+
+    /// Whether Mention can put a mention in `room`'s message box: the box is the shown conversation's, shown in place of
+    /// a bar, and the room's rules let the user post a message there.
+    private func mayMention(in room: RoomId, session: AccountSession) -> Bool {
+        guard session.shownRoom == room, let composer = pane.composer, composer.model.room == room, case .composer = pane.standing,
+            let type = try? FabricSync.ComposerContent.messageType()
+        else {
+            return false
+        }
+        return details.facts?.capabilities.send(type) == .allowed
+    }
+
+    /// Mention: closes the details and puts `user`'s mention, by the name the list shows, at the caret of `room`'s message
+    /// box, which takes the keyboard; nothing is sent. The one act that puts a person's mention in the box from outside it.
+    func mention(_ user: UserId, in room: RoomId) {
+        guard let session, mayMention(in: room, session: session), let composer = pane.composer else {
+            return
+        }
+        let name = personName(of: user)
+        closeDetails()
+        let text = composer.textView
+        window?.makeFirstResponder(text)
+        text.insertPill(.user(user), displayText: name, replacing: text.selectedRange())
+    }
+
+    /// Role › for `user` in `room` (3.13.5): the roles Room Settings' Roles card offers (Admin, Moderator, Member at the
+    /// room's default), each present only where the room's power levels let the user give it to this person, with a
+    /// checkmark on the current one and, for a level that is none of them, a checked "Custom (level n)" first that changes
+    /// nothing. None for the user's own row (lowering one's own role is Settings' question), for a person at or above the
+    /// user's power, for a version 12 creator, or while the power levels are not read. Choosing a role sets the level
+    /// through the act the Roles card uses (`setRole`); the user's own level is asked about first, as the card asks
+    /// (`confirmLevelChange`), since the user could not take it back.
+    private func roleItem(of user: UserId, in room: RoomId) -> NSMenuItem? {
+        guard let session, user != session.surface.account.userId, let capabilities = details.facts?.capabilities,
+            case .known(let power) = capabilities.powerReading, case .upTo(let ceiling) = capabilities.assignableLevels(for: user),
+            case .level(let current) = power.power(of: user)
+        else {
+            return nil
+        }
+        let levels = power.levels
+        let own = power.power(of: session.surface.account.userId)
+        var seen: Set<Int64> = []
+        let choices = RoomAdminWords.roleChoices(levels: levels).filter { EffectivePower.level($0.level) <= ceiling && seen.insert($0.level).inserted }
+        guard choices.contains(where: { $0.level != current }) else {
+            return nil
+        }
+        let roles = NSMenu()
+        if !choices.contains(where: { $0.level == current }) {
+            let custom = NSMenuItem(title: RoomAdminWords.role(current, levels: levels), action: nil, keyEquivalent: "")
+            custom.state = .on
+            roles.addItem(custom)
+        }
+        for choice in choices {
+            let item = DetailsMenuItem(title: choice.title) { [weak self, weak session] in
+                guard choice.level != current, let self, let session, self.session === session else {
+                    return
+                }
+                self.confirmLevelChange(of: user, to: choice, own: own, in: session, on: self.details.sheetWindow ?? self.window) { [weak self] in
+                    self?.setRole(of: user, to: choice.level, in: room)
+                }
+            }
+            item.state = choice.level == current ? .on : .off
+            roles.addItem(item)
+        }
+        let item = NSMenuItem(title: L10n.detailsRoleMenu(), action: nil, keyEquivalent: "")
+        item.submenu = roles
+        return item
     }
 
     /// A person's name as the open details show it: the member row's, the panel's, else the user ID.

@@ -30,8 +30,11 @@ internal import Foundation
 /// | `writeGrantAnchor` | `value` (hex) | replaces the anchor item's bytes, as another process would |
 ///
 /// `client` names a client by its key's hex or by its measured display name. `options` is
-/// `{"encrypted": "included"|"excluded", "newPeople"|"joining"|"files": "ask"|"dontAsk", "sends": "notify"|"silent",
-/// "pushes": "off"|"referencesOnly"|"withNamesAndText"}`, each member optional (4.2's default when absent). `consented`
+/// `{"encrypted": "included"|"excluded", "newPeople"|"creating"|"joining"|"invitations"|"renaming"|"displayName"|"files":
+/// "ask"|"dontAsk", "sends": "notify"|"silent", "pushes": "off"|"referencesOnly"|"withNamesAndText"}`, each member optional
+/// (4.2's default when absent: every ask on). `setAgentGrantOptions` with `"form": "first"` then reseals the grant's body
+/// in the options' first stored form (`new_people` and `joining` beside the other options, no `asks`), as a build before
+/// the six asks left it, so a test sees what an upgraded Fabric makes of a program approved then. `consented`
 /// is a list of action class names (`read`, `converse`, ...), each one `scope` admits, so a test writes a grant as an
 /// older release left it, whose catalog offered fewer classes when the user approved (4.2's "No silent widening",
 /// AA-G1, AA-S24; W12.7i).
@@ -115,6 +118,9 @@ extension HostController {
         }
         grants[account] = GrantBody(scope: existing.scope, options: options, consentedClasses: existing.consentedClasses, grantedAt: existing.grantedAt)
         try await write(grants, of: client, line: "setAgentGrantOptions")
+        if try arguments.optional(String.self, JSONKey("form"), of: "setAgentGrantOptions") == "first", let body = grants[account] {
+            try await resealInFirstForm(body, client: client.identity.key, account: account)
+        }
         return ["client": .string(client.identity.key.hex)]
     }
 
@@ -353,6 +359,46 @@ extension HostController {
         return HostProbes.agentRequests(AccessRequestReader.listing(of: rows, accounts: keyrings))
     }
 
+    /// Replaces the stored body of `client`'s grant on `account` with `body` in the options' first form, sealed under the
+    /// account's key for the row's own client, account and generation, so the grant still verifies.
+    private func resealInFirstForm(_ body: GrantBody, client: ClientKey, account: AccountKey) async throws(ControlFailure) {
+        let registry = try await accessRegistry()
+        let found: StoredGrantRow?
+        do throws(StoreFailure) {
+            found = try await registry.snapshot().grants.first(where: { $0.client == client && $0.account == account })
+        } catch {
+            throw .hostFailure("setAgentGrantOptions could not read the grant rows: \(error)")
+        }
+        guard let row = found else {
+            throw .hostFailure("setAgentGrantOptions: the written grant is not in the registry")
+        }
+        guard case .object(var object) = body.jsonValue(), case .object(var options) = object["options"] else {
+            throw .hostFailure("setAgentGrantOptions: a grant body did not encode as an object")
+        }
+        options["asks"] = nil
+        options["new_people"] = .string(body.options.asks[.newPeople].rawValue)
+        options["joining"] = .string(body.options.asks[.joining].rawValue)
+        object["options"] = .object(options)
+        let keys = AccessKeyring(account: account, source: CustodianSealing(custodian: environment.custodian))
+        let modules: SchemaModuleSet
+        do {
+            modules = try SchemaModuleSet.registryWithAgentAccess
+        } catch {
+            throw .hostFailure("setAgentGrantOptions could not name the registry's modules: \(error)")
+        }
+        do throws(StoreFailure) {
+            let sealed = try keys.seal(JSONValue.object(object).encoded(), column: .grantBody, rowKey: row.bodyRowKey)
+            let database = try await SharedDatabase.open(
+                environment.paths.registry, kind: .registry, modules: modules, profile: environment.runtime.role.connectionProfile
+            ).database
+            try await database.write { txn throws(StoreFailure) in
+                try txn.execute(FirstFormBodyUpdate.body, Parameters(sealed.bytes, client.bytes, Array(account.rawValue.utf8), row.generation))
+            }
+        } catch {
+            throw .hostFailure("setAgentGrantOptions could not reseal the grant in the first form: \(error)")
+        }
+    }
+
     // MARK: - The app's reads and writer
 
     /// The app's grant writer over this root's registry module and the test Keychain's anchor item.
@@ -509,9 +555,18 @@ extension HostController {
             return .defaults
         }
         let defaults = GrantOptions.defaults
+        var asks = AskChoices.everything
+        let names: [(String, AskKind)] = [
+            ("newPeople", .newPeople), ("creating", .creating), ("joining", .joining), ("invitations", .invitations), ("renaming", .renaming),
+            ("displayName", .displayName),
+        ]
+        for (key, kind) in names {
+            if let choice: AskFirst = try option(given, key, of: command) {
+                asks = asks.setting(kind, to: choice)
+            }
+        }
         return GrantOptions(
-            encrypted: try option(given, "encrypted", of: command) ?? defaults.encrypted, newPeople: try option(given, "newPeople", of: command) ?? defaults.newPeople,
-            joining: try option(given, "joining", of: command) ?? defaults.joining, files: try option(given, "files", of: command) ?? defaults.files,
+            encrypted: try option(given, "encrypted", of: command) ?? defaults.encrypted, asks: asks, files: try option(given, "files", of: command) ?? defaults.files,
             sends: try option(given, "sends", of: command) ?? defaults.sends, pushes: try option(given, "pushes", of: command) ?? defaults.pushes)
     }
 
@@ -537,4 +592,18 @@ struct CustodianSealing: AccountSealingSource {
     func sealing(for account: AccountKey) -> any SealingKeyProvider {
         custodian.sealingKey(for: account)
     }
+}
+
+/// Replaces one grant row's body (`setAgentGrantOptions` with `"form": "first"`).
+private enum FirstFormBodyUpdate: StoreStatement {
+    /// The body of the row of a client, an account and a generation.
+    case body
+
+    /// The body, the client key, the account key, the generation.
+    typealias Bindings = Parameters<[UInt8], [UInt8], [UInt8], Int64>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE access_grant SET body = ? WHERE client_key = ? AND account_key = ? AND generation = ?" }
+    /// `agent_access`.
+    var module: SchemaModuleID { .agentAccess }
 }
