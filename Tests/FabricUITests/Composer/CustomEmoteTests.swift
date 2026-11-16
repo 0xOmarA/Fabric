@@ -180,7 +180,9 @@ struct CustomEmoteTests {
 
         // Act
         let without = SuggestionPlacement(caret: nil, composer: composer, rows: 2, commands: false)
-        let with = SuggestionPlacement(caret: nil, composer: composer, rows: 2, commands: false, footer: words)
+        let with = SuggestionPlacement(
+            caret: nil, composer: composer, rows: 2, commands: false,
+            footerHeight: SuggestionFooter.height(of: words, width: SuggestionPlacement.panelWidth(commands: false, composer: composer)))
         let wide = SuggestionFooter.height(of: words, width: 2_000)
         let footer = SuggestionFooter()
         footer.show(words)

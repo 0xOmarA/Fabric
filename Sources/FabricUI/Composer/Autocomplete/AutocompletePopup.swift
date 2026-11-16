@@ -415,13 +415,19 @@ nonisolated package struct SuggestionPlacement: Sendable, Equatable {
     /// zero without one.
     package let footerHeight: CGFloat
 
+    /// The panel's width for `commands` or not over a composer at `composer`.
+    package static func panelWidth(commands: Bool, composer: CGRect?) -> CGFloat {
+        let wanted = commands ? commandWidth : width
+        return composer.map { min(wanted, $0.width) } ?? wanted
+    }
+
     /// The placement for `rows` results with the caret at `caret` over a composer at `composer` (screen coordinates,
-    /// y up), ending with the encryption line `footer` when there is one.
-    @MainActor
-    package init(caret: CGRect?, composer: CGRect?, rows: Int, commands: Bool, footer: String? = nil) {
+    /// y up), ending with an encryption line `footerHeight` tall (`SuggestionFooter.height(of:width:)` at the panel's
+    /// width), or none.
+    package init(caret: CGRect?, composer: CGRect?, rows: Int, commands: Bool, footerHeight: CGFloat = 0) {
+        let panelWidth = Self.panelWidth(commands: commands, composer: composer)
         let wanted = commands ? Self.commandWidth : Self.width
-        let panelWidth = composer.map { min(wanted, $0.width) } ?? wanted
-        footerHeight = footer.map { SuggestionFooter.height(of: $0, width: panelWidth) } ?? 0
+        self.footerHeight = footerHeight
         let height = CGFloat(min(max(rows, 1), Self.visibleRows)) * Self.rowHeight + 2 * Self.padding + footerHeight
         if let composer {
             let width = panelWidth
