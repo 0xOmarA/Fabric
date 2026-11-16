@@ -63,6 +63,8 @@ final class IdentityServerPane {
             form()?.showIdentityServerSheet(.entering(problem: nil))
         case .choose(.none):
             failure = nil
+            check?.cancel()
+            check = nil
             tasks.spawn { [weak self] in
                 guard let self else {
                     return
@@ -100,6 +102,8 @@ final class IdentityServerPane {
     /// Checks and uses the server `text` names, showing its outcome in the sheet when `inSheet`, else under the pop-up.
     private func run(_ text: String, inSheet: Bool) {
         failure = nil
+        // A check under way belongs to an earlier choice: it must not write its server after this one.
+        check?.cancel()
         let settings = settings
         let terms = terms
         check = tasks.spawnCancellable { [weak self] in

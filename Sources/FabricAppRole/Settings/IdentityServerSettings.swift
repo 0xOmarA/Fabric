@@ -131,7 +131,8 @@ package final class IdentityServerSettings {
     }
 
     /// Checks the server `text` names and, once it passed, makes it the account's identity server; an identity server
-    /// asking for terms has them handled as `interaction` allows.
+    /// asking for terms has them handled as `interaction` allows. A check whose task was cancelled meanwhile (the person
+    /// chose None or another server while it ran) writes nothing: it answers `notRecorded`.
     package func use(_ text: String, interaction: IdentityInteraction) async -> IdentityServerChange {
         let session: IdentitySession
         do throws(AccountIdentityUnavailable) {
@@ -145,6 +146,9 @@ package final class IdentityServerSettings {
                 return .refused(failure)
             }
             return .ownerUnavailable
+        }
+        guard !Task.isCancelled else {
+            return .notRecorded
         }
         return await record(.use(server), in: session)
     }

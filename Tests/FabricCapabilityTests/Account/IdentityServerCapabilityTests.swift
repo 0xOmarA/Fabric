@@ -71,6 +71,39 @@ struct IdentityServerCapabilityTests {
         }
     }
 
+    /// Alice chooses the suggested server and, while its check waits on the identity server's `/hash_details`, chooses
+    /// None. None is written, and the earlier check, answered afterwards, writes nothing: `m.identity_server` stays
+    /// `"base_url": null` and the row stays None. Before, the check that passed last wrote its server over None, so the
+    /// account used an identity server the person had just declined.
+    @Test(.timeLimit(.minutes(3)))
+    func aCheckOfAnEarlierChoiceWritesNothingAfterNoneWasChosen() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let (app, identity) = try await scenario.launchAppWithIdentityServer(for: alice, suggested: true)
+            _ = try await app.signIn(alice)
+            let form = try await app.openServerSettings()
+            try await app.settle("the identity server section") { form.facts.identityServer != nil }
+            identity.holdNext("/hash_details")
+
+            // Act
+            await app.perform(.identityServer(.choose(.suggested)), on: form)
+            try await app.settle("the suggested server's check held at /hash_details") { identity.heldCount == 1 }
+            await app.perform(.identityServer(.choose(.none)), on: form)
+            try await app.settle("None") { form.facts.identityServer?.current == IdentityServerShown.none }
+            let afterNone = try await scenario.accountData("m.identity_server", of: alice)
+            identity.releaseHeld()
+            try await app.settle("the earlier check's answer") { identity.heldCount == 0 }
+            let afterTheCheck = try await scenario.accountData("m.identity_server", of: alice)
+            let shown = form.facts.identityServer?.current
+
+            // Assert
+            #expect(afterNone == ["base_url": .null])
+            #expect(afterTheCheck == ["base_url": .null])
+            #expect(shown == IdentityServerShown.none)
+        }
+    }
+
     /// On tuwunel's own answer, which disables `m.3pid_changes` (its email sender is not configured), the account can
     /// neither be found by address nor have addresses bound, so Server Settings draw no identity server section, and
     /// nothing reaches any identity server.
