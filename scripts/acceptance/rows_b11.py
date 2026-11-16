@@ -300,7 +300,7 @@ def run_b11(t: Row) -> None:
     levels = state(alice, room, "m.room.power_levels") or {}
     levels.setdefault("users", {})[bob.user_id] = 100
     put_state(alice, room, "m.room.power_levels", levels)
-    steps.wait_shows(t, app, name, timeout=30)
+    steps.wait_shows_anywhere(t, app, name, timeout=30)
     open_details(t, app, name)
     open_settings_tab(t, app)
     t.note(f"start: join rule {state(alice, room, 'm.room.join_rules')}, history "
@@ -540,7 +540,7 @@ def run_b11(t: Row) -> None:
     alice.join(other)
 
     def no_power() -> None:
-        steps.wait_shows(t, app, plain, timeout=30)
+        steps.wait_shows_anywhere(t, app, plain, timeout=30)
         close_details(t, app)
         open_details(t, app, plain)
         tab = app.find(role="AXRadioButton", exact="Settings")

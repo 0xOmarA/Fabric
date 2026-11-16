@@ -19,7 +19,9 @@ from typing import Any
 import kit
 import steps
 from kit import Fail, Row, row
-from rows_d8 import HOP, NioHost, accept, read_chunked, send, tag, wait_new
+import json
+
+from rows_d8 import HOP, NioHost, accept, read_chunked, send, sent_by, tag, wait_new
 
 
 class DoubledDateProxy:
@@ -97,6 +99,10 @@ class DoubledDateProxy:
                 self.doubled += 1
 
 
+# Seconds after the send before every event alice sent is counted.
+SETTLE_S = 15
+
+
 @row("D10", "An encrypted message goes out behind a proxy that doubles the server's Date header", unlocked=True)
 def d9(t: Row) -> None:
     server = t.server()
@@ -126,6 +132,16 @@ def d9(t: Row) -> None:
     body = (opened.get("content") or {}).get("body", "")
     if words not in body:
         raise Fail(f"bob's nio decrypted {event['event_id']} to “{body[:200]}”, not “{words}”")
+    # Every event alice sent, after a quiet period: one, encrypted, the text in none of them. A second copy in clear
+    # beside the encrypted one would otherwise pass.
+    settle = time.monotonic()
+    while time.monotonic() - settle < SETTLE_S:
+        time.sleep(1)
+    hers = [e for e in sent_by(bob, room, alice.user_id) if "state_key" not in e]
+    t.check(len(hers) == 1 and hers[0]["event_id"] == event["event_id"] and hers[0].get("type") == "m.room.encrypted"
+            and not any(words in json.dumps(e) for e in hers),
+            f"{SETTLE_S} s after the send the server holds {len(hers)} event(s) from alice in the room "
+            f"({[(e['event_id'], e.get('type')) for e in hers]}): the one encrypted message, its text in no event")
     with proxy.lock:
         answers, doubled = proxy.answers, proxy.doubled
     t.check(answers > 0 and doubled == answers,

@@ -123,7 +123,7 @@ def load_rows() -> None:
                              f"{'this file' if len(stale) == 1 else 'these files'}, so {'it is' if len(stale) == 1 else 'each is'} {kit.STALE_HINT}")
     broken = [line for path in files for line in rowcheck.check_file(path)]
     if broken:
-        raise kit.SetupError("rows files that signal processes themselves (scripts/acceptance/rowcheck.py):\n  "
+        raise kit.SetupError("rows files that break a rule of scripts/acceptance/rowcheck.py:\n  "
                              + "\n  ".join(broken))
     for module in files:
         importlib.import_module(module.stem)

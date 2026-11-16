@@ -19,8 +19,13 @@ package struct CreateRoomKind: IntentKind {
     package static let profile = RetryProfile.userVisible
     /// The first step.
     package static let initialStep = RoomCreationStep.create
-    /// Nothing waits for the user.
-    package static let userParking = UserParking.never
+    /// Only the hour without a connection waits for the user: a conversation made offline (with its invitations and its
+    /// first message to someone new) that waited an hour is held, never made by itself (DESIGN 3.12.3).
+    package static let userParking = UserParking.mayPark
+    /// Held after an hour without a connection, as the person's messages are.
+    package static func connectivityBound(on lane: LaneKind) -> Duration? {
+        ConnectivityBounds.roomWork
+    }
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Version 2 adds the purpose `inSpace` (CR-W12-98); version 1 payloads read unchanged, and a build that knows only
@@ -103,8 +108,13 @@ package struct OpenDMKind: IntentKind {
     package static let profile = RetryProfile.userVisible
     /// The first step.
     package static let initialStep = RoomCreationStep.create
-    /// Nothing waits for the user.
-    package static let userParking = UserParking.never
+    /// Only the hour without a connection waits for the user: a conversation made offline (with its invitations and its
+    /// first message to someone new) that waited an hour is held, never made by itself (DESIGN 3.12.3).
+    package static let userParking = UserParking.mayPark
+    /// Held after an hour without a connection, as the person's messages are.
+    package static func connectivityBound(on lane: LaneKind) -> Duration? {
+        ConnectivityBounds.roomWork
+    }
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Version 2 adds the purpose `verificationRequest` and version 3 the first message (agent access 15.8); older

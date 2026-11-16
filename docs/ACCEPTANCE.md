@@ -183,3 +183,26 @@ Every notification row (E1–E8, E10–E12 and G6) runs as the notification test
 | L1 | kill -9 during a send: the message is sent once after relaunch. | `scripts/acceptance.sh --only L1`; needs an unlocked screen (the window is driven through Accessibility) |
 | L2 | Offline: sends queue and go out on reconnect. | `scripts/acceptance.sh --only L2`; needs an unlocked screen (the window is driven through Accessibility) |
 | L3 | Exactly one process owns an account's store at any moment across handovers. | `scripts/acceptance.sh --only L3`; needs an unlocked screen (the window is driven through Accessibility) |
+
+## Checks that need the owner
+
+These test-suite checks of the signed bundle cannot run while the owner works at the Mac, so no check of `develop`
+runs them: each is named in `scripts/expected-skips.txt` with the same reason, and a run's report lists it as "not run",
+never as passed. They run only in `scripts/test.sh gui --opt-in` started by the owner at the Mac, outside the machine
+queue. The checks of the signed bundle without a window run in the system step of every check
+(`BundleSignatureTests`, `BundledAgentTests`). Those that launch its window (`AppWindowGuiTests`, `AgentAccessGuiTests`)
+launch it as the runner launches a copy, but did not finish under the machine queue on 2026-11-16 and are not run yet;
+they are listed in the second table with the row that checks the same on the real copy.
+
+| test | why it needs the owner | row |
+|------|------------------------|-----|
+| `AppRoleGuiTests/oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount` | a person signs in in the system browser sheet (`ASWebAuthenticationSession`), which no check may open or drive | A3 |
+| `AppRoleGuiTests/secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow` | the second launch activates the first instance by design (PN 1.8.7), which takes the person's focus | |
+| `AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp` | it reads the running agent's heap and threads with `heap` and `sample`, which attach to the process | |
+| `AgentBundleGuiTests/agentRoleOfTheSharedBinaryCreatesNoAppOnlyState` | the same censuses under traffic, with `heap` and `sample` | |
+
+| test | why it does not run yet | row |
+|------|-------------------------|-----|
+| `AgentAccessGuiTests/quittingTheAppKeepsAgentAccessServing` | the launched copy, asked to quit through its own quit path, answers "terminate later" and never ends | F1 |
+| `AppWindowGuiTests/notificationClickOpensTheEventOfflineOnColdLaunch` | never reached its checks under the queue (the harness host's decrypt wait did not end at load 187) | E4 |
+| `AppWindowGuiTests/voiceCallFromTheBundleConnectsToTheAiortcPeer` | cut off with the click check | G1 |

@@ -16,12 +16,12 @@ import Testing
 /// while her phone, another client, holds the keys of the conversation's history, and verifies the Mac minutes later.
 /// The phone is a nio client with EI's drivers and the sync engine's key-delivery commands
 /// (`Tests/Peers/sync/ext_sync_keys.py`, nio's own forwarding), and it behaves as a client does: it answers only a
-/// device it has verified. So the unverified Mac asks nothing, and asks once the phone has signed it.
+/// device it has verified. So the unverified Mac asks nothing, and asks once the person verified it with the phone.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct KeyReRequestCapabilityTests {
     /// Bob's messages from before the Mac say why they cannot be read, and the unverified Mac sends no request; once the
-    /// phone signs the Mac, the Mac asks by itself, one request per session, the messages say their key is being asked
+    /// person verifies the Mac with the phone, the Mac asks by itself, one request per session, the messages say their key is being asked
     /// for, the phone answers, and they become readable without any new event arriving.
     @Test func verifyingTheMacAsksTheOtherDeviceAndOpensTheHistory() async throws {
         try await SecurityPeers.run { scenario, peers in
@@ -29,7 +29,7 @@ struct KeyReRequestCapabilityTests {
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice, keyDelivery: true)
-            try await phone.publishIdentity()
+            let identity = try await phone.publishIdentity()
             let room = try await bob.createRoom(named: "History", encryption: .encrypted, members: [alice])
             try await phone.sync()
             try await bob.sync()
@@ -52,8 +52,7 @@ struct KeyReRequestCapabilityTests {
 
             // Act
             let mac = try app.device
-            try await phone.sync()
-            _ = try await phone.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(mac.rawValue)])
+            try await Self.verifyTheMac(mac, with: phone, identity: identity, alice: alice, app: app, scenario: scenario)
             try await app.settle("the Mac asks after its verification", untilAsync: { await app.keyRequests().count == 1 })
             try await app.settle("the messages say their key is being asked for") {
                 sent.allSatisfy { event in
@@ -81,7 +80,7 @@ struct KeyReRequestCapabilityTests {
         }
     }
 
-    /// Once the phone has verified the Mac, each of Bob's messages says its key is being asked for ("Asking your other
+    /// Once the person has verified the Mac with the phone, each of Bob's messages says its key is being asked for ("Asking your other
     /// devices for this message's key…") until two minutes after the request went out; the phone never answers it here,
     /// so the messages then say again why they cannot be read, and the request stays sent, so an answer that comes later
     /// is still taken.
@@ -91,7 +90,7 @@ struct KeyReRequestCapabilityTests {
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice, keyDelivery: true)
-            try await phone.publishIdentity()
+            let identity = try await phone.publishIdentity()
             let room = try await bob.createRoom(named: "History", encryption: .encrypted, members: [alice])
             try await phone.sync()
             try await bob.sync()
@@ -103,8 +102,7 @@ struct KeyReRequestCapabilityTests {
                 if case .undecryptable = (try? app.shownItem(event))?.content { true } else { false }
             }
             let mac = try app.device
-            try await phone.sync()
-            _ = try await phone.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(mac.rawValue)])
+            try await Self.verifyTheMac(mac, with: phone, identity: identity, alice: alice, app: app, scenario: scenario)
 
             // Act
             try await app.settle("the message says its key is being asked for while the request waits to go out") {
@@ -131,6 +129,27 @@ struct KeyReRequestCapabilityTests {
             #expect(unansweredLabel.contains("Sent before you signed in on this Mac"))
             #expect(!unansweredLabel.contains("Asking your other devices"))
             #expect(requests.map(\.state) == [.sent])
+        }
+    }
+}
+
+extension KeyReRequestCapabilityTests {
+    /// The person verifies the Mac with the phone as a client does it: Settings › Verify This Mac…, the phone readies and
+    /// accepts, the numbers match, both MACs check (the phone's covers the master key, which the Mac then trusts) and the
+    /// phone sends the cross-signing keys; returns once the server lists the Mac signed. A phone that merely signed the
+    /// Mac's device would leave the Mac trusting a master key it never checked, which counts for nothing (C64).
+    static func verifyTheMac(
+        _ mac: DeviceId, with phone: SecurityPeer, identity: PublishedIdentity, alice: TestAccount, app: CapabilityApp, scenario: CapabilityScenario
+    ) async throws {
+        _ = try await phone.nio.peer.send("ext_ei_nio_track", ["user": .string(alice.userID.rawValue)])
+        let phoneKey = try await phone.deviceKey()
+        let other = OtherClientVerification(peer: phone, mac: mac)
+        _ = try await app.perform(.startVerification(.ownDevices))
+        try other.adopt(try await OtherDeviceVerificationCapabilityTests.next("m.key.verification.request", at: other, app: app))
+        let ended = try await OtherDeviceVerificationCapabilityTests.compareAndFinish(
+            app: app, other: other, scenario: scenario, alice: alice, identity: identity, phoneKey: phoneKey, mac: mac)
+        guard OtherDeviceVerificationCapabilityTests.verified(ended) else {
+            throw CapabilitySecurityFailure.actionDidNotEnd("the Mac's verification ended \(ended)")
         }
     }
 }

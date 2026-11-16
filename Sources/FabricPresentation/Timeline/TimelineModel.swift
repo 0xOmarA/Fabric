@@ -1206,6 +1206,7 @@ package final class TimelineModel: Observable {
             var echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: body, phase: item.phase, queue: item.queue)
             echo.media = EchoMedia.of(kind: item.kind, content: item.content)
             echo.placement = MessagePlacement.of(outgoing: item.content)
+            echo.withdrawal = item.withdrawal
             return echo
         case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
             return nil
