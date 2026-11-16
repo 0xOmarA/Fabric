@@ -477,6 +477,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared).
     case agentsReasonFileNotPrepared
 
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server).
+    case agentsReasonOtherServerNotAllowed
+
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
     case agentsReasonResultTooLarge
 
@@ -3036,8 +3039,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Word VoiceOver reads for revealed spoiler text.
     case a11ySpoiler
 
-    /// Word VoiceOver reads in place of hidden spoiler text.
+    /// Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words.
     case a11yHiddenSpoiler
+
+    /// VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers.
+    case a11yRevealSpoiler
 
     /// Word VoiceOver reads before a quote in a message.
     case a11yQuote
@@ -5258,6 +5264,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsReasonFileNotPrepared:
             L10nTemplate(segments: [
                 .literal("the file was not ready"),
+            ])
+        case .agentsReasonOtherServerNotAllowed:
+            L10nTemplate(segments: [
+                .literal("it would have reached another server"),
             ])
         case .agentsReasonResultTooLarge:
             L10nTemplate(segments: [
@@ -8971,7 +8981,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .a11yHiddenSpoiler:
             L10nTemplate(segments: [
-                .literal("hidden spoiler"),
+                .literal("spoiler, hidden"),
+            ])
+        case .a11yRevealSpoiler:
+            L10nTemplate(segments: [
+                .literal("Reveal Spoiler"),
             ])
         case .a11yQuote:
             L10nTemplate(segments: [
@@ -12890,6 +12904,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsReasonFileNotPrepared(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsReasonFileNotPrepared, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonOtherServerNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonOtherServerNotAllowed, arguments: [])
     }
 
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
@@ -19946,12 +19968,20 @@ package enum L10n {
         resolver.render(.a11ySpoiler, arguments: [])
     }
 
-    /// Word VoiceOver reads in place of hidden spoiler text.
+    /// Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yHiddenSpoiler(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yHiddenSpoiler, arguments: [])
+    }
+
+    /// VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRevealSpoiler(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRevealSpoiler, arguments: [])
     }
 
     /// Word VoiceOver reads before a quote in a message.

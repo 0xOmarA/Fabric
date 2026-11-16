@@ -18,6 +18,8 @@ package enum GrantWriteFailure: Error, Sendable, Hashable {
     /// The request's client already has a decision (`answer(_:_:)`): the request was answered, so a second answer
     /// (an Escape that lands after Allow) never overwrites the first.
     case alreadyDecided
+    /// The client is not approved, or holds no grant that verifies now, so there is nothing to change.
+    case nothingToEdit
 }
 
 /// The answer to a pending request on its approval sheet (agent access 4.4 step 5).
@@ -80,6 +82,42 @@ package actor AccessGrantWriter: StepAnswerRecording {
     /// Changes an approved client's grants (Settings > Agents: scope, options, accounts), keeping its identity.
     package func setGrants(of client: AccessClientRecord, grants: [AccountKey: GrantBody]) async throws(GrantWriteFailure) {
         try await writeClient(client.identity, decision: .approved, grants: grants)
+    }
+
+    /// Changes each grant of the approved `client` in place (Settings > Agents: access, pushes, asks; audit T-28): every
+    /// attempt reads the module, verifies the client's grants against the anchor, gives `edit` each grant as it is
+    /// stored now and writes what it returns expecting that read's generation; a write that finds the generation moved
+    /// reads again and edits again. So of two quick changes the later one is applied to what the earlier one wrote, and
+    /// neither undoes the other. A client that is not approved or holds no grant that verifies writes nothing
+    /// (`nothingToEdit`).
+    package func editGrants(of client: ClientKey, _ edit: @Sendable (VerifiedGrant) async -> GrantBody) async throws(GrantWriteFailure) {
+        for _ in 0..<Self.attempts {
+            let snapshot = try await snapshot()
+            let anchored: Result<GrantAnchorContents, GrantAnchorFailure>
+            do throws(GrantAnchorFailure) {
+                anchored = .success(try await anchor.contents())
+            } catch {
+                anchored = .failure(error)
+            }
+            guard case .verified(let set) = GrantVerifier.verify(snapshot, anchor: anchored, sealing: sealing), let record = set.clients[client],
+                case .approved = record.decision, let current = set.grants[client], !current.isEmpty
+            else {
+                throw .nothingToEdit
+            }
+            var edited: [AccountKey: GrantBody] = [:]
+            for grant in current {
+                edited[grant.account] = await edit(grant)
+            }
+            let grants = edited
+            let identity = record.identity
+            let written = try await attempt(on: snapshot, dropping: client, replacing: grants) { expected throws(StoreFailure) in
+                try await self.registry.writeClient(identity, decision: .approved, grants: try self.sealed(grants, of: client, at: expected + 1), expecting: expected)
+            }
+            if written {
+                return
+            }
+        }
+        throw .contended
     }
 
     /// Don't Allow (4.4 step 5): writes `denied`, with no grants, re-anchors and signals.
@@ -180,13 +218,18 @@ package actor AccessGrantWriter: StepAnswerRecording {
     ) async throws(GrantWriteFailure) {
         let key = identity.key
         try await rewrite(dropping: key, replacing: grants, undecidedOnly: undecidedOnly) { expected throws(StoreFailure) in
-            var sealed: [AccountKey: [UInt8]] = [:]
-            for (account, body) in grants {
-                let rowKey = StoredGrantRowKey(client: key, account: account, generation: expected + 1)
-                sealed[account] = try GrantVerifier.seal(body, for: rowKey, keys: AccessKeyring(account: account, source: self.sealing))
-            }
-            return try await self.registry.writeClient(identity, decision: decision, grants: sealed, expecting: expected)
+            try await self.registry.writeClient(identity, decision: decision, grants: try self.sealed(grants, of: key, at: expected + 1), expecting: expected)
         }
+    }
+
+    /// `grants` of `client` sealed for the rows of module generation `generation`.
+    private nonisolated func sealed(_ grants: [AccountKey: GrantBody], of client: ClientKey, at generation: Int64) throws(StoreFailure) -> [AccountKey: [UInt8]] {
+        var sealed: [AccountKey: [UInt8]] = [:]
+        for (account, body) in grants {
+            let rowKey = StoredGrantRowKey(client: client, account: account, generation: generation)
+            sealed[account] = try GrantVerifier.seal(body, for: rowKey, keys: AccessKeyring(account: account, source: sealing))
+        }
+        return sealed
     }
 
     /// One anchored rewrite of `client`'s grants to `replacing` (empty to delete them): stage, write, promote. With
@@ -200,35 +243,46 @@ package actor AccessGrantWriter: StepAnswerRecording {
             if undecidedOnly, snapshot.clients.contains(where: { $0.identity.key == client }) {
                 throw .alreadyDecided
             }
-            let next = snapshot.generation + 1
-            let kept = snapshot.grants.filter { $0.client != client }
-            let replaced = grants.keys.map { StoredGrantRow(client: client, account: $0, generation: next, body: []) }
-            let affected = Set(snapshot.grants.filter { $0.client == client }.map(\.account)).union(grants.keys)
-            var sets: [AccountKey: [StoredGrantRow]] = [:]
-            for account in affected {
-                sets[account] = (kept + replaced).filter { $0.account == account }
-                try await stage(sets[account] ?? [], for: account)
-            }
-            switch try await storage({ () async throws(StoreFailure) in try await write(snapshot.generation) }) {
-            case .generationMoved:
-                continue
-            case .written:
-                for (account, rows) in sets {
-                    do {
-                        if rows.isEmpty {
-                            try await anchor.remove(account)
-                        } else {
-                            try await anchor.promote(account)
-                        }
-                    } catch {
-                        throw .anchor(error)
-                    }
-                }
-                signals.post(.agentAccessChanged)
+            if try await attempt(on: snapshot, dropping: client, replacing: grants, write: write) {
                 return
             }
         }
         throw .contended
+    }
+
+    /// One attempt of an anchored rewrite against `snapshot`: stage, write expecting its generation, promote. Whether it
+    /// was written; `false` when the generation moved, so the caller reads again.
+    private func attempt(
+        on snapshot: AccessRegistrySnapshot, dropping client: ClientKey, replacing grants: [AccountKey: GrantBody],
+        write: @Sendable (Int64) async throws(StoreFailure) -> ModuleWrite
+    ) async throws(GrantWriteFailure) -> Bool {
+        let next = snapshot.generation + 1
+        let kept = snapshot.grants.filter { $0.client != client }
+        let replaced = grants.keys.map { StoredGrantRow(client: client, account: $0, generation: next, body: []) }
+        let affected = Set(snapshot.grants.filter { $0.client == client }.map(\.account)).union(grants.keys)
+        var sets: [AccountKey: [StoredGrantRow]] = [:]
+        for account in affected {
+            sets[account] = (kept + replaced).filter { $0.account == account }
+            try await stage(sets[account] ?? [], for: account)
+        }
+        switch try await storage({ () async throws(StoreFailure) in try await write(snapshot.generation) }) {
+        case .generationMoved:
+            return false
+        case .written:
+            for (account, rows) in sets {
+                do {
+                    if rows.isEmpty {
+                        try await anchor.remove(account)
+                    } else {
+                        try await anchor.promote(account)
+                    }
+                } catch {
+                    throw .anchor(error)
+                }
+            }
+            signals.post(.agentAccessChanged)
+            return true
+        }
     }
 
     /// Stages the MAC of `rows` as `account`'s next anchor entry.
