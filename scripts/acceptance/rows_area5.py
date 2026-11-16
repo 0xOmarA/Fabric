@@ -1,16 +1,16 @@
-"""A17, A18, G7, L4, E13: real-app checks of questions a reading audit could not settle
+"""A18, A19, G7, L4, E13: real-app checks of questions a reading audit could not settle
 (`.build/audits/once-and-order-4.md`, "Area 5: real-app checks for part 3's open questions", items 1 to 5). Items 6
 (a real sleep and wake) and 7 (the Mac's network taken away during a call) would put this Mac to sleep or change its
 network, so they are not rows: docs/ACCEPTANCE.md says what a person does by hand for them. Item 8 needs no run.
 
-A17 (item 1, H-1). Sign Out while the server is out of reach, with access tokens that expire meanwhile: once the server
+A18 (item 1, H-1). Sign Out while the server is out of reach, with access tokens that expire meanwhile: once the server
 is back, Fabric must end its device there. The row runs its own Synapse (access tokens of 2 minutes, refresh tokens of a
 day), whatever `--server` says, since the case is Synapse's answer to `/logout` with an expired token (401 with
 `soft_logout`); the relay in front of it is cut (`notify.CuttableLink`) before Sign Out and restored after 3 minutes.
 Read: Synapse's log for `POST /logout` and its status, and the account's devices from another session: the app's device
 must be gone within 2 minutes of the relay's return.
 
-A18 (item 2, A-4). A re-authentication that fails half-way does not delete the device: the account is soft-logged-out
+A19 (item 2, A-4). A re-authentication that fails half-way does not delete the device: the account is soft-logged-out
 (refresh tokens of 2 s, as row A5 does), Sign In Again is answered with the password, and the proxy in front of the
 server answers the first `/keys/query` after it with 502. The account's devices, read from another session, must still
 list the app's device, and the window must not leave the account signed out for good.
@@ -70,14 +70,14 @@ class Via:
         self.url = url
 
 
-# MARK: A17
+# MARK: A18
 
 
 LOGOUT = re.compile(r'Processed request: .* (\d{3}) "POST /_matrix/client/[^ "]*/logout HTTP')
 
 
-@row("A17", "Sign Out while the server is out of reach ends the device once it is back", unlocked=True)
-def a17(t: Row) -> None:
+@row("A18", "Sign Out while the server is out of reach ends the device once it is back", unlocked=True)
+def a18(t: Row) -> None:
     server = own_synapse(t, ["refreshable_access_token_lifetime: 2m", "refresh_token_lifetime: 1d"])
     alice = server.register("alice")
     link = notify.CuttableLink(t, server, t.instance.port_base + 7)
@@ -105,7 +105,7 @@ def a17(t: Row) -> None:
         t.note(f"Synapse's answers to POST /logout: {answers or 'none'}; the app's last journal lines: {journal or 'none'}")
 
 
-# MARK: A18
+# MARK: A19
 
 
 class FaultProxy:
@@ -179,8 +179,8 @@ class FaultProxy:
         self.server.server_close()
 
 
-@row("A18", "A re-authentication that fails half-way keeps the device", unlocked=True)
-def a18(t: Row) -> None:
+@row("A19", "A re-authentication that fails half-way keeps the device", unlocked=True)
+def a19(t: Row) -> None:
     server = t.server()
     proxy = FaultProxy(t, server.url)
     bob = server.register("bob")
