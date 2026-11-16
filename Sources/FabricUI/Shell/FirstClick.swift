@@ -121,14 +121,6 @@ extension DetailsCheckbox {
     }
 }
 
-extension DetailsCheckbox {
-    /// A Room Settings switch (Allow guests, Visible in the Room Directory) writes its change at once, which other people
-    /// see: its first click only brings the window forward. A details setting's checkbox takes it.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        !FirstClick.lies(self, inside: { $0 is SettingsCardView })
-    }
-}
-
 extension ComposerSendButton {
     /// Send (the message box's and the thread's reply box's) sends what the box holds: its first click only brings the
     /// window forward.
