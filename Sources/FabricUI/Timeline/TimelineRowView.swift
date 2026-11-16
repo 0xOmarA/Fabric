@@ -959,7 +959,10 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return nil
         }
-        let label = TimelineRowDescription(item: configuration.item, context: configuration.context).label
+        // A message's spoilers are read only once the person revealed every one of them; until then each is heard as
+        // hidden, never its words.
+        let spoilers: SpoilerSpeech = messageText.isHidden || messageText.hasCoveredSpoiler ? .hidden : .revealed
+        let label = TimelineRowDescription(item: configuration.item, context: configuration.context, spoilers: spoilers).label
         guard drawnPicture == .placeholder else {
             return label
         }
@@ -1006,6 +1009,13 @@ package final class TimelineRowView: NSTableRowView {
             actions.append(
                 NSAccessibilityCustomAction(name: L10n.actionsShowOriginal()) { [weak self] in
                     self?.showOriginal()
+                    return true
+                })
+        }
+        if !messageText.isHidden, messageText.hasCoveredSpoiler {
+            actions.append(
+                NSAccessibilityCustomAction(name: L10n.a11yRevealSpoiler()) { [weak self] in
+                    self?.revealSpoilers()
                     return true
                 })
         }
@@ -1190,6 +1200,15 @@ package final class TimelineRowView: NSTableRowView {
         } else {
             senderNameTarget.isHidden = true
         }
+    }
+
+    /// Reveal Spoiler (VoiceOver's action, Space on the message the arrows chose): every spoiler of the message's text is
+    /// revealed, its words and links read and reachable from then on (the row's label is built when VoiceOver asks).
+    package func revealSpoilers() {
+        guard !messageText.isHidden, messageText.hasCoveredSpoiler else {
+            return
+        }
+        messageText.revealAllSpoilers()
     }
 
     /// The sender's picture or name was clicked, or the message's Show Profile chosen: the sender's profile opens as a
