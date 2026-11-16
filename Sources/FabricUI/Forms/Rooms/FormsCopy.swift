@@ -238,6 +238,9 @@ nonisolated package enum FormsCopy {
 
     /// Join All.
     package static let joinAll = "Join All"
+    /// New Group or Room's step 3 once the server has not answered the creation in time: it is still on its way.
+    package static let creationStillOnItsWay =
+        "Your server hasn't answered yet. Fabric keeps creating the room, and it appears in your list once it's made."
     /// The space browser's title while the space's name is not known.
     package static let conversationsTitle = "Conversations"
     /// The empty space's title.
