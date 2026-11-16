@@ -144,6 +144,15 @@ nonisolated package enum AccountFormCopy {
     package static let zoom = "Zoom"
     /// The Photo sheet's picture, as VoiceOver names it; its arrow keys move it inside the circle.
     package static let photoPosition = "Photo position"
+    /// The Photo sheet picture's actions that move it inside the circle, as VoiceOver's Actions rotor offers them; the
+    /// arrow keys do the same.
+    package static let photoMoveUp = "Move Up"
+    /// Moves the picture down.
+    package static let photoMoveDown = "Move Down"
+    /// Moves the picture left.
+    package static let photoMoveLeft = "Move Left"
+    /// Moves the picture right.
+    package static let photoMoveRight = "Move Right"
     /// The Photo sheet's Save.
     package static let save = "Save"
     /// The help line of a server-managed photo.
@@ -785,7 +794,7 @@ struct AccountInformationTab: View {
         let guest = facts.account.isGuest
         VStack(alignment: .leading, spacing: 0) {
             if guest, facts.createAccount {
-                PrefsButtonRow([PrefsButton(AccountFormCopy.createAccount) { model.perform(.createAccount) }])
+                PrefsButtonRow([PrefsButton(AccountFormCopy.createAccount, reach: .others) { model.perform(.createAccount) }])
                 PrefsText(AccountFormCopy.guestLine, role: .prefsHelp, colour: .fixed(.metaText))
                 PrefsSectionDivider()
             }
@@ -950,7 +959,7 @@ struct AccountInformationTab: View {
     private func departures(_ facts: AccountFormFacts) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if facts.signOut {
-                Button(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut) { model.perform(.signOut) }.buttonStyle(PrefsButtonStyle())
+                Button(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut) { model.perform(.signOut) }.buttonStyle(PrefsButtonStyle()).firstClick(.others)
                     .accessibilityLabel(facts.account.isGuest ? AccountFormCopy.removeGuest : AccountFormCopy.signOut)
                     .disabled(facts.removalBlocked)
                 if facts.removalBlocked {
@@ -958,10 +967,10 @@ struct AccountInformationTab: View {
                 }
             }
             if facts.signOutAll {
-                Button(AccountFormCopy.signOutAll) { model.perform(.signOutAll) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.signOutAll)
+                Button(AccountFormCopy.signOutAll) { model.perform(.signOutAll) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).accessibilityLabel(AccountFormCopy.signOutAll)
             }
             if facts.deactivate {
-                Button(AccountFormCopy.deactivate) { model.perform(.deactivate) }.buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.deactivate)
+                Button(AccountFormCopy.deactivate) { model.perform(.deactivate) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).accessibilityLabel(AccountFormCopy.deactivate)
             }
         }
     }
@@ -997,10 +1006,12 @@ private struct StatusFieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
-            TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
-                .frame(width: PreferencesRows.measure).padding(.top, 6)
-                .onSubmit(save)
-                .onExitCommand { draft.revert() }
+            PrefsTextField(
+                label: AccountFormCopy.status, placeholder: AccountFormCopy.statusPlaceholder, text: $draft.text, focused: $focused, submit: save,
+                exit: { draft.revert() }
+            )
+            .prefsField(focused: focused)
+            .frame(width: PreferencesRows.measure).padding(.top, 6)
                 .onChange(of: focused) { _, isFocused in
                     if !isFocused {
                         save()
@@ -1082,7 +1093,7 @@ package struct ChangePasswordSheet: View {
                 Button(AccountFormCopy.continueTitle) {
                     model.perform(.submitPassword(current: current, new: new, signOutOthers: signOutOthers))
                 }
-                .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
                 .disabled(sending || new.isEmpty || new != verify)
             }
@@ -1265,8 +1276,11 @@ package enum SettingsPaneViews {
     }
 
     /// Storage.
-    package static func storage(_ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void) -> AnyView {
-        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll))
+    package static func storage(
+        _ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void,
+        remeasure: @escaping (AccountKey) -> Void = { _ in }
+    ) -> AnyView {
+        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure))
     }
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).

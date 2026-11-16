@@ -118,6 +118,24 @@ class Fail(Exception):
     """A row's check that did not hold; the message is the evidence."""
 
 
+class ReadFailed(Fail):
+    """A read of the windows (`App.tree`, `texts`, `find`) the driver could not make: no window listed (status 2), the
+    app too busy to answer (5) or any other failure. It is never "nothing there": a check that something is absent
+    which met a failed read has looked at nothing. A row fails on it, unless it comes inside `Row.wait`, which reads
+    again until its bound and then fails naming it."""
+
+    def __init__(self, read: str, status: int, detail: str):
+        self.status = status
+        super().__init__(f"the window could not be read ({read}): axdrive status {status}"
+                         + (f", {detail}" if detail else ""))
+
+    @property
+    def no_windows(self) -> bool:
+        """Whether the driver answered that the app listed no window (status 2), as it does for a moment while a page of
+        the window gives way to the next."""
+        return self.status == 2
+
+
 class Skip(Exception):
     """A row that cannot run now without something only the owner can give, or without disturbing him; the message
     says why in one line."""
@@ -1787,14 +1805,15 @@ class App:
         result, wanted = check.bracket(self, read) if check else (read(), None)
         if result.returncode != 0:
             self.unreachable(result, outside)
-            return []
+            raise ReadFailed(f"tree {depth}{'' if outside else ', in-app'}", result.returncode, result.stderr.strip())
         lines = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
         if check:
             check.tree(lines, wanted)
         return lines
 
     def unreachable(self, result: subprocess.CompletedProcess, outside: bool) -> None:
-        """A locked session hands the outside driver no window (it then answers "no windows", status 2)."""
+        """A locked session hands the outside driver no window (it then answers "no windows", status 2): the row is
+        marked blind, so the failed read that follows ends it as skipped, not failed (run.py)."""
         if result.returncode == 2 and outside and windows_unreachable():
             self.row.blind = True
 
@@ -1881,7 +1900,8 @@ class App:
         return self.walk(depth)
 
     def texts(self) -> List[str]:
-        """Every non-empty title, description and value the windows show."""
+        """Every non-empty title, description and value the windows show. A read the driver could not make raises
+        `ReadFailed`, never an empty list (`tree` and `find` likewise)."""
         if self.searches():
             self.before_read()
             check = self.row.driver_check
@@ -1889,7 +1909,7 @@ class App:
             result, wanted = check.bracket(self, read) if check else (read(), None)
             if result.returncode != 0:
                 self.unreachable(result, True)
-                return []
+                raise ReadFailed("texts", result.returncode, result.stderr.strip())
             shown = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
             if check:
                 check.texts(shown, wanted)
@@ -1905,7 +1925,9 @@ class App:
              exact: Optional[str] = None, within: Optional[str] = None, quick: bool = False) -> Optional[Dict[str, Any]]:
         """The first element of the windows, in the tree's order, with that role and subrole, whose title or description
         is `exact`, and with `label` in its title, description, value, placeholder or identifier (ignoring case); only
-        below the path `within` when given. The outside driver searches itself and stops at the match."""
+        below the path `within` when given. The outside driver searches itself and stops at the match. None only when
+        the driver read the windows and nothing matched (status 3); a failed read raises `ReadFailed`, except with
+        `quick`, a look at a process that may be ending (`quit`), which answers None."""
         given = [(key, value) for key, value in (("role", role), ("subrole", subrole), ("exact", exact), ("text", label),
                                                  ("within", within)) if value is not None]
         if self.searches() and all(value and ";" not in value for _, value in given):
@@ -1920,8 +1942,17 @@ class App:
                 self.unreachable(result, True)
             if check:
                 check.find(dict(role=role, label=label, subrole=subrole, exact=exact, within=within), node, wanted)
+            if node is None and result.returncode != 3 and not quick:
+                raise ReadFailed(f"find {query}", result.returncode,
+                                 result.stderr.strip() or ("" if result.returncode else "the driver printed no element"))
             return node
-        return first_match(self.tree(), role=role, label=label, subrole=subrole, exact=exact, within=within)
+        try:
+            nodes = self.tree()
+        except ReadFailed:
+            if quick:
+                return None
+            raise
+        return first_match(nodes, role=role, label=label, subrole=subrole, exact=exact, within=within)
 
     def wait_for(self, what: str, timeout: float = 20, **query: Any) -> Dict[str, Any]:
         """Waits for `find(**query)`; `within=<path>` re-reads only that part of the window."""
@@ -2345,7 +2376,8 @@ class Row:
                 value = predicate()
                 if value:
                     return value
-            except (matrix.MatrixError, OSError) as error:
+            except (matrix.MatrixError, OSError, ReadFailed) as error:
+                # A read of the window that failed is read again until the bound, never taken as an answer.
                 last_error = error
             if time.monotonic() > deadline:
                 suffix = f" (last error: {last_error})" if last_error else ""
@@ -2512,7 +2544,11 @@ class Row:
         process of that identifier (the only kind that may list them): identifier, category, thread, title, subtitle,
         body, activation (the x-fabric-open URL) and deliveredMilliseconds."""
         lines = self.self_test("delivered-notifications")
-        return next((line["notifications"] for line in lines if line.get("event") == "delivered"), [])
+        listed = next((line["notifications"] for line in lines if line.get("event") == "delivered"), None)
+        if listed is None:
+            # A self-test that listed nothing is no read of Notification Center: never "no notification there".
+            raise Fail(f"the delivered-notifications self-test answered no list: {[l.get('event') for l in lines][:6]}")
+        return listed
 
     def remove_notifications(self) -> int:
         """Removes every delivered and pending notification of the row's identifier; returns how many the center still
@@ -2610,18 +2646,36 @@ class Row:
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
 
-    def quit_event(self, pid: int, logout: bool = False) -> None:
-        """Sends `pid` the quit Apple event, with loginwindow's log-out reason when `logout`, as the system does at log
-        out and a script's `tell application id … to quit` does; refuses to set up when macOS would ask the person at the
-        Mac for consent first (`axdrive quit-event` sends nothing then)."""
+    # How a quit event reached the copy (`quit_event`): sent by the outside driver, or by the copy to itself.
+    QUIT_OUTSIDE, QUIT_SELF = "outside", "self"
+
+    def quit_event(self, pid: int, logout: bool = False) -> str:
+        """Delivers the quit Apple event to the copy `pid`, with loginwindow's log-out reason when `logout`, as the system
+        does at log out and a script's `tell application id … to quit` does, by one of two paths, neither of which can
+        ask the person at the Mac anything, and nothing else: the outside driver sends it only when macOS says no
+        Automation consent is needed (`AEDeterminePermissionToAutomateTarget`, never asking) and with
+        `kAEDoNotPromptForUserConsent`; otherwise (it answered "would ask", exit 5, nothing sent) the copy's in-app
+        driver has the app send the same event to its own process (`quit-event`), which needs no consent and is sent
+        with the same flag. `NSRunningApplication.terminate()` is never used: it sends the event from the caller
+        without that flag, so it could ask. Returns the path taken (`QUIT_OUTSIDE` or `QUIT_SELF`)."""
         if not valid_pid(pid):
             raise SignalRefused(f"refusing to send a quit event to pid {pid!r}")
-        result = run([str(AXDRIVE), "quit-event", str(pid)] + (["logout"] if logout else []), check=False)
-        if result.returncode == 5:
-            raise SetupError(f"sending a quit event to Fabric would ask for Automation consent ({result.stdout.strip()}); "
-                             "nothing was sent or prompted")
-        if result.returncode != 0:
-            raise Fail(f"axdrive quit-event {pid}: {result.stderr.strip()}")
+        reason = ["logout"] if logout else []
+        result = run([str(AXDRIVE), "quit-event", str(pid)] + reason, check=False)
+        if result.returncode == 0 and result.stdout.strip() == "sent":
+            return self.QUIT_OUTSIDE
+        if result.returncode != 5 or not result.stdout.startswith("would ask"):
+            raise Fail(f"axdrive quit-event {pid}: exit {result.returncode}: {result.stderr.strip() or result.stdout.strip()}")
+        mine = next((app for app in self.apps if app.pid == pid and app.socket is not None), None)
+        if mine is None:
+            raise SetupError(f"a quit event to pid {pid} would ask for Automation consent from outside "
+                             f"({result.stdout.strip()}), and the row did not launch it, so it has no in-app socket to "
+                             f"deliver it by; nothing was sent or prompted")
+        answer = mine.ax("quit-event", *reason, check=False, backend=backends.IN_APP)
+        if answer.returncode != 0 or answer.stdout.strip() != f"sending {'logout' if logout else 'quit'}":
+            raise Fail(f"the copy's in-app driver did not take the quit event: exit {answer.returncode}: "
+                       f"{answer.stderr.strip() or answer.stdout.strip()}")
+        return self.QUIT_SELF
 
     def onscreen_windows(self, pid: int) -> int:
         """How many of `pid`'s windows show at the normal level: from the window server, or on the in-app backend from
@@ -2949,6 +3003,126 @@ class LogWatch:
                 self.process.wait(5)
             except subprocess.TimeoutExpired:
                 self.process.kill()
+
+
+# MARK: Secrets in the log
+
+
+# OSLogPreferences that keep the subsystem's debug entries and show its private values, as a developer's Mac with
+# private data enabled shows them: a leak check reads what the app wrote, private or not, at every level.
+PRIVATE_LOGGING = {SUBSYSTEM: {"DEFAULT-OPTIONS": {"Level": {"Enable": "Debug", "Persist": "Debug"},
+                                                   "Enable-Private-Data": True}}}
+# What the in-app driver's `log-marker` writes (SuiteDriverCommands.swift): at debug level, the text as a private value.
+LOG_MARKER = "suite driver log marker "
+# How long the leak check waits for its marker to come back from `log show`.
+LOG_MARKER_WAIT = 90
+
+
+class LeakScan:
+    """The one check that the app wrote no secret and no message text into the unified log. Made before the row's first
+    launch, it gives the row's bundle copy `PRIVATE_LOGGING` (and signs it again), so the log keeps debug entries and
+    shows private values of the copy's processes. `leaks` then has every running app of the row write a marker line of
+    its own through the in-app driver, at debug level and as a private value, the level and form a secret would most
+    likely take, and reads the log back by process id: only when every marker comes back in clear does it search, so a
+    read that saw nothing, or saw only the persisted levels, or saw private values as <private>, fails the row instead
+    of passing it. The words are matched here and never put in a `log` predicate, since macOS logs each `log` command
+    line."""
+
+    def __init__(self, row: "Row", prepared: bool = False):
+        """`prepared`: the row already gave its copy `PRIVATE_LOGGING` and signed it (J2's own `private_bundle`), so
+        the scan only marks and reads."""
+        if row.apps:
+            raise SetupError("a leak scan is made before the row's first launch: its bundle copy is changed and signed "
+                             "again, which a running copy would not see")
+        self.row = row
+        # The marker each app process wrote, by pid (`mark`).
+        self.marked: Dict[int, str] = {}
+        if prepared:
+            return
+        info = row.bundle / "Contents" / "Info.plist"
+        run(["/usr/bin/plutil", "-replace", "OSLogPreferences", "-json", json.dumps(PRIVATE_LOGGING), str(info)])
+        run([str(REPO / "scripts" / "bundle.sh"), "sign", str(row.bundle)], timeout=300)
+        row.note(f"leak scan: the row's bundle copy keeps debug entries and shows private values of {SUBSYSTEM} "
+                 f"(OSLogPreferences, signed again); no setting of the Mac changed")
+
+    def mark(self) -> Dict[int, str]:
+        """Has every running app of the row that has the driver's socket and has not written one yet log its own
+        marker; returns every marker written so far, {pid: marker}. A row whose app does not run to the end (killed,
+        quit before the scan) marks while it runs; the marker stays in the log, which keeps debug entries."""
+        for app in self.row.apps:
+            if app.socket is None or app.pid in self.marked or not app.alive():
+                continue
+            text = f"leak-scan-marker-{secrets.token_hex(6)}"
+            result = app.ax("log-marker", text, check=False, backend=backends.IN_APP)
+            if result.returncode != 0:
+                raise Fail(f"leak scan: the app (pid {app.pid}) did not log its marker: "
+                           f"{result.stderr.strip() or result.stdout.strip()}")
+            self.marked[app.pid] = text
+        return dict(self.marked)
+
+    def entries(self, pids: Sequence[int]) -> List[Dict[str, Any]]:
+        """Every unified log entry of `pids` since the row began, at every level."""
+        chosen = " OR ".join(f"processID == {pid}" for pid in sorted(set(pids)))
+        result = run(["/usr/bin/log", "show", "--start", self.row.wall_start.strftime("%Y-%m-%d %H:%M:%S"), "--style",
+                      "ndjson", "--info", "--debug", "--predicate", chosen], check=False, timeout=600)
+        found = []
+        for line in result.stdout.splitlines():
+            if line.startswith("{"):
+                try:
+                    entry = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if "eventMessage" in entry:
+                    found.append(entry)
+        return found
+
+    def checked_entries(self, pids: Sequence[int] = ()) -> List[Dict[str, Any]]:
+        """The log entries since the row began of the row's apps (and of `pids`, such as the agent's), at every level,
+        from a read that returned every marker the row's apps wrote (`mark`, which this calls first) in clear; fails
+        otherwise."""
+        marked = self.mark()
+        if not marked:
+            raise Fail("leak scan: no app of the row wrote the marker that proves the log read works, so nothing could "
+                       "be checked; mark while an app runs (`LeakScan.mark`)")
+        every = sorted(set(pids) | {app.pid for app in self.row.apps})
+        seen: Dict[int, str] = {}
+        entries: List[Dict[str, Any]] = []
+
+        def returned() -> bool:
+            entries[:] = self.entries(every)
+            for entry in entries:
+                pid = entry.get("processID")
+                message = entry.get("eventMessage", "")
+                if pid in marked and message.startswith(LOG_MARKER):
+                    seen[pid] = message[len(LOG_MARKER):]
+            return all(seen.get(pid) == text for pid, text in marked.items())
+
+        try:
+            self.row.wait("the leak scan's markers in the unified log", returned, LOG_MARKER_WAIT, interval=3)
+        except Fail:
+            said = {pid: seen.get(pid, "nothing") for pid in marked}
+            raise Fail(f"leak scan: the log read did not return the marker each app wrote at debug level as a private "
+                       f"value (read back: {said}; {len(entries)} entries of pids {every}), so a search that found no "
+                       f"secret would prove nothing") from None
+        levels = sorted({str(e.get("messageType", "?")) for e in entries})
+        self.row.note(f"leak scan: {len(entries)} unified log entries of pids {every} since the row began, levels "
+                      f"{levels}; the debug marker of each of {sorted(marked)} came back in clear")
+        return [e for e in entries if not e.get("eventMessage", "").startswith(LOG_MARKER)]
+
+    def leaks(self, words: Sequence[str], pids: Sequence[int] = ()) -> List[str]:
+        """The log entries since the row began of the row's apps (and of `pids`, such as the agent's) that hold any of
+        `words`, described by process, category, level and the length of the word, never the word. Fails, before
+        searching, when the read does not return every running app's marker in clear (`checked_entries`)."""
+        values = [w for w in words if w]
+        entries = self.checked_entries(pids)
+        found: List[str] = []
+        for entry in entries:
+            message = entry.get("eventMessage", "")
+            hit = next((w for w in values if w in message), None)
+            if hit is not None:
+                found.append(f"pid {entry.get('processID')} {entry.get('subsystem', '')}/{entry.get('category', '')} "
+                             f"{entry.get('messageType', '')}: a secret or text of {len(hit)} characters")
+        return found
 
 
 # MARK: Rows

@@ -135,6 +135,38 @@ struct CallWindowTests {
         #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
     }
 
+    /// A quick second press of the microphone or the camera, before the call's next snapshot reached the window (held
+    /// here: the window gets no new content at all), reverses the first instead of repeating it: muted, the presses ask
+    /// to unmute and then to mute again, and the control reads what the press before it asked for. The camera is the
+    /// same. Without it, both presses asked to unmute and the microphone stayed on although the person pressed it last to
+    /// mute.
+    @Test func aQuickSecondPressReversesTheFirstBeforeTheSnapshotArrives() async throws {
+        // Arrange
+        let facts = CallFacts.test(
+            .connected(.good), microphone: .muted, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
+        let window = makeWindow(facts)
+        let microphone = try #require(window.controller.button(for: .microphone))
+        let camera = try #require(window.controller.button(for: .camera))
+
+        // Act
+        microphone.performClick(nil)
+        let afterFirst = microphone.accessibilityLabel()
+        microphone.performClick(nil)
+        let afterSecond = microphone.accessibilityLabel()
+        camera.performClick(nil)
+        camera.performClick(nil)
+        let requests = await window.actions.next(4)
+
+        // Assert
+        #expect(afterFirst == "Mute")
+        #expect(afterSecond == "Unmute")
+        #expect(
+            requests == [
+                .setMute(.microphone, .unmuted, facts.room), .setMute(.microphone, .muted, facts.room),
+                .setMute(.camera, .muted, facts.room), .setMute(.camera, .unmuted, facts.room),
+            ])
+    }
+
     /// New content changes the same buttons in place: a hold disables the microphone with its reason as help text,
     /// a resume enables it again, and the button object the user may have focused stays the same.
     @Test func holdDisablesTheMuteButtonWithItsReasonWithoutReplacingIt() throws {
@@ -180,6 +212,79 @@ struct CallWindowTests {
         #expect(chose && choseResume)
         #expect(holding == [.setHold(true, window.controller.content.facts.room)])
         #expect(resuming == [.setHold(false, window.controller.content.facts.room)])
+    }
+
+    /// A tone the call could not take is not dropped without a word: the window shows "Couldn't send the keypad tone",
+    /// and the tones pressed after it are not sent, since without the missing digit they would enter a wrong number.
+    @Test func aToneTheCallCouldNotTakeIsShownAndTheTonesAfterItAreNotSent() async throws {
+        // Arrange
+        let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available))
+        let actions = RecordingActions()
+        let poster = StreamingPoster()
+        let controller = CallViewController(
+            content: CallWindowContent(facts), actions: actions, surfaces: QuietSurfaces(),
+            deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: RecordingMenus(), labels: UserIdLabels(),
+            poster: poster)
+        let room = facts.room
+        actions.toneOutcomes = [.taken, .notSent]
+        controller.showKeypad()
+        let keypad = try #require(controller.keypad)
+
+        // Act
+        for tone in [DialTone.seven, .star, .zero] {
+            keypad.key(for: tone)?.performClick(nil)
+        }
+        let sent = await actions.next(2)
+        let announced = await poster.next()
+        let failure = controller.failureText
+        keypad.key(for: .one)?.performClick(nil)
+        let next = await actions.next(1)
+
+        // Assert
+        #expect(sent == [.sendTone(.seven, room), .sendTone(.star, room)])
+        #expect(failure == "Couldn't send the keypad tone")
+        #expect(announced == "Couldn't send the keypad tone")
+        #expect(next == [.sendTone(.one, room)], "the tone pressed after the refused one was sent: \(next)")
+    }
+
+    /// Tones the call took but its audio did not carry (WebRTC refused one or kept one too long) come back from the call's
+    /// session as its media facts: the window says "Couldn't send the keypad tone" once, as for a tone the call could not
+    /// take, a later report of the same count says nothing more, and a tone pressed after it is sent.
+    @Test func tonesTheAudioDidNotCarryAreShown() async throws {
+        // Arrange
+        let facts = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available))
+        let refused = CallFacts.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available, toneRefusals: 1))
+        let actions = RecordingActions()
+        let poster = StreamingPoster()
+        let controller = CallViewController(
+            content: CallWindowContent(facts), actions: actions, surfaces: QuietSurfaces(),
+            deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: RecordingMenus(), labels: UserIdLabels(),
+            poster: poster)
+        let room = facts.room
+        controller.showKeypad()
+        let keypad = try #require(controller.keypad)
+        keypad.key(for: .seven)?.performClick(nil)
+        let sent = await actions.next(1)
+        let before = controller.failureText
+
+        // Act
+        controller.apply(CallWindowContent(refused))
+        let failure = controller.failureText
+        let announcedOnce = poster.pending
+        controller.apply(CallWindowContent(refused))
+        let announcedAfterRepeat = poster.pending
+        let announced = announcedOnce > 0 ? await poster.next() : nil
+        keypad.key(for: .one)?.performClick(nil)
+        let next = await actions.next(1)
+
+        // Assert
+        #expect(sent == [.sendTone(.seven, room)])
+        #expect(before == nil)
+        #expect(failure == "Couldn't send the keypad tone")
+        #expect(announcedOnce == 1)
+        #expect(announced == "Couldn't send the keypad tone")
+        #expect(announcedAfterRepeat == 1, "a second report of the same count was announced again")
+        #expect(next == [.sendTone(.one, room)])
     }
 
     /// While the call's audio carries telephone tones the more menu offers Show Keypad after Hold Call; the keypad's keys
@@ -392,5 +497,44 @@ struct ControlReading: Equatable {
         self.role = role
         self.enabled = enabled
         self.tooltip = tooltip
+    }
+}
+
+/// Announcements as they are made, for a test that waits for the next one instead of yielding until it comes.
+@MainActor
+private final class StreamingPoster: AccessibilityPosting {
+    /// The announcements, as they are made.
+    private let announcements: AsyncStream<String>
+    /// The producing side.
+    private let sink: AsyncStream<String>.Continuation
+    /// Announcements made, less those taken.
+    private var made = 0
+
+    /// A poster with nothing announced.
+    init() {
+        (announcements, sink) = AsyncStream.makeStream(of: String.self)
+    }
+
+    /// Notifications are not followed here.
+    func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {}
+
+    /// Passes the announcement on.
+    func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
+        made += 1
+        sink.yield(text)
+    }
+
+    /// The next announcement, waiting for it.
+    func next() async -> String? {
+        for await text in announcements {
+            made -= 1
+            return text
+        }
+        return nil
+    }
+
+    /// Announcements made and not yet taken by `next()`.
+    var pending: Int {
+        made
     }
 }

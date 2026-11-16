@@ -9,14 +9,15 @@ import Foundation
 /// behind the proxy, one account signed in through an app-role host that then quits, the root prepared for the agent,
 /// and the agent's job loaded.
 ///
-/// Teardown removes the job (the agent receives `SIGTERM`), deletes the login-keychain copies, unregisters the scratch
-/// bundle from LaunchServices and lets `SystemScenario` stop the hosts, the peers, the proxy and the server.
+/// Teardown removes the job (the agent receives `SIGTERM`), unregisters the scratch bundle from LaunchServices and lets
+/// `SystemScenario` stop the hosts, the peers, the proxy and the server. Nothing reaches the login keychain: the agent
+/// reads the account's sealing item from the root's keychain file (`AgentRoot`).
 ///
-/// The bundled agent runs on the system clocks (no test-suite setting changes its timing), so the scenario serves the
-/// launch and registration tests of the opt-in `gui` suite and its report suite only; its waits are on the real process
-/// launchd started and on tuwunel, which no manual clock reaches. The agent's state reaches the test only through files
-/// no event announces (`agent.sqlite`, the account store), so those waits poll them with this file's own helper
-/// (`agentPoll`), which is private, so no test that gates can call it.
+/// The bundled agent runs on the system clocks (no test-suite setting changes its timing): it is the shipped executable,
+/// which no manual clock reaches. So the bundle checks that gate (`BundledAgentTests` in the system step,
+/// `AgentAccessGuiTests` in the gui step) and the report suites wait on the real process launchd started and on tuwunel.
+/// The agent's state reaches the test only through files no event announces (`agent.sqlite`, the account store), so those
+/// waits poll them with this file's own helper (`agentPoll`), each bounded by its timeout, and no other test can call it.
 struct BundledAgentScenario: Sendable {
     /// The system scenario.
     let scenario: SystemScenario
@@ -46,6 +47,9 @@ struct BundledAgentScenario: Sendable {
             let app = try await scenario.launch(.app)
             let account = try await scenario.signIn("agent", through: app)
             _ = try await app.waitForOwning(account.key)
+            // The agent takes over only a store whose first sync was applied (an uninitialised store waits for the app,
+            // PN 1.3.2), so the host quits once it holds a sync token, never merely once it owns the account.
+            _ = try await app.readAfterEachPass { () async throws -> String? in try await app.syncToken(of: account.key) }
             try await app.quit()
             let root = try await AgentRoot.prepare(scenario.root, for: bundle)
             defer { root.cleanUp() }
@@ -67,12 +71,25 @@ struct BundledAgentScenario: Sendable {
         }
     }
 
+    /// Removes the agent's job and waits until the agent it ran has exited: `launchctl bootout` returns once launchd has
+    /// sent `SIGTERM`, while the agent may still hold the account store open, so a write beside it would meet a lock.
+    func stopAgentAwaitingExit(timeout: Duration = .seconds(60)) async throws {
+        let running = try job.pid()
+        job.stop()
+        guard let running else {
+            return
+        }
+        try await agentPoll("the stopped agent (pid \(running)) exits", timeout: timeout, interval: .milliseconds(100)) {
+            kill(running, 0) != 0
+        }
+    }
+
     /// Waits until `agent.sqlite` shows the account owned by the agent.
     func waitUntilOwning(timeout: Duration = .seconds(120)) async throws {
         let database = root.root.appending(path: "agent.sqlite").path(percentEncoded: false)
         try await agentPoll("the bundled agent owns the account", timeout: timeout, interval: .milliseconds(250)) {
-            let outcome = try ToolRun.run("/usr/bin/sqlite3", ["-readonly", database, "SELECT ownership FROM agent_account"])
-            return outcome.standardOutput.split(separator: "\n").contains { $0 == "\(OwnershipCode.owning.rawValue)" }
+            let rows = (try? StoreToolRead.values(of: "SELECT ownership FROM agent_account", in: database)) ?? []
+            return rows.contains("\(OwnershipCode.owning.rawValue)")
         }
     }
 
@@ -80,8 +97,8 @@ struct BundledAgentScenario: Sendable {
     func waitUntilYielded(timeout: Duration = .seconds(120)) async throws {
         let database = root.root.appending(path: "agent.sqlite").path(percentEncoded: false)
         try await agentPoll("the bundled agent yields the account", timeout: timeout, interval: .milliseconds(250)) {
-            let outcome = try ToolRun.run("/usr/bin/sqlite3", ["-readonly", database, "SELECT ownership FROM agent_account"])
-            return !outcome.standardOutput.split(separator: "\n").contains { $0 == "\(OwnershipCode.owning.rawValue)" }
+            let rows = (try? StoreToolRead.values(of: "SELECT ownership FROM agent_account", in: database)) ?? []
+            return !rows.contains("\(OwnershipCode.owning.rawValue)")
         }
     }
 
@@ -101,11 +118,7 @@ struct BundledAgentScenario: Sendable {
 
     /// How many `m.room.encrypted` events the account's store holds, read with `sqlite3` beside the agent.
     func encryptedEventCount() throws -> Int {
-        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", storePath, "SELECT count(*) FROM event WHERE type = 'm.room.encrypted'"])
-        guard let count = Int(outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw AgentRigError.tool("the account store has no event count: \(outcome.standardOutput)")
-        }
-        return count
+        Int(try StoreToolRead.integer("SELECT count(*) FROM event WHERE type = 'm.room.encrypted'", in: storePath))
     }
 
     /// Waits until the account's store holds `count` `m.room.encrypted` events: the agent placed every message sent so

@@ -106,7 +106,7 @@ package final class WebRTCCallEngine {
         let bridge = DelegateBridge(deliver: deliver)
         guard
             let peerConnection = factory.peerConnection(
-                with: EngineSignalling.configuration(iceServers: request.iceServers),
+                with: EngineSignalling.configuration(iceServers: request.iceServers, timing: configuration.iceTiming),
                 constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: bridge)
         else {
             throw .iceConfigurationRejected
@@ -142,7 +142,7 @@ package final class WebRTCCallEngine {
         sessions[id] = MediaSession(
             id: id, peerConnection: peerConnection, bridge: bridge, local: local, continuation: events.continuation,
             deliver: deliver, powerReason: configuration.powerActivityReason, offerTransceivers: offerTransceivers,
-            stream: stream, sampler: StatisticsSampler(time: time))
+            stream: stream, sampler: StatisticsSampler(time: time), time: time)
         Log.voip.info("media session prepared: \(id, privacy: .public)")
         return id
     }

@@ -2,6 +2,7 @@ package import AppKit
 internal import Foundation
 package import FabricCore
 internal import FabricE2EE
+internal import FabricMedia
 internal import FabricProtocol
 package import FabricPresentation
 internal import FabricStore
@@ -142,6 +143,10 @@ nonisolated package enum TimelineRowLines {
                 time: header.time, textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
             badges(of: item, header: header, at: badgeSlot, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, into: &drawing)
+            // A reaction, edit or deletion of the message held for want of a connection: the unsent message's line.
+            if let words = SendingFixes.heldWords(of: item) {
+                failureLine(words, fixes: SendingFixes.of(item), rowHeight: height, textWidth: textWidth, into: &drawing)
+            }
             return drawing
         case .echo:
             guard case .outgoing(let echo) = item.content else {
@@ -386,6 +391,10 @@ nonisolated package enum TimelineRowLines {
                 RowLine(text: L10n.timelineAwaitingDecryption() + "…", frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .placeholder))
         case .fromUnverifiedDevice:
             linkedLine(TimelineText.summary(of: item.content, context: context), link: .showMessage, leading: leading, top: top, height: height, width: textWidth, into: &drawing)
+        case .location(let location) where LocationCard(location) != nil:
+            if let card = LocationCard(location) {
+                locationCard(card, top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, locale: context.locale, into: &drawing)
+            }
         case .location(let location) where !location.body.revealForDisplay().isEmpty:
             // The place in the sender's words, as the message's body, not the kind's bare name.
             drawing.lines.append(
@@ -398,7 +407,7 @@ nonisolated package enum TimelineRowLines {
         case .media(let media) where media.kind == .sticker:
             break
         case .media(let media):
-            let name = media.media.filename ?? media.body.revealForDisplay()
+            let name = media.media.fileName(body: media.body.revealForDisplay()).value
             let font = RowLineStyle.fileName.font
             let nameWidth = min(ceil(measure(name, font: font)) + 1, max(textWidth - 16, 0))
             let lineTop = line + TimelineRowMetrics.fileNameAbove
@@ -437,16 +446,49 @@ nonisolated package enum TimelineRowLines {
         drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
         drawing.opens = card
         let tile = NSRect(x: card.minX + 10, y: card.minY + 10, width: 40, height: 40)
-        let name = media.media.filename ?? media.body.revealForDisplay()
+        let name = media.media.fileName(body: media.body.revealForDisplay()).value
         drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fileTile(named: name, audio: media.kind == .audio), edge: nil)))
         let symbol: SymbolName = media.kind == .audio ? .playFill : .docFill
         drawing.marks.append(RowMark(frame: tile, shape: .symbol(symbol, size: 17, weight: .regular, colour: .onPrimary)))
         let textX = tile.maxX + 12
         let textWidth = max(card.maxX - 12 - textX, 0)
         drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: card.minY + 11, width: textWidth, height: 19), style: .fileTitle))
-        let fileExtension = (name as NSString).pathExtension.uppercased()
-        let detail = media.kind == .audio ? L10n.previewAudio() : (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension)
+        let detail = media.kind == .audio ? L10n.previewAudio() : fileKindLine(name: name, declared: media.media.info?.mimeType ?? .absent)
         drawing.lines.append(RowLine(text: detail, frame: NSRect(x: textX, y: card.minY + 31, width: textWidth, height: 17), style: .fileName))
+    }
+
+    /// A file card's kind line: the name's extension in capitals ("File" without one), or, when the extension is one macOS
+    /// runs, installs or mounts, or the declared type differs from the name's, what kind of file it really is
+    /// (`ReceivedFileWarning`, hostile-input audit A5).
+    static func fileKindLine(name: String, declared: DeclaredMimeType) -> String {
+        let fileExtension = (name as NSString).pathExtension.uppercased()
+        switch ReceivedFileWarning.of(name: SafeFileName(untrusted: name, sniffedExtension: .unknown), declared: declared) {
+        case .runs(let kind): return L10n.timelineFileRunsKind(kind: kind)
+        case .typeDiffers(let kind, let declared): return L10n.timelineFileTypeDiffersKind(kind: kind, declared: declared)
+        case nil: return fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension
+        }
+    }
+
+    /// A received location's card (DESIGN C42): the file card's box and 40 pt tile with `location.fill`, the sender's
+    /// description in `fileCardTitle`, the coordinates and accuracy in `fileCardDetail`, and Open in Maps in the link
+    /// colour at the trailing end, the row's inline action, which reaches the Maps app only when pressed.
+    private static func locationCard(_ card: LocationCard, top: CGFloat, textWidth: CGFloat, locale: Locale, into drawing: inout RowDrawing) {
+        let leading = TimelineRowMetrics.textLeading
+        let box = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
+        drawing.marks.append(RowMark(frame: box, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
+        let tile = NSRect(x: box.minX + 10, y: box.minY + 10, width: 40, height: 40)
+        drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .fileTileGeneric, edge: nil)))
+        drawing.marks.append(RowMark(frame: tile, shape: .symbol(.locationFill, size: 17, weight: .regular, colour: .onPrimary)))
+        let textX = tile.maxX + 12
+        let title = L10n.actionOpenInMaps()
+        let font = RowLineStyle.failure.font
+        let buttonWidth = min(ceil(measure(title, font: font)) + 2, max(box.maxX - 12 - textX, 0))
+        let buttonHeight = ceil(font.ascender - font.descender) + 3
+        let button = NSRect(x: box.maxX - 12 - buttonWidth, y: box.midY - buttonHeight / 2, width: buttonWidth, height: buttonHeight)
+        let linesWidth = max(button.minX - 8 - textX, 0)
+        drawing.lines.append(RowLine(text: card.title, frame: NSRect(x: textX, y: box.minY + 11, width: linesWidth, height: 19), style: .fileTitle))
+        drawing.lines.append(RowLine(text: card.detail(locale: locale), frame: NSRect(x: textX, y: box.minY + 31, width: linesWidth, height: 17), style: .fileName))
+        drawing.inlineAction = InlineFix(action: .openInMaps, title: title, frame: button)
     }
 
     /// The fill of a file card's 40 pt tile, by file type as Slack colours it, never the system accent: a PDF's
@@ -526,7 +568,7 @@ nonisolated package enum TimelineRowLines {
         }
         // The words never give way below their first phrase ("Not delivered", "Not sent"): in a column too narrow for it
         // and the controls, the inline fix leaves the line first, then Delete; both stay in the glyph's fix menu.
-        let head = text.components(separatedBy: " · ").first ?? text
+        let head = Self.firstPhrase(of: text)
         let least = min(ceil(measure(head, font: font)) + 1, textWidth)
         var inlineFix = fixes?.inline
         var deletes = fixes?.actions.contains(.deleteUnsent) == true
@@ -564,6 +606,18 @@ nonisolated package enum TimelineRowLines {
             delete = inline(.deleteUnsent, title: L10n.timelineFixDelete())
         }
         drawing.failure = FailureControls(fix: fix, delete: delete, glyph: glyph)
+    }
+
+    /// The first phrase of a failure line's words, which never gives way: the words before " · " ("Not delivered"), or
+    /// the first sentence of words written as sentences ("Not sent. There was no connection for over an hour.").
+    static func firstPhrase(of text: String) -> String {
+        if let dot = text.range(of: " · ") {
+            return String(text[..<dot.lowerBound])
+        }
+        if let stop = text.range(of: ". ") {
+            return String(text[..<stop.upperBound]).trimmingCharacters(in: .whitespaces)
+        }
+        return text
     }
 
     /// The title line of a cancelled upload's notice.

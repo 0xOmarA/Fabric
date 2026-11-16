@@ -3,11 +3,13 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Released payloads of the E2EE core's intent kinds decode in this build through the registry's versioned
 /// decoder (backbone 4.2, attack R3-INTEGRITY-10): a row the other role's build wrote still runs here.
+@Suite(.scratchDirectory)
 struct CoreIntentFixtureTests {
     /// One released payload.
     struct Fixture: Sendable, CustomTestStringConvertible {
@@ -43,9 +45,9 @@ struct CoreIntentFixtureTests {
 
     /// Each released payload decodes at version 1 into the value it encodes back to.
     @Test(arguments: released)
-    func releasedPayloadDecodesAtVersionOne(_ fixture: Fixture) throws {
+    func releasedPayloadDecodesAtVersionOne(_ fixture: Fixture) async throws {
         // Arrange
-        let kinds = try Self.registry()
+        let kinds = try Self.registry(readers: try await CryptoStore.fresh().readers())
 
         // Act
         let decoded = kinds.decodeFixture(kind: fixture.kind, version: try PayloadVersion(1), payload: Array(fixture.json.utf8))
@@ -58,8 +60,8 @@ struct CoreIntentFixtureTests {
         #expect(payload.jsonValue() == (try JSONDocument.parse(Array(fixture.json.utf8)).root.value()))
     }
 
-    /// The registry of the five kinds.
-    private static func registry() throws -> IntentKindRegistry {
+    /// The registry of the five kinds, the to-device kind reading trust through `readers`.
+    private static func registry(readers: ReaderPool) throws -> IntentKindRegistry {
         let own = OwnDevice(user: try UserId("@a:x.test"), device: try DeviceId("A"), account: try AccountKey("00000000000000000000000000000000"))
         let sender = UnreachableServer()
         let custody = OpenCustody()
@@ -67,7 +69,7 @@ struct CoreIntentFixtureTests {
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(QueryKeysKind(device: own, sender: sender))
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
-        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
+        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: readers))
         try kinds.register(
             RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         return kinds

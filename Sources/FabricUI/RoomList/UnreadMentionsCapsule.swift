@@ -32,10 +32,12 @@ nonisolated package enum UnreadMentionsDirection: Sendable, Equatable {
 /// The "Unread mentions" capsule ([C34]'s list capsule, 3.4.8): a 28 pt glass capsule centred at the bottom of the
 /// list pane, 8 pt above it, with `arrow.down` or `arrow.up` before the words, its glass tinted with the count pills'
 /// lilac as Slack's capsule is (`sidebar/041`, `sidebar/042`). A click scrolls the nearest row with an unread mention
-/// into view and leaves the selection alone.
+/// into view and leaves the selection alone. The pointing hand shows over it, and keyboard focus draws the system's ring
+/// along the capsule's shape (3.32.5: glass controls take the system ring along their shape), from the button over it
+/// (`UnreadMentionsCapsuleButton`).
 package final class UnreadMentionsCapsule: NSGlassEffectView {
     /// The button over the capsule: it takes the click, focus and VoiceOver.
-    package let button = KeyStopButton(title: "", target: nil, action: nil)
+    package let button = UnreadMentionsCapsuleButton()
     /// The words.
     private let title = NSTextField(labelWithString: L10n.listUnreadMentions())
     /// The arrow before the words.
@@ -75,8 +77,6 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
         title.hideFromVoiceOver()
         arrow.imageScaling = .scaleNone
         arrow.hideFromVoiceOver()
-        button.isBordered = false
-        button.isTransparent = true
         show(.below)
     }
 
@@ -132,6 +132,47 @@ package final class UnreadMentionsCapsule: NSGlassEffectView {
         title.frame = TextFieldPadding.frame(
             around: CGRect(x: x, y: ((bounds.height - words.height) / 2).rounded(), width: words.width.rounded(.up), height: words.height.rounded(.up)))
         button.frame = bounds
+    }
+}
+
+/// The button over the "Unread mentions" capsule: it draws nothing of its own (the capsule's glass and lilac show
+/// through), takes the click, the keyboard and VoiceOver, shows the pointing hand (`KeyStopButton`), and draws the
+/// system's focus ring round the capsule's shape rather than round a rectangle. A borderless button with no title or
+/// image draws nothing, unlike a transparent one, which also drops the ring. It acts on the first click from another
+/// app: it only scrolls the list.
+package final class UnreadMentionsCapsuleButton: KeyStopButton {
+    /// A button the capsule sizes.
+    package init() {
+        super.init(frame: .zero)
+        title = ""
+        isBordered = false
+        setButtonType(.momentaryChange)
+        imagePosition = .noImage
+        focusRingType = .exterior
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Nothing of the button's own: no bezel, title or highlight over the capsule.
+    override package func draw(_ dirtyRect: NSRect) {}
+
+    /// The ring's shape: the whole capsule.
+    override package var focusRingMaskBounds: NSRect {
+        bounds
+    }
+
+    /// The capsule's shape, which the system draws its focus ring round.
+    override package func drawFocusRingMask() {
+        Self.shape(in: bounds).fill()
+    }
+
+    /// A capsule filling `rect`.
+    package static func shape(in rect: NSRect) -> NSBezierPath {
+        let radius = rect.height / 2
+        return NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
     }
 }
 

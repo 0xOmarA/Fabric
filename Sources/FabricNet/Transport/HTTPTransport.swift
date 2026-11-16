@@ -25,6 +25,16 @@ package protocol TransportObserver: AnyObject, Sendable {
     func transportSent(totalBytes: Int64)
     /// The exchange ended; called exactly once.
     func transportFinished(_ completion: TransportCompletion)
+    /// Whether Fabric has decided to cancel the exchange (a deadline, a bound, its last caller leaving): a transport
+    /// that delivers a body before it has returned the exchange's handle stops delivering once this is true, as a
+    /// cancelled URL-loading task stops. URL loading itself never delivers that early and does not read it.
+    var cancelling: Bool { get }
+}
+
+/// An observer that never cancels on its own.
+extension TransportObserver {
+    /// Never.
+    package var cancelling: Bool { false }
 }
 
 /// Cancels a started exchange; the transport then completes it with `.cancelled`.

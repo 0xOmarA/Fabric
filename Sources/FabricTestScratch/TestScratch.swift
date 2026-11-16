@@ -42,6 +42,16 @@ package enum TestScratch {
         try process().makeFolder(labelled: label, in: folder())
     }
 
+    /// The name of a new user defaults domain for one test, inside the innermost enclosing scope: the absolute path of
+    /// a file in a new folder there, which `UserDefaults(suiteName:)` takes as the domain's own property list. Nothing
+    /// of it reaches `~/Library/Preferences`, and it is deleted with the scope, also when the test fails. A domain
+    /// named like `fabric.tests.<UUID>` is written by `cfprefsd` to `~/Library/Preferences`, and removing it
+    /// (`removePersistentDomain(forName:)`, `defaults delete`) leaves its empty file there for good: over 1,300 such
+    /// files were found on 2026-11-15. Every test that needs a real `UserDefaults` of its own takes its name here.
+    package static func newDefaultsDomain(named label: String) throws(ScratchFailure) -> String {
+        try newFolder(named: label).appending(path: "defaults").path(percentEncoded: false)
+    }
+
     /// This process's own folder under the root, claimed (and the root swept) on first use.
     ///
     /// Files of one test belong in scope folders. This folder is for what lives as long as the process: the

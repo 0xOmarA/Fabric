@@ -32,6 +32,11 @@ struct KnownCredentials: Sendable {
         self.schedule = schedule
     }
 
+    /// The same cache after the refused refresh token was forgotten (`CredentialsRecord.forgetRefreshToken`).
+    func withoutRefreshToken() -> KnownCredentials {
+        KnownCredentials(generation: generation, refresh: .notRefreshable, refreshState: .refused, schedule: schedule)
+    }
+
     /// The same cache with `refresh_state = inFlight` committed.
     func markedInFlight() -> KnownCredentials {
         KnownCredentials(generation: generation, refresh: refresh, refreshState: .inFlight, schedule: schedule)
@@ -96,4 +101,43 @@ enum SessionStanding: Sendable {
     case open
     /// The server ended it; every later call answers the same end without a request.
     case ended(SessionEnd)
+}
+
+/// The last generation a refused request led this refresher to commit, until a request with it is accepted or a
+/// proactive refresh replaces it.
+enum ReactiveRefresh: Sendable, Equatable {
+    /// None: the stored pair came from a sign-in, a proactive refresh or another owner.
+    case none
+    /// This generation was committed because a request with the one before it was refused; `refusedInARow` generations
+    /// before it had been refused the same way, each before any request with it was accepted.
+    case committed(CredentialGeneration, refusedInARow: Int)
+}
+
+/// The pause after a refresh that failed transiently: a growing pace on the refresher's continuous clock (EI 1.10, the
+/// central retry policy's `mustSucceed` backoff without jitter, or the server's `Retry-After`), so a refresh never asks a
+/// failing server faster than the pace whatever triggered it, and the stored token is used meanwhile. A network that is
+/// down, a refresh cut off by its caller and every other outcome end the pause: a request waits for the network itself.
+enum RefreshPace: Sendable, Equatable {
+    /// No pause.
+    case clear
+    /// Until this reading, after this many transient failures in a row, the last one being this failure.
+    case until(ClockReading, after: RetryAttempt, failure: NetworkFailure)
+
+    /// The pace after a refresh ended with `outcome` at `now`.
+    func after(_ outcome: RefreshOutcome, at now: ClockReading) -> RefreshPace {
+        guard case .retryLater(let failure) = outcome, let failureClass = failure.failureClass else {
+            return .clear
+        }
+        let attempt: RetryAttempt =
+            switch self {
+            case .clear: .first
+            case .until(_, let previous, _): previous.next
+            }
+        switch RetryPolicy.decide(failureClass, profile: .mustSucceed, attempt: attempt, idempotency: .requiresVerification, jitter: .none) {
+        case .retry(let delay), .verifyThenRetry(let delay):
+            return .until(now.advanced(by: delay), after: attempt, failure: failure)
+        case .waitForConnectivity, .waitForCredentials, .park, .giveUp, .interpretRejection, .abandonOwnership, .failAsLocalFault:
+            return .clear
+        }
+    }
 }

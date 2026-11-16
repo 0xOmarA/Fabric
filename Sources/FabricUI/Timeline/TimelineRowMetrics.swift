@@ -97,6 +97,8 @@ nonisolated package enum TimelineRowMetrics {
         case .outgoing: .echo
         case .media(let media) where media.kind == .file || media.kind == .audio: .file
         case .media(let media): .media(MediaReservation.box(for: media.media.info?.size ?? .absent))
+        // A location whose `geo_uri` reads as a position is a card like a file's; any other shows its description alone.
+        case .location(let location) where LocationCard(location) != nil: .file
         case .location, .poll, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
         case .gap: .gap
         case .daySeparator: .daySeparator
@@ -228,6 +230,9 @@ nonisolated package enum TimelineRowMetrics {
     /// Whether `item` is an own message that was blocked or failed, which shows the failure line under it wherever it
     /// sits (DESIGN 3.12.1).
     private static func failed(_ item: TimelineItem) -> Bool {
+        if SendingFixes.heldWords(of: item) != nil {
+            return true
+        }
         guard case .outgoing(let echo) = item.content else {
             return false
         }
@@ -275,7 +280,7 @@ nonisolated package enum TimelineRowKind: Hashable {
     case echo
     /// An image, video or sticker with the box it reserves.
     case media(DisplayBox)
-    /// A file or an audio clip, drawn as a card.
+    /// A file, an audio clip or a location, drawn as a card.
     case file
     /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location or a poll.
     case notice

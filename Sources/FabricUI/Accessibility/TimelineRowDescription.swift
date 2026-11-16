@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
 internal import FabricStrings
+internal import FabricTextLayout
 internal import FabricWork
 package import FabricSync
 package import Foundation
@@ -26,9 +27,10 @@ package struct TimelineRowDescription {
     /// The actions, in menu order.
     package let actions: [TimelineRowAction]
 
-    /// The description of `item` in `context`.
-    package init(item: TimelineItem, context: TimelineRowContext) {
-        label = Self.label(of: item, context: context)
+    /// The description of `item` in `context`, its spoilers read as `spoilers` says (revealed only once the person
+    /// revealed every spoiler of the message).
+    package init(item: TimelineItem, context: TimelineRowContext, spoilers: SpoilerSpeech = .hidden) {
+        label = Self.label(of: item, context: context, spoilers: spoilers)
         actions = TimelineRowAction.available(for: item, in: context)
     }
 
@@ -37,6 +39,9 @@ package struct TimelineRowDescription {
     /// nil for a row without a failure line. A cancelled upload's notice is heard the same way: its title, then its
     /// explanation.
     package static func failureLineLabel(of item: TimelineItem) -> String? {
+        if let held = heldLabel(of: item) {
+            return held
+        }
         guard case .outgoing(let echo) = item.content else {
             return nil
         }
@@ -51,6 +56,22 @@ package struct TimelineRowDescription {
         return reason.isEmpty ? head : head + ", " + reason
     }
 
+    /// What VoiceOver hears of a send held for want of a connection (DESIGN 3.12.3), an unsent message's or a message's
+    /// held reaction, edit or deletion: the line's sentences, then the fix menu's reason ("Not sent. There was no
+    /// connection for over an hour. Fabric held this message. It goes only if you choose Send Now."); nil otherwise.
+    static func heldLabel(of item: TimelineItem) -> String? {
+        let words: String
+        if let held = SendingFixes.heldWords(of: item) {
+            words = held
+        } else if case .outgoing(let echo) = item.content, case .parked(.noConnection) = echo.queue, case .failure(let line) = SendingState(echo) {
+            words = line
+        } else {
+            return nil
+        }
+        let reason = SendingFixes.of(item)?.reasons.joined(separator: " ") ?? ""
+        return reason.isEmpty ? words : words + " " + reason
+    }
+
     /// The words structure and spoilers are announced with.
     package static var vocabulary: ProjectionVocabulary {
         ProjectionVocabulary(
@@ -59,7 +80,7 @@ package struct TimelineRowDescription {
     }
 
     /// The label of `item`.
-    private static func label(of item: TimelineItem, context: TimelineRowContext) -> String {
+    private static func label(of item: TimelineItem, context: TimelineRowContext, spoilers: SpoilerSpeech) -> String {
         if case .outgoing(let echo) = item.content {
             return echoLabel(of: item, echo: echo, context: context)
         }
@@ -77,7 +98,7 @@ package struct TimelineRowDescription {
             parts.append(words.context)
             parts.append(words.line)
         }
-        parts.append(text(of: item.content, context: context))
+        parts.append(text(of: item.content, context: context, spoilers: spoilers))
         // The name row's shield in words: VoiceOver hears the warning a sighted user sees (DESIGN 3.8.3). A collapsed
         // row's own text already says it.
         if case .fromUnverifiedDevice = item.content {
@@ -97,6 +118,9 @@ package struct TimelineRowDescription {
         if case .root(let replies, _) = header.thread {
             let count = Int(clamping: replies.shownCount)
             parts.append(count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
+        }
+        if let held = heldLabel(of: item) {
+            parts.append(held)
         }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -122,6 +146,9 @@ package struct TimelineRowDescription {
         case .notice(let title, let text):
             return title + " " + text
         case .failure(let words):
+            if let held = heldLabel(of: item) {
+                return held
+            }
             let reason = fixes?.reasons.joined(separator: " ") ?? words
             return words.hasPrefix(L10n.timelineNotSent()) ? L10n.a11yNotSent(reason: reason) : L10n.a11yNotDelivered(reason: reason)
         case .status(let words):
@@ -157,12 +184,19 @@ package struct TimelineRowDescription {
         }
     }
 
-    /// The text part of a row with a header: a message's accessibility projection, otherwise its summary.
-    private static func text(of content: TimelineItemContent, context: TimelineRowContext) -> String {
+    /// The text part of a row with a header: a message's accessibility projection, a location's description and
+    /// position as its card shows them (`LocationCard.spoken`), otherwise its summary.
+    private static func text(of content: TimelineItemContent, context: TimelineRowContext, spoilers: SpoilerSpeech) -> String {
+        if case .location(let location) = content {
+            return LocationCard.spoken(location, locale: context.locale)
+        }
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)
         }
-        return PlainProjection.text(of: message.document, for: .accessibility(vocabulary), names: context.names).revealForDisplay()
+        // A formula reads as drawn (DESIGN C41): its source when typeset, the fallback the row draws when it cannot be.
+        return PlainProjection.text(
+            of: message.document, for: .accessibility(vocabulary.reading(spoilers)), names: context.names, maths: .asDrawn(DrawnMaths())
+        ).revealForDisplay()
     }
 }
 
@@ -298,6 +332,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case loadMissing
     /// Send an unsent message again (Try Again, DESIGN 3.12.3).
     case tryAgain
+    /// Send a message held after an hour without a connection (Send Now, DESIGN 3.12.3): the same route as Try Again.
+    case sendNow
     /// Send a text message the server found too long as a text file (DESIGN 3.12.2).
     case sendAsFile
     /// Open the page an account-limit refusal points to (DESIGN 3.12.2).
@@ -325,6 +361,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case cancelUpload
     /// Remove the notice of an upload cancelled after its file reached the server, for good (DESIGN 3.11.8).
     case dismissNotice
+    /// Show a received location's place in the Maps app (Open in Maps, DESIGN C42), only when chosen.
+    case openInMaps
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -343,6 +381,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .report: L10n.messageMenuReport()
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
+        case .sendNow: L10n.timelineFixSendNow()
         case .sendAsFile: L10n.timelineFixSendAsFile()
         case .learnMore: L10n.timelineFixLearnMore()
         case .contactAdministrator: L10n.timelineFixContactAdministrator()
@@ -355,6 +394,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .open: L10n.actionOpen()
         case .cancelUpload: L10n.actionCancelUpload()
         case .dismissNotice: L10n.timelineFixDismiss()
+        case .openInMaps: L10n.actionOpenInMaps()
         }
     }
 
@@ -417,8 +457,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .edit: .account(.edit)
         case .delete: .account(.redact)
         case .report: .account(.report)
-        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open:
+        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+            .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -444,7 +484,13 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
             let save: [TimelineRowAction] = if case .media(let media) = item.content, media.kind != .sticker { [.saveToFile] } else { [] }
-            let open: [TimelineRowAction] = if case .media = item.content { [.open] } else { [] }
+            let open: [TimelineRowAction] =
+                switch item.content {
+                case .media: [.open]
+                // Open in Maps only on a position this app reads (`LocationCard`).
+                case .location(let location) where LocationCard(location) != nil: [.openInMaps]
+                default: []
+                }
             return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
@@ -461,9 +507,23 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             if let fixes = SendingFixes.of(item) {
                 return fixes.actions
             }
-            return (echo.body == nil ? [] : [.copy]) + (uploadCancellable(echo) ? [.cancelUpload] : [])
+            let upload = uploadCancellable(echo)
+            return (echo.body == nil ? [] : [.copy]) + (upload ? [.cancelUpload] : []) + (!upload && waitingDeletable(echo) ? [.deleteUnsent] : [])
         case .collapsedRun, .boundary, .daySeparator, .readMarker:
             return []
+        }
+    }
+
+    /// Whether `echo` is a message still waiting to be sent that Delete takes back with nothing reaching the server
+    /// (DESIGN 3.12.3): queued, waiting or sending while no request of it can have left this Mac (`OutgoingWithdrawal`). A
+    /// send that may have left is never removed silently, so it offers no Delete.
+    private static func waitingDeletable(_ echo: OutgoingEchoItem) -> Bool {
+        guard echo.withdrawal == .possible else {
+            return false
+        }
+        switch echo.phase {
+        case .queued, .waiting, .sending: return true
+        case .uploading, .sent, .blocked, .failed, .withdrawn: return false
         }
     }
 
@@ -535,8 +595,8 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _):
+            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true
         }
     }

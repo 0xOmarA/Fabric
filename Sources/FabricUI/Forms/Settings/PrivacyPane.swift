@@ -458,7 +458,7 @@ private struct BlockSheet: View {
         } footer: {
             Button(PrivacyCopy.cancel) { finish(nil) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(PrivacyCopy.cancel)
-            Button(PrivacyCopy.block) { finish(text) }.buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().keyboardShortcut(.defaultAction)
+            Button(PrivacyCopy.block) { finish(text) }.buttonStyle(PrefsButtonStyle(.destructive)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(PrivacyCopy.block).disabled(!(text.hasPrefix("@") && text.contains(":")))
         }
     }
@@ -765,10 +765,12 @@ private struct EncryptionCard: View {
                     row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
                 }
             }
-            HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 PrefsText(PrivacyCopy.messageKeys, role: .prefsLabel, colour: .fixed(.bodyText))
-                Spacer(minLength: 8)
-                ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
+                HStack(spacing: PrefsButtonRow.spacing) {
+                    ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
+                }
+                .padding(.top, PrefsStatusLine.buttonGap - 4)
             }
             if let policy = model.facts.sharingPolicy {
                 VStack(alignment: .leading, spacing: 4) {
@@ -797,19 +799,12 @@ private struct EncryptionCard: View {
                     isOn: Binding(get: { toggle.isOn }, set: { model.setKeyBackup($0) }))
                     .gated(availability(of: .recoveryAndBackup), .recoveryAndBackup)
             } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                        if let button = content.button {
-                            Spacer(minLength: 8)
-                            control(button)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
-                        if let button = content.button {
-                            control(button)
-                        }
+                // The sentence, then its button under it at the leading edge, as `PrefsStatusLine` lays out every
+                // other pane's and Slack's panes do (`preferences/045`).
+                VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
+                    PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    if let button = content.button {
+                        control(button)
                     }
                 }
             }
@@ -823,7 +818,7 @@ private struct EncryptionCard: View {
 
     /// A push button at `.regular` size, drawn disabled with the reason while the account is not offered its work.
     private func control(_ control: EncryptionControl) -> some View {
-        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(control.title)
+        Button(control.title) { run(control) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(control.title)
             .gated(availability(of: control.accountAction), control.accountAction)
     }
 
@@ -859,7 +854,7 @@ private struct EncryptionStatusStrip: View {
             VStack(alignment: .leading, spacing: 6) {
                 PrefsText(title, role: .prefsLabel, colour: .fixed(.bodyText))
                 ForEach(consequences, id: \.self) { PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText)) }
-                PrefsButtonRow([PrefsButton(SecurityCopy.decline) { actions.decline() }, PrefsButton(SecurityCopy.confirm) { actions.confirm() }])
+                PrefsButtonRow([PrefsButton(SecurityCopy.decline) { actions.decline() }, PrefsButton(SecurityCopy.confirm, reach: .others) { actions.confirm() }])
                     .padding(.top, 4)
             }
             .padding(.bottom, 12)
@@ -877,7 +872,7 @@ private struct EncryptionStatusStrip: View {
                     Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                 }
                 if let followUp {
-                    PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway) { actions.begin(followUp) }])
+                    PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])
                 } else {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }])
                 }
@@ -928,7 +923,7 @@ struct RepairSheet: View {
                 }
                 close()
             }
-            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty)
+            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty).firstClick(.others)
         }
     }
 
@@ -964,10 +959,10 @@ struct ResetBackupSheet: View {
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
-            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true)) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
                 .accessibilityLabel(SecurityCopy.resetWithoutKey)
             Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false)) }
-                .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
+                .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
                 .disabled(Self.action(typed: secret, withoutKey: false) == nil)
         }
     }

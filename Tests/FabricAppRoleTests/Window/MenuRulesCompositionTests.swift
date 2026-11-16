@@ -448,14 +448,18 @@ struct MenuRulesCompositionTests {
         }
     }
 
-    /// Shows the joined `room` and waits until the window's facts, the transcript's rows and the room's power rules are
-    /// all of that room, so nothing read for the room shown before it answers for it.
+    /// Shows the joined `room` and waits until the window's facts, the transcript's rows, the room's power rules and who a
+    /// call there would go to are all of that room, so nothing read for the room shown before it answers for it. The call
+    /// items read the last one (`canPerformCall`), which the window reads after the room opens: a sweep before it lands
+    /// reads them disabled for that moment (found under load, older server, a version 7 room).
     static func showJoined(_ room: RoomId, in open: OpenWindow) async {
         await open.openRoom(room)
         let window = open.window
+        let session = open.session
         await open.scene.settle {
             guard window.shownFacts?.room == room, window.timeline.model?.key.room == room, !window.timeline.displayed.isEmpty,
-                case .read(let capabilities) = window.timeline.shownRoomCapabilities, case .known = capabilities.powerReading
+                case .read(let capabilities) = window.timeline.shownRoomCapabilities, case .known = capabilities.powerReading,
+                case .known(room, _) = session.callPeer
             else {
                 return false
             }
@@ -481,7 +485,8 @@ struct MenuRulesCompositionTests {
     static func temporaryReason(ofTitle title: String) -> String? {
         let reasons: [String: String] = [
             L10n.menuBack(): "nothing back in the history", L10n.menuForward(): "nothing ahead in the history",
-            L10n.menuCallWindow(): "no call", L10n.menuFirstUnpinned(): "no favourites",
+            L10n.menuCallWindow(): "no call", L10n.menuAnswerCall(): "no call ringing", L10n.menuDeclineCall(): "no call ringing",
+            L10n.menuFirstUnpinned(): "no favourites",
             L10n.menuEditLastMessage(): "no own message", L10n.menuJumpToFirstUnread(): "nothing unread",
             L10n.menuJumpToDate(): "its responder is W14.5's", L10n.menuPreviousConversation(): "the first conversation",
             L10n.menuNextConversation(): "the last conversation",

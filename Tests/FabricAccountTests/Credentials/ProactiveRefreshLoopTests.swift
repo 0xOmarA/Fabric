@@ -38,6 +38,29 @@ struct ProactiveRefreshLoopTests {
         #expect(afterQuietTime == 1)
     }
 
+    /// A due token whose refresh answers that the session ended is asked for once: the timer then waits for the next
+    /// moment instead of asking again at once, so an ended session never spins.
+    @Test func aRefreshThatEndedTheSessionIsAskedForOnce() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let target = EndedRefreshTarget()
+        let timer = ProactiveRefreshTimer(refresher: target, time: time.timeSource)
+        let moments = TrackedStream<RefreshMoment>.makeStream()
+        let run = time.activity.root("test.timer") { await timer.run(moments.stream) }
+        await time.settle()
+
+        // Act
+        moments.continuation.yield(.firstSegmentCommitted)
+        await time.settle()
+        await time.advance(by: .seconds(60))
+        let asked = await target.refreshes
+        moments.continuation.finish()
+        await run.value
+
+        // Assert
+        #expect(asked == 1)
+    }
+
     /// Between `willSleep` and the next wake a due token is never refreshed, even after its first segment and a long
     /// wait; after the wake the first segment must commit again before it is.
     @Test func aDueTokenIsNotRefreshedFromWillSleepUntilTheFirstSegmentAfterTheWake() async {
@@ -103,6 +126,31 @@ struct ProactiveRefreshLoopTests {
 
 /// A refresh target whose token phase the test sets: it counts the refreshes the timer asks for, and a refresh leaves
 /// the token an hour from due. When given a latch, every read of the phase passes it first.
+/// A target whose session the server ended: its token stays due and every refresh answers the end. After five asks it
+/// stops being due, so a timer that asks again at once ends its run with five asks counted instead of spinning.
+private actor EndedRefreshTarget: RefreshTarget {
+    /// The schedule changes, which never yield.
+    private let schedules = TrackedStream<TokenSchedule>.makeStream()
+    /// The refreshes the timer asked for.
+    private(set) var refreshes = 0
+
+    /// Due until the fifth ask.
+    func phase() -> TokenPhase {
+        refreshes < 5 ? .due : .unscheduled
+    }
+
+    /// Counts the ask and answers the session's end.
+    func refreshIfDue() -> ProactiveAttempt {
+        refreshes += 1
+        return .attempted(.ended(.softLoggedOut(.serverRequested)))
+    }
+
+    /// The stream that never yields.
+    nonisolated func scheduleChanges() -> TrackedStream<TokenSchedule> {
+        schedules.stream
+    }
+}
+
 private actor CountingRefreshTarget: RefreshTarget {
     /// The phase the next read answers.
     private var current: TokenPhase

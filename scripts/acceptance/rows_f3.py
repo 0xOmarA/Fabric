@@ -224,9 +224,12 @@ class Answer:
 class Tools:
     """The approved client, one call per tool, each call kept for the evidence."""
 
-    def __init__(self, t: Row, client: Any, client_error: Optional[type] = None):
+    def __init__(self, t: Row, client: Any, client_error: Optional[type] = None, answer_ask: Optional[Any] = None):
         self.t = t
         self.client = client
+        # Answers an ask in the app's window (Settings › Agents' ask card): a program asks before it does what other
+        # people see, by default, so a write that waits for approval is allowed there, as the person would.
+        self.answer_ask = answer_ask
         # The client's own error for a call the SDK reported as failed (a protocol error), which is the call's answer.
         self.client_error = client_error
         self.calls: List[Answer] = []
@@ -255,7 +258,15 @@ class Tools:
         answer = self.ok(name, **arguments)
         report = answer
         deadline = time.monotonic() + timeout
+        asked = False
         while report.get("state") in ("queued", "running", "waiting"):
+            approval = report.get("approval") or {}
+            if approval.get("state") == "waiting_for_approval" and not asked:
+                if self.answer_ask is None:
+                    raise Fail(f"{name}({shown(arguments)}) waits for the user's approval and the row cannot answer it")
+                self.t.note(f"{name} waited for approval (lapses at {approval.get('expires_at')}); allowing it in the window")
+                self.answer_ask()
+                asked = True
             if time.monotonic() > deadline:
                 raise Fail(f"{name}({shown(arguments)}) was still {report.get('state')} after {timeout:g} s "
                            f"({report.brief()})")
@@ -290,6 +301,27 @@ def event(reader: matrix.User, room: str, event_id: str) -> Optional[Dict[str, A
 def bodies_from(reader: matrix.User, room: str, sender: str) -> List[str]:
     return [e.get("content", {}).get("body") for e in events(reader, room)
             if e.get("sender") == sender and e.get("type") == "m.room.message"]
+
+
+# Seconds a send is left to settle before its copies are counted: a second copy the app makes (a resend after a lost
+# answer) arrives after the first.
+SETTLE_S = 15
+
+
+def settled_events(t: Row, reader: matrix.User, room: str, sender: str, before: set) -> List[Dict[str, Any]]:
+    """`sender`'s events in `room` that are not in `before` (event ids), read once `SETTLE_S` seconds have passed with
+    no new one arriving, so a late second copy is counted."""
+    def new() -> List[Dict[str, Any]]:
+        return [e for e in events(reader, room) if e.get("sender") == sender and e.get("event_id") not in before
+                and e.get("type") not in ("m.room.member", "m.reaction")]
+    seen = new()
+    quiet = time.monotonic()
+    while time.monotonic() - quiet < SETTLE_S:
+        time.sleep(1)
+        now = new()
+        if len(now) != len(seen):
+            seen, quiet = now, time.monotonic()
+    return seen
 
 
 def initial_sync(user: matrix.User) -> Dict[str, Any]:
@@ -409,7 +441,7 @@ def f3(t: Row) -> None:
     # F3_APPROVE="Read and Send" approves that scope in the sheet itself and skips the Read Only part.
     approve_scope = os.environ.get("F3_APPROVE", "Read Only")
     mcp_client.approve(t, app, client, approve_scope)
-    tools = Tools(t, client, getattr(mcp_client, "ClientError", None))
+    tools = Tools(t, client, getattr(mcp_client, "ClientError", None), answer_ask=lambda: mcp_client.answer_ask(t, app))
     scope = {"access": "read" if approve_scope == "Read Only" else "read_and_send"}  # what list_accounts must say
     failures: List[str] = []
 
@@ -630,11 +662,12 @@ def f3(t: Row) -> None:
         sent_handle.append(report["operation"])
         event_id = (report.get("outcome") or {}).get("event_id")
         t.wait("the message on the server", lambda: text in bodies_from(bob, plain, alice.user_id), 60)
-        # Room for a second copy to land before counting.
+        # Room for a second copy to land before counting: the proxy's own repeat answered, then SETTLE_S quiet seconds
+        # for one the app makes.
         t.wait("any copy the proxy made to be answered", lambda: not proxy.duplicated or all(
             d["status"] for d in proxy.duplicated), 30)
-        copies = [e for e in events(bob, plain) if e.get("sender") == alice.user_id
-                  and e.get("content", {}).get("body") == text]
+        copies = [e for e in settled_events(t, bob, plain, alice.user_id, set())
+                  if e.get("content", {}).get("body") == text]
         if len(copies) != 1 or copies[0]["event_id"] != event_id:
             raise Fail(f"the server holds “{text}” {len(copies)} times ({[c['event_id'] for c in copies]}); the "
                        f"operation's outcome names {event_id}" + (f"; the proxy repeated {proxy.duplicated}"
@@ -649,11 +682,19 @@ def f3(t: Row) -> None:
 
     def send_secret() -> str:
         text = f"F3 secret send {secrets.token_hex(4)}"
+        before = {e.get("event_id") for e in events(bob, secret)}
         report = tools.settled("send_message", conversation=secret, markdown=text)
         event_id = (report.get("outcome") or {}).get("event_id")
         held = event(bob, secret, event_id) if event_id else None
         if not held or held.get("type") != "m.room.encrypted" or text.encode() in json.dumps(held).encode():
             raise Fail(f"the server holds {event_id} as {held and held.get('type')}, not encrypted")
+        # Every new event from alice, not only the one the outcome names: a second copy in clear would pass otherwise.
+        hers = settled_events(t, bob, secret, alice.user_id, before)
+        if [e.get("event_id") for e in hers] != [event_id] or any(
+                e.get("type") != "m.room.encrypted" or text in json.dumps(e) for e in hers):
+            raise Fail(f"{SETTLE_S} s after the send the server holds {len(hers)} new event(s) from alice in the "
+                       f"encrypted room: {[(e.get('event_id'), e.get('type')) for e in hers]}; only {event_id}, "
+                       f"encrypted and without the text, may be there")
 
         def decrypted() -> bool:
             nio.call(peer, "sync_once", timeout_ms=0)
@@ -692,8 +733,15 @@ def f3(t: Row) -> None:
                 or not all(h and h.get("sender") == alice.user_id for h in held):
             raise Fail(f"the second message_person answered {second.brief()}; the server: rooms with carol "
                        f"{rooms_shared(alice, carol)}, events {[(h or {}).get('type') for h in held]}")
+        # A new chat is encrypted from its first message (MessagePersonToolTests): both events m.room.encrypted, with
+        # no body and neither text anywhere in them.
+        clear = [(h or {}).get("event_id") for h in held if (h or {}).get("type") != "m.room.encrypted"
+                 or "body" in (h or {}).get("content", {}) or first_text in json.dumps(h) or second_text in json.dumps(h)]
+        if clear:
+            raise Fail(f"message_person's messages to carol are not both encrypted: {[(h or {}).get('type') for h in held]}"
+                       f"; in clear or with a body: {clear}")
         return f"created {chat_id} (one invitation to carol, is_direct), then reused it; both messages " \
-               f"{ids} are in it on the server"
+               f"{ids} are in it on the server as m.room.encrypted, neither text in clear"
 
     if writes:
         tool("message_person", new_person)

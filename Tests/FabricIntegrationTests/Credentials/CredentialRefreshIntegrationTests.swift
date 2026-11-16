@@ -296,7 +296,8 @@ struct CredentialRefreshIntegrationTests {
 
     /// 503, an HTML 502 and a connection dropped after forwarding at the token endpoint never end the session:
     /// the first two are `retryLater` with the session `active` and the tokens kept; the dropped answer is
-    /// resent at once with the same refresh token and tuwunel's grace reissues it (C58, R1-P12).
+    /// resent at once with the same refresh token and tuwunel's grace reissues it (C58, R1-P12). Each attempt comes
+    /// after the pause the failure before it set: 2 s, then 4 s on the owner's clock.
     @Test func tokenEndpointTransientFailuresNeverEndSession() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
@@ -309,11 +310,13 @@ struct CredentialRefreshIntegrationTests {
             // Act
             let unavailable = await refresher.refresh(after: .initial)
             let stageAfter503 = try await fixture.stage()
+            await fixture.ownerClocks.advance(by: .seconds(2))
             _ = try await fixture.proxy.addRule(
                 token, .replace(ReplacementResponse(status: 502, body: .text("<html>Bad Gateway</html>"), contentType: "text/html"), forward: .never),
                 times: 1)
             let badGateway = await refresher.refresh(after: .initial)
             let rowAfterFailures = try await fixture.row()
+            await fixture.ownerClocks.advance(by: .seconds(4))
             _ = try await fixture.proxy.addRule(token, .dropAfterForward, times: 1)
             let dropped = await refresher.refresh(after: .initial)
             let owner = await fixture.whoami()
@@ -402,6 +405,79 @@ struct CredentialRefreshIntegrationTests {
             #expect(kept.generation == before.generation)
             #expect(outcome == .resumed(try before.generation.next()))
             #expect(try resumed.get().deviceId == fixture.session.deviceId)
+            #expect(try await fixture.stage() == .active)
+        }
+    }
+
+    /// Sign In Again whose device check fails once (audits once-and-order-4 A-4): the soft-logged-out account signs in
+    /// again with OAuth for its own device, and the proxy answers the first `/keys/query` of the continuity check with 502.
+    /// The check goes again 2 s later on the executor's clock, passes, and the same device continues; nothing was logged
+    /// out or revoked, and tuwunel still lists the device with the keys it uploaded before.
+    @Test func signInAgainWhoseDeviceCheckFailsOnceKeepsTheDeviceAndItsKeys() async throws {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
+            fixture in
+            // Arrange
+            let keys = DeviceIdentityKeys(ed25519: "a4EdKey", curve25519: "a4CurveKey")
+            _ = try await fixture.coordinator.send(
+                UploadKeys(request: UploadKeysRequest(deviceKeys: try Self.deviceKeys(fixture.session, keys))), scope: fixture.scope,
+                options: SendOptions(trace: .random()))
+            let before = try await fixture.row()
+            try await fixture.expire(before.access)
+            try await fixture.expireRefreshGrant()
+            _ = await fixture.whoami()
+            guard case .found(let registered) = try await fixture.registry.account(fixture.account) else {
+                Issue.record("the registry lost the account")
+                return
+            }
+            let pauses = ManualTimeSource()
+            let flows = SignInFlows(
+                sender: fixture.coordinator, authenticator: fixture.browser, channel: .tests, estimate: ServerClockEstimate(time: pauses.timeSource),
+                time: pauses.timeSource, jitter: .none)
+            let refresher = try fixture.owner.refresher
+            let mark = try await fixture.proxy.logMark()
+            _ = try await fixture.proxy.addRule(
+                .exactPath("/_matrix/client/v3/keys/query", method: .post),
+                .replace(ReplacementResponse(status: 502, body: .text("<html>Bad Gateway</html>"), contentType: "text/html"), forward: .never), times: 1)
+
+            // Act
+            let work = Task { () async -> Result<ReauthOutcome, ReauthFailure> in
+                do throws(ReauthFailure) {
+                    return .success(
+                        try await flows.reauthenticate(registered, with: .oauth(fixture.metadata), keys: keys, refresher: refresher, registry: fixture.registry))
+                } catch {
+                    return .failure(error)
+                }
+            }
+            let driver = Task { () async -> Duration? in
+                guard await pauses.continuous.sleepers(atLeast: 1) == .reached, let next = pauses.continuous.nextDeadline else {
+                    return nil
+                }
+                await pauses.advance(by: next.after)
+                return next.after
+            }
+            let outcome = await work.value
+            driver.cancel()
+            let pause = await driver.value
+            let log = try await fixture.proxy.log(since: mark)
+            let resumed = await fixture.whoami()
+            let token = try await fixture.row().access
+            let listed = try await HarnessHTTP(baseURL: fixture.server.serverURL).send(
+                RawAdminRequest(
+                    method: .post, path: "/_matrix/client/v3/keys/query",
+                    body: ["device_keys": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(fixture.session.userId.rawValue), value: [])]))]),
+                bearer: token.revealForAuthorizationHeader()
+            ).requiring(status: 200..<300, path: "keys/query").document().root
+            let device = fixture.session.deviceId.rawValue
+            let deviceKeys = try listed.member("device_keys").member(JSONKey(fixture.session.userId.rawValue)).member(JSONKey(device)).member("keys")
+
+            // Assert
+            #expect(outcome == .success(.resumed(try before.generation.next())))
+            #expect(pause == .seconds(2))
+            #expect(log.filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/keys/query" }.map(\.status) == [502, 200])
+            #expect(log.filter { $0.path.hasSuffix("/logout") || $0.path.contains("revoke") }.isEmpty)
+            #expect(try resumed.get().deviceId == fixture.session.deviceId)
+            #expect(try deviceKeys.decode(String.self, at: JSONKey("ed25519:\(device)")) == keys.ed25519)
+            #expect(try deviceKeys.decode(String.self, at: JSONKey("curve25519:\(device)")) == keys.curve25519)
             #expect(try await fixture.stage() == .active)
         }
     }

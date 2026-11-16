@@ -21,7 +21,7 @@ enum AnnotationsGeneric {
         try GenericCaseSlots.required()
         try await GenericWorlds.with(toolCase, test: test, file: file) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend, era: era)
+            let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
 
             // Act
             let findings = try await kit.annotationFindings(of: toolCase, client: client)

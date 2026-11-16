@@ -97,7 +97,7 @@ extension MainWindowController: MenuCommandHandling {
             lockedSlots.state == .active && selectedRowOffers(.react)
         case .startVoiceCall, .startVideoCall, .shareMyScreen:
             lockedSlots.state == .active && canPerformCall(command)
-        case .showCallWindow:
+        case .showCallWindow, .answerCall, .declineCall:
             canPerformCall(command)
         case .togglePin, .toggleLowPriority, .toggleAlerts:
             lockedSlots.state == .active && menuRules.isEnabled(command)
@@ -156,7 +156,7 @@ extension MainWindowController: MenuCommandHandling {
         case .replyInThread: messageTimeline.replyInThreadToMessage(nil)
         case .react: messageTimeline.reactToMessage(nil)
         case .help: openHelp()
-        case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow: performCall(command)
+        case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow, .answerCall, .declineCall: performCall(command)
         }
     }
 
@@ -451,7 +451,7 @@ extension MainWindowController: MenuCommandHandling {
                 case .unavailable: .unavailable
                 }
             let actions = RoomInfoActions(
-                invite: { [weak self] room in self?.presentInvite(to: room) }, gallery: { [weak self] room in self?.showGallery(of: room) },
+                invite: { [weak self] room in self?.presentInvite(to: room) },
                 report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
             let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
             self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions, chooser: self.parts.chooser))
@@ -659,8 +659,7 @@ extension MainWindowController: MenuCommandHandling {
         let jump = timeline.searchJump
         // A change of appearance never scrolls the conversation: it opens again where the user was reading.
         timeline.keepReadingPlace(of: model)
-        timeline.hide()
-        timeline.show(model, history: session.surface.pagination)
+        timeline.showAgain(model, history: session.surface.pagination)
         timeline.restoreSearchJump(jump)
     }
 
@@ -674,8 +673,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let jump = timeline.searchJump
-        timeline.hide()
-        timeline.show(model, history: session.surface.pagination)
+        timeline.showAgain(model, history: session.surface.pagination)
         timeline.restoreSearchJump(jump)
     }
 

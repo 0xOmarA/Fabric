@@ -12,7 +12,7 @@ import Testing
 /// `FABRIC_WINDOW_SCREEN=builtin` and the Mac's built-in display to the right of the external one, a window that would
 /// open on the external display already has its built-in frame when it is asked to show. A window ordered front while
 /// Fabric is not the active app becomes neither key nor main, so nothing else would move it before it showed on the
-/// external display. The account's windows (View Source, a gallery, the media viewers) open through the account's
+/// external display. The account's windows (View Source, verification, the media viewers) open through the account's
 /// scope; Settings and Help through the window's presentation (`SurfacePresentation.orderFront`, whose on-screen half
 /// places). The scope's windows here are recorders that note their frame when asked to show and never reach the window
 /// server.
@@ -46,23 +46,23 @@ struct WindowScreenShowTests {
         return ShownFrameRecorder(window: window)
     }
 
-    /// A View Source window and a gallery the account's scope opens are on the built-in display when they are asked to
-    /// show, and so is the gallery opened again after it was left on the external display.
+    /// A View Source window and a verification window the account's scope opens are on the built-in display when they
+    /// are asked to show, and so is the verification window opened again after it was left on the external display.
     @Test func windowsTheAccountsScopeOpensArePlacedBeforeTheyShow() throws {
         // Arrange
         let scope = Self.scope()
         let source = Self.controller()
-        let gallery = Self.controller()
+        let verification = Self.controller()
 
         // Act
-        let opened = (scope.open(source, as: .sourceWindow), scope.open(gallery, as: .gallery))
-        gallery.window?.setFrame(Self.onExternal, display: false)
-        scope.reopen(gallery)
+        let opened = (scope.open(source, as: .sourceWindow), scope.open(verification, as: .verification))
+        verification.window?.setFrame(Self.onExternal, display: false)
+        scope.reopen(verification)
 
         // Assert
         #expect(opened.0 != nil && opened.1 != nil)
         #expect(source.shownAt == [Self.onBuiltin])
-        #expect(gallery.shownAt == [Self.onBuiltin, Self.onBuiltin])
+        #expect(verification.shownAt == [Self.onBuiltin, Self.onBuiltin])
     }
 
     /// Settings and Help show through the window's presentation, which places them before they show on screen: off

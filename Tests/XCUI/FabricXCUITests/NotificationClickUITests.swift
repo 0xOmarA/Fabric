@@ -39,35 +39,43 @@ final class NotificationClickUITests: XCTestCase {
 
     /// PN-M2: with no UI running, clicking the banner starts the UI, which comes to the front as the only regular
     /// instance of the bundle.
-    func testClickWithoutTheInterfaceRunningStartsItInFront() throws {
+    func testClickWithoutTheInterfaceRunningStartsItInFront() {
         let app = XCUIApplication(bundleIdentifier: identifier)
         app.terminate()
-        try clickBanner()
+        guard clickBanner() else {
+            return
+        }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         XCTAssertEqual(regularInstances(), 1)
     }
 
     /// PN-M1: with the UI running, clicking the banner brings it to the front; an activator that macOS may start yields
     /// and exits, so one regular instance remains.
-    func testClickWithTheInterfaceRunningBringsItToTheFront() throws {
+    func testClickWithTheInterfaceRunningBringsItToTheFront() {
         let app = XCUIApplication(bundleIdentifier: identifier)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         XCUIApplication(bundleIdentifier: "com.apple.finder").activate()
-        try clickBanner()
+        guard clickBanner() else {
+            return
+        }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         XCTAssertEqual(regularInstances(), 1)
     }
 
-    /// Finds the banner whose text contains `banner` in Notification Center's interface and clicks it.
-    private func clickBanner() throws {
+    /// Finds the banner whose text contains `banner` in Notification Center's interface and clicks it; returns whether
+    /// it did. No banner is a failure of the test, never a skip: the environment was there (setUp skips only without it),
+    /// so a missing banner means Fabric posted nothing, and a skip would let `gui-automation.sh gui-notify` exit 0.
+    private func clickBanner() -> Bool {
         let center = XCUIApplication(bundleIdentifier: "com.apple.notificationcenterui")
         let predicate = NSPredicate(format: "label CONTAINS %@", banner)
         let element = center.descendants(matching: .any).matching(predicate).firstMatch
         guard element.waitForExistence(timeout: 120) else {
-            throw XCTSkip("no banner containing the expected text appeared within two minutes")
+            XCTFail("no banner containing the expected text appeared within two minutes: Fabric posted no notification")
+            return false
         }
         element.click()
+        return true
     }
 
     /// The regular (Dock tile, app switcher) instances of the bundle now.

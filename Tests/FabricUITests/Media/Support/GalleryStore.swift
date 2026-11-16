@@ -226,6 +226,9 @@ struct GalleryEvent: Sendable {
             .media("clip", kind: "m.video", members: #","url":"mxc://example.org/clip""#, at: 1_700_000_103_000),
             .media("song", kind: "m.audio", members: #","url":"mxc://example.org/song""#, at: 1_700_000_104_000),
             .media("paper", kind: "m.file", members: #","url":"mxc://example.org/paper""#, at: 1_700_000_105_000),
+            .media(
+                "leaflet", kind: "m.file", members: #","url":"mxc://example.org/leaflet","info":{"size":9000000,"thumbnail_url":"mxc://example.org/leaflet-small"}"#,
+                at: 1_700_000_106_000),
         ]
     }
 

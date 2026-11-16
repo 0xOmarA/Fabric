@@ -34,6 +34,7 @@ enum ProductionCatalogIndex {
         .resource(ConversationResource.self),
         .resource(ConversationsResource.self),
         .resource(EventsResource.self),
+        .resource(MediaResource.self),
         .resource(ProfileResource.self),
     ]
 }

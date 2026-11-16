@@ -38,8 +38,12 @@ package struct RedactKind: IntentKind {
     package static let profile = RetryProfile.roomSend
     /// The first step.
     package static let initialStep = RedactStep.prepare
-    /// Nothing waits for the user.
-    package static let userParking = UserParking.never
+    /// Only the connectivity bound waits for the user: a redaction that waited for a connection for an hour is held.
+    package static let userParking = UserParking.mayPark
+    /// Held after an hour without a connection, as the room's sends are.
+    package static func connectivityBound(on lane: LaneKind) -> Duration? {
+        ConnectivityBounds.roomWork
+    }
     /// The room's lane.
     package static let permittedLanes: Set<LaneKind> = [.room]
     /// One payload encoding so far.

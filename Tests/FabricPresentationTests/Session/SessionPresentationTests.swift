@@ -20,7 +20,7 @@ struct SessionPresentationTests {
                 SessionFacts(stage: .active, credentials: .notSignedIn(.softLoggedOut), restriction: .unrestricted),
                 .credentialsUnavailable(.interactionRequired)
             ),
-            (SessionFacts(stage: .softLoggedOut(.serverRequested), credentials: .readable, restriction: .unrestricted), .softLoggedOut),
+            (SessionFacts(stage: .softLoggedOut(.serverRequested), credentials: .readable, restriction: .unrestricted), .softLoggedOut(.serverRequested)),
             (SessionFacts(stage: .retired(.deviceRevoked(.invalidGrant)), credentials: .readable, restriction: .unrestricted), .deviceRevoked),
             (SessionFacts(stage: .retired(.copiedFromAnotherMac), credentials: .readable, restriction: .unrestricted), .retired(.copiedFromAnotherMac)),
             (

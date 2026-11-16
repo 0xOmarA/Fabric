@@ -79,6 +79,12 @@ extension MainWindowController {
     /// (EI 1.24); verifying them releases the message, and the row then names whoever still holds it. A store that
     /// cannot be read now is said; with no one holding it any more, nothing opens.
     func reviewHeldDevices(of transaction: TransactionId, in timeline: TimelineKey) {
+        reviewChangedIdentities(in: timeline)
+    }
+
+    /// Review Devices… on the composer's trust row or on a held message (DESIGN 3.11.8, 3.12.2, 3.14.6): the profile of
+    /// the first person of the conversation whose identity changed opens, where the user can verify them.
+    func reviewChangedIdentities(in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
@@ -184,24 +190,35 @@ extension MainWindowController {
     /// events or an account that may not preview, only after the user agreed to join; an alias the server cannot
     /// resolve is said so.
     func openLink(_ link: RoomLink, of account: AccountKey) {
+        let ticket = startNavigation()
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account) else {
                 Log.ui.notice("a room link named an account whose store cannot be read")
                 return
             }
-            switch await session.surface.links.state(of: link) {
+            let state = await session.surface.links.state(of: link)
+            guard self.isLatestNavigation(ticket) else {
+                return
+            }
+            switch state {
             case .joined(let room):
                 if let event = link.event {
-                    await self.showStoredEvent(event, in: room, of: account)
+                    await self.showStoredEvent(event, in: room, of: account, navigation: ticket)
                 } else {
-                    self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+                    self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
                 }
-            case .invited(let room), .requestRefused(let room):
-                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+            case .invited(let room):
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
+                if link.intent == .join, link.event == nil {
+                    // DESIGN 3.15.5: an invite opened by an `action=join` link asks 'Join "…"?' over it.
+                    self.askToJoin(room, named: link.room, of: session, via: link.via, event: nil, listedName: Self.listedName(of: room, in: session))
+                }
+            case .requestRefused(let room):
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
             case .notJoined(let room, let via) where link.event == nil && self.mayPreview(in: session):
-                self.presentRoomPreview(.room(room), via: via, in: session)
+                self.presentRoomPreview(.room(room), via: via, in: session, intent: link.intent)
             case .notJoined(let room, let via):
-                self.askToJoin(room, of: session, via: via, event: link.event)
+                self.askToJoin(room, named: link.room, of: session, via: via, event: link.event)
             case .unresolved:
                 self.statistics.unresolvedLinks += 1
                 session.ui.inform(AppCopy.aliasUnknown, on: self.window)
@@ -209,18 +226,31 @@ extension MainWindowController {
         }
     }
 
+    /// The name the account's room list shows for `room` (an invite's name), when it has one of its own.
+    private static func listedName(of room: RoomId, in session: AccountSession) -> UserText? {
+        guard let item = session.listModel.content.items.first(where: { $0.id == room }), case .plain(let name) = item.title else {
+            return nil
+        }
+        return name
+    }
+
     /// Opens the direct chat with `user` a `matrix:` URI asked for with `action=chat` (spec appendices, "Matrix URI
     /// scheme"): the existing one with them at once; with none, New Message with them in "To:", whose first message
     /// creates the chat (the confirmation the spec asks for: nothing is sent before it).
     func openChat(with user: UserId, of account: AccountKey) {
+        let ticket = startNavigation()
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account) else {
                 Log.ui.notice("a chat link named an account whose store cannot be read")
                 return
             }
-            switch await session.surface.links.directChat(with: user) {
+            let chat = await session.surface.links.directChat(with: user)
+            guard self.isLatestNavigation(ticket) else {
+                return
+            }
+            switch chat {
             case .existing(let room):
-                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .none:
@@ -282,12 +312,22 @@ extension MainWindowController {
     /// shows it (around `event` when the link named one); a refused join is said, worded for the account's access, and
     /// a join the store could not record is said as the `/join` command says it. Each answer is counted
     /// (`MainWindowStatistics.linkJoinAnswers`) once the join it started ended.
-    private func askToJoin(_ room: RoomId, of session: AccountSession, via: [ServerName], event: EventId?) {
+    private func askToJoin(
+        _ room: RoomId, named target: FabricAPI.RoomOrAlias, of session: AccountSession, via: [ServerName], event: EventId?, listedName: UserText? = nil
+    ) {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
         let record: NavigationRecord = event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
-        let question = Confirmation(message: AppCopy.joinQuestion, detail: AppCopy.joinDetail, confirmTitle: AppCopy.joinConfirm)
+        // The question names the room as the link did (its alias, which names its server, else its ID) and never by the
+        // text the link showed, which the sender chose (the hostile-input audit's A7).
+        let address: String =
+            switch target {
+            case .alias(let alias): alias.rawValue
+            case .room(let id): id.rawValue
+            }
+        let question = Confirmation(
+            message: L10n.joinLinkTitle(room: listedName ?? UserText(address)), detail: joinDetail(lines: [AppCopy.joinDetail], of: session), confirmTitle: AppCopy.joinConfirm)
         let ui = session.ui
         ui.confirm(question, on: window) { [weak self, weak ui] answer in
             guard case .confirmed = answer else {

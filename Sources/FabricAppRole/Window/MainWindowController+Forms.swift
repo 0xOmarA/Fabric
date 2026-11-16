@@ -100,7 +100,14 @@ extension MainWindowController {
         let model = SpaceExplorerModel(space: space, browser: session.surface.admin.spaces, time: parts.time)
         let facts = shownFacts?.room == space ? shownFacts : nil
         let name = spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
-        let controller = FormHosting.spaceExplorer(model, spaceName: name, topic: facts?.header?.topic) { [weak self] in self?.closeForm() }
+        let account = session.surface.key
+        let controller = FormHosting.spaceExplorer(
+            model, spaceName: name, topic: facts?.header?.topic,
+            open: { [weak self] room in
+                self?.closeForm()
+                self?.navigate(to: .link(account, RoomLink(room: .room(room), event: nil, via: [], intent: .open)))
+            }
+        ) { [weak self] in self?.closeForm() }
         present(.spaceExplorer(model), titled: name.isEmpty ? FormsCopy.conversationsTitle : FormsCopy.conversationsIn(name), in: session.ui, controller: controller)
         model.load()
         if let page = controller as? SpaceBrowserPageController {

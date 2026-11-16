@@ -354,9 +354,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         confirm()
     }
 
-    /// Return, or an Accessibility confirm: opens the photo the arrows are on, else acts on the selected row.
+    /// Return, or an Accessibility confirm: grows Recent Photos when the arrows are on Show More (the keyboard then on
+    /// the first photo), opens the photo the arrows are on, else acts on the selected row.
     package func confirm() {
-        if let photo = suggestions.photoFocus {
+        if suggestions.showMoreFocused {
+            showMorePhotos()
+            suggestions.focusPhoto(0)
+        } else if let photo = suggestions.photoFocus {
             openPhoto(at: photo)
         } else {
             act(on: suggestions.selection)
@@ -374,17 +378,30 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onEscape()
     }
 
-    /// Moves the selection by `step`, within the selectable rows; ↓ past the last row goes on to Recent Photos, and ↑
-    /// and ↓ there move a row of photos, ↑ from the first row going back to the last conversation.
+    /// Moves the selection by `step`, within the selectable rows; ↓ past the last row goes on to Show More where Recent
+    /// Photos offers it, then to the photos, and ↑ and ↓ there move a row of photos, ↑ from the first row going back
+    /// through Show More to the last conversation.
     package func move(by step: Int) {
         let count = suggestions.content.selectableCount
         let photos = suggestions.photosRow?.photos.count ?? 0
+        let offersShowMore = suggestions.showMoreLink != nil
+        if suggestions.showMoreFocused {
+            if step > 0, photos > 0 {
+                suggestions.focusPhoto(0)
+            } else if step < 0, count > 0 {
+                suggestions.focusShowMore(false)
+                suggestions.select(count - 1)
+            }
+            return
+        }
         if let photo = suggestions.photoFocus {
             let target = photo + step * SearchSuggestionRules.photoRow
             if target >= 0 {
                 if target < photos {
                     suggestions.focusPhoto(target)
                 }
+            } else if offersShowMore {
+                suggestions.focusShowMore(true)
             } else if count > 0 {
                 suggestions.focusPhoto(nil)
                 suggestions.select(count - 1)
@@ -392,7 +409,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return
         }
         if step > 0, photos > 0, count == 0 || suggestions.selection == count - 1 {
-            suggestions.focusPhoto(0)
+            if !suggestions.focusShowMore(true) {
+                suggestions.focusPhoto(0)
+            }
             return
         }
         guard count > 0 else {
@@ -545,7 +564,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         refresh()
     }
 
-    /// Asks the media repository for `photo`'s thumbnail once; a decoded one shows on its tile.
+    /// Asks the media repository for `photo`'s thumbnail once and follows it through passing failures
+    /// (`SearchThumbnailStep`); a decoded one shows on its tile.
     private func askForPicture(_ photo: SearchPhoto) {
         guard let files, let media = photo.media, !picturesAsked.contains(photo.event), let pixels = try? TargetPixels(144),
             case .request(let request) = GalleryMediaRequests.thumbnail(of: GalleryEntry(media), pixels: pixels, automaticLimit: downloadLimit)
@@ -557,15 +577,17 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         let asked = generation
         tasks.spawn { [weak self] in
             let subscription = await files.subscribe(request, for: MediaConsumer())
-            for await state in subscription.states {
-                if case .ready(.still(let decoded)) = state {
+            following: for await state in subscription.states {
+                switch SearchThumbnailStep.after(state) {
+                case .show(let image):
                     if let self, self.generation == asked {
-                        self.pictureDecoded(decoded.image, for: event)
+                        self.pictureDecoded(image, for: event)
                     }
-                    break
-                }
-                if case .failed = state {
-                    break
+                    break following
+                case .stop:
+                    break following
+                case .keepFollowing:
+                    continue
                 }
             }
             await files.release(subscription)

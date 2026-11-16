@@ -242,6 +242,11 @@ extension TimelineViewController {
 
 /// Row actions, link activations and focus changes from the row views.
 extension TimelineViewController: TimelineRowHandling {
+    /// The timeline shown now; nil while hidden.
+    package var shownTimeline: TimelineKey? {
+        model?.key
+    }
+
     /// Loads a gap's history here; hands every other action to the app.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem) {
         guard let model else {
@@ -267,8 +272,8 @@ extension TimelineViewController: TimelineRowHandling {
                 return
             }
             model.showFromUnverifiedDevice(event)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendAsFile, .learnMore,
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

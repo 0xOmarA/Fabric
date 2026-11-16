@@ -277,6 +277,9 @@ package enum RegistrationState: Sendable, Equatable {
     /// Registered; waiting for a live agent of this build: up to 30 s of awake time after a registration this pass
     /// made, 10 s for an item found registered (step 6).
     case verifying(attempt: RegistrationAttempt)
+    /// Registered in place of another build's item (step 4: an update, or another copy); waiting as
+    /// `verifying(.first)` does. Its availability is `agentOutdated` ("Fabric is updating its background item.", 1.4).
+    case updating
     /// A live agent of this build runs from this bundle.
     case running(AgentInstance)
     /// A live agent of this build serves agent access without delivering notifications (agent access 2.3): no
@@ -338,7 +341,22 @@ ownership acquisition (1.13), and again when either preference or the account se
 changes. It follows agent access 2.3's standing table (CR-W12-52): the agent is
 wanted while background delivery is on and an initialised account exists, and
 otherwise serves while `AgentAccessPreference` is `.on`; it is not wanted only
-when both preferences say so:
+when both preferences say so.
+
+An older copy never runs it when a newer copy already moved the Mac's data past
+what it understands (`NewerStoreCheck`, FabricRuntime): before the app opens any
+store, it reads every file's catalog on a read-only connection (each account's
+store and inbox under `accounts/`, `registry.sqlite`, `agent.sqlite`,
+`ui.sqlite`), and when one is a file this build may not write (an account store
+with a module newer than this build or unknown to it, or any file whose floor
+excludes this build), the app registers and replaces nothing, opens no store,
+writes no file and shows the store page with "This is an older version of
+Fabric. Your account was opened by a newer one. Open the newer Fabric." and
+Quit. The background part registered stays the newest one that ran. Builds made
+before this check (the owner's builds 1 to 6) still take the item in step 4 and
+their agent then waits on `schemaTooNew`; the next launch of the newer copy finds
+the stamp naming the older copy and takes the item back in step 4, and its log
+names whose background part it replaced (`RegistrationTakeover`).
 
 | Step | Action |
 |------|--------|
@@ -596,7 +614,7 @@ R2-INTEGRITY-13); only then does `wipingLocal` run
 |-------|----------|--------|
 | App launches, agent owns | `app.lock`; EI's `CreationRecovery` finishes or undoes each registry row an earlier process left `creating`, reading the creation transaction's own row, before the coordinator acquires anything (local only, no request; a row whose store cannot be read is left for the next launch; nothing to do on almost every launch, EI 1.9); registration reconcile (1.2.3, never blocks the first frame); per account `LOCK_NB` fails, post `yieldRequested`, wait on the lock thread; the agent yields (1.3.2), cancelling a `/sync` request without a response byte and finishing first a response that is receiving bytes, while the app renders from readers and its commands wait in the inbox for the finishing owner's import (ES 1.3.7); the app acquires and issues its first `/sync` from the stored position; that response's window is `unobserved`, so its events are classified by clamped age (1.3.4): a handover of seconds yields live events. | p95 300 ms from launch to `owning` when the agent has no response receiving bytes (a request without a byte is cancelled at the yield); otherwise that response's completion (download, every segment) plus 300 ms (backbone 9.1). |
 | Agent shows no yield progress | Escalation by liveness (backbone 3.3): the app measures awake time (`SuspendingClock`) since the agent's last liveness, which is the `yieldRequested` post itself, each change of `agent_account.yield_liveness` (a response byte or a committed segment of the response being finished, published at most once per second, 1.10.2) and each commit it observes in the account store; when that exceeds twice the idle deadline (2 × 60 s, ES 1.2.1) while the agent finishes a response that is receiving bytes, and 10 s otherwise (backbone 3.3; a yielding agent keeps no request without a byte): holder record (role `agent`), `RunningProcessProbe` confirms the pid runs this bundle's executable with activation policy `.prohibited` (the headless role, never the UI; the instance-id fallback of 0.3 W0-12), `SIGTERM`; launchd restarts it (F-PN4); the new instance sees `app.lock` and observes. The app shows "Waiting for Fabric's background helper" meanwhile and keeps accepting commands. | |
-| App quits | The open sheets first, in `FabricApplication` (backbone 3.3, App quits), so no route of Quit is refused by AppKit; then `applicationShouldTerminate`: if background delivery is unavailable, the quit sheet of 1.10.4 first; then per account: yield; then exit. Nothing about notifications is handed over: the next owner's reconciler sees the same delivered list and the same presented rows (1.8.5). | p95 1 s until the agent's first segment commits. |
+| App quits | The open sheets first, in `FabricApplication` (backbone 3.3, App quits), so no route of Quit is refused by AppKit; then `applicationShouldTerminate`: if background delivery is unavailable, the quit sheet of 1.10.4 first; then the shown account's typing stops are queued and the cancels of verification flows the quit closed recorded; then every call is ended while the app still sends for its account, a placed, answered or held call hung up and an invite ringing here left to ring on the person's other devices (leaving is not declining), and the quit waits for the hang-ups at most 2 s (`AccountCalls.quitHangUpBound`): a hang-up still unsent then stays in the account's inbox, which the agent sends once it owns the account (p95 1 s after the quit; `callHangUpTheQuittingAppLeftInTheInboxIsSentOnceByTheAgent`); then per account: yield, the accounts in parallel, each teardown waiting at most 5 s for a token refresh already on the wire (`refreshSettleBound`, so its answer is kept, EI 1.10) and 1 s for the reconciler's final pass; then exit. Quit ends within a fraction of a second with nothing on the wire, and within about 8 s at worst (an unanswered hang-up, then a refresh on the wire). Closing the window does not quit (`applicationShouldTerminateAfterLastWindowClosed` is false), and the app hands its accounts to the agent only by quitting, so these are every way a call's window goes while the app ends. The agent, which runs no window, hangs up once per lease every call this Mac placed or answered that nothing settled (`OrphanCallHangUps`: told by `event_txn`, skipping a room whose call signal is still to be sent and an unanswered invite more than 5 minutes past its lifetime), so a call whose app crashed or was killed ends for the other side as soon as the agent owns the account. Nothing about notifications is handed over: the next owner's reconciler sees the same delivered list and the same presented rows (1.8.5). Whatever is still waiting, the quit sheet's facts are read for at most 2 s, and the process ends at most 10 s after the quit was decided (backbone 3.3, App quits). | p95 1 s until the agent's first segment commits. |
 | App crashes or is killed | Kernel releases `app.lock` and every `owner.lock`; the agent acquires within 1 s and classifies its first response by clamped age (1.3.4). | p95 1 s. |
 | Agent crashes | launchd restarts it (throttle 10 s); while the app runs nothing changes; otherwise the new agent acquires and classifies by clamped age. | |
 | Machine sleeps | `willSleep`: the owner cancels the long poll (acknowledges nothing, backbone 2.6); grace timers pause with `SuspendingClock`; ring deadlines keep running on `ContinuousClock` (a lifetime is real time). | |
@@ -878,7 +896,7 @@ an old headless process outlives an update of the bundle on disk.
 
 | Scenario | Behaviour | Why it is safe |
 |----------|-----------|----------------|
-| Update installed while the app is closed and the old agent runs | Branch `restartOnUpdate` (primary: launchd starts a rebuilt executable without re-registration, 0.3 W0-7, F-PN22): the old agent's 5-minute safety pass (and a `DispatchSource` vnode watch on `Contents/Info.plist`) reads `FabricBuildID` from disk; when it differs from the running build, at its next segment boundary the old agent yields like a `SIGTERM` stop and exits 0, launchd starts the new build (within 10 s, its throttle between launches, F-PN28), and `DeliveryProblem.agentOutdated` with the health notice "Fabric was updated. Open Fabric once to keep notifications working when it is closed." is raised only if no agent of the disk build reports within 20 s. Branch `keepRunningUntilAppOpens` (kept for a macOS that refuses the new executable, F-PN3): the old agent keeps running its loaded code and keeps delivering, and raises `agentOutdated` at once. | Under the first branch an exit would leave no agent until the app re-registers (F-PN3), so the notice is posted while delivery still works; under the second the skew window is seconds and nothing is lost, because ownership and posting resume from the store (1.8.5). |
+| Update installed while the app is closed and the old agent runs | Branch `restartOnUpdate` (primary: launchd starts a rebuilt executable without re-registration, 0.3 W0-7, F-PN22): the old agent's 5-minute safety pass (and a `DispatchSource` vnode watch on `Contents/Info.plist`) reads `FabricBuildID` from disk; when it differs from the running build, at its next segment boundary the old agent yields like a `SIGTERM` stop and exits 0, launchd starts the new build (within 10 s, its throttle between launches, F-PN28), and `DeliveryProblem.agentOutdated` with the health notice "Fabric was updated. Open Fabric once to keep notifications working when it is closed." is raised only if no agent of the disk build reports within 20 s: a delivering agent (an episode posting `standard`) that stops for an update, while the app does not run, hands the agent-scope notice `fab1.h.agent` to the notification center with a 20 s one-time trigger before it exits (`PresenterUpdateNotice`, `PresentationTiming.after`), and every agent withdraws that identifier, delivered or still waiting, as it starts, so the notice shows only when no agent came back. While the app runs, its registrar puts this build's item in place of the other build's (step 4) and publishes `updating` while it waits for this build's agent: the window says "Fabric is updating its background item." (`agentOutdated`), and, when the wait (30 s, step 6) ends without the agent, `notRunning(.noLiveAgent)`, whose banner says the background item is not running and opens the notification settings. Branch `keepRunningUntilAppOpens` (kept for a macOS that refuses the new executable, F-PN3): the old agent keeps running its loaded code and keeps delivering, and raises `agentOutdated` at once. | Under the first branch an exit would leave no agent until the app re-registers (F-PN3), so the notice is posted while delivery still works; under the second the skew window is seconds and nothing is lost, because ownership and posting resume from the store (1.8.5). |
 | New app launches while the old agent owns accounts | Registration reconcile first (1.2.3 step 4): the old agent has yielded because `app.lock` is held; `unregister()` (it exits, F-PN4), `register()`, verify. Only then the app acquires and migrates. | No old process holds a lease when migrations run. |
 | Unregister fails | The app still yields the old agent, acquires and migrates; the old agent's next acquisition fails `schemaTooNew` or `min_reader_build` (backbone 3.2 step 3) and it observes; `notRunning` banner. | The fence and the schema check stop an old writer whatever the registration does. |
 | Downgrade (older app opens a newer store) | `schemaTooNew`: read-only, banner, `DeliveryProblem.storageUnavailable(.readOnly)`; the re-registered older agent observes with the same problem; nothing is written or deleted (backbone 5.4). | |
@@ -1939,6 +1957,13 @@ a handover window the agent owns while the app shows the room, so a
 notification can appear for the focused room; the receipt gate marks it read
 within a second of attention and the receipt withdraws it. Rings are never
 suppressed by focus.
+
+A live candidate whose push decision waits for its room's context (1.7.6) is
+judged for focus when it arrives, before it waits: focused, it is
+`suppressed(.focused)` at once and asks for no context, so a message the person
+read as it came never posts later against a later attention. One that waits is
+judged again by the transaction that decides it, the context's arrival or its
+grace's expiry, so a conversation opened while it waited suppresses it too.
 
 #### 1.7.10 Content, identifiers and privacy
 
@@ -3064,8 +3089,15 @@ No phase needs the network, a keychain prompt or another server to advance
 ### 1.14 Log export (PN implements, ES shows the menu item)
 
 - `OSLogExporter` (FabricPlatform) reads `OSLogStore.local()` with the predicate
-  `subsystem == <bundle id>` for the last 24 hours; for admin users this
-  includes the agent and earlier and crashed app instances (backbone 7.6).
+  `subsystem == <bundle id> AND process IN <the bundle's process names>` (the
+  app's and agent's executable, and `fabric-mcp`) for the last 24 hours; for
+  admin users this includes the agent and earlier and crashed app instances
+  (backbone 7.6). The process names keep out every test executable, which
+  shares a test build's subsystem: on 2026-11-15 they wrote 577,000 entries an
+  hour against 407 of a test copy, and a test copy's export ran over five
+  minutes. The secret scan runs each pattern only on a line one pass over its
+  bytes shows could hold that shape, so a line costs about 8 µs to write
+  instead of 200 µs.
 - Non-admin users (`AppLogExport`, `AgentLogExportResponder`): the app exports
   its own process store to `log-export-app-<id>.log` in the data root, writes
   `log-export-request` (the request's ID and the start of the window), then

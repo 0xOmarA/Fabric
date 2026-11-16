@@ -244,6 +244,10 @@ package enum TimeoutProfile: Sendable, Hashable {
     case transfer
     /// Discovery and login probes: 30 s first byte, cancellable by the user (A9).
     case discovery
+    /// A token answer (`POST /refresh`, an OAuth token endpoint): first byte 120 s, idle 30 s. Its grant is spent
+    /// once the server answered, and a resend after the server's reuse grace (tuwunel: 15 s) removes the device,
+    /// so a slow answer is waited for (EI 1.10 step 4).
+    case tokenRotation
 }
 
 The sync lane does not fix the profile of a `/sync` request: the sync engine
@@ -744,7 +748,12 @@ in the anonymous scope, without a token (1.2.4, EI 1.9). The job runs in the run
 refreshes the four documents on ownership acquisition and on wake when the
 last refresh is older than 1 hour of awake time; the app additionally refreshes
 every 6 hours of awake time, the agent never on a timer (backbone 9.1 agent idle
-rule; `ServerFactsSchedule`); the requests are idempotent reads, and a refresh
+rule; `ServerFactsSchedule`). In either role, a refresh that left a fact unknown
+because its read failed for a reason that may pass (no network, a 5xx, a 429, a
+timeout, an undecodable body, a rejected token; `FactsSettlement`) is followed by
+another after 2 s, 4 s, 8 s and so on of awake time, capped at 600 s
+(`ServerFactsSchedule.retryDelay`, the best-effort backoff without jitter), until
+a refresh settles every fact; the requests are idempotent reads, and a refresh
 that changed anything is recorded by one fenced transaction (origin
 `edge.serverFacts`) that writes the `edge` module's one-row table
 `server_facts` (`singleton`, `document`: the `ServerFacts` JSON) and marks
@@ -1175,7 +1184,9 @@ file on the reveal allowlist (backbone 7.3). No URL ever carries a token
 #### 1.3.4 Classification
 
 `FailureClassifier.classify(_ outcome: TransportOutcome, effect: EffectClass, generation: CredentialGeneration) -> NetworkFailure`
-is a pure function; every rule is a unit test with a recorded `TransportOutcome`.
+is a pure function; every rule is a unit test with a recorded `TransportOutcome`. Its rows for an HTTP answer that is
+not a success live in FabricAPI's `AnswerClassifier`, which it calls, so the in-memory test server
+(`ServerAnswerClassification`) classifies its error answers by the same rule instead of a copy.
 
 | Observation | Rule | `NetworkFailure` |
 |-------------|------|------------------|
@@ -2507,8 +2518,9 @@ released with the source that issued it, even after the window switched
 accounts), and the inline pictures and custom emotes of its text through
 `WindowInlineImages` over the account's `RepositoryInlineImages` (1.7.4) in the
 same way; a double-clicked media row opens its original through `MediaViewing`
-(Quick Look or the player window), Room Info's Media and Files opens the room's
-gallery window, and a file that does not open says why. The composer's
+(Quick Look or the player window), the conversation header's Files tab opens,
+saves, copies and forwards the room's files through the same paths (there is no
+gallery window), and a file that does not open says why. The composer's
 attachment chips (FabricUI's `ComposerHost` gains
 `composer(_:sendAttachments:)`, called when Return sends with chips, which
 leave the composer at once) and long pasted text the user chose to send as a
@@ -2539,9 +2551,17 @@ the `access` parameter, without a default, and `PreviewSkip.guestAccount`):
 | `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
 | `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
 
-Fetches use `preview_url` (authenticated), visible priority, negative caching;
-the preview block is inserted below the message through the anchored update;
-a failure renders nothing and never affects the message (MEDIA-08).
+Fetches use `preview_url` (authenticated), visible priority, negative caching:
+an answer (a preview, an answer with nothing to show, a refusal) is kept for an
+hour, a failure that may pass (no network, no answer, a 429, a 5xx;
+`LinkPreviewOutcome.mayPass`) only for 2 s, 4 s, 8 s and so on, capped at 600 s
+(the best-effort backoff, or the server's longer rate-limit delay), and a
+network change ends that pause. A row whose link failed that way asks again
+after the same backoff while it is within one screen of the viewport, and when
+it next comes near if the backoff passed away from it
+(`TimelineLinkPreviews`); the preview block is inserted below the message
+through the anchored update; a failure renders nothing and never affects the
+message (MEDIA-08).
 
 #### 1.5.9 File names, saving, copying, dragging
 
@@ -2731,12 +2751,13 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting` | ICE connected | begin power activity | `connected` |
 | `connecting` | 30 s without ICE connection | send hangup `ice_failed` (no media connection was established) | `ended(.iceFailed)` |
 | `connecting` | ICE failed | send hangup `ice_failed` at once | `ended(.iceFailed)` |
-| `connected` | ICE disconnected 5 s, or a network epoch change | ICE restart through `m.call.negotiate` (once) | `renegotiating(.iceRestart)` |
-| `connected` | ICE failed, restart available | ICE restart | `renegotiating(.iceRestart)` |
-| `connected` | ICE failed, or disconnected 15 s, restart spent | send hangup `ice_timeout` (media had been exchanged) | `ended(.iceTimeout)` |
-| `connected` with a version 0 peer | any interruption | no ICE restart; recovery or failure ends the call as above | `connected` or `ended(.iceTimeout)` |
+| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
+| `connected`, `renegotiating(.iceRestart)` | 30 s since the connection was lost, whatever restarts ran meanwhile (`CallSession.outageLimit`; Slack and FaceTime hold a call about as long) | send hangup `ice_timeout` (media had been exchanged; "even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
+| `connected` with a version 0 peer | any interruption | no ICE restart; ICE failed ends the call at once, a disconnection 30 s after it began | `connected` or `ended(.iceTimeout)` |
 | `renegotiating(.iceRestart)` | answer applied and ICE connected | | `connected` |
-| `renegotiating(.iceRestart)` | 15 s without recovery | send hangup `ice_timeout` ("even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
+| `renegotiating(.iceRestart)`, descriptions applied, ICE not connected | a network epoch change | a fresh ICE restart at once | `renegotiating(.iceRestart)` |
+| `renegotiating(.iceRestart)`, offer or answer being made or awaited | a network epoch change | remember it; once the descriptions are applied with ICE still not connected, a fresh ICE restart at once (what was gathered may predate the change) | unchanged |
+| `renegotiating(.iceRestart)` begun while ICE was connected | 15 s without its answer applied (`restartPatience`) | roll the offer back; the call goes on over the connection it has | `connected` |
 | `connected` | user holds (`CallMediaChange.hold`) | replace every sender's track by none, turn sending transceivers `sendonly` (`recvonly` ones `inactive`), negotiate offer; hold `local` at once | `renegotiating(.hold)` |
 | `connected`, held locally | user resumes | restore the tracks and directions, negotiate offer | `renegotiating(.resume)` |
 | `connected`, voice call | user turns on the camera | start the camera in the call's `m.usermedia` stream, negotiate offer | `renegotiating(.addVideo)` |
@@ -2771,8 +2792,8 @@ Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
 `party_id`, no `select_answer`); sent as `"1"`. Only the number `0` is version 0;
 every other value, the string `"0"` included, is version 1 (`voip_events.md`
 lines 15-17). `ConnectedParty.level` is `legacy` when the peer's invite (callee)
-or selected answer (caller) is version 0: such a call has its restart spent from
-the start, ignores received negotiations and offers no negotiated control, so a
+or selected answer (caller) is version 0: such a call never restarts ICE,
+ignores received negotiations and offers no negotiated control, so a
 version 0 peer is never sent `m.call.negotiate`.
 
 Renegotiation (CR-W14-50, spec `m.call.negotiate`): `CallSessionRegistry.change(_:in:)`
@@ -2791,7 +2812,8 @@ renegotiating, the camera and sharing also while either side holds. The power to
 send `m.call.negotiate` in the room is the window's fact (W14.12, CR-W14-17
 "Gating"). `Negotiation` carries its `NegotiationPurpose` (`iceRestart`, `hold`,
 `resume`, `addVideo(VideoAddition)`, `removeStream(LocalStream)`); only the ICE
-restart keeps the restart budget, the 15 s recovery and the hangup, every other
+restart ends the call (30 s after the connection was lost, `IceLink.interrupted`
+keeping the outage's start across every restart and every other negotiation), every other
 purpose fails after the 90 s lifetime it declared (the sender's rule of
 `m.call.negotiate`'s `lifetime`). `ConnectedParty` keeps the change across
 phases: `stream` (a voice call's stream gains video), `added` (the second
@@ -2869,7 +2891,14 @@ rechecked after 6 hours. Each URI is validated alone (`stun`, `stuns`, `turn`,
 stripped from `stun`); invalid URIs are dropped with a `notice` line and the
 call proceeds with the rest, because one invalid URI makes WebRTC reject the
 whole configuration (V8). This is an idempotent read with an in-memory cache,
-not an intent (6.2 F-6).
+not an intent (6.2 F-6). The fetch runs as a task of its own: a ring only
+starts it (the intake and the rings still open at launch), and a call being set
+up waits for it at most `setupPatience` (3 s), then prepares its media with what
+the entry holds (none while it is empty) and the fetch goes on for later calls.
+The app's requests carry the account's token only once it owns the account, so
+at launch, while the agent still yields, the fetch can wait for the hand-over;
+without the bound an answer to a call ringing at launch waited for it until the
+invite ran out.
 
 #### 1.6.5 The media engine protocol
 
@@ -3259,9 +3288,18 @@ package indirect enum RichInline: Sendable, Hashable {
   `matrix.to` permalinks (to mentions or event links), bare Matrix identifiers
   (`@user:server`, `#alias:server`, `!room:server`) by the spec grammar;
   trailing `.,:;!?` and unbalanced closing brackets and quotes trimmed; never
-  inside code. A link whose visible text is itself a URL with a different host
-  than its target gets a "destination differs" marker, and opening it confirms
-  the real target.
+  inside code. A link whose visible text is itself an address (a URL, or a
+  word that reads as a host name such as `yourbank.com`) that is not plainly its
+  target's host gets a "destination differs" marker (`LinkDisclosure`); hosts
+  are compared by `ComparableHost` after normalising case, one trailing dot,
+  Punycode (read in both forms), percent-encoding, full-width letters and a
+  leading `www.`, and a host holding a direction or invisible formatting
+  character, a mixed-script label or a slash look-alike never counts as the
+  shown one. An address that misleads whatever the text says (a name before an
+  `@`, a look-alike host) is marked too. A click, Open Link and VoiceOver's
+  press on a marked link ask first, naming the real host, with Cancel the
+  default; a link's tooltip shows the address it goes to, with direction and
+  invisible characters percent-encoded.
 - `MatrixLink.parse(_:)` is the one parser of matrix.to permalinks and
   `matrix:` URIs (CR-W14-35): it returns the target (`MentionTarget`) and,
   for a `matrix:` URI only, its `action` (`MatrixURIAction.join` or
@@ -3290,10 +3328,15 @@ package indirect enum RichInline: Sendable, Hashable {
 - `MentionExtractor.mentions(in:)` returns the user and room mentions of a
   document (for legacy events without `m.mentions`, and for the composer's
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
-- Mentions render as pills whose names come from `MentionNames` (DC's member
-  store, synchronous lookup, no network); unknown members fall back to the
-  link text and update in place when known, without changing the row height
-  (pill width is reserved from the fallback text and remeasured off-main).
+- Mentions render as pills whose names come from the timeline's
+  `TimelineMentionNames` (synchronous lookup, no network): a person by the member
+  name their messages in a shown conversation carry, a room by its name in the
+  account's room list. A target this Mac does not know shows its identifier
+  (`@user:server`, `!room:server`, `#alias:server`), never the link text the
+  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A
+  row laid out before a name is learned keeps the identifier until it is laid
+  out again. `@room` is drawn as a pill but is no link: no interactive region,
+  the arrow pointer, nothing to press, no VoiceOver link element.
 - Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
   basic LaTeX2e and TeX maths commands and present the fallback for syntax they
   cannot render; owner decision 16, answers 9 and 19; W12.6, CR-W12-99):
@@ -4590,8 +4633,9 @@ against itself; nio and tuwunel remain the counterparts behind the app.
   `ui.mainThreadStall` (6.4).
 - Export Logs… (Help menu, and Settings → Advanced): a SwiftUI sheet states
   what is included and that private values are redacted; `NSSavePanel`; PN's
-  exporter writes the file off-main from `OSLogStore.local()`, which includes
-  earlier and crashed instances of the app and the agent for admin users, and
+  exporter writes the file off-main from `OSLogStore.local()`, kept to the
+  bundle's own processes, which includes earlier and crashed instances of the
+  app and the agent for admin users, and
   falls back to the running processes' stores with a note otherwise (backbone
   7.6). ES tests: `exportLogsAfterAppCrashContainsCrashedInstanceEntries`
   (system suite: the app host logs a marker, is killed with SIGKILL, relaunches
@@ -5250,7 +5294,10 @@ only when the request's inline filter keeps every state type (no `types`,
 an uploaded one the listener cannot read, may leave the key out (tuwunel writes
 an empty `state_after` as `{}`, as it did for an unban the held-room scenario
 then waited on for good; a raised power level or a new canonical alias left out
-of it would hold the room's older state the same way). Every ask the listener
+of it would hold the room's older state the same way in a client that did not read
+the room's state again; Fabric does for every key, DC 6.10, and
+`RoomSettingsPowerCapabilityTests` tears the answers itself with a rewrite rule to
+prove it). Every ask the listener
 makes carries the presence the client's token chose last instead of the
 `set_presence` of the request it serves: tuwunel applies `set_presence` at
 every `/sync` it answers, a client's request only once, when it starts, so a
@@ -6259,7 +6306,7 @@ fails no test (CR-W13-26).
 | C79 | Disk full fatal, silent or destructive | ES side: an inbox write failure keeps composer text; media-cache write failures are `MediaFailure.storage` placeholders isolated from the store; the storage banner renders `StorageHealth`. | Element's write failures were swallowed or wiped data. Here the cache is separate from the store and its failures are typed. | S BB-A10; I `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` (64 MB image) |
 | C80 | Notification process leaks until killed | The agent role is the same executable, so the subset is enforced in three layers (1.1): its entry point's closure excludes every ES UI, layout, media and WebRTC target (G3, manifest-checked) and `main.swift` only dispatches (lint L15); nothing constructs ES components outside a composition root, which the agent role never runs; the real bundle's class and thread censuses gate it, and its footprint and dirty memory are report figures from it (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-136), which decide the plug-in fallback only if they exceed their targets (1.12.1). In the agent role FabricNet holds no URL cache, creates no transfer session unless it resumes an upload, and its maps are bounded (4,096-entry negative cache; single-flight entries die with their requests). | Element's extensions shared app SDK code and leaked per push. Here the agent role's code is a strict subset chosen by the manifest and the dispatcher, and the shared binary is measured, not assumed. | BB-A20, BB-A28; PN-P7 `AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp` (class and thread censuses; also ES-S6 of 4.3), with the footprint and dirty memory as the report `AgentBundleGuiReportTests/headlessRoleFootprintReport`; the resource census over handovers, `HandoverResidueSystemTests/handoversLeaveNoResidue` (PN-S28), and over simulated hours, `IdleResidueSystemTests/idleHoursLeaveNoResidue` (PN-S28c), with the agent's footprint over hours as PN-S28b's report (`AgentSoakGuiReportTests`) |
 | C81 | Startup hangs with no escape | The UI never waits on the network or on ownership; launch states are rendered with actions; a store that cannot open is an error state; no host other than the account's homeserver, identity server and issuer is contacted. | Element's linear startup waited on default servers and swallowed errors. Here the first frame depends on a local query only. | S PN's launch fault matrix; ES asserts the rendered surface in each case |
-| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here no deadline cuts a response that is computing or flowing; only a network epoch or a yield cancels a request that has no byte yet, and the request is reissued at once (1.3.7). | I `virtualThrottleInitialSyncCompletesWithNoAbortedRequest` (every chunk `/sync` throttled to 2,000 B/s on the proxy's virtual clock, kilobytes of bulk state under a lowered `SegmentBudget` and `SpillThreshold`, the coordinator's clock moving 20 s per step received, so a chunk flows past its first-byte and idle deadlines together); BB-A24 (first byte after 90 s); I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; ES-B18 on a seeded large account |
+| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline of its own: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. The one total bound (`ResponseBounds`, against a server that trickles an answer for ever, hostile-input audit A11) is the first-byte deadline plus the time the largest answer the request accepts takes at 20 KiB/s, so it never cuts an answer that flows at 20 KB/s or faster. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here no deadline cuts a response that is computing or flowing at the slowest supported rate; only a network epoch or a yield cancels a request that has no byte yet, and the request is reissued at once (1.3.7). | I `virtualThrottleInitialSyncCompletesWithNoAbortedRequest` (every chunk `/sync` throttled to 2,000 B/s on the proxy's virtual clock, kilobytes of bulk state under a lowered `SegmentBudget` and `SpillThreshold`, the coordinator's clock moving 20 s per step received, so a chunk flows past its first-byte and idle deadlines together); BB-A24 (first byte after 90 s); I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; ES-B18 on a seeded large account |
 | C83 | Cold launch does O(account) work | The first frame is one reader query of 200 summary rows plus the selected room's cached window; no request, decryption, Keychain prompt, WebRTC factory or SwiftUI view precedes it. | Element replayed whole-account state. Here the launch path is fixed by 1.9 and gated by ES-B1's counts. | U `LaunchPathTests/firstFrameMakesZeroRequestsAndZeroDecryptCalls` and ES-B1's other counts; `app.coldLaunch` reports the time (ES-S4) |
 | C84 | Blocking migrations at launch | ES renders DC's deferred-job progress in Settings and a non-blocking banner; the app stays interactive. DC owns the schema steps. | Element ran migrations before UI. Here migrations are jobs after the first frame. | I `uiStaysInteractiveDuringDeferredMigrationJob` |
 | C91 | Uploads outside the durable queue | `MediaPreparer` stages files, as ciphertext only, before the command; upload stages are DC intent steps using `TransferSender` with known `Content-Length`, idle-only timeouts, size preflight and progress; cancellation at every stage; thumbnail failure never changes the kind. | Element's uploads were owned by views and timed out by duration; the Content-Length bug recurred in 2026. Here the upload path has one implementation and it streams from a file. | I `killDuringEncryptedVideoUploadSendsExactlyOnce` (2 MB; the proxy forwards the first upload and holds its answer, and the owner is killed once the hold is there; the upload goes up exactly twice and the event once); I `cancelMidUploadSendsNoEventAndEmptiesQueue`; I `fileAboveUploadLimitFailsBeforeAnyTransfer` (with sync off, the first terminal phase is `blocked(fileTooLarge)` and the proxy logs no media or send request); I `stagedMediaIsNeverPlaintextOnDisk` (encrypted and unencrypted room sends with a marker byte pattern in the file: no file under the account directory or the cache ever contains it; nio decrypts the encrypted one, downloads the plain one byte-identical) |
@@ -6302,7 +6349,7 @@ fails no test (CR-W13-26).
 |------|------------------|------|
 | N2 error misclassification | Classifier (1.3.4); connectivity model fed only by connectivity failures and the path; 3 s banner hysteresis | I `storageFaultDuringSyncKeepsConnectivityOnline`; I `html502ShowsServerErrorNotOffline` |
 | N4 rate limits per call site | Rate-limit gate for every request, paused per operation as servers limit them; HTML 429 classified by status | I BB-A16; I `mediaCreateRateLimitedByTuwunelHonoursRetryAfter`; I `joinRateLimitDoesNotDelayMessageSends` (proxy answers 429 with `Retry-After: 30` to joins: messages and receipts in other rooms go out at once) |
-| N6 slow or captive links | Idle and first-byte deadlines only; 504 and 524 are `serverUnavailable`, retried | C82 test |
+| N6 slow or captive links | Idle and first-byte deadlines, and a total bound that a 20 KB/s flow of the largest accepted answer stays inside (`ResponseBounds`); 504 and 524 are `serverUnavailable`, retried | C82 test |
 | N7 busy loops, wakeups | No sub-minute timers; one long poll per owner; backoff floor 1 s (backbone) | ES-B11, ES-B12 |
 | N10 startup blocked on network | 1.9 | C83 tests |
 | N11 network environment | System proxy settings, default TLS, `insecureLocal` only for local hosts, URLError codes preserved in `ConnectivityFailure` | I `integrationSuiteRunsThroughLocalHttpProxy`; U `publicHttpHomeserverIsRefused` |
@@ -6577,7 +6624,7 @@ from the specification (weaker oracle).
 | Microphone and camera capture | No test may open a real device, make a sound or trigger a TCC prompt (E5) | The silent audio device's tone stands in for the microphone in the suite bundle's calls, and aiortc verifies received audio energy; the real devices are the shipping app's only |
 | The bundle's audio output | No test may make a sound (E5; product owner 2026-11-09) | `Fabric --self-test media` (ES-S8) renders the bundled ring sound offline through `AVAudioEngine`'s manual rendering, which no audio device backs, and checks the render's loudest sample; the bundle's real path to the Mac's speakers (the output device and the system mixer) is not exercised by any automated check |
 | `ASWebAuthenticationSession` (ES-S1) | It drives Safari and needs a click | Owner-run acceptance step in the `gui` checklist; the protocol itself is covered by `HeadlessBrowser` |
-| SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process (E8) | Lint ES4 in every run; with Xcode, the optional `gui-automation` suite's `swiftUIFormsPassAccessibilityAudit` runs `performAccessibilityAudit()` out of process over every form (1.10.1), which replaces the earlier hand-written `AXUIElement` client |
+| SwiftUI forms' accessibility | SwiftUI builds no accessibility tree in-process until a client is announced (E8) | Lint ES4 in every run; in the interface suite, `SwiftUIFormsAccessibilityTests` announces a client as VoiceOver does (`AXEnhancedUserInterface`, the real-app checks' in-app driver's way), waits for every hosting view of the Settings window to build its tree, and walks every pane with the requests AppKit hands a client: every control a person operates reads something, and each pane's SwiftUI content is reached. The optional `gui-automation` suite's `swiftUIFormsPassAccessibilityAudit` (out of process, on screen) is not run under the owner's rules |
 | Localisation placeholders | No counterpart has Fabric's strings | Self-consistency against the base strings |
 | Coordinator internals (breaker transitions, epochs) | Internal state | Unit tests with a fake transport, confirmed end to end by proxy counters |
 | Guest upgrade in place | tuwunel ignores `guest_access_token` (EI T7), and no allowed counterpart implements the upgrade (Synapse is excluded by REQUIREMENTS) | The fault proxy's `upgrade_emulation` answers the upgrade's `/register` by turning the real tuwunel guest into a real full user (admin password reset and a same-device login, EI T8), so the user, device, rooms and keys the test checks afterwards are tuwunel's own; the `/register` exchange itself is the proxy's, and so is the rejection of the old token (`old_token`), because tuwunel keeps it valid (EI T8). The `M_USER_IN_USE` refusal runs against plain tuwunel (strong oracle) |

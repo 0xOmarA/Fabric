@@ -145,7 +145,7 @@ package struct ProfilePhotoSheet: View {
         } footer: {
             Button(AccountFormCopy.cancel) { perform(.closePhotoSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                 .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
-            Button(AccountFormCopy.save) { perform(.savePhoto(frame.crop)) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+            Button(AccountFormCopy.save) { perform(.savePhoto(frame.crop)) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.save)
         }
     }
@@ -177,6 +177,12 @@ package struct ProfilePhotoSheet: View {
                 @unknown default: break
                 }
             }
+            // VoiceOver's adjust zooms; these move the picture as the arrow keys do, so a VoiceOver user can save a crop
+            // other than the centred one without relying on keyboard focus following the VoiceOver cursor.
+            .accessibilityAction(named: AccountFormCopy.photoMoveUp) { frame.move(by: CGSize(width: 0, height: -Self.keyStep)) }
+            .accessibilityAction(named: AccountFormCopy.photoMoveDown) { frame.move(by: CGSize(width: 0, height: Self.keyStep)) }
+            .accessibilityAction(named: AccountFormCopy.photoMoveLeft) { frame.move(by: CGSize(width: -Self.keyStep, height: 0)) }
+            .accessibilityAction(named: AccountFormCopy.photoMoveRight) { frame.move(by: CGSize(width: Self.keyStep, height: 0)) }
             .focusable()
             .onMoveCommand { direction in
                 switch direction {

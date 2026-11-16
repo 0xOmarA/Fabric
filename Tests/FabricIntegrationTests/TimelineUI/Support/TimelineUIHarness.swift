@@ -47,7 +47,7 @@ final class TimelineUIHarness {
         let publisher = AttentionPublisher(scheduler: scheduler, clock: instants, sink: TimelineUIAttentionSink())
         let environment = TimelineEnvironment(
             scheduler: scheduler,
-            textLayout: TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard),
+            textLayout: TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard),
             publisher: publisher, clock: instants,
             announcer: NewMessageAnnouncer(clock: instants, screenReader: TimelineUINoScreenReader(), poster: poster), poster: poster,
             actions: TimelineUIActions(), media: nil, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
@@ -55,7 +55,7 @@ final class TimelineUIHarness {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: account, ownUser: me, ownDevice: try! DeviceId("TIMELINEUI"), reader: readers, feed: feed, scheduler: scheduler, pagination: pagination, events: TimelineUINoFetches(),
+            account: account, ownUser: me, ownDevice: try! DeviceId("TIMELINEUI"), reader: readers, feed: feed, scheduler: scheduler, pagination: pagination, events: TimelineUINoFetches(), retryClock: time.timeSource.continuous,
             echoes: TimelineUINoEchoes(),
             freshness: FreshnessBoard(), warm: WarmTimelines(), formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")),
             clock: echoes)

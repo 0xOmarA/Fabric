@@ -95,9 +95,56 @@ struct TrustGraphStoreTests {
         #expect(afterReset == .ownerIdentityChanged)
     }
 
+    /// A published own master key whose private half this store holds is this Mac's own (an upload whose confirming read
+    /// lagged, EI 1.28 step 3): the pin moves to it `verified` and the own identity reads no change; a master key the
+    /// store does not hold, published next, is a change as before.
+    @Test func aPublishedMasterThisMacHoldsIsPinnedVerifiedAndAnyOtherIsAChange() async throws {
+        // Arrange
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let store = try await E2EEStore.create(account: account)
+        let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEV"), account: account)
+        let first = try TestIdentity(user: own.user)
+        let ours = try TestIdentity(user: own.user)
+        let foreign = try TestIdentity(user: own.user)
+        let user = own.user
+        let pin: @Sendable () async throws -> StoredPin? = {
+            try await store.read { txn throws(StoreFailure) -> StoredPin? in
+                guard case .interned(let nid) = try txn.lookup(user), case .found(let pin) = try IdentityPins.pin(of: nid, in: txn) else {
+                    return nil
+                }
+                return pin
+            }
+        }
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [first], own: user), to: [user], in: store)
+        let firstMaster = first.master.publicKey
+        try await store.write { txn throws(StoreFailure) in _ = try IdentityPins.markVerified(user, master: firstMaster, in: &txn) }
+        let material = try PrivateKeyMaterial(ours.master.seed)
+        let oursPublic = ours.master.publicKey.bytes
+        try await store.write { txn throws(StoreFailure) in
+            try PrivateKeyStore.store(material, as: .master, publicKey: oursPublic, source: .generatedHere, in: &txn)
+        }
+
+        // Act
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [ours], own: user), to: [user], in: store)
+        let afterOurs = try await pin()
+        let identity = try await store.read { txn throws(StoreFailure) in
+            try TrustGraph.ownIdentity(of: own, secretStorage: .loaded(.configured), in: txn)
+        }
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [foreign], own: user), to: [user], in: store)
+        let afterForeign = try await pin()
+
+        // Assert
+        #expect(afterOurs == StoredPin(masterKey: oursPublic, state: .verified, previousKey: nil))
+        if case .identityChanged = identity {
+            Issue.record("this Mac's own master key reads as an identity change")
+        }
+        #expect(afterForeign == StoredPin(masterKey: foreign.master.publicKey.bytes, state: .verifiedThenChanged, previousKey: oursPublic))
+    }
+
     /// The own identity state stays `loading` until the own list and the secret-storage data are loaded, then
     /// reports no identity, then an unverified device with the other signed device as verifier and recovery set
-    /// up, then verified once this device is signed and holds the self-signing key.
+    /// up; this device signed and holding the self-signing key is still unverified (the published master key could sign
+    /// that key without being this account's, C64), and it is verified once this Mac records the master key as verified.
     @Test func ownIdentityLoadsThenOffersVerifiersThenVerifies() async throws {
         // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -138,6 +185,9 @@ struct TrustGraphStoreTests {
         try await store.write { txn throws(StoreFailure) in
             try PrivateKeyStore.store(material, as: .selfSigning, publicKey: identity.selfSigning.publicKey.bytes, source: .secretShare, in: &txn)
         }
+        let selfSigningHeld = try await state(.loaded(.configured))
+        let master = identity.master.publicKey
+        try await store.write { txn throws(StoreFailure) in _ = try IdentityPins.markVerified(own.user, master: master, in: &txn) }
         let verified = try await state(.loaded(.configured))
 
         // Assert
@@ -146,6 +196,7 @@ struct TrustGraphStoreTests {
         #expect(storageNotLoaded == .loading)
         #expect(unverified == .thisDeviceUnverified(VerificationOptions(verifiers: [other], recovery: .configured)))
         #expect(signedWithoutKeys == .thisDeviceUnverified(VerificationOptions(verifiers: [other], recovery: .configured)))
+        #expect(selfSigningHeld == .thisDeviceUnverified(VerificationOptions(verifiers: [other], recovery: .configured)))
         #expect(verified == .verified)
     }
 }

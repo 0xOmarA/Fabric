@@ -130,7 +130,8 @@ extension IdentityOperationTests {
     /// merging client) before Fabric retries: the write resumes from its check (step 8), which finds the other
     /// master, so Fabric never sends the default key again; compensation finds the default no longer N and leaves
     /// it, and removes its N entries; the default stays the other device's, and each secret holds that device's
-    /// entry and the O entry it found, never N (attack R2-INTEGRITY-10).
+    /// entry and the O entry it found, never N (attack R2-INTEGRITY-10). The check that finds the other identity reads it
+    /// once more, a second later, before it undoes anything (B-6).
     @Test
     func lostDefaultKeyResponseThenOtherDeviceResetNeverSwitchesToStaleKey() async throws {
         try await IdentityScenario.with { scenario in
@@ -159,7 +160,10 @@ extension IdentityOperationTests {
             #expect(report.master == reset.master)
             #expect(report.keyIds.values.allSatisfy { Set($0) == [reset.keyId, old] })
             #expect(report.problems.allSatisfy { $0.contains("copies under other keys ['\(old)']") })
-            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(2))])
+            #expect(
+                scenario.device.advances.since(advanced) == [
+                    ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(2)), ClockAdvance(label: OutcomeDriver.publicationPause, after: .seconds(1)),
+                ])
             #expect(scenario.device.sender.hookFailures == [])
         }
     }
@@ -167,7 +171,8 @@ extension IdentityOperationTests {
     /// Fabric's step 9 lands but its answer is lost, and the other device publishes a new identity without
     /// touching secret storage: the write resumes from step 8, which finds the other master, and compensation,
     /// although the switch was never confirmed, first moves the default from N back to O, then removes our N
-    /// entries and clears N's description; the default never names a key without a description (EI 1.28).
+    /// entries and clears N's description; the default never names a key without a description (EI 1.28). The check reads
+    /// the other identity twice, a second apart (B-6).
     @Test
     func lostDefaultKeyResponseThenOtherDevicePublishesSwitchesDefaultBackToOldKey() async throws {
         try await IdentityScenario.with { scenario in
@@ -198,7 +203,10 @@ extension IdentityOperationTests {
             #expect(report.keyIds.count == 3)
             #expect(report.keyIds.values.allSatisfy { $0 == [old] })
             #expect(try await scenario.accountData("m.secret_storage.key.\(newKey)")?.members.isEmpty ?? true)
-            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(2))])
+            #expect(
+                scenario.device.advances.since(advanced) == [
+                    ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(2)), ClockAdvance(label: OutcomeDriver.publicationPause, after: .seconds(1)),
+                ])
             #expect(scenario.device.sender.hookFailures == [])
         }
     }
@@ -206,7 +214,8 @@ extension IdentityOperationTests {
     /// A step-7 write of `m.cross_signing.self_signing` lands but its answer is lost, and the other device
     /// publishes a new identity: the write resumes from step 5, which finds the other master and compensates
     /// rather than ending, so the two N entries written (master, self-signing) and N's description, confirmed
-    /// at step 6, are removed with two more writes, and the default was never written (EI 1.28).
+    /// at step 6, are removed with two more writes, and the default was never written (EI 1.28). The check reads the other
+    /// identity twice, a second apart (B-6).
     @Test
     func lostSecretWriteResponseThenOtherDevicePublishesRemovesOurEntriesAtStepFive() async throws {
         try await IdentityScenario.with { scenario in
@@ -237,7 +246,10 @@ extension IdentityOperationTests {
             #expect(report.keyIds.count == 3)
             #expect(report.keyIds.values.allSatisfy { $0 == [old] })
             #expect(try await scenario.accountData("m.secret_storage.key.\(newKey)")?.members.isEmpty ?? true)
-            #expect(scenario.device.advances.since(advanced) == [ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(2))])
+            #expect(
+                scenario.device.advances.since(advanced) == [
+                    ClockAdvance(label: OutcomeDriver.retryTimer, after: .seconds(2)), ClockAdvance(label: OutcomeDriver.publicationPause, after: .seconds(1)),
+                ])
             #expect(scenario.device.sender.hookFailures == [])
         }
     }

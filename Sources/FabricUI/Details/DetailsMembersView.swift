@@ -261,13 +261,74 @@ package final class DetailsMembersView: NSView {
         activate(row: table.clickedRow)
     }
 
-    /// Return on the selected row acts as a click.
+    /// Return on the selected row acts as a click; the menu key or Control-Return opens the selected member's menu.
     override package func keyDown(with event: NSEvent) {
+        if Self.asksForMenu(event) {
+            openMenu(ofRow: table.selectedRow)
+            return
+        }
         if event.specialKey == .carriageReturn || event.specialKey == .enter {
             activate(row: table.selectedRow)
             return
         }
         super.keyDown(with: event)
+    }
+
+    /// Whether `event` asks for the focused row's menu: the menu key of a PC keyboard, or Control-Return.
+    static func asksForMenu(_ event: NSEvent) -> Bool {
+        if event.specialKey == .menu {
+            return true
+        }
+        let control = event.modifierFlags.intersection(.deviceIndependentFlagsMask).contains(.control)
+        return control && (event.specialKey == .carriageReturn || event.specialKey == .enter)
+    }
+
+    /// Opens the member menu of row `row` under its ⋯ (shown on the keyboard's row), or under the row when it does not
+    /// show; nothing for a row that is not a member or a member with no menu.
+    private func openMenu(ofRow row: Int) {
+        guard rows.indices.contains(row), case .member(let member) = rows[row], let menu = memberMenu?(member.id) else {
+            return
+        }
+        let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? DetailsMemberCell
+        cell?.layoutSubtreeIfNeeded()
+        if let more = cell?.more, !more.isHidden {
+            present(menu, CGPoint(x: 0, y: more.isFlipped ? more.bounds.maxY + 4 : -4), more)
+        } else {
+            let rect = table.rect(ofRow: row)
+            present(menu, CGPoint(x: rect.minX + DetailsMetrics.sideInset, y: table.isFlipped ? rect.maxY : rect.minY), table)
+        }
+    }
+
+    /// The member menu of `user` as VoiceOver actions (3.13.18): each item by its title, a submenu's items as "Role,
+    /// Admin"; each action does what choosing the item does. Reading them builds the menu and sends nothing.
+    func menuActions(of user: UserId) -> [NSAccessibilityCustomAction]? {
+        guard let menu = memberMenu?(user) else {
+            return nil
+        }
+        var actions: [NSAccessibilityCustomAction] = []
+        func add(_ menu: NSMenu, prefix: String?) {
+            for (index, item) in menu.items.enumerated() where !item.isSeparatorItem && item.isEnabled {
+                if let submenu = item.submenu {
+                    add(submenu, prefix: item.title)
+                    continue
+                }
+                guard item.action != nil else {
+                    continue
+                }
+                let name = prefix.map { "\($0), \(item.title)" } ?? item.title
+                actions.append(
+                    NSAccessibilityCustomAction(name: name) {
+                        // The action holds the menu it was read from, so its item's act runs when VoiceOver asks.
+                        guard menu.items.indices.contains(index) else {
+                            return false
+                        }
+                        menu.performActionForItem(at: index)
+                        return true
+                    })
+            }
+        }
+        add(menu, prefix: nil)
+        return actions
     }
 
     /// Sends what row `row` does.
@@ -357,6 +418,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
                 self?.command(.member(member.id))
             }
             cell.memberMenu = { [weak self] in self?.memberMenu?(member.id) }
+            cell.pressTarget.actions = { [weak self] in self?.menuActions(of: member.id) }
             cell.present = { [weak self] menu, point, view in self?.present(menu, point, view) }
             cell.pressTarget.press = { [weak self] in
                 self?.command(.member(member.id))
@@ -818,7 +880,9 @@ package final class DetailsFindField: NSSearchField {
     /// An empty field.
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 520, height: Self.height))
-        cell = DetailsFindFieldCell(textCell: "")
+        let searchCell = DetailsFindFieldCell(textCell: "")
+        cell = searchCell
+        searchCell.field = self
         isBezeled = false
         isBordered = false
         drawsBackground = false
@@ -893,7 +957,7 @@ package final class DetailsFindField: NSSearchField {
 }
 
 /// The find field's cell: the text after the magnifier, one line high and centred, and no search button.
-final class DetailsFindFieldCell: NSSearchFieldCell {
+final class DetailsFindFieldCell: AccessibleSearchFieldCell {
     /// The text between the glyph and the cancel button.
     override func searchTextRect(forBounds rect: NSRect) -> NSRect {
         let font = font ?? DetailsType.row

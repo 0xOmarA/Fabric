@@ -53,7 +53,7 @@ package struct Refresh: SpecEndpoint, Equatable {
 
     /// The first-byte and idle deadlines of the request.
     package var timeout: TimeoutProfile {
-        .standard
+        .tokenRotation
     }
 
     /// Decodes the success response.
@@ -130,7 +130,7 @@ package struct RefreshResponse: JSONCodable, Equatable {
     package init(json: JSONView) throws(JSONDecodingError) {
         accessToken = try json.decode(AccessToken.self, at: "access_token")
         refreshToken = try json.decodeOptional(RefreshToken.self, at: "refresh_token")
-        expiresInMs = try json.decodeOptional(Int64.self, at: "expires_in_ms")
+        expiresInMs = try json.decodeOptional(Int64.self, at: "expires_in_ms").map(WireNumber.integer)
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

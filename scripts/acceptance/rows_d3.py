@@ -24,6 +24,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -35,102 +36,18 @@ NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
 NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
 
-class NioHost:
-    """One nio peer host process for the row; every peer of the row lives on it. It stops with the row: it adds itself
-    to the row's watches, which `Row.clean` stops. Every request is bounded: one that never answers fails the row."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
 
     def __init__(self, t: Row):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.t = t
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.count = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def open(self, user: matrix.User, device_name: str = "nio peer") -> "NioPeer":
-        """A nio peer signed in with `user`'s password as a new device of its own, its keys uploaded."""
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer",
-                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.sync()
-        peer.call("ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
-        return peer
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
+        super().__init__(t, NIO_EXTENSIONS)
 
 
-class NioPeer:
-    """One nio device. Its sync is driven by the row (`sync`), never by nio's own loop, because the EI extension syncs
-    by itself and two syncs of one client corrupt it."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+NioPeer = nio_peers.NioPeer
 
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
 
-    def events(self) -> List[Tuple[int, Dict[str, Any]]]:
-        """Every event this peer's syncs delivered, with its index in the host's list."""
-        with self.host.lock:
-            return [(i, e) for i, e in enumerate(self.host.events) if e.get("peer") == self.name]
 
 
 # MARK: Independent oracles
@@ -298,7 +215,7 @@ def plain(emoji: str) -> str:
 def accept_direct_chat(t: Row, app: kit.App, me: matrix.User, peer: NioPeer, name: str) -> str:
     """`peer` creates an encrypted direct chat `name` with `me`; the window accepts it and opens it."""
     room = peer.call("create_room", name=name, invite=[me.user_id], is_direct=True, encrypted=True)["room_id"]
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 60, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")
@@ -683,12 +600,6 @@ def keep_evidence(t: Row, app: kit.App, what: str) -> None:
     t.note(f"kept the window's tree and {len(lines)} log lines in {t.folder}/*-{stem}.*")
 
 
-def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-            if any(w in e.get("eventMessage", "") for w in words)]
-
-
 # MARK: The row
 
 
@@ -704,6 +615,7 @@ def d3(t: Row) -> None:
     t.note("bob, carol and dave are matrix-nio devices, each with a cross-signing identity published by the EI "
            "driver (master, self-signing, user-signing; the device signed)")
 
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice)
     own = t.wait("alice's cross-signing identity (master, self-signing, user-signing) on the server",
@@ -807,7 +719,7 @@ def d3(t: Row) -> None:
                             f"(profile “{label}”) although the server "
                             f"{'holds' if verified else 'holds no'} alice's signature on their master key")
 
-    leaks = log_leaks(t, [app.pid], [alice.password])
+    leaks = scan.leaks([alice.password])
     if leaks:
         problems.append(f"alice's password is in the app's unified log: {leaks[:3]}")
     if problems:

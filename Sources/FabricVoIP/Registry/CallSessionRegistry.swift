@@ -173,10 +173,16 @@ package actor CallSessionRegistry {
         await act(.setMute(track, state), in: room)
     }
 
-    /// Sends one keypad tone as DTMF in the room's connected call (spec "DTMF"); nothing is sent unless the engine
-    /// reported that the call's audio carries tones (`MediaState.keypad`).
-    package func sendTone(_ tone: DialTone, in room: RoomId) async {
+    /// Sends one keypad tone as DTMF in the room's connected call (spec "DTMF"), after the tones pressed before it; a
+    /// tone goes to the call only while its phase takes tones (`CallSessionPhase.toneSession`: the engine reported
+    /// that the audio carries them), and the answer says whether it went, so the window can say it did not.
+    @discardableResult
+    package func sendTone(_ tone: DialTone, in room: RoomId) async -> ToneOutcome {
+        guard let serial = rooms[room], slots[serial]?.session.phase.toneSession != nil else {
+            return .notSent
+        }
         await act(.sendTone(tone), in: room)
+        return .taken
     }
 
     /// The system's ring of `call` ended without an answer (the notification ledger ended it at its deadline): its invite,
@@ -269,7 +275,8 @@ package actor CallSessionRegistry {
         await process(serial, .memberLeft(user))
     }
 
-    /// Applies a network epoch change: a connected call restarts ICE.
+    /// Applies a network epoch change (a wake, a network back, another interface): a connected call restarts ICE, and so
+    /// does a restart that the change finds applied but not connected (`CallSession+User.networkChanged`).
     package func networkChanged() async {
         for serial in rooms.values.sorted() {
             await process(serial, .networkChanged)

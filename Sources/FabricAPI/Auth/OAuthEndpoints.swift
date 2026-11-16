@@ -78,8 +78,8 @@ package struct OAuthToken: Endpoint, Equatable {
     /// The grant as a form.
     package var body: RequestBody { .form(request.form) }
 
-    /// Standard deadlines.
-    package var timeout: TimeoutProfile { .standard }
+    /// A token answer's deadlines: its grant is spent once the server answered (`TimeoutProfile.tokenRotation`).
+    package var timeout: TimeoutProfile { .tokenRotation }
 
     /// Decodes the tokens.
     package static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> Response {

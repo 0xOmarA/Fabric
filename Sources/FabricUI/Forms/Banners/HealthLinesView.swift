@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricPresentation
 
 /// The footer lines of the list pane [C36] (DESIGN.md 3.20.2): tier-1 and tier-2 facts at the foot of the pane, read
 /// as its last rows. At most two rows show, highest-ranked on top; with three or more lines the second row is "N more…",
@@ -21,6 +22,8 @@ package final class HealthLinesView: NSView {
     private let options: DisplayOptionsSource
     /// Called when the footer's height changed.
     package var heightChanged: () -> Void = {}
+    /// Called with the fact of a dismissible line whose close ✕ (or VoiceOver's Dismiss) was pressed.
+    package var dismissed: (HealthBanner) -> Void = { _ in }
     /// The drawn card of every line or of a line's whole sentence, while it shows.
     package private(set) var detail: HealthDetailSurface?
 
@@ -62,10 +65,15 @@ package final class HealthLinesView: NSView {
         closeDetail()
         rows.forEach { $0.removeFromSuperview() }
         let actions = actions
+        let dismiss = dismissal
         if lines.count <= Self.maximumRows {
-            rows = lines.map { HealthLineRowView(line: $0, palette: .listPane, options: options) { action in Self.perform(action, actions: actions) } }
+            rows = lines.map {
+                HealthLineRowView(line: $0, palette: .listPane, options: options, dismiss: dismiss) { action in Self.perform(action, actions: actions) }
+            }
         } else {
-            let first = HealthLineRowView(line: lines[0], palette: .listPane, options: options) { action in Self.perform(action, actions: actions) }
+            let first = HealthLineRowView(line: lines[0], palette: .listPane, options: options, dismiss: dismiss) { action in
+                Self.perform(action, actions: actions)
+            }
             let more = HealthLineRowView(moreCount: lines.count - 1) { [weak self] row in self?.showAll(from: row) }
             rows = [first, more]
         }
@@ -122,10 +130,18 @@ package final class HealthLinesView: NSView {
         }
     }
 
+    /// What a row's close ✕ calls: the card closes and the footer's owner dismisses the fact.
+    private var dismissal: (HealthBanner) -> Void {
+        { [weak self] fact in
+            self?.closeDetail()
+            self?.dismissed(fact)
+        }
+    }
+
     /// The drawn card of every line (C36's "N more…").
     private func showAll(from row: HealthLineRowView) {
         let actions = actions
-        let list = HealthLinesPopoverController(lines: lines, options: options) { action in Self.perform(action, actions: actions) }
+        let list = HealthLinesPopoverController(lines: lines, options: options, dismiss: dismissal) { action in Self.perform(action, actions: actions) }
         present(list, label: "\(lines.count) lines", from: row)
     }
 
@@ -158,6 +174,7 @@ package final class HealthLinesView: NSView {
             }
         }
         surface.hostWindow = window
+        surface.returnTo = HealthDetailSurface.owner(of: window.firstResponder) ?? row
         surface.runsDown = host.isFlipped
         surface.frame = host.bounds
         surface.autoresizingMask = [.width, .height]
@@ -210,6 +227,9 @@ package final class HealthDetailSurface: NSView {
     package private(set) var isClosed = false
     /// The window the card shows in, whose first responder it is while it shows.
     weak var hostWindow: NSWindow?
+    /// What had the keyboard before the card took it (the line's Details… pressed from the keyboard), given it back when
+    /// the card closes, so the next Tab goes on from the footer line and VoiceOver's cursor is not left on nothing.
+    weak var returnTo: NSResponder?
     /// Whether the card's coordinates run down, as its host's do, so a point in the host is a point in the card's layer.
     var runsDown = false
 
@@ -266,10 +286,26 @@ package final class HealthDetailSurface: NSView {
         }
         isClosed = true
         if let hostWindow, hostWindow.firstResponder === self {
-            hostWindow.makeFirstResponder(nil)
+            // A view that left the window since cannot take the keyboard back; the window keeps it then.
+            let back = returnTo.flatMap { responder -> NSResponder? in
+                guard let view = responder as? NSView else {
+                    return responder
+                }
+                return FormKit.window(of: view) === hostWindow && !view.isHiddenOrHasHiddenAncestor && !view.isDescendant(of: self) ? view : nil
+            }
+            hostWindow.makeFirstResponder(back)
         }
         removeFromSuperview()
         closed(self)
+    }
+
+    /// The responder to give the keyboard back to for `responder`: a text field's, not the window's shared field editor
+    /// it was editing through.
+    static func owner(of responder: NSResponder?) -> NSResponder? {
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSResponder {
+            return field
+        }
+        return responder
     }
 
     /// Clicks on the card go to it; any other click lands here and closes it.
@@ -380,9 +416,20 @@ package enum HealthLinePalette: Sendable {
 /// drawn as Slack draws its sidebar's links ("Learn more" under the sidebar's trial card, `sidebar/057`): 12.5 pt Lato
 /// Bold, underlined, in the pane's text colour (Fabric's `link` blue in the drawn list of every line), never the
 /// system's push button, its trailing edge 16 pt from the pane's edge, no key equivalent.
-package final class HealthLineRowView: NSView {
+///
+/// A dismissible line (only "This Mac isn't verified", 3.14.15) has a close ✕ (`xmark` 10 pt in the pane's meta colour on
+/// a 16 pt plain button, 4 pt before the line's link), drawn while the pointer is over the row and while the ✕ has
+/// keyboard focus, and VoiceOver's custom action "Dismiss" on the row. Its space is kept while it is not drawn, so the
+/// pointer lays nothing out.
+package final class HealthLineRowView: NSView, PointerHoverable {
     /// The line, nil for the "N more…" row.
     package let line: HealthLine?
+    /// A dismissible line's close ✕.
+    package let dismissButton: HealthLineDismissButton?
+    /// The row's hover, for a dismissible line only: it shows the ✕.
+    private let pointerHover: PointerHover?
+    /// Whether the pointer is over the row where a click reaches it.
+    package private(set) var isHovered = false
     /// The glyph.
     package let glyph: NSView
     /// The sentence (or the "N more…" title).
@@ -411,9 +458,18 @@ package final class HealthLineRowView: NSView {
     /// A row with a progress bar.
     package static let progressHeight: CGFloat = 36
 
-    /// The row of `line`, a waiting line's spinner following `options`; its button calls `perform`.
+    /// The close ✕'s side.
+    package static let dismissSide: CGFloat = 16
+    /// The close ✕'s gap before the line's link.
+    package static let dismissGap: CGFloat = 4
+    /// The close ✕'s label, tooltip and VoiceOver action.
+    package static let dismissLabel = "Dismiss"
+
+    /// The row of `line`, a waiting line's spinner following `options`; its button calls `perform`, and a dismissible
+    /// line's close ✕ calls `dismiss` with its fact (no ✕ without `dismiss`).
     package init(
-        line: HealthLine, palette: HealthLinePalette, options: DisplayOptionsSource = .shared, perform: @escaping (HealthLine.Action) -> Void
+        line: HealthLine, palette: HealthLinePalette, options: DisplayOptionsSource = .shared, dismiss: ((HealthBanner) -> Void)? = nil,
+        perform: @escaping (HealthLine.Action) -> Void
     ) {
         self.line = line
         self.palette = palette
@@ -447,10 +503,48 @@ package final class HealthLineRowView: NSView {
         }
         button = made
         self.target = target
+        if let fact = line.dismissal, let dismiss {
+            let close = HealthLineDismissButton(palette: palette) { dismiss(fact) }
+            dismissButton = close
+            pointerHover = PointerHover(activity: .activeInActiveApp)
+        } else {
+            dismissButton = nil
+            pointerHover = nil
+        }
         super.init(frame: CGRect(x: 0, y: 0, width: 260, height: Self.height))
         anchor.row = self
         configure(label: line.text)
         (glyph as? WaitingSpinner)?.follow(options.options.motion)
+        if let dismissButton {
+            addSubview(dismissButton)
+            dismissButton.focusChanged = { [weak self] in self?.showDismiss() }
+            pointerHover?.install(on: self)
+            setAccessibilityCustomActions([NSAccessibilityCustomAction(name: Self.dismissLabel) { [weak dismissButton] in
+                dismissButton?.performClick(nil)
+                return true
+            }])
+            showDismiss()
+        }
+    }
+
+    /// Shows the close ✕ while the pointer is over the row.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered
+        showDismiss()
+    }
+
+    /// The close ✕ is drawn while the pointer is over the row or the ✕ has keyboard focus, and kept in its place
+    /// otherwise, so it stays a key-view stop.
+    private func showDismiss() {
+        guard let dismissButton else {
+            return
+        }
+        dismissButton.alphaValue = isHovered || dismissButton.hasKeyboardFocus ? 1 : 0
+    }
+
+    /// Whether the close ✕ is drawn now (tests).
+    package var showsDismiss: Bool {
+        (dismissButton?.alphaValue ?? 0) > 0
     }
 
     /// The "N more…" row: `ellipsis.circle` and a plain button that opens the popover of every line.
@@ -462,13 +556,14 @@ package final class HealthLineRowView: NSView {
         glyphTint = palette.meta
         label = Self.label("\(moreCount) more…", palette: .listPane)
         bar = nil
-        let button = NSButton(title: "\(moreCount) more…", target: nil, action: nil)
-        button.isBordered = false
-        button.setButtonType(.momentaryChange)
+        let button = HealthPlateButton(palette: .listPane)
+        button.title = "\(moreCount) more…"
         var attributes = FabricFont.attributes(.healthLine)
         attributes[.foregroundColor] = FabricColor.color(HealthLinePalette.listPane.text)
         button.attributedTitle = NSAttributedString(string: "\(moreCount) more…", attributes: attributes)
         self.button = button
+        dismissButton = nil
+        pointerHover = nil
         super.init(frame: CGRect(x: 0, y: 0, width: 260, height: Self.height))
         let run = ClosureButtonTarget { [weak self] in
             guard let self else {
@@ -519,13 +614,14 @@ package final class HealthLineRowView: NSView {
         }
         let buttonSize = button.fittingSize
         let natural = label.attributedStringValue.size().width.rounded(.up)
-        guard 42 + natural + 8 + buttonSize.width + 16 > width else {
+        let close = dismissButton == nil ? 0 : Self.dismissSide + Self.dismissGap
+        guard 42 + natural + 8 + close + buttonSize.width + 16 > width else {
             return nil
         }
         let textWidth = max(width - 42 - 16, 0)
         let textHeight = label.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: textWidth, height: 200)).height.rounded(.up) ?? 16
         let labelFrame = CGRect(x: 42, y: 7, width: textWidth, height: textHeight)
-        let buttonFrame = CGRect(x: 42, y: labelFrame.maxY + 2, width: min(buttonSize.width, textWidth), height: buttonSize.height)
+        let buttonFrame = CGRect(x: 42 + close, y: labelFrame.maxY + 2, width: min(buttonSize.width, max(textWidth - close, 0)), height: buttonSize.height)
         return (labelFrame, buttonFrame)
     }
 
@@ -634,6 +730,7 @@ package final class HealthLineRowView: NSView {
             glyph.frame.origin.y = firstLineGlyph(stacked.label)
             label.frame = stacked.label
             button.frame = stacked.button
+            placeDismiss(before: stacked.button)
             applyColours()
             return
         }
@@ -647,7 +744,8 @@ package final class HealthLineRowView: NSView {
         if let button, line != nil {
             let size = button.fittingSize
             button.frame = CGRect(x: bounds.width - 16 - size.width, y: ((lineHeight - size.height) / 2).rounded(), width: size.width, height: size.height)
-            textEnd = button.frame.minX - 8
+            placeDismiss(before: button.frame)
+            textEnd = (dismissButton?.frame.minX ?? button.frame.minX) - 8
         } else if let button {
             let size = button.fittingSize
             button.frame = CGRect(x: 42, y: ((lineHeight - size.height) / 2).rounded(), width: min(size.width, max(bounds.width - 58, 0)), height: size.height)
@@ -661,6 +759,12 @@ package final class HealthLineRowView: NSView {
             bar.fill.frame = CGRect(x: 42, y: y, width: (width * CGFloat(progress)).rounded(), height: 4)
         }
         applyColours()
+    }
+
+    /// The close ✕ 4 pt before the link, centred on it.
+    private func placeDismiss(before link: CGRect) {
+        dismissButton?.frame = CGRect(
+            x: link.minX - Self.dismissGap - Self.dismissSide, y: (link.midY - Self.dismissSide / 2).rounded(), width: Self.dismissSide, height: Self.dismissSide)
     }
 
     /// The bar's width share (tests).
@@ -738,10 +842,13 @@ package final class HealthLineRowView: NSView {
 }
 
 /// A footer line's action as Slack draws its sidebar's links: borderless, its words 12.5 pt Lato Bold and underlined in
-/// `ink`, sized to the words; no bezel and no key equivalent.
+/// `ink`, sized to the words; no bezel and no key equivalent. The pointing hand shows over it, and it acts on the first
+/// click from another app, as AppKit's buttons do (none of the lines' fixes does anything another person sees).
 package final class HealthLineLink: NSButton {
     /// The words' colour.
     package let ink: PaintRole
+    /// The pointing hand while the pointer is over the link where a click reaches it.
+    package let pointerHand = PointerHand()
 
     /// A link reading `title` in `ink` that sends `action` to `target`.
     init(title: String, ink: PaintRole, target: AnyObject, action: Selector) {
@@ -756,6 +863,7 @@ package final class HealthLineLink: NSButton {
         (cell as? NSButtonCell)?.highlightsBy = []
         paint()
         setFrameSize(intrinsicContentSize)
+        pointerHand.install(on: self)
     }
 
     /// Links are built in code only.
@@ -844,13 +952,18 @@ package final class HealthLinesPopoverController: NSViewController {
     package private(set) var rows: [HealthLineRowView] = []
     /// What a row's button does.
     private let perform: (HealthLine.Action) -> Void
+    /// What a dismissible row's close ✕ does.
+    private let dismiss: ((HealthBanner) -> Void)?
     /// The display options the rows' spinners follow.
     private let options: DisplayOptionsSource
 
-    /// The popover's content over `lines`, its spinners following `options`.
-    package init(lines: [HealthLine], options: DisplayOptionsSource = .shared, perform: @escaping (HealthLine.Action) -> Void) {
+    /// The popover's content over `lines`, its spinners following `options`, a dismissible row's ✕ calling `dismiss`.
+    package init(
+        lines: [HealthLine], options: DisplayOptionsSource = .shared, dismiss: ((HealthBanner) -> Void)? = nil, perform: @escaping (HealthLine.Action) -> Void
+    ) {
         self.lines = lines
         self.options = options
+        self.dismiss = dismiss
         self.perform = perform
         super.init(nibName: nil, bundle: nil)
     }
@@ -867,7 +980,8 @@ package final class HealthLinesPopoverController: NSViewController {
         var y: CGFloat = 6
         let perform = perform
         let options = options
-        rows = lines.map { HealthLineRowView(line: $0, palette: .popover, options: options, perform: perform) }
+        let dismiss = dismiss
+        rows = lines.map { HealthLineRowView(line: $0, palette: .popover, options: options, dismiss: dismiss, perform: perform) }
         for row in rows {
             let height = row.rowHeight(forWidth: width)
             row.frame = CGRect(x: 0, y: y, width: width, height: height)
@@ -925,5 +1039,139 @@ package final class HealthLinesViewController: NSSplitViewItemAccessoryViewContr
         isHidden = footer.rows.isEmpty
         footer.needsLayout = true
         parent?.view.needsLayout = true
+    }
+}
+
+/// A footer's plain button ("N more…", a line's close ✕): no fill at rest, a radius-4 plate of the pane's hover fill while
+/// the pointer is over it where a click reaches it (`listHover` on the list pane, `rowHover` in the drawn card, as the
+/// pane's rows and C67's plain buttons light) and that fill once more while it is pressed, and the pointing hand there
+/// (`KeyStopButton`). It acts on the first click from another app, as AppKit's buttons do: neither opens nor hides
+/// anything another person sees.
+package class HealthPlateButton: KeyStopButton, PointerHoverable {
+    /// The hover: only where the pointer is over the button and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// Where the button sits, which sets its plate's colour.
+    package let palette: HealthLinePalette
+    /// Whether the pointer is over the button where a click reaches it.
+    package private(set) var isHovered = false {
+        didSet { applyPlate() }
+    }
+    /// Whether the mouse is down on it: the cell's tracking highlights it.
+    package private(set) var isPressed = false {
+        didSet { applyPlate() }
+    }
+
+    /// A plain button on `palette`'s surface.
+    package init(palette: HealthLinePalette) {
+        self.palette = palette
+        super.init(frame: .zero)
+        isBordered = false
+        setButtonType(.momentaryChange)
+        wantsLayer = true
+        layer?.cornerRadius = 4
+        layer?.cornerCurve = .continuous
+        pointerHover.install(on: self)
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows or drops the plate as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered && isEnabled
+    }
+
+    /// The cell's tracking highlights or unhighlights the button: the pressed plate follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+    }
+
+    /// The state the plate draws: pressed over hovered over rest.
+    package var lookState: ContentButtonState {
+        isPressed ? .pressed : isHovered ? .hovered : .rest
+    }
+
+    /// The plate's colour in `state` and `appearance`; clear at rest.
+    package static func plate(on palette: HealthLinePalette, in state: ContentButtonState, appearance: DesignAppearance) -> NSColor {
+        let hover: NSColor =
+            switch palette {
+            case .listPane: FabricColor.resolved(.listHover, in: appearance).color
+            case .popover: FabricColor.resolved(.rowHover, in: appearance).color
+            }
+        switch state {
+        case .rest: return .clear
+        case .hovered: return hover
+        case .pressed: return hover.withAlphaComponent(min(1, hover.alphaComponent * 2))
+        }
+    }
+
+    /// The plate follows the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyPlate()
+    }
+
+    /// The layer's fill for the state.
+    private func applyPlate() {
+        layer?.backgroundColor = Self.plate(on: palette, in: lookState, appearance: DesignAppearance(effectiveAppearance)).cgColor
+    }
+}
+
+/// A dismissible footer line's close ✕ (C36): `xmark` 10 pt in the pane's meta colour on a 16 pt plain button, its plate
+/// under the pointer, labelled and tipped "Dismiss". It tells its row when it takes or loses keyboard focus, since the
+/// row draws it then as on hover.
+package final class HealthLineDismissButton: HealthPlateButton {
+    /// Told when the button took or lost keyboard focus.
+    var focusChanged: () -> Void = {}
+    /// Whether the button has keyboard focus.
+    package private(set) var hasKeyboardFocus = false {
+        didSet { focusChanged() }
+    }
+    /// Keeps the press's target alive.
+    private let run: ClosureButtonTarget
+
+    /// A close ✕ on `palette`'s surface whose press calls `dismiss`.
+    init(palette: HealthLinePalette, dismiss: @escaping () -> Void) {
+        run = ClosureButtonTarget(dismiss)
+        super.init(palette: palette)
+        image = FabricSymbol.image(SymbolUse(.xmark, 10))
+        imagePosition = .imageOnly
+        contentTintColor = FabricColor.color(palette.meta)
+        target = run
+        action = #selector(ClosureButtonTarget.run(_:))
+        toolTip = HealthLineRowView.dismissLabel
+        setVoiceOverLabel(HealthLineRowView.dismissLabel)
+    }
+
+    /// Buttons are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The ✕'s tint follows the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        contentTintColor = FabricColor.color(palette.meta)
+    }
+
+    /// Taking focus draws the ✕.
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became {
+            hasKeyboardFocus = true
+        }
+        return became
+    }
+
+    /// Losing focus lets the row hide it again.
+    override package func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            hasKeyboardFocus = false
+        }
+        return resigned
     }
 }

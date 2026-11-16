@@ -13,8 +13,12 @@ import Testing
 /// from its enclosing bundle and checks the agent's requirement, and the agent checks the bridge's, so every part of
 /// the path is the shipped one.
 ///
-/// The `gui` suite runs it (`scripts/test.sh gui --opt-in`, the owner at the Mac: the app's window comes on screen and
-/// the job is loaded into the owner's launchd session); everywhere else it is skipped. The bundled agent runs on the
+/// The app is launched as the acceptance runner launches a copy (`AppBundleRig.open`: never activated, its window on the
+/// built-in display) and the agent's job is a scratch launchd job of the user's session, as the runner's instance jobs
+/// are. Not yet run in a check (`.skippedUnderTheScreenRequest`, scripts/expected-skips.txt): on 2026-11-16 the copy,
+/// asked to quit through its own quit path (`quitRequested`), answered AppKit "terminate later" and never ended, with
+/// the quit sheet's agent and permission reasons silenced; until that is understood it runs only in
+/// `scripts/test.sh gui --opt-in` outside the queue. Row F1 checks agent access with the app quit and open. The bundled agent runs on the
 /// system clocks, so its ownership is read from `agent.sqlite` with `BundledAgentScenario`'s waits; the app's milestones
 /// are its suite report's lines, awaited on the file's writes.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
@@ -70,7 +74,7 @@ enum AppWhileServing {
         defer { app.forceTerminate() }
         _ = try await report.line("firstFrame", from: app) { _ in true }
         let value = try await body()
-        await AppBundleRig.quitAwaitingExit(app)
+        await AppBundleRig.quitAwaitingExit(app, root: context.scenario.root)
         return value
     }
 }
