@@ -2,6 +2,7 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricMCP
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricTestTime
