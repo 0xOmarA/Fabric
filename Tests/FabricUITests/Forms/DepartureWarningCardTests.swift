@@ -51,7 +51,7 @@ struct DepartureWarningCardTests {
 
     /// The labels, values and titles of `element` and every accessibility child under it.
     static func read(_ element: Any) -> [String] {
-        guard let element = element as? NSAccessibilityProtocol else {
+        guard let element = element as? any NSAccessibilityProtocol else {
             return []
         }
         let own = [element.accessibilityLabel(), element.accessibilityValue() as? String, element.accessibilityTitle()].compactMap { $0 }
