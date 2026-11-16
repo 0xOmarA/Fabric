@@ -50,6 +50,8 @@ final class RecordingFirstRun: FirstRunHandling {
     func copy(_ key: String) { calls.append("copy") }
     /// Records Save to File….
     func save(_ key: String) { calls.append("save") }
+    /// Records the key page's Continue.
+    func recoveryKeySaved(_ key: String) { calls.append("recoveryKeySaved") }
     /// Records Turn On Notifications.
     func turnOnNotifications() { calls.append("turnOnNotifications") }
     /// Records the background item's Continue.
