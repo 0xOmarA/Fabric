@@ -1,7 +1,7 @@
 internal import AppKit
-internal import FabricCore
+package import FabricCore
 internal import FabricE2EE
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricSync
 internal import FabricUI
 internal import FabricVoIP
@@ -61,7 +61,7 @@ extension MainWindowController {
 
     /// Search's files (3.6): a photo or a video in the media viewer over its own conversation's pictures; false for any
     /// other file, which keeps search's Quick Look.
-    func openSearchResult(_ item: MediaItem, room: RoomId, account: AccountKey) -> Bool {
+    package func openSearchResult(_ item: MediaItem, room: RoomId, account: AccountKey) -> Bool {
         openViewer(item, room: room, account: account, rows: [])
     }
 

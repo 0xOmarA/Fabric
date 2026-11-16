@@ -3,6 +3,8 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStrings
+import FabricTextLayout
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -171,23 +173,96 @@ struct MediaViewerWindowTests {
         #expect(afterSecond != nil)
     }
 
+    /// A picture opened from a search result starts alone and then pages through its conversation's pictures as the
+    /// room's gallery reads them, oldest first, still showing the one opened.
+    @Test func aPictureFromSearchPagesThroughItsConversationsPictures() async throws {
+        // Arrange
+        let ids = ["$one:fabric.test", "$two:fabric.test", "$three:fabric.test"]
+        let open = try await OpenWindow.launch(
+            rooms: 1, extra: ids.enumerated().map { Self.media($0.element, name: "p\($0.offset)", type: "m.image", at: Int64($0.offset)) })
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let index = try #require(Self.row("$two:fabric.test", in: open.window))
+        guard case .media(let item) = open.window.timeline.displayed[index].content else {
+            throw MediaViewerWindowFixtureError.notMedia
+        }
+
+        // Act
+        let opened = open.window.openSearchResult(item, room: open.rooms[0], account: open.account.key)
+        let viewer = try #require(MediaViewer.showing(in: window))
+        let first = viewer.sequence.items.count
+        await open.scene.settle { viewer.sequence.items.count == 3 }
+        let paged = (viewer.sequence.items.map(\.id.rawValue), viewer.sequence.current.id.rawValue, viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden)
+        viewer.close()
+        await open.close()
+
+        // Assert
+        #expect(opened && first == 1)
+        #expect(paged.0 == ids)
+        #expect(paged.1 == "$two:fabric.test")
+        #expect(!paged.2 && !paged.3)
+    }
+
+    /// While the viewer shows a picture, View's Bigger, Smaller and Actual Size read Zoom In, Zoom Out and Actual Size and
+    /// zoom the picture, leaving the transcript's text size alone; for a video they are absent; before and after, they
+    /// are the text size items. File › Close Viewer (the window's delegate asked to close) closes the viewer, not the
+    /// window. The More menu holds the window's Share.
+    @Test func viewerMenusOnlyWhileOpen() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(
+            rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image"), Self.media("$clip:fabric.test", name: "clip", type: "m.video", at: 5)])
+        try await open.showRoomWithRows(open.rooms[0])
+        let controller = open.window
+        let window = try #require(controller.window)
+        let bigger = MenuBarItem.action(.makeTextBigger)
+        let textSize = controller.textLayout.style.textSize
+        let before = controller.appearance(of: bigger)
+
+        // Act
+        try Self.click(at: try #require(Self.row("$beach:fabric.test", in: controller)), in: controller)
+        let viewer = try #require(MediaViewer.showing(in: window))
+        let onImage = (controller.appearance(of: bigger), controller.appearance(of: .action(.makeTextSmaller)), controller.appearance(of: .action(.makeTextActualSize)))
+        let scale = viewer.view.picture.zoom?.scale
+        controller.perform(.bigger)
+        let zoomed = viewer.view.picture.zoom?.scale
+        let more = viewer.moreMenu().items.map(\.title)
+        let shareShown = !viewer.view.shareButton.isHidden
+        viewer.perform(.next)
+        let onVideo = controller.appearance(of: bigger)
+        let windowStays = controller.router.windowShouldClose(window)
+        let closed = MediaViewer.showing(in: window) == nil
+        let after = controller.appearance(of: bigger)
+        await open.close()
+
+        // Assert
+        #expect(before == after && before != .titled(L10n.mediaViewerZoomIn()))
+        #expect(onImage.0 == .titled(L10n.mediaViewerZoomIn()))
+        #expect(onImage.1 == .titled(L10n.mediaViewerZoomOut()))
+        #expect(onImage.2 == .titled(L10n.mediaViewerActualSize()))
+        #expect(scale != nil && zoomed.map { $0 > scale ?? 0 } == true)
+        #expect(controller.textLayout.style.textSize == textSize)
+        #expect(more.contains(StandInSharing.title) && shareShown, "\(more)")
+        #expect(onVideo == .absent)
+        #expect(!windowStays && closed)
+    }
+
     // MARK: Fixtures
 
     /// A media message of the shown room, `name` on the homeserver, of message type `type` (`m.sticker` is an event
     /// type, the others message types).
-    static func media(_ id: String, name: String, type: String) -> SceneMessage {
+    static func media(_ id: String, name: String, type: String, at offset: Int64 = 0) -> SceneMessage {
         let room = try! RoomId("!room0:fabric.test")
         let info = #""info":{"mimetype":"image/png","w":400,"h":300,"size":1234}"#
         if type == "m.sticker" {
             return SceneMessage(
                 room: room, id: id, type: "m.sticker", content: #"{"body":"\#(name)","url":"mxc://fabric.test/\#(name)",\#(info)}"#,
-                timestamp: 1_700_000_100_000)
+                timestamp: 1_700_000_100_000 + offset * 1_000)
         }
         let file = type == "m.file" ? #","info":{"mimetype":"text/plain","size":5}"# : "," + info
         return SceneMessage(
             room: room, id: id, type: "m.room.message",
             content: #"{"msgtype":"\#(type)","body":"\#(name)\#(type == "m.file" ? ".txt" : ".png")","url":"mxc://fabric.test/\#(name)"\#(file)}"#,
-            timestamp: 1_700_000_100_000)
+            timestamp: 1_700_000_100_000 + offset * 1_000)
     }
 
     /// The index of the media row of `event`.
@@ -228,4 +303,10 @@ struct MediaViewerWindowTests {
 
     /// A 1 × 1 PNG.
     static let png: [UInt8] = Array(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!)
+}
+
+/// A fixture that is not what the test built.
+enum MediaViewerWindowFixtureError: Error {
+    /// A media row was expected.
+    case notMedia
 }
