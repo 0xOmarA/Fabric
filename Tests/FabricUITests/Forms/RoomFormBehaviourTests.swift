@@ -384,26 +384,30 @@ struct RoomFormBehaviourTests {
         #expect(save() == false)
     }
 
-    /// `alertButtonsFollowTheHIGOrder`: Turn On Encryption's alert puts Turn On first as the default with Cancel after it
-    /// and nothing destructive; Stop Allowing Guests puts the destructive action first without Return and makes Cancel
-    /// the default.
-    @Test func alertButtonsFollowTheHIGOrder() {
+    /// `alertButtonsFollowTheHIGOrder`: Turn On Encryption's question offers Cancel then Turn On, the default, nothing
+    /// destructive; Stop Allowing Guests offers Cancel, the default, then the destructive Stop Allowing Guests without
+    /// Return. Both are the app's own prompts, whose confirming button refuses the first click from another app.
+    @Test func alertButtonsFollowTheHIGOrder() throws {
         // Arrange
-        let encryption = RoomSettingsTabController.encryptionAlert(name: "Plans")
-        let guests = RoomSettingsTabController.guestsOffAlert()
+        let encryption = RoomSettingsTabController.encryptionPrompt(name: "Plans")
+        let guests = RoomSettingsTabController.guestsOffPrompt()
+        _ = encryption.view
 
         // Act
-        let encryptionButtons = encryption.buttons.map { ($0.title, $0.keyEquivalent, $0.hasDestructiveAction) }
-        let guestButtons = guests.buttons.map { ($0.title, $0.keyEquivalent, $0.hasDestructiveAction) }
+        let turnOn = try #require(encryption.confirmButton)
+        let encryptionCancel = try #require(encryption.cancelButton)
+        let stop = try #require(guests.confirmButton)
+        let guestsCancel = try #require(guests.cancelButton)
 
         // Assert
-        #expect(encryption.messageText == "Turn On Encryption for \u{201C}Plans\u{201D}?")
-        #expect(encryptionButtons.map(\.0) == ["Turn On", FormsCopy.cancel])
-        #expect(encryptionButtons.first?.1 == "\r")
-        #expect(encryptionButtons.allSatisfy { !$0.2 })
-        #expect(guestButtons.map(\.0) == [GuestCopy.stopAllowingGuestsButton, FormsCopy.cancel])
-        #expect(guestButtons.first?.2 == true && guestButtons.first?.1 == "")
-        #expect(guestButtons.last?.1 == "\r" && guestButtons.last?.2 == false)
+        #expect(encryption.title == "Turn On Encryption for \u{201C}Plans\u{201D}?")
+        #expect([encryptionCancel.title, turnOn.title] == [FormsCopy.cancel, "Turn On"])
+        #expect(turnOn.keyEquivalent == "\r" && turnOn.style != .destructive)
+        #expect([guestsCancel.title, stop.title] == [FormsCopy.cancel, GuestCopy.stopAllowingGuestsButton])
+        #expect(stop.style == .destructive && stop.keyEquivalent == "")
+        #expect(guestsCancel.keyEquivalent == "\r")
+        #expect(!turnOn.acceptsFirstMouse(for: nil) && !stop.acceptsFirstMouse(for: nil))
+        #expect(encryptionCancel.acceptsFirstMouse(for: nil) && guestsCancel.acceptsFirstMouse(for: nil))
     }
 
     /// The space browser (3.16.3) offers Load More while the hierarchy has further pages, and Join All loads every page
