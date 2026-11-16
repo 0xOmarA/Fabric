@@ -496,6 +496,15 @@ package final class RoomSettingsTabController: NSViewController {
             redraw(replacing: [])
         }
     }
+    /// Runs each time the tab is shown (its view unhidden, as the details sheet does when the Settings tab is chosen):
+    /// what only a shown tab reads, such as a request to the server, waits for it.
+    package var onShown: (@MainActor () -> Void)?
+    /// Whether the tab is on show in its sheet: loaded and neither it nor a container hidden.
+    package var isShown: Bool {
+        isViewLoaded && !view.isHiddenOrHasHiddenAncestor
+    }
+    /// Follows the view's `isHidden`, which the details sheet sets as tabs are chosen.
+    private var shownObservation: NSKeyValueObservation?
     /// The open panel Name and Photo's Choose Photo… asks for a picture (images only, `FileChoosing.choosePicture`):
     /// the window's chooser, which a composition's test column answers with a file.
     private let chooser: any FileChoosing
@@ -557,9 +566,17 @@ package final class RoomSettingsTabController: NSViewController {
         view = root
     }
 
-    /// Follows the model.
+    /// Follows the model, and the view's showing.
     override package func viewDidLoad() {
         super.viewDidLoad()
+        shownObservation = view.observe(\.isHidden, options: [.new]) { [weak self] _, change in
+            guard change.newValue == false else {
+                return
+            }
+            MainActor.assumeIsolated {
+                self?.onShown?()
+            }
+        }
         follower = FormFollower(host: view) { [weak self] in
             guard let self else {
                 return

@@ -20,11 +20,12 @@ internal import os
 /// switch and Try Again refuse a click that only brings Fabric forward (`FirstClick.swift`). Its handlers hold the
 /// window and the tab weakly, as every card's do.
 extension MainWindowController {
-    /// Reads `room`'s directory listing from the server when it is not known yet and no read runs, and draws the cards
-    /// again once the server answered; nothing for a guest. The cards never wait for it: until the server answered, the
+    /// Reads `room`'s directory listing from the server when the Settings tab is shown, the answer is not known yet and no
+    /// read runs, and draws the cards again once the server answered; nothing for a guest. Details opened on another tab
+    /// ask the server nothing until the Settings tab is chosen (`RoomSettingsTabController.onShown`). The cards never wait for it: until the server answered, the
     /// switch is absent, and a failed read is tried again the next time the cards are drawn.
     func readDirectoryListing(of room: RoomId, into tab: RoomSettingsTabController, session: AccountSession) {
-        guard !Self.isGuest(session), !details.directory.reading, details.directory.room != room || details.directory.server == nil else {
+        guard tab.isShown, !Self.isGuest(session), !details.directory.reading, details.directory.room != room || details.directory.server == nil else {
             return
         }
         details.directory.reading = true

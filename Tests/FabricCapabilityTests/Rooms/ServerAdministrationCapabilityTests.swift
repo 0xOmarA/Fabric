@@ -12,7 +12,7 @@ import Testing
 /// Server Administration through the app as it ships (`admin.md`: `PUT /_matrix/client/v1/admin/suspend/{userId}`;
 /// DESIGN 3.13.16): the server's operator, an administrator, signs in, opens Bob's member menu in a room they share and
 /// takes Server Administration; the sheet reads Bob not suspended; Suspend Account asks first, and once confirmed Bob's
-/// own client is refused a message with `M_USER_SUSPENDED`; lifting the suspension asks again and Bob can send again.
+/// own client is refused a message with `M_USER_SUSPENDED`; lifting the suspension asks nothing and Bob can send again.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ServerAdministrationCapabilityTests {
@@ -48,7 +48,7 @@ struct ServerAdministrationCapabilityTests {
             // Assert
             #expect(whileSuspended.status == 403 && whileSuspended.body.contains("M_USER_SUSPENDED"), "\(whileSuspended.status) \(whileSuspended.body)")
             #expect(afterwards.status == 200, "\(afterwards.status) \(afterwards.body)")
-            #expect(app.prompts.confirmations.count == 2)
+            #expect(app.prompts.confirmations.count == 1, "lifting the suspension asked a question")
             #expect(sheet.content.problem == nil)
         }
     }

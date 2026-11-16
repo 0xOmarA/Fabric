@@ -211,6 +211,31 @@ struct DirectorySwitchCompositionTests {
         #expect(puts.isEmpty)
     }
 
+    /// Details opened on the Members tab ask the server nothing for the listing (a read nobody looks at would hold the
+    /// window's work while the server is silent); choosing the Settings tab reads it, once, and the switch shows.
+    @Test func theListingIsReadOnlyOnceTheSettingsTabShows() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
+            scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.openConversationDetails(tab: .members)
+        await open.scene.settle { open.window.details.sheet != nil }
+        await open.commandsSettled()
+        let readsOnMembers = open.scene.transport.requests(.get, Self.path).count
+
+        // Act
+        open.window.details.sheet?.select(.settings)
+        let tab = try #require(open.window.details.sheet?.settings as? RoomSettingsTabController)
+        await open.scene.settle { Self.box(in: tab) != nil }
+        let readsOnSettings = open.scene.transport.requests(.get, Self.path).count
+        await open.close()
+
+        // Assert
+        #expect(readsOnMembers == 0, "the listing was read while the Members tab showed")
+        #expect(readsOnSettings == 1)
+    }
+
     /// The server refuses the change (403 `M_FORBIDDEN`): the switch goes back to the server's answer (on) and the card
     /// says why with Try Again, which refuses a click that only brings Fabric forward and sends the change again.
     @Test func aRefusedChangeGoesBackAndIsSaidWithTryAgain() async throws {

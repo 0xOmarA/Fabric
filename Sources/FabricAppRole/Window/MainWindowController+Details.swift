@@ -254,6 +254,12 @@ extension MainWindowController {
             self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
             if let settingsTab = settings?.controller as? RoomSettingsTabController {
                 settingsTab.roomRules = facts.capabilities
+                settingsTab.onShown = { [weak self, weak settingsTab, weak session] in
+                    guard let self, let settingsTab, let session, self.details.room == room else {
+                        return
+                    }
+                    self.readDirectoryListing(of: room, into: settingsTab, session: session)
+                }
                 self.loadRoomAdmin(into: settingsTab, room: room, session: session)
             }
             if let command, self.details.sheet != nil {
