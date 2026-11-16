@@ -1077,6 +1077,16 @@ package final class AccountSession {
         }
     }
 
+    /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.
+    package func keepUnsentReply(_ text: UserText) {
+        guard case .room(_, _, let composer) = shown else {
+            return
+        }
+        tasks.spawn {
+            await composer.keepUnsentReply(text)
+        }
+    }
+
     /// Shows the status line instead of a room. A session the window does not show forgets its room without touching
     /// the window, and one whose account left does nothing.
     package func showNoRoom() {

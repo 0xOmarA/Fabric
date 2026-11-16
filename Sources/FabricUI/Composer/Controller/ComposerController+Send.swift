@@ -1,5 +1,5 @@
 internal import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricSync
@@ -144,6 +144,16 @@ extension ComposerController {
             draftNotSaved()
         }
         stateChanged()
+    }
+
+    /// Puts `text`, a notification's Reply that could not be recorded, into the box after the conversation's draft
+    /// (read first, so the draft is never replaced), saves it as the draft, and says it was not sent.
+    package func keepUnsentReply(_ text: UserText) async {
+        await restoreDraft()
+        let reply = RichDocument(blocks: [.paragraph([.text(text.revealForDisplay())])])
+        textView.setDocument(RichDocument(blocks: textView.document.blocks + reply.blocks))
+        scheduleDraftSave()
+        setNotice(.replyNotSent)
     }
 
     /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).

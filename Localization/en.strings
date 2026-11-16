@@ -2088,6 +2088,8 @@
 
 /* The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it. */
 "composerDraftNotSaved" = "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.";
+/* The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again. */
+"composerReplyNotSent" = "Your reply from a notification wasn't sent. It's here, ready to send.";
 
 /* Button that sends an unknown slash command as ordinary text. */
 "composerSendAsText" = "Send as Text";
@@ -5040,3 +5042,6 @@
 
 /* The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it. */
 "quitDraftNotSavedConfirm" = "Quit Anyway";
+/* The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied. */
+/* @args reply:user */
+"appReplyNotKept" = "Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “%1$@”";

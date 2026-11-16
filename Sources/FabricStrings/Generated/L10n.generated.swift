@@ -1977,6 +1977,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it.
     case composerDraftNotSaved
 
+    /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
+    case composerReplyNotSent
+
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
 
@@ -4667,6 +4670,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
     case quitDraftNotSavedConfirm
+
+    /// The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied.
+    case appReplyNotKept
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -7444,6 +7450,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerDraftNotSaved:
             L10nTemplate(segments: [
                 .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying."),
+            ])
+        case .composerReplyNotSent:
+            L10nTemplate(segments: [
+                .literal("Your reply from a notification wasn't sent. It's here, ready to send."),
             ])
         case .composerSendAsText:
             L10nTemplate(segments: [
@@ -11452,6 +11462,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .quitDraftNotSavedConfirm:
             L10nTemplate(segments: [
                 .literal("Quit Anyway"),
+            ])
+        case .appReplyNotKept:
+            L10nTemplate(segments: [
+                .literal("Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
             ])
         }
     }
@@ -17178,6 +17194,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerDraftNotSaved(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerDraftNotSaved, arguments: [])
+    }
+
+    /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyNotSent, arguments: [])
     }
 
     /// Button that sends an unknown slash command as ordinary text.
@@ -24677,5 +24701,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func quitDraftNotSavedConfirm(resolver: L10nResolver = .main) -> String {
         resolver.render(.quitDraftNotSavedConfirm, arguments: [])
+    }
+
+    /// The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied.
+    ///
+    /// - Parameters:
+    ///   - reply: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func appReplyNotKept(reply: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.appReplyNotKept, arguments: [.user(reply)])
     }
 }
