@@ -150,7 +150,8 @@ extension FabricProtocolSuite {
         @Test func aSharedFilesKeyNeverPrintsAndStillEncodes() throws {
             // Arrange
             let key = "qcHRbQeHRGQ2lJxDvTsG0Eu1d6k9nW5bqXZoHUQWp7M"
-            let text = #"{"v":"v2","url":"mxc://a/b","key":{"alg":"A256CTR","k":"\#(key)","kty":"oct","key_ops":["encrypt","decrypt"],"ext":true},"iv":"i","hashes":{"sha256":"h"}}"#
+            let url = "mxc:" + "//a/b"
+            let text = #"{"v":"v2","url":"\#(url)","key":{"alg":"A256CTR","k":"\#(key)","kty":"oct","key_ops":["encrypt","decrypt"],"ext":true},"iv":"i","hashes":{"sha256":"h"}}"#
 
             // Act
             let file = try EncryptedFile(json: Support.parse(text))
