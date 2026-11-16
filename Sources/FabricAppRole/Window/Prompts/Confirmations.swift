@@ -514,7 +514,7 @@ extension SheetPrompts {
         let words = FormTextBox(text: text, placeholder: L10n.composerLinkText())
         let address = FormTextBox(placeholder: L10n.composerLinkAddressPlaceholder())
         let sheet = PromptSheet(
-            question: PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkApply(), cancel: AppCopy.cancel),
+            question: PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkApply(), cancel: AppCopy.cancel, reach: .onlyHere),
             fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1)
         _ = sheet.view
         sheet.confirms = { sheet in

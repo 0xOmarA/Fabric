@@ -132,7 +132,7 @@ private struct Declarations {
         let hints = raises.first.map(\.effect.hints) ?? Tool.effect.hints
         descriptor = AccessToolDescriptor(
             name: Tool.name, title: Tool.title.description, description: OthersSee.description(Tool.description.text, effects: Tool.othersSee, asks: !Tool.asksAbout.isEmpty),
-            authoredDescription: Tool.description.text, kind: kind, baseScope: Tool.scope.base,
+            authoredDescription: Tool.description.text, othersSee: Tool.othersSee, asksAbout: Tool.asksAbout, kind: kind, baseScope: Tool.scope.base,
             raises: raises, actionClass: Tool.actionClass, alsoActsIn: Tool.alsoActsIn, effect: Tool.effect, rate: Tool.rate,
             latency: Tool.latency, deadline: Tool.deadline, accountGates: Tool.gate.accountGates,
             listingReadsAccountFacts: Tool.gate.listingReadsAccountFacts, roomGates: roomGates,
