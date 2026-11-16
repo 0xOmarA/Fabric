@@ -57,8 +57,10 @@ package struct IdentityLogoutTarget: Sendable, Equatable {
 
 /// A session as the server logout ends it (EI 1.11 `serverLogout`).
 package enum EndableSession: Sendable, Equatable {
-    /// A legacy session: `POST /logout` with its access token.
-    case legacy(AccessToken)
+    /// A legacy session: `POST /logout` with its access token. Its refresh token, when the server issued one, renews an
+    /// access token that expired before the logout went out (a sign-out made offline for longer than the token's life,
+    /// or of a session the server soft-logged-out), so the session can still be ended.
+    case legacy(AccessToken, refresh: RefreshTokenGrant = .notIssued)
     /// An OAuth session: its tokens are revoked at the session's revocation endpoint (RFC 7009, MSC4254), or,
     /// when its metadata declared none, ended with `POST /logout`.
     case oauth(OAuthEnding)
@@ -69,7 +71,7 @@ extension EndableSession {
     /// pair with the session persisted at sign-in (sign-in's discards, which hold a session no store recorded).
     package init(api: CredentialAPI, tokens: IssuedTokens) {
         switch api {
-        case .legacy: self = .legacy(tokens.access)
+        case .legacy: self = .legacy(tokens.access, refresh: tokens.refresh)
         case .oauth(let session): self = .oauth(OAuthEnding(session: session, access: tokens.access, refresh: tokens.refresh))
         }
     }
@@ -97,7 +99,9 @@ package struct OAuthEnding: Sendable, Equatable {
 /// `{"v": 1, "homeserver": text, "api": "legacy" | "oauth", "access": token, "refresh": token?, "session": {...}?,
 /// "identity": [{"server": text, "token": token}]?}`. A value of another version or shape is `malformed` and is never sent
 /// anywhere; `identity`, added within version 1, is absent in items of earlier builds, which then end no identity
-/// token, and an entry of it that does not read is left out, never sent.
+/// token, and an entry of it that does not read is left out, never sent. A legacy item's `refresh`, also added within
+/// version 1, is absent in items of earlier builds (their session then cannot be renewed), and an earlier build reading
+/// an item of this one ignores it and ends the session as it always did.
 enum PendingLogoutItemCodec {
     /// The layout version this build writes and reads.
     static let version: Int64 = 1
@@ -109,9 +113,12 @@ enum PendingLogoutItemCodec {
             JSONObject.Member(key: "homeserver", value: .string(record.homeserver.baseText)),
         ])
         switch record.session {
-        case .legacy(let access):
+        case .legacy(let access, let refresh):
             object["api"] = "legacy"
             object["access"] = .string(access.revealForAuthorizationHeader())
+            if case .issued(let refresh) = refresh {
+                object["refresh"] = .string(refresh.revealForTokenRequest())
+            }
         case .oauth(let ending):
             object["api"] = "oauth"
             object["access"] = .string(ending.access.revealForAuthorizationHeader())
@@ -160,11 +167,11 @@ enum PendingLogoutItemCodec {
         let homeserver = try homeserver(try member(String.self, at: "homeserver", of: json))
         let access = AccessToken(try member(String.self, at: "access", of: json))
         let identity = identityTargets(in: json)
+        let refresh = RefreshTokenGrant(try optionalMember(String.self, at: "refresh", of: json).map(RefreshToken.init))
         switch try member(String.self, at: "api", of: json) {
         case "legacy":
-            return PendingLogoutRecord(homeserver: homeserver, session: .legacy(access), identity: identity)
+            return PendingLogoutRecord(homeserver: homeserver, session: .legacy(access, refresh: refresh), identity: identity)
         case "oauth":
-            let refresh = RefreshTokenGrant(try optionalMember(String.self, at: "refresh", of: json).map(RefreshToken.init))
             let session = try member(OAuthSession.self, at: "session", of: json)
             let ending = OAuthEnding(session: session, access: access, refresh: refresh)
             return PendingLogoutRecord(homeserver: homeserver, session: .oauth(ending), identity: identity)

@@ -195,9 +195,10 @@ package final class SuiteDriverListener: Sendable {
                     let outcome = SuiteDriverCommands.answer(argv, pid: pid, attention: attention) { NSApplication.shared }
                     send(outcome.answer, on: connection)
                     if let then = outcome.then {
-                        DispatchQueue.main.async {
-                            MainActor.assumeIsolated { then() }
-                        }
+                        // On a run-loop turn of its own, not a job of the main queue: the quit event the copy sends
+                        // itself reaches `terminate:` on the sending stack, and a quit begun inside a main-queue job
+                        // waits for a main-actor reply that cannot run (`RunLoopQuitTurn`).
+                        RunLoopQuitTurn().start(then)
                     }
                 }
                 if readsTree {

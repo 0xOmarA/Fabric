@@ -9,6 +9,7 @@ package import FabricSearch
 internal import FabricStore
 package import FabricSync
 internal import os
+internal import Synchronization
 
 /// The homeserver reads of one granted account as a body makes them (agent access 6.0, 6.2): the public room
 /// directory, people search (the local people, the server's user directory and a typed ID's profile, as the
@@ -23,6 +24,13 @@ internal import os
 /// the deadline passes while the read waits for a sender or for that refresh, it answers the retryable
 /// `waiting_for_owner`; when it passes with the server not answering, `server_unreachable` naming the server. Any other
 /// failure maps to a `ToolError` naming the server, never the server's own text.
+///
+/// Which servers a read may make the homeserver contact is the grant's `DirectoryReach` (audit A9, 6.2's table): under
+/// Read Only, a read that would make the homeserver contact another server with a value the program chose (an alias
+/// on another server, another server's directory, the profile of someone on another server the user shares no
+/// conversation with, a room summary through another server) is refused as `other_server_not_allowed` before anything
+/// is sent; an alias on another server is answered from the store when exactly one room the account has publishes it.
+/// Reads that stay on the user's own server, or concern rooms and people the account already has, are unaffected.
 ///
 /// ```swift
 /// let page = try await context.directory().publicRooms(PublicRoomsQuery(search: nil, server: nil, limit: 20, since: nil))
@@ -43,18 +51,24 @@ package struct DirectoryReads: Sendable {
     private let source: any DirectorySource
     /// The clocks the deadlines run on.
     private let time: TimeSource
+    /// Which servers the reads may make the homeserver contact.
+    private let reach: DirectoryReach
     /// A member's or a guest's account, which chooses its media endpoints (ES 1.2.7).
     private let access: AccountAccess
 
     /// The reads of `user`'s account `account` on `device`, a member's unless `access` says otherwise, through the senders
-    /// `source` hands out, timed on `time`.
-    package init(account: AccountKey, user: UserId, device: DeviceId, source: any DirectorySource, time: TimeSource, access: AccountAccess = .member) {
+    /// `source` hands out, timed on `time`, reaching the servers `reach` allows.
+    package init(
+        account: AccountKey, user: UserId, device: DeviceId, source: any DirectorySource, time: TimeSource, reach: DirectoryReach,
+        access: AccountAccess = .member
+    ) {
         self.access = access
         self.account = account
         self.user = user
         self.device = device
         self.source = source
         self.time = time
+        self.reach = reach
     }
 
     /// The server the account signed in to.
@@ -66,6 +80,9 @@ package struct DirectoryReads: Sendable {
     /// another. A server that cannot be reached or refuses is `server_unreachable` naming it. A search.
     package func publicRooms(_ query: PublicRoomsQuery) async throws(ToolError) -> PublicRoomsPage {
         let server = query.server ?? user.server
+        if case .ownServerOnly = reach, server != user.server {
+            throw .otherServerNotAllowed
+        }
         let own = OwnDevice(user: user, device: device, account: account)
         return try await within(Self.searchDeadline, naming: server) { sender throws(ToolError) in
             do throws(NetworkFailure) {
@@ -79,20 +96,30 @@ package struct DirectoryReads: Sendable {
     /// The people matching `text` (DC 14.6): the account's local people first, then the server's user directory, then
     /// a typed user ID's profile. A directory the server could not answer is reported in the result, not thrown, so
     /// the local half still answers. A search.
+    ///
+    /// Under `ownServerOnly`, a typed full ID on another server that no local or directory result names, and whom the
+    /// user shares no conversation with, is not looked up: the search answers `other_server_not_allowed`.
     package func people(matching text: UserText) async throws(ToolError) -> PeopleSearchResult {
         let account = account
         let user = user
         let source = source
+        let reach = reach
         return try await within(Self.searchDeadline, naming: user.server) { sender throws(ToolError) in
             guard case .readers(let readers) = await source.readers(for: account) else {
                 throw .accountUnavailable(.storage)
             }
             let searches = AccountSearches(account: account, user: user, readers: readers, sender: sender, damage: LoggedSearchDamage())
+            let server = ReachingPeople(profiles: searches.profiles, user: user, readers: readers, reach: reach)
+            let result: PeopleSearchResult
             do throws(StoreFailure) {
-                return try await searches.people.people(matching: text)
+                result = try await PeopleSearch(directory: searches.directory, server: server).people(matching: text)
             } catch {
                 throw ToolError(store: error)
             }
+            if server.refusedAProfile {
+                throw .otherServerNotAllowed
+            }
+            return result
         }
     }
 
@@ -101,6 +128,11 @@ package struct DirectoryReads: Sendable {
     package func profile(of person: UserId) async throws(ToolError) -> ProfileLookup {
         let account = account
         let user = user
+        if case .ownServerOnly = reach, person.server != user.server {
+            guard try await Self.reachable(person, from: user, readers: readers()) else {
+                throw .otherServerNotAllowed
+            }
+        }
         return try await within(Self.lookupDeadline, naming: user.server) { sender throws(ToolError) in
             await ServerPeopleDirectory(account: account, user: user, sender: sender).profile(of: person)
         }
@@ -121,7 +153,13 @@ package struct DirectoryReads: Sendable {
     /// The room an alias names and the servers it names for joining, as the account's homeserver answers: an alias it
     /// does not know is `conversation_not_found`, an unreachable server `server_unreachable` naming the alias's. A
     /// lookup.
+    ///
+    /// Under `ownServerOnly`, an alias on another server is answered from the store when exactly one room the account
+    /// has publishes it (`KnownRoomAddresses`), with no request; otherwise it is `other_server_not_allowed`.
     package func resolve(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
+        if case .ownServerOnly = reach, alias.server != user.server {
+            return try await known(alias)
+        }
         let own = OwnDevice(user: user, device: device, account: account)
         return try await within(Self.lookupDeadline, naming: alias.server) { sender throws(ToolError) in
             do throws(NetworkFailure) {
@@ -134,7 +172,19 @@ package struct DirectoryReads: Sendable {
 
     /// The summary of a room the account may not have joined (MSC3266's room summary), asked of the account's server
     /// through `via`: an unknown or invisible room is `conversation_not_found`. A lookup.
+    /// Under `ownServerOnly`, a summary asked through another server, or of an alias on another server, is
+    /// `other_server_not_allowed`.
     package func summary(of target: RoomOrAlias, via: [ServerName]) async throws(ToolError) -> RoomPreviewSummary {
+        if case .ownServerOnly = reach {
+            let named: [ServerName] =
+                switch target {
+                case .alias(let alias): via + [alias.server]
+                case .room: via
+                }
+            guard named.allSatisfy({ $0 == user.server }) else {
+                throw .otherServerNotAllowed
+            }
+        }
         let own = OwnDevice(user: user, device: device, account: account)
         let server: ServerName =
             switch target {
@@ -186,6 +236,43 @@ package struct DirectoryReads: Sendable {
         }
     }
 
+    /// The room the store says publishes `alias` on another server, when exactly one room the account has does; a read
+    /// that makes no request (A9).
+    private func known(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
+        let readers = try await readers()
+        let rooms: [RoomId]
+        do throws(StoreFailure) {
+            rooms = try await readers.read { snapshot throws(StoreFailure) in try KnownRoomAddresses.rooms(publishing: alias, in: snapshot) }.value
+        } catch {
+            throw ToolError(store: error)
+        }
+        guard rooms.count == 1, let room = rooms.first else {
+            throw .otherServerNotAllowed
+        }
+        return ResolvedAlias(room: room, servers: [])
+    }
+
+    /// The account's readers; a store that cannot be read now is `account_unavailable(storage)`.
+    private func readers() async throws(ToolError) -> ReaderPool {
+        guard case .readers(let readers) = await source.readers(for: account) else {
+            throw .accountUnavailable(.storage)
+        }
+        return readers
+    }
+
+    /// Whether looking `person` up keeps to what the account already has: someone on the user's own server, or someone
+    /// the store shows sharing a joined conversation with the user.
+    static func reachable(_ person: UserId, from user: UserId, readers: ReaderPool) async throws(ToolError) -> Bool {
+        guard person.server != user.server else {
+            return true
+        }
+        do throws(StoreFailure) {
+            return try await readers.read { snapshot throws(StoreFailure) in !(try MutualRooms.local(with: person, as: user, in: snapshot)).isEmpty }.value
+        } catch {
+            throw ToolError(store: error)
+        }
+    }
+
     /// Runs `read` through the sender the source hands out for the account, waiting for one, under `deadline`: when it
     /// passes first, `waiting_for_owner` while the read still waits for an owner (no sender yet, or a rejected token
     /// whose refresh the owner has not made), `server_unreachable` naming `server` otherwise.
@@ -222,6 +309,66 @@ package protocol DirectorySource: AccountReaders {
 /// The process's accounts as directory reads reach them: the newest episode's sender, waited for while none runs, and
 /// whether a read waits for an owner (agent access 2.4, 6.2).
 extension ProcessAccess: DirectorySource {}
+
+/// Which servers a granted account's directory reads may make its homeserver contact (audit A9, 6.2's table).
+package enum DirectoryReach: Sendable, Hashable {
+    /// Any server: a Read and Send grant, which may already send what it read to anyone (owner decision 17).
+    case anyServer
+    /// Only the user's own server, except for rooms and people the account already has: a Read Only grant, so a value
+    /// a message steered the program to choose never reaches another server.
+    case ownServerOnly
+
+    /// The reach of a grant of `scope`.
+    package init(scope: AccessScope) {
+        switch scope {
+        case .read: self = .ownServerOnly
+        case .readAndSend: self = .anyServer
+        }
+    }
+}
+
+/// The server side of a people search as a grant reaches it (A9): the user directory search, which the user's own
+/// server answers from what it holds, and a typed ID's profile only for someone `DirectoryReads.reachable` allows under
+/// `ownServerOnly`; any other profile is not asked, and the refusal is remembered for the search to answer.
+final class ReachingPeople: PeopleDirectorySource {
+    /// The server's people directory.
+    private let profiles: ServerPeopleDirectory
+    /// The account's user.
+    private let user: UserId
+    /// The account's readers.
+    private let readers: ReaderPool
+    /// The grant's reach.
+    private let reach: DirectoryReach
+    /// Whether a profile was refused.
+    private let refused = Mutex(false)
+
+    /// The directory `profiles` as `reach` allows it.
+    init(profiles: ServerPeopleDirectory, user: UserId, readers: ReaderPool, reach: DirectoryReach) {
+        self.profiles = profiles
+        self.user = user
+        self.readers = readers
+        self.reach = reach
+    }
+
+    /// Whether the search asked for a profile `reach` does not allow.
+    var refusedAProfile: Bool {
+        refused.withLock { $0 }
+    }
+
+    /// The server's user directory, unchanged: the search text goes only to the user's own server.
+    func searchDirectory(_ term: UserText, limit: Int) async throws(PeopleDirectoryFailure) -> [DirectoryPerson] {
+        try await profiles.searchDirectory(term, limit: limit)
+    }
+
+    /// The profile of `person` when `reach` allows it; otherwise none is asked and the refusal is remembered.
+    func profile(of person: UserId) async -> ProfileLookup {
+        if case .ownServerOnly = reach, (try? await DirectoryReads.reachable(person, from: user, readers: readers)) != true {
+            refused.withLock { $0 = true }
+            return .cancelled
+        }
+        return await profiles.profile(of: person)
+    }
+}
 
 /// The damage sink of the searches agent access runs (agent access 6.4): the agent writes nothing to an account store
 /// for a read, so a damaged search table found by a tool's read is logged for the interface's own search, which reports

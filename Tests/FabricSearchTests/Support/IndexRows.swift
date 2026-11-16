@@ -117,3 +117,18 @@ enum PendingCountQuery: StoreQuery {
     /// `search`.
     var module: SchemaModuleID { .search }
 }
+
+/// Counts the `search_fts` rows an FTS5 query matches as it is written: a plain word matches only an index that holds the
+/// word itself rather than its blind token.
+enum PlainMatchQuery: StoreQuery {
+    /// One FTS5 query string.
+    case count
+    /// The query.
+    typealias Bindings = String
+    /// The count.
+    typealias Row = Int64
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM search_fts WHERE search_fts MATCH ?" }
+    /// `search`.
+    var module: SchemaModuleID { .search }
+}

@@ -127,7 +127,7 @@ package struct AccountDepartureSheet: View {
         case .asking(let facts):
             let destructive = facts.action == .signOutOfAllDevices ? L10n.departureSignOutAllButton() : L10n.departureDeactivateButton()
             Button(destructive) { model.perform(.confirmDeparture(facts.action, erase: facts.offersErasure && erase)) }
-                .buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().accessibilityLabel(destructive)
+                .buttonStyle(PrefsButtonStyle(.destructive)).fixedSize().accessibilityLabel(destructive).firstClick(.others)
             Button(L10n.departureCancel()) { model.perform(.closeDepartureSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.departureCancel())
         case .running(let action, let cancellable):
@@ -211,13 +211,13 @@ package struct GuestUpgradeSheet: View {
                 Button(AccountFormCopy.cancel) { model.perform(.closeUpgradeSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel).disabled(creating)
                 Button(AccountFormCopy.continueTitle) { model.perform(.submitUpgrade(password: new)) }
-                    .buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                    .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                     .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.continueTitle)
                     .disabled(creating || new.isEmpty || new != verify)
             case .notOffered:
                 Button(AccountFormCopy.cancel) { model.perform(.closeUpgradeSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                     .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
-                Button(L10n.guestUpgradeCreateNew()) { model.perform(.createNewAccount) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+                Button(L10n.guestUpgradeCreateNew()) { model.perform(.createNewAccount) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                     .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.guestUpgradeCreateNew())
             case .ready, .ended:
                 Button(AccountFormCopy.done) { model.perform(.closeUpgradeSheet) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
