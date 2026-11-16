@@ -27,7 +27,8 @@ struct FailedWritesSaidCompositionTests {
 
     /// Each press, with the disk full: the reaction pill, Mark as Read and Unread from the list's menu and the
     /// Conversation menu, Hide Alerts from both, Low Priority, the bell's and the details' notification level, the
-    /// details' key sharing, Delete, Try Again, Delete unsent, Block, Unblock and Show When I'm Online.
+    /// details' key sharing, Delete, Try Again, Delete unsent, Block, Unblock and Show When I'm Online. The bell's levels
+    /// are each chosen in turn: the ones that differ from the room's write, and each of those says so.
     @Test func everyPressWhoseWriteFailsSaysSo() async throws {
         // Arrange
         var account: SQLiteTestWorld?
@@ -57,7 +58,6 @@ struct FailedWritesSaidCompositionTests {
             ("list Hide Alerts", { window.setAlertsHidden(room, to: true, in: session) }),
             ("Conversation › Hide Alerts", { window.toggleAlerts() }),
             ("Low Priority", { window.setLowPriority(room, to: true, in: session) }),
-            // The bell's levels, each chosen in turn: the ones that differ from the room's write, and each says so.
             ("bell level", { (0..<3).forEach { window.notificationLevelChosen(Self.item(tag: $0)) } }),
             ("details level", { window.handleDetails(.notificationLevel(other), room: room) }),
             ("key sharing", { window.handleDetails(.keySharing(.verifiedDevices), room: room) }),
