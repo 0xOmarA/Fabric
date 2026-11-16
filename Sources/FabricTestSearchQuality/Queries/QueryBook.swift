@@ -114,13 +114,6 @@ enum PlantedThread: Sendable, Equatable {
 
 /// One planted message, by names; the generator resolves them.
 struct PlantedMessage: Sendable {
-    /// This message with grade `grade`.
-    func regraded(_ grade: Grade) -> PlantedMessage {
-        PlantedMessage(
-            conversation, sender, age: age, minute: minute, text, grade, thread: thread, files: files, reactions: reactions, pinned: pinned,
-            history: history)
-    }
-
     /// `general`, `@handle` (a direct conversation with the viewer) or a private group's name.
     let conversation: String
     /// The sender's handle.

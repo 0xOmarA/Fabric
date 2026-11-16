@@ -229,10 +229,15 @@ enum WordQuestions {
         }
         for (index, pair) in outOfOrder.enumerated() {
             // R5: typed "cutoff payroll", "the cutoff for the payroll" (in the typed order, within eight words) comes before
-            // "payroll cutoff" (side by side, the other order), so the two grades swap.
-            var messages = pairMessages(pair, index: index + 3, answerAge: 80)
-            messages[0] = messages[0].regraded(.about)
-            messages[1] = messages[1].regraded(.answer)
+            // "payroll cutoff" (side by side, the other order); the answer is also newer and in a conversation used more,
+            // so no weighting of the signals can put the other first.
+            let shared = pairMessages(pair, index: index + 3, answerAge: 80)
+            let messages = [
+                PlantedMessage(QueryBook.cycle(QueryBook.frequent, index + 3), QueryBook.cycle(QueryBook.writers, index + 3), age: 40 + index,
+                    "the \(pair.1) for the \(pair.0) needs one more pass", .answer),
+                PlantedMessage(QueryBook.cycle(QueryBook.medium, index + 3), QueryBook.cycle(QueryBook.writers, index + 4), age: 120 + index,
+                    "the \(pair.0) \(pair.1) is final, I put it in the channel topic", .about),
+            ] + shared.dropFirst(2)
             drafts.append(QueryDraft(.wordsOutOfOrder, "\(pair.1) \(pair.0)", anchors: [pair.0], messages))
         }
         for (index, phrase) in phrases.enumerated() {
