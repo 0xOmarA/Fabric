@@ -99,7 +99,7 @@ struct KeyRequestRetriesTests {
     @Test func oneTickAsksAtMostTwentySessions() async throws {
         // Arrange
         let world = try await RetryWorld.make()
-        var sessions: [MegolmSessionId] = []
+        var sessions: [FabricCore.MegolmSessionId] = []
         for _ in 0..<25 {
             sessions.append(try await world.waiting(reason: 1, request: .sent))
         }
@@ -187,7 +187,7 @@ private final class RetryWorld: Sendable {
 
     /// A new session with one message undecryptable for `reason` and its request settled as `request`, as the decryption
     /// service and the request's intent leave them; `asked_at` empty, as a row the timer has not seen yet.
-    func waiting(reason: Int64, request: KeyRequestRetriesTests.Settled) async throws -> MegolmSessionId {
+    func waiting(reason: Int64, request: KeyRequestRetriesTests.Settled) async throws -> FabricCore.MegolmSessionId {
         let session = try MegolmSessionIdText.of(try Megolm.newOutbound())
         let event = events.withLock { next in
             next += 1
@@ -203,12 +203,12 @@ private final class RetryWorld: Sendable {
     }
 
     /// Marks the request of `session` sent when the timer opened it again, as its intent does after its wait.
-    func markSent(_ session: MegolmSessionId) async throws {
+    func markSent(_ session: FabricCore.MegolmSessionId) async throws {
         try await unit.write { txn throws(StoreFailure) in try txn.execute(MarkSent.update, session.rawValue, effect: .bookkeeping) }
     }
 
     /// The stored request of `session`.
-    func request(_ session: MegolmSessionId) async throws -> StoredAsks {
+    func request(_ session: FabricCore.MegolmSessionId) async throws -> StoredAsks {
         try await unit.read { snapshot throws(StoreFailure) in
             guard let row = try snapshot.query(AsksQuery.bySession, session.rawValue).first else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "no request row"))
@@ -218,7 +218,7 @@ private final class RetryWorld: Sendable {
     }
 
     /// Advances the clock by `duration` in half-hour steps, marking a request the timer opened again as sent after each.
-    func run(for duration: Duration, session: MegolmSessionId) async throws {
+    func run(for duration: Duration, session: FabricCore.MegolmSessionId) async throws {
         var left = duration
         while left > .zero {
             let step = min(left, .seconds(1_800))
@@ -261,10 +261,10 @@ private final class RetryTimer: Sendable {
     /// The timer's task.
     let task = Mutex<Task<Void, Never>?>(nil)
     /// Each tick's asks, in order.
-    let recorded = Mutex<[[MegolmSessionId]]>([])
+    let recorded = Mutex<[[FabricCore.MegolmSessionId]]>([])
 
     /// Each tick's asks so far.
-    var asks: [[MegolmSessionId]] { recorded.withLock { $0 } }
+    var asks: [[FabricCore.MegolmSessionId]] { recorded.withLock { $0 } }
 
     /// Stops the timer and waits for it.
     func stop() async {
