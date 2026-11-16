@@ -173,6 +173,10 @@ package final class MessageMenuReceipts {
                     : L10n.actionsMenuUnreadableUnreachableMany(person: person.name, count: count),
                 L10n.actionsMenuUnreadableUnreachableFix()
             )
+        case .serverUnreachable:
+            (L10n.actionsMenuUnreadableServerUnreachable(person: person.name), L10n.actionsMenuUnreadableServerUnreachableFix())
+        case .devicesPending:
+            (L10n.actionsMenuUnreadablePending(person: person.name), L10n.actionsMenuUnreadablePendingFix())
         }
     }
 
