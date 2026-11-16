@@ -145,7 +145,7 @@ package struct ProfilePhotoSheet: View {
         } footer: {
             Button(AccountFormCopy.cancel) { perform(.closePhotoSheet) }.buttonStyle(PrefsButtonStyle()).fixedSize()
                 .keyboardShortcut(.cancelAction).accessibilityLabel(AccountFormCopy.cancel)
-            Button(AccountFormCopy.save) { perform(.savePhoto(frame.crop)) }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize()
+            Button(AccountFormCopy.save) { perform(.savePhoto(frame.crop)) }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
                 .keyboardShortcut(.defaultAction).accessibilityLabel(AccountFormCopy.save)
         }
     }
