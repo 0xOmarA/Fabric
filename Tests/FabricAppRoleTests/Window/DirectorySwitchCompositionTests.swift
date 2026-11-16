@@ -80,8 +80,8 @@ struct DirectorySwitchCompositionTests {
     }
 
     /// An admin sees the switch on, as the server answers; it refuses a click that only brings Fabric forward; a click
-    /// reached by the sheet window's hit test sends `PUT {"visibility":"private"}`, and the switch then shows the
-    /// server's answer read again (off).
+    /// reached by the sheet window's hit test, once the switch is scrolled into view (the card sits below the tab's own
+    /// cards), sends `PUT {"visibility":"private"}`, and the switch then shows the server's answer read again (off).
     @Test func directorySwitchSetsVisibility() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
@@ -99,7 +99,6 @@ struct DirectorySwitchCompositionTests {
         let shownFirst = box.isOn
         let enabled = box.isEnabled
         let firstClick = box.acceptsFirstMouse(for: nil)
-        // The card sits below the tab's own cards: the switch scrolls into view first, as a person scrolls to it.
         box.scrollToVisible(box.bounds)
         sheetWindow.layoutIfNeeded()
         let hit = sheetWindow.contentView?.hitTest(box.convert(CGPoint(x: box.bounds.midX, y: box.bounds.midY), to: nil))
