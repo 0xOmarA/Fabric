@@ -840,6 +840,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The spoken kind of a file entry.
     case mediaKindFile
 
+    /// The Load button of a picture row's tile when the picture is larger than the automatic download limit and the message carries no thumbnail.
+    case mediaTileLoad
+
+    /// The Try Again button of a picture row's tile whose picture could not be loaded.
+    case mediaTileTryAgain
+
+    /// A picture row's tile when the picture could not be loaded for a reason that may pass (no connection, a timeout, a server error).
+    case mediaTileFailedConnection
+
+    /// A picture row's tile when the server has no such picture or refused it.
+    case mediaTileFailedUnavailable
+
+    /// A picture row's tile when the server refused the picture's size.
+    case mediaTileFailedTooLarge
+
+    /// A picture row's tile when the downloaded bytes do not match what the sender uploaded.
+    case mediaTileFailedDamaged
+
+    /// A picture row's tile when the picture's key cannot decrypt it.
+    case mediaTileFailedCannotDecrypt
+
+    /// A picture row's tile when the bytes are not a picture Fabric can draw.
+    case mediaTileFailedCannotShow
+
+    /// A picture row's tile when the media cache could not be written.
+    case mediaTileFailedStorage
+
+    /// The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB".
+    case a11yPictureNotLoaded
+
     /// The text when a file could not be opened and nothing more is known.
     case mediaOpenFailed
 
@@ -4542,7 +4572,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the heading of the media section.
     case settingsMedia
 
-    /// Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves.
+    /// Settings › Messages & Media: the label of the pop-up that limits which original pictures download by themselves, in any conversation.
     case settingsDownloadLabel
 
     /// Settings › Messages & Media: the help under the download limit.
@@ -6027,6 +6057,47 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaKindFile:
             L10nTemplate(segments: [
                 .literal("File"),
+            ])
+        case .mediaTileLoad:
+            L10nTemplate(segments: [
+                .literal("Load"),
+            ])
+        case .mediaTileTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .mediaTileFailedConnection:
+            L10nTemplate(segments: [
+                .literal("Couldn’t load the picture. Check your connection."),
+            ])
+        case .mediaTileFailedUnavailable:
+            L10nTemplate(segments: [
+                .literal("The picture isn’t available on the server."),
+            ])
+        case .mediaTileFailedTooLarge:
+            L10nTemplate(segments: [
+                .literal("The server refused the picture because it is too large."),
+            ])
+        case .mediaTileFailedDamaged:
+            L10nTemplate(segments: [
+                .literal("The picture is damaged: it doesn’t match what was sent."),
+            ])
+        case .mediaTileFailedCannotDecrypt:
+            L10nTemplate(segments: [
+                .literal("The picture couldn’t be decrypted."),
+            ])
+        case .mediaTileFailedCannotShow:
+            L10nTemplate(segments: [
+                .literal("This picture can’t be shown here. Open it to view it in another app."),
+            ])
+        case .mediaTileFailedStorage:
+            L10nTemplate(segments: [
+                .literal("Couldn’t store the picture. Check the free space on this Mac."),
+            ])
+        case .a11yPictureNotLoaded:
+            L10nTemplate(segments: [
+                .literal("not loaded, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .mediaOpenFailed:
             L10nTemplate(segments: [
@@ -11441,11 +11512,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .settingsDownloadLabel:
             L10nTemplate(segments: [
-                .literal("Download encrypted pictures automatically"),
+                .literal("Download pictures automatically"),
             ])
         case .settingsDownloadHelp:
             L10nTemplate(segments: [
-                .literal("Larger pictures, videos and files download when you open them."),
+                .literal("Thumbnails always show. Larger pictures, videos and files download when you open them."),
             ])
         case .settingsDownloadNever:
             L10nTemplate(segments: [
@@ -14567,6 +14638,87 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaKindFile(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaKindFile, arguments: [])
+    }
+
+    /// The Load button of a picture row's tile when the picture is larger than the automatic download limit and the message carries no thumbnail.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileLoad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileLoad, arguments: [])
+    }
+
+    /// The Try Again button of a picture row's tile whose picture could not be loaded.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileTryAgain, arguments: [])
+    }
+
+    /// A picture row's tile when the picture could not be loaded for a reason that may pass (no connection, a timeout, a server error).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedConnection, arguments: [])
+    }
+
+    /// A picture row's tile when the server has no such picture or refused it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedUnavailable, arguments: [])
+    }
+
+    /// A picture row's tile when the server refused the picture's size.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedTooLarge, arguments: [])
+    }
+
+    /// A picture row's tile when the downloaded bytes do not match what the sender uploaded.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedDamaged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedDamaged, arguments: [])
+    }
+
+    /// A picture row's tile when the picture's key cannot decrypt it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedCannotDecrypt(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedCannotDecrypt, arguments: [])
+    }
+
+    /// A picture row's tile when the bytes are not a picture Fabric can draw.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedCannotShow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedCannotShow, arguments: [])
+    }
+
+    /// A picture row's tile when the media cache could not be written.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedStorage, arguments: [])
+    }
+
+    /// The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB".
+    ///
+    /// - Parameters:
+    ///   - size: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPictureNotLoaded(size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPictureNotLoaded, arguments: [.plain(size)])
     }
 
     /// The text when a file could not be opened and nothing more is known.
@@ -24800,7 +24952,7 @@ package enum L10n {
         resolver.render(.settingsMedia, arguments: [])
     }
 
-    /// Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves.
+    /// Settings › Messages & Media: the label of the pop-up that limits which original pictures download by themselves, in any conversation.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
