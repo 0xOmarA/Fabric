@@ -904,19 +904,29 @@ struct SidebarListTests {
         #expect(Array(times.dropFirst()) == ["Yesterday", "Friday", "Apr 24", "Mar 31, 2025", ""])
     }
 
-    /// An invitation's standard row previews who sent it: "Sam Taylor invited you" (C34).
-    @Test func invitationRowPreviewsItsInviter() throws {
+    /// An invitation's standard row previews who sent it with their user ID, "Sam Taylor (@sam:example.org) invited you"
+    /// over the preview's two lines (C34, hostile-input A6), and has no suffix; its compact row, which has no preview line, ends its name with the ID;
+    /// VoiceOver reads the ID at both densities.
+    @Test func invitationRowPreviewsItsInviterWithTheirID() throws {
         // Arrange
-        let invite = try Self.item("Book Club", section: .invites, preview: .invitation(from: UserText("Sam Taylor")))
-        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 300, height: 64))
+        let sam = try UserId("@sam:example.org")
+        let invite = try Self.item("Book Club", section: .invites, preview: .invitation(from: InviterName(user: sam, name: UserText("Sam Taylor"))))
+        let standard = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 300, height: 64))
+        let compact = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 300, height: 28))
 
         // Act
-        row.configure(invite, density: .standard, locale: Locale(identifier: "en_US_POSIX"), time: "", avatars: RecordingRoomAvatars())
-        row.layoutSubtreeIfNeeded()
+        standard.configure(invite, density: .standard, locale: Locale(identifier: "en_US_POSIX"), time: "", avatars: RecordingRoomAvatars())
+        standard.layoutSubtreeIfNeeded()
+        compact.configure(invite, density: .compact, locale: Locale(identifier: "en_US_POSIX"), time: "", avatars: RecordingRoomAvatars())
+        compact.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(row.previewLineFrames.map(\.text) == [L10n.roomPreviewInvitation(inviter: UserText("Sam Taylor"))])
-        #expect(L10n.roomPreviewInvitation(inviter: UserText("Sam Taylor")).filter(\.isLetter) == "SamTaylorinvitedyou")
+        let isolates = { (text: String) in String(String.UnicodeScalarView(text.unicodeScalars.filter { !(0x2066...0x2069).contains($0.value) })) }
+        #expect(standard.previewLineFrames.map { isolates($0.text) }.joined(separator: " ") == "Sam Taylor (@sam:example.org) invited you")
+        #expect(standard.suffixText.isEmpty)
+        #expect(compact.suffixText == "@sam:example.org")
+        #expect(standard.spokenLabel.map(isolates)?.contains("@sam:example.org") == true)
+        #expect(compact.spokenLabel.map(isolates)?.contains("@sam:example.org") == true)
     }
 
     /// The compact row's leading slot follows the conversation's kind (C34): a room its join rule's glyph; a one-to-one

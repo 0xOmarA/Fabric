@@ -730,14 +730,30 @@ package final class AccountSession {
         filterChanged()
     }
 
-    /// Rings the Home view's space in the rail, or none: the Home view's scope, not the filter shown, so the chosen tile
-    /// keeps its ring in DMs and Mentions too, and gets it back when a lock lifts.
+    /// Marks the space whose conversations the list shows, or none: a space tile is lit only while the Home view shows
+    /// that space, never in DMs or Mentions, so exactly one rail tile is lit, the one whose content the window shows
+    /// (`RailSelection`), and it comes back when a lock lifts.
     package func markChosenSpace() {
-        let scope = listView.tab == .home ? listModel.filter : listView.home
-        if case .space(let space) = scope {
+        if case .space(let space) = railSelection.space {
             rail.mark(space)
         } else {
             rail.mark(nil)
+        }
+    }
+
+    /// The one rail tile the window's content belongs to (DESIGN.md 3.5.1, C31): the list's view, or in the Home view the
+    /// space it shows. Every tile draws from it, whatever route changed the content (a tile, a key, a menu item, a link,
+    /// the Dock menu, a relaunch), so no tile keeps a stale look.
+    package var railSelection: RailSelection {
+        switch listView.tab {
+        case .directMessages: return RailSelection(tab: .directMessages, space: nil)
+        case .mentions: return RailSelection(tab: .mentions, space: nil)
+        case .home:
+            switch listModel.filter {
+            case .space(let space): return RailSelection(tab: nil, space: .space(space))
+            case .people: return RailSelection(tab: .directMessages, space: nil)
+            case .all, .unread, .section: return RailSelection(tab: .home, space: nil)
+            }
         }
     }
 
@@ -793,7 +809,9 @@ package final class AccountSession {
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
         composers.add(composer)
-        if case .room(let previous, _, _) = shown {
+        if case .room(let previous, _, let leaving) = shown {
+            // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
+            leaving.keepDraftNow()
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
@@ -1082,6 +1100,23 @@ package final class AccountSession {
         }
     }
 
+    /// Hands the text of every message box the session made to the drafts now (Quit), so none waits on a timer.
+    package func keepDrafts() {
+        for composer in composers.allObjects {
+            composer.keepDraftNow()
+        }
+    }
+
+    /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.
+    package func keepUnsentReply(_ text: UserText) {
+        guard case .room(_, _, let composer) = shown else {
+            return
+        }
+        tasks.spawn {
+            await composer.keepUnsentReply(text)
+        }
+    }
+
     /// Shows the status line instead of a room. A session the window does not show forgets its room without touching
     /// the window, and one whose account left does nothing.
     package func showNoRoom() {
@@ -1090,6 +1125,9 @@ package final class AccountSession {
         }
         shownTyping?.end()
         shownTyping = nil
+        if case .room(_, _, let leaving) = shown {
+            leaving.keepDraftNow()
+        }
         shown = .none
         standing = nil
         callPeer = .unknown
@@ -1368,7 +1406,10 @@ package final class SessionListView {
         home = scope
     }
 
-    /// Chooses `tab` while the list shows `current`, and returns the filter the list shows next.
+    /// Chooses `tab` while the list shows `current`, and returns the filter the list shows next. Home, from any view
+    /// and by any route (its tab, View › Home, the keyboard), shows the whole account, so its tile is the one lit; a space
+    /// is shown by its own tile (DESIGN.md 3.5.1). Home's filter (Unread) is kept: it comes back with Home after DMs or
+    /// Mentions, and stays when Home is chosen while shown (3.5.6).
     package func choose(_ tab: RailTab, showing current: RoomListFilter) -> RoomListFilter {
         let leaving = self.tab
         self.tab = tab
@@ -1377,15 +1418,21 @@ package final class SessionListView {
         }
         switch tab {
         case .home:
-            guard leaving == .home else {
-                return home
-            }
-            if case .space = current {
+            let kept = leaving == .home ? current : home
+            if case .space = kept {
                 return .all
             }
-            return current
+            return kept
         case .directMessages: return .people
         case .mentions: return current
         }
     }
+}
+
+/// The rail tile lit for what the window shows: a tab, or a space; exactly one of them.
+package struct RailSelection: Sendable, Equatable {
+    /// The lit tab, when a tab's content shows.
+    package let tab: RailTab?
+    /// The lit space, as the list's filter, when the Home view shows a space.
+    package let space: RoomListFilter?
 }
