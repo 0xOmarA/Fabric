@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricSync
 internal import FabricStrings
 package import FabricUI
+package import FabricCore
 
 /// The bar that takes the composer's place when the account cannot send in the shown room ([C60], ES 1.4.7): an invite
 /// with Decline and Accept, an Accept the server refused (its sentence, the invite kept with Decline), a request to join
@@ -14,9 +15,16 @@ package import FabricUI
 /// when the bar has no button; the buttons are 28 pt capsules on the trailing side, 8 pt apart, and the one action that
 /// moves forward is the bar's only tinted control.
 ///
+/// An invitation's bar names who sent it, their display name in Semibold and their user ID after it in the secondary
+/// colour ("Sam Taylor (@sam:example.org) invited you"), since the name is theirs to choose; under that, in 13 pt, the
+/// warning when they carry the name or picture of someone the account knows (`exclamationmark.triangle.fill` in
+/// `warningGlyph`, "This is not the Alice Smith you know. Their ID is @mallory:evil.org.") and the line saying the
+/// account shares no conversation with them (hostile-input A6). Such a bar is as tall as its lines plus 12 pt above and
+/// below, 64 pt at least.
+///
 /// ```swift
 /// let bar = RoomStandingBar(actions: RoomStandingActions(accept: { ended in ...; ended() }, decline: { ... }))
-/// bar.show(RoomStandingBar.content(of: .invited(.open)))
+/// bar.show(RoomStandingBar.content(of: .invited(.open(party))))
 /// ```
 package final class RoomStandingBar: NSView, ComposerReplacementBar {
     /// The line.
@@ -90,7 +98,9 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         switch standing {
         case .notRead, .joined, .other:
             .composer
-        case .invited(.open):
+        case .invited(.open(let party?)):
+            .bar(StandingBarContent(invitation: InvitationCaption(party), buttons: [.accept, .decline]))
+        case .invited(.open(nil)):
             .bar(StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
         case .invited(.acceptRefused(let refusal)):
             .bar(StandingBarContent(line: GuestCopy.joinRefusal(refusal), buttons: [.decline]))
@@ -131,7 +141,15 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
             isAccepting = false
         }
         let text = isAccepting ? L10n.timelineWaitingJoin() : content.line
-        line.stringValue = text
+        if !isAccepting, let invitation = content.invitation {
+            line.maximumNumberOfLines = 0
+            line.lineBreakMode = .byWordWrapping
+            line.attributedStringValue = invitation.attributed()
+        } else {
+            line.maximumNumberOfLines = 2
+            line.lineBreakMode = .byTruncatingTail
+            line.stringValue = text
+        }
         line.setVoiceOverLabel(text)
         setAccessibilityLabel(text)
         acceptButton.isEnabled = !isAccepting
@@ -144,9 +162,14 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         needsLayout = true
     }
 
-    /// The bar's height at `width`: 44 pt while the caption takes one line, 64 pt when it wraps to its second.
+    /// The bar's height at `width`: 44 pt while the caption takes one line, 64 pt when it wraps to its second; an
+    /// invitation's lines with 12 pt above and below, 64 pt at least, once it says more than who sent it.
     package func barHeight(forWidth width: CGFloat) -> CGFloat {
-        captionHeight(width: captionWidth(barWidth: width)) > 20 ? 64 : 44
+        let height = captionHeight(width: captionWidth(barWidth: width))
+        if shown.invitation?.hasNotes == true, !isAccepting {
+            return max(64, (height + 2 * Self.inset).rounded(.up))
+        }
+        return height > 20 ? 64 : 44
     }
 
     /// The buttons shown, in their order on the trailing side: Decline, then the forward action.
@@ -165,7 +188,9 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     /// The caption's height at `width`, wrapped at words: the field's own string carries its tail truncation, which
     /// would measure every caption as one line.
     private func captionHeight(width: CGFloat) -> CGFloat {
-        let caption = NSAttributedString(string: line.stringValue, attributes: [.font: line.font ?? FabricFont.font(size: 14, weight: .regular, design: .standard)])
+        let caption =
+            shown.invitation.flatMap { isAccepting ? nil : $0.attributed() }
+            ?? NSAttributedString(string: line.stringValue, attributes: [.font: line.font ?? FabricFont.font(size: 14, weight: .regular, design: .standard)])
         return caption.boundingRect(with: CGSize(width: width, height: 1_000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)
     }
 
@@ -173,7 +198,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     package override func layout() {
         super.layout()
         let width = captionWidth(barWidth: bounds.width)
-        let height = min(captionHeight(width: width), 40)
+        let height = shown.invitation?.hasNotes == true && !isAccepting ? captionHeight(width: width) : min(captionHeight(width: width), 40)
         line.frame = NSRect(x: Self.inset, y: (bounds.height - height) / 2, width: width, height: height)
         var x = bounds.width - Self.inset
         for button in shownButtons.reversed() {
@@ -239,15 +264,105 @@ package enum PaneStanding: Equatable {
 
 /// What the standing bar shows.
 package struct StandingBarContent: Equatable {
-    /// The sentence.
+    /// The sentence, and for an invitation its lines one under another: what VoiceOver reads.
     package let line: String
     /// The buttons beside it.
     package let buttons: Set<StandingBarButton>
+    /// An invitation's words about who sent it, which the bar draws in place of `line`; nil for any other bar.
+    package let invitation: InvitationCaption?
 
     /// Content from its parts.
     package init(line: String, buttons: Set<StandingBarButton>) {
         self.line = line
         self.buttons = buttons
+        invitation = nil
+    }
+
+    /// An invitation's bar, saying who sent it.
+    package init(invitation: InvitationCaption, buttons: Set<StandingBarButton>) {
+        line = invitation.lines.joined(separator: "\n")
+        self.buttons = buttons
+        self.invitation = invitation
+    }
+}
+
+/// What an invitation's bar says of its sender (hostile-input A6): who they are by name and user ID; a warning when
+/// they carry the name or picture of someone the account knows under another ID; and a line when the account shares
+/// no conversation with them.
+package struct InvitationCaption: Equatable {
+    /// The inviter.
+    package let inviter: InviterName
+    /// The name (else the ID) of the person the account knows whose name or picture the inviter carries; nil when none.
+    package let resembles: UserText?
+    /// Whether the account shares no conversation with the inviter.
+    package let firstContact: Bool
+
+    /// A caption from its parts.
+    package init(inviter: InviterName, resembles: UserText?, firstContact: Bool) {
+        self.inviter = inviter
+        self.resembles = resembles
+        self.firstContact = firstContact
+    }
+
+    /// The caption of `party`.
+    package init(_ party: InvitationParty) {
+        let known = party.standing.resembles
+        self.init(
+            inviter: InviterName(party.inviter), resembles: known.map { UserText($0.name ?? $0.user.rawValue) },
+            firstContact: !party.standing.sharesConversation)
+    }
+
+    /// Whether the bar says more than who sent the invitation.
+    package var hasNotes: Bool {
+        resembles != nil || firstContact
+    }
+
+    /// Who sent it: "Sam Taylor (@sam:example.org) invited you".
+    package var caption: String {
+        InviterText.invitedYou(inviter)
+    }
+
+    /// The warning, when the inviter carries someone else's name or picture.
+    package var warning: String? {
+        resembles.map { L10n.invitationNotWhoYouKnow(name: InviterText.shortName($0), id: UserText(inviter.user.rawValue)) }
+    }
+
+    /// The caption, the warning and the first-contact line, those that apply, in that order.
+    package var lines: [String] {
+        [caption] + [warning, firstContact ? L10n.invitationFirstContact() : nil].compactMap { $0 }
+    }
+
+    /// The lines as the bar draws them: the caption in 14 pt with the name Semibold and the ID in the secondary colour;
+    /// the warning after `exclamationmark.triangle.fill` in `warningGlyph`, and the first-contact line, in 13 pt.
+    @MainActor
+    package func attributed() -> NSAttributedString {
+        let label = FabricColor.color(.glassLabel)
+        let secondary = FabricColor.color(.glassSecondary)
+        let text = NSMutableAttributedString(string: caption, attributes: [.font: FabricFont.font(size: 14, weight: .regular, design: .standard), .foregroundColor: label])
+        let whole = caption as NSString
+        if let name = InviterText.shownName(of: inviter) {
+            let range = whole.range(of: name)
+            if range.location != NSNotFound {
+                text.addAttribute(.font, value: FabricFont.font(size: 14, weight: .semibold, design: .standard), range: range)
+            }
+        }
+        let id = whole.range(of: inviter.user.rawValue, options: .backwards)
+        if id.location != NSNotFound {
+            text.addAttribute(.foregroundColor, value: secondary, range: id)
+        }
+        let note = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        if let warning {
+            text.append(NSAttributedString(string: "\n"))
+            let glyph = NSTextAttachment()
+            glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangleFill, 12))?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [FabricColor.color(.warningGlyph)]))
+            text.append(NSAttributedString(attachment: glyph))
+            text.append(NSAttributedString(string: " " + warning, attributes: [.font: note, .foregroundColor: label]))
+        }
+        if firstContact {
+            text.append(NSAttributedString(string: "\n" + L10n.invitationFirstContact(), attributes: [.font: note, .foregroundColor: secondary]))
+        }
+        return text
     }
 }
 

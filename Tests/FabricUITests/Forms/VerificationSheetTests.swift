@@ -32,6 +32,29 @@ final class ScriptedVerificationGateway: VerificationActing, Sendable {
     }
 }
 
+/// Holds every submission that waits on it until the test opens it.
+private actor SubmissionGate {
+    /// Whether it was opened.
+    private var opened = false
+    /// The submissions waiting.
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    /// Returns once the gate is open.
+    func wait() async {
+        guard !opened else {
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    /// Opens the gate: every waiting submission goes on.
+    func open() {
+        opened = true
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+}
+
 /// The screen of every verification phase, and the sheet's actions and waits.
 @MainActor
 struct VerificationSheetTests {
@@ -187,19 +210,55 @@ struct VerificationSheetTests {
         #expect(time.sleeperCount == 0)
     }
 
-    /// A second action while one waits is ignored.
-    @Test func secondActionWhileOneWaitsIsIgnored() async {
+    /// A second action while one waits is not taken, and the sheet says why its buttons are off; once the flow moves
+    /// the line goes.
+    @Test func secondActionWhileOneWaitsIsNotTakenAndTheSheetSaysWhy() async {
         // Arrange
         let gateway = ScriptedVerificationGateway { .accepted }
         let model = Self.sheet(Self.comparing(Self.codes), gateway: gateway)
+        let idle = model.waitingLine
         model.perform(.confirmSas)
         await model.settled()
 
         // Act
         model.perform(.rejectSas)
+        let waiting = model.waitingLine
+        model.update(VerificationFlowSnapshot(id: Self.flowID, phase: .done(.timedOut)))
 
         // Assert
-        #expect(model.state.pending == .confirmSas)
+        #expect(idle == nil)
+        #expect(waiting == VerificationCopy.waiting)
         #expect(gateway.actions == [.confirmSas])
+        #expect(model.waitingLine == nil)
+    }
+
+    /// A press whose recording never ends (the inbox's write never answers): its wait still ends as no response after
+    /// `responseWait` from the press, the buttons come back, and the next press is taken. Without the bound from the
+    /// press, Confirm would leave a sheet whose buttons never come back.
+    @Test func aPressWhoseRecordingNeverEndsStillEndsItsWait() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let gate = SubmissionGate()
+        let gateway = ScriptedVerificationGateway {
+            await gate.wait()
+            return .accepted
+        }
+        let model = Self.sheet(Self.comparing(Self.codes), gateway: gateway, time: time)
+        model.perform(.confirmSas)
+        await time.settle()
+
+        // Act
+        await time.advance(by: VerificationSheetModel.responseWait)
+        let afterWait = model.state
+        model.perform(.confirmSas)
+        let again = model.state.pending
+        await gate.open()
+        await model.settled()
+
+        // Assert
+        #expect(afterWait.notice == .noResponse)
+        #expect(afterWait.pending == nil)
+        #expect(again == .confirmSas)
+        #expect(gateway.actions == [.confirmSas, .confirmSas])
     }
 }

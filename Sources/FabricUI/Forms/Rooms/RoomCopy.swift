@@ -302,12 +302,27 @@ nonisolated package enum RoomCopy {
         switch notice {
         case .failed(let failure): RoomAdminCopy.failure(failure)
         case .timedOut: timedOut
-        case .joinedAll(let report):
-            "Joined \(report.joined), queued \(report.queued)"
-                + (report.failed.isEmpty ? "" : ", \(report.failed.count) failed")
-                + (report.unfinished == 0 ? "" : ", \(report.unfinished) did not finish")
-                + "."
+        case .joinedAll(let report): joinedAll(report)
+        case .nothingToJoin: nothingToJoin
         }
+    }
+
+    /// Join All found nothing it could join.
+    package static let nothingToJoin = "There's no room here you can join without asking."
+
+    /// How Join All ended: how many rooms were joined, how many will be shortly, and which were not.
+    package static func joinedAll(_ report: JoinAllReport) -> String {
+        var parts = [report.joined == 1 ? "Joined 1 room." : "Joined \(report.joined) rooms."]
+        if report.queued > 0 {
+            parts.append(report.queued == 1 ? "1 more will be joined shortly." : "\(report.queued) more will be joined shortly.")
+        }
+        if !report.failed.isEmpty {
+            parts.append("Couldn't join \(report.failed.joined(separator: ", ")).")
+        }
+        if !report.unfinished.isEmpty {
+            parts.append("No answer in time for \(report.unfinished.joined(separator: ", ")); \(report.unfinished.count == 1 ? "it" : "they") may still be joined.")
+        }
+        return parts.joined(separator: " ")
     }
 
     // MARK: Report
@@ -320,6 +335,23 @@ nonisolated package enum RoomCopy {
     package static let sendButton = "Send Report"
     /// Shown when the report was taken.
     package static let reported = "Your report was sent to the server's administrators."
+    /// While the report is on its way.
+    package static let reportSending = "Sending your report…"
+    /// Under the spinner while the report is on its way: nothing claims to stop it.
+    package static let reportCannotBeStopped = "A report can't be taken back once it reaches your server. Closing this window won't stop it."
+    /// The server has not answered in time.
+    package static let reportWaiting =
+        "Your server hasn't answered yet. Fabric keeps sending your report until it does, even after you quit. If nothing of it has left this Mac yet, Don't Send takes it back."
+    /// Don't Send, offered once the server has not answered in time.
+    package static let reportDontSend = "Don't Send"
+    /// While Don't Send takes the report back.
+    package static let reportTakingBack = "Taking your report back…"
+    /// Don't Send took the report back.
+    package static let reportWithdrawn = "Your report was not sent."
+    /// Don't Send came too late.
+    package static let reportTooLate = "It's too late to take your report back: it may already have reached your server's administrators."
+    /// Don't Send could not take the report back.
+    package static let reportNotTakenBack = "Fabric couldn't take your report back. It may still be sent."
     /// Explanation of what a report does.
     package static let reportNote = "Your report goes to the administrators of your server. It does not remove anything for others."
 

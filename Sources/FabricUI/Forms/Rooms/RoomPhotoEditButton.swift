@@ -1,0 +1,39 @@
+package import AppKit
+
+/// Name and Photo's Edit under the room's picture (3.18.2): its click opens the photo's menu, and the menu's Choose
+/// Photo… is also the button's VoiceOver action. The class answers its actions itself, as the profile photo does: an
+/// assistive application out of process lists only the actions a view's getter returns, and before this the button
+/// offered only its press, which pops up a menu an outside client cannot read, so VoiceOver could not choose a room's
+/// picture (row B11, 2026-11-16).
+package final class RoomPhotoEditButton: FormButton {
+    /// What Choose Photo… does; no action is offered while it is nil.
+    package var choosePhoto: (@MainActor () -> Void)?
+
+    /// The small outlined Edit of the sheet, 22 pt high.
+    package static func make() -> RoomPhotoEditButton {
+        let button = RoomPhotoEditButton(title: FormsCopy.edit, style: .smallOutlined)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            button.heightAnchor.constraint(equalToConstant: 22),
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: button.intrinsicContentSize.width),
+        ])
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        return button
+    }
+
+    /// Choose Photo…, named as the menu names it.
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard choosePhoto != nil else {
+            return nil
+        }
+        return [
+            NSAccessibilityCustomAction(name: FormsCopy.choosePhoto) { [weak self] in
+                guard let choose = self?.choosePhoto else {
+                    return false
+                }
+                choose()
+                return true
+            }
+        ]
+    }
+}

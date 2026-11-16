@@ -8,6 +8,8 @@ internal import FabricStrings
 /// - Someone's identity changed: the sentence says the user's messages wait until they verify the person again or choose
 ///   Send Anyway, and Review Devices… opens the first such person's profile, where Verify sits. The trust policy holds
 ///   every send to the conversation meanwhile (C69), so nothing reaches a new identity without the user having been told.
+/// - Otherwise, Fabric could not get someone's devices from their server: the sentence says what is sent may not reach
+///   them yet, and that Fabric keeps asking and sends the keys when their server answers. Nothing for the user to press.
 /// - Otherwise, someone has devices they have not verified: the sentence says those devices cannot read what the user
 ///   sends, and what the user can do, ask them to verify the devices. It has no button: only the device's owner can
 ///   verify it.
@@ -95,7 +97,8 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
     /// Whether Review Devices… is offered (someone's identity changed).
     package let offersReview: Bool
 
-    /// The words of `trust`: a changed identity first, since it holds the user's messages; nil when it is quiet.
+    /// The words of `trust`: a changed identity first, since it holds the user's messages; then devices Fabric could not
+    /// get, which may miss what is sent; then devices their owner has not verified; nil when it is quiet.
     package init?(_ trust: ConversationTrust) {
         if let first = trust.changed.first {
             switch trust.changed.count {
@@ -104,6 +107,15 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
             default: sentence = L10n.composerTrustIdentityChangedMany(count: trust.changed.count)
             }
             offersReview = true
+            return
+        }
+        if let first = trust.unreadDevices.first {
+            switch trust.unreadDevices.count {
+            case 1: sentence = L10n.composerTrustUnreadDevicesOne(person: first.name)
+            case 2: sentence = L10n.composerTrustUnreadDevicesTwo(first: first.name, second: trust.unreadDevices[1].name)
+            default: sentence = L10n.composerTrustUnreadDevicesMany(count: trust.unreadDevices.count)
+            }
+            offersReview = false
             return
         }
         guard let first = trust.unsigned.first else {

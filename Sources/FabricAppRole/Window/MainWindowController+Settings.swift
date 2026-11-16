@@ -6,8 +6,10 @@ package import FabricAccount
 package import FabricCore
 internal import FabricMedia
 internal import FabricVoIP
+internal import FabricSync
 package import FabricPresentation
 package import FabricRuntime
+package import FabricStore
 package import FabricUI
 internal import os
 internal import Foundation
@@ -78,13 +80,63 @@ extension MainWindowController {
             }
             return
         }
-        let readers = openedSessions().first { $0.surface.key == account }?.surface.readers
+        let surface = openedSessions().first { $0.surface.key == account }?.surface
+        let readers = surface?.readers
+        let outgoing = surface?.outgoing
         ui.spawn { [weak self] ui in
             var risk: SignOutRisk?
             if let readers {
                 risk = await SignOutRisk.read(from: readers)
             }
-            self?.ask(AppCopy.signOutQuestion(user, risk: risk), toLeave: account, as: .signOut, user: user, process: process, in: ui)
+            let unsent = await Self.unsent(of: outgoing)
+            self?.askToSignOut(account, user: user, risk: risk, unsent: unsent, outgoing: outgoing, process: process, in: ui)
+        }
+    }
+
+    /// Asks the sign-out question with `unsent`, the send queue's count read as the question is shown, and reads the count
+    /// again at the press: when more would be discarded than the question said, it is asked again with the new count;
+    /// otherwise the sign-out goes ahead, and what it discards is the count read at the press, so a send that completed
+    /// while the question was open is not among them (H-2).
+    private func askToSignOut(
+        _ account: AccountKey, user: String, risk: SignOutRisk?, unsent: UnsentSends, outgoing: OutgoingRepository?,
+        process: WindowProcessParts, in ui: AccountUIScope
+    ) {
+        let shown = settings
+        ui.confirm(AppCopy.signOutQuestion(user, risk: risk, unsent: unsent), on: shown?.window) { [weak self, weak ui] answer in
+            guard let self, let ui, case .confirmed = answer else {
+                shown?.departing.remove(account)
+                return
+            }
+            ui.spawn { [weak self] ui in
+                let atPress = await Self.unsent(of: outgoing)
+                guard let self else {
+                    return
+                }
+                guard !atPress.exceeds(unsent) else {
+                    Log.ui.notice("more sends wait than the sign-out question said; it is asked again")
+                    askToSignOut(account, user: user, risk: risk, unsent: atPress, outgoing: outgoing, process: process, in: ui)
+                    return
+                }
+                statistics.signOutDiscards.append(atPress)
+                if case .counted(let count) = atPress, count > 0 {
+                    Log.ui.notice("the sign-out discards \(count, privacy: .public) unsent sends")
+                }
+                answered(.confirmed, toLeave: account, as: .signOut, user: user, process: process, shown: shown, in: ui)
+            }
+        }
+    }
+
+    /// The send queue's count of what has not reached the server (`OutgoingRepository.unsentCount`), or `unreadable`
+    /// without an open session or when the store cannot be read.
+    private static func unsent(of outgoing: OutgoingRepository?) async -> UnsentSends {
+        guard let outgoing else {
+            return .unreadable
+        }
+        do {
+            return .counted(try await outgoing.unsentCount())
+        } catch {
+            Log.ui.error("the unsent sends could not be counted for the sign-out question: \(cases: error)")
+            return .unreadable
         }
     }
 
@@ -192,6 +244,8 @@ extension MainWindowController {
         SettingsWindowParts(
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
+            unendedSessions: process.unendedSessions,
+            signOutRisk: process.signOutRisk,
             openSession: process.openSession,
             linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
@@ -202,7 +256,7 @@ extension MainWindowController {
             chooser: parts.chooser,
             openURL: { [weak self] url in self?.openExternal(url) },
             bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
-            time: parts.time,
+            time: parts.time, poster: parts.poster, screenReader: parts.screenReader,
             agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps, approvals: process.agentApprovals, activity: process.agentActivity),
             helperPath: parts.agentHelperPath,
             copyText: { [weak self] text in
@@ -379,6 +433,11 @@ package struct WindowProcessParts {
     package let agentActivity: AgentActivityReader?
     /// The registry's signed-in accounts, in its order, or that the registry cannot be read now.
     package let accounts: () async -> AccountsReading
+    /// The users of the accounts this Mac signed out of whose session the server still lists (`AppProcess.unendedSessions`).
+    package let unendedSessions: () async -> [UserId]
+    /// Reads which message keys a sign-out would lose from an account's store (`SignOutRisk.read`), nil when the store
+    /// cannot answer; a test makes the read fail here.
+    package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
     /// Reads the registry's signed-in accounts into the window, as at a change of the registry (its rows, its UI scopes,
     /// the departures it finds), and says whether the registry could be read.
     package let refreshAccounts: () async -> AccountsRefresh
@@ -405,6 +464,7 @@ package struct WindowProcessParts {
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
         devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, agentApprovals: AgentApprovals? = nil,
         agentActivity: AgentActivityReader? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
+        unendedSessions: @escaping () async -> [UserId] = { [] },
         refreshAccounts: @escaping () async -> AccountsRefresh = { .unreadable },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
@@ -422,6 +482,7 @@ package struct WindowProcessParts {
         self.agentApprovals = agentApprovals
         self.agentActivity = agentActivity
         self.accounts = accounts
+        self.unendedSessions = unendedSessions
         self.refreshAccounts = refreshAccounts
         self.openSession = openSession
         self.addAccount = addAccount

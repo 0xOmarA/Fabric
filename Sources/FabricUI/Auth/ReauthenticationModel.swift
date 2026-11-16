@@ -6,8 +6,9 @@ internal import FabricPresentation
 /// Re-authentication of a soft-logged-out account as the same user and device (EI 1.11, ES 1.4.5), over the
 /// executor's `reauthenticate`. `FlowsReauthentication` is the production conformance.
 nonisolated package protocol ReauthenticationBackend: Sendable {
-    /// Re-authenticates with `method`, then runs the continuity check.
-    func reauthenticate(with method: ReauthMethod) async throws(ReauthFailure) -> ReauthOutcome
+    /// Re-authenticates with `method`, then runs the continuity check; `observer` hears while it checks and while it waits
+    /// to check again.
+    func reauthenticate(with method: ReauthMethod, observer: any SignInFinishObserver) async throws(ReauthFailure) -> ReauthOutcome
 }
 
 /// The production backend: the executor bound to one soft-logged-out account, its device keys, the owner's
@@ -34,8 +35,8 @@ nonisolated package struct FlowsReauthentication: ReauthenticationBackend {
     }
 
     /// Runs the executor's re-authentication.
-    package func reauthenticate(with method: ReauthMethod) async throws(ReauthFailure) -> ReauthOutcome {
-        try await flows.reauthenticate(account, with: method, keys: keys, refresher: refresher, registry: registry)
+    package func reauthenticate(with method: ReauthMethod, observer: any SignInFinishObserver) async throws(ReauthFailure) -> ReauthOutcome {
+        try await flows.reauthenticate(account, with: method, keys: keys, refresher: refresher, registry: registry, observer: observer)
     }
 }
 
@@ -45,6 +46,9 @@ nonisolated package enum ReauthState: Sendable, Equatable {
     case choosing(ReauthNotice?)
     /// An attempt runs.
     case working
+    /// The server accepted the sign-in and Fabric checks that the session is still this Mac's device (the own
+    /// `/keys/query`), or one of those checks failed for a reason that can pass and goes again.
+    case checking(SignInFinishStep)
     /// The session resumed with its store, keys and sync position untouched.
     case resumed
     /// The server dropped or replaced the device: the account retired and the old store is kept for history.
@@ -59,7 +63,8 @@ nonisolated package enum ReauthNotice: Sendable, Equatable {
     case signIn(SignInNotice)
     /// The user signed in as someone else; that sign-in was logged out and nothing changed.
     case differentUser(UserId)
-    /// The continuity check could not be made; the new session was ended and the user may try again.
+    /// The continuity check could not be made; nothing was ended, the device and its keys are kept, and the user may try
+    /// again.
     case continuityUnchecked(ConnectionNotice)
     /// The new token could not be stored.
     case storeFailed
@@ -132,8 +137,9 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
     package func cancel() {
         attempt += 1
         tasks.cancelAll()
-        if case .working = state {
-            move(to: .choosing(nil))
+        switch state {
+        case .working, .checking: move(to: .choosing(nil))
+        case .choosing, .resumed, .deviceReplaced, .notNeeded: break
         }
     }
 
@@ -146,23 +152,28 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
         let mine = attempt
         move(to: .working)
         let backend = backend
+        let observer = CheckPresentation(model: self, attempt: mine)
         tasks.spawn { [weak self] in
             let next: ReauthState
             do throws(ReauthFailure) {
-                switch try await backend.reauthenticate(with: method) {
+                switch try await backend.reauthenticate(with: method, observer: observer) {
                 case .resumed: next = .resumed
                 case .deviceReplaced: next = .deviceReplaced
                 }
             } catch {
-                next = Self.state(after: error)
+                next = Self.state(after: error, of: method)
             }
             self?.finished(next, attempt: mine)
         }
     }
 
-    /// The state a failed attempt leaves.
-    private static func state(after failure: ReauthFailure) -> ReauthState {
-        switch failure {
+    /// The state a failed attempt with `method` leaves. A single sign-on login token the server refuses is said as an
+    /// expired browser sign-in, never as a wrong password.
+    private static func state(after failure: ReauthFailure, of method: ReauthMethod) -> ReauthState {
+        if case .sso = method, case .signIn(.wrongCredentials) = failure {
+            return .choosing(.signIn(.browserSignInExpired))
+        }
+        return switch failure {
         case .notSoftLoggedOut: .notNeeded
         case .signIn(let failure): .choosing(SignInNotice(failure).map(ReauthNotice.signIn))
         case .oauth(let failure): .choosing(SignInNotice(failure).map(ReauthNotice.signIn))
@@ -174,6 +185,17 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
         }
     }
 
+    /// Shows that attempt `mine` is checking the device, or waiting to check again, while it still runs.
+    fileprivate func presentCheck(_ step: SignInFinishStep, attempt mine: Int) {
+        guard mine == attempt else {
+            return
+        }
+        switch state {
+        case .working, .checking: move(to: .checking(step))
+        case .choosing, .resumed, .deviceReplaced, .notNeeded: break
+        }
+    }
+
     /// Applies the end of an attempt when it is still current.
     private func finished(_ next: ReauthState, attempt mine: Int) {
         guard mine == attempt else {
@@ -181,5 +203,31 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
             return
         }
         move(to: next)
+    }
+}
+
+/// Passes how the device check goes to the model, which shows it on the page.
+@MainActor
+private final class CheckPresentation: SignInFinishObserver {
+    /// The model; weak so a closed sheet frees it.
+    private weak let model: ReauthenticationModel?
+    /// The attempt that asked.
+    private let attempt: Int
+
+    /// An observer for the model's attempt.
+    init(model: ReauthenticationModel, attempt: Int) {
+        self.model = model
+        self.attempt = attempt
+    }
+
+    /// Shows `step` on the main actor.
+    nonisolated func finishing(_ step: SignInFinishStep) async {
+        await present(step)
+    }
+
+    /// Hands the step to the model.
+    @MainActor
+    private func present(_ step: SignInFinishStep) {
+        model?.presentCheck(step, attempt: attempt)
     }
 }

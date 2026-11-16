@@ -64,7 +64,7 @@ package struct RequestMsisdnValidation: JSONCodable, Equatable {
         clientSecret = try json.decode(String.self, at: "client_secret")
         country = try json.decode(String.self, at: "country")
         phoneNumber = try json.decode(String.self, at: "phone_number")
-        sendAttempt = try json.decode(Int64.self, at: "send_attempt")
+        sendAttempt = WireNumber.integer(try json.decode(Int64.self, at: "send_attempt"))
         nextLink = try json.decodeOptional(String.self, at: "next_link")
         idServer = try json.decodeOptional(String.self, at: "id_server")
         idAccessToken = try json.decodeOptional(IdentityAccessToken.self, at: "id_access_token")

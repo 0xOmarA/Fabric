@@ -27,6 +27,8 @@ enum BackendCall: Equatable {
     case tokenValidity(String)
     /// A reset link or code request for this contact.
     case resetRequest(ResetContact)
+    /// A Resend of a reset session (another message, the session kept).
+    case resetResend(ResetContact)
     /// A reset code submission of this code text.
     case resetCode(String)
     /// A reset to this password text, with this choice for the other sessions.
@@ -47,6 +49,11 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var singleSignOn: @Sendable () async throws(SignInFailure) -> SignedInSession = { throw .cancelled }
         /// The OAuth authorisation.
         var oauth: @Sendable () async throws(OAuthFailure) -> SignedInSession = { throw .cancelled }
+        /// The single sign-on sign-in told how its finishing goes through the observer it was given; when set it answers
+        /// instead of `singleSignOn`.
+        var watchedSingleSignOn: (@Sendable (any SignInFinishObserver) async throws(SignInFailure) -> SignedInSession)?
+        /// The OAuth authorisation told the same; when set it answers instead of `oauth`.
+        var watchedOAuth: (@Sendable (any SignInFinishObserver) async throws(OAuthFailure) -> SignedInSession)?
         /// The device grant, with the presenter it shows its prompt through.
         var deviceGrant: @Sendable (any DeviceGrantPresenter) async throws(OAuthFailure) -> SignedInSession = { _ in throw .cancelled }
         /// The guest registration.
@@ -61,6 +68,8 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var resetRequest: @Sendable (ResetContact, ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest = { _, _ in
             .notOffered
         }
+        /// The resend of a reset session: by default the same session, sent again.
+        var resetResend: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> PasswordResetRequest = { session in .sent(session) }
         /// The reset code submission.
         var resetCode: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission = { _ in .wrongCode }
         /// The reset, given the session it was asked with.
@@ -89,6 +98,8 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     private let iconLog = Mutex<[MxcUri]>([])
     /// The calls so far.
     private let log = Mutex<[BackendCall]>([])
+    /// The client secret and attempt of every reset request.
+    private let resetSendLog = Mutex<[ResetSend]>([])
     /// The hosts each registration was asked on, in call order, so a test can say exactly which homeserver, identity
     /// server and issuer a phone stage's code could go to.
     private let registrationLog = Mutex<[ValidationHosts]>([])
@@ -147,18 +158,24 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     }
 
     /// Records and answers a single sign-on sign-in.
-    func signInWithSSO(on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?) async throws(SignInFailure)
-        -> SignedInSession
-    {
+    func signInWithSSO(
+        on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?, observer: any SignInFinishObserver
+    ) async throws(SignInFailure) -> SignedInSession {
         record(.singleSignOn(provider, intent))
+        if let watched = script.watchedSingleSignOn {
+            return try await watched(observer)
+        }
         return try await script.singleSignOn()
     }
 
     /// Records and answers an OAuth authorisation.
-    func signInWithOAuth(metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent) async throws(OAuthFailure)
-        -> SignedInSession
-    {
+    func signInWithOAuth(
+        metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent, observer: any SignInFinishObserver
+    ) async throws(OAuthFailure) -> SignedInSession {
         record(.oauth(intent))
+        if let watched = script.watchedOAuth {
+            return try await watched(observer)
+        }
         return try await script.oauth()
     }
 
@@ -210,9 +227,21 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     }
 
     /// Records and answers a reset link or code request.
-    func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest {
+    func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts, send: ResetSend) async throws(NetworkFailure) -> PasswordResetRequest {
         record(.resetRequest(contact))
+        resetSendLog.withLock { $0.append(send) }
         return try await script.resetRequest(contact, hosts)
+    }
+
+    /// The client secret and attempt of every reset request, in order.
+    var resetSends: [ResetSend] {
+        resetSendLog.withLock { $0 }
+    }
+
+    /// Records and answers a resend.
+    func resendPasswordReset(_ session: PasswordResetSession) async throws(NetworkFailure) -> PasswordResetRequest {
+        record(.resetResend(session.contact))
+        return try await script.resetResend(session)
     }
 
     /// Records and answers a reset code submission.

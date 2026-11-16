@@ -59,7 +59,7 @@ nonisolated struct MethodPage {
             return true
         }
         switch work {
-        case .singleSignOn?, .oauth?, .deviceGrant?:
+        case .singleSignOn?, .oauth?, .deviceGrant?, .finishing?:
             return true
         case .password?, .signInCode?, .guest?, .creatingAccount?:
             return false
@@ -126,8 +126,12 @@ nonisolated struct MethodPage {
         context.unfilled == nil ? passwordRefusal : nil
     }
 
-    /// The wrong-password sentence of 3.22.13, with the numeric-name hint after a refused number.
+    /// The wrong-password sentence of 3.22.13, with the numeric-name hint after a refused number; none on a page without
+    /// the password field, which has no field to put it under, so the notice is said as a weather line instead.
     private var passwordRefusal: String? {
+        guard options.password else {
+            return nil
+        }
         let wrong = context.enteredUser == nil ? SetupCopy.wrongAccountOrPassword : SetupCopy.wrongPassword
         switch notice {
         case .wrongCredentials?: return wrong
@@ -171,6 +175,10 @@ nonisolated struct MethodPage {
         switch work {
         case .singleSignOn?, .oauth?:
             return .status(SetupCopy.continueInTheBrowser)
+        case .finishing(.finishing)?:
+            return .status(SetupCopy.finishingSignIn)
+        case .finishing(.retrying)?:
+            return .status(SetupCopy.finishingAgain(server.name))
         case .deviceGrant?:
             return .status(SetupCopy.waiting)
         case .password?, .signInCode?, .guest?, .creatingAccount?:

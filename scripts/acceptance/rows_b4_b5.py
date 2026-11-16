@@ -244,7 +244,7 @@ def b4(t: Row) -> None:
     def shown(what: str, content: Dict[str, Any], expect: str) -> Callable[[], str]:
         def body() -> str:
             event_id = send(bob, t.room, "m.room.message", content)
-            took = steps.wait_shows(t, app, expect, timeout=30)
+            took = steps.wait_transcript_shows(t, app, t.room_name, expect, timeout=30)
             return f"bob's {what} {event_id} showed as “{expect}” {took:.1f} s after the server accepted it"
         return body
 
@@ -314,7 +314,7 @@ def b4(t: Row) -> None:
     def mentioned() -> str:
         other = bob.create_room(f"Mention room {tag()}", invite=[alice.user_id])
         alice.join(other)
-        steps.wait_shows(t, app, "Mention room")
+        steps.wait_shows_anywhere(t, app, "Mention room")
         send(bob, other, "m.room.message", {"msgtype": "m.text", "body": f"alice: look {tag()}",
                                             "m.mentions": {"user_ids": [alice.user_id]}})
         cell = t.wait("the room's row to count a mention", lambda: next(
@@ -335,14 +335,14 @@ def b5(t: Row) -> None:
     parts = Parts(t)
     theirs = f"bob says {tag()}"
     bob_event = send(bob, t.room, "m.room.message", {"msgtype": "m.text", "body": theirs})
-    steps.wait_shows(t, app, theirs, timeout=30)
+    steps.wait_transcript_shows(t, app, t.room_name, theirs, timeout=30)
     mine = f"alice wrote {tag()}"
     compose(t, app, mine)
     press_send(t, app)
     my_event = wait_sent(t, bob, alice.user_id, "m.room.message", f"“{mine}”",
                          lambda e: e.get("content", {}).get("body") == mine)["event_id"]
     t.note(f"alice's “{mine}” is {my_event}, bob's “{theirs}” is {bob_event}")
-    steps.wait_shows(t, app, mine, timeout=30)
+    steps.wait_transcript_shows(t, app, t.room_name, mine, timeout=30)
 
     def edit() -> str:
         changed = f"alice changed it {tag()}"
@@ -369,7 +369,7 @@ def b5(t: Row) -> None:
         words = f"replying {tag()}"
         perform(t, app, theirs, "Reply")
         t.wait("the composer to show it replies", lambda: (app.find(role="AXTextArea", label="Reply…") is not None)
-               or steps.shows(app, "Replying to"), 15)
+               or steps.shows_anywhere(app, "Replying to"), 15)
         compose(t, app, words)
         press_send(t, app)
         found = wait_sent(t, bob, alice.user_id, "m.room.message", f"the reply “{words}”",
@@ -459,7 +459,7 @@ def b5(t: Row) -> None:
         send(bob, t.room, "m.room.message", {"msgtype": "m.text", "body": f"* {edited}",
                                              "m.new_content": {"msgtype": "m.text", "body": edited},
                                              "m.relates_to": {"rel_type": "m.replace", "event_id": bob_event}})
-        steps.wait_shows(t, app, edited, timeout=30)
+        steps.wait_transcript_shows(t, app, t.room_name, edited, timeout=30)
         rows = timeline_rows(app, edited)
         label = rows[0].get("description", "") if rows else ""
         if "edited" not in label.replace(edited, ""):

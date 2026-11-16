@@ -70,6 +70,35 @@ struct GuestUpgradeInPlaceRuntimeTests {
         #expect(store.ownMembership == 1)
         #expect(store.bodies == ["guest era", "member era"])
     }
+
+    /// Try Again after an answer the app never saw (audit once-and-order-5, G-2): the server upgraded the guest in place,
+    /// keeping its token, but the attempt stopped right after the answer (the crash point `guestUpgrade.afterAnswer`
+    /// leaves the journal `requested`, exactly as a lost answer whose recovery could not decide does). Try Again first asks
+    /// the server what is true (`whoami` says the account is full) and reports the upgrade, with the account a member on
+    /// its own device; it never says the server cannot upgrade guests, and sends no second `/register`.
+    @Test func tryAgainAfterALostAnswerReportsTheUpgradeTheServerMade() async throws {
+        // Arrange
+        let world = try await GuestUpgradeWorld.start()
+        let stop = CrashScopeRule(name: "guestUpgrade.afterAnswer", match: .every, action: .fail)
+        let interrupted = await CrashPoints.withRules([stop], world: world.unit.paths.root) { _ in await world.upgrade() }
+        let fullBeforeTryAgain = world.model.current(world.guest)?.kind == .full
+        let registrations = world.server.count(matching: RequestPattern(.post, "/_matrix/client/v3/register"))
+
+        // Act
+        let retried = await world.upgrade()
+        let rows = try await world.unit.registry.accounts()
+        let registrationsAfter = world.server.count(matching: RequestPattern(.post, "/_matrix/client/v3/register"))
+        await world.quit()
+
+        // Assert
+        #expect(interrupted == .failed(.network(.localFault(.unclassifiedTransportOutcome))))
+        #expect(fullBeforeTryAgain)
+        #expect(retried == .upgraded)
+        #expect(rows.map(\.key) == [world.key])
+        #expect(rows.map(\.deviceId) == [world.guest.deviceId])
+        #expect(rows.map(\.access) == [.member])
+        #expect(registrationsAfter == registrations)
+    }
 }
 
 /// The server, the guest's process and Bob of the upgrade scenario.

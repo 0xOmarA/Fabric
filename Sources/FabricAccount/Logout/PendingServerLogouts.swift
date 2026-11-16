@@ -59,6 +59,20 @@ package actor PendingServerLogouts {
         }
     }
 
+    /// The users of `rows` (the registry's accounts, in its order) whose session this Mac signed out of but the server
+    /// still lists: an owed server logout that has failed at least once, so the journal keeps trying. Settings says so
+    /// for each (H-4): only another device's Sessions or the next successful attempt removes the session.
+    package func unendedSessions(among rows: [RegisteredAccount]) async throws(StoreFailure) -> [UserId] {
+        var users: [UserId] = []
+        for row in rows {
+            guard case .loggingOut(.serverLogout) = row.stage, case .owed(let owed) = try await lookup(row.key), owed.attempts > 0 else {
+                continue
+            }
+            users.append(row.userId)
+        }
+        return users
+    }
+
     /// Records that `account` owes a server logout at `homeserver` through `api`, with no attempt made yet; a
     /// repeat of the step after a kill rewrites the same row.
     package func save(_ account: AccountKey, homeserver: HomeserverURL, api: AuthAPI) async throws(StoreFailure) {

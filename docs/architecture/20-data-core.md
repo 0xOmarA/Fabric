@@ -486,12 +486,13 @@ CREATE TABLE room_member (               -- decoded index of m.room.member rows 
   membership      INTEGER NOT NULL,       -- Membership: 1 join, 2 invite, 3 knock, 4 leave, 5 ban, 6 unknown(raw kept in event)
   display_name    TEXT,                   -- present iff the content has a string displayname
   avatar_mxc      TEXT,                   -- present iff the content has a valid mxc avatar_url
-  name_fold       TEXT,                   -- locale-independent fold of display_name for search; present iff display_name
+  name_fold       TEXT,                   -- DisplayNames.key of display_name (look-alike key, 10.1); present iff it has something visible
   PRIMARY KEY (room_nid, user_nid)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX room_member_by_user ON room_member (user_nid, membership);
 CREATE INDEX room_member_by_membership ON room_member (room_nid, membership, user_id);  -- heroes in user-ID order (10.2)
-CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership);  -- members sharing a name (10.1)
+CREATE INDEX room_member_by_name ON room_member (room_nid, display_name, membership);
+CREATE INDEX room_member_by_fold ON room_member (room_nid, name_fold, membership, display_name);  -- members whose names look alike (10.1)
 
 CREATE TABLE room_member_count (         -- maintained by the state writer with every room_member row (10.2)
   room_nid  INTEGER PRIMARY KEY,
@@ -746,7 +747,9 @@ CREATE TABLE outgoing (                  -- local echo and send state of room-sc
   lane_seq        INTEGER NOT NULL,       -- display order equals queue order
   kind            INTEGER NOT NULL,       -- OutgoingKind: 1 message, 2 media, 3 reaction, 4 edit, 5 redaction, 6 sticker,
                                           --   7 poll, 8 stateChange, 9 callSignal, 10 location, 11 verification
-                                          --   (an in-room verification event, never an echo row or a preview, 12.1)
+                                          --   (an in-room verification event, never an echo row or a preview, 12.1),
+                                          --   12 pollResponse, 13 pollEnd (sync 13: a vote and a poll's end, never
+                                          --   an echo row or a preview; a queued vote is the poll's own vote, 8.10)
   target_kind     INTEGER NOT NULL,       -- RelationTarget: 1 none, 2 event, 3 pendingTxn
   target_event_nid INTEGER,               -- present iff target_kind = 2
   target_txn      TEXT,                   -- present iff target_kind = 3
@@ -1154,6 +1157,11 @@ CREATE TABLE intent_transmission (      -- version 3: whether a request of a fro
   state      INTEGER NOT NULL CHECK (state IN (0, 1))  -- 0 clear: nothing left; 1 armed: a request started, not ended
 ) STRICT, WITHOUT ROWID;                 -- no row: a request may have reached the server, or nothing is frozen
 
+CREATE TABLE intent_bound (             -- version 4: when the connectivity bound of a live bounded intent runs from
+  intent_id  BLOB    PRIMARY KEY,
+  since_ms   INTEGER NOT NULL            -- the wall clock (server estimate, else the Mac's) at the act or the last Send Now
+) STRICT, WITHOUT ROWID;                 -- no row: the engine writes one the first time it looks (an intent from before v4)
+
 CREATE TABLE job_mark (                  -- durable work marks of deferred jobs not owning a dedicated table
   job       TEXT    NOT NULL,            -- JobName
   item      BLOB    NOT NULL,            -- job-defined key
@@ -1524,9 +1532,9 @@ acquisition, or the watchdog's restart of a silent loop), since nothing yet says
 `catchingUp(since:)` the commit at issue while a response with a catch-up window is applied (`continuous` beyond
 twice the poll timeout plus 15 s, or `unobserved`); `live` once any response is applied in full, whatever its request
 (the skeleton, the immediate request after an acquisition, a wake or a reconnect, or a long poll); and `offline` when
-it backs off from connection failures that return within a second. The engine cannot see the other causes of
+it backs off from connection failures, from the third in a row. The engine cannot see the other causes of
 `offline`: with no satisfied path its request waits at the coordinator's connectivity gate without failing (ES
-1.3.1), and a request that fails at the connection after a second or more is retried at once. Whether the homeserver
+1.3.1), and the first two connection failures in a row are retried at once. Whether the homeserver
 answers at all is the coordinator's connectivity model (ES 1.3.7), which counts the connection-level failures of every
 request to it (a connect timeout, a refusal, a reset, a DNS or TLS failure, a first byte that never came) and says
 `serverUnreachable` after two in a row while the path is satisfied, `online` at any HTTP answer (CR-W13-169). So each
@@ -1571,7 +1579,7 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 
 | Response | Decision |
 |----------|----------|
-| `connectivity` | Retry at once: with no satisfied path the coordinator's gate holds the request instead of failing it (ES 1.3.1). From the third in a row that returned within a second, back off under `RetryProfile.userVisible`, `blocked(.offline)`, so a connection that fails at once never spins. No health: the coordinator counts each failure toward the homeserver's `serverUnreachable` (ES 1.3.7), which the lease shows as `offline` until the coordinator's next HTTP answer; the lease ends the engine's own `offline` at any sign of an answer, a 503 included (CR-W13-169). |
+| `connectivity` | With no satisfied path the coordinator's gate holds the request instead of failing it (ES 1.3.1). A network epoch's cancellation (`networkChanged`) is retried at once and not counted. A connection failure that waited out the request's whole first-byte deadline (a long poll never answered, a connect that never completed) is retried at once with a longer deadline and not counted, since that deadline is already its pace. Every other connection failure counts, however long it took (a refusal in a second, a certificate failure in two): the first two in a row are retried at once, so the coordinator's `serverUnreachable` comes as soon as two have failed; from the third, back off under `RetryProfile.userVisible` (2 s doubling to 60 s, `RetryPolicy.backoff`), `blocked(.offline)`, so neither a connection that fails at once nor one that fails after a second or two is retried in a loop. The streak ends at a success or an indexed answer, and when the runtime asks for a retry (`SyncStopSwitch.retrySoon()`: the path returns after being lost, its primary interface changes, the Mac wakes, or the person brings Fabric forward) and the engine admits it: at most one a minute (`RecoveryResets`, backbone 4.6), which ends the pause at once and starts the streak again; a request within the minute changes nothing. The bootstrap job's pause after a failed chunk (`maintenance`, up to an hour) ends the same way. No health: the coordinator counts each failure toward the homeserver's `serverUnreachable` (ES 1.3.7), which the lease shows as `offline` until the coordinator's next HTTP answer; the lease ends the engine's own `offline` at any sign of an answer, a 503 included (CR-W13-169). |
 | `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverTrouble` after 3 attempts in a row, attached only to those backoffs, the streak ended by an indexed answer; never terminal, never `offline`: the homeserver answered (C52, server report mode 5; ES 1.3.7; CR-W13-169). |
 | `outcomeUnknown` | Never for `/sync`, a read, whose lost answer is `connectivity(.lostAfterSend)`; backed off under `RetryProfile.userVisible` with no health. |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |
@@ -1830,7 +1838,9 @@ Nothing is deleted. The next request is `skeleton(.afterContinuityLoss)`
 (6.2, with receipts), whose `SyncPositionDigest` is derived from the new
 `continuity_epoch` (backbone 2.3), so its catch-up episode is new even if an
 older skeleton's episode was never closed (attack R3-INTEGRITY-07): rooms absent from it are reconciled to `left` after
-`GET /joined_rooms` confirms (M3; a guest reads each absent room's own member state instead, 9.10), the room list stays visible throughout (R6),
+`GET /joined_rooms` confirms (M3; a guest reads each absent room's own member state instead, 9.10); when that read fails,
+each absent room's own membership is checked by `sync.verifyOwnMembership`, asked again at its growing pace until
+answered, so a room left on another device is not kept for good; the room list stays visible throughout (R6),
 and a room whose skeleton event is new gains a gap at its live end; a room
 whose skeleton event is already stored merges by overlap and gains no gap. The
 skeleton's new latest events are after the rooms' notification horizons, so
@@ -1923,7 +1933,7 @@ resumes safely. A repair that ends `failed` stays visible with the room's
 | `device_one_time_keys_count` omitted when zero | EI (`Knowledge<...>`). |
 | Empty arrays omitted, `null` for optional lists | Response models follow OpenAPI optionality; absent collections decode empty only where the spec gives no other meaning (backbone 8.2). |
 | `state_after` falls back per room to `state` (D3) | `RoomStateUpdate` per room. |
-| `state_after` lags its own timeline: tuwunel releases an event's stream position and wakes long polls when it appends the event, and moves the room's current state to it only afterwards, so a sync answered in between carries the event in its timeline and a `state_after` from the state before it. The same shape comes from state resolution keeping a timeline event out of the room's state, and a client cannot tell the two apart | The rule: `state_after` stays the room's state, and the room is refreshed before its next encryption; the timeline's later event never wins. The spec lets a client update its state only from `state_after` when the field is present, never from the timeline (`use_state_after`, v1.16), and the timeline's event may be one state resolution left out (a rejoin that lost to a ban), so taking it could share keys with someone the room excludes, while keeping the old view without a refresh encrypts the next message without the key for a member who joined, who never reads it (`GuestVerificationSystemTests`, the guest's first message from B). It applies to the keys that decide who gets the room's keys: another user's `m.room.member` (the recipients) and `m.room.history_visibility` (whether invited members get the keys, the `shared_history` flag of new sessions and the rotation on its change, the history share on invite). `m.room.encryption` already reaches the encryption state from the timeline (9.4, sticky); the own membership is read back (9.1); no other key decides who gets a key (join rules and power levels decide who may join, invite or send, not who receives), so a lag there waits for the next delta that carries the key, as before. When the timeline's last event of such a key is neither the block's event of that key nor the stored one (a key an earlier state part of the room wrote with that event lacks nothing), a joined room gets `state_coverage = stale(laggingStateAfter)` at that commit and `sync.refreshRoomState` (`GET /state`, answered from the room's state when asked, after the delta was served). Until a complete snapshot fetched after that commit lands, `RoomFacts.recipients` and `RoomFacts.historyVisibility` read `unknown(.partialData)`, so EI shares no key and creates no session, a send's `awaitPrerequisites` waits (`waiting(.completeMembership)`) instead of reading the members, which would leave the visibility uncorrected, and a history share on invite waits for the refresh (`RoomFacts.pendingStateRefresh`, EI 1.30) instead of reading the unknown visibility as not shared. A snapshot fetched before that commit changes neither coverage (6.7): an earlier refresh's or repair's next chunk answers `stale` and it fetches again, and a bootstrap chunk leaves the wait to the queued refresh. A delta that commits while the refresh is live finds its key held and queues none; the refresh answers it, since its `discardSpill` step goes back to `capture` when the room still waits after the snapshot's last chunk wrote `full`. A member event among those keys also marks the member list partial at that commit, even a partial one, so a member read planned before it, answered at the position before the join, never completes the list (6.7, `discardedStale`). A member event among them whose membership takes its user out of the room's key recipients (a leave, kick, ban or knock) while the stored key still holds the user joined or invited is a departure (`RoomStateOutcome.laggingDepartures`): the member index keeps the block's membership, but EI hears of it with the delta's member changes, so the room's outbound session is marked `retiring` at that commit as for a departure the block carries (EI 1.19, S5), and a send prepared before the delta fails `sessionReplaced` at `encrypt` and prepares again, waiting for the refresh, instead of encrypting a message the member who left could read. The mark is cleared only by the session's replacement, so no member read answered at the older position, which still lists the member, hands the session back. A block whose members were lazy-loaded (the skeleton's and the bootstrap's) carries only the member events of the timeline's senders (spec `lazy_load_members`), so for it only a sender's member event counts (a join is sent by the joiner); the invite, kick or ban of a user who sent nothing is missing by request, and the lazy list is partial anyway. A server that lazy-loads a delta Fabric asked for whole (the `lazyEverywhere` face) cannot be told from one that lags there, so such an omission still refreshes the room: a request, never a key shared with someone the room's state excludes. A room confirmed unencrypted shares no key: a member event among those keys marks only its member list partial (no `GET /state` of a large public room for each disagreement), which no snapshot fetched before that commit completes (6.7), so the first send after the room turns encrypted reads the members; a lagging history visibility is refreshed there too, since nothing else would correct it before it decides the room's first sessions. Member counts above the list mark only a complete list: the server sends a count with every membership change, so marking a partial list again for each count would refuse every read of a busy room's members. The member checks read the delta whatever the list's coverage: the final part of a delta applied in state parts finds the list partial, which its first part marked, and the coverage kept from before the parts comes back partial, not complete, when either shows the list stale (6.4 step 5a). |
+| `state_after` lags its own timeline: tuwunel releases an event's stream position and wakes long polls when it appends the event, and moves the room's current state to it only afterwards, so a sync answered in between carries the event in its timeline and a `state_after` from the state before it. The same shape comes from state resolution keeping a timeline event out of the room's state, and a client cannot tell the two apart | The rule: `state_after` stays the room's state, and the room is refreshed before its next encryption; the timeline's later event never wins. The spec lets a client update its state only from `state_after` when the field is present, never from the timeline (`use_state_after`, v1.16), and the timeline's event may be one state resolution left out (a rejoin that lost to a ban), so taking it could share keys with someone the room excludes, while keeping the old view without a refresh encrypts the next message without the key for a member who joined, who never reads it (`GuestVerificationSystemTests`, the guest's first message from B). It applies to the keys that decide who gets the room's keys: another user's `m.room.member` (the recipients) and `m.room.history_visibility` (whether invited members get the keys, the `shared_history` flag of new sessions and the rotation on its change, the history share on invite). `m.room.encryption` already reaches the encryption state from the timeline (9.4, sticky); the own membership is read back (9.1); no other key decides who gets a key (join rules and power levels decide who may join, invite or send, not who receives), so a lag of any other key (power levels, name, topic, canonical alias, join rules, a tombstone, a custom type; tuwunel tears its answer for these too) queues the same `sync.refreshRoomState` when the stored key does not already hold the timeline's event, and leaves the state coverage as it is, so no send waits for it: nothing later repeats the event, and without the read the room kept its old levels or name for good (`StateSections.otherStateOutsideBlock`; `RoomSettingsPowerCapabilityTests.aPowerLevelChangeTheServersStateAfterLacksStillTakesTheControlAway`, second test-strength audit B23). When the timeline's last event of such a key is neither the block's event of that key nor the stored one (a key an earlier state part of the room wrote with that event lacks nothing), a joined room gets `state_coverage = stale(laggingStateAfter)` at that commit and `sync.refreshRoomState` (`GET /state`, answered from the room's state when asked, after the delta was served). Until a complete snapshot fetched after that commit lands, `RoomFacts.recipients` and `RoomFacts.historyVisibility` read `unknown(.partialData)`, so EI shares no key and creates no session, a send's `awaitPrerequisites` waits (`waiting(.completeMembership)`) instead of reading the members, which would leave the visibility uncorrected, and a history share on invite waits for the refresh (`RoomFacts.pendingStateRefresh`, EI 1.30) instead of reading the unknown visibility as not shared. A snapshot fetched before that commit changes neither coverage (6.7): an earlier refresh's or repair's next chunk answers `stale` and it fetches again, and a bootstrap chunk leaves the wait to the queued refresh. A delta that commits while the refresh is live finds its key held and queues none; the refresh answers it, since its `discardSpill` step goes back to `capture` when the room still waits after the snapshot's last chunk wrote `full`. A member event among those keys also marks the member list partial at that commit, even a partial one, so a member read planned before it, answered at the position before the join, never completes the list (6.7, `discardedStale`). A member event among them whose membership takes its user out of the room's key recipients (a leave, kick, ban or knock) while the stored key still holds the user joined or invited is a departure (`RoomStateOutcome.laggingDepartures`): the member index keeps the block's membership, but EI hears of it with the delta's member changes, so the room's outbound session is marked `retiring` at that commit as for a departure the block carries (EI 1.19, S5), and a send prepared before the delta fails `sessionReplaced` at `encrypt` and prepares again, waiting for the refresh, instead of encrypting a message the member who left could read. The mark is cleared only by the session's replacement, so no member read answered at the older position, which still lists the member, hands the session back. A block whose members were lazy-loaded (the skeleton's and the bootstrap's) carries only the member events of the timeline's senders (spec `lazy_load_members`), so for it only a sender's member event counts (a join is sent by the joiner); the invite, kick or ban of a user who sent nothing is missing by request, and the lazy list is partial anyway. A server that lazy-loads a delta Fabric asked for whole (the `lazyEverywhere` face) cannot be told from one that lags there, so such an omission still refreshes the room: a request, never a key shared with someone the room's state excludes. A room confirmed unencrypted shares no key: a member event among those keys marks only its member list partial (no `GET /state` of a large public room for each disagreement), which no snapshot fetched before that commit completes (6.7), so the first send after the room turns encrypted reads the members; a lagging history visibility is refreshed there too, since nothing else would correct it before it decides the room's first sessions. Member counts above the list mark only a complete list: the server sends a count with every membership change, so marking a partial list again for each count would refuse every read of a busy room's members. The member checks read the delta whatever the list's coverage: the final part of a delta applied in state parts finds the list partial, which its first part marked, and the coverage kept from before the parts comes back partial, not complete, when either shows the list stale (6.4 step 5a). |
 | Invalid `since` answered as a full delta (D9) | Fabric only sends tokens it received; rollback is detected by EI (15). |
 | `timeout` clamped by the server (D8) | First-byte deadline derived from the requested timeout plus 15 s for long polls and from the computed-request profile for `timeout=0` and skeletons (6.3), never from the server's behaviour. |
 | Same room in `leave` and `invite` | Section precedence (6.4). |
@@ -2387,7 +2397,7 @@ package enum LiveEdgeState: Sendable, Equatable {
 
 | Rule | Mechanism |
 |------|-----------|
-| Bounded memory | Windows hold at most 400 rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). |
+| Bounded memory | Windows hold at most 400 drawn rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). A window's size is counted in the rows the list draws, not the stored rows behind them: a window that draws more than 300 rows moves, keeping 300; one that draws fewer grows (a page plus as many stored rows again as drew nothing), so a stretch of joins and leaves folded into one line, or hidden, is read through until the window draws enough, reaches the end of what is stored, or holds 10,000 stored rows (`TimelineRows.storedCap`), where it stays. |
 | One query per window | `SELECT ... FROM timeline_item JOIN event ... LEFT JOIN event_effective ... WHERE sequence_id = ? AND order_key BETWEEN ? AND ? ORDER BY order_key`, plus one query for decrypted payloads (EI reader) and one for reaction aggregates of the window's events (PERF-07). |
 | Displayable items | `DisplayRules.classify(event, effective, thread)` decides shown, hidden (collapsed into a run summary row), or thread-only; hidden runs never count toward pagination targets. An edit is hidden by its cleartext `m.relates_to` (encrypted or not) unless its `event_relation` row is invalid for a reason other than `targetNotStored`, and then it is shown as an ordinary message (spec: invalid relations are shown independently); a membership event follows the `m.room.member` transition table as DESIGN C11 gives it (previous membership from `unsigned.prev_content`, `leave` when absent), with no row for its no-change and must-never-happen cells (CR-W14-39, CR-W14-40). |
 | Gaps rendered | A gap is a row; no window ever presents events on both sides of a gap as contiguous (C44). |
@@ -2603,7 +2613,11 @@ each in the background, so no read of the list waits on a request, and asks
 again for one that answered `unavailable` after the `bestEffort` backoff of its
 attempt (capped at 600 s) on the process's continuous clock: a failed root is
 never left a placeholder for good, and the loader's retry instants still decide
-whether a request goes out.
+whether a request goes out. A read that still wants a root whose fetch waits out
+its backoff asks the loader once more beside the waiting retry, which keeps its
+place in the backoff, so the retries stay 2 s, 4 s, 8 s ... 600 s apart however
+often the list is read. The timeline's reply quotes, the Pins tab and the server
+notices banner fetch what they lack the same way.
 
 ### 8.9 Bundled aggregations
 
@@ -2626,6 +2640,22 @@ redaction handling. They never write into timeline positions (relations mode
 leaves out the references an ignored user sent before choosing each voter's
 latest response (9.9, CR-W12-78); the poll's own sender is never left out, so
 an end event keeps ending the poll.
+
+The fold counts by MSC3381, which the stable spec has not taken in: an end
+counts from the poll's sender or from a member whose power reaches the room's
+`redact` level and the `m.room.redaction` event level (read from the room's
+current power levels; while they are unknown only the sender's end counts), and
+the earliest valid one by `origin_server_ts` ends the poll; only responses sent
+at or before the end's `origin_server_ts` count; each voter's latest such
+response counts even when invalid; its selections are cut to `max_selections`
+(one when absent or below one) before a repeated answer counts once, and a
+response naming any answer the poll does not offer (answers past the twentieth
+included) is spoiled whole. The account's newest queued response (`outgoing`
+kind 12) is its vote while the poll is open: the counts follow it at once and
+the poll reads it as being sent, or, when its send failed, keeps the counted
+vote and says the new one was not sent. Fabric sends votes and ends in the
+unstable spelling, since no room version supports extensible events, and
+reads both.
 
 ---
 ## 9. Rooms, membership, invites, spaces, DMs
@@ -2679,8 +2709,8 @@ downloaded once, not twice (attack R2-PERFORMANCE-01). Otherwise the join's
 state section counts as a delta only, and a state refresh (`GET /state`, the
 repair procedure's `fetchState` and `applyState` steps with their
 `snapshotMissing` refetch, 6.9) runs as intent `sync.refreshRoomState`. The
-same refresh runs when a delta's `state_after` lags its own timeline for a key
-that decides who gets the room's keys (6.10). Leaving
+same refresh runs when a delta's `state_after` lags its own timeline for any
+state key (6.10). Leaving
 seals the live end. Previous-epoch events, receipts and the timeline remain
 (history the user saw); no previous-epoch derived value is read without being
 recomputed, because every derived value is a projection over the current rows
@@ -2766,12 +2796,25 @@ package enum RoomEncryption: Sendable, Equatable {
 | Valid `m.room.encryption` (any source, including the timeline) | `encrypted` | `encrypted` | unchanged (settings of the first event kept; a later event with a different algorithm is ignored for sending and logged) |
 | Complete snapshot without the key, or `GET /state/m.room.encryption/` answered 404 | `unencrypted` | `unencrypted` | `encrypted(downgrade: .encryptionStateMissingOrInvalid)` |
 | Invalid `m.room.encryption` content, redaction of it | `unknown` | `unknown` | `encrypted(downgrade: ...)` |
-| Fabric created the room with encryption in `initial_state`, or joined it by an invitation whose state shows encryption | expected encrypted from the transaction that queues the creation or records the invitation, with the people invited: no snapshot, gap fill, state reset or 404 writes `unencrypted` for such a room, and its state counts as complete only with the encryption event and a member event for every invited person | | |
+| Fabric created the room with encryption in `initial_state`, or joined it by an invitation whose state shows encryption, or turned its encryption on (any `sync.setState` of `m.room.encryption`: Room Settings' Turn On, an agent's change) | expected encrypted from the transaction that queues the creation, records the invitation or queues the change, with the people invited: no snapshot, gap fill, state reset or 404 writes `unencrypted` for such a room, and its state counts as complete only with the encryption event and a member event for every invited person | expected encrypted from the transaction that queues the change, as from `unknown` | |
 
 (Until 2026-11-15 the last row read "`encrypted` once observed in sync, never
 assumed before". A sync answered between the creator's join and the
 encryption event then wrote `unencrypted` from a partial state, and the first
 message queued at creation went out in clear.)
+
+Turning encryption on holds the room from the press, for every kind of event
+this account sends into it (messages, files, reactions, call signalling on the
+call's own lane, verification): whether or not the server has the change or
+has echoed it, a send waits for the room's encryption event or is encrypted,
+and the last check refuses clear bytes for it. The change's own ten-second
+wait for its echo, and its read-back, decide only that the change was made,
+never that the room may get plaintext. A change that fails leaves the room
+held: nothing goes in clear, and its sends wait until the change is tried
+again and lands, or end not sent at their bound (until 2026-11-16 nothing
+marked the room before the echo: a call's invite went out in clear at once,
+and a message after an echo slower than ten seconds; `EncryptionTurnedOnHereTests`,
+`EncryptionTurnedOnRigTests`, `EncryptionTurnedOnCapabilityTests`).
 
 A send never chooses plaintext unless the state is `unencrypted`; `unknown`
 makes the send intent fetch the state event first (C86). A send into a room
@@ -2781,6 +2824,44 @@ The last check before a room event or a plain upload reaches the network
 refuses cleartext for a room that is encrypted, expected encrypted, or whose
 store cannot be read; redactions stay clear, as servers must read them. The decision itself
 is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
+
+Nothing this account sends into an encrypted room is readable by the server
+except the Megolm envelope (`algorithm`, `ciphertext`, `session_id`, and the
+deprecated `sender_key` and `device_id`) and these named exceptions, which the
+Matrix specification requires (the lead's decisions D1 and D2, 2026-11-15,
+and of 2026-11-16):
+
+1. A reaction's relation with its emoji. `m.relates_to` stays outside the
+   ciphertext of every encrypted event ("Relationships and encryption" in
+   `event_relationships.md`): the server groups reactions, edits and threads
+   by it, and other clients read reactions from it. For a reaction it holds
+   the annotation's `key`, so the server and its operator see who reacted to
+   which message with which emoji.
+2. The target of an edit, a reply or a thread message, for the same reason:
+   its relation shows only its kind and the event it points at (`rel_type`,
+   `event_id`, `is_falling_back`, `m.in_reply_to.event_id`), never its words.
+3. A removal and its reason. `m.room.redaction` is never encrypted: the server
+   must read `redacts` to remove the event's content, and the optional
+   `reason` travels in the same body (`redaction.yaml`). Wherever a removal
+   offers a reason field in an encrypted room, the line under the field says
+   so: "The reason is not encrypted. The server and everyone in the
+   conversation can read it." (Delete Message has no reason field today, so
+   it carries no line; DESIGN.md keeps the sentence in Remove…'s spec.)
+4. State events. The specification encrypts only message events: the server
+   resolves a room's state, checks every event against it and serves it to
+   people who join, so a conversation's name, topic and picture
+   (`m.room.name`, `m.room.topic`, `m.room.avatar`), its pinned list
+   (`m.room.pinned_events`) and every other state event reach it in clear. In
+   an encrypted conversation Room Settings carries one line: "A
+   conversation's name, topic and picture are not encrypted."
+5. The reasons given when removing or banning someone. They travel in the
+   person's `m.room.member` state event (`reason`), which the server must read
+   to apply the membership. The reason fields of Remove and Ban carry "The
+   reason is not encrypted." in an encrypted conversation.
+
+The wire tests read every event the server stores from this account against
+this list (`ClearEnvelope`): `NothingInClearWireTests` on tuwunel,
+`NothingInClearRigTests` on the in-memory server.
 
 ### 9.5 DMs
 
@@ -2969,7 +3050,7 @@ never by a check inside a running step.
 | DC work | Member | Guest |
 |---------|--------|-------|
 | Filters (6.2) | inline, never uploaded | the same: `/user/{userId}/filter` is not listed |
-| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed): `left` when the event's membership is not `join`, or when the server answers 403 or 404 (the guest is not in the room); a transient failure leaves the room joined, as a failed `/joined_rooms` read does for a member, and the next continuity loss or the room's own next deltas settle it |
+| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed): `left` when the event's membership is not `join`, or when the server answers 403 or 404 (the guest is not in the room); a transient failure leaves the room joined for now and queues `sync.verifyOwnMembership` for it, as a failed `/joined_rooms` read does for each absent room of a member: the intent asks again at the `mustSucceed` pace until the server answers, and a 403, a 404 or a membership other than `join` leaves the room (a room left elsewhere sends no update that would settle it) |
 | Join (12.1 `sync.membership`), the notification's Accept included | `POST /join/{roomIdOrAlias}` with `via` | `POST /rooms/{roomId}/join` (only that form is listed), which cannot carry `via` servers (EI S12); an alias is resolved first (`GET /directory/room/{roomAlias}`, which needs no token), and the servers it returns are dropped. So a guest joins a room on another server only when its own server can reach the room without help: it is already in it, the guest holds an invite, or the room ID names a server (room versions before 12); on tuwunel only the first, because it checks a guest's join against its own copy of the room's state (EI T6). The intent ends `rejected` as for a member. The code alone cannot say why (tuwunel answers `M_FORBIDDEN`, not `M_GUEST_ACCESS_FORBIDDEN`, and refuses a room its server is not yet in the same way, EI T6), so ES words a guest's failure from the code and from what the account knows of the room's guest access when the failure is shown: `can_join`; another value, or known state without the event; or unknown (ES 1.4.7). A guest's join answered 502 ends at once, as the permanent failure the engine records as `M_UNKNOWN`, instead of being retried as a member's 502 is: without `via` servers its server can only be saying it found no one to join through (tuwunel's "No server available to assist in joining."), which no retry changes (CR-W12-63). An invite's stripped state rarely carries `m.room.guest_access` (the spec's recommended list leaves it out), so accepting an invite usually joins while the guest access is unknown. The spec says the server MUST refuse the join without `can_join` even then, so a 403 leaves the invite row in place and the user can still decline it: importing a change of the user's own membership (a decline, a join tried again) dismisses the room's membership changes that failed for good, which would otherwise hold the room's lane (C54; CR-W12-47) |
 | Leave | `POST /rooms/{roomId}/leave` | the same |
 | Own membership ended by the server (9.1) | as 9.1 | as 9.1: a `leave` this device did not request (no own leave intent for the room) moves the room to `left`. ES words such a leave as the room no longer allowing guests only when its sender is the guest itself and the room's current `m.room.guest_access` is not `can_join` (ES 1.4.7): the module says the server MUST set the guests' membership to `leave` when the event stops allowing them, and a server does that in the guest's name (tuwunel's `users force-leave-room` and Synapse's guest kick both send it with the guest as sender). A leave another user sent is a removal, whatever the guest access, and keeps a member's removal line ("<name> removed you", with its reason). DC never sends a leave of its own on a guest-access change: the duty is the server's, and tuwunel, which leaves the guest joined (EI T6), keeps the room joined in Fabric too |
@@ -3080,9 +3161,12 @@ row per known room; a room whose summary computation throws gets a row with
 Its cost follows the change, never the room (Law 11, attack R1-P6). Member
 names are maintained set-based: one read of the commit's member keys through
 `room_state_by_commit` with their stored names, one read of every member
-sharing an affected name (a changed member's old or new display name, compared
-byte for byte) through `room_member_by_name`, and a write per name that
-differs; a member whose row is gone loses its name in the same pass. The
+sharing an affected key (a changed member's old or new display name's look-alike
+key, `DisplayNames.key`: invisible and directional characters removed, NFKC, then
+ICU's UTS #39 confusable skeleton, so "Alice", "Alice" with a zero-width space and a
+Cyrillic "Аlice" collide; hostile-input A8) through `room_member_by_fold`, and a
+write per name that differs; a name is stored as drawn, with nothing invisible or
+directional in it; a member whose row is gone loses its name in the same pass. The
 member facts of the display name (counts and heroes) are read only when the
 room has neither a name nor an alias (an invitation still reads them, because
 an unnamed room's avatar is its only other member's), and reading them is
@@ -3094,7 +3178,7 @@ joined or invited, and the heroes are an index-ordered read of
 asserts that one member's rename in an unnamed room costs the same projection
 steps in both rooms. A repair rebuilds the room in chunks
 (`ChunkedRoomRebuild`, 6.9): names a batch of members at a time in user order,
-each counted against its exact display name through `room_member_by_name`,
+each counted against its look-alike key through `room_member_by_fold`,
 then the row. `WriteTransaction.projectionSteps` counts the SQLite steps of a
 transaction's projection pass; `snapshotChunkProjectionWorkIsEqualInARoomTenTimesLarger`
 asserts that the same snapshot chunk costs the same in both rooms.
@@ -3351,7 +3435,29 @@ starts from are point lookups and, for a join no unsigned field classifies, the
 user's own member events (`event_member_key`), so its cost never grows with the
 room's history beyond that walk. Other users'
 receipts are not an input (`othersReceipts`, backbone 2.3), so a busy room's
-receipt traffic costs nothing here. A scope
+receipt traffic costs nothing here. Events placed anywhere but the live end (a
+page of older history, a fold) rebuild the room, except a page lying wholly at or
+before the read position of each of its events' own scope (main, or the event's
+thread, whose position may lie below main's): such a page counts nothing, so no
+scope is recomputed for it, and the room's other marks are handled as in any
+transaction (an own receipt the page resolved marks `receipts`; a redaction it
+holds of a later event marks that event; a thread root it brings moves later
+replies into the thread). A page is judged against each scope's receipt and
+own-join terms, which the effective position is at or above; a scope without
+either, an event above its scope's bound, or an own join the same transaction
+placed rebuilds the room (`HistoryPage`, `HistoryPageCountsTests`; before
+2026-11-16 every page rebuilt the room, about 44,000 statement steps a page).
+Whether events are at the live end is first asked of one item: any item after
+the oldest placed event that an earlier transaction inserted means elsewhere
+(`EarlierItemAfterQuery`), so a page does not read the room's tail; a page's
+counting work does not grow with the room (`UnreadApplyWorkTests`).
+A row over the cap also keeps its count through a page whose events lie below
+every event stored before (a room with no read position paged to its start):
+its newest 1,001 counted events are all newer, so a recount stops before the
+page, own messages in it included; only its gap facts are taken again, the gaps
+after its receipt and join terms. A page between stored events (into a newer
+gap) is counted again, since it may hold events among the newest 1,001.
+A scope
 with more than 1,000 unread events reports `atLeast(1000, ...)` with the same
 cause set. A write of the room's `m.tag` recounts the room, since the
 `m.server_notice` tag decides whether its server notices count (9.9, CR-W7-14).
@@ -3814,6 +3920,7 @@ edit is still queued.
 | `m.key_backup` | set(enabled) | Writes `enabled` as a boolean; unknown keys kept (EI 1.27). |
 | `m.identity_server` | use(url), disable | Writes `base_url` as the chosen `https` URL text or `null`; other keys kept. Written only for the user's answer to the identity question or a choice in Settings, never for a default (EI 1.37; spec "Clients SHOULD NOT update the account data with the default identity server"). |
 | `m.accepted_terms` | accept(urls) | Appends each URL `accepted` lacks, in order, once; earlier URLs and other keys kept; an `accepted` that is not an array parks `documentNeedsAttention` (EI 1.37). |
+| `app.fabric.activity_lines`, global and per room (being built on `activity-lines-settings`; DESIGN 3.8.8) | global: set(kind, show or hide); room: setKinds([kind: always show, always hide or none]), one edit for the conversation sheet's Save Changes | `{"v": 1, "kinds": {…}}`; the patch touches only the kinds it names, a kind set to none is removed, and every key it does not name (a kind a newer build added, an unknown top-level key) is kept verbatim. An absent document, or one that is not an object, reads as every kind following its default (global: show; room: Settings'); a patch onto one that is not an object parks `documentNeedsAttention` with "replace this entry". A `v` above 1 is a newer build's: it reads as absent and the edit is refused before it is queued (`preconditionFailed(latest)` if it appears between queueing and `merge`). Not offered to a guest (13.1). Synced like any account data (the `account_data` table stores every type's exact bytes; the live sync filter does not narrow account data), so no store version changes. The two new `SharedDocumentEdit` cases change the shared-document kind's payload, which backbone 4.2 says bumps its `payload_version` with the decoder of version 1 kept, so an older agent leaves such an edit waiting instead of failing it. |
 
 ---
 
@@ -3823,10 +3930,21 @@ edit is still queued.
 
 One search model (SEARCH-08): the local index covers every stored event of
 every room, encrypted or not, and answers first; for unencrypted rooms whose
-stored history does not reach the room start, the user can extend a query to
-the server (`POST /search`, 14.9). Results are merged by event ID, labelled
-by source, rendered by the normal timeline row renderer, and carry coverage
-per room.
+stored history does not reach the room start, the server is searched by itself
+when results open and when the person scrolls past the last local hit, never
+while typing (`POST /search`, 14.9; search spec C2, open choice O3, decided
+2026-11-16). Results are merged by event ID, labelled by source, ranked
+together, rendered by the normal timeline row renderer, and carry coverage per
+room.
+
+What a query means is the search spec of 2026-11-16
+(`docs/research/search-spec-proposal.md`, the owner's order on search, the
+lead's decisions on its open choices): M1 to M26 what a term matches, Q1 to
+Q17 the query language, R1 to R12 the order, C1 to C9 coverage, P1 to P5
+speed and freshness, T1 to T7 typing mistakes, V1 to V5 privacy at rest.
+DESIGN.md 3.6.8 is the window being built over it (3.6.1 to 3.6.7 are the window drawn today). The engine chosen on 2026-11-16 keeps search in its own database sealed page by page (`docs/research/search-engine-options.md` 4.1, 4.3); a copy of that file shows only its size, which makes privacy at rest better than today's blind index (V1 to V5). 14.5 states what changes for the query;
+how the index stores what those statements need (14.3, 14.4) is rewritten by
+the engine work, and until then 14.3 describes the index as built.
 
 ### 14.2 What is indexed
 
@@ -3886,10 +4004,29 @@ and co-occurrence, not the text.
 
 ### 14.5 Queries
 
+#### 14.5.0 What a query means (search spec, 2026-11-16)
+
+These rules replace the "Parse", "Plan" and "Post-filter" rows of the table
+below where they differ, and the order those rows give. The table describes
+the code as built until the engine work rewrites it.
+
+| Stage | Rule |
+|-------|------|
+| Parse | One parser (`Sources/FabricSearch/Language`) reads the text by the grammar of Q1 to Q8: clauses separated by spaces are ANDed, uppercase `OR` between two clauses ORs them, `-` excludes, `"…"` is a phrase, `term*` a prefix of three scalars or more (one in CJK), and `name:value` a modifier of Q10 to Q13's table (`from:`, `in:`, `with:`, `mentions:`, `before:`, `after:`, `on:`, `during:`, `has:`, `hasmy:`, `is:thread`, `is:dm`, `type:`). An unknown modifier is text (Q4); parsing never fails (Q6); an unresolved value yields no results and is reported, never dropped. Nothing becomes FTS syntax (Q7, SEARCH-03, kept). The window, the engine and `search_messages` (AA 15.17) share this parser. |
+| Words | Text and terms are cut by Unicode word boundaries after today's normalisation (M1); compounds and their parts (M2, M10, M11; letters and digits stay together), numbers with and without group separators (M3), links (M4), mention pills by shown name and user ID (M5), emoji ignoring skin tone (M6). CJK by character sequence (M20), Korean by a word's beginning (M22), Thai and its neighbours by dictionary breaking (M23). |
+| Match | A term matches the same word (M9), another form of it, the form given by the system's tagger, which chooses the language itself (M12, M13; the language recogniser does not run per message; derived words do not), a whole part of a compound (M11), a beginning only with `*` (M15) or, in the suggestions only, for the last term being typed (M16, open choice O1). Another form matches when the term as written or its form equals the message word as written or its form, never form against form only; a word with no form is matched as written; forms come from the system's data for English, German, French, Spanish, Italian and Turkish, asked per language at run time (`docs/research/search-word-forms-apple.md`). Never the inside of a word: `search` never matches "research" (M9). One or two letters match whole words only (M17, M24). Accents and case never decide a match (M18, M19). The old substring post-filter ("every term as a substring") is retired: a candidate is verified against these rules on its unsealed text. |
+| Filters | Modifiers are applied on the index where it can (the room token for `in:`, 14.3) and otherwise on each candidate's stored facts: sender, time (the document key's clamped time, 14.3), thread relation, `m.mentions` and pills, msgtype, annotations, pins, DM membership. `before:` and `after:` leave out the day given (Q12, O2). |
+| Order | Three sorts (R1): Most Relevant (the default, inside one conversation too, O4), Newest, Oldest; all three list the same messages (R2). Most Relevant follows R4 to R9 and starts from R10's weights; the target is to rank every match, and ranking only the newest N is allowed only on the engine's measured numbers, stated in coverage (R11, O9). Closeness (R5) comes from the positions stored in the sealed search file, not from opening message texts at query time (V2). |
+| Corrections | A term of five or more letters that finds nothing may be corrected to a word of this account's own index within one or two edits (T1, T2); the page says so (T4, T5). The word list is the search index's own, inside the sealed search file (V3). |
+| Freshness | A message is findable in the transaction that makes it visible; an edit by its new text and not its old; a redaction removes it in its own transaction; a late decryption indexes it then (P5, kept from 14.4). |
+| Speed | The first page of 30 ranked hits within 100 ms at a million messages, suggestions within 50 ms, proven by counted statement steps (P1, P2, 17). |
+
 ```swift
-/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). Results
-/// are always newest message first (14.3 document key): `detail=none` keeps no term frequencies, so FTS5's
-/// `bm25()` is 0.0 for every row (D23) and Fabric offers no relevance order.
+/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). As built
+/// today (the interim of 2026-11-16, until the engine of 14.5.0): results come in two groups ("Order" below),
+/// whole-word hits, then word-beginning hits, each newest message first (14.3 document key). `detail=none` keeps no
+/// term frequencies, so FTS5's `bm25()` is 0.0 for every row (D23) and there is no finer relevance order. The
+/// query's meaning since then is 14.5.0.
 package struct SearchQuery: Sendable, Equatable {
     /// The user's text, never interpreted as FTS syntax.
     package let text: UserText
@@ -3943,13 +4080,27 @@ package enum HistoryReach: Sendable, Equatable {
 }
 ```
 
+How far back a room is searched (search spec C4, C6) is read apart from the counters, in a snapshot, by
+`SearchedHistoryReading.of(rooms, in:)` (FabricSearch, `Index/SearchedHistory.swift`): `all(.roomStart)` or
+`all(.visibilityLimit)` when the main timeline has no gap and that boundary is on top; `back(to:)` the origin time of
+the first event above the newest gap of the main timeline, since search covers exactly the stored events and nothing
+between that event and the live end is missing; `nothing` when no event lies above the newest gap or the room has no
+main timeline. Three index seeks per room (the main sequence, its newest gap through `timeline_gap_sequence` and
+`timeline_item_gap`, the first event item above it by the item's primary key), whatever the room's history; the
+joins are `CROSS JOIN` because SQLite's own plan walked every item above the gap.
+
+The table below is the code as built today: the interim of 2026-11-16 (the owner's two reports fixed with the engine
+as it is), which holds until the new engine replaces it with 14.5.0's meaning.
+
 | Stage | Rule |
 |-------|------|
-| Parse | Split the text into terms on whitespace; a double-quoted span is one phrase term. Nothing from the input becomes FTS syntax: operators, column filters, `*`, `NEAR` and quotes are ordinary characters (SEARCH-03). |
-| Plan | Each term is normalised like the index; a term of 3 or more scalars contributes its trigram hashes; a 1-2 scalar CJK term its unigram or bigram hash; a 1-2 scalar non-CJK term its word hash. The MATCH expression is the AND of the generated hashes, each emitted as a double-quoted FTS5 string (hashes contain no quotes); a scoped query adds `AND (r1 OR ... OR rn)` over the scope's room tokens (one room, a space's rooms, DMs). |
-| Candidates | `SELECT rowid FROM search_fts WHERE search_fts MATCH ? ORDER BY rowid DESC`, then `search_doc` by primary key for the candidates in that order. Rowid order is message-time order (14.3), so the first verified hits are the newest messages; the room tokens make FTS5 skip other rooms' postings, so a common term in a quiet room touches only that room's documents (D23: the account-wide walk that took 240,000 probes disappears). |
-| Post-filter | For candidates in order, unseal `search_doc.text`, normalise, and require every term as a substring (phrases as contiguous substrings); stop at 30 verified hits per page. Verification costs about 3 µs per candidate. |
-| Render | Hits are event references; presentation renders them with the normal row renderer (decryption and trust state included) and computes highlight ranges from the unsealed text (SEARCH-04). |
+| Parse | Split the text into terms on whitespace; a double-quoted span is one phrase term. Nothing from the input becomes FTS syntax: operators, column filters, `*`, `NEAR` and quotes are ordinary characters (SEARCH-03). Each term is normalised like the index and takes a matching (`TermMatching`): *sequence* for a term of Han or Kana only, or of 3 or more scalars holding a script written without spaces (Han, Kana, Thai, Lao, Myanmar, Khmer); *whole words* for a quoted phrase and for another term of 1-2 scalars; *word beginning* for every other term, Hangul of any length included (spec M9, M17, M20, M22). |
+| Plan | Two MATCH expressions, one per result group, each the AND of its terms' hashes emitted as double-quoted FTS5 strings (hashes contain no quotes); a scoped query adds `AND (r1 OR ... OR rn)` over the scope's room tokens (one room, a space's rooms, DMs). *Whole-word group*: each term's word hashes (its word runs); a sequence term, or one with no word run, its trigram or CJK hashes. *Word-beginning group*, planned only when a term matches at a word beginning: a term of 3 or more scalars its trigram hashes (at most 16, spread over the term), a 1-2 scalar CJK term its unigram or bigram hash, another 1-2 scalar term its word hashes. |
+| Candidates | Per group, `SELECT rowid FROM search_fts WHERE search_fts MATCH ? AND rowid < ? ORDER BY rowid DESC LIMIT 128`, then `search_doc` by primary key for the candidates in that order. Rowid order is message-time order (14.3), so the first verified hits of a group are its newest messages; the room tokens make FTS5 skip other rooms' postings, so a common term in a quiet room touches only that room's documents (D23: the account-wide walk that took 240,000 probes disappears). |
+| Post-filter | For candidates in order, unseal `search_doc.text`, normalise, and find every term where its matching allows (`WordMatch`, over scalars): a sequence term anywhere; a whole-word term with a word edge (`ScalarClass.isWord`, the tokenizer's) on both sides; a word-beginning term with one before it (a Han, Kana, Thai, Lao, Myanmar or Khmer scalar before it counts as an edge, "api" in "東京api"). A term that starts or ends with punctuation brings its own edge on that side. The hit's group is *whole words* when every term has a whole occurrence, else *word beginnings*; a candidate is kept only in the group being read. Stop at 30 verified hits per page. Verification costs about 3 µs per candidate. |
+| Order | A page reads the whole-word group, then the word-beginning group. A whole occurrence leaves every word of the term as a word token of the document, so the whole-word candidates hold every whole-word hit, and the word-beginning group skips the whole-word hits it meets: no hit is listed twice, none is lost. The cursor names its group and the last key examined there; a page that fills on the first group's last candidate hands on a cursor at the top of the second. Cost against the single group before: a page whose first group fills it costs the same (the seeded first pages of 17 run one batch); otherwise the first group's statements run to its end (a word token's postings, nothing for a word still being typed) and the second group examines the first group's hits again, fewer than 30, as rejects. This order is the interim of the search spec's choice O1 (whole words first, then word beginnings) until the engine has word forms. |
+| Render | Hits are event references; presentation renders them with the normal row renderer (decryption and trust state included) and computes highlight ranges from the unsealed text (SEARCH-04) by the post-filter's rule (`SearchMarks`): what is marked is what matched, never a fragment inside another word. |
+| Server hits | `SearchMerge` keeps the local order; a hit the server also returned keeps its local place with the server's highlights; a hit only the server's own matching found (a stemmed word, a word that only contains the term, a name or topic change) follows the local hits, newest first, never hidden (14.9). |
 | Cancel | Each query runs as a cancellable task on a reader; a newer `sequence` cancels the older one. |
 
 ### 14.6 Rooms and people
@@ -3958,8 +4109,18 @@ package enum HistoryReach: Sendable, Equatable {
 and alternative aliases, topic, and for DMs and small rooms (up to 10 members)
 the members' display names and IDs; `people_tri`/`_word` hold members of
 joined rooms and DM partners. Both are maintained by `SearchIndex` from
-summary and member changes. Queries of 1-2 characters use the word tables
-with prefix (`"so"*`), longer ones the trigram tables (D16). A syntactically
+summary and member changes. Every term matches at a word's beginning in the
+word tables (`{name alias members} : "so"*`); a query whose every term is 3 or
+more characters of a script without spaces uses the trigram tables (D16). A
+room is kept only when every term begins a word of the names a person sees
+for it: its name and its aliases' local parts; with neither, its members'
+display names and user IDs' local parts, the account's own left out
+(`DirectorySearch(account:)`). Never by its topic, by a member of a named room
+or by a server's name; the statement reads up to 1,000 ranked candidates for
+this rule. A person matches by display name or, anchored at the user ID's
+start, its local part (`{user_id} : ^"so"*`), never by the server's name.
+(The search spec's M25 also matches topics and members of small named rooms;
+the interim leaves them out, the owner's second report; M26.) A syntactically
 valid user ID always yields a result through `GET /profile/{userId}`; the
 server user directory (`POST /user_directory/search`) results are merged and
 labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
@@ -4011,8 +4172,13 @@ written: the damage is logged, and the next query that meets it reports it again
 
 ### 14.9 Server search
 
-For unencrypted rooms whose coverage is `gapsRemain`, "search older messages
-on the server" issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
+For unencrypted rooms whose coverage is `gapsRemain`, the server is searched by
+itself when results open and when the person scrolls past the last local hit,
+never while typing (search spec C2, O3; until 2026-11-16 a "search older
+messages on the server" button did it). The request carries the query in the
+server's terms (a phrase stays a phrase; modifiers the filter can express go in
+the filter, the rest are applied to the hits locally) and asks `order_by: rank`
+under Most Relevant and `recent` under Newest and Oldest. As built it issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
 `event_context` with 3 before and after, filter restricted to those rooms).
 Results and their context are merged as islands (7.5, `Arrival.serverSearch`)
 and indexed inline, so opening a result needs no further request and the
@@ -4041,9 +4207,10 @@ hit says what kind it is (`SearchHitKind`) and emphasises the server's
 highlights (`SearchEmphasis.serverHighlights`); the local hits' rules apply
 (redacted events, events the store lacks and notices outside the notices room,
 14.2, are not listed). The search view merges the page's hits with the
-refreshed local page by event ID, newest first (`SearchMerge.merge`; a result
-without a document orders by its `origin_server_ts` clamped like a document
-key), labels each against the hits shown when the page arrived (`.both` or
+refreshed local page by event ID (`SearchMerge.merge`): the local hits keep
+their order (14.5 "Order"), a hit both found keeps its local place, and the
+hits only the server matched follow, newest first (a result without a document
+orders by its `origin_server_ts` clamped like a document key), labels each against the hits shown when the page arrived (`.both` or
 `.server`), and keeps the server's hits with the query's results, so loading
 the next local page or the next server page drops none (CR-W6-14, amending
 CR-W6-11). The offer follows the same rooms as the filter: every local page
@@ -4240,7 +4407,7 @@ mechanism is backbone-wide and DC's part is named.
 | C49 | Server state resets | Encryption monotonic (9.4); deltas never delete (6.6); complete snapshots replace; own-membership contradictions verified with the state endpoint before acting (9.1). | Element Android remembered encryption ad hoc; the proxy refused "already seen" state. Fabric always applies the latest authoritative snapshot and keeps only security state monotonic. | `olderStateAfterKeepsEncryptingWarnsAndLaterCorrects` [T P], `ownLeaveWithoutEventVerifiedBeforeRemoval` [T P] |
 | C50 | Read-after-write | Observation verification, prerequisites, pending shared-document overlay (12.1, 13.2). | Element assumed the server echoed effects. Fabric's dependent work waits on the store. | BB-A19, `messagesSentWhileSyncIsHeldWaitForTheJoinAndDecryptForTheInteropPeer` [N, on a `HostRig`, nio the oracle], `topicEditShowsPendingValue` |
 | C81 | Startup hangs (data side) | Typed `StoreOpenOutcome`, no memory fallback, first frame from readers without network or lease, bounded schema steps (2.7). | Linear startup scripts without per-step outcomes. Every DC step has a typed result PN's state machine renders. | `startupFaultMatrixReachesUiOrErrorWithin5s` [T P] |
-| C82 | Initial sync huge and non-resumable | Skeleton plus committed chunks; computed requests get a first-byte deadline that covers server compute (120 s doubling to 15 min), idle deadlines after the first byte, liveness from received bytes, streaming parse and bounded segments (6.3, 6.5, backbone 2.2). | Whole-account responses with total timeouts; Element also cut slow responses with watchdogs. Here neither a deadline nor the watchdog can cut a response that is computing or arriving. | `bootstrapKilledAt20PointsResumesAndEqualsReference` [T], `virtualThrottleInitialSyncCompletesWithNoAbortedRequest` [T P], BB-A24, BB-A22 (40,000-member join and 5,000-member bootstrap rooms in state parts), `blackHoledLongPollIsRepeatedFromItsPositionWithTheNextAttemptsDeadline` [T P: a join whose response tuwunel takes 70 s to build completes on the repeated long poll, which keeps the long-poll class] |
+| C82 | Initial sync huge and non-resumable | Skeleton plus committed chunks; computed requests get a first-byte deadline that covers server compute (120 s doubling to 15 min), idle deadlines after the first byte, liveness from received bytes, streaming parse and bounded segments (6.3, 6.5, backbone 2.2). | Whole-account responses with total timeouts; Element also cut slow responses with watchdogs. Here neither a deadline nor the watchdog can cut a response that is computing or arriving at 20 KB/s or faster (the total bound of `ResponseBounds` leaves the largest accepted answer that much time). | `bootstrapKilledAt20PointsResumesAndEqualsReference` [T], `virtualThrottleInitialSyncCompletesWithNoAbortedRequest` [T P], BB-A24, BB-A22 (40,000-member join and 5,000-member bootstrap rooms in state parts), `blackHoledLongPollIsRepeatedFromItsPositionWithTheNextAttemptsDeadline` [T P: a join whose response tuwunel takes 70 s to build completes on the repeated long poll, which keeps the long-poll class] |
 | C83 | Cold launch O(account) | One indexed query of precomputed rows; previews sealed and precomputed; no decryption or request before the first frame (2.7, 10.6). | Clients replayed state and decrypted previews at launch. | `LaunchPathTests/firstFrameMakesZeroRequestsAndZeroDecryptCalls`, `DecryptionCountTests/relaunchOverDecryptedEventsMakesZeroMegolmDecryptions` and `RoomListVolumeTests/firstPageStepsAreEqualAtOneHundredOneThousandAndTenThousandRooms` (counts; the 350 ms is ES-B1's report) |
 | C84 | Long migrations at launch | 2.6. | 2.6. | `dataMigrationHaltedInAndAfterEveryChunkEqualsUninterrupted` |
 | C85 | Room state diverges | Snapshot-only replacement, coverage enums, repair, derived values as projections (6.6, 6.7, 6.9). | js-sdk replayed timeline state; state_after fixes still had holes. Fabric never derives state from timeline replay when `state_after` exists and treats completeness as data. | `kickInviteAndRejoinKeepTheMemberListExactAndDecryptForTheInteropPeer` [N, on a `HostRig`, nio the oracle], `strippedMemberInLimitedSyncForcesMembersFetch` [T N P], `repairNeverMergesTimelineAtLiveEnd` (property: repair with sync commits interleaved between its steps and an island present leaves the main order equal to the reference model; attack R3-INTEGRITY-02) |
@@ -4323,7 +4490,7 @@ mechanism is backbone-wide and DC's part is named.
 | Timeline: jump to event | Islands (7.5). | `permalinkOnAColdStoreIsAnIslandCentredByTuwunelsContextThatFoldsIntoMain` [T N] |
 | Timeline: duplicates and identity | Unique slots, typed identities. | `viewModelIdentitiesUniqueUnderRandomBatches` (property) |
 | Timeline: pagination loops | 7.4. | `hiddenEventsRoomOpensWithBoundedRequests` [T N] |
-| Timeline: unbounded memory | Windows of at most 400 rows (backbone 9.1). | `scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt` [unit, `TimelineModelWindowTests`: the window never holds more than 400 rows and each scroll costs one read; a row count, never a footprint] |
+| Timeline: unbounded memory | Windows of at most 400 drawn rows and 10,000 stored rows (backbone 9.1). | `scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt` [unit, `TimelineModelWindowTests`: a window of messages never holds more than 400 rows and each scroll costs one read; a row count, never a footprint]; `aStretchLongerThanTheCapIsReadToTheCapAndSettles` [UI, `FoldedNewestStretchTests`: a stretch that draws nothing is read in about doubling steps up to the cap and no further] |
 | Timeline: wrong termination | 7.3, 7.4. | `joinedVisibilityShowsBoundaryNotSpinner` [T N], `twentyEmptyPagesThenEventsShown` [P], `missingEndNoLoop` [P] |
 | Timeline: stale results applied | 7.4 stale checks. | `heldPageIsDiscardedWhenItsGapClosedAndAppliedOtherwise` [T N P] |
 | Timeline: stale timeline shown as current | `StreamFreshness`, `LiveEdgeState`. | `notificationOpenShowsCatchingUpUntilCommitted` [T N] |

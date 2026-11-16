@@ -43,6 +43,8 @@ package actor AccessServer: MCPHandler {
     private var inFlight: [Int: Int] = [:]
     /// Calls in flight in the process.
     private var inFlightTotal = 0
+    /// One media read at a time in the process (9, AA-B4).
+    private let mediaGate = MediaReadGate()
 
     /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait),
     /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
@@ -407,6 +409,10 @@ package actor AccessServer: MCPHandler {
         }
         let entry = matched.entry
         let values = matched.values
+        if entry.resource.read.kind == .media {
+            let uri = (try? entry.template.expand(values)) ?? read.uri
+            return await readMedia(read, handle: values["handle"] ?? "", uri: uri, for: peer)
+        }
         guard let document = try? JSONDocument.parse(JSONValue.object(entry.resource.read.arguments(values)).encoded()) else {
             return .failed(ToolError.internalFault(FaultReference.logged("a resource's arguments did not encode")).readFault(era: read.peer.era))
         }
@@ -427,6 +433,83 @@ package actor AccessServer: MCPHandler {
             return .contents([contents], lifetime: entry.resource.listing == .templateOnly ? .uncached : .list)
         }
     }
+
+    /// A read of `fabric://media/{handle}` (9): step 2 as every read takes it (an unapproved client's read records its
+    /// request), the in-flight bounds and `read_messages`' rate bucket, then `MediaReads` under the call's activity
+    /// assertion and a deadline. One row is listed in the activity log for every read of an approved client, with the
+    /// conversation, the message and the size read in its sealed detail, never the bytes. A handle of a message that is
+    /// gone, or of a conversation the grant hides now, reads like an unknown resource.
+    private func readMedia(_ read: ResourceReadRequest, handle: String, uri: String, for peer: PeerContext) async -> ReadOutcome {
+        guard case .approved(let client) = await grants.standing(of: peer.principal) else {
+            return await refusedRead(read, for: peer)
+        }
+        let era = read.peer.era
+        let only = client.grants.count == 1 ? client.grants.first?.account : nil
+        guard inFlight[peer.connection, default: 0] < Self.maximumInFlightPerConnection, inFlightTotal < Self.maximumInFlight else {
+            return await mediaRefused(.busy(retryAfter: .seconds(1)), client: client.key, facts: AuditFacts(account: only), era: era)
+        }
+        inFlight[peer.connection, default: 0] += 1
+        inFlightTotal += 1
+        defer {
+            inFlight[peer.connection, default: 1] -= 1
+            if inFlight[peer.connection] == 0 {
+                inFlight[peer.connection] = nil
+            }
+            inFlightTotal -= 1
+        }
+        if let mirrored = catalog.tool(named: ReadMessages.name), case .refused(let delay) = await limiter.take(mirrored.descriptor.rate, for: client.key) {
+            return await mediaRefused(.rateLimited(retryAfter: delay), client: client.key, facts: AuditFacts(account: only), era: era)
+        }
+        let reads = MediaReads(services: services, gate: mediaGate)
+        let opened: OpenedMedia
+        do throws(ToolError) {
+            opened = try await reads.open(handle, for: client)
+        } catch {
+            return await mediaRefused(error, client: client.key, facts: AuditFacts(account: only), era: era)
+        }
+        let assertion = CallAssertion()
+        assertion.begin(services.activity)
+        let answer: Result<MediaRead, ToolError>
+        do throws(ToolError) {
+            answer = .success(
+                try await CallDeadline.run(DirectoryReads.attachmentDeadline + .seconds(5), time: services.gateway.time, onDeadline: .waitingForOwner) {
+                    () async throws(ToolError) -> MediaRead in
+                    try await reads.fetch(opened)
+                })
+        } catch {
+            answer = .failure(error)
+        }
+        assertion.end()
+        switch answer {
+        case .success(let media):
+            await records.activity.record(
+                CallActivity(
+                    client: client.key, tool: Self.readOfMedia, counting: .listed, outcome: .succeeded,
+                    facts: AuditFacts(account: media.account, conversation: media.room, event: media.event, bytes: Int64(media.bytes.count))))
+            return .contents([media.contents(uri: uri)], lifetime: .uncached)
+        case .failure(let error):
+            let facts = AuditFacts(account: opened.grant.account)
+            switch error {
+            case .eventNotFound, .conversationNotFound:
+                await records.activity.record(
+                    CallActivity(client: client.key, tool: Self.readOfMedia, counting: .listed, outcome: .failed(code: Self.resourceNotFound), facts: facts))
+                return .notFound
+            default:
+                return await mediaRefused(error, client: client.key, facts: facts, era: era)
+            }
+        }
+    }
+
+    /// A media read that ended with `error`, listed in the activity log as refused or failed as a call would be (11).
+    private func mediaRefused(_ error: ToolError, client: ClientKey, facts: AuditFacts, era: MCPEra) async -> ReadOutcome {
+        let outcome: ActivityOutcome =
+            ActivityOutcomes.refusalCodes.contains(error.code) ? .refused(code: error.code) : .failed(code: error.code)
+        await records.activity.record(CallActivity(client: client, tool: Self.readOfMedia, counting: .listed, outcome: outcome, facts: facts))
+        return .failed(error.readFault(era: era))
+    }
+
+    /// The activity log's tool of a media read (9, 11).
+    static let readOfMedia: ToolName = "read_media"
 
     /// A read of a URI no template matches: step 2 still runs for a client that is not approved (4.4 step 2), so an
     /// unapproved client's first read records its request and answers `-31001` whatever it names.

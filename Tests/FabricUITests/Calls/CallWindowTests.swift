@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricProtocol
 import FabricUI
 import FabricVoIP
 import Testing
@@ -133,6 +134,38 @@ struct CallWindowTests {
         // Assert
         #expect(label == "Unmute")
         #expect(requests == [.setMute(.microphone, .unmuted, facts.room)])
+    }
+
+    /// A quick second press of the microphone or the camera, before the call's next snapshot reached the window (held
+    /// here: the window gets no new content at all), reverses the first instead of repeating it: muted, the presses ask
+    /// to unmute and then to mute again, and the control reads what the press before it asked for. The camera is the
+    /// same. Without it, both presses asked to unmute and the microphone stayed on although the person pressed it last to
+    /// mute.
+    @Test func aQuickSecondPressReversesTheFirstBeforeTheSnapshotArrives() async throws {
+        // Arrange
+        let facts = CallFacts.test(
+            .connected(.good), microphone: .muted, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true))
+        let window = makeWindow(facts)
+        let microphone = try #require(window.controller.button(for: .microphone))
+        let camera = try #require(window.controller.button(for: .camera))
+
+        // Act
+        microphone.performClick(nil)
+        let afterFirst = microphone.accessibilityLabel()
+        microphone.performClick(nil)
+        let afterSecond = microphone.accessibilityLabel()
+        camera.performClick(nil)
+        camera.performClick(nil)
+        let requests = await window.actions.next(4)
+
+        // Assert
+        #expect(afterFirst == "Mute")
+        #expect(afterSecond == "Unmute")
+        #expect(
+            requests == [
+                .setMute(.microphone, .unmuted, facts.room), .setMute(.microphone, .muted, facts.room),
+                .setMute(.camera, .muted, facts.room), .setMute(.camera, .unmuted, facts.room),
+            ])
     }
 
     /// New content changes the same buttons in place: a hold disables the microphone with its reason as help text,
@@ -360,7 +393,9 @@ struct CallWindowTests {
     }
 
     /// The status line follows the stage, the name shown is the other side's, a connected call reads its duration,
-    /// a held one who holds it, and an ended call says how it ended.
+    /// a held one who holds it, and an ended call says how it ended: the other side ending its call because the
+    /// connection failed is a failed connection, not the other person ending it, and a refusal, the other side's
+    /// microphone or camera and a sleep through the call each have their own words.
     @Test func statusLineNamesTheStageAndHowACallEnded() throws {
         // Arrange
         let window = makeWindow(.test(.calling, media: .voice))
@@ -374,12 +409,26 @@ struct CallWindowTests {
         let held = window.controller.statusText
         window.controller.apply(CallWindowContent(.test(.ended(.iceTimeout))))
         let ended = window.controller.statusText
+        var endings: [String] = []
+        for reason: CallEndReason in [
+            .remoteHangup(.hangup(.iceTimeout)), .remoteHangup(.hangup(.iceFailed)), .remoteHangup(.hangup(.userHangup)),
+            .remoteHangup(.leftRoom), .remoteHangup(.hangup(.userMediaFailed)), .signallingFailed, .signallingRefused, .asleep,
+        ] {
+            window.controller.apply(CallWindowContent(.test(.ended(reason))))
+            endings.append(window.controller.statusText)
+        }
 
         // Assert
         #expect(calling == "Calling\u{2026}")
         #expect(connected == "12:04")
         #expect(held == "\u{2068}@alice:example.org\u{2069} put the call on hold")
         #expect(ended == "The connection failed")
+        #expect(
+            endings == [
+                "The connection failed", "The connection failed", "The other person ended the call", "The other person ended the call",
+                "The other person's microphone or camera stopped working", "Fabric could not reach the server",
+                "The server didn't allow this call", "The call ended while your Mac was asleep",
+            ])
         #expect(window.controller.nameText == "@alice:example.org")
     }
 

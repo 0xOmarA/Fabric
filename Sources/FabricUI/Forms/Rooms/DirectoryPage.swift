@@ -57,6 +57,12 @@ package final class DirectoryPageController: NSViewController {
     package var close: (() -> Void)?
     /// The search field.
     package private(set) var searchBox: FormTextBox?
+    /// The server chip, a keyboard stop whose menu Space, Return and ↓ open (3.16.6).
+    package private(set) var serverChip: FilterChip?
+    /// The rows drawn, top to bottom: ↑ and ↓ move keyboard focus between them (3.16.6).
+    package private(set) var roomRows: [RoomRowView] = []
+    /// The stops the page linked last, in a window of its own.
+    private var linkedStops: [NSView] = []
     /// The rows' column.
     private let column = FormKit.column([], spacing: 12)
     /// The rows' one hover (3.16.1: `rowHover` on the row under the pointer, and its Join or Ask to Join green).
@@ -163,10 +169,41 @@ package final class DirectoryPageController: NSViewController {
         super.updateViewConstraints()
     }
 
-    /// Decides the rows' hover again for the laid-out rows.
+    /// Decides the rows' hover again for the laid-out rows and, in a window of its own, links the key-view loop over
+    /// the views the page now draws.
     override package func viewDidLayout() {
         super.viewDidLayout()
         hover.laidOut()
+        if placement != .page {
+            linkedStops = PageKeyViews.link(view, replacing: linkedStops)
+        }
+    }
+
+    /// Puts keyboard focus on the row at `index`, scrolled into view; false where there is none.
+    @discardableResult
+    package func focusRow(at index: Int) -> Bool {
+        guard roomRows.indices.contains(index), let window = FormKit.window(of: view) else {
+            return false
+        }
+        let row = roomRows[index]
+        row.scrollToVisible(row.bounds)
+        return window.makeFirstResponder(row)
+    }
+
+    /// ↑ or ↓ from `row`: the row above or below it; ↑ from the first row returns to the search field.
+    private func step(_ step: RowStep, from row: RoomRowView) -> Bool {
+        guard let index = roomRows.firstIndex(where: { $0 === row }) else {
+            return false
+        }
+        switch step {
+        case .down:
+            return focusRow(at: index + 1)
+        case .up:
+            if index == 0, let field = searchBox?.field, let window = FormKit.window(of: view) {
+                return window.makeFirstResponder(field)
+            }
+            return focusRow(at: index - 1)
+        }
     }
 
     /// The header: the title row and, for a full account, the search row, over a hairline.
@@ -175,6 +212,7 @@ package final class DirectoryPageController: NSViewController {
         let title = FormKit.label(FormsCopy.browseTitle, font: FabricFont.font(.headerTitle), ink: .nameText)
         let chip = FilterChip(title: FormsCopy.onServer(server))
         chip.menu = serverMenu()
+        serverChip = chip
         chip.isHidden = server.isEmpty
         let closeButton = FormButton(symbol: SymbolUse(.xmark, 13, .semibold), label: FormsCopy.close, ink: .metaText)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
@@ -203,6 +241,7 @@ package final class DirectoryPageController: NSViewController {
         if offersSearch {
             let search = FormTextBox(placeholder: FormsCopy.searchRooms(on: server), glyph: .magnifyingglass, height: 28)
             search.onReturn = { [weak self] in self?.searchPressed() }
+            search.onDown = { [weak self] in self?.focusRow(at: 0) ?? false }
             header.addSubview(search)
             searchBox = search
             let wide = search.widthAnchor.constraint(equalToConstant: 560)
@@ -264,10 +303,14 @@ package final class DirectoryPageController: NSViewController {
             return
         }
         drawn = state
+        // Taken before the old rows leave the window, which hands their focus to the window.
+        let keyFocus = RoomRowsKeyFocus(holder: roomRows, in: view)
+        defer { keyFocus.restore(on: roomRows) }
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         var views: [NSView] = []
         var hoverable: [any RoomRowsHoverable] = []
         defer { hover.show(hoverable) }
+        roomRows = []
         if state.activity == .searching && state.rooms.isEmpty {
             views.append(Self.container(rows: (0..<6).map { _ in SkeletonRowView() }))
         } else if !state.rooms.isEmpty {
@@ -275,6 +318,15 @@ package final class DirectoryPageController: NSViewController {
                 DirectoryRows.row(room: room, offer: model.offer(for: room), joining: state.activity == .joining(room.id), page: self)
             }
             hoverable = roomRows
+            self.roomRows = roomRows
+            for row in roomRows {
+                row.onStep = { [weak self, weak row] step in
+                    guard let self, let row else {
+                        return false
+                    }
+                    return self.step(step, from: row)
+                }
+            }
             var rows: [NSView] = roomRows
             if state.activity == .loadingMore {
                 rows += (0..<3).map { _ in SkeletonRowView() }
@@ -460,6 +512,16 @@ fileprivate final class DirectoryRowButton: FormButton {
     var kind = Kind.view
     /// The row's room.
     var room: PublicRoomSummary?
+
+    /// Return and Enter on the focused button press it, as Space does: the person moved keyboard focus to this button,
+    /// so it is their choice (3.16.6); the page has no default button, so Return never joins on its own.
+    override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, [.carriageReturn, .enter].contains(event.specialKey) {
+            performClick(nil)
+            return
+        }
+        super.keyDown(with: event)
+    }
 }
 
 /// What one room row of the directory or the space browser shows (3.16.1).
@@ -511,10 +573,21 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     package let trailingTitles: [String]
     /// What the page's hover knows the row by: its room.
     package let hoverElement: RoomRowsHover.Element
-    /// The buttons that turn green while the row is hovered.
+    /// The buttons that turn green while the row is hovered or holds keyboard focus.
     package let litWithRow: [FormButton]
     /// Whether the row shows its hover.
     package private(set) var isHovered = false
+    /// What Return and VoiceOver's press on the row do: what a click on the row itself does in 3.16.1, opening a joined
+    /// room or showing a world-readable room's preview; nil where the row only takes focus. Never Join or Ask to Join:
+    /// those are the row's buttons', which the person reaches with Tab and presses, so nothing another person sees
+    /// starts from Return on a row.
+    package var onActivate: (() -> Void)?
+    /// ↑ and ↓ on the row: the page moves keyboard focus and answers whether it did.
+    package var onStep: ((RowStep) -> Bool)?
+    /// The 2 pt `focusRing` ring, inset 2 pt with a 6 pt radius, shown while the row holds keyboard focus (3.16.6).
+    package let focusRing = KeyFocusRingView(radius: 6)
+    /// Whether the row holds keyboard focus.
+    package private(set) var hasKeyFocus = false
 
     /// A row showing `content`.
     package init(_ content: RoomRowContent) {
@@ -566,6 +639,90 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         setAccessibilityRole(.row)
         let kind = content.glyph == .number ? "public room" : "private room"
         setAccessibilityLabel(([content.name, kind, FormsCopy.members(content.memberCount)] + [content.topic, content.caption].compactMap { $0 }).joined(separator: ", "))
+        // VoiceOver offers the row's buttons as its actions (3.16.6), each as its press does, only while enabled.
+        let buttons = content.trailing.compactMap { $0 as? NSButton }.filter { !$0.title.isEmpty }
+        setAccessibilityCustomActions(
+            buttons.map { button in
+                NSAccessibilityCustomAction(name: button.title) { [weak button] in
+                    guard let button, button.isEnabled else {
+                        return false
+                    }
+                    button.performClick(nil)
+                    return true
+                }
+            })
+        addSubview(focusRing)
+    }
+
+    /// Places the ring 2 pt inside the row.
+    override package func layout() {
+        super.layout()
+        focusRing.frame = bounds.insetBy(dx: 2, dy: 2)
+    }
+
+    /// The row is a keyboard stop (3.16.6): Tab and ↑ ↓ reach it, and a click on it moves keyboard focus to it.
+    override package var acceptsFirstResponder: Bool {
+        true
+    }
+
+    /// Keyboard focus arrived: the ring shows and the outcome button turns green, as under the pointer.
+    override package func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted {
+            showKeyFocus(true)
+        }
+        return accepted
+    }
+
+    /// Keyboard focus left: the ring goes, and the button is green only while the pointer is on the row.
+    override package func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted {
+            showKeyFocus(false)
+        }
+        return accepted
+    }
+
+    /// ↑ and ↓ move between rows; Return and Enter do what a click on the row does, and nothing on a row whose click
+    /// only takes focus (they never reach a button of the row or the window).
+    override package func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            switch event.specialKey {
+            case .upArrow?:
+                if onStep?(.up) == true {
+                    return
+                }
+            case .downArrow?:
+                if onStep?(.down) == true {
+                    return
+                }
+            case .carriageReturn?, .enter?:
+                // Only the row's own Return: one a focused button of the row passed up does not open or View.
+                if FormKit.window(of: self)?.firstResponder === self {
+                    onActivate?()
+                }
+                return
+            default:
+                break
+            }
+        }
+        super.keyDown(with: event)
+    }
+
+    /// VoiceOver's press does what Return does.
+    override package func accessibilityPerformPress() -> Bool {
+        guard let onActivate else {
+            return false
+        }
+        onActivate()
+        return true
+    }
+
+    /// Shows or drops the keyboard focus look.
+    private func showKeyFocus(_ on: Bool) {
+        hasKeyFocus = on
+        focusRing.isHidden = !on
+        litWithRow.forEach { $0.litByRow = on || isHovered }
     }
 
     /// Rows are never decoded from archives.
@@ -581,7 +738,7 @@ package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
         isHovered = on
         HoverWork.lookChanges += 1
         fill = on ? .rowHover : nil
-        litWithRow.forEach { $0.litByRow = on }
+        litWithRow.forEach { $0.litByRow = on || hasKeyFocus }
     }
 
     /// An outlined row button, 28 pt.
@@ -634,10 +791,18 @@ private enum DirectoryRows {
             case .joined, .needsInvitation, .needsFullAccount, .banned: break
             }
         }
-        return RoomRowView(
+        let row = RoomRowView(
             RoomRowContent(
                 id: room.id.rawValue, name: name, glyph: JoinRuleGlyph.of(room.joinRule), memberCount: room.memberCount,
                 topic: room.topic?.revealForDisplay(), joined: offer == .joined, caption: caption(offer), trailing: trailing + lit, litWithRow: lit))
+        // Return on a row is a click on the row (3.16.6): a joined room opens, a world-readable one shows its preview.
+        if offer == .joined, let open = page.openRoom {
+            let id = room.id
+            row.onActivate = { open(RoomLink(room: .room(id), event: nil, via: [], intent: .open)) }
+        } else if room.worldReadable, let preview = page.openPreview {
+            row.onActivate = { preview(room) }
+        }
+        return row
     }
 
     /// The caption of line 3, nil where the outcome has none.
@@ -738,6 +903,12 @@ package final class FilterChip: FormSurfaceView, PointerHoverable {
     package let pointerHand = PointerHand()
     /// Whether the chip shows its hover.
     package private(set) var isHovered = false
+    /// Opens the chip's menu under it; a test replaces it to record the menu, never popping one up.
+    package var presentMenu: (NSMenu, NSView) -> Void = { menu, chip in
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: chip.bounds.height + 4), in: chip)
+    }
+    /// The 2 pt `focusRing` ring along the chip's shape, shown while it holds keyboard focus (3.16.6).
+    package let focusRing = KeyFocusRingView(radius: 6)
 
     /// A chip reading `title`.
     package init(title: String) {
@@ -758,6 +929,66 @@ package final class FilterChip: FormSurfaceView, PointerHoverable {
         setAccessibilityElement(true)
         setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(title)
+        addSubview(focusRing)
+    }
+
+    /// The ring along the chip's edge.
+    override package func layout() {
+        super.layout()
+        focusRing.frame = bounds
+    }
+
+    /// The chip is a keyboard stop (3.16.6: the chips' menus are keyboard menus).
+    override package var acceptsFirstResponder: Bool {
+        menu != nil
+    }
+
+    /// Keyboard focus arrived: the ring shows.
+    override package func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted {
+            focusRing.isHidden = false
+        }
+        return accepted
+    }
+
+    /// Keyboard focus left: the ring goes.
+    override package func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted {
+            focusRing.isHidden = true
+        }
+        return accepted
+    }
+
+    /// Space, Return, Enter and ↓ open the menu, as on a pop-up button.
+    override package func keyDown(with event: NSEvent) {
+        let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+        let opens = event.charactersIgnoringModifiers == " " || [.carriageReturn, .enter, .downArrow].contains(event.specialKey)
+        if plain, opens, openMenu() {
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    /// VoiceOver's press opens the menu.
+    override package func accessibilityPerformPress() -> Bool {
+        openMenu()
+    }
+
+    /// VoiceOver's Show Menu opens the menu.
+    override package func accessibilityPerformShowMenu() -> Bool {
+        openMenu()
+    }
+
+    /// Opens the menu under the chip; false without one.
+    @discardableResult
+    private func openMenu() -> Bool {
+        guard let menu else {
+            return false
+        }
+        presentMenu(menu, self)
+        return true
     }
 
     /// Chips are never decoded from archives.
@@ -773,7 +1004,88 @@ package final class FilterChip: FormSurfaceView, PointerHoverable {
 
     /// A click opens the menu under the chip.
     override package func mouseDown(with event: NSEvent) {
-        menu?.popUp(positioning: nil, at: CGPoint(x: 0, y: bounds.height + 4), in: self)
+        openMenu()
+    }
+}
+
+/// The 2 pt `focusRing` ring a directory row, the server chip or a space browser group header shows while it holds
+/// keyboard focus (DESIGN.md 3.16.6), drawn by its layer; it takes no clicks and VoiceOver does not read it.
+package final class KeyFocusRingView: NSView {
+    /// A hidden ring with corners of `radius`.
+    package init(radius: CGFloat) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.borderWidth = 2
+        layer?.cornerRadius = radius
+        layer?.cornerCurve = .continuous
+        isHidden = true
+        applyColour()
+    }
+
+    /// Rings are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Re-resolves the colour.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColour()
+    }
+
+    /// Never takes the pointer.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// Decoration, not an element.
+    override package func isAccessibilityElement() -> Bool {
+        false
+    }
+
+    /// `focusRing` in the current appearance.
+    private func applyColour() {
+        layer?.borderColor = FabricColor.resolved(.focusRing, in: DesignAppearance(effectiveAppearance)).color.cgColor
+    }
+}
+
+/// Keeps keyboard focus on a room's row across a redraw: a page draws its rows anew when its model's state changes (a
+/// join under way, a page of results, the account's standing read), so the row, or the row's button, that held focus
+/// before hands it to the same room's new row after (3.16.6: the keyboard user keeps their place).
+@MainActor
+package struct RoomRowsKeyFocus {
+    /// The room whose row (or one of whose buttons) held focus; nil when none did.
+    private let room: RoomRowsHover.Element?
+    /// The page's window.
+    private let window: NSWindow?
+
+    /// What holds focus among `rows` of the page `view`, before the redraw.
+    package init(holder rows: [RoomRowView], in view: NSView) {
+        let window = FormKit.window(of: view)
+        self.window = window
+        let responder = window?.firstResponder as? NSView
+        room = rows.first { row in responder.map { $0 === row || $0.isDescendant(of: row) } ?? false }?.hoverElement
+    }
+
+    /// Puts focus on the new row of the same room, when one held it before and the room is still listed.
+    package func restore(on rows: [RoomRowView]) {
+        guard let room, let row = rows.first(where: { $0.hoverElement == room }) else {
+            return
+        }
+        window?.makeFirstResponder(row)
+    }
+}
+
+/// The key-view loop of a page shown in a window of its own (the directory and the space browser as sheets): one chain
+/// in reading order over the stops the page draws now (`KeyViewLoop`, DESIGN.md 3.32.5), relinked as rows come and go.
+/// A page in the shell's card is linked by the shell's window instead.
+@MainActor
+package enum PageKeyViews {
+    /// Links the stops under `root`, replacing `previous`; the stops linked.
+    package static func link(_ root: NSView, replacing previous: [NSView]) -> [NSView] {
+        let chain = KeyViewLoop.chain(toolbar: [], regions: [], rest: root)
+        KeyViewLoop.link(chain, replacing: previous)
+        return chain.stops
     }
 }
 

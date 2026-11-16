@@ -37,7 +37,7 @@ package struct SettingsAgentParts {
     /// The asks waiting for the person on the signed-in accounts (AA 4.7).
     package let steps: ([RegisteredAccount]) async -> [AgentPendingStep]
     /// Allow or Don't Allow on an ask, by its step id and account: whether the answer was recorded.
-    package let answerStep: (String, AccountKey, Bool) async -> Bool
+    package let answerStep: (String, AccountKey, Bool) async -> AgentAskAnswer
     /// Remove… on a decided app, by its key, for the signed-in accounts: whether its row and grants were deleted and the
     /// agent asked to delete its request.
     package let remove: (String, [AccountKey]) async -> Bool
@@ -59,7 +59,7 @@ package struct SettingsAgentParts {
         setPushes: @escaping (String, AgentPushes) async -> Bool = { _, _ in false },
         setAsk: @escaping (String, AgentAsk, Bool) async -> Bool = { _, _, _ in false },
         steps: @escaping ([RegisteredAccount]) async -> [AgentPendingStep] = { _ in [] },
-        answerStep: @escaping (String, AccountKey, Bool) async -> Bool = { _, _, _ in false },
+        answerStep: @escaping (String, AccountKey, Bool) async -> AgentAskAnswer = { _, _, _ in .failed },
         remove: @escaping (String, [AccountKey]) async -> Bool = { _, _ in false }, forgetAll: @escaping ([AccountKey]) async -> Bool = { _ in false },
         clearActivity: @escaping ([AccountKey]) async -> Bool = { _ in false },
         activity: @escaping (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage? = { _, _ in nil }
@@ -122,7 +122,7 @@ package struct SettingsAgentParts {
             setPushes: { client, pushes in await approvals?.setPushes(of: client, to: pushes) ?? false },
             setAsk: { client, kind, on in await approvals?.setAsk(of: client, kind: kind, to: on) ?? false },
             steps: { accounts in await approvals?.pendingSteps(accounts: accounts) ?? [] },
-            answerStep: { step, account, allow in await approvals?.answerStep(step, account: account, allow: allow) ?? false },
+            answerStep: { step, account, allow in await approvals?.answerStep(step, account: account, allow: allow) ?? .failed },
             remove: { client, accounts in await approvals?.remove(client, accounts: accounts) ?? false },
             forgetAll: { accounts in await approvals?.forgetAll(accounts: accounts) ?? false },
             clearActivity: { accounts in await approvals?.clearActivity(accounts: accounts) ?? false },
@@ -503,25 +503,27 @@ nonisolated package struct AgentApprovals: Sendable {
     }
 
     /// The Access pop-up of the approved app whose key is `client` (DESIGN.md 3.24.13, AA 4.6): every grant it holds is
-    /// rewritten at `scope`, keeping its account, options and approval time, consenting to the classes the running
-    /// agent's catalog offers at that scope, so the agent's next call honours it. Nothing is written without a published
-    /// catalog, for an app that holds no verified grant, or when the scope is already `scope`.
+    /// rewritten at `scope`, keeping its account, options and approval time as they are stored when the write is made,
+    /// consenting to the classes the running agent's catalog offers at that scope, so the agent's next call honours it.
+    /// Nothing is written without a published catalog or for an app that holds no verified grant. Each grant is changed
+    /// in place (`AccessGrantWriter.editGrants`), so a change made just before is kept (audit T-28).
     package func setScope(of client: String, to scope: AgentScope) async -> Bool {
         guard let summary = await summary(), let held = await verifiedGrants(of: client), !held.grants.isEmpty else {
             return false
         }
         let access: AccessScope = scope == .readAndSend ? .readAndSend : .read
-        var grants: [AccountKey: GrantBody] = [:]
-        for grant in held.grants {
-            grants[grant.account] = GrantBody(
-                scope: access, options: grant.body.options, consentedClasses: summary.offeredClasses(at: access), grantedAt: grant.body.grantedAt)
-        }
-        return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
+        let classes = summary.offeredClasses(at: access)
+        return await write { writer throws(GrantWriteFailure) in
+            try await writer.editGrants(of: held.record.identity.key) { grant in
+                GrantBody(scope: access, options: grant.body.options, consentedClasses: classes, grantedAt: grant.body.grantedAt)
+            }
+        } == .kept
     }
 
     /// The push options of the approved Claude Code app whose key is `client` (AA 4.2, 8.7): every grant it holds is
-    /// rewritten pushing as `pushes` says, keeping its scope, its other options, its consent and its approval time, so the
-    /// agent decides the next push from it, in a running session too. Nothing is written for an app that is not Claude
+    /// rewritten pushing as `pushes` says, keeping its scope, its other options, its consent and its approval time as they
+    /// are stored when the write is made (`editGrants`, audit T-28), so the agent decides the next push from it, in a
+    /// running session too. Nothing is written for an app that is not Claude
     /// Code (the pane offers it no push option) or holds no verified grant.
     package func setPushes(of client: String, to pushes: AgentPushes) async -> Bool {
         guard let held = await verifiedGrants(of: client), !held.grants.isEmpty, ClientHostKinds.isClaudeCode(held.record.identity.code) else {
@@ -533,30 +535,31 @@ nonisolated package struct AgentApprovals: Sendable {
             case .referencesOnly: .referencesOnly
             case .withNamesAndText: .withNamesAndText
             }
-        var grants: [AccountKey: GrantBody] = [:]
-        for grant in held.grants {
-            grants[grant.account] = GrantBody(
-                scope: grant.body.scope, options: grant.body.options.with(pushes: wanted), consentedClasses: grant.body.consentedClasses,
-                grantedAt: grant.body.grantedAt)
-        }
-        return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
+        return await write { writer throws(GrantWriteFailure) in
+            try await writer.editGrants(of: held.record.identity.key) { grant in
+                GrantBody(
+                    scope: grant.body.scope, options: grant.body.options.with(pushes: wanted), consentedClasses: grant.body.consentedClasses,
+                    grantedAt: grant.body.grantedAt)
+            }
+        } == .kept
     }
 
     /// One ask option of the approved app whose key is `client` (AA 4.2): every grant it holds is rewritten asking about
-    /// `kind` first when `on`, not otherwise, keeping its scope, its other options, its consent and its approval time, so
-    /// the agent reads the next call under it. Nothing is written for an app that holds no verified grant.
+    /// `kind` first when `on`, not otherwise, keeping its scope, its other options, its consent and its approval time as
+    /// they are stored when the write is made (`editGrants`, audit T-28), so the agent reads the next call under it. Nothing is written for an app that holds no verified grant.
     package func setAsk(of client: String, kind: AgentAsk, to on: Bool) async -> Bool {
         guard let held = await verifiedGrants(of: client), !held.grants.isEmpty else {
             return false
         }
-        var grants: [AccountKey: GrantBody] = [:]
-        for grant in held.grants {
-            let options = grant.body.options
-            grants[grant.account] = GrantBody(
-                scope: grant.body.scope, options: options.with(asks: options.asks.setting(AgentAsks.kind(kind), to: on ? .ask : .dontAsk)),
-                consentedClasses: grant.body.consentedClasses, grantedAt: grant.body.grantedAt)
-        }
-        return await write { writer throws(GrantWriteFailure) in try await writer.setGrants(of: held.record, grants: grants) } == .kept
+        let ask = AgentAsks.kind(kind)
+        return await write { writer throws(GrantWriteFailure) in
+            try await writer.editGrants(of: held.record.identity.key) { grant in
+                let options = grant.body.options
+                return GrantBody(
+                    scope: grant.body.scope, options: options.with(asks: options.asks.setting(ask, to: on ? .ask : .dontAsk)),
+                    consentedClasses: grant.body.consentedClasses, grantedAt: grant.body.grantedAt)
+            }
+        } == .kept
     }
 
     /// Remove… (AA 4.6) on the decided app whose key is `client`: its row and grants are deleted, re-anchored and
