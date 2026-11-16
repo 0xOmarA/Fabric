@@ -298,8 +298,8 @@ extension MainWindowController {
     /// well-known key is read and the person is asked before the room names it.
     private func askForPolicyServer(tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminPolicySetQuestion(), detail: L10n.roomAdminPolicySetDetail(), confirmTitle: L10n.roomAdminNext())
-        session.ui.askForText(question, placeholder: L10n.roomAdminPolicyPlaceholder(), initial: "", on: window) { [weak self, weak session] answer in
-            guard case .confirmed(let text) = answer, let self, let session else {
+        session.ui.askForText(question, placeholder: L10n.roomAdminPolicyPlaceholder(), initial: "", on: window) { [weak self, weak tab, weak session] answer in
+            guard case .confirmed(let text) = answer, let self, let tab, let session else {
                 return
             }
             let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
