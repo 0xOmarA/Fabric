@@ -1,5 +1,7 @@
 import FabricAppRole
 import FabricMedia
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -7,11 +9,13 @@ import Testing
 /// nothing stored, previews show in unencrypted conversations only, so no link of an encrypted conversation goes to the
 /// homeserver (which fetches the page from the site) until the person turns "Also in encrypted conversations" on. The
 /// stored values are read by `LinkPreviewSettings(storedShown:storedInEncryptedRooms:)`; the defaults read here are a
-/// new suite nothing is written to, so nothing reaches `~/Library/Preferences`, and the test checks that.
+/// domain of the test's scratch folder (`TestScratch.newDefaultsDomain`) that nothing is written to, so nothing reaches
+/// `~/Library/Preferences` or the scratch folder, and the test checks both.
 ///
 /// Breakage (third test-strength audit, A11): the encrypted switch read like the shown one (a missing value reading on),
 /// and every link in every encrypted conversation is asked for with no setting changed.
 @MainActor
+@Suite(.scratchDirectory)
 struct LinkPreviewDefaultsTests {
     /// A stored state of the two values, and what it reads as.
     struct Stored: Sendable, CustomTestStringConvertible {
@@ -72,15 +76,19 @@ struct LinkPreviewDefaultsTests {
     /// encrypted conversations.
     @Test func preferencesWithNothingStoredKeepEncryptedConversationsWithoutPreviews() throws {
         // Arrange
-        let suite = "fabric.tests.link-previews.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let domain = try TestScratch.newDefaultsDomain(named: "link-previews")
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        let preferences = try #require(FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first)
+            .appending(path: "Preferences", directoryHint: .isDirectory)
+        let before = try FileManager.default.contentsOfDirectory(atPath: preferences.path(percentEncoded: false))
 
         // Act
         let read = DefaultsWindowPreferences(defaults: defaults).linkPreviewSettings
-        let persisted = defaults.persistentDomain(forName: suite)
+        let after = try FileManager.default.contentsOfDirectory(atPath: preferences.path(percentEncoded: false))
 
         // Assert
         #expect(read == LinkPreviewSettings(shown: .on, inEncryptedRooms: .off))
-        #expect(persisted == nil)
+        #expect(!FileManager.default.fileExists(atPath: domain + ".plist"))
+        #expect(Set(after).subtracting(before).filter { $0.contains("link-previews") }.isEmpty)
     }
 }
