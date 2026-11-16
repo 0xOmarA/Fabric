@@ -251,7 +251,11 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
       requires the server to be always running, and quitting the app must never stop it. Design note, not part of the
       answer: the same resident agent also exists before the first sign-in and after the last logout
       (`serving(.noAccounts)`), with less to do; AA-B13 measures it beside the delivery-off case.
-    - **Grant defaults: accepted as designed.** Encrypted conversations are included in a grant; "Ask before messaging
+    - **Grant defaults: accepted as designed, the asks superseded on 2026-11-15.** Since 2026-11-15 (the lead's
+      decision on the audit of what reaches other people, rows 5 and 17) asking first is the default: a program asks
+      before messaging someone new, creating a room or chat, joining, answering an invitation, renaming a conversation or
+      changing the display name, each turned off per program in Settings, and an upgrade turns none off (AA 4.2). The
+      text below is the 2026 decision as first taken. Encrypted conversations are included in a grant; "Ask before messaging
       someone new" is off; "Ask before joining conversations" is off, so joining a conversation the user has not
       joined needs no confirmation; "Notify me when it sends" is on; pushes into Claude Code sessions are off and carry
       identifiers only unless the user opts in. Reason: the owner named messaging new people a basic operation. The

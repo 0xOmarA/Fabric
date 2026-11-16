@@ -127,6 +127,9 @@ package final class AccountSession {
     /// Called when the person chose a conversation in the list, so the window counts it as their latest navigation and
     /// a destination still waiting (another account's notification, a link) lands nowhere after it.
     package var personNavigated: () -> Void = {}
+    /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
+    /// an older store (the room before its other member arrived) never replaces a newer answer.
+    private var callPeerReading = 0
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
     /// the user's return to Home (3.5.6).
     package let listView = SessionListView()
@@ -1036,17 +1039,20 @@ package final class AccountSession {
     }
 
     /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown; unless
-    /// `keeping`, it is unknown until the read lands.
+    /// `keeping`, it is unknown until the read lands. Reads run side by side (the one of the opening and one at each change
+    /// of the conversation's facts) and may land in any order: only the latest one started is kept.
     private func readCallPeer(of room: RoomId, keeping: Bool = false) {
         if !keeping {
             callPeer = .unknown
         }
+        callPeerReading += 1
+        let reading = callPeerReading
         let calls = calls
         tasks.spawn { [weak self] in
-            await calls.callPeerRead(room)
             let peer = await calls.peer(in: room)
+            await calls.callPeerRead(room)
             Log.voip.notice("who a call in the shown room would go to was read: \(cases: peer)")
-            guard let self, self.shownRoom == room else {
+            guard let self, self.shownRoom == room, self.callPeerReading == reading else {
                 return
             }
             self.callPeer = .known(room, peer)

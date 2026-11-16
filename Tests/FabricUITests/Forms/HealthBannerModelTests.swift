@@ -24,10 +24,10 @@ struct HealthBannerModelTests {
         let model = HealthBannerModel(time: ManualTimeSource().timeSource)
 
         // Act
-        model.update(Self.facts(session: .softLoggedOut, delivery: .degraded(.loginItemNeedsApproval)))
+        model.update(Self.facts(session: .softLoggedOut(.serverRequested), delivery: .degraded(.loginItemNeedsApproval)))
 
         // Assert
-        #expect(model.state == .banner(.session(.softLoggedOut)))
+        #expect(model.state == .banner(.session(.softLoggedOut(.serverRequested))))
     }
 
     /// Recovery removes the banner.

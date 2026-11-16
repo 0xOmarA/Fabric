@@ -79,6 +79,12 @@ extension MainWindowController {
     /// (EI 1.24); verifying them releases the message, and the row then names whoever still holds it. A store that
     /// cannot be read now is said; with no one holding it any more, nothing opens.
     func reviewHeldDevices(of transaction: TransactionId, in timeline: TimelineKey) {
+        reviewChangedIdentities(in: timeline)
+    }
+
+    /// Review Devices… on the composer's trust row or on a held message (DESIGN 3.11.8, 3.12.2, 3.14.6): the profile of
+    /// the first person of the conversation whose identity changed opens, where the user can verify them.
+    func reviewChangedIdentities(in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }

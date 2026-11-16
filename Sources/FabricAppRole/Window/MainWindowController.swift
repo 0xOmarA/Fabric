@@ -560,6 +560,9 @@ package final class MainWindowController: NSWindowController {
         pane.reviewDevices = { [weak self] transaction, timeline in
             self?.reviewHeldDevices(of: transaction, in: timeline)
         }
+        pane.reviewChangedIdentities = { [weak self] timeline in
+            self?.reviewChangedIdentities(in: timeline)
+        }
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }

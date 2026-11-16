@@ -50,7 +50,7 @@ enum SchemasGeneric {
     /// What AA-G2's oracle finds wrong with `toolCase` in `era` in `kit`'s world.
     static func schemaFindings(of toolCase: ToolCase, era: MCPClientEra, in kit: MCPScenario) async throws -> [SchemaFinding] {
         do {
-            let client = try await kit.client(.readAndSend, era: era)
+            let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
             let listing = try await client.listing()
             let tool = try ListedTool.named(toolCase.tool, in: listing)
             let listed = try ListedSchemas.named(toolCase.tool, in: listing)
