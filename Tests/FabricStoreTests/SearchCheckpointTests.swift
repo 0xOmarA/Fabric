@@ -83,11 +83,12 @@ struct SearchCheckpointTests {
         #expect(pass.copiedFrames > 0)
     }
 
-    /// After each pass of the search file's log the checkpointer adds the file layer's count of sealed writes to
-    /// `search_meta.sealedWrites`, so a kill (here: the checkpointer and the writer dropped without a last report) loses
-    /// at most the writes since the last pass (DC 2.8.4, 2.8.12). The layer's count is stood in for by a counter the
-    /// writes raise. Fails if the count were stored only at a clean stop (nothing would be stored), or if a report
-    /// added the whole count again instead of what is new (the stored value would exceed every write).
+    /// After each pass of the search file's log the checkpointer adds the file layer's count of sealed writes since
+    /// its last report to `search_meta.sealedWrites`, so a kill (here: the checkpointer and the writer dropped without a
+    /// last report) loses exactly the writes since the last pass (DC 2.8.4, 2.8.12). The layer's count is stood in for
+    /// by a counter the writes raise, and the passes are driven one at a time (a commit reported over the threshold,
+    /// then `settled`), so the stored value is known exactly. Fails if the count were stored only at a clean stop
+    /// (nothing would be stored), or if a report added the whole count again instead of what is new (100 + 200 + 300).
     @Test func sealedWritesAreStoredAfterEachPass() async throws {
         // Arrange
         let files = try Self.files()
@@ -104,16 +105,20 @@ struct SearchCheckpointTests {
             search: .attach(
                 SearchCheckpointAttachment(
                     attach: Self.attach(files.search), sealedWrites: { layerCount.withLock { $0 } })))
-        let writer = try Self.writer(files, reportingTo: checkpointer)
+        let writer = try Self.writer(files, reportingTo: BackgroundCheckpointer(
+            file: files.store, kind: .registry, grant: .sharedFile, profile: .host, policy: .manual))
 
         // Act
-        for index in 0..<40 {
-            layerCount.withLock { $0 += 10 }
-            try writer.execute("INSERT INTO search.search_row (x) VALUES (randomblob(3000 + \(index)))")
+        var passes: [Int] = []
+        for _ in 0..<3 {
+            for index in 0..<10 {
+                layerCount.withLock { $0 += 10 }
+                try writer.execute("INSERT INTO search.search_row (x) VALUES (randomblob(3000 + \(index)))")
+            }
+            checkpointer.committed(.attached(SearchFileModule.schemaName), WALFrameCount(frames: 1_000))
+            passes.append(await checkpointer.settled().searchPasses)
         }
-        let history = await checkpointer.settled()
-        let unreported = UInt64(7)
-        layerCount.withLock { $0 += unreported }
+        layerCount.withLock { $0 += 7 }
         checkpointer.stop()
         _ = await checkpointer.settled()
         writer.close()
@@ -124,16 +129,8 @@ struct SearchCheckpointTests {
         reader.close()
 
         // Assert
-        let total = layerCount.withLock { $0 }
-        #expect(history.searchPasses >= 1)
-        guard case .integer(let value) = stored else {
-            Issue.record("no stored count: \(stored)")
-            return
-        }
-        let facts = "stored \(value), total \(total), passes \(history.searchPasses)"
-        #expect(value > 0, "\(facts)")
-        #expect(UInt64(value) <= total - unreported, "\(facts)")
-        #expect(total - UInt64(value) <= unreported + 20 * 10, "\(facts)")
+        #expect(passes == [1, 2, 3])
+        #expect(stored == .integer(300))
     }
 
     /// Without the search file followed, its commits schedule nothing: not a pass of the store's file and not one of
