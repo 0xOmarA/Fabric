@@ -296,7 +296,7 @@ def f2(t: Row) -> None:
     app = t.launch()
     steps.sign_in(t, app, server, alice)
     mcp_client.agent_settled(t, app)
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     facts = {"user": alice.user_id, "peer": bob.user_id, "room": room, "room_name": name, "message": said}
     if BREAK == "leak":
         facts["display"] = "Fabric"
