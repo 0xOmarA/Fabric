@@ -7,6 +7,7 @@ import FabricSQLite
 import FabricStore
 @testable import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -104,6 +105,45 @@ struct ClearSendGuardKindsTests {
         #expect(!later.isEmpty, "the files went up again")
         #expect(later.allSatisfy { !staged.plaintexts.contains($0.bytes) }, "nothing uploaded after the refusal is plaintext")
         #expect(harness.server.puts.isEmpty)
+    }
+
+    /// A send held for want of a connection (an hour offline, DESIGN 3.12.3) whose room turned encrypted while it was held:
+    /// Send Now never sends what it froze in clear, and no file goes up in plaintext; it is planned encrypted.
+    @Test(arguments: [Carried.text, .reaction, .reply, .file])
+    func aHeldSendIsNeverSentInClearAfterItsRoomTurnsEncrypted(_ carried: Carried) async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound)
+        try await harness.createOlmAccount()
+        let staged = try carried.staged(into: harness.staging)
+        let send = try carried.command(staged)
+        try await harness.submit(send)
+        let run = try await PathRun.start(harness)
+        await harness.time.advance(by: .seconds(3_600))
+        try await run.settle()
+        let held = try await harness.intent(try await Self.intent(of: send.transaction, in: harness))
+        try await Refusal.encryptionSeen.apply(to: harness)
+        try await run.online()
+
+        // Act
+        try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: send.transaction))
+        try await run.settle()
+        await harness.time.advance(by: .seconds(60))
+        try await run.settle()
+        await run.stop()
+
+        // Assert
+        #expect(held.isHeld, "the send was held before Send Now")
+        #expect(harness.server.puts.allSatisfy { $0.eventType == "m.room.encrypted" }, "sent in clear: \(harness.server.puts.map(\.eventType))")
+        #expect(!harness.server.uploads.contains { staged.plaintexts.contains($0.bytes) }, "a file went up in plaintext")
+        #expect(try await EncryptedCreationOrderTests.isPlannedEncrypted(harness), "planned encrypted after Send Now")
+    }
+
+    /// The intent of the outgoing row of `transaction`.
+    static func intent(of transaction: TransactionId, in harness: SendHarness) async throws -> IntentID {
+        guard case .found(let record) = try await harness.outgoing(transaction) else {
+            throw SendStepperError.noRow(transaction.rawValue)
+        }
+        return record.intent
     }
 
     /// Queues `carried` in a room confirmed unencrypted, steps it to just before `step`, and makes the store say `refusal`.
