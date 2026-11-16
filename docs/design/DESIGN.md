@@ -14485,8 +14485,11 @@ Three cards: Banned People, Blocked Servers and Policy Server.
   every version): the user's power must be at or above the ban level and at or above the kick level, and the banned
   person's power must be below the user's (in version 12, a creator outranks everyone and no one outranks a creator).
   `RoomCapabilities` answers the three facts together for each row; when any fails the row has no Unban. Unban asks no
-  confirmation (it can be undone) and queues `sync.membership` unban (`RoomAdminBackends.unbanner`, which reads the
-  three facts from the store again and queues nothing when they deny it; CR-W12-73). The card pages
+  confirmation (it can be undone) and goes through the window's one moderation path, the member menu's and `/unban`'s
+  (`MainWindowController.moderate`, `RoomModeration`), which reads the three facts from the store again, queues
+  `sync.membership` unban and nothing when they deny it, and says the server's refusal once it answers (CR-W12-73).
+  The row's right-click menu and its VoiceOver action Unban press the same button, and the card follows bans and
+  unbans as they arrive (`RoomSettingsWatch`). The card pages
   `RoomFacts.bannedMembers` (DC 9.3), newest ban first, each with the name from before the ban, the reason, who banned
   and when. The composer's slash suggestions list /unban
   next to /ban under the same gate (3.11 lists it, W14.3's `RoomSlashCommands` runs it; CR-W14-19). With no bans the

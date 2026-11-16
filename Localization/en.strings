@@ -1604,6 +1604,24 @@
 /* Link and button that remove an alternative address. */
 "roomAdminRemove" = "Remove";
 
+/* Title of Room Settings' card listing the people banned from the conversation. */
+"roomAdminBannedTitle" = "Banned People";
+
+/* What the Banned People card says when no one is banned. */
+"roomAdminNoOneBanned" = "No one is banned.";
+
+/* The line under a banned person in Banned People: who banned them and on which day. */
+/* @args name:user, date:text */
+"roomAdminBannedBy" = "Banned by %1$@ on %2$@";
+
+/* What VoiceOver reads for a banned person without a stated reason. */
+/* @args name:user, by:user, date:text */
+"roomAdminBannedSpoken" = "%1$@, banned by %2$@ on %3$@";
+
+/* What VoiceOver reads for a banned person with the ban's reason. */
+/* @args name:user, by:user, date:text, reason:user */
+"roomAdminBannedSpokenReason" = "%1$@, banned by %2$@ on %3$@, reason: %4$@";
+
 /* The question before removing an alternative address. */
 /* @args address:text */
 "roomAdminRemoveAddressQuestion" = "Remove %1$@?";

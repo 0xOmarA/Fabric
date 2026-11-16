@@ -1518,6 +1518,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Link and button that remove an alternative address.
     case roomAdminRemove
 
+    /// Title of Room Settings' card listing the people banned from the conversation.
+    case roomAdminBannedTitle
+
+    /// What the Banned People card says when no one is banned.
+    case roomAdminNoOneBanned
+
+    /// The line under a banned person in Banned People: who banned them and on which day.
+    case roomAdminBannedBy
+
+    /// What VoiceOver reads for a banned person without a stated reason.
+    case roomAdminBannedSpoken
+
+    /// What VoiceOver reads for a banned person with the ban's reason.
+    case roomAdminBannedSpokenReason
+
     /// The question before removing an alternative address.
     case roomAdminRemoveAddressQuestion
 
@@ -6758,6 +6773,39 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminRemove:
             L10nTemplate(segments: [
                 .literal("Remove"),
+            ])
+        case .roomAdminBannedTitle:
+            L10nTemplate(segments: [
+                .literal("Banned People"),
+            ])
+        case .roomAdminNoOneBanned:
+            L10nTemplate(segments: [
+                .literal("No one is banned."),
+            ])
+        case .roomAdminBannedBy:
+            L10nTemplate(segments: [
+                .literal("Banned by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .roomAdminBannedSpoken:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", banned by "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+            ])
+        case .roomAdminBannedSpokenReason:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", banned by "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+                .literal(", reason: "),
+                .placeholder(L10nPlaceholder(position: .p4, kind: .text)),
             ])
         case .roomAdminRemoveAddressQuestion:
             L10nTemplate(segments: [
@@ -15837,6 +15885,55 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminRemove(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminRemove, arguments: [])
+    }
+
+    /// Title of Room Settings' card listing the people banned from the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBannedTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBannedTitle, arguments: [])
+    }
+
+    /// What the Banned People card says when no one is banned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNoOneBanned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNoOneBanned, arguments: [])
+    }
+
+    /// The line under a banned person in Banned People: who banned them and on which day.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - date: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBannedBy(name: UserText, date: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBannedBy, arguments: [.user(name), .plain(date)])
+    }
+
+    /// What VoiceOver reads for a banned person without a stated reason.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - by: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - date: Text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBannedSpoken(name: UserText, by: UserText, date: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBannedSpoken, arguments: [.user(name), .user(by), .plain(date)])
+    }
+
+    /// What VoiceOver reads for a banned person with the ban's reason.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - by: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - date: Text for `%3$@`, isolated for bidirectional rendering.
+    ///   - reason: User text for `%4$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBannedSpokenReason(name: UserText, by: UserText, date: String, reason: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBannedSpokenReason, arguments: [.user(name), .user(by), .plain(date), .user(reason)])
     }
 
     /// The question before removing an alternative address.
