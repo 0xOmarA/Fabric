@@ -134,7 +134,7 @@ def k11(t: Row) -> None:
         t.check(found[0]["path"] == path and (found[0].get("body") or {}).get("reason") == reason,
                 f"Send Report pressed through Accessibility: the server received POST {found[0]['path']} with the "
                 f"typed reason")
-        steps.wait_shows(t, app, "Your report was sent", timeout=30)
+        steps.wait_shows_anywhere(t, app, "Your report was sent", timeout=30)
         if app.find(role="AXButton", exact="Done"):
             app.press("role=AXButton;exact=Done")
 

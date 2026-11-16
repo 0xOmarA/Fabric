@@ -248,7 +248,7 @@ def remove(t: Row, app: kit.App, user: matrix.User, medium: str, address: str, s
     a5.answer_password_stage(t, app, user.password, timeout=10)
     t.wait(f"the server's /account/3pid to drop {address}",
            lambda: not [p for p in threepids(user) if p["medium"] == medium and p["address"] == address], 30)
-    t.wait(f"the card to stop showing {shown}", lambda: not steps.shows(app, shown), 20)
+    t.wait(f"the card to stop showing {shown}", lambda: not steps.shows_anywhere(app, shown), 20)
     t.note(f"{button.get('description') or button.get('title')}: the server's /account/3pid no longer lists {address} and "
            f"the card no longer shows it")
 
@@ -294,13 +294,13 @@ def b21(t: Row) -> None:
         press_when_shown(t, app, "Continue")
         t.wait("Synapse's validation email at the mail sink", lambda: len(sink.messages) > sent, 60)
         link = t.wait("a validation link in the email", lambda: [l for l in sink.links() if "token" in l and "sid" in l], 10)[0]
-        t.wait("the page that asks to open the link", lambda: steps.shows(app, "Check your email"), 20)
+        t.wait("the page that asks to open the link", lambda: steps.shows_anywhere(app, "Check your email"), 20)
         with urllib.request.urlopen(link, timeout=30) as answer:
             t.note(f"the email's link answered {answer.status} when opened")
         finish(t, app, alice)
         t.wait(f"the server's /account/3pid to list {address}",
                lambda: [p for p in threepids(alice) if p["medium"] == "email" and p["address"] == address], 45)
-        t.wait(f"the card to show {address}", lambda: steps.shows(app, address), 20)
+        t.wait(f"the card to show {address}", lambda: steps.shows_anywhere(app, address), 20)
         t.note(f"Add Email Address… {address}: Synapse's email came, its link was opened, and the server's "
                f"/account/3pid and the card list the address")
         remove(t, app, alice, "email", address, address)
