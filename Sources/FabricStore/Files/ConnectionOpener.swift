@@ -235,10 +235,12 @@ struct ConnectionOpener: Sendable {
         if let searchFile {
             try searchFile.register(store: url)
         }
+        // With the search file, the folder is resolved and the connection opened with no link followed (DC 2.8.6).
+        let path = searchFile == nil ? url.path(percentEncoded: false) : SealedPageVFS.resolvedPath(url)
         let connection: SQLiteConnection
         do {
             connection = try SQLiteConnection(
-                path: url.path(percentEncoded: false), mode: mode, fileSystem: searchFile == nil ? .processDefault : .sealedPages,
+                path: path, mode: mode, fileSystem: searchFile == nil ? .processDefault : .sealedPages,
                 counting: census.sqliteCounting(texts: texts))
             _ = try connection.configure(.doubleQuotedStringsInDML, .off)
             _ = try connection.configure(.doubleQuotedStringsInDDL, .off)

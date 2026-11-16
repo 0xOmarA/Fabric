@@ -4,11 +4,12 @@ package import Foundation
 /// The search file attached to a store connection (DC 2.8): `search.sqlite` sealed page by page through
 /// `SealedPageVFS`, attached as the schema `search` to a connection whose own store file the layer passes through.
 ///
-/// `ConnectionOpener` uses it when it is given one: it registers both files, opens the connection on the layer and
-/// attaches the file after the connection's pragmas, so every temporary file of that connection is refused (DC 2.8.6).
+/// `ConnectionOpener` uses it when it is given one: it registers both files, opens the connection on the layer with
+/// `SQLITE_OPEN_NOFOLLOW` and the folder resolved, and attaches the file after the connection's pragmas, so every
+/// temporary file of that connection is refused (DC 2.8.6).
 ///
 /// ```swift
-/// let key = try PageKey(provider.derivedKey(.searchPages(generation: 1)))
+/// let key = try PageKey(provider.derivedKey(.searchPages(generation: 1, salt: salt)))
 /// let search = SearchFileAttachment(file: paths.searchFile, key: key, sealedBefore: 0)
 /// ```
 package struct SearchFileAttachment: Sendable {
@@ -21,45 +22,54 @@ package struct SearchFileAttachment: Sendable {
     package let key: PageKey
     /// The sealed writes already spent under `key` (the owner's stored count, DC 2.8.4).
     package let sealedBefore: UInt64
+    /// The thresholds of the key's write budget.
+    package let budget: SealedWriteBudget
 
     /// The search file at `file`, sealed under `key`, `sealedBefore` writes spent.
-    package init(file: URL, key: PageKey, sealedBefore: UInt64) {
+    package init(file: URL, key: PageKey, sealedBefore: UInt64, budget: SealedWriteBudget = .standard) {
         self.file = file
         self.key = key
         self.sealedBefore = sealedBefore
+        self.budget = budget
     }
 
-    /// Registers the search file sealed and `store`, the file the connection opens, to pass through.
+    /// The path the file is attached by: its folder resolved, its own name never followed.
+    package var path: String { SealedPageVFS.resolvedPath(file) }
+
+    /// Registers the search file sealed and `store`, the file the connection opens, to pass through. Refuses a search
+    /// file that is a link, has another link or is the store itself (finding 1).
     package func register(store: URL) throws(StoreFailure) {
         do {
             try SealedPageVFS.registerClear(file: store)
-            try SealedPageVFS.register(file: file, key: key, sealedBefore: sealedBefore)
+            try SealedPageVFS.register(file: file, key: key, sealedBefore: sealedBefore, budget: budget)
         } catch {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file could not be registered: \(error)"))
         }
     }
 
-    /// Attaches the file to `connection`, which runs on `SealedPageVFS` with `temp_store = MEMORY`. A missing file is
-    /// created for `.write(.createIfMissing)`: 4096-byte pages with 28 reserved bytes, in WAL before its first table.
-    /// Refuses a connection whose temporary files would not stay in memory and a file whose layout is not the sealed one.
+    /// Attaches the file to `connection`, which runs on `SealedPageVFS` with `temp_store = MEMORY`. A missing or empty
+    /// file is created for `.write(.createIfMissing)` in the order of DC 2.8.1: 4096-byte pages, 28 reserved bytes, the
+    /// journal in memory, `auto_vacuum = INCREMENTAL`, then WAL, so no journal file is ever opened. Refuses a connection
+    /// whose temporary files would not stay in memory and a file whose layout is not the sealed one.
     package func attach(to connection: SQLiteConnection, access: SearchFileAccess) throws(StoreFailure) {
-        let path = file.path(percentEncoded: false)
         let manager = FileManager.default
         guard try StatementRunner.scalar("PRAGMA temp_store", on: connection) == .integer(2) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file needs temp_store = MEMORY"))
         }
+        let isEmpty = (try? manager.attributesOfItem(atPath: path)[.size] as? Int) == 0
         let new: Bool
         switch access {
         case .write(.createIfMissing):
-            new = !manager.fileExists(atPath: path) || (try? manager.attributesOfItem(atPath: path)[.size] as? Int) == 0
-            if !manager.fileExists(atPath: path), !manager.createFile(atPath: path, contents: nil) {
+            let missing = !manager.fileExists(atPath: path)
+            new = missing || isEmpty
+            if missing, !manager.createFile(atPath: path, contents: nil) {
                 throw .io(code: 14)
             }
         case .write(.existingFile):
             new = false
         case .read:
             new = false
-            StoreLog.ensure(beside: file)
+            StoreLog.ensure(beside: URL(filePath: path))
         }
         let quoted = path.replacing("'", with: "''")
         do {
@@ -72,6 +82,11 @@ package struct SearchFileAttachment: Sendable {
             throw StoreFailure(error)
         }
         if new {
+            guard try StatementRunner.scalar("PRAGMA \(Self.schema).journal_mode = MEMORY", on: connection) == .text("memory")
+            else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file refused journal_mode=MEMORY"))
+            }
+            try StatementRunner.script("PRAGMA \(Self.schema).auto_vacuum = INCREMENTAL;", on: connection)
             guard try StatementRunner.scalar("PRAGMA \(Self.schema).journal_mode = WAL", on: connection) == .text("wal") else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file refused journal_mode=WAL"))
             }
@@ -82,7 +97,8 @@ package struct SearchFileAttachment: Sendable {
         } catch {
             throw StoreFailure(error)
         }
-        guard reserved == 28, try StatementRunner.scalar("PRAGMA \(Self.schema).journal_mode", on: connection) == .text("wal")
+        guard reserved == 28, try StatementRunner.scalar("PRAGMA \(Self.schema).journal_mode", on: connection) == .text("wal"),
+            try StatementRunner.scalar("PRAGMA \(Self.schema).auto_vacuum", on: connection) == .integer(2)
         else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file is not in the sealed layout"))
         }
@@ -132,12 +148,34 @@ package enum SearchFileScratch {
     }
 }
 
-/// The key change of the search file (DC 2.8.9): a whole new file under the next generation, then one rename.
+/// What the owner opens after `SearchFileKeyChange.settle`.
+package enum SearchFileSettled: Sendable {
+    /// `search.sqlite` is under this key (a `.next` that was the newer file has been renamed into place).
+    case file(PageKey)
+    /// `search.sqlite`'s page 1 opens under no candidate: it has no pages yet (open it under the stored key; the
+    /// layer's own opening check decides), or it is damaged or under an unknown key (rebuild it under a new salt).
+    case undecided
+}
+
+/// The key change of the search file (DC 2.8.9): a whole new file under the next generation and a new salt, built
+/// while the current file is held exclusively, then one rename.
 package enum SearchFileKeyChange {
-    /// Step 2: builds `next` under `key` from the search file attached to `source` as `search`, page by page through
-    /// the layer (each page opened under the old key and sealed under the new one), checkpoints it into its database
-    /// file with every sync, and closes it. A `next` left by an earlier attempt is replaced.
+    /// Steps 3 and 4. With the search side paused (step 1) and `pending` recorded (step 2), `source` (the writer's
+    /// connection, with `search` attached) takes the current file exclusively, which fails with `busy` while any other
+    /// connection, in any process, has it open; then the backup API copies it in one step into `next` under `key`,
+    /// which is checkpointed and closed (SQLite deletes its WAL and `-shm`). A `next` left by an earlier attempt is
+    /// deleted first.
     package static func build(from source: SQLiteConnection, next: URL, key: PageKey) throws(StoreFailure) {
+        let schema = SearchFileAttachment.schema
+        do {
+            try source.execute("PRAGMA \(schema).locking_mode = EXCLUSIVE")
+            // A write that changes nothing takes the file's write lock, which exclusive mode then keeps.
+            try source.execute("BEGIN IMMEDIATE; PRAGMA \(schema).user_version = \(try userVersion(source)); COMMIT")
+        } catch {
+            try? source.execute("ROLLBACK")
+            try? source.execute("PRAGMA \(SearchFileAttachment.schema).locking_mode = NORMAL")
+            throw StoreFailure(error)
+        }
         try removeFiles(of: next)
         do {
             try SealedPageVFS.register(file: next, key: key, sealedBefore: 0)
@@ -147,7 +185,7 @@ package enum SearchFileKeyChange {
         defer { SealedPageVFS.forget(file: next) }
         let target: SQLiteConnection
         do {
-            target = try SQLiteConnection(path: next.path(percentEncoded: false), mode: .createIfMissing, fileSystem: .sealedPages)
+            target = try SQLiteConnection(path: SealedPageVFS.resolvedPath(next), mode: .createIfMissing, fileSystem: .sealedPages)
         } catch {
             throw StoreFailure(error)
         }
@@ -165,7 +203,9 @@ package enum SearchFileKeyChange {
         } catch {
             throw StoreFailure(error)
         }
-        guard try StatementRunner.scalar("PRAGMA journal_mode = WAL", on: target) == .text("wal") else {
+        guard try StatementRunner.scalar("PRAGMA journal_mode = MEMORY", on: target) == .text("memory"),
+            try StatementRunner.scalar("PRAGMA journal_mode = WAL", on: target) == .text("wal")
+        else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the next search file refused journal_mode=WAL"))
         }
         do {
@@ -176,27 +216,17 @@ package enum SearchFileKeyChange {
         }
     }
 
-    /// Steps 3 and 4: with no connection holding `current` (every one detached or closed after a `TRUNCATE`
-    /// checkpoint), deletes its log and shared memory, renames `next` over it in one step and syncs the folder.
+    /// Step 5's rename: once every connection detached the current file (SQLite deleted its WAL and `-shm` at the last
+    /// close), renames `next` over `current` and syncs the folder. Refused (`busy`) while the current file's WAL or
+    /// `-shm` exists.
     package static func swap(next: URL, into current: URL) throws(StoreFailure) {
-        let manager = FileManager.default
-        for suffix in ["-wal", "-shm"] {
-            let path = current.path(percentEncoded: false) + suffix
-            if manager.fileExists(atPath: path) {
-                do {
-                    try manager.removeItem(atPath: path)
-                } catch {
-                    throw .io(code: 10)
-                }
-            }
-        }
         guard SealedPageVFS.replace(current, with: next) else {
-            throw .io(code: 10)
+            throw .busy
         }
     }
 
-    /// Which of `candidates` the database file `file` is sealed under: the key whose generation opens its page 1, nil
-    /// when none does (DC 2.8.9). Decided by authentication, never guessed.
+    /// The key whose page 1 of the database file `file` opens among `candidates`, read without SQLite (DC 2.8.7: a
+    /// trial through SQLite could lose the log); nil when none does.
     package static func key(of file: URL, among candidates: [PageKey]) -> PageKey? {
         guard let handle = try? FileHandle(forReadingFrom: file) else {
             return nil
@@ -209,17 +239,36 @@ package enum SearchFileKeyChange {
         return candidates.first { $0.opensFirstPage(page) }
     }
 
-    /// Deletes `file` and its log and shared memory, if present.
+    /// The open rule of DC 2.8.9: page 1 of `current` and of `next` tried under every candidate (the stored, pending
+    /// and previous generation and salt); the newest generation that opens wins. A `next` that wins is renamed into
+    /// place (it was complete: its page 1 is written only by the checkpoint after its one backup commit); a `next` that
+    /// does not is deleted with its WAL and `-shm`.
+    package static func settle(current: URL, next: URL, candidates: [PageKey]) throws(StoreFailure) -> SearchFileSettled {
+        let newestFirst = candidates.sorted { $0.generation > $1.generation }
+        let currentKey = key(of: current, among: newestFirst)
+        let nextKey = key(of: next, among: newestFirst)
+        if let nextKey, nextKey.generation > (currentKey?.generation ?? 0) {
+            try swap(next: next, into: current)
+            return .file(nextKey)
+        }
+        try removeFiles(of: next)
+        return currentKey.map { .file($0) } ?? .undecided
+    }
+
+    /// The search file's `user_version`, written back unchanged to take its write lock.
+    private static func userVersion(_ source: SQLiteConnection) throws(SQLiteFailure) -> Int64 {
+        let statement = try source.prepareUncached("PRAGMA \(SearchFileAttachment.schema).user_version")
+        guard case .row = try statement.step(), case .integer(let version) = statement.column(at: 0) else {
+            return 0
+        }
+        return version
+    }
+
+    /// Deletes `file` and its WAL, shared memory and journal, if present, through the layer's base VFS.
     private static func removeFiles(of file: URL) throws(StoreFailure) {
-        let manager = FileManager.default
-        for suffix in ["", "-wal", "-shm", "-journal"] {
-            let path = file.path(percentEncoded: false) + suffix
-            guard manager.fileExists(atPath: path) else {
-                continue
-            }
-            do {
-                try manager.removeItem(atPath: path)
-            } catch {
+        for suffix in ["-wal", "-shm", "-journal", ""] {
+            let path = URL(filePath: SealedPageVFS.resolvedPath(file) + suffix)
+            guard SealedPageVFS.delete(file: path) else {
                 throw .io(code: 10)
             }
         }

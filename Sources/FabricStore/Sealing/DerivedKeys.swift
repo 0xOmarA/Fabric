@@ -26,15 +26,15 @@ package enum DerivedKeyPurpose: Sendable, Hashable {
     /// this key per account store and derives the token, command and step keys from it, so the sealing key's bytes
     /// never leave FabricStore.
     case agentAccessServer
-    /// The key of the search file's sealed pages under one key generation (DC 2.8.3): `PageKey(_:)` takes it to the
-    /// sealed-page layer. A new generation is a new key (DC 2.8.9).
-    case searchPages(generation: UInt32)
+    /// The key of one search file's sealed pages (DC 2.8.3): its key generation and the salt drawn when the file was
+    /// created, so every file has a key of its own. `PageKey(_:)` takes it to the sealed-page layer.
+    case searchPages(generation: UInt32, salt: SearchFileSalt)
 
-    /// The HKDF `info`: the label, and for the search file's pages the generation as 4 big-endian bytes.
+    /// The HKDF `info`: the label, and for the search file's pages the generation as 4 big-endian bytes and the salt.
     var info: [UInt8] {
         switch self {
-        case .searchPages(let generation):
-            Array(label.utf8) + [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: generation >> $0) }
+        case .searchPages(let generation, let salt):
+            Array(label.utf8) + [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: generation >> $0) } + salt.bytes
         case .searchIndex, .agentAccessGrantAnchor, .agentAccessControl, .agentAccessRequest, .agentAccessActivity,
             .agentAccessServer:
             Array(label.utf8)
@@ -146,11 +146,40 @@ extension ReadTransaction {
     }
 }
 
+/// The 16 random bytes drawn each time a search file is created (DC 2.8.3, finding 8), kept beside the key generation
+/// in the account store's `search_state`: no two files ever share a key.
+package struct SearchFileSalt: Sendable, Hashable, CustomReflectable {
+    /// The bytes.
+    package let bytes: [UInt8]
+
+    /// A fresh salt from the system's generator.
+    package static func random() -> SearchFileSalt {
+        var generator = SystemRandomNumberGenerator()
+        return SearchFileSalt(checked: (0 ..< 16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+    }
+
+    /// A stored salt; nil unless it has 16 bytes.
+    package init?(bytes: [UInt8]) {
+        guard bytes.count == 16 else {
+            return nil
+        }
+        self.bytes = bytes
+    }
+
+    /// Sixteen bytes already checked.
+    private init(checked bytes: [UInt8]) {
+        self.bytes = bytes
+    }
+
+    /// An empty mirror: a salt is not secret, but it names a file and is not logged either.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
 extension PageKey {
     /// The page key of the search file (DC 2.8.3) from `derivedKey(.searchPages(generation:))`; nil for a key derived
     /// for any other purpose, so no other key can seal the file's pages.
     package init?(_ key: DerivedKey) {
-        guard case .searchPages(let generation) = key.purpose else {
+        guard case .searchPages(let generation, _) = key.purpose else {
             return nil
         }
         self.init(key: key.key, generation: generation)

@@ -3,9 +3,10 @@ internal import Foundation
 internal import SQLite3
 internal import Synchronization
 
-/// The key of one sealed file under one key generation (DC 2.8.3): 32 bytes derived from the account's sealing key for
-/// `searchPages(generation:)`, and the key of the WAL checksum mask derived from it. Unloggable: an empty mirror and no
-/// printable conformance; its bytes stay inside CryptoKit's `SymmetricKey`.
+/// The key of exactly one sealed file (DC 2.8.3): 32 bytes derived from the account's sealing key for
+/// `searchPages(generation:salt:)`, the generation bound into every page's associated data, and the key of the WAL
+/// checksum mask derived from it. Unloggable: an empty mirror and no printable conformance; its bytes stay inside
+/// CryptoKit's `SymmetricKey`.
 ///
 /// ```swift
 /// let key = PageKey(key: SymmetricKey(size: .bits256), generation: 1)
@@ -16,12 +17,13 @@ package struct PageKey: Sendable, CustomReflectable {
     package let generation: UInt32
     /// The AES-256-GCM key of the pages.
     let pages: SymmetricKey
-    /// The HMAC-SHA256 key of the WAL checksum mask (DC 2.8.6).
+    /// `K_mask = HKDF-SHA256(page key, "fabric.search-pages.checksum-mask.v1")`, the HMAC key of the WAL checksum mask
+    /// and of nothing else (DC 2.8.6).
     let mask: SymmetricKey
     /// `HMAC-SHA256(key, "fabric.search-pages.fingerprint")`: tells two keys apart without comparing their bytes.
     let fingerprint: [UInt8]
 
-    /// The page key `key` of `generation`; FabricStore makes it from `derivedKey(.searchPages(generation:))`.
+    /// The page key `key` of `generation`; FabricStore makes it from `derivedKey(.searchPages(generation:salt:))`.
     package init(key: SymmetricKey, generation: UInt32) {
         self.generation = generation
         pages = key
@@ -30,8 +32,8 @@ package struct PageKey: Sendable, CustomReflectable {
         fingerprint = Array(HMAC<SHA256>.authenticationCode(for: Array("fabric.search-pages.fingerprint".utf8), using: key))
     }
 
-    /// Whether `firstPage`, the first 4096 bytes of a database file, opens under this key as page 1: how the owner
-    /// tells which generation a file is under after a key change was cut short (DC 2.8.9).
+    /// Whether `firstPage`, the first 4096 bytes of a database file, opens under this key as page 1 with the sealed
+    /// layout: how the owner tells which key a file is under without opening it through SQLite (DC 2.8.7, 2.8.9).
     package func opensFirstPage(_ firstPage: [UInt8]) -> Bool {
         guard firstPage.count == SealedLayout.pageSize else {
             return false
@@ -43,13 +45,18 @@ package struct PageKey: Sendable, CustomReflectable {
         return SealedLayout.isSealedLayout(firstPage: plain)
     }
 
+    /// Whether `fingerprint` names the same key bytes and generation as this key.
+    func sameKey(as other: PageKey) -> Bool {
+        generation == other.generation && fingerprint == other.fingerprint
+    }
+
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
 
 /// What the layer did for one sealed file since it was registered (DC 2.8.12 counted cost). Every count is exact.
 package struct SealedPageWork: Sendable, Equatable {
-    /// Pages sealed: one per page written to the database file, one per WAL frame written.
+    /// Pages sealed: one per page written to the database file, one per WAL frame page written.
     package var pagesSealed: Int64 = 0
     /// Pages opened: one per page read from the disk (a page in SQLite's cache is not read).
     package var pagesOpened: Int64 = 0
@@ -57,13 +64,15 @@ package struct SealedPageWork: Sendable, Equatable {
     package var baseReads: Int64 = 0
     /// Writes the layer asked of the file below it.
     package var baseWrites: Int64 = 0
-    /// Pages that did not open: a wrong key, a changed bit, a page out of place, a torn frame.
+    /// Pages that did not open: a wrong key, a changed bit, a page out of place, a torn frame in recovery.
     package var authenticationFailures: Int64 = 0
-    /// Writes refused because they would put page content where it may not go (a journal's page record, a write that
-    /// does not cover whole pages or frames, a page 1 without the sealed layout).
+    /// Writes refused because they would put page content where it may not go (a write that does not cover whole
+    /// pages or frames, a page 1 without the sealed layout) or because the file is closed to changes.
     package var refusedWrites: Int64 = 0
     /// Writes refused because the key's write budget is spent (DC 2.8.4).
     package var budgetRefusals: Int64 = 0
+    /// Rollback journals found beside the file at its open and deleted unread (DC 2.8.6).
+    package var journalsDeleted: Int64 = 0
 
     /// No work.
     package init() {}
@@ -71,24 +80,33 @@ package struct SealedPageWork: Sendable, Equatable {
 
 /// Where a file stands against its key's budget of sealed writes (DC 2.8.4).
 package enum SealedWriteState: Sendable, Equatable {
-    /// Fewer than 2^31 sealed writes under this key.
+    /// Below `keyChangeAt`.
     case withinBudget
-    /// 2^31 or more: the owner starts a key change (DC 2.8.9); writes still go on.
+    /// At or past `keyChangeAt`: the owner starts a key change (DC 2.8.9); writes still go on.
     case keyChangeDue
-    /// 3 × 2^30: the layer refuses every further sealed write; reads go on, search says it is rebuilding.
+    /// At `refusedAt`: the layer refuses every further sealed write; reads go on, search says it is rebuilding.
     case exhausted
 }
 
-/// The write budget of one key: random 96-bit nonces stay below a 2^-35 chance of any repeat up to 2^31 writes
-/// (DC 2.8.4); the layer refuses writes at 3 × 2^30, leaving 2^30 writes for what crashes kept from the stored count.
-package enum SealedWriteBudget {
+/// The write budget of one key (DC 2.8.4): random 96-bit nonces stay below a 2^-35 chance of any repeat up to 2^31
+/// writes; the layer refuses writes at 3 × 2^30, which leaves 2^30 writes for what crashes kept from the stored count.
+package struct SealedWriteBudget: Sendable, Equatable {
     /// Sealed writes at which a key change is due.
-    package static let keyChangeAt: UInt64 = 1 << 31
+    package let keyChangeAt: UInt64
     /// Sealed writes at which the layer refuses further writes.
-    package static let refusedAt: UInt64 = 3 << 30
+    package let refusedAt: UInt64
+
+    /// The budget of every production file.
+    package static let standard = SealedWriteBudget(keyChangeAt: 1 << 31, refusedAt: 3 << 30)
+
+    /// A budget with these thresholds (a test injects small ones).
+    package init(keyChangeAt: UInt64, refusedAt: UInt64) {
+        self.keyChangeAt = keyChangeAt
+        self.refusedAt = refusedAt
+    }
 
     /// The state after `total` sealed writes.
-    package static func state(after total: UInt64) -> SealedWriteState {
+    package func state(after total: UInt64) -> SealedWriteState {
         if total >= refusedAt {
             .exhausted
         } else if total >= keyChangeAt {
@@ -103,6 +121,9 @@ package enum SealedWriteBudget {
 package enum SealedPageRegistrationError: Error, Sendable, Equatable {
     /// The path is registered already, sealed under another key or in clear; `forget` it first.
     case registeredDifferently(path: String)
+    /// The sealed path is a symbolic link, not a regular file, has more than one link, or is the same file as a
+    /// registered store file (DC 2.8.6, finding 1).
+    case notOwnFile(path: String)
     /// The layer could not be installed in SQLite.
     case installationFailed(code: Int32)
 }
@@ -117,6 +138,8 @@ enum SealedLayout {
     static let body = pageSize - reserve
     /// The nonce's size.
     static let nonceSize = 12
+    /// Where a page's nonce lies.
+    static let nonce = body ..< body + nonceSize
     /// The WAL file's header.
     static let walHeader = 32
     /// A WAL frame's header.
@@ -124,7 +147,7 @@ enum SealedLayout {
     /// A WAL frame: header and page.
     static let frame = frameHeader + pageSize
     /// Where the two checksum words lie in a frame header.
-    static let checksum = 16..<24
+    static let checksum = 16 ..< 24
 
     /// Whether `page`, an opened page 1, says page size 4096 and 28 reserved bytes (header bytes 16-17 and 20).
     static func isSealedLayout(firstPage page: [UInt8]) -> Bool {
@@ -137,17 +160,15 @@ enum SealedLayout {
     }
 }
 
-/// Which file of a sealed database a handle is (DC 2.8.6).
+/// Which file of a sealed database a handle is (DC 2.8.6). A rollback journal is never opened.
 enum SealedRole: UInt8, Sendable {
     /// The database file: every page sealed.
     case database = 1
     /// The WAL: frame pages sealed, checksums masked.
     case wal = 2
-    /// The rollback journal: headers only, page records refused.
-    case journal = 3
 }
 
-/// AES-256-GCM over one page with its associated data (DC 2.8.2, 2.8.5).
+/// AES-256-GCM over one page with its associated data (DC 2.8.2, 2.8.5), and the checksum mask (2.8.6).
 struct PageCipher {
     /// The key.
     let key: PageKey
@@ -157,24 +178,33 @@ struct PageCipher {
         Array("fabric.search-pages.v1".utf8) + Self.bigEndian(key.generation) + [role.rawValue] + Self.bigEndian(number)
     }
 
-    /// `plain` (one page; its reserved bytes are ignored) sealed as page `number` of `role` under a fresh random nonce,
-    /// with the nonce; nil only if CryptoKit refuses, which it does not for a key of 32 bytes.
-    func seal(_ plain: [UInt8], role: SealedRole, number: UInt32) -> (page: [UInt8], nonce: [UInt8])? {
-        let body = plain[0 ..< SealedLayout.body]
+    /// `plain` (one page; its reserved bytes are ignored) sealed as page `number` of `role` under `nonce`, or a fresh
+    /// random nonce when none is given, with the nonce; nil only if CryptoKit refuses.
+    func seal(_ plain: [UInt8], role: SealedRole, number: UInt32, nonce: [UInt8]? = nil) -> (page: [UInt8], nonce: [UInt8])? {
+        let chosen: AES.GCM.Nonce
+        if let nonce {
+            guard let given = try? AES.GCM.Nonce(data: nonce) else {
+                return nil
+            }
+            chosen = given
+        } else {
+            chosen = AES.GCM.Nonce()
+        }
         guard
             let box = try? AES.GCM.seal(
-                body, using: key.pages, nonce: AES.GCM.Nonce(), authenticating: associatedData(role: role, number: number))
+                plain[0 ..< SealedLayout.body], using: key.pages, nonce: chosen,
+                authenticating: associatedData(role: role, number: number))
         else {
             return nil
         }
-        let nonce = Array(box.nonce)
-        return (Array(box.ciphertext) + nonce + Array(box.tag), nonce)
+        let used = Array(box.nonce)
+        return (Array(box.ciphertext) + used + Array(box.tag), used)
     }
 
     /// The opened page `number` of `role` (its reserved bytes zero), or nil when it does not authenticate.
     func open(_ sealed: [UInt8], role: SealedRole, number: UInt32) -> [UInt8]? {
         guard sealed.count == SealedLayout.pageSize,
-            let nonce = try? AES.GCM.Nonce(data: sealed[SealedLayout.body ..< SealedLayout.body + SealedLayout.nonceSize]),
+            let nonce = try? AES.GCM.Nonce(data: sealed[SealedLayout.nonce]),
             let box = try? AES.GCM.SealedBox(
                 nonce: nonce, ciphertext: sealed[0 ..< SealedLayout.body],
                 tag: sealed[SealedLayout.body + SealedLayout.nonceSize ..< SealedLayout.pageSize]),
@@ -185,9 +215,18 @@ struct PageCipher {
         return Array(opened) + [UInt8](repeating: 0, count: SealedLayout.reserve)
     }
 
-    /// The 8-byte mask of a frame's checksum words: `HMAC-SHA256(mask key, nonce of the frame's page)[0..<8]`.
+    /// The 8-byte mask of a frame's checksum words: `HMAC-SHA256(K_mask, nonce of the frame's page)[0..<8]`.
     func checksumMask(nonce: some Collection<UInt8>) -> [UInt8] {
         Array(HMAC<SHA256>.authenticationCode(for: Array(nonce), using: key.mask).prefix(8))
+    }
+
+    /// `header` with its checksum words XORed with the mask of `nonce`: masks a clear header, unmasks a stored one.
+    func toggleMask(_ header: [UInt8], nonce: some Collection<UInt8>) -> [UInt8] {
+        var toggled = header
+        for (index, byte) in zip(SealedLayout.checksum, checksumMask(nonce: nonce)) {
+            toggled[index] ^= byte
+        }
+        return toggled
     }
 
     /// `value` as 4 big-endian bytes.
@@ -215,8 +254,6 @@ struct BaseFile {
 
 /// What the layer writes for one write SQLite asked.
 enum SealedWritePlan {
-    /// Forward SQLite's bytes unchanged (a journal's header).
-    case forward
     /// Write these bytes at these offsets, in order.
     case writes([(offset: Int64, bytes: [UInt8])])
     /// Refuse with this code.
@@ -231,11 +268,67 @@ enum SealedCode {
     static let shortRead = SQLITE_IOERR | (2 << 8)
     /// `SQLITE_IOERR_WRITE`.
     static let write = SQLITE_IOERR | (3 << 8)
+    /// `SQLITE_IOERR_FSYNC`.
+    static let sync = SQLITE_IOERR | (4 << 8)
+    /// `SQLITE_IOERR_TRUNCATE`.
+    static let truncate = SQLITE_IOERR | (6 << 8)
+    /// `SQLITE_IOERR_DELETE`.
+    static let delete = SQLITE_IOERR | (10 << 8)
     /// `SQLITE_IOERR_DATA`: a page that does not open.
     static let data = SQLITE_IOERR | (32 << 8)
 }
 
-/// One file registered sealed: its path, key, budget and work, and the page and frame arithmetic of DC 2.8.
+/// What a file is on disk, from `lstat`: the identity checks of DC 2.8.6 (finding 1).
+struct FileIdentity: Equatable {
+    /// The device.
+    let device: Int
+    /// The inode.
+    let inode: Int
+    /// Hard links to it.
+    let links: Int
+    /// Whether the name itself is a regular file (not a link, not a folder).
+    let regular: Bool
+
+    /// The identity of the name `path` itself (a link is not followed); nil when nothing is there.
+    static func of(_ path: String) -> FileIdentity? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else {
+            return nil
+        }
+        return FileIdentity(
+            device: (attributes[.systemNumber] as? Int) ?? -1, inode: (attributes[.systemFileNumber] as? Int) ?? -1,
+            links: (attributes[.referenceCount] as? Int) ?? 0, regular: (attributes[.type] as? FileAttributeType) == .typeRegular)
+    }
+
+    /// Whether `path` is fit to be a sealed file: nothing there yet, or one regular file with a single link.
+    static func ownFile(_ path: String) -> Bool {
+        guard let identity = of(path) else {
+            return true
+        }
+        return identity.regular && identity.links == 1
+    }
+
+    /// Whether `path` and `other` name the same file on disk (links followed).
+    static func same(_ path: String, _ other: String) -> Bool {
+        let first = URL(filePath: path).resolvingSymlinksInPath().path(percentEncoded: false)
+        let second = URL(filePath: other).resolvingSymlinksInPath().path(percentEncoded: false)
+        guard let left = of(first), let right = of(second) else {
+            return false
+        }
+        return left.device == right.device && left.inode == right.inode
+    }
+}
+
+/// A WAL frame whose header the layer wrote alone before its page (stock SQLite's order, DC 2.8.6): the clear
+/// header and the nonce its checksum was masked with, which the page is sealed under when it arrives.
+struct PendingFrame: Sendable {
+    /// The frame header as SQLite wrote it.
+    let header: [UInt8]
+    /// The nonce chosen for the frame's page.
+    let nonce: [UInt8]
+}
+
+/// One file registered sealed: its path, key, budget and work, whether it is closed to changes, and the page and frame
+/// arithmetic of DC 2.8.
 package final class SealedFile: Sendable {
     /// The resolved path SQLite opens it by.
     let path: String
@@ -243,14 +336,25 @@ package final class SealedFile: Sendable {
     let key: PageKey
     /// The sealed writes under this key before this registration (the owner's stored count).
     let sealedBefore: UInt64
+    /// The budget.
+    let budget: SealedWriteBudget
     /// The work since registration.
     private let counters: Mutex<SealedPageWork>
+    /// Whether a page failed to authenticate outside recovery, or the opening check failed: from then on the file and
+    /// its WAL take no write, truncate, sync or deletion (DC 2.8.7, finding 4).
+    private let closed = Atomic<Bool>(false)
+    /// Frames whose header was written before their page, by offset in the WAL.
+    private let pending = Mutex<[Int64: PendingFrame]>([:])
+    /// Whether the layer hands every whole-frame write on as a header then a page, as stock SQLite writes them: the run
+    /// of DC 2.8.12 that exercises that order on this build.
+    private let splitsFrames = Atomic<Bool>(false)
 
     /// A registration of `path` under `key`, `sealedBefore` writes already spent.
-    init(path: String, key: PageKey, sealedBefore: UInt64) {
+    init(path: String, key: PageKey, sealedBefore: UInt64, budget: SealedWriteBudget) {
         self.path = path
         self.key = key
         self.sealedBefore = sealedBefore
+        self.budget = budget
         counters = Mutex(SealedPageWork())
     }
 
@@ -259,7 +363,37 @@ package final class SealedFile: Sendable {
 
     /// The file's state against its key's budget.
     var writeState: SealedWriteState {
-        SealedWriteBudget.state(after: sealedBefore &+ UInt64(clamping: work.pagesSealed))
+        budget.state(after: sealedBefore &+ UInt64(clamping: work.pagesSealed))
+    }
+
+    /// Whether the file is closed to changes (finding 4).
+    var refusesChanges: Bool { closed.load(ordering: .sequentiallyConsistent) }
+
+    /// Whether whole frames are handed on as header then page.
+    var splitsFrameWrites: Bool {
+        get { splitsFrames.load(ordering: .sequentiallyConsistent) }
+        set { splitsFrames.store(newValue, ordering: .sequentiallyConsistent) }
+    }
+
+    /// Closes the file to changes and counts the page that did not open.
+    func closeOnFailure() {
+        count { $0.authenticationFailures += 1 }
+        closed.store(true, ordering: .sequentiallyConsistent)
+    }
+
+    /// Counts a refused write.
+    func countRefusedWrite() {
+        count { $0.refusedWrites += 1 }
+    }
+
+    /// Counts a journal deleted unread.
+    func countJournalDeleted() {
+        count { $0.journalsDeleted += 1 }
+    }
+
+    /// Forgets every frame written header first: the WAL was truncated or restarted.
+    func forgetPendingFrames() {
+        pending.withLock { $0.removeAll() }
     }
 
     /// Adds to the work.
@@ -271,7 +405,7 @@ package final class SealedFile: Sendable {
     private func reserve(_ pages: Int) -> Bool {
         counters.withLock { work in
             let total = sealedBefore &+ UInt64(clamping: work.pagesSealed) &+ UInt64(clamping: pages)
-            guard total <= SealedWriteBudget.refusedAt else {
+            guard total <= budget.refusedAt else {
                 work.budgetRefusals += 1
                 return false
             }
@@ -285,6 +419,44 @@ package final class SealedFile: Sendable {
         return base.read(offset, count)
     }
 
+    // MARK: Opening
+
+    /// The check inside the open of the database file (DC 2.8.7, finding 4): page 1 must open under the key, or, while
+    /// the database file has no pages, the WAL's first frame (`firstFrame`, the 4120 bytes after the WAL's header, nil
+    /// when the WAL holds no frame). True when the file may be opened. A failure closes the file to changes.
+    func admitsOpening(base: BaseFile, firstFrame: [UInt8]?) -> Bool {
+        let size = base.size() ?? 0
+        let cipher = PageCipher(key: key)
+        if size >= Int64(SealedLayout.pageSize) {
+            var page = baseRead(base, at: 0, count: SealedLayout.pageSize)
+            defer { SealedBuffer.wipe(&page.bytes) }
+            guard page.code == SQLITE_OK, var plain = cipher.open(page.bytes, role: .database, number: 1),
+                SealedLayout.isSealedLayout(firstPage: plain)
+            else {
+                closeOnFailure()
+                return false
+            }
+            SealedBuffer.wipe(&plain)
+            count { $0.pagesOpened += 1 }
+            return true
+        }
+        guard size == 0 else {
+            closeOnFailure()
+            return false
+        }
+        guard let firstFrame, firstFrame.count == SealedLayout.frame else {
+            return true
+        }
+        let number = SealedLayout.number(in: firstFrame, at: 0)
+        guard var plain = cipher.open(Array(firstFrame[SealedLayout.frameHeader...]), role: .wal, number: number) else {
+            closeOnFailure()
+            return false
+        }
+        SealedBuffer.wipe(&plain)
+        count { $0.pagesOpened += 1 }
+        return true
+    }
+
     // MARK: Reads
 
     /// The bytes SQLite reads at `offset` of the file of `role`, and the code.
@@ -292,28 +464,27 @@ package final class SealedFile: Sendable {
         switch role {
         case .database: readDatabase(offset: offset, count: count, base: base)
         case .wal: readLog(offset: offset, count: count, base: base)
-        case .journal: baseRead(base, at: offset, count: count)
         }
     }
 
     /// A database read: every page it touches read whole and opened; any page that does not open, a torn page or a
-    /// read past the end of a non-empty file is `SQLITE_IOERR_DATA` (DC 2.8.7).
+    /// read past the end of a non-empty file is `SQLITE_IOERR_DATA` and closes the file to changes (DC 2.8.7).
     private func readDatabase(offset: Int64, count: Int, base: BaseFile) -> BaseRead {
         let size = Int64(SealedLayout.pageSize)
+        let zeros = [UInt8](repeating: 0, count: max(count, 0))
         guard count > 0, offset >= 0 else {
-            return BaseRead(bytes: [UInt8](repeating: 0, count: max(count, 0)), code: SQLITE_OK)
+            return BaseRead(bytes: zeros, code: SQLITE_OK)
         }
         let first = offset / size
         let last = (offset + Int64(count) - 1) / size
         var raw = baseRead(base, at: first * size, count: Int((last - first + 1) * size))
         defer { SealedBuffer.wipe(&raw.bytes) }
-        let zeros = [UInt8](repeating: 0, count: count)
         if raw.code == SealedCode.shortRead {
             // An empty file is a new database, which SQLite reads as zeros; any other short read is a truncation.
             if base.size() == 0 {
                 return BaseRead(bytes: zeros, code: SealedCode.shortRead)
             }
-            self.count { $0.authenticationFailures += 1 }
+            closeOnFailure()
             return BaseRead(bytes: zeros, code: SealedCode.data)
         }
         guard raw.code == SQLITE_OK else {
@@ -327,7 +498,7 @@ package final class SealedFile: Sendable {
             guard var plain = cipher.open(sealed, role: .database, number: UInt32(truncatingIfNeeded: page + 1)),
                 page != 0 || SealedLayout.isSealedLayout(firstPage: plain)
             else {
-                self.count { $0.authenticationFailures += 1 }
+                closeOnFailure()
                 SealedBuffer.wipe(&out)
                 return BaseRead(bytes: zeros, code: SealedCode.data)
             }
@@ -339,8 +510,9 @@ package final class SealedFile: Sendable {
     }
 
     /// A WAL read: the file header as it is; each frame touched read whole, its page opened when asked for, its
-    /// checksum words unmasked when asked for. A page that does not open reads as zeros when the read is of the whole
-    /// frame (recovery, which then ends the log there) and is `SQLITE_IOERR_DATA` otherwise (DC 2.8.7).
+    /// checksum words unmasked when asked for. A page that does not open reads as zeros, its checksum still masked,
+    /// when the read is of the whole frame (recovery, which then ends the log there); otherwise it is
+    /// `SQLITE_IOERR_DATA` and closes the file to changes, so a checkpoint never copies it (DC 2.8.7).
     private func readLog(offset: Int64, count: Int, base: BaseFile) -> BaseRead {
         let end = offset + Int64(count)
         var out = [UInt8](repeating: 0, count: count)
@@ -388,16 +560,13 @@ package final class SealedFile: Sendable {
                     self.count { $0.authenticationFailures += 1 }
                     opened = false
                 } else {
-                    self.count { $0.authenticationFailures += 1 }
+                    closeOnFailure()
                     SealedBuffer.wipe(&out)
                     return BaseRead(bytes: [UInt8](repeating: 0, count: count), code: SealedCode.data)
                 }
             }
             if opened {
-                let mask = cipher.checksumMask(nonce: sealed[SealedLayout.body ..< SealedLayout.body + SealedLayout.nonceSize])
-                for (index, byte) in zip(SealedLayout.checksum, mask) {
-                    frameHeader[index] ^= byte
-                }
+                frameHeader = cipher.toggleMask(frameHeader, nonce: sealed[SealedLayout.nonce])
             }
             if offset < pageStart {
                 Self.place(frameHeader, at: start, into: &out, readAt: offset)
@@ -413,37 +582,58 @@ package final class SealedFile: Sendable {
         guard low < high else {
             return
         }
-        out.replaceSubrange(
-            Int(low - readAt) ..< Int(high - readAt), with: bytes[Int(low - at) ..< Int(high - at)])
+        out.replaceSubrange(Int(low - readAt) ..< Int(high - readAt), with: bytes[Int(low - at) ..< Int(high - at)])
     }
 
     // MARK: Writes
 
     /// What the layer writes for SQLite's write of `bytes` at `offset` of the file of `role`.
     func write(role: SealedRole, offset: Int64, bytes: [UInt8], base: BaseFile) -> SealedWritePlan {
+        guard !refusesChanges else {
+            countRefusedWrite()
+            return .refuse(SealedCode.write)
+        }
         switch role {
-        case .database: writeDatabase(offset: offset, bytes: bytes)
-        case .wal: writeLog(offset: offset, bytes: bytes, base: base)
-        case .journal: writeJournal(bytes: bytes)
+        case .database:
+            return writeDatabase(offset: offset, bytes: bytes)
+        case .wal:
+            guard splitsFrameWrites else {
+                return writeLog(offset: offset, bytes: bytes, base: base)
+            }
+            var writes: [(offset: Int64, bytes: [UInt8])] = []
+            for (at, part) in Self.headerThenPage(offset: offset, bytes: bytes) {
+                switch writeLog(offset: at, bytes: part, base: base) {
+                case .writes(let planned): writes += planned
+                case .refuse(let code): return .refuse(code)
+                }
+            }
+            return .writes(writes)
         }
     }
 
-    /// A journal write: a header or an update of one (under a page in size) goes through; a page record is refused,
-    /// so no journal of a sealed file ever holds page content (DC 2.8.6).
-    private func writeJournal(bytes: [UInt8]) -> SealedWritePlan {
-        guard bytes.count < SealedLayout.pageSize else {
-            count { $0.refusedWrites += 1 }
-            return .refuse(SealedCode.write)
+    /// `bytes` at `offset` cut at every frame's header and page boundary: whole frames arrive as stock SQLite writes
+    /// them, a header then a page.
+    static func headerThenPage(offset: Int64, bytes: [UInt8]) -> [(Int64, [UInt8])] {
+        let header = Int64(SealedLayout.walHeader)
+        var cuts: [Int64] = [offset, offset + Int64(bytes.count)]
+        var frame = header
+        while frame < offset + Int64(bytes.count) {
+            for boundary in [frame, frame + Int64(SealedLayout.frameHeader)] where boundary > offset {
+                cuts.append(boundary)
+            }
+            frame += Int64(SealedLayout.frame)
         }
-        count { $0.baseWrites += 1 }
-        return .forward
+        let points = Set(cuts.filter { $0 >= offset && $0 <= offset + Int64(bytes.count) }).sorted()
+        return zip(points, points.dropFirst()).map { start, stop in
+            (start, Array(bytes[Int(start - offset) ..< Int(stop - offset)]))
+        }
     }
 
     /// A database write: whole pages only, each sealed at its page number.
     private func writeDatabase(offset: Int64, bytes: [UInt8]) -> SealedWritePlan {
         let size = SealedLayout.pageSize
         guard offset >= 0, offset % Int64(size) == 0, !bytes.isEmpty, bytes.count % size == 0 else {
-            count { $0.refusedWrites += 1 }
+            countRefusedWrite()
             return .refuse(SealedCode.write)
         }
         let pages = bytes.count / size
@@ -460,7 +650,7 @@ package final class SealedFile: Sendable {
             guard number != 1 || SealedLayout.isSealedLayout(firstPage: plain),
                 let sealed = cipher.seal(plain, role: .database, number: number)
             else {
-                count { $0.refusedWrites += 1 }
+                countRefusedWrite()
                 return .refuse(SealedCode.write)
             }
             out += sealed.page
@@ -472,16 +662,25 @@ package final class SealedFile: Sendable {
         return .writes([(offset, out)])
     }
 
-    /// A WAL write: the file header as it is; every frame it touches must be covered whole, or exactly in its header,
-    /// or exactly in its page. A whole frame is sealed with the checksum masked; a header or page alone is completed
-    /// from the frame on disk and the whole frame written again under a fresh nonce, so every masked checksum has a
-    /// nonce of its own (DC 2.8.6).
+    /// A WAL write (DC 2.8.6, finding 10). The file header goes as it is. Each frame the write touches is:
+    /// - covered whole: its page sealed under a fresh nonce, its checksum masked;
+    /// - covered exactly in its header, with the page on disk opening under that header: the page sealed again under a
+    ///   fresh nonce and the whole frame written (`walRewriteChecksums`);
+    /// - covered exactly in its header, with no page there that opens: a nonce chosen now, the header masked with it
+    ///   and written alone, the nonce remembered for the page (stock SQLite's header-first order);
+    /// - covered exactly in its page, with a remembered nonce: the page sealed under it and written alone;
+    /// - covered exactly in its page, without one: the header on disk unmasked, the page sealed under a fresh nonce,
+    ///   the whole frame written (an in-place overwrite after a cache spill);
+    /// - anything else: refused.
     private func writeLog(offset: Int64, bytes: [UInt8], base: BaseFile) -> SealedWritePlan {
         let end = offset + Int64(bytes.count)
         let header = Int64(SealedLayout.walHeader)
         let frameSize = Int64(SealedLayout.frame)
         var plan: [(offset: Int64, bytes: [UInt8])] = []
         if offset < header {
+            if offset == 0 {
+                forgetPendingFrames()
+            }
             plan.append((offset, Array(bytes[0 ..< Int(min(end, header) - offset)])))
         }
         guard end > header else {
@@ -497,31 +696,35 @@ package final class SealedFile: Sendable {
         for frame in firstFrame ... lastFrame {
             let start = header + frame * frameSize
             let pageStart = start + Int64(SealedLayout.frameHeader)
-            let sealed: [UInt8]?
+            let written: (offset: Int64, bytes: [UInt8])?
             if offset <= start && end >= start + frameSize {
                 let at = Int(start - offset)
-                sealed = sealFrame(
+                written = sealFrame(
                     header: Array(bytes[at ..< at + SealedLayout.frameHeader]),
                     page: Array(bytes[at + SealedLayout.frameHeader ..< at + SealedLayout.frame]))
+                    .map { (start, $0) }
             } else if offset == start && end == pageStart {
-                sealed = resealFrame(at: start, header: bytes, page: nil, base: base)
+                written = headerAlone(at: start, header: bytes, base: base)
             } else if offset == pageStart && end == start + frameSize {
-                sealed = resealFrame(at: start, header: nil, page: bytes, base: base)
+                written = pageAlone(at: start, page: bytes, base: base)
             } else {
-                sealed = nil
+                written = nil
             }
-            guard let sealed else {
-                count { $0.refusedWrites += 1 }
+            guard let written else {
+                countRefusedWrite()
                 return .refuse(SealedCode.write)
             }
-            frames.append((start, sealed))
+            frames.append(written)
         }
-        let whole = offset >= header && frames.first?.offset == offset
-            && frames.last.map { $0.offset + frameSize == end } == true
-        if whole {
-            plan.append((offset, frames.flatMap(\.bytes)))
+        let contiguous = zip(frames, frames.dropFirst()).allSatisfy { $0.offset + Int64($0.bytes.count) == $1.offset }
+        if contiguous, let first = frames.first, plan.isEmpty || first.offset == header {
+            plan.append((first.offset, frames.flatMap(\.bytes)))
         } else {
             plan += frames
+        }
+        let merged = plan.count == 2 && plan[0].offset + Int64(plan[0].bytes.count) == plan[1].offset
+        if merged {
+            plan = [(plan[0].offset, plan[0].bytes + plan[1].bytes)]
         }
         count {
             $0.pagesSealed += Int64(frames.count)
@@ -530,52 +733,57 @@ package final class SealedFile: Sendable {
         return .writes(plan)
     }
 
-    /// A whole frame sealed: the page under a fresh nonce at the page number of its header, the checksum words masked.
-    private func sealFrame(header: [UInt8], page: [UInt8]) -> [UInt8]? {
+    /// A whole frame sealed: the page under `nonce` (a fresh one when nil) at the page number of its header, the
+    /// checksum words masked with that nonce.
+    private func sealFrame(header: [UInt8], page: [UInt8], nonce: [UInt8]? = nil) -> [UInt8]? {
+        guard let sealed = sealPage(header: header, page: page, nonce: nonce) else {
+            return nil
+        }
+        return PageCipher(key: key).toggleMask(header, nonce: sealed.nonce) + sealed.page
+    }
+
+    /// The frame page sealed at its header's page number, refusing a page 1 without the sealed layout.
+    private func sealPage(header: [UInt8], page: [UInt8], nonce: [UInt8]?) -> (page: [UInt8], nonce: [UInt8])? {
         var plain = page
         defer { SealedBuffer.wipe(&plain) }
         let number = SealedLayout.number(in: header, at: 0)
-        let cipher = PageCipher(key: key)
-        guard number != 1 || SealedLayout.isSealedLayout(firstPage: plain),
-            let sealed = cipher.seal(plain, role: .wal, number: number)
-        else {
+        guard number != 1 || SealedLayout.isSealedLayout(firstPage: plain) else {
             return nil
         }
-        var masked = header
-        for (index, byte) in zip(SealedLayout.checksum, cipher.checksumMask(nonce: sealed.nonce)) {
-            masked[index] ^= byte
-        }
-        return masked + sealed.page
+        return PageCipher(key: key).seal(plain, role: .wal, number: number, nonce: nonce)
     }
 
-    /// A frame written again around SQLite's new header or new page, the other half taken from the frame on disk: the
-    /// old page opened (a page that does not open refuses the write), or the old header unmasked.
-    private func resealFrame(at start: Int64, header: [UInt8]?, page: [UInt8]?, base: BaseFile) -> [UInt8]? {
+    /// A header written alone at the frame at `start`.
+    private func headerAlone(at start: Int64, header: [UInt8], base: BaseFile) -> (offset: Int64, bytes: [UInt8])? {
+        let cipher = PageCipher(key: key)
+        var old = baseRead(base, at: start, count: SealedLayout.frame)
+        defer { SealedBuffer.wipe(&old.bytes) }
+        let number = SealedLayout.number(in: header, at: 0)
+        if old.code == SQLITE_OK,
+            var plain = cipher.open(Array(old.bytes[SealedLayout.frameHeader...]), role: .wal, number: number)
+        {
+            defer { SealedBuffer.wipe(&plain) }
+            count { $0.pagesOpened += 1 }
+            return sealFrame(header: header, page: plain).map { (start, $0) }
+        }
+        let nonce = Array(AES.GCM.Nonce())
+        pending.withLock { $0[start] = PendingFrame(header: header, nonce: nonce) }
+        return (start, cipher.toggleMask(header, nonce: nonce))
+    }
+
+    /// A page written alone at the frame at `start`.
+    private func pageAlone(at start: Int64, page: [UInt8], base: BaseFile) -> (offset: Int64, bytes: [UInt8])? {
+        if let remembered = pending.withLock({ $0.removeValue(forKey: start) }) {
+            return sealPage(header: remembered.header, page: page, nonce: remembered.nonce)
+                .map { (start + Int64(SealedLayout.frameHeader), $0.page) }
+        }
         var old = baseRead(base, at: start, count: SealedLayout.frame)
         defer { SealedBuffer.wipe(&old.bytes) }
         guard old.code == SQLITE_OK else {
             return nil
         }
-        let cipher = PageCipher(key: key)
-        let oldSealed = Array(old.bytes[SealedLayout.frameHeader ..< SealedLayout.frame])
-        if let header {
-            let number = SealedLayout.number(in: header, at: 0)
-            guard var plain = cipher.open(oldSealed, role: .wal, number: number) else {
-                count { $0.authenticationFailures += 1 }
-                return nil
-            }
-            defer { SealedBuffer.wipe(&plain) }
-            count { $0.pagesOpened += 1 }
-            return sealFrame(header: header, page: plain)
-        }
-        guard let page else {
-            return nil
-        }
-        var oldHeader = Array(old.bytes[0 ..< SealedLayout.frameHeader])
-        let oldNonce = oldSealed[SealedLayout.body ..< SealedLayout.body + SealedLayout.nonceSize]
-        for (index, byte) in zip(SealedLayout.checksum, cipher.checksumMask(nonce: oldNonce)) {
-            oldHeader[index] ^= byte
-        }
-        return sealFrame(header: oldHeader, page: page)
+        let oldNonce = old.bytes[SealedLayout.frameHeader + SealedLayout.body ..< SealedLayout.frameHeader + SealedLayout.body + 12]
+        let header = PageCipher(key: key).toggleMask(Array(old.bytes[0 ..< SealedLayout.frameHeader]), nonce: oldNonce)
+        return sealFrame(header: header, page: page).map { (start, $0) }
     }
 }

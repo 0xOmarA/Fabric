@@ -84,6 +84,9 @@ package enum SQLiteIOOperation: Sendable, Hashable {
     case sync(SQLiteSyncFlags)
     /// The VFS's `xDelete` of the file.
     case delete
+    /// The file was renamed to this name from `source` (relative to the world's root), outside SQLite: the search
+    /// file's key change (DC 2.8.9). A power cut loses it unless a sync of its folder followed.
+    case rename(source: String)
 }
 
 /// What became of a counted call: the world's faults decide it.

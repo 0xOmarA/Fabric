@@ -27,10 +27,10 @@ internal import Synchronization
     package static let name = "fabric-sealed"
 
     /// The registered files, by the resolved path SQLite opens them by.
-    private static let registry = SealedRegistry()
+    fileprivate static let registry = SealedRegistry()
 
     /// The layer, registered with SQLite on first use over the default VFS of that moment (the test VFS in a test
-    /// process, installed first).
+    /// process, installed first, so a power-loss test sees every write the layer makes).
     fileprivate static let installation = Result { () throws(SealedPageRegistrationError) -> SealedInstallation in
         try SealedInstallation()
     }
@@ -49,14 +49,19 @@ internal import Synchronization
     }
 
     /// Registers `file` as sealed under `key` before its first open; `sealedBefore` is the count of writes already
-    /// sealed under this key, as the owner stored it (DC 2.8.4). Registering it again with the same key is allowed.
-    package static func register(file: URL, key: PageKey, sealedBefore: UInt64) throws(SealedPageRegistrationError) {
+    /// sealed under this key, as the owner stored it, and `budget` the thresholds of DC 2.8.4. Registering it again
+    /// with the same key keeps the registration and its work. Refuses a path that is a link, not a regular file, has
+    /// another link, or is the same file as a registered store file (DC 2.8.6, finding 1).
+    package static func register(
+        file: URL, key: PageKey, sealedBefore: UInt64, budget: SealedWriteBudget = .standard
+    ) throws(SealedPageRegistrationError) {
         try install()
         let path = resolvedPath(file)
-        try registry.add(path, .sealed(SealedFile(path: path, key: key, sealedBefore: sealedBefore)))
+        try registry.add(path, .sealed(SealedFile(path: path, key: key, sealedBefore: sealedBefore, budget: budget)))
     }
 
-    /// Registers `file`, a store file a connection opens on the layer, to be passed through unchanged.
+    /// Registers `file`, a store file a connection opens on the layer, to be passed through unchanged; refuses the
+    /// same file as a registered sealed one.
     package static func registerClear(file: URL) throws(SealedPageRegistrationError) {
         try install()
         try registry.add(resolvedPath(file), .clear)
@@ -77,27 +82,70 @@ internal import Synchronization
         registry.sealed(resolvedPath(file))?.writeState
     }
 
-    /// Opens refused since the process started: nameless and temporary files, unregistered paths, super-journals.
+    /// Whether the sealed file `file` is closed to changes after a page failed to authenticate (DC 2.8.7).
+    package static func refusesChanges(file: URL) -> Bool? {
+        registry.sealed(resolvedPath(file))?.refusesChanges
+    }
+
+    /// Hands every whole WAL frame written to the sealed file `file` on as a header then a page, as stock SQLite writes
+    /// them, so a test runs that order on this build (DC 2.8.12, finding 10).
+    package static func splitFrameWrites(file: URL) {
+        registry.sealed(resolvedPath(file))?.splitsFrameWrites = true
+    }
+
+    /// Opens refused since the process started: nameless and temporary files, unregistered paths, journals of sealed
+    /// files, super-journals, links and files that are not their own.
     package static var refusedOpens: Int64 {
         registry.refusedOpens
     }
 
+    /// Deletes `file` through the base VFS, as SQLite would (so a test world counts it); true when it is gone.
+    package static func delete(file: URL) -> Bool {
+        guard case .success(let installation) = installation, let base = unsafe sqlite3_vfs_find(installation.baseName),
+            let delete = unsafe base.pointee.xDelete
+        else {
+            return false
+        }
+        let path = file.path(percentEncoded: false)
+        guard FileManager.default.fileExists(atPath: path) || FileIdentity.of(path) != nil else {
+            return true
+        }
+        return unsafe delete(base, path, 1) == SQLITE_OK
+    }
+
     /// Renames `next` over `current` in one step (`rename(2)`: the name points at the old file or the new one, never at
-    /// neither) and then syncs their folder with `F_FULLFSYNC`, so the swap of a key change survives a power cut
-    /// (DC 2.8.9). False when the rename failed; the folder sync is best effort, as SQLite's own.
+    /// neither) and then syncs their folder with `F_FULLFSYNC` (DC 2.8.9). Refused while `current`'s WAL or shared
+    /// memory exists (a connection may still have it open). In a test process the rename and the folder sync are
+    /// counted calls of the world that holds the folder, so a power cut can fall between them and lose the rename.
     package static func replace(_ current: URL, with next: URL) -> Bool {
-        let renamed = unsafe rename(next.path(percentEncoded: false), current.path(percentEncoded: false)) == 0
-        let folder = unsafe open(current.deletingLastPathComponent().path(percentEncoded: false), O_RDONLY)
-        if folder >= 0 {
-            _ = fcntl(folder, F_FULLFSYNC)
-            _ = close(folder)
+        let target = resolvedPath(current)
+        let source = resolvedPath(next)
+        guard !FileManager.default.fileExists(atPath: target + "-wal"), !FileManager.default.fileExists(atPath: target + "-shm")
+        else {
+            return false
+        }
+        let folder = (target as NSString).deletingLastPathComponent
+        let perform = { unsafe rename(source, target) == 0 }
+        let renamed: Bool
+        if let world = SQLiteTestVFS.installedWorld(owning: target) {
+            renamed = world.countRename(source, to: target, perform: perform)
+            if renamed {
+                world.countFolderSync(folder)
+            }
+        } else {
+            renamed = perform()
+        }
+        let descriptor = unsafe open(folder, O_RDONLY)
+        if descriptor >= 0 {
+            _ = fcntl(descriptor, F_FULLFSYNC)
+            _ = close(descriptor)
         }
         return renamed
     }
 
     /// The path SQLite's unix VFS opens `file` by: its folder with every symbolic link resolved (`/var` is
-    /// `/private/var`), and its own name.
-    static func resolvedPath(_ file: URL) -> String {
+    /// `/private/var`), and its own name, which is never followed.
+    package static func resolvedPath(_ file: URL) -> String {
         let folder = file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
         return folder.appending(path: file.lastPathComponent).path(percentEncoded: false)
     }
@@ -111,9 +159,40 @@ internal import Synchronization
         return found
     }
 
-    /// Counts a refused nameless open.
-    fileprivate static func refuseNameless() {
+    /// Counts a refused open.
+    fileprivate static func countRefusal() {
         registry.countRefusal()
+    }
+}
+
+extension SealedPageVFS {
+    /// Whether the files `path` names are the ones `membership` says (finding 1): a sealed file's own names are no link
+    /// and have one link (the database file's `-wal` and `-shm` too) and none is a registered store file; a store file
+    /// is no registered sealed file.
+    fileprivate static func identityAdmits(_ path: String, _ membership: SealedMembership) -> Bool {
+        let others = registry.paths(other: membership)
+        switch membership {
+        case .clear:
+            return others.allSatisfy { !FileIdentity.same(path, $0) }
+        case .sealed(_, let role):
+            let names = role == .database ? [path, path + "-wal", path + "-shm"] : [path]
+            return names.allSatisfy(FileIdentity.ownFile) && others.allSatisfy { !FileIdentity.same(path, $0) }
+        }
+    }
+
+    /// The first frame of the WAL beside the database file at `path` (the 4120 bytes after its header), nil when the
+    /// WAL holds none.
+    fileprivate static func firstFrame(ofLogBeside path: String) -> [UInt8]? {
+        guard let handle = FileHandle(forReadingAtPath: path + "-wal") else {
+            return nil
+        }
+        defer { try? handle.close() }
+        guard (try? handle.seek(toOffset: UInt64(SealedLayout.walHeader))) != nil,
+            let frame = try? handle.read(upToCount: SealedLayout.frame), frame.count == SealedLayout.frame
+        else {
+            return nil
+        }
+        return Array(frame)
     }
 }
 
@@ -140,23 +219,43 @@ private final class SealedRegistry: Sendable {
     /// Refused opens.
     private let refusals = Atomic<Int64>(0)
 
-    /// Adds `registration` at `path`; the same sealed key or a second clear registration is allowed.
+    /// Adds `registration` at `path`; the same sealed key or a second clear registration keeps what is there. A
+    /// sealed path must be the file's own (no link, one link) and no registered store file; a store file must not be
+    /// a registered sealed file.
     func add(_ path: String, _ registration: SealedRegistration) throws(SealedPageRegistrationError) {
-        let added = files.withLock { files -> Bool in
+        if case .sealed = registration, !FileIdentity.ownFile(path) {
+            throw .notOwnFile(path: path)
+        }
+        let outcome = files.withLock { files -> SealedPageRegistrationError? in
+            let others = files.filter { $0.key != path }
+            switch registration {
+            case .sealed:
+                for (other, kind) in others {
+                    if case .clear = kind, FileIdentity.same(path, other) {
+                        return .notOwnFile(path: path)
+                    }
+                }
+            case .clear:
+                for (other, kind) in others {
+                    if case .sealed = kind, FileIdentity.same(path, other) {
+                        return .notOwnFile(path: path)
+                    }
+                }
+            }
             switch (files[path], registration) {
             case (nil, _):
                 files[path] = registration
-                return true
+                return nil
             case (.clear, .clear):
-                return true
+                return nil
             case (.sealed(let existing), .sealed(let new)):
-                return existing.key.generation == new.key.generation && existing.key.fingerprint == new.key.fingerprint
+                return existing.key.sameKey(as: new.key) ? nil : .registeredDifferently(path: path)
             case (.clear, .sealed), (.sealed, .clear):
-                return false
+                return .registeredDifferently(path: path)
             }
         }
-        guard added else {
-            throw .registeredDifferently(path: path)
+        if let outcome {
+            throw outcome
         }
     }
 
@@ -172,12 +271,31 @@ private final class SealedRegistry: Sendable {
         }
     }
 
-    /// What an open of `path` with `flags` is: the registered file, or its WAL or rollback journal; nil for anything
-    /// else (temporary, super-journal, unregistered).
+    /// The sealed registration whose WAL or journal `path` names, with the suffix's role.
+    func owner(of path: String, suffix: String) -> SealedFile? {
+        guard path.hasSuffix(suffix) else {
+            return nil
+        }
+        return sealed(String(path.dropLast(suffix.count)))
+    }
+
+    /// The paths of every registration of the other kind than `membership`.
+    func paths(other membership: SealedMembership) -> [String] {
+        files.withLock { files in
+            files.compactMap { path, kind in
+                switch (membership, kind) {
+                case (.clear, .sealed), (.sealed, .clear): path
+                case (.clear, .clear), (.sealed, .sealed): nil
+                }
+            }
+        }
+    }
+
+    /// What an open of `path` with `flags` is: a registered file or its WAL, or a store file's journal; nil for
+    /// anything else (temporary, super-journal, a sealed file's journal, unregistered).
     func membership(path: String, flags: Int32) -> SealedMembership? {
-        let candidates: [(suffix: String, flag: Int32, role: SealedRole)] = [
-            ("", SQLITE_OPEN_MAIN_DB, .database), ("-wal", SQLITE_OPEN_WAL, .wal),
-            ("-journal", SQLITE_OPEN_MAIN_JOURNAL, .journal),
+        let candidates: [(suffix: String, flag: Int32, role: SealedRole?)] = [
+            ("", SQLITE_OPEN_MAIN_DB, .database), ("-wal", SQLITE_OPEN_WAL, .wal), ("-journal", SQLITE_OPEN_MAIN_JOURNAL, nil),
         ]
         guard let match = candidates.first(where: { flags & $0.flag != 0 }), path.hasSuffix(match.suffix) else {
             return nil
@@ -187,7 +305,7 @@ private final class SealedRegistry: Sendable {
             switch files[owner] {
             case nil: nil
             case .clear: .clear
-            case .sealed(let file): .sealed(file, match.role)
+            case .sealed(let file): match.role.map { .sealed(file, $0) }
             }
         }
     }
@@ -367,8 +485,11 @@ private func layerContext(_ vfs: UnsafeMutablePointer<sqlite3_vfs>?) -> LayerCon
     return unsafe appData.assumingMemoryBound(to: LayerContext.self).pointee
 }
 
-/// `xOpen`: opens a registered file (or its WAL or journal) through the base VFS into the inner part of `file`;
-/// refuses everything else.
+/// `xOpen`: opens a registered file (or its WAL, or a store file's journal) through the base VFS into the inner part of
+/// `file`, and refuses everything else (DC 2.8.6). A sealed file's open also checks that its names are its own (no link,
+/// one link) and no store file; a store file's, that it is no sealed file (finding 1). The open of a sealed database
+/// file first deletes a journal found beside it, unread (finding 2), and then checks page 1, or the WAL's first frame
+/// while the file has no pages, under the registered key before SQLite reads anything (finding 4).
 private func layerOpen(
     _ vfs: UnsafeMutablePointer<sqlite3_vfs>?, _ name: sqlite3_filename?, _ file: UnsafeMutablePointer<sqlite3_file>?,
     _ flags: Int32, _ outFlags: UnsafeMutablePointer<Int32>?
@@ -380,11 +501,20 @@ private func layerOpen(
     unsafe file.pointee.pMethods = nil
     unsafe raw.storeBytes(of: nil, toByteOffset: SealedLayoutOfHandle.contextOffset, as: UnsafeMutableRawPointer?.self)
     guard let name = unsafe name else {
-        SealedPageVFS.refuseNameless()
+        SealedPageVFS.countRefusal()
         return SQLITE_CANTOPEN
     }
-    guard let membership = unsafe SealedPageVFS.membership(of: String(cString: name), flags: flags) else {
+    let path = unsafe String(cString: name)
+    guard let membership = SealedPageVFS.membership(of: path, flags: flags), SealedPageVFS.identityAdmits(path, membership)
+    else {
+        SealedPageVFS.countRefusal()
         return SQLITE_CANTOPEN
+    }
+    if case .sealed(let sealed, .database) = membership, FileIdentity.of(path + "-journal") != nil,
+        let delete = unsafe context.base.pointee.xDelete
+    {
+        _ = unsafe delete(context.base, path + "-journal", 1)
+        sealed.countJournalDeleted()
     }
     let inner = unsafe (raw + SealedLayoutOfHandle.innerOffset).assumingMemoryBound(to: sqlite3_file.self)
     let code = unsafe open(context.base, name, inner, flags, outFlags)
@@ -395,24 +525,39 @@ private func layerOpen(
         of: Unmanaged.passRetained(LayerOpenFile(membership: membership)).toOpaque(),
         toByteOffset: SealedLayoutOfHandle.contextOffset, as: UnsafeMutableRawPointer?.self)
     unsafe file.pointee.pMethods = UnsafePointer(context.methods)
+    if case .sealed(let sealed, .database) = membership, let layer = unsafe LayerFile(file),
+        !sealed.admitsOpening(base: unsafe layer.base, firstFrame: SealedPageVFS.firstFrame(ofLogBeside: path))
+    {
+        _ = unsafe layerClose(file)
+        return SQLITE_CANTOPEN
+    }
     return code
 }
 
-/// `xDelete`: forwarded to the base VFS with its own pointer.
+/// `xDelete`: forwarded to the base VFS with its own pointer, except the WAL of a sealed file closed to changes, which
+/// stays (DC 2.8.7, finding 4).
 private func layerDelete(_ vfs: UnsafeMutablePointer<sqlite3_vfs>?, _ name: UnsafePointer<CChar>?, _ syncDir: Int32) -> Int32 {
-    guard let context = unsafe layerContext(vfs), let delete = unsafe context.base.pointee.xDelete else {
-        return SQLITE_IOERR | (10 << 8)
+    guard let context = unsafe layerContext(vfs), let delete = unsafe context.base.pointee.xDelete, let name = unsafe name else {
+        return SealedCode.delete
+    }
+    if SealedPageVFS.registry.owner(of: unsafe String(cString: name), suffix: "-wal")?.refusesChanges == true {
+        return SealedCode.delete
     }
     return unsafe delete(context.base, name, syncDir)
 }
 
-/// `xAccess`: forwarded.
+/// `xAccess`: forwarded, except that a sealed file's rollback journal is answered as absent, so SQLite never plays a
+/// planted journal back into the file (DC 2.8.6, finding 2).
 private func layerAccess(
     _ vfs: UnsafeMutablePointer<sqlite3_vfs>?, _ name: UnsafePointer<CChar>?, _ flags: Int32,
     _ result: UnsafeMutablePointer<Int32>?
 ) -> Int32 {
-    guard let context = unsafe layerContext(vfs), let access = unsafe context.base.pointee.xAccess else {
+    guard let context = unsafe layerContext(vfs), let access = unsafe context.base.pointee.xAccess, let name = unsafe name else {
         return SQLITE_IOERR | (13 << 8)
+    }
+    if SealedPageVFS.registry.owner(of: unsafe String(cString: name), suffix: "-journal") != nil {
+        unsafe result?.pointee = 0
+        return SQLITE_OK
     }
     return unsafe access(context.base, name, flags, result)
 }
@@ -504,7 +649,7 @@ private func layerRead(
     guard let layer = unsafe LayerFile(file), let read = unsafe layer.methods.xRead else {
         return SealedCode.read
     }
-    guard case .sealed(let sealed, let role) = unsafe layer.context.membership, role != .journal else {
+    guard case .sealed(let sealed, let role) = unsafe layer.context.membership else {
         return unsafe read(layer.inner, buffer, amount, offset)
     }
     guard let buffer = unsafe buffer, amount >= 0 else {
@@ -541,8 +686,6 @@ private func layerWrite(
     var bytes = unsafe Array(UnsafeRawBufferPointer(start: data, count: Int(amount)))
     defer { SealedBuffer.wipe(&bytes) }
     switch unsafe sealed.write(role: role, offset: offset, bytes: bytes, base: layer.base) {
-    case .forward:
-        return unsafe write(layer.inner, data, amount, offset)
     case .refuse(let code):
         return code
     case .writes(let writes):
@@ -559,7 +702,16 @@ private func layerWrite(
 /// `xTruncate`: forwarded.
 private func layerTruncate(_ file: UnsafeMutablePointer<sqlite3_file>?, _ size: sqlite3_int64) -> Int32 {
     guard let layer = unsafe LayerFile(file), let truncate = unsafe layer.methods.xTruncate else {
-        return SQLITE_IOERR | (6 << 8)
+        return SealedCode.truncate
+    }
+    if case .sealed(let sealed, let role) = unsafe layer.context.membership {
+        guard !sealed.refusesChanges else {
+            sealed.countRefusedWrite()
+            return SealedCode.truncate
+        }
+        if role == .wal {
+            sealed.forgetPendingFrames()
+        }
     }
     return unsafe truncate(layer.inner, size)
 }
@@ -567,7 +719,10 @@ private func layerTruncate(_ file: UnsafeMutablePointer<sqlite3_file>?, _ size: 
 /// `xSync`: forwarded.
 private func layerSync(_ file: UnsafeMutablePointer<sqlite3_file>?, _ flags: Int32) -> Int32 {
     guard let layer = unsafe LayerFile(file), let sync = unsafe layer.methods.xSync else {
-        return SQLITE_IOERR | (4 << 8)
+        return SealedCode.sync
+    }
+    if case .sealed(let sealed, _) = unsafe layer.context.membership, sealed.refusesChanges {
+        return SealedCode.sync
     }
     return unsafe sync(layer.inner, flags)
 }
@@ -608,18 +763,31 @@ private func layerCheckReservedLock(_ file: UnsafeMutablePointer<sqlite3_file>?,
     return unsafe check(layer.inner, result)
 }
 
-/// `xFileControl`: forwarded, except that a sealed file's memory-map limit is always set to 0, so SQLite reads its
-/// pages through `xRead` (DC 2.8.6); the argument of `SQLITE_FCNTL_MMAP_SIZE` is one `sqlite3_int64`.
+/// `xFileControl`: forwarded, except for a sealed file: its memory-map limit is always set to 0, so SQLite reads its
+/// pages through `xRead`, and its WAL is never kept after the last close (DC 2.8.6). The argument of
+/// `SQLITE_FCNTL_MMAP_SIZE` is one `sqlite3_int64`, that of `SQLITE_FCNTL_PERSIST_WAL` one `int`.
 private func layerFileControl(
     _ file: UnsafeMutablePointer<sqlite3_file>?, _ operation: Int32, _ argument: UnsafeMutableRawPointer?
 ) -> Int32 {
     guard let layer = unsafe LayerFile(file), let control = unsafe layer.methods.xFileControl else {
         return SQLITE_NOTFOUND
     }
-    if operation == SQLITE_FCNTL_MMAP_SIZE, case .sealed = unsafe layer.context.membership, let argument = unsafe argument {
-        unsafe argument.storeBytes(of: sqlite3_int64(0), as: sqlite3_int64.self)
+    guard case .sealed = unsafe layer.context.membership, let argument = unsafe argument else {
+        return unsafe control(layer.inner, operation, argument)
     }
-    return unsafe control(layer.inner, operation, argument)
+    switch operation {
+    case SQLITE_FCNTL_MMAP_SIZE:
+        unsafe argument.storeBytes(of: sqlite3_int64(0), as: sqlite3_int64.self)
+        return unsafe control(layer.inner, operation, argument)
+    case SQLITE_FCNTL_PERSIST_WAL:
+        // The WAL and `-shm` go at the last clean close (finding 3): persistence is set off and reported off.
+        unsafe argument.storeBytes(of: Int32(0), as: Int32.self)
+        let code = unsafe control(layer.inner, operation, argument)
+        unsafe argument.storeBytes(of: Int32(0), as: Int32.self)
+        return code
+    default:
+        return unsafe control(layer.inner, operation, argument)
+    }
 }
 
 /// `xSectorSize`: forwarded.
@@ -630,12 +798,17 @@ private func layerSectorSize(_ file: UnsafeMutablePointer<sqlite3_file>?) -> Int
     return unsafe sectorSize(layer.inner)
 }
 
-/// `xDeviceCharacteristics`: forwarded.
+/// `xDeviceCharacteristics`: forwarded; a sealed file also reports power-safe overwrite, so SQLite never pads or
+/// splits a WAL frame at the sync point (finding 10).
 private func layerDeviceCharacteristics(_ file: UnsafeMutablePointer<sqlite3_file>?) -> Int32 {
     guard let layer = unsafe LayerFile(file), let characteristics = unsafe layer.methods.xDeviceCharacteristics else {
         return 0
     }
-    return unsafe characteristics(layer.inner)
+    let own = unsafe characteristics(layer.inner)
+    guard case .sealed = unsafe layer.context.membership else {
+        return own
+    }
+    return own | SQLITE_IOCAP_POWERSAFE_OVERWRITE
 }
 
 /// `xShmMap`: forwarded (the WAL index is the base VFS's shared memory; it holds no page content, DC 2.8.6).

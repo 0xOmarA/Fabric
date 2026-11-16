@@ -64,7 +64,8 @@ internal import SQLite3
             } catch {
                 throw SQLiteFailure(extendedCode: SQLITE_CANTOPEN, systemError: .none, message: "the sealed-page layer did not install")
             }
-            status = unsafe sqlite3_open_v2(path, &opened, mode.flags, SealedPageVFS.name)
+            // No link anywhere in the path (DC 2.8.6, finding 1); an attached file inherits the flag.
+            status = unsafe sqlite3_open_v2(path, &opened, mode.flags | SQLITE_OPEN_NOFOLLOW, SealedPageVFS.name)
         }
         guard let handle = unsafe opened else {
             throw SQLiteFailure(extendedCode: status, systemError: .none, message: "sqlite3_open_v2 returned no handle")
