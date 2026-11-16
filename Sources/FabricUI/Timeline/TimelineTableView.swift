@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 
 /// The timeline's table (ES 1.8.5): view-based, one column, row views that draw everything (each with one cell view that
 /// exists only for Accessibility, `TimelineRowCell`), variable row heights that are always a cache lookup, and no
@@ -120,10 +121,43 @@ package final class TimelineTableView: NSTableView {
         return message.menu(for: event)
     }
 
-    /// Lets what floats over the rows follow them once they are tiled.
+    /// Puts every row view on its row, then lets what floats over the rows follow them once they are tiled.
     package override func tile() {
         super.tile()
+        placeRowViews()
         onTile()
+    }
+
+    /// Lays the rows out, then puts every row view on its row.
+    package override func layout() {
+        super.layout()
+        placeRowViews()
+    }
+
+    /// How many row views were found off their row and put back on it, since the table was made (tests and diagnostics).
+    package private(set) var rowViewsPutBack = 0
+
+    /// Puts every loaded row view on its row's rectangle (owner's report 2026-11-16). After an update that takes a row
+    /// above the rows on screen out and puts one of another height back in its place (a message deleted there becoming
+    /// its removal line, a day divider or a folded line that history arriving above gives a new identity), AppKit can
+    /// leave every row view on screen below that row at its old place, and its next layout pass keeps them there: a blank
+    /// band where the shift begins and the newest message drawn below the end of the transcript, out of reach of any
+    /// scroll, until the conversation is opened again. A row view is always exactly its row's rectangle here, so one off
+    /// it is put back, and the moves are counted and logged with no content.
+    private func placeRowViews() {
+        var moved = 0
+        enumerateAvailableRowViews { view, row in
+            let rect = self.rect(ofRow: row)
+            if view.frame != rect {
+                view.frame = rect
+                moved += 1
+            }
+        }
+        guard moved > 0 else {
+            return
+        }
+        rowViewsPutBack += moved
+        Log.ui.notice("the timeline put \(moved, privacy: .public) row views back on their rows")
     }
 
     /// Records keyboard focus arriving.
