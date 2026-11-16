@@ -281,6 +281,16 @@ package final class AccountSession {
             self.applyStanding(of: model)
         }
         settings.followHeldHealth(of: health)
+        // The account's rings follow its standing at once: a lock, a suspension, an ended sign-in or a lost network path
+        // takes away or disables what the ring mirror, the header's Join and Window › Answer Call offer (`RingResponse`).
+        let coordinator = calls.coordinator
+        coordinator.update(health.ringStanding)
+        health.ringStandingChanged = { [weak health, weak coordinator] in
+            guard let health else {
+                return
+            }
+            coordinator?.update(health.ringStanding)
+        }
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }

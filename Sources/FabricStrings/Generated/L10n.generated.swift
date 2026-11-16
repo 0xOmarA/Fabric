@@ -702,6 +702,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of a call control that is disabled until the call connects.
     case callAvailableOnConnect
 
+    /// Help text of a ringing call's Join that is disabled while the account is offline: no answer can be sent then (DESIGN 3.25.3).
+    case callOfflineReason
+
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
 
@@ -5637,6 +5640,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAvailableOnConnect:
             L10nTemplate(segments: [
                 .literal("Available when the call connects"),
+            ])
+        case .callOfflineReason:
+            L10nTemplate(segments: [
+                .literal("You're offline, so the call can't be answered"),
             ])
         case .callAnotherCallReason:
             L10nTemplate(segments: [
@@ -13640,6 +13647,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAvailableOnConnect(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAvailableOnConnect, arguments: [])
+    }
+
+    /// Help text of a ringing call's Join that is disabled while the account is offline: no answer can be sent then (DESIGN 3.25.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callOfflineReason(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callOfflineReason, arguments: [])
     }
 
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.

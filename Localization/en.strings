@@ -768,6 +768,9 @@
 /* Help text of a call control that is disabled until the call connects. */
 "callAvailableOnConnect" = "Available when the call connects";
 
+/* Help text of a ringing call's Join that is disabled while the account is offline: no answer can be sent then (DESIGN 3.25.3). */
+"callOfflineReason" = "You're offline, so the call can't be answered";
+
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
 

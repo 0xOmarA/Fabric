@@ -115,6 +115,8 @@ nonisolated enum CallStrings {
     static var heldReason: String { L10n.callHeldReason() }
     /// The help text of a control disabled until the call connects.
     static var availableOnConnect: String { L10n.callAvailableOnConnect() }
+    /// The help text of a ringing call's Join while the account is offline.
+    static var offlineReason: String { L10n.callOfflineReason() }
     /// The help text of Call Back while another call of the account rings or is under way.
     static var anotherCallReason: String { L10n.callAnotherCallReason() }
     /// Help text of the screen share control while a share starts.
