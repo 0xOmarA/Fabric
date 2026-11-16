@@ -152,6 +152,20 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// Whether Delete can still take it back with nothing reaching the server (`OutgoingWithdrawal`): the waiting row offers
     /// Delete only while it can (DESIGN 3.12.3).
     package var withdrawal = OutgoingWithdrawal.possible
+    /// Whether the person's Delete of it was refused because it may already have been sent (DESIGN 3.12.3): its row says
+    /// so, and it offers no Delete, until it leaves the queue.
+    package var deleteRefused = DeleteRefusal.none
+    /// The held room act this row stands for (an invitation, a setting, a join made offline that waited an hour), nil
+    /// for a send: its row says what it was and that it was not done (DESIGN 3.12.3).
+    package var heldAct: HeldAct?
+}
+
+/// Whether a Delete of a waiting message was refused.
+nonisolated package enum DeleteRefusal: Sendable, Hashable {
+    /// None was.
+    case none
+    /// The queue refused it: the message may already have been sent.
+    case tooLate
 }
 
 /// One person whose changed identity holds an own message back, as its failure line names them (DESIGN 3.12.2, C69).

@@ -231,7 +231,7 @@ package final class AccountSession {
         let receiptSwitches = services.conversations, receiptAccount = surface.key
         actions = RoomActions(
             user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
-            sends: surface.sends, owner: surface.owner,
+            sends: surface.sends, owner: surface.owner, inbox: surface.inbox,
             conversationReceipts: { room in receiptSwitches.value(.readReceipts, of: room, account: receiptAccount) })
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
@@ -282,6 +282,7 @@ package final class AccountSession {
             self?.announce(filter.announcement)
         }
         list.show(listModel)
+        followHeldConversations()
         followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
@@ -422,6 +423,52 @@ package final class AccountSession {
                 await self?.readServerFacts(readers)
             }
         }
+    }
+
+    /// The new conversations held for want of a connection, as the list's top shows them (DESIGN 3.12.3), oldest first.
+    private(set) var heldConversations: [HeldConversation] = []
+
+    /// Keeps the list's top showing the held new conversations: read at start and at every change of the queue (a hold,
+    /// a Send Now, a removal), each named by its people as the account's member events name them. It subscribes before its
+    /// first read.
+    private func followHeldConversations() {
+        let subscription = surface.feed.subscribe([.outgoing])
+        let readers = surface.readers
+        tasks.spawn { [weak self] in
+            await self?.readHeldConversations(readers)
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await self?.readHeldConversations(readers)
+            }
+        }
+    }
+
+    /// Reads the held new conversations and their people's names, and shows them.
+    private func readHeldConversations(_ readers: ReaderPool) async {
+        let read: [HeldConversationLine]
+        do {
+            read = try await readers.read { snapshot throws(StoreFailure) -> [HeldConversationLine] in
+                var lines: [HeldConversationLine] = []
+                for held in try HeldConversations.all(in: snapshot) {
+                    var names: [String] = []
+                    for person in held.people {
+                        let stored = try StoredMemberNames.profile(of: person, preferring: nil, in: snapshot)
+                        if case .named(let named) = stored.name, let name = RoomCopy.profileName(.found(named)) {
+                            names.append(name)
+                        } else {
+                            names.append(person.rawValue)
+                        }
+                    }
+                    lines.append(HeldConversationLine(held: held, names: names))
+                }
+                return lines
+            }.value
+        } catch {
+            Log.ui.error("the held new conversations could not be read: \(cases: error)")
+            return
+        }
+        heldConversations = read.map { line in line.held }
+        list.showHeld(read.map { line in ListFormatter.localizedString(byJoining: line.names) })
     }
 
     /// Shows the people's presence on the list's one-to-one rows (C29, C34), as Slack's DM rows, and follows each report;
@@ -1348,4 +1395,12 @@ package final class SessionListView {
         case .mentions: return current
         }
     }
+}
+
+/// A held new conversation and the names of its people, as one read gives them.
+private struct HeldConversationLine: Sendable {
+    /// The held conversation.
+    let held: HeldConversation
+    /// Its people's names, in its order.
+    let names: [String]
 }

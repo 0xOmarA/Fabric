@@ -723,9 +723,9 @@ package final class TimelineRowView: NSTableRowView {
             }
             button.attributedTitle = NSAttributedString(
                 string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
-            // Delete on a message's held reaction, edit or deletion removes that, never the message: its plain title.
-            let deletesMessage = inline.action == .deleteUnsent && configuration.map { SendingFixes.heldWords(of: $0.item) == nil } ?? true
-            button.setVoiceOverLabel(deletesMessage ? L10n.timelineFixDeleteMessage() : inline.title)
+            // Delete on a held reaction, edit, deletion or room act removes that, never a message: its plain title.
+            let title = configuration.map { SendingFixes.title(of: inline.action, on: $0.item) } ?? inline.title
+            button.setVoiceOverLabel(inline.action == .deleteUnsent ? title : inline.title)
             button.frame = inline.frame
             button.isHidden = false
         }
@@ -945,7 +945,8 @@ package final class TimelineRowView: NSTableRowView {
 
     /// A menu item that performs `action` on the row.
     private func menuItem(for action: TimelineRowAction) -> NSMenuItem {
-        let entry = NSMenuItem(title: action.title, action: #selector(menuAction(_:)), keyEquivalent: "")
+        let title = configuration.map { SendingFixes.title(of: action, on: $0.item) } ?? action.title
+        let entry = NSMenuItem(title: title, action: #selector(menuAction(_:)), keyEquivalent: "")
         entry.target = self
         entry.representedObject = TimelineMenuAction(action: action)
         return entry
@@ -995,7 +996,7 @@ package final class TimelineRowView: NSTableRowView {
             return nil
         }
         var actions = TimelineRowAction.available(for: configuration.item, in: configuration.context).map { action in
-            NSAccessibilityCustomAction(name: action.title) { [weak self] in
+            NSAccessibilityCustomAction(name: SendingFixes.title(of: action, on: configuration.item)) { [weak self] in
                 self?.perform(action)
                 return true
             }

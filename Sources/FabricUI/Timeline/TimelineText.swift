@@ -43,7 +43,7 @@ nonisolated package enum TimelineText {
         case .boundary(.visibilityLimit): L10n.timelineHistoryHidden()
         case .daySeparator(let separator): DayDividerLabel.text(of: separator, today: context.today, locale: context.locale)
         case .readMarker: L10n.timelineReadMarker()
-        case .outgoing(let echo): echo.body?.revealForDisplay() ?? L10n.timelineSending()
+        case .outgoing(let echo): echo.heldAct.map(HeldActWords.text(of:)) ?? echo.body?.revealForDisplay() ?? L10n.timelineSending()
         }
     }
 

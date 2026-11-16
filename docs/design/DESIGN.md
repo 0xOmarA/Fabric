@@ -11530,7 +11530,10 @@ What changed from revision 2:
   chip of the row, along the chip's bottom edge. The composer's upload row (3.11.8) shows the same transfers. Both
   read the echo's `uploading(done, total)`, which the timeline model keeps live from the process's transfer board
   (ES 1.3.8, CR-W13-162).
-- **Elsewhere.** A failure the user is not looking at shows as the red `exclamationmark.circle.fill` in the sidebar
+- **Elsewhere.** A held message, reaction, edit or deletion counts as not delivered here as a failed one does (the room's
+  send queue reads `failed`), and the Dock's Not Delivered item opens the held message's own row, or the message a held
+  reaction, edit or deletion belongs to.
+  A failure the user is not looking at shows as the red `exclamationmark.circle.fill` in the sidebar
   row's trailing slot [C34], in the row preview of standard density [C34] with the failure line's words, in the
   `responseNotSent` notification (PN) [S27] and in the Dock menu's "Not Delivered" section [S28].
 
@@ -11542,6 +11545,8 @@ What changed from revision 2:
 | `waiting(Prerequisite)` | the pending look after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | | never red |
 | `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the delivery row stays plain text with the sentence under it, and the message's accessibility label carries W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
 | Held: it waited for a connection for an hour of wall-clock time since the act, across quits and sleeps (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act |
+| Waiting behind a held one: a message, reaction, edit or deletion queued after a held message or a held room act of the room (`behindHeld`) | the pending look after 2 s | "Waiting for the message before it", or "Waiting for the change before it" behind a held room act | | never red; it keeps the room's order and goes once the held one is sent, done or deleted. It is held itself only if its own hour passed while no connection was known to work; an hour that passed while the connection worked (it waited behind the held one) does not hold it |
+| A held room act (audit row 14): an invitation, a removal, a ban, a join, a leave, a room setting, a room document (pins, who may do what), the room's picture or an administration act, made offline and still unsent an hour later (`HeldActs`) | a row of its own at the conversation's end, the account's name row, its text saying what it was ("Invite @ava:example.org", "Change the topic") | (the failure line) | "Not done. There was no connection for over an hour."; inline Try Again, then Delete; "May not be done. …" when a request of it may have reached the server before the connection went; "Not done, and it can't be done any more." with Delete alone once the account is no longer in the room as the act needs | first item "Fabric held this. It's done only if you choose Try Again."; Try Again does it once more with a new hour; Delete removes it and it is never done; Delete is named "Delete" (it is no message). Only acts made in a conversation show here; a room created offline, a profile edit and the profile picture have no line yet |
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
 | `sent` | normal | "Delivered 9:14 AM" (accepted by your server), then 3.10's Seen by | | |
 | A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | no line under any message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
@@ -11568,7 +11573,9 @@ What changed from revision 2:
   the fix menu and those items are absent. A message still waiting to be sent (`queued`, `waiting`, `sending`) has
   "Delete message" last in its menu, in `destructive`, and Delete Message among its VoiceOver actions, while nothing of
   it can have left this Mac (`OutgoingWithdrawal`): it leaves the queue at once and nothing reaches the server. A file
-  still uploading keeps Cancel Upload in its place.
+  still uploading keeps Cancel Upload in its place. A Delete the queue refuses (a request of the message started in the
+  instant between the menu and the click) says so under the row in grey, "Too late to delete: it may already have been
+  sent.", with no glyph and no control, and the row offers no Delete again until it leaves the queue.
 - Messages queued behind a failed one keep "Sending…" or their waiting reason until it is retried or deleted (ES C54). A
   message waiting for the network never turns Not delivered; after an hour without a connection it is held ("Not
   sent", the table's held row) and goes only through Send Now. Try Again returns a row to "Sending…" and then, once the
@@ -20588,7 +20595,7 @@ to be replaced by measurement:
 
 | Part | Estimate |
 |------|----------|
-| Renders in the full matrix (5.3) | about 2,000: the 248 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 992 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
+| Renders in the full matrix (5.3) | about 2,000: the 250 states of set A's 21 tables (5.3) in the four appearances (sets A and C, 1,000 renders), plus about 1,030 counted from 5.3's table: set F about 430 (the 43 list states of [S4] and [S5] at five list sizes, light and dark), set E about 270 (the 67 states of [S8], [S9], [S11] and the search preview at three steps in light and one in dark), set R about 170 (one per primary capture of 5.6), set B 84 (6 states, 7 window sizes, light and dark), set D about 26, and sets G to K and V about 50 |
 | Main-thread time per render: layout, two cache passes, sRGB conversion, sidecar, audits | target 1 s |
 | Full matrix on one main thread | about 75 minutes |
 | Full matrix in 8 shards (separate `swift test` processes, `--filter` by surface, through the machine's test queue) | about 10 minutes of wall time |
@@ -20868,7 +20875,7 @@ A state table of section 3 is one whose rows are states a surface draws: its fir
 the name of the state it lists (3.6.4's server search progress, 3.8.3's shield cases, 3.8.6's focus states, 3.11.6's
 composer modes, 3.12.2's outgoing phases, 3.14.9's verification steps, 3.15.5's room states, 3.25.1's call states and
 3.30.5's departure outcomes). The pointer tables (a "Specified in" column) list states specified elsewhere. That makes
-21 tables of 248 rows (`SetAStates`, CR-W14-58).
+21 tables of 250 rows (`SetAStates`, CR-W14-58).
 
 The component gallery (W14.1's `ComponentGallery` and `GalleryRenderer`, 2.1) renders every state of every component
 of 2.11, C28 to C70, in the four appearances, plus Reduce Transparency and the inactive window for every component

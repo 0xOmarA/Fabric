@@ -94,6 +94,8 @@ package final class TimelineModel: Observable {
     private var storedShownFromUnverifiedDevices: Set<EventId> = []
     /// The echoes as the last echo read gave them, each with the phase its row records.
     private var recordedEchoes: [OutgoingEchoItem] = []
+    /// The items whose Delete the queue refused (`noteRefusedDelete(_:)`), kept while they are in the queue.
+    private var refusedDeletes: Set<TransactionId> = []
     /// The main timeline's uploads into the room's threads as the last echo read gave them: sent from the conversation
     /// card (Reply in Thread), they show in no row of this timeline but in its card's upload pill.
     private var recordedThreadUploads: [OutgoingEchoItem] = []
@@ -979,6 +981,15 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// Notes that the queue refused the person's Delete of `transaction` because it may already have been sent: its row
+    /// says so and offers no Delete until it leaves the queue, and the echoes are read again at once.
+    package func noteRefusedDelete(_ transaction: TransactionId) {
+        refusedDeletes.insert(transaction)
+        tasks.spawn { [weak self] in
+            await self?.refreshEchoes()
+        }
+    }
+
     /// Reads the echoes and shows them unless a later read was shown first; while one is blocked by the trust policy,
     /// reads who it waits for too.
     private func refreshEchoes() async {
@@ -990,7 +1001,16 @@ package final class TimelineModel: Observable {
         } catch {
             return
         }
-        let records = items.filter(isInThisTimeline).compactMap(Self.echo)
+        refusedDeletes.formIntersection(items.map(\.transaction))
+        let refused = refusedDeletes
+        let records = items.filter(isInThisTimeline).compactMap(Self.echo).map { echo in
+            var echo = echo
+            if refused.contains(echo.transaction) {
+                echo.deleteRefused = .tooLate
+                echo.withdrawal = .tooLate
+            }
+            return echo
+        }
         let threadUploads =
             thread == .main
             ? items.filter { $0.thread != .main && cardSends.contains($0.transaction) }.compactMap(Self.echo).filter { Self.isUploading($0.phase) } : []
@@ -1208,7 +1228,16 @@ package final class TimelineModel: Observable {
             echo.placement = MessagePlacement.of(outgoing: item.content)
             echo.withdrawal = item.withdrawal
             return echo
-        case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
+        case .stateChange:
+            // A room act held for want of a connection: its line in the conversation where it was made.
+            guard let act = item.heldAct else {
+                return nil
+            }
+            var echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: nil, phase: item.phase, queue: item.queue)
+            echo.heldAct = act
+            echo.withdrawal = item.withdrawal
+            return echo
+        case .reaction, .edit, .redaction, .callSignal, .verification:
             return nil
         }
     }

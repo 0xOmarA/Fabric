@@ -236,6 +236,9 @@ nonisolated package enum TimelineRowMetrics {
         guard case .outgoing(let echo) = item.content else {
             return false
         }
+        if case .tooLate = echo.deleteRefused {
+            return true
+        }
         return SendingState(echo).isFailure
     }
 
