@@ -39,7 +39,7 @@ struct ThreadsTabKeysCompositionTests {
         tab.table.selectRowIndexes(IndexSet(integer: roots[0]), byExtendingSelection: false)
 
         // Act
-        var passed: [Int] = []
+        var passed: [Int] = [tab.table.selectedRow]
         for _ in 0..<(tab.rows.count + 2) {
             tab.table.keyDown(with: try Self.key(125))
             passed.append(tab.table.selectedRow)

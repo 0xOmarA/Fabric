@@ -23,7 +23,8 @@ struct ThreadsTabEmptyCompositionTests {
             scene.transport.answer(.get, Self.threadsPath, status: 200, body: #"{"chunk":[]}"#)
         }
         await open.waitUntilOwned()
-        try await open.showRoomWithRows(open.rooms[0])
+        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle { open.window.header.content?.conversation == open.rooms[0].rawValue }
 
         // Act
         open.window.perform(.threads)
