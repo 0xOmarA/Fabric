@@ -42,7 +42,7 @@ extension MainWindowController {
             guard let self, let composer, let anchor, composer.model.room == room else {
                 return
             }
-            let picker = StickerPickerController(content: content(set), images: session.inlineImages, presentation: self.parts.presentation)
+            let picker = StickerPickerController(content: content(set), images: self.inlineImages, presentation: self.parts.presentation)
             picker.onChoose = { [weak self, weak composer] sticker in
                 guard let composer else {
                     return
@@ -165,7 +165,7 @@ extension MainWindowController {
                     ManagedPack(id: reference.id, state: .unavailable)
                 }
             }
-            let sheet = ManagePacksViewController(packs: rows, images: session.inlineImages)
+            let sheet = ManagePacksViewController(packs: rows, images: self.inlineImages)
             sheet.onRemove = { id in
                 ui.spawn { _ in
                     if await packs.stopUsingEverywhere(id) == .failed {

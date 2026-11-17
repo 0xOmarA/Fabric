@@ -31,8 +31,9 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     /// Told the index of a suggestion a click or an Accessibility press chose (VoiceOver, Voice Control, Switch Control),
     /// which accepts it as Tab or Return accepts the selected one.
     package var onChoose: (Int) -> Void = { _ in }
-    /// Where a custom emoji row reads its pack image; none leaves the picture empty.
-    package var images: (any InlineImageSource)?
+    /// Where a custom emoji row reads its pack image, held weakly as the composer's field holds it; none leaves the picture
+    /// empty.
+    package weak var images: (any InlineImageSource)?
     /// The pack images the shown rows subscribed to, ended when the rows change.
     private var imageTokens: [MediaInterestToken] = []
     /// The line under the list in an encrypted conversation while it lists pack images (C58), shown when set.

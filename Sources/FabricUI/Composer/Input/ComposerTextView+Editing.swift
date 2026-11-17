@@ -47,8 +47,17 @@ extension ComposerTextView {
         loadEmoteImages()
     }
 
+    /// Ends every emote image subscription of the field: its composer is let go (`ComposerController`'s deinit), and the
+    /// field itself may outlive it.
+    package func releaseEmoteImages() {
+        if let images = emoteImages {
+            emoteTokens.values.forEach(images.release)
+        }
+        emoteTokens = [:]
+    }
+
     /// Asks `emoteImages` for the image of every emote in the text that has none yet, once per image; each image that
-    /// arrives is drawn at once. The subscriptions last as long as the field.
+    /// arrives is drawn at once. The subscriptions last until the composer is let go (`releaseEmoteImages()`).
     package func loadEmoteImages() {
         guard let images = emoteImages, let storage else {
             return

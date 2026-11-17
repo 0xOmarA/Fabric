@@ -52,8 +52,10 @@ package final class ComposerTextView: NSTextView {
     /// which the controller only hears of once committed.
     package var contentChanged: @MainActor () -> Void = {}
     /// Where the custom emotes in the text read their images (the account's media repository); none draws each as a
-    /// quiet square.
-    package var emoteImages: (any InlineImageSource)?
+    /// quiet square. Held weakly: AppKit can keep a text view after its composer, window and account session are gone
+    /// (a quit window's field outlived them all, 2026-11-17), and the field must never keep the session's source, its
+    /// repository and its reads alive with it; the session holds the source while it lives.
+    package weak var emoteImages: (any InlineImageSource)?
     /// The image subscriptions of the emotes shown, by image.
     var emoteTokens: [MxcUri: MediaInterestToken] = [:]
     /// The image elements VoiceOver reads the emotes of the text by, one per emote kept for the field's life.

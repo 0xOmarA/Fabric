@@ -154,9 +154,11 @@ package final class ComposerController: NSObject {
         autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
     }
 
-    /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go.
+    /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go; its
+    /// field's emote images are released, since AppKit may keep the field longer.
     isolated deinit {
         keepDraftNow()
+        textView.releaseEmoteImages()
     }
 
     /// Starts a reply to `event`, in the main timeline or within the composer's own thread. A reply in any other thread
