@@ -531,7 +531,9 @@ private struct MessageAssembler {
         let replyTo = try? relation?["m.in_reply_to"]?.decode(EventId.self, at: "event_id")
         let threadRoot = relationType == "m.thread" ? try? relation?.decode(EventId.self, at: "event_id") : nil
         guard event.redaction == .none else {
-            guard ["m.room.message", "m.room.encrypted", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"].contains(event.type.rawValue) else {
+            guard ["m.room.message", "m.room.encrypted", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"].contains(event.type.rawValue),
+                try !RelationsRead.changedAnother(event.nid, in: snapshot)
+            else {
                 return nil
             }
             return try base(event, kind: .deleted, text: nil, replyTo: nil, threadRoot: nil, decryption: nil, media: nil, mentions: false, in: snapshot)
