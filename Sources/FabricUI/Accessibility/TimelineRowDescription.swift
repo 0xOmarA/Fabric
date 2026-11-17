@@ -203,7 +203,7 @@ package struct TimelineRowDescription {
             return LocationCard.spoken(location, locale: context.locale)
         }
         if case .poll(let poll) = content {
-            return PollCard(item: poll, voting: PollCard.voting(of: poll, context: context)).spoken
+            return PollCard(item: poll, voting: PollCard.voting(of: poll, context: context), locale: context.locale).spoken
         }
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)

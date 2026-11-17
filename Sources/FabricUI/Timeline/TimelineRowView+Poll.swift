@@ -197,7 +197,7 @@ extension TimelineRowView {
         guard let configuration, case .poll(let poll) = configuration.item.content else {
             return []
         }
-        let card = PollCard(item: poll, voting: PollCard.voting(of: poll, context: configuration.context))
+        let card = PollCard(item: poll, voting: PollCard.voting(of: poll, context: configuration.context), locale: configuration.context.locale)
         return card.voteActions.map { vote in
             NSAccessibilityCustomAction(name: vote.title) { [weak self] in
                 self?.interact(.vote(vote.selections), anchor: nil)

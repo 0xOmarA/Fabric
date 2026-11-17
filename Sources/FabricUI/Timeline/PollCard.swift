@@ -23,7 +23,7 @@ package import AppKit
 /// voting is denied they are display only, with no empty marks, and the card has no vote actions.
 ///
 /// ```swift
-/// let card = PollCard(item: poll, voting: PollCard.voting(of: poll, context: context))
+/// let card = PollCard(item: poll, voting: PollCard.voting(of: poll, context: context), locale: context.locale)
 /// card.draw(top: 30, textWidth: 520, into: &drawing)
 /// ```
 nonisolated package struct PollCard: Equatable {
@@ -55,12 +55,15 @@ nonisolated package struct PollCard: Equatable {
     /// Whether the card offers End Poll… (its sender, or a member who may remove other people's messages, where the room
     /// takes the end): the same answer as the message menu's item.
     package let ending: PollEnding
+    /// The locale an answer's share is written in: the timeline's, never the Mac's own.
+    package let locale: Locale
 
-    /// The card of `item` with `voting`, offering End Poll… as `ending` says.
-    package init(item: PollItem, voting: PollVoting, ending: PollEnding = .notOffered) {
+    /// The card of `item` with `voting`, offering End Poll… as `ending` says, its shares written in `locale`.
+    package init(item: PollItem, voting: PollVoting, ending: PollEnding = .notOffered, locale: Locale) {
         self.item = item
         self.voting = voting
         self.ending = ending
+        self.locale = locale
     }
 
     /// Whether the message menu offers End Poll… on `item` in a row of `context`, and so the card does.
@@ -246,7 +249,7 @@ nonisolated package struct PollCard: Equatable {
         }
         let votes = votes(of: answer)
         let total = max(item.tally?.voters ?? 0, 1)
-        let share = (Double(votes) / Double(total)).formatted(.percent.precision(.fractionLength(0)))
+        let share = (Double(votes) / Double(total)).formatted(.percent.precision(.fractionLength(0)).locale(locale))
         return L10n.a11yPollAnswerResult(count: votes, share: share)
     }
 

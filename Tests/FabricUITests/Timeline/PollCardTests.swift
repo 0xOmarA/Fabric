@@ -277,6 +277,23 @@ struct PollCardTests {
         #expect(MessageMenu.groups(of: [.endPoll]).flatMap { $0 }.map(\.title) == ["End Poll…"])
     }
 
+    /// An answer's share is written in the timeline's locale, not the Mac's: Egyptian Arabic's digits and percent sign
+    /// under an `ar_EG` timeline, which no English Mac would give.
+    @Test func theShareIsWrittenInTheTimelinesLocale() throws {
+        // Arrange
+        let item = try Self.poll(tally: Self.tally([1, 2, 0]))
+        let arabic = Locale(identifier: "ar_EG")
+        let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: arabic, room: try Self.room())
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 400, context: context, reveal: .resting)
+
+        // Assert
+        let share = (2.0 / 3.0).formatted(.percent.precision(.fractionLength(0)).locale(arabic))
+        #expect(share != "67%")
+        #expect(drawing.pollOptions[1].result?.contains(share) == true, "\(drawing.pollOptions[1].result ?? "")")
+    }
+
     /// While results show, each answer draws its first three voters' 16 pt faces, the latest first, 4 pt apart and ending
     /// 6 pt before its count, and the timeline's pictures include theirs; an open undisclosed poll draws none and wants
     /// none. The row shows the faces above the answers' buttons, so a click on a face never votes, even for a button the
