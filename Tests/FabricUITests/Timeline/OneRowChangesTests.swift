@@ -84,4 +84,43 @@ struct OneRowChangesTests {
             #expect(after.map { if case .redacted = $0.content { true } else { false } } == true)
         }
     }
+
+    /// A replacement above the rows on screen: the account's own sent message, named by its transaction, scrolled
+    /// above the viewport by newer messages and then deleted, becomes its removal line, a row of another kind and
+    /// height. Every row on screen keeps its view, its configuration and its pixels where it now sits, and every loaded
+    /// row view lies on its row after each frame (the transcript puts row views back after an update, `placeRowViews`).
+    @Test func deletingTheOwnSentMessageAboveTheScreenLeavesEveryRowViewOnItsRow() async throws {
+        // Arrange
+        let rig = try await SendRig.make()
+        _ = try await rig.send(order: .answerFirst)
+        try await rig.store.sync((0..<20).map { index in
+            ListsMessage("$newer\(index)", in: SendKeepsRowsTests.room, from: ListsStore.alice, body: "newer \(index)", at: SendKeepsRowsTests.now.milliseconds + Int64(index + 1) * 1_000)
+        })
+        _ = await rig.drive("newer messages") { rig.window.timeline.displayed.contains { $0.shownEvent?.rawValue == "$newer19" } }
+        let sentRow = TimelineRowID.item(.outgoing(rig.transaction))
+        let index = try #require(rig.window.timeline.index(of: sentRow))
+        let viewport = rig.window.timeline.scrollView.contentView.documentVisibleRect
+        let above = rig.window.timeline.table.rect(ofRow: index).maxY <= viewport.minY
+
+        // Act
+        try await rig.store.sync([Change.deletion.event(on: rig.event, in: SendKeepsRowsTests.room)])
+        var offTheirRows: [String] = []
+        let moment = await rig.drive(
+            "deletion above", watching: nil,
+            until: {
+                let table = rig.window.timeline.table
+                table.enumerateAvailableRowViews { view, row in
+                    if view.frame != table.rect(ofRow: row) {
+                        offTheirRows.append("row \(row) drawn at \(view.frame), its row at \(table.rect(ofRow: row))")
+                    }
+                }
+                return rig.window.timeline.displayed.row(sentRow).map { if case .redacted = $0.content { true } else { false } } == true
+            })
+        await rig.close()
+
+        // Assert
+        #expect(above, "the sent message was not above the viewport")
+        #expect(moment.findings.isEmpty, "\(moment)")
+        #expect(offTheirRows.isEmpty, "\(offTheirRows.prefix(3))")
+    }
 }
