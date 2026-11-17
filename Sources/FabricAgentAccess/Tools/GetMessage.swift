@@ -19,7 +19,9 @@ internal import FabricSync
 /// What the conversation does not show the person (an ignored sender, an edit folded into its message) answers
 /// `event_not_found`, fetched or held. A message this Mac holds is read from the store; one it does not hold is asked of the
 /// user's own server, only in a conversation the grant shows, under a lookup's deadline (`held` is then false, and an
-/// encrypted one has no text). Nothing moves the window or opens anything on screen.
+/// encrypted one has no text), and charged at the server-read rate on top of the call's read charge, so a program
+/// cannot ask the server faster than any other server read allows. Nothing moves the window or opens anything on
+/// screen.
 enum GetMessage: QueryTool {
     /// The link.
     struct Input: ToolInput {
@@ -131,6 +133,9 @@ enum GetMessage: QueryTool {
             // conversation leaves out): the program is told what the person is shown, and nothing is asked.
             throw .eventNotFound
         } else {
+            // A request beyond the store is charged at the server-read rate (agent access 12.1), on top of the call's
+            // read charge: a held message costs a read, a fetched one a server read too.
+            try await context.charges.take(.homeserverRead)
             let fetched = try await account.directory().event(event, in: room)
             let ignored: Bool
             do throws(StoreFailure) {

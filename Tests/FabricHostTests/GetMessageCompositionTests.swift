@@ -158,6 +158,33 @@ struct GetMessageCompositionTests {
         #expect(Self.code(fetched) == "event_not_found", "\(fetched)")
     }
 
+    /// A message asked of the server is charged at the server-read rate (burst 10) on top of the call's read charge
+    /// (agent access 12.1; row 1 of the review of programs and links, 2026-11-17): ten fetches are asked, the eleventh
+    /// answers `rate_limited` with no request, and a held message still reads at once. The breach: the fetch was charged
+    /// as a store read only, so a program could ask the server 600 times a minute.
+    @Test func fetchesAreChargedAtTheServerReadRate() async throws {
+        // Arrange
+        let world = try await Self.world(named: "get-message-rate")
+        let server = world.world.host.server
+        let fetch = RequestPattern(.get, "/_matrix/client/v3/rooms/%21plain%3Afabric.test/event/%24later")
+        server.answerAlways(fetch, with: .response(.ok(Self.message("$later", body: "fetched words", room: Self.plain))))
+
+        // Act
+        var fetched: [JSONValue] = []
+        for id in 0..<11 {
+            fetched.append(await world.connection.call(10 + id, "get_message", Self.arguments(Self.link(Self.plain, "$later")))[member: "result"])
+        }
+        let held = await world.connection.call(30, "get_message", Self.arguments(Self.link(Self.plain, "$held")))[member: "result"]
+        let asked = server.exchanges(matching: fetch).count
+        await world.world.stop(world.serving)
+
+        // Assert
+        #expect(fetched.prefix(10).allSatisfy { $0[member: "structuredContent"][member: "held"] == false }, "\(fetched)")
+        #expect(Self.code(fetched[10]) == "rate_limited", "\(fetched[10])")
+        #expect(asked == 10)
+        #expect(held[member: "structuredContent"][member: "held"] == true, "\(held)")
+    }
+
     /// A composed world: Alice's plain room with `$held` and her encrypted room with `$hidden`, and a client approved
     /// Read Only with encrypted conversations left out.
     static func world(named name: String, encrypted: JSONValue = "excluded") async throws -> (world: CompositionWorld, serving: AccessServing, connection: InProcessClient) {

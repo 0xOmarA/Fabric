@@ -4436,7 +4436,7 @@ it asks again (CR-W12-114).
 | Class | Limit per client | Tools |
 |-------|------------------|-------|
 | `read` | burst 60, 600 per minute | store reads, resource reads |
-| `homeserverRead` | burst 10, 60 per minute | `search_people`, `search_public_rooms`, `get_my_profile`; `search_messages` as an extra charge when it asks the server |
+| `homeserverRead` | burst 10, 60 per minute | `search_people`, `search_public_rooms`, `get_my_profile`; as an extra charge on top of the read, every request a read tool sends beyond the store: `search_messages` when it asks the server, `get_message` when it fetches a message this Mac does not hold, `read_messages` at a gap whose fill asks the server (a refused charge is `rate_limited` and nothing is asked) |
 | `wait` | 4 pending per connection, 8 per client | `wait_for_events` |
 | `send` | burst 10, 30 per minute, 1,000 per day | `send_message`, `message_person`'s first message, `cancel_operation` |
 | `newConversation` | 10 per day | `message_person` that creates a conversation (an extra charge, 5.4) |
@@ -5085,7 +5085,8 @@ link to it", and the link opens that message in Fabric.
   store holds is read as `read_messages` reads it (`held: true`); one the store holds but the conversation does not
   show (an ignored sender, an edit folded into its message) is `event_not_found` with no request. One it does not
   hold, in a conversation the grant shows, is asked of the user's own server (`GET /rooms/{roomId}/event/{eventId}`,
-  `DirectoryReads.event`, under a lookup's deadline of 8 seconds) and filtered as the conversation would filter it: a
+  `DirectoryReads.event`, under a lookup's deadline of 8 seconds, charged at the server-read rate on top of the read,
+  12.1) and filtered as the conversation would filter it: a
   sender the account ignores, or an event the window folds into another (`m.replace`, reactions, redactions), is
   `event_not_found`. A fetched message comes back `held: false` with what its envelope tells (an encrypted one has no
   text, `decryption: pending`), and a clear one in an encrypted conversation says `not_encrypted`, as a held one does;

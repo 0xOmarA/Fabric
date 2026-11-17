@@ -14,7 +14,8 @@ internal import os
 /// page shrinks to the result budget from the end away from its anchor. A page that stops at a gap Fabric can fill
 /// asks for it to be filled once (`sync.fillHistory` through `context.local`, 6.4), waits up to 4 seconds for the fill
 /// and reads the page again when it ended, else answers what is stored with `loading`, so the same call made again
-/// reads the history the fill placed.
+/// reads the history the fill placed. A read at a gap is also charged at the server-read rate (12.1), since its fill
+/// asks the user's server; a refused charge is `rate_limited` and asks for no fill.
 enum ReadMessages: QueryTool {
     /// The window.
     struct Input: ToolInput {
@@ -130,6 +131,9 @@ enum ReadMessages: QueryTool {
             throw .eventNotFound
         }
         if !window.fillable.isEmpty {
+            // A fill asks the user's server for history: charged at the server-read rate (agent access 12.1), on top of
+            // the call's read charge, whether this read asks for it or waits on one already running.
+            try await context.charges.take(.homeserverRead)
             let filled = await fill(window.fillable, of: room, limit: Int(input.limit), context)
             // The fill wait can outlast the grant the call was resolved under (4.6): a room the client's grant hides
             // now ("Include encrypted conversations" turned off), or one of an account it no longer covers, answers
