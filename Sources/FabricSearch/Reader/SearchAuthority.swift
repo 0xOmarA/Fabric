@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 package import FabricStore
 
 /// Why a hit was kept from the page (review of the sealed file layer, finding 6): the search file is advisory, and
