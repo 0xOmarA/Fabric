@@ -150,9 +150,8 @@ package struct HarnessHTTP: Sendable {
         }
         let data: Data
         let response: URLResponse
-        let session = sessions.session(for: baseURL, userAgent: userAgent, timeout: timeout)
         do {
-            (data, response) = try await session.data(for: urlRequest)
+            (data, response) = try await sessions.data(for: urlRequest, to: baseURL, userAgent: userAgent, timeout: timeout)
         } catch {
             /* URLSession throws URLError; its text is the reason. */
             throw .transport(reason: "\(request.method.rawValue) \(request.path): \(error)")

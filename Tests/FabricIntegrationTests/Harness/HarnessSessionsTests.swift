@@ -54,18 +54,79 @@ struct HarnessSessionsTests {
             let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
 
             // Act
-            let first = sessions.session(for: instance.baseURL, userAgent: nil, timeout: .seconds(300))
             _ = try await http.send(request)
+            let first = try #require(sessions.currentSession(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)))
             time.now = .seconds(14)
             _ = try await http.send(request)
-            let beforeTheEnd = (session: sessions.session(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)), opened: sessions.connectionsOpened)
+            let beforeTheEnd = (session: sessions.currentSession(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)), opened: sessions.connectionsOpened)
             time.now = .seconds(15)
             _ = try await http.send(request)
-            let after = (session: sessions.session(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)), opened: sessions.connectionsOpened)
+            let after = (session: sessions.currentSession(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)), opened: sessions.connectionsOpened)
 
             // Assert
             #expect(beforeTheEnd.session === first && beforeTheEnd.opened == 1)
             #expect(after.session !== first && after.opened == 2)
+        }
+    }
+}
+
+extension HarnessSessionsTests {
+    /// Sessions whose lifetime has always run out retire one at every request: 400 requests, 80 at a time, are all
+    /// answered, none made on a session already told to end. Making a request's task outside the lock that retires
+    /// sessions let a request take a session another had just retired, and URLSession's exception for that ended the
+    /// test process (2026-11-17); the same race, rarer, was open at every 15 s turn of the shared sessions.
+    @Test func requestsAnsweredWhileTheirSessionsRetireEachOther() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let sessions = HarnessSessions(lifetime: .zero, connectionsPerServer: 16) { .zero }
+            let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
+            let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
+
+            // Act
+            var statuses: [Int] = []
+            for _ in 0..<5 {
+                statuses += try await withThrowingTaskGroup(of: Int.self) { group in
+                    for _ in 0..<80 {
+                        group.addTask { try await http.send(request).status }
+                    }
+                    return try await group.reduce(into: []) { $0.append($1) }
+                }
+            }
+
+            // Assert
+            #expect(statuses.count == 400 && statuses.allSatisfy { $0 == 200 })
+            #expect(sessions.requestsSent == 400)
+        }
+    }
+
+    /// A request whose caller is cancelled ends with URLSession's cancelled error, not an answer, and the sessions go on
+    /// taking requests. The caller cancels itself before it asks, so the cancel always comes first.
+    @Test func aCancelledRequestEndsAndTheSessionsGoOn() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
+            let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
+            let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
+
+            let versions = URLRequest(url: instance.baseURL.appending(path: "_matrix/client/versions"))
+
+            // Act
+            let outcome = await Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return try await sessions.data(for: versions, to: instance.baseURL, userAgent: nil, timeout: .seconds(300))
+            }.result
+            let next = try await http.send(request)
+            let failure: (any Error)? =
+                switch outcome {
+                case .success: nil
+                case .failure(let error): error
+                }
+
+            // Assert
+            #expect((failure as? URLError)?.code == .cancelled, "\(String(describing: failure))")
+            #expect(next.status == 200)
         }
     }
 }

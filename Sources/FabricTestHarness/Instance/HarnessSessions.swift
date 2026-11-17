@@ -18,8 +18,12 @@ internal import Synchronization
 /// most `connectionsPerServer` connections of a session are open to one server at once, a bound on what a burst of
 /// requests opens; the rest wait for a free one.
 ///
+/// A request's task is made and started under the same lock that retires a session, so no task is ever made on a
+/// session already told to end: URLSession raises an Objective-C exception for that, which ends the whole test process
+/// (2026-11-17, a request that got its session just before another request retired it).
+///
 /// ```swift
-/// let session = HarnessSessions.shared.session(for: baseURL, userAgent: nil, timeout: .seconds(300))
+/// let (data, response) = try await HarnessSessions.shared.data(for: request, to: baseURL, userAgent: nil, timeout: .seconds(300))
 /// let opened = HarnessSessions.shared.connectionsOpened
 /// ```
 package final class HarnessSessions: Sendable {
@@ -52,21 +56,45 @@ package final class HarnessSessions: Sendable {
         self.now = now
     }
 
-    /// The session for a request to `baseURL`'s server by a client with `userAgent` and `timeout`: the current one, or a
-    /// new one when it is `lifetime` old, the old one ending once its requests are answered.
-    package func session(for baseURL: URL, userAgent: String?, timeout: Duration) -> URLSession {
+    /// Sends `request` to `baseURL`'s server for a client with `userAgent` and `timeout` on the current session, or on a
+    /// new one when it is `lifetime` old, the old one ending once its requests are answered. Throws what URLSession
+    /// reports (a `URLError`; `.cancelled` when the calling task is cancelled, before or while the request is sent).
+    package func data(for request: URLRequest, to baseURL: URL, userAgent: String?, timeout: Duration) async throws -> (Data, URLResponse) {
         let shape = Shape(origin: Self.origin(of: baseURL), userAgent: userAgent, timeout: timeout)
-        let instant = now()
-        let (session, retired) = current.withLock { sessions -> (URLSession, URLSession?) in
-            if let open = sessions[shape], instant - open.since < lifetime {
-                return (open.session, nil)
+        let started = StartedTask()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, URLResponse), any Error>) in
+                let instant = now()
+                current.withLock { sessions in
+                    let session: URLSession
+                    if let open = sessions[shape], instant - open.since < lifetime {
+                        session = open.session
+                    } else {
+                        session = URLSession(configuration: configuration(for: shape), delegate: counter, delegateQueue: nil)
+                        // Under the lock: no other request can be making a task on the old session now.
+                        sessions.updateValue(Opened(session: session, since: instant), forKey: shape)?.session.finishTasksAndInvalidate()
+                    }
+                    let task = session.dataTask(with: request) { data, response, error in
+                        if let data, let response, error == nil {
+                            continuation.resume(returning: (data, response))
+                        } else {
+                            continuation.resume(throwing: error ?? URLError(.badServerResponse))
+                        }
+                    }
+                    task.resume()
+                    started.keep(task)
+                }
             }
-            let fresh = URLSession(configuration: configuration(for: shape), delegate: counter, delegateQueue: nil)
-            let old = sessions.updateValue(Opened(session: fresh, since: instant), forKey: shape)
-            return (fresh, old?.session)
+        } onCancel: {
+            started.cancel()
         }
-        retired?.finishTasksAndInvalidate()
-        return session
+    }
+
+    /// The session a request for this server and client shape would take now, if one is open; a new one is made only by
+    /// a request (`data(for:to:userAgent:timeout:)`).
+    func currentSession(for baseURL: URL, userAgent: String?, timeout: Duration) -> URLSession? {
+        let shape = Shape(origin: Self.origin(of: baseURL), userAgent: userAgent, timeout: timeout)
+        return current.withLock { $0[shape]?.session }
     }
 
     /// The connections the sessions opened so far: each network load the system did not send on a connection it kept.
@@ -112,6 +140,33 @@ package final class HarnessSessions: Sendable {
         let session: URLSession
         /// When it was opened.
         let since: Duration
+    }
+}
+
+/// A request's task once it is made, and whether its caller was cancelled: a cancel that comes before the task is
+/// passed on when it is kept.
+private final class StartedTask: Sendable {
+    /// The task, and whether a cancel came.
+    private let state = Mutex<(task: URLSessionDataTask?, cancelled: Bool)>((nil, false))
+
+    /// Keeps `task`, cancelling it if a cancel came first.
+    func keep(_ task: URLSessionDataTask) {
+        let cancelled = state.withLock { state in
+            state.task = task
+            return state.cancelled
+        }
+        if cancelled {
+            task.cancel()
+        }
+    }
+
+    /// Cancels the task, now or once it is kept.
+    func cancel() {
+        let task = state.withLock { state in
+            state.cancelled = true
+            return state.task
+        }
+        task?.cancel()
     }
 }
 
