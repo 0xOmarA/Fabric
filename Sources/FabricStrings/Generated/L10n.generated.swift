@@ -2704,6 +2704,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
     case bannerShowRecoveryKey
 
+    /// The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make.
+    case signInMayHaveFinished
+
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
     case bannerSessionRenewalStopped
 
@@ -9318,6 +9321,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .bannerShowRecoveryKey:
             L10nTemplate(segments: [
                 .literal("Show Recovery Key…"),
+            ])
+        case .signInMayHaveFinished:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't tell whether the sign-in finished. Sign in again."),
             ])
         case .bannerSessionRenewalStopped:
             L10nTemplate(segments: [
@@ -21256,6 +21263,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func bannerShowRecoveryKey(resolver: L10nResolver = .main) -> String {
         resolver.render(.bannerShowRecoveryKey, arguments: [])
+    }
+
+    /// The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func signInMayHaveFinished(resolver: L10nResolver = .main) -> String {
+        resolver.render(.signInMayHaveFinished, arguments: [])
     }
 
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
