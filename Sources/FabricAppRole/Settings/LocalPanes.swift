@@ -48,6 +48,12 @@ package final class SettingsAccountModels {
     private var builtForm: AccountFormModel?
     /// Whether a photo chosen in the Photo sheet is uploading.
     private var photoUploading = false
+    /// The photos chosen so far, so only the newest choice opens the Photo sheet: an earlier choice whose decode ends
+    /// last never replaces the sheet of the picture the person chose after it.
+    private var photoChoices = 0
+    /// Runs once a chosen photo was decoded and before its sheet opens (`choosePhoto`); nothing in the app. Tests hold an
+    /// earlier choice's decode here, as a large picture on a busy Mac would, and let a later choice open first.
+    package var photoDecoded: @MainActor () async -> Void = {}
     /// The picture the Photo sheet's last Save uploaded, which Try Again under its failure uploads again.
     private var savedPhoto: URL?
     /// The subscription to the picture of the account's photo, with the photo it is of.
@@ -551,14 +557,21 @@ package final class SettingsAccountModels {
         case .choosePhoto(let file):
             // The open panel offered images only (`FileChoosing.choosePicture`); the picture is decoded away from the main
             // actor and shown in the Photo sheet, and nothing is uploaded before its Save.
+            photoChoices += 1
+            let choice = photoChoices
             tasks.spawn { [weak self] in
-                guard let image = await ProfileSettings.preview(of: file) else {
+                let image = await ProfileSettings.preview(of: file)
+                await self?.photoDecoded()
+                guard let self, photoChoices == choice else {
+                    return
+                }
+                guard let image else {
                     Log.ui.notice("profile photo: the chosen file is not a picture Fabric reads")
-                    self?.ended { AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: $0) }
+                    ended { AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: $0) }
                     return
                 }
                 Log.ui.notice("profile photo: the Photo sheet opens with the chosen picture")
-                self?.form.showPhotoSheet(ProfilePhotoDraft(file: file, image: image))
+                form.showPhotoSheet(ProfilePhotoDraft(file: file, image: image))
             }
         case .savePhoto(let crop):
             // The sheet's Save, or Try Again under a failed upload: the picture the sheet showed.
