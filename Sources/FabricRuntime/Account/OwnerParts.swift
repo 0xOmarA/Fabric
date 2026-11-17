@@ -78,6 +78,9 @@ struct OwnerParts: Sendable {
     let ephemeral: EphemeralState
     /// The on-demand presence reads over `ephemeral`, for a member only: guests do not use presence (owner decision 13).
     let presenceReads: PresenceReadStanding
+    /// The account's search file as acquisition opened it (`SearchFileOpening`), nil when it could not be opened: the
+    /// search side attaches it on its own connections (`FencedWriter.searchConnection`); no search answer reads it yet.
+    let searchFile: SearchFileOpening.Opened?
 
     /// The language codes of the user's preferred languages, most preferred first, without repeats (`fr-CA` and `fr`
     /// are both `fr`).
@@ -107,7 +110,7 @@ struct OwnerParts: Sendable {
         } catch {
             throw .store(error)
         }
-        _ = await Self.openSearchFile(context: context, environment: environment, writer: writer)
+        let searchFile = await Self.openSearchFile(context: context, environment: environment, writer: writer)
         let retired = await Self.retiredStores(of: context, environment: environment)
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: environment.custodian.maintainer)
@@ -193,7 +196,7 @@ struct OwnerParts: Sendable {
             drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), drainRecoveries: RecoveryRequests(), refreshMoments: moments,
             firstSegments: FirstSegmentWatch(feed: feed, moments: moments),
             conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
-            processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads)
+            processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads, searchFile: searchFile)
     }
 
     /// The user's retired accounts on this Mac, read from the registry before the first transaction (EI 1.11, 1.12): the
