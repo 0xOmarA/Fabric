@@ -62,6 +62,8 @@ HOMESERVERS = ("tuwunel", "synapse")
 QUEUE = TOOLS / "testq" / "q"
 WORK = REPO / ".build" / "acceptance"
 AXDRIVE = WORK / "bin" / "axdrive"
+# How long the outside driver's quit event may take as a whole (its consent check gives up after 5 s).
+QUIT_EVENT_TIMEOUT = 15.0
 # The stand-ins a copy launched with `Row.system_events()` takes for the Mac's sleep, wake and network path.
 SYSTEM_NOTES = ("willSleep", "didWake", "pathLost", "pathRestored")
 AXDRIVE_SOURCE = Path(__file__).resolve().parent / "axdrive.swift"
@@ -112,6 +114,34 @@ ATTENTION_VALUES = ("attended", "idle")
 # meaning while no copy reads the owner's own input idle time, lock or sleep. A row whose check needs someone at the
 # Mac (online presence, a read receipt, focus) launches with attention="attended".
 DEFAULT_ATTENTION = "idle"
+def suite_launch_arguments() -> List[str]:
+    """The arguments every launch of a test copy passes (`scripts/suite-launch-arguments`, one per line, `#` lines
+    left out): AutoFill off, as real launch arguments AppKit reads as the process's own defaults."""
+    path = Path(__file__).resolve().parent.parent / "suite-launch-arguments"
+    return [line.strip() for line in path.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
+
+
+# What the system's AutoFill list shows in a window's tree (2026-11-17, row K11: "Auto-Complete 2 Results | 1Password… |
+# Passwords…" beside a test copy's password field).
+AUTOFILL_TEXTS = ("Auto-Complete", "1Password", "Passwords…")
+
+
+def autofill_texts(nodes: List[Dict[str, Any]]) -> List[str]:
+    """The texts of `nodes` (a copy's window tree, `App.tree`) that the system's AutoFill list shows, or none."""
+    return [text for text in tree_texts(nodes) if text.startswith(AUTOFILL_TEXTS)]
+
+
+def refuse_autofill(app: "App", where: str) -> None:
+    """Fails the row, loudly and touching nothing, when the system's AutoFill list is up in `app`'s window tree: it
+    offers the owner's own password manager and the system's Passwords, and a check that finds controls by name could
+    choose one (a Touch ID prompt or his manager opening on his screen)."""
+    listed = autofill_texts(app.tree())
+    if listed:
+        raise Fail(f"the system's AutoFill list is up in the copy's window tree {where}: {listed}; nothing in it was "
+                   f"touched. A test copy is launched with AutoFill off (scripts/suite-launch-arguments) and turns it off "
+                   f"itself (SuiteAutoFillChoice): one of them did not hold")
+
+
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -141,6 +171,50 @@ class ReadFailed(Fail):
 class Skip(Exception):
     """A row that cannot run now without something only the owner can give, or without disturbing him; the message
     says why in one line."""
+
+
+class AutofillUp(BaseException):
+    """The system's password AutoFill list is up beside the test copy (an element named "Auto-Complete…",
+    "1Password…" or "Passwords…" in a read of the copy's windows): it offers the owner's own password manager, so
+    the row stops at once, presses and closes nothing in it, and ends the copy the usual way (run.py). A BaseException,
+    so no row's `except Exception` or part runner can swallow it and go on beside the list."""
+
+
+# The names the AutoFill list's elements read (2026-11-17, row K11), until the helper switching AutoFill off in test
+# copies gives the exact check: any element whose title or description starts with one of them.
+AUTOFILL_NAMES = ("Auto-Complete", "1Password", "Passwords…")
+AUTOFILL_STOP = "A SYSTEM AUTOFILL LIST IS UP BESIDE THE COPY: nothing was pressed"
+# What a row says when it looked and the list is NOT there. It names none of the list's texts, so nothing that reads a
+# row's output for a sighting (the gate, `gate.scan`) can take the all-clear for one (2026-11-17 20:15: K11's all-clear
+# quoted the three names and stopped the gate after its first row).
+AUTOFILL_CLEAR = "no element of the system's password AutoFill list is in the copy's window tree"
+
+
+def autofill_seen(output: str) -> Optional[str]:
+    """The first AutoFill name in a read's output (JSON lines with "title" and "description", or the lines of
+    `texts`), or None."""
+    for line in output.splitlines():
+        texts: List[str] = []
+        if line.startswith("{"):
+            try:
+                node = json.loads(line)
+            except ValueError:
+                continue
+            texts = [str(node.get("title") or ""), str(node.get("description") or "")]
+        else:
+            texts = [line]
+        for text in texts:
+            plain = text.strip().lstrip("\u2068").strip()
+            if plain.startswith(AUTOFILL_NAMES):
+                return plain[:80]
+    return None
+
+
+class MayNotComeForward(Skip):
+    """A step that needs the test copy in front (the frontmost application, its window key), refused: the copy never
+    takes the front from the person at this Mac unless the runner was started with --may-come-forward, which only the
+    lead passes when the owner said the Mac is free, and the Mac then had FORWARD_IDLE seconds without input
+    (`notify.raise_app`). A row or part refused this counts as not run, never as passed."""
 
 
 class SetupError(Exception):
@@ -1667,6 +1741,30 @@ def first_match(nodes: List[Dict[str, Any]], role: Optional[str] = None, label: 
     return None
 
 
+# The direction marks and isolates the app wraps a name in (FabricStrings' BidiIsolation), left out when names compare.
+NAME_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
+
+
+def name_of(node: Dict[str, Any]) -> str:
+    """The name an assistive tool reads for `node`: its title, else its description, without direction marks. A SwiftUI
+    control with an accessibility label (and an AppKit view given one) leaves its title empty and carries its name as
+    the description (row A7, 2026-11-17: a Continue looked up by title was never found)."""
+    return (node.get("title") or node.get("description") or "").translate(NAME_MARKS).strip()
+
+
+def named(node: Dict[str, Any], name: str) -> bool:
+    """Whether `node` is named `name` by its title or by its description (`name_of`), compared without direction
+    marks. Use it for every control looked up by its name; a window, sheet or menu item by title is fine as it is."""
+    wanted = name.translate(NAME_MARKS).strip()
+    return any((node.get(key) or "").translate(NAME_MARKS).strip() == wanted for key in ("title", "description"))
+
+
+def find_named(nodes: List[Dict[str, Any]], role: str, name: str, within: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The first of `nodes` (one tree read) of `role` named `name` (`named`), only below the path `within` when given."""
+    return next((n for n in nodes if n["role"] == role and named(n, name)
+                 and (within is None or n["path"].startswith(within.rstrip("/") + "/"))), None)
+
+
 def tree_texts(nodes: List[Dict[str, Any]]) -> List[str]:
     """`App.texts` over tree lines already read."""
     return [node[key] for node in nodes for key in ("title", "description", "value") if node.get(key)]
@@ -1794,6 +1892,10 @@ class App:
             while result.returncode == 2 and time.monotonic() < deadline and not windows_unreachable():
                 time.sleep(0.5)
                 result = call()
+        if arguments[0] in AUTOFILL_READS:
+            seen = autofill_seen(result.stdout or "")
+            if seen:
+                raise AutofillUp(f"{AUTOFILL_STOP} (axdrive {arguments[0]} read “{seen}” in pid {self.pid})")
         if check and result.returncode != 0:
             state = "still running" if alive(self.pid) else "no longer running"
             raise Fail(f"axdrive {' '.join(arguments)}{' (in-app)' if inside else ''}: {result.stderr.strip()} "
@@ -2201,6 +2303,12 @@ CRASH_HANDLER_FRAMES = ("handleCrash", "_sigtramp")
 CRASH_REPORT_WAIT = 10.0
 # The crash point every launch of this run traps at (`run.py --plant-crash`), or None.
 PLANTED_CRASH: Optional[str] = None
+# Every driver command that reads the copy's windows; each read is searched for the AutoFill list (`autofill_seen`).
+AUTOFILL_READS = ("tree", "find", "texts", "audit", "frames", "focused")
+# Whether a step may bring the test copy to the front (`notify.raise_app`): set only by run.py's --may-come-forward,
+# and even then only after FORWARD_IDLE seconds without input at the Mac.
+MAY_COME_FORWARD = False
+FORWARD_IDLE = 600.0
 
 
 class Crash:
@@ -2484,6 +2592,17 @@ class Row:
             env["FABRIC_CRASH_POINTS"] = f"{PLANTED_CRASH}=trap"
         return env
 
+    def suite_arguments(self) -> List[str]:
+        """The arguments every launch of this row's copy passes (`suite_launch_arguments`), or none when the row turned
+        them off on purpose (`without_suite_arguments`)."""
+        return [] if getattr(self, "suite_arguments_off", False) else suite_launch_arguments()
+
+    def without_suite_arguments(self, why: str) -> None:
+        """From now on this row launches its copies without the shared launch arguments, on purpose: a row mode that shows
+        what the copy does with its own in-process settings alone (K11's `FABRIC_K11_LAUNCH_ARGUMENTS=off`). Noted."""
+        self.suite_arguments_off = True
+        self.note(f"launches WITHOUT scripts/suite-launch-arguments, on purpose: {why}")
+
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
                frames: Optional[str] = None, arguments: Optional[List[str]] = None,
                attention: str = DEFAULT_ATTENTION, own_agent_job: bool = False) -> App:
@@ -2525,7 +2644,7 @@ class Row:
             command += ["--env", f"{key}={value}"]
         if not agent:
             command += ["--arg", "--no-agent-registration"]
-        for argument in arguments or []:
+        for argument in self.suite_arguments() + (arguments or []):
             command += ["--arg", argument]
         launched_at = datetime.now()
         launch = run(command, check=False, timeout=90)
@@ -2599,6 +2718,8 @@ class Row:
                "FABRIC_AGENT_LABEL": self.instance.label, "FABRIC_APP_REPORT": str(report)}
         self.refuse_unless_contained(env)
         command = [str(AXDRIVE), "launch", str(self.bundle), "--hide", "--arg", "--self-test", "--arg", name]
+        for argument in self.suite_arguments():
+            command += ["--arg", argument]
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]
         answer = run(command, timeout=90).stdout.strip().splitlines()
@@ -2745,7 +2866,12 @@ class Row:
         if not valid_pid(pid):
             raise SignalRefused(f"refusing to send a quit event to pid {pid!r}")
         reason = ["logout"] if logout else []
-        result = run([str(AXDRIVE), "quit-event", str(pid)] + reason, check=False)
+        try:
+            # The driver's own consent check answers or gives up in 5 s; 15 s bounds the whole call.
+            result = run([str(AXDRIVE), "quit-event", str(pid)] + reason, check=False, timeout=QUIT_EVENT_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise Fail(f"axdrive quit-event {pid} did not end within {QUIT_EVENT_TIMEOUT:.0f} s (nothing is known to have "
+                       f"been sent to pid {pid}; the driver's consent check is bounded at 5 s, so the driver itself hung)") from None
         if result.returncode == 0 and result.stdout.strip() == "sent":
             return self.QUIT_OUTSIDE
         if result.returncode != 5 or not result.stdout.startswith("would ask"):

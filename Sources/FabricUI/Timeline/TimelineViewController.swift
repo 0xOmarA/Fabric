@@ -243,6 +243,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var applyingUpdate = false
     /// Notices the list swapping between two sets of rows on its own, and holds its history requests (`ListLoopAlarm`).
     var loopAlarm = ListLoopAlarm()
+    /// The guards that fired for the conversations this transcript showed, each once, in the order they first fired: the
+    /// test windows fail a test in which one fired that it did not say it expects.
+    package private(set) var alarms: [TranscriptAlarm] = []
+    /// Whether the list is held for swapping between two sets of rows on its own (tests and diagnostics).
+    package var historyHeld: Bool {
+        loopAlarm.held
+    }
+
+    /// Records that `alarm` fired, once.
+    func raise(_ alarm: TranscriptAlarm) {
+        if !alarms.contains(alarm) {
+            alarms.append(alarm)
+        }
+    }
     /// Whether rows with a repeated identity were reported for the timeline shown.
     var repeatedRowsReported = false
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
@@ -273,6 +287,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Builds the scroll view, the table and the pill.
     package override func loadView() {
+        // A list shorter than its pane sits at the pane's bottom edge (`TimelineClipView`).
+        scrollView.contentView = TimelineClipView()
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
@@ -308,6 +324,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         mentionsAbovePill.button.target = self
         mentionsAbovePill.button.action = #selector(jumpToMention(_:))
         mentionsAbovePill.isHidden = true
+        table.onRowViewsKeepLeaving = { [weak self] in
+            self?.raise(.rowViewsKeepLeaving)
+        }
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
@@ -509,6 +528,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let (target, repeated) = UniqueRows.firstOfEach(observed)
         if repeated > 0, !repeatedRowsReported {
             repeatedRowsReported = true
+            raise(.repeatedRows)
             Log.ui.notice("the timeline left out \(repeated, privacy: .public) rows whose identity an earlier row has")
         }
         defer { updateJumpStatus(of: model) }
@@ -517,12 +537,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
-            introPresence: introPresence, remedies: undecryptableRemedies)
+            introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies))
         guard let width = layoutWidth else {
             return
         }
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
-        let restyled = restyledVisibleRows(model: model)
+        // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
+        // their heights, and a height read before it is measured would be measured now, on the main actor.
+        let arriving = missing.isEmpty ? arrivingShownRows(of: target, width: width, model: model) : []
+        let restyled = restyledVisibleRows(model: model) + arriving
         guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {
@@ -623,6 +646,29 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return rows
     }
 
+    /// The rows of `target` an update inserts or changes where the person sees them: new or changed rows now on screen,
+    /// and, while the list follows its newest row, the new or changed rows of the screen at its end. Their lines are
+    /// typeset before the update applies, so a row that arrives or changes on screen never shows an empty body for a
+    /// frame (owner 2026-11-17: a sent message's row drew its name with no text, then its text). The rule this keeps:
+    /// an update changes only the rows whose content changed, and draws each in its new content at once.
+    private func arrivingShownRows(of target: [TimelineItem], width: LayoutWidth, model: TimelineModel) -> [TimelineItem] {
+        guard !showsNoWindowRow else {
+            return []
+        }
+        let shown = Dictionary(displayed.map { ($0.id, $0) }) { first, _ in first }
+        let changed = target.filter { shown[$0.id] != $0 }
+        guard !changed.isEmpty else {
+            return []
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: viewport)
+        var seen = Set((range.lowerBound..<range.upperBound).compactMap { displayed.indices.contains($0) ? displayed[$0].id : nil })
+        if followsLiveEdge {
+            seen.formUnion(firstScreen(of: target, width: width, model: model).map(\.id))
+        }
+        return changed.filter { seen.contains($0.id) }
+    }
+
     /// Whether the shared text layout was restyled since the shown rows were laid out.
     var isRestyled: Bool {
         !displayed.isEmpty && shownStyle != environment.textLayout.style.revision
@@ -669,15 +715,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The height of `item`'s row at `width`; the intro's follows `intro` (the shown context's unless given); a row with an
     /// edit in place open is the edit's height. A text whose measurement is not cached (the cache let it go) is measured
     /// now, on the main actor, rather than taken as no text: a row given no text's height draws its text below itself.
-    package func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil) -> CGFloat {
+    package func height(
+        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none
+    ) -> CGFloat {
         if let edited = inlineEditHeight(of: item.id) {
             return edited
         }
         let layout = environment.textLayout
-        let text = layout.textHeight(of: item, in: key, width: width) ?? layout.textRow(for: item, width: width).map { layout.measureNow($0, in: key) } ?? 0
+        let text: Double
+        if let measured = layout.textHeight(of: item, in: key, width: width) {
+            text = measured
+        } else if let row = layout.textRow(for: item, width: width) {
+            raise(.measurementLost)
+            text = layout.measureNow(row, in: key)
+        } else {
+            text = 0
+        }
         return TimelineRowMetrics.height(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeysLine: (historyKeys ?? rowContext.historyKeys)?.row == item.id)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -781,8 +837,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Looks for Show Original's `event` as `showOriginal(_:)` says, `asked` by the user or again after an update.
     func seekOriginal(_ event: EventId, asked: OriginalSeek) {
         let target = TimelineRowID.item(.event(event))
-        guard let index = displayed.firstIndex(where: { $0.id == target }) else {
-            let held = model?.rows.contains { $0.id == target } == true || threadRoot?.id == target
+        guard let index = displayed.firstIndex(ofRow: target) else {
+            let held = model?.rows.contains(row: target) == true || threadRoot?.answers(to: target) == true
             if held {
                 pendingOriginal = event
                 return
@@ -1075,7 +1131,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         view.textView.inlineImages = environment.inlineImages
         view.configure(configuration)
         view.dividerPillHidden = configuration.item.id == stuckSeparator
-        view.thread = openThreadRoot.map { configuration.item.id == .item(.event($0)) } == true ? .openBeside : .closed
+        view.thread = openThreadRoot.map { configuration.item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed
         view.tableKeyboardFocus = table.keyboardFocus
         showJump(in: view, item: configuration.item)
         view.inlineEditor = inlineEdit?.item == configuration.item.id ? inlineEdit?.cover.editor : nil

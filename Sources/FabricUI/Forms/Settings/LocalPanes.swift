@@ -123,10 +123,14 @@ struct AppearancePane: View {
 /// media › Inline media & links). "Show link previews" is on by default; its dependent "Also in encrypted conversations"
 /// is off by default and says what turning it on shares. The rows give way to one line when every signed-in account is
 /// a guest (a guest never previews, ES 1.4.7) or every full account's server is known to offer no previews: never a
-/// control nothing can honour. Read receipts and joins and leaves are left out until the app follows them.
+/// control nothing can honour. Read receipts are left out until the app follows them. After the app-wide sections, the
+/// chosen account's activity choices (DESIGN 3.8.8.4), headed by the Account pop-up with two or more accounts, as
+/// Notifications heads its per-account sections.
 struct MessagesAndMediaPane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
+    /// The chosen account's activity section.
+    let activity: ActivityLinesPlacement
 
     /// The pane.
     var body: some View {
@@ -160,8 +164,32 @@ struct MessagesAndMediaPane: View {
                     help: LocalPaneCopy.downloadHelp)
                 PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache), button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache))
             }
+            switch activity {
+            case .notOffered:
+                EmptyView()
+            case .noAccount:
+                PrefsSectionDivider()
+                PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            case .account(let section, let picker):
+                PrefsSectionDivider()
+                if let picker {
+                    picker.padding(.bottom, 16)
+                }
+                ActivityLinesSection(model: section)
+            }
         }
     }
+}
+
+/// Where Messages & media's activity section stands (DESIGN 3.8.8.4).
+@MainActor
+enum ActivityLinesPlacement {
+    /// The window does not offer the section (`InterfaceParts.activityLinesOffered`): nothing is drawn.
+    case notOffered
+    /// No account is signed in: the section's place says to sign in.
+    case noAccount
+    /// The chosen account's section, with the Account pop-up when two or more accounts are signed in.
+    case account(ActivityLinesSettingsModel, picker: AnyView?)
 }
 
 /// Settings › Calls (3.24.10): the camera of the next call and the capture permissions, read without asking. A pinned

@@ -81,6 +81,21 @@ package struct VerificationRoomSends: VerificationRoomTransport {
         return .queued
     }
 
+    /// Queues `request` to `user` in `room` while it is still the account's joined direct chat with `user`, the one the
+    /// person saw; otherwise nothing, and no chat is created (`unavailable`).
+    package func request(_ request: InRoomVerificationRequest, to user: UserId, inChat room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    {
+        guard case .existing(let found) = try DirectRooms.existing(with: user, account: account, presence: .joined, in: txn), found == room else {
+            return .unavailable
+        }
+        guard case .object(let content) = RoomMessageContent(body: Self.fallbackBody, kind: .keyVerificationRequest(request)).jsonValue() else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a verification request's content is not an object"))
+        }
+        try Self.queue(try Self.requestType, content: content, send: .request(to: user), room: room, creator: creator, in: &txn)
+        return .queued
+    }
+
     /// Whether a request of this device to `user` in `room` is queued or in flight: an `outgoing` row of kind
     /// `verification` whose content is a request to `user` and whose send has not returned an event ID (a returned one
     /// is recorded in the same transaction, `SendRecording`) or failed for good. The room's rows are few: its queue.
