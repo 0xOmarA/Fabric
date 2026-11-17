@@ -214,13 +214,14 @@ enum SearchMessages: PagedTool {
                     throw Self.toolError(error)
                 }
                 around = ResultContext(
-                    before: try read.before.map { message throws(ToolError) in try SearchMessageItems.item(message, around: nil, limit: contextCharacters, media: media) },
-                    after: try read.after.map { message throws(ToolError) in try SearchMessageItems.item(message, around: nil, limit: contextCharacters, media: media) })
+                    before: try read.before.map { message throws(ToolError) in try Self.contextItem(message, of: hit, media: media) },
+                    after: try read.after.map { message throws(ToolError) in try Self.contextItem(message, of: hit, media: media) })
             }
             let item = FoundMessage(
-                message: try SearchMessageItems.item(message, around: words.first?.userText, limit: excerptCharacters, media: media),
+                message: try SearchMessageItems.item(
+                    message, around: words.first?.userText, limit: excerptCharacters, media: media, link: MessageLink.of(message.id, in: hit.room, via: hit.via)),
                 conversation: ConversationLabel(id: hit.room, name: UntrustedText(hit.roomName)), threadRoot: hit.threadRoot,
-                link: PermalinkText(Permalink.event(hit.event, in: hit.room, via: hit.via)), matchedWords: words, context: around)
+                link: MessageLink.of(hit.event, in: hit.room, via: hit.via), matchedWords: words, context: around)
             entries.append(PageEntry(item: item, position: SearchMessagesPosition(snapshot: page.snapshot, page: hit.position, server: server)))
         }
         return entries
@@ -329,6 +330,11 @@ enum SearchMessages: PagedTool {
             }
         }
         return .account
+    }
+
+    /// A context message of `hit`, with its link (in the hit's conversation, through the hit's servers).
+    static func contextItem(_ message: ConversationMessage, of hit: MessageSearchHit, media: MediaIssue) throws(ToolError) -> MessageItem {
+        try SearchMessageItems.item(message, around: nil, limit: contextCharacters, media: media, link: MessageLink.of(message.id, in: hit.room, via: hit.via))
     }
 
     /// The tool's answer to a reader's failure.
