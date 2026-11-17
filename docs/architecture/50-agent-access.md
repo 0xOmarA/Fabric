@@ -3008,7 +3008,10 @@ target or content reaches a server other than the user's own because of a value 
 keeps every lookup, since such a program may already send what it read to anyone (owner decision 17). The rule lives
 in one place, `DirectoryReads`, which every body's homeserver read goes through, with the grant's `DirectoryReach`
 (`ownServerOnly` for Read Only, `anyServer` for Read and Send); the room gate's resolution goes through the same reads.
-Refused reads answer `other_server_not_allowed` before any request is sent; the sentence says why and names no server.
+Refused reads answer `other_server_not_allowed` before any request is sent; the sentence says why and names no server. Where
+`DirectoryReads` allows a person on another server because they share a conversation with the user (a profile
+lookup, `search_people`'s typed ID), only the conversations the grant shows count (`SharedPeople`, 4.10), so a
+person seen only in hidden ones is not looked up and reads like a stranger.
 
 | Tool | Scope | Requests it can cause | Which can reach another server | Under Read Only |
 |------|-------|-----------------------|--------------------------------|-----------------|

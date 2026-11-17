@@ -171,7 +171,7 @@ struct EpisodeReadsWorld {
 
     /// Alice's directory reads through the episodes.
     func reads() -> DirectoryReads {
-        DirectoryReads(account: Self.account, user: Self.alice, device: try! DeviceId("ALICEDEV"), source: episodes, time: time.timeSource, reach: .anyServer)
+        DirectoryReads(account: Self.account, user: Self.alice, device: try! DeviceId("ALICEDEV"), source: episodes, time: time.timeSource, reach: .anyServer, rooms: .everyRoom)
     }
 
     /// Runs `read` as a tracked task of the world's activity and keeps its answer; the test settles the clocks before it
