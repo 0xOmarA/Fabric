@@ -124,6 +124,21 @@ private enum UnreadTable {
             label: "undecryptable envelope", json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2"}"#), form: .undecryptable,
             state: .intact, members: .known(5), expected: .counts),
         UnreadRow(
+            label: "undecryptable reaction, which the timeline leaves out",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.annotation", "event_id": "$x", "key": "x"}}"#),
+            form: .undecryptable, state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "undecryptable reference, which the timeline leaves out",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.reference", "event_id": "$x"}}"#),
+            form: .undecryptable, state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "undecryptable reply in a thread, which the timeline shows",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.thread", "event_id": "$x"}}"#),
+            form: .undecryptable, state: .intact, members: .known(5), expected: .counts),
+        row(
+            "message that references another",
+            json("m.room.message", #"{"body": "hi", "m.relates_to": {"rel_type": "m.reference", "event_id": "$x"}}"#), .counts),
+        UnreadRow(
             label: "decrypted message", json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2"}"#),
             form: .decrypted(#"{"type": "m.room.message", "content": {"body": "hi"}}"#), state: .intact, members: .known(5), expected: .counts),
         UnreadRow(
