@@ -43,7 +43,8 @@ extension SecretPatch: DocumentRule {
         return added && removals.allSatisfy { !entries.contains($0.objectKey) }
     }
 
-    /// Overwrites the added key ID's entry and removes the removed ones.
+    /// Overwrites the added key ID's entry and removes the removed ones, once every expected entry holds one of its
+    /// acceptable values; otherwise the precondition fails and nothing is written.
     func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
         let object = document.object
         let entries: JSONObject
@@ -52,12 +53,27 @@ extension SecretPatch: DocumentRule {
         case (.absent, _), (.undecodable, .replace): entries = JSONObject()
         case (.undecodable, .waitForUser): return .entryUndecodable
         }
+        guard expected.allSatisfy({ Self.holds($0, in: entries) }) else {
+            return .preconditionFailed
+        }
         let withAddition = addition.map { entries.setting($0.keyID.objectKey, .object($0.encrypted)) } ?? entries
         let edited = removals.reduce(withAddition) { map, keyID in map.setting(keyID.objectKey, nil) }
         guard addition != nil || document != .absent else {
             return .unchanged
         }
         return .changed(object.setting(Self.mapKey, .object(edited)))
+    }
+
+    /// Whether `entries` holds one of the expectation's acceptable values under its key ID.
+    private static func holds(_ expectation: ExpectedSecretEntry, in entries: JSONObject) -> Bool {
+        let current = entries[expectation.keyID.objectKey]
+        return expectation.acceptable.contains { acceptable in
+            switch (acceptable, current) {
+            case (.none, .none): true
+            case (.some(let value), .some(let present)): value.isSameValue(as: present)
+            case (.none, .some), (.some, .none): false
+            }
+        }
     }
 
     /// `encrypted`.

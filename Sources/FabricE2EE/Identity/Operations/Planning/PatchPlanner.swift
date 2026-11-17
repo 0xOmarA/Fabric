@@ -1,5 +1,6 @@
 internal import FabricCore
 internal import FabricCrypto
+internal import FabricJSON
 internal import FabricProtocol
 internal import FabricStore
 
@@ -12,9 +13,27 @@ internal import FabricStore
 /// added under the new default in the same patch that removes its frozen stale set, and only when it opens the
 /// version the operation's check read; when that check read no version, every copy it found is removed (EI 1.26:
 /// the key in `m.megolm_backup.v1` always opens a version that holds every key, and no copy that opens none stays).
+///
+/// Every patch of `m.megolm_backup.v1` planned after that check (`carryDecision`) expects the document's entries as the
+/// check read them (`facts.backupSeen`), its own earlier copies under the target besides: another device that reset the
+/// backup and wrote its key since, under any key ID, fails the patch's precondition, and the operation reads and decides
+/// again instead of writing a key that opens no current version over that key, or removing it (the audit's S-3). A
+/// second decision that no longer carries the key removes the copy this operation wrote under the target, which would
+/// open no current version. What is left uncovered is the moment between a patch's own read and its write: account data
+/// has no compare-and-set on the server.
 enum PatchPlanner {
     /// The patches of `group` for `payload`; an empty list skips the phase.
     static func plan(
+        _ group: PatchGroup, for payload: IdentityOperationPayload, material: OperationMaterial, in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> PlanResult {
+        switch try unguarded(group, for: payload, material: material, in: txn) {
+        case .fault: .fault
+        case .patches(let patches): .patches(patches.map { guarded($0, for: payload) })
+        }
+    }
+
+    /// The patches of `group` before the backup key's expectations.
+    private static func unguarded(
         _ group: PatchGroup, for payload: IdentityOperationPayload, material: OperationMaterial, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> PlanResult {
         let facts = payload.facts
@@ -36,7 +55,7 @@ enum PatchPlanner {
             else {
                 return .fault
             }
-            return .patches(added + removed)
+            return .patches(added + removed + ownStaleCopy(for: payload, besides: removed))
         case .switchDefault:
             return switchPatch(for: payload)
         case .removeStaleCrossSigning:
@@ -54,7 +73,13 @@ enum PatchPlanner {
                 }
                 return name
             }
-            let names = Set(added)
+            // The backup key's old copy goes only while the latest decision still carries the key: one that no longer
+            // does (another device reset the backup) leaves it, as it may be the only copy of the current version's key.
+            var carried = false
+            if case .some(.carry) = facts.backup.carry {
+                carried = true
+            }
+            let names = Set(added).filter { $0 != .megolmBackupV1 || carried }
             return removals(of: SecretName.held.filter { names.contains($0) }, stale: Dictionary(uniqueKeysWithValues: names.map { ($0, [old]) }))
         case .removeOtherCopies:
             guard case .removeOtherCopies(let secret, let ids) = payload.kind, let change = try? SecretEntryChange(addition: nil, removals: Set(ids))
@@ -143,6 +168,72 @@ enum PatchPlanner {
             return .patches([])
         }
         return removals(of: [.megolmBackupV1], stale: payload.facts.staleSets)
+    }
+
+    /// After a second `carryDecision` that no longer carries the backup key, the removal of the copy this operation wrote
+    /// under the target in an earlier round, which opens no current version: only when the second check read one of
+    /// this operation's own copies there (a round whose write never landed finds another device's key, which stays), and
+    /// not when `removed` already removes the target's entry. The removal expects that copy and nothing else.
+    private static func ownStaleCopy(for payload: IdentityOperationPayload, besides removed: [SecretStoragePatch]) -> [SecretStoragePatch] {
+        guard let target = payload.facts.target, case .some(.object(let read)) = payload.facts.backupSeen?[target] else {
+            return []
+        }
+        let own = ownCopies(under: target, in: payload.facts)
+        guard own.contains(where: { sameEntry($0, read) }) else {
+            return []
+        }
+        if case .some(.carry) = payload.facts.backup.carry {
+            return []
+        }
+        let removesTarget = removed.contains { patch in
+            guard case .secret(.megolmBackupV1, let change) = patch else {
+                return false
+            }
+            return change.removals.contains(target)
+        }
+        guard !removesTarget, let change = try? SecretEntryChange(addition: nil, removals: [target]) else {
+            return []
+        }
+        return [.secret(.megolmBackupV1, change.expecting([SecretEntryExpectation(keyId: target, acceptable: own.map { .object($0) })]))]
+    }
+
+    /// The patch with the backup key's expectations: a `m.megolm_backup.v1` patch planned after `carryDecision` writes only
+    /// while every entry that check read, and every key ID it touches, holds what the check read, or, under the target,
+    /// a copy this operation planned. Any other patch, every patch before the check, and one planned with its own
+    /// expectations (`ownStaleCopy`) are unchanged.
+    private static func guarded(_ patch: SecretStoragePatch, for payload: IdentityOperationPayload) -> SecretStoragePatch {
+        guard case .secret(.megolmBackupV1, let change) = patch, change.expected.isEmpty, let seen = payload.facts.backupSeen else {
+            return patch
+        }
+        var ids = Set(seen.keys).union(change.removals)
+        if let added = change.addition?.keyId {
+            ids.insert(added)
+        }
+        let target = payload.facts.target
+        let expectations = ids.map { id -> SecretEntryExpectation in
+            var acceptable: [JSONValue?] = [seen[id]]
+            if id == target {
+                acceptable += ownCopies(under: id, in: payload.facts).map { .object($0) }
+            }
+            return SecretEntryExpectation(keyId: id, acceptable: acceptable)
+        }
+        return .secret(.megolmBackupV1, change.expecting(expectations))
+    }
+
+    /// Whether two entries hold the same members, whatever their order (a server may store account data re-serialised).
+    private static func sameEntry(_ left: JSONObject, _ right: JSONObject) -> Bool {
+        let members = { (object: JSONObject) in Dictionary(object.members.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last }) }
+        return members(left) == members(right)
+    }
+
+    /// The backup-key copies this operation planned under `id`, in planning order.
+    private static func ownCopies(under id: SecretStorageKeyId, in facts: OperationFacts) -> [JSONObject] {
+        facts.planned.compactMap { patch in
+            guard case .secret(.megolmBackupV1, let change) = patch, let addition = change.addition, addition.keyId == id else {
+                return nil
+            }
+            return addition.encrypted
+        }
     }
 
     /// `removeEncryption(stale[name])` for each of `names` with a non-empty stale set.
