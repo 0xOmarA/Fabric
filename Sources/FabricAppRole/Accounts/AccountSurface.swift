@@ -95,8 +95,12 @@ nonisolated package struct AccountSurface: Sendable {
     package let ignoredUsers: IgnoredUsersBackend
     /// Which activity lines show: Settings' choices and each conversation's (`app.fabric.activity_lines`, DESIGN 3.8.8).
     package var activityLines: ActivityLinesBackend {
-        ActivityLinesBackend(readers: readers, commands: commands, follower: IntentFollower(readers: readers, feed: feed), owner: owner)
+        ActivityLinesBackend(
+            readers: readers, commands: commands, follower: IntentFollower(readers: readers, feed: feed), owner: owner, followed: followedEdits)
     }
+    /// The edits of the person's settings a pane follows, whose refusal it says at its control; the session's
+    /// `RefusedSettingEdits` says every other refusal in the window's health footer.
+    package let followedEdits = FollowedEdits()
     /// The image-pack editor of the account's rooms (W14.10).
     package let packEditor: ImagePackEditorBackend
     /// The account's identity features through its owner: the identity question, lookups, invitations by address and

@@ -30,13 +30,16 @@ nonisolated package struct ActivityLinesBackend: Sendable {
     private let follower: IntentFollower
     /// Removes a refused edit from its document's lane once the window said so.
     private let dismissal: FailedIntentDismissal
+    /// The edits followed here, whose refusal the caller says at its control rather than the window's footer.
+    private let followed: FollowedEdits
 
     /// The backend of the account whose store `readers` read, whose `commands` record, followed by `follower`, a refused
-    /// edit removed through `owner`.
-    package init(readers: ReaderPool, commands: any CommandSubmitter, follower: IntentFollower, owner: OwnerAccess) {
+    /// edit removed through `owner`; each recorded edit is in `followed` until `follow(_:)` or `leave(_:)` lets it go.
+    package init(readers: ReaderPool, commands: any CommandSubmitter, follower: IntentFollower, owner: OwnerAccess, followed: FollowedEdits) {
         self.readers = readers
         self.commands = commands
         self.follower = follower
+        self.followed = followed
         dismissal = FailedIntentDismissal(owner: owner)
     }
 
@@ -111,9 +114,18 @@ nonisolated package struct ActivityLinesBackend: Sendable {
         let end = await follower.end(
             of: change.intent, shownBy: AccountDocumentEditLanded(edit: change.edit, intent: change.intent, storedAfter: change.bound))
         if case .failed = end {
+            // Said at the control: never in the footer too, even while the removal waits for the account's owner.
             await dismissal.dismiss(change.intent)
+        } else {
+            followed.release(change.intent)
         }
         return end
+    }
+
+    /// Leaves a recorded change unfollowed: a refusal of it is said in the window's health footer
+    /// (`RefusedSettingEdits`).
+    package func leave(_ change: QueuedActivityLines) {
+        followed.release(change.intent)
     }
 
     /// Records `edit` on its document's lane.
@@ -121,8 +133,15 @@ nonisolated package struct ActivityLinesBackend: Sendable {
         do {
             let keyed = try KeyedDocumentEdit(edit)
             let bound = try await readers.read { _ throws(StoreFailure) in }.version.commitSeq
-            let receipt = try await commands.submit(try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui))
-            return .queued(QueuedActivityLines(edit: keyed, intent: IntentID(receipt.id), bound: bound))
+            let command = try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui)
+            followed.follow(IntentID(command.id))
+            do {
+                let receipt = try await commands.submit(command)
+                return .queued(QueuedActivityLines(edit: keyed, intent: IntentID(receipt.id), bound: bound))
+            } catch {
+                followed.release(IntentID(command.id))
+                throw error
+            }
         } catch {
             Log.ui.error("an activity line choice could not be recorded: \(cases: error)")
             return .failed

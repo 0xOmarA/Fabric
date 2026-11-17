@@ -88,6 +88,9 @@ nonisolated package struct BannerContent: Sendable, Equatable {
         case .recoveryKeyNotSaved:
             severity = .attention
             button = .showRecoveryKey
+        case .changeNotSaved:
+            severity = .attention
+            button = nil
         }
     }
 

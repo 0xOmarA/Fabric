@@ -173,7 +173,7 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             var content = NotificationsBannerContent(sentence: L10n.bannerRecoveryKeyNotSaved(), link: L10n.bannerShowRecoveryKey(), fix: .showRecoveryKey)
             content.glyph = "\u{1F512}"
             return content
-        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged:
+        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .changeNotSaved:
             return nil
         }
     }

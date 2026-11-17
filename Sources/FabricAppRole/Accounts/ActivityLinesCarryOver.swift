@@ -45,7 +45,9 @@ nonisolated package enum ActivityLinesCarryOver {
             let missing = kinds.filter { read.conversation.overrides[$0] == nil }
             let changes = Dictionary(uniqueKeysWithValues: missing.map { ($0, ActivityLineOverride?.some(.alwaysHide)) })
             switch await backend.set(changes, in: room, capabilities: capabilities) {
-            case .queued: carried.append(room)
+            case .queued(let change):
+                backend.leave(change)
+                carried.append(room)
             case .unchanged, .refused(.newerVersion): break
             case .refused(.needsFullAccount), .failed: return .notYet
             }

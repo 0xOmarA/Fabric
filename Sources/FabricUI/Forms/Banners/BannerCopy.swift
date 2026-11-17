@@ -6,6 +6,7 @@ internal import FabricE2EE
 internal import FabricNotify
 package import FabricPresentation
 package import FabricRuntime
+package import FabricSync
 
 /// The sentences of the health banners, the quit sheet's reasons and the button labels (ES 1.8.11, PN 1.10).
 ///
@@ -35,6 +36,32 @@ nonisolated package enum BannerCopy {
         case .thisMacUnverified: L10n.bannerThisMacUnverified()
         case .recoveryNotSetUp: L10n.bannerRecoveryNotSetUp()
         case .recoveryKeyNotSaved: L10n.bannerRecoveryKeyNotSaved()
+        case .changeNotSaved(let change): L10n.bannerChangeNotSavedDetails(setting: name(of: change.setting), reason: sentence(of: change.reason))
+        }
+    }
+
+    /// The name of a setting whose change the server refused, as the footer's line says it.
+    package static func name(of setting: RefusedSetting) -> String {
+        switch setting {
+        case .blockedPeople: L10n.refusedSettingBlockedPeople()
+        case .invitations: L10n.refusedSettingInvitations()
+        case .emojiAndStickerPacks: L10n.refusedSettingPacks()
+        case .conversationSection: L10n.refusedSettingConversationSection()
+        case .identityServer: L10n.refusedSettingIdentityServer()
+        case .activityLines: L10n.refusedSettingActivityLines()
+        case .conversationActivityLines: L10n.refusedSettingConversationActivity()
+        case .notifications: L10n.refusedSettingNotifications()
+        }
+    }
+
+    /// Why the server refused a change, as one sentence.
+    static func sentence(of reason: RefusalReason) -> String {
+        switch reason {
+        case .notAllowed: L10n.bannerRefusalNotAllowed()
+        case .changedElsewhere: L10n.bannerRefusalChangedElsewhere()
+        case .code(let code): L10n.bannerRefusalCode(code: code)
+        case .gaveUp: L10n.bannerRefusalGaveUp()
+        case .unknown: L10n.bannerRefusalUnknown()
         }
     }
 

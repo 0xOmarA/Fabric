@@ -84,6 +84,9 @@ package final class AccountSession {
     package let settings: AccountSettings
     /// The account's health banner.
     package let health: AccountHealthBanner
+    /// Says each refused change of the person's settings no pane follows in the health footer, and takes it off its
+    /// document's lane.
+    package let refusedEdits: RefusedSettingEdits
     /// The timeline's image interest in the account's media repository.
     package let mediaInterest: RepositoryMediaInterest
     /// The inline pictures and custom emotes of the timeline's text, from the account's media repository.
@@ -287,6 +290,7 @@ package final class AccountSession {
         alerts = NotificationSettingsBackend(
             user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
             preferences: context.settings.preferences)
+        refusedEdits = RefusedSettingEdits(surface: surface)
         health = AccountHealthBanner(
             account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions,
             fullAccount: { capabilities.current.tokenAccess == .member })
@@ -557,6 +561,10 @@ package final class AccountSession {
         sweepMediaAfterLaunch()
         verifications.start()
         health.start()
+        refusedEdits.refused = { [weak health] change in
+            health?.refused(change)
+        }
+        refusedEdits.start()
         serverNotices.start()
         receiptChoice.start()
         followHeldConversations()
@@ -617,6 +625,7 @@ package final class AccountSession {
         forwarding = nil
         verifications.stop()
         health.stop()
+        refusedEdits.stop()
         serverNotices.stop()
         receiptChoice.stop()
         ownProfileListening = nil
