@@ -23,7 +23,7 @@ struct SendRefusalBoundTests {
         let facts = StaleEncryptionFacts(DataCoreRoomFacts(account: SendHarness.me))
         let harness = try await SendHarness.make(binding: .bound, sendFacts: facts)
         let message = try SendHarness.text("decided clear, refused clear")
-        facts.pin(try await harness.read { snapshot throws(StoreFailure) in try RoomFacts(account: SendHarness.me).encryption(of: SendHarness.room, in: snapshot) })
+        facts.pin(try await harness.read { snapshot throws(StoreFailure) in try DataCoreRoomFacts(account: SendHarness.me).encryption(of: SendHarness.room, in: snapshot) })
         try await Refusal.encryptionSeen.apply(to: harness)
 
         // Act
