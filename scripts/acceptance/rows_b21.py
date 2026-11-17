@@ -562,7 +562,13 @@ def b21(t: Row) -> None:
             t.wait(f"the server's /account/3pid to list {address}",
                    lambda: [p for p in threepids(alice) if p["medium"] == "email" and p["address"] == address], 30)
             b20.open_account_information(t, app, alice)
-            t.wait(f"the card to show {address}", lambda: steps.shows_anywhere(app, address), 30)
+            try:
+                t.wait(f"the card to show {address}", lambda: steps.shows_anywhere(app, address), 30)
+            except Fail as failure:
+                # Not worked around by relaunching the copy: this part turns green when the app reads the list again.
+                raise Fail(f"{failure} — known cause: the app reads the account's email addresses and phone numbers "
+                           f"once and not again when Settings opens (the missing fix contacts-on-open), so an address "
+                           f"the server gained meanwhile cannot show until the app relaunches") from failure
             added.append(address)
             t.note(f"{address} was put on the account through Synapse's admin API (the Add menu is out of the in-app "
                    f"menu step's reach), and the card shows it")
