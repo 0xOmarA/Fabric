@@ -471,6 +471,9 @@ def k11(t: Row) -> None:
 
         def settled() -> Optional[dict]:
             field = secure_field(app)
+            if field is not None:
+                # First, before anything in the sheet is read or pressed: no system AutoFill list beside its field.
+                kit.refuse_autofill(app, "while the password sheet is up")
             key = master_key(alice)
             if field is not None and key:
                 first = list((key.get("keys") or {}).values())[:1]

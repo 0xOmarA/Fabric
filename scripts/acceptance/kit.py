@@ -114,6 +114,34 @@ ATTENTION_VALUES = ("attended", "idle")
 # meaning while no copy reads the owner's own input idle time, lock or sleep. A row whose check needs someone at the
 # Mac (online presence, a read receipt, focus) launches with attention="attended".
 DEFAULT_ATTENTION = "idle"
+def suite_launch_arguments() -> List[str]:
+    """The arguments every launch of a test copy passes (`scripts/suite-launch-arguments`, one per line, `#` lines
+    left out): AutoFill off, as real launch arguments AppKit reads as the process's own defaults."""
+    path = Path(__file__).resolve().parent.parent / "suite-launch-arguments"
+    return [line.strip() for line in path.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
+
+
+# What the system's AutoFill list shows in a window's tree (2026-11-17, row K11: "Auto-Complete 2 Results | 1Password… |
+# Passwords…" beside a test copy's password field).
+AUTOFILL_TEXTS = ("Auto-Complete", "1Password", "Passwords…")
+
+
+def autofill_texts(nodes: List[Dict[str, Any]]) -> List[str]:
+    """The texts of `nodes` (a copy's window tree, `App.tree`) that the system's AutoFill list shows, or none."""
+    return [text for text in tree_texts(nodes) if text.startswith(AUTOFILL_TEXTS)]
+
+
+def refuse_autofill(app: "App", where: str) -> None:
+    """Fails the row, loudly and touching nothing, when the system's AutoFill list is up in `app`'s window tree: it
+    offers the owner's own password manager and the system's Passwords, and a check that finds controls by name could
+    choose one (a Touch ID prompt or his manager opening on his screen)."""
+    listed = autofill_texts(app.tree())
+    if listed:
+        raise Fail(f"the system's AutoFill list is up in the copy's window tree {where}: {listed}; nothing in it was "
+                   f"touched. A test copy is launched with AutoFill off (scripts/suite-launch-arguments) and turns it off "
+                   f"itself (SuiteAutoFillChoice): one of them did not hold")
+
+
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -2601,7 +2629,7 @@ class Row:
             command += ["--env", f"{key}={value}"]
         if not agent:
             command += ["--arg", "--no-agent-registration"]
-        for argument in arguments or []:
+        for argument in suite_launch_arguments() + (arguments or []):
             command += ["--arg", argument]
         launched_at = datetime.now()
         launch = run(command, check=False, timeout=90)
@@ -2675,6 +2703,8 @@ class Row:
                "FABRIC_AGENT_LABEL": self.instance.label, "FABRIC_APP_REPORT": str(report)}
         self.refuse_unless_contained(env)
         command = [str(AXDRIVE), "launch", str(self.bundle), "--hide", "--arg", "--self-test", "--arg", name]
+        for argument in suite_launch_arguments():
+            command += ["--arg", argument]
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]
         answer = run(command, timeout=90).stdout.strip().splitlines()
