@@ -131,6 +131,48 @@ import Testing
         #expect(outcome == .changed)
         #expect(await ConnectedCalls.party(harness, in: room)?.hold == .local)
     }
+
+    /// The two servers' clocks are 20 s apart, so the server reports Bob's answer to a hold as 20 s old though he sent
+    /// it a second after the hold began. This call gave up no offer, so the answer completes the hold, whatever its age
+    /// reads.
+    @Test func answerReportedOlderBySkewedClocksCompletesTheHold() async {
+        // Arrange
+        let harness = SessionHarness()
+        await ConnectedCalls.asCallee(harness, in: room)
+        let hold = await harness.registry.requestChange(.hold, in: room)
+        await harness.advance(.seconds(2))
+
+        // Act
+        await harness.remote(
+            "m.call.negotiate", Self.answer(), in: room, age: EventAge.atReceipt(reportedMilliseconds: 20_000, window: .unobserved))
+        await harness.advance(.seconds(90))
+        let outcome = await hold.settledOutcome()
+
+        // Assert
+        #expect(outcome == .changed)
+    }
+
+    /// A hold was given up after 90 s; a second hold began 5 s later. An answer the server reports as 20 s old, which
+    /// skewed clocks can make of one sent just now, is within the 30 s margin and completes the second hold.
+    @Test func answerWithinTheMarginCompletesTheHoldAfterAnOfferWasGivenUp() async {
+        // Arrange
+        let harness = SessionHarness()
+        await ConnectedCalls.asCallee(harness, in: room)
+        _ = await harness.registry.requestChange(.hold, in: room)
+        await harness.advance(.seconds(90))
+        await harness.advance(.seconds(5))
+        let second = await harness.registry.requestChange(.hold, in: room)
+        await harness.advance(.seconds(2))
+
+        // Act
+        await harness.remote(
+            "m.call.negotiate", Self.answer(), in: room, age: EventAge.atReceipt(reportedMilliseconds: 20_000, window: .unobserved))
+        await harness.advance(.seconds(90))
+        let outcome = await second.settledOutcome()
+
+        // Assert
+        #expect(outcome == .changed)
+    }
 }
 
 extension Optional where Wrapped == CallSessionPhase {

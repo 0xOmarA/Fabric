@@ -108,6 +108,7 @@ extension CallSession {
     ) {
         if rollingBack {
             out.append(.rollback(party.session))
+            givenUpOffers += 1
         }
         let added = negotiation.progress != .preparingTrack
         let restored: ConnectedParty
