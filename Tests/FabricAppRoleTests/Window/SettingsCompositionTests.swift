@@ -21,6 +21,7 @@ import FabricUI
 import FabricVoIP
 import FabricWork
 import Foundation
+import Synchronization
 import Testing
 
 /// The Settings window composed in the bundle (ES 1.8.11): every pane is a view over its subsystem's model, and the
@@ -142,6 +143,65 @@ struct SettingsCompositionTests {
         // Assert
         #expect(open.scene.prompts.confirmations == [AppCopy.clearMediaCacheQuestion])
         #expect(remains == false)
+    }
+
+    /// Clear Media Cache… clears "from this Mac" (fourth audit S-C7): the cache of an account signed in on this Mac that
+    /// no window opened is cleared too, and nothing is said against it.
+    @Test func clearMediaCacheClearsAnAccountNoWindowOpened() async throws {
+        // Arrange
+        let second = SecondAccountKey()
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            second.key = try await scene.signInSecondAccount().key
+        }
+        let key = try #require(second.key)
+        let cacheFolder = open.scene.paths.account(key).mediaCache
+        try FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: cacheFolder.appending(path: "leftover"))
+        open.scene.prompts.confirmation = .confirmed
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+        let opened = open.window.openedSessions().map(\.surface.key)
+
+        // Act
+        local.actions.clearMediaCache()
+        await open.scene.settle { !FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false)) }
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+        let remains = FileManager.default.fileExists(atPath: cacheFolder.appending(path: "leftover").path(percentEncoded: false))
+        let notCleared = local.facts.mediaCacheNotCleared
+        await open.close()
+
+        // Assert
+        #expect(!opened.contains(key))
+        #expect(remains == false)
+        #expect(notCleared == false)
+    }
+
+    /// A cache Clear Media Cache… cannot clear is said under the row with Try Again (fourth audit S-C7), never only
+    /// logged: the second account's cache folder is a file, so its index cannot be opened.
+    @Test func aMediaCacheThatCannotBeClearedIsSaid() async throws {
+        // Arrange
+        let second = SecondAccountKey()
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            second.key = try await scene.signInSecondAccount().key
+        }
+        let key = try #require(second.key)
+        let cacheFolder = open.scene.paths.account(key).mediaCache
+        try FileManager.default.createDirectory(at: cacheFolder.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: cacheFolder)
+        open.scene.prompts.confirmation = .confirmed
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+
+        // Act
+        local.actions.clearMediaCache()
+        await open.scene.settle { local.facts.mediaCacheNotCleared }
+        let notCleared = local.facts.mediaCacheNotCleared
+        await open.close()
+
+        // Assert
+        #expect(notCleared)
     }
 
     /// Settings › Messages & Media's automatic download limit is the limit the window's rows and galleries fetch under,
@@ -879,5 +939,17 @@ private final class HeldHolderBox {
     func take() -> ForeignLeaseHolder? {
         defer { holder = nil }
         return holder
+    }
+}
+
+/// The second account's key, once the scene signed it in.
+private final class SecondAccountKey: Sendable {
+    /// The key, under a lock.
+    private let stored = Mutex<AccountKey?>(nil)
+
+    /// The key.
+    var key: AccountKey? {
+        get { stored.withLock { $0 } }
+        set { stored.withLock { $0 = newValue } }
     }
 }

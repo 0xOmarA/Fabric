@@ -250,7 +250,7 @@ extension MainWindowController {
             linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
-            mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
+            mediaCaches: { [weak self] in await self?.signedInMediaCaches() ?? [] },
             cameras: parts.capture.cameras, captureAccess: parts.capture.access, systemSettings: parts.systemSettings, prompts: parts.prompts,
             settingsWindow: { [weak self] in self?.settings?.window },
             chooser: parts.chooser,
@@ -321,9 +321,11 @@ extension MainWindowController {
         pinned.map { .pinned(uniqueID: $0) } ?? .systemDefault
     }
 
-    /// The media caches of the accounts the window opened.
-    private func openedMediaCaches() -> [DiskMediaCache] {
-        openedSessions().map(\.surface.media.cache)
+    /// The media caches of every account signed in on this Mac: the opened accounts' own, and one over the folder of each
+    /// account no window opened yet (`unopenedMediaCaches`).
+    private func signedInMediaCaches() async -> [DiskMediaCache] {
+        let opened = openedSessions().map(\.surface.media.cache)
+        return opened + (await unopenedMediaCaches())
     }
 
     /// Opens `url` through the parts' link opener (the default browser, a test copy's recorder) while windows are on
