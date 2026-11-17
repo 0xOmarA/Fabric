@@ -168,6 +168,7 @@ nonisolated package enum AppCopy {
         switch refusal {
         case .unreadable: "Fabric can't open this link. It doesn't name a person, conversation or message that Fabric can show."
         case .noAccount: "Sign in to Fabric to open this link."
+        case .kindNotOpened: "Fabric opens web and email links only. Copy this link's address to open it in another app."
         }
     }
     /// A room link names an address the server does not know.

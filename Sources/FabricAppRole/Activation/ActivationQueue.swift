@@ -306,6 +306,8 @@ nonisolated package enum LinkRefusal: Sendable, Equatable {
     case unreadable
     /// A `matrix:` URI arrived while no signed-in account is shown, so there is no account to open it in.
     case noAccount
+    /// A message's `ftp:` or `magnet:` link: Fabric opens web and mail links only, so nothing is handed to another app.
+    case kindNotOpened
 }
 
 /// Brings the app forward after a navigation (PN 1.8.7 step 4, W0-3 fallbacks).
