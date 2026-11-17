@@ -100,14 +100,14 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                     let step = TimelineImageSources.step(state, last: index == sources.count - 1)
                     switch step {
                     case .next:
-                        Log.ui.notice("a picture's \(Self.kind(of: request), privacy: .public) cannot give it: the next source is asked")
+                        Log.ui.notice("a picture's \(PictureSourceKind(request), privacy: .public) cannot give it: the next source is asked")
                         handOver = true
                         break following
                     case .show(let tile):
                         if tile != shown {
                             shown = tile
                             if case .needsLoad = tile {
-                                Log.ui.notice("a picture's \(Self.kind(of: request), privacy: .public) waits for Load (limit \(Self.bytes(of: request), privacy: .public))")
+                                Self.logWaiting(request)
                             }
                             deliver(tile)
                         }
@@ -195,32 +195,60 @@ package final class RepositoryMediaInterest: MediaInterestSource {
 
     /// One line for a picture's sources: their kinds in order and the limit of an original, no content.
     private static func logSources(_ sources: [MediaRequest], limit: Int64) {
-        let kinds = sources.map(kind(of:)).joined(separator: ", then ")
-        Log.ui.notice("a picture follows \(kinds.isEmpty ? "no source" : kinds, privacy: .public) (limit \(limit, privacy: .public) bytes)")
+        let kinds = PictureSources(kinds: sources.map(PictureSourceKind.init))
+        Log.ui.notice("a picture follows \(kinds, privacy: .public) (limit \(limit, privacy: .public) bytes)")
     }
 
-    /// The kind of source a request asks for, for the log.
-    private static func kind(of request: MediaRequest) -> String {
-        let room: String =
+    /// One line for a picture whose only source waits for Load: its kind, the limit and the declared size, no content.
+    private static func logWaiting(_ request: MediaRequest) {
+        let kind = PictureSourceKind(request)
+        guard case .automaticUpTo(let limit, let declared) = request.demand, case .valid(let size) = declared else {
+            Log.ui.notice("a picture's \(kind, privacy: .public) waits for Load (no size declared, or none fetched without asking)")
+            return
+        }
+        Log.ui.notice("a picture's \(kind, privacy: .public) waits for Load: \(size.value, privacy: .public) bytes declared, limit \(limit.value, privacy: .public)")
+    }
+}
+
+/// The kind of source a picture row asks for, for the log: a case name, never content.
+nonisolated enum PictureSourceKind: String, PublicLogValue {
+    /// An unencrypted original.
+    case plainOriginal = "plain original"
+    /// An encrypted original.
+    case encryptedOriginal = "encrypted original"
+    /// The sender's unencrypted thumbnail.
+    case plainSenderThumbnail = "plain sender's thumbnail"
+    /// The sender's encrypted thumbnail.
+    case encryptedSenderThumbnail = "encrypted sender's thumbnail"
+    /// The server's thumbnail.
+    case serverThumbnail = "server thumbnail"
+
+    /// The kind `request` asks for.
+    init(_ request: MediaRequest) {
+        let encrypted: Bool =
             switch request.key.source {
-            case .encrypted: "encrypted"
-            case .plain: "plain"
+            case .encrypted: true
+            case .plain: false
             }
-        return switch request.key.variant {
-        case .original: "\(room) original"
-        case .senderThumbnail: "\(room) sender's thumbnail"
-        case .serverThumbnail: "server thumbnail"
+        switch request.key.variant {
+        case .original: self = encrypted ? .encryptedOriginal : .plainOriginal
+        case .senderThumbnail: self = encrypted ? .encryptedSenderThumbnail : .plainSenderThumbnail
+        case .serverThumbnail: self = .serverThumbnail
         }
     }
 
-    /// The limit a request's demand carries, for the log.
-    private static func bytes(of request: MediaRequest) -> String {
-        switch request.demand {
-        case .automatic: "none"
-        case .automaticUpTo(let limit, let declared):
-            if case .valid(let size) = declared { "\(limit.value) bytes, \(size.value) declared" } else { "\(limit.value) bytes, no size declared" }
-        case .userAction: "the person's"
-        }
+    /// The case's name.
+    var description: String { rawValue }
+}
+
+/// The kinds of source a picture follows, in order, for the log: case names only.
+nonisolated struct PictureSources: PublicLogValue {
+    /// The kinds.
+    let kinds: [PictureSourceKind]
+
+    /// "server thumbnail, then plain original", or "no source".
+    var description: String {
+        kinds.isEmpty ? "no source" : kinds.map(\.rawValue).joined(separator: ", then ")
     }
 }
 
