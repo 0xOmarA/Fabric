@@ -88,8 +88,16 @@ def look(app: kit.App, node: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return json.loads(lines[0]) if lines else None
 
 
-def pill_of(app: kit.App) -> Optional[Dict[str, Any]]:
-    return next((n for n in app.tree() if n["role"] == "AXButton" and "AXPress" in n.get("actions", [])
+def pill_of(app: kit.App, words: str) -> Optional[Dict[str, Any]]:
+    """The thumbs-up pill of the message showing `words`, found in one read of the tree at the moment it is asked for:
+    the transcript recycles its row views, so a path or frame read earlier may name another message's (the review of
+    2026-11-17, rows that act by a stale path)."""
+    tree = app.tree()
+    cell = next((n for n in tree if n["role"] == "AXCell" and words in kit.name_of(n)), None)
+    if cell is None:
+        return None
+    return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"
+                 and "AXPress" in n.get("actions", [])
                  and kit.name_of(n).replace("⁨", "").replace("⁩", "").lower().startswith(PILL_NAME)), None)
 
 
@@ -121,7 +129,7 @@ def b36(t: Row) -> None:
                     {"m.relates_to": {"rel_type": "m.annotation", "event_id": target, "key": REACTION}})
     names = ["bob"] + list(REACTORS)
     pill = t.wait("the thumbs-up pill with eight reactions", lambda: (lambda p: p if p and "8" in kit.name_of(p) else None)(
-        pill_of(app)), 60)
+        pill_of(app, words)), 60)
     t.note(f"the pill reads “{kit.name_of(pill)}”")
     frame = pill["frame"]
     away = [frame[0] - 300, frame[1] + frame[3] / 2]
@@ -132,7 +140,7 @@ def b36(t: Row) -> None:
     # (b) R3, always: everyone who reacted reached through Accessibility from the pill (an action of the pill's, and any
     # control that opens), with no pointer at all.
     before = texts_of(app.tree())
-    reached = reach_everyone(t, app, pill, before, names)
+    reached = reach_everyone(t, app, words, before, names)
     problems += judge_everyone(reached, names)
 
     # (a) and (c) need the pointer over the copy, and the copy tracks it only in its key window (on develop the message
@@ -143,7 +151,7 @@ def b36(t: Row) -> None:
     else:
         previous = notify.raise_app(app.pid)
         try:
-            problems += hover_parts(t, app, pill, names, away)
+            problems += hover_parts(t, app, words, names, away)
         finally:
             pointer.move(app, away)
             notify.give_back(previous)
@@ -154,14 +162,20 @@ def b36(t: Row) -> None:
     t.note("everyone who reacted was reached, hovering the reaction named who reacted, and Add Reaction changed its look")
 
 
-def reach_everyone(t: Row, app: kit.App, pill: Dict[str, Any], before: Dict[Tuple[str, str], str],
+def reach_everyone(t: Row, app: kit.App, words: str, before: Dict[Tuple[str, str], str],
                    names: Sequence[str]) -> List[str]:
     """Performs every action of the pill's that leads to who reacted ("Show Reactions", "View All", …) and presses every
     control that then shows with such words, through Accessibility; returns every word that appeared."""
     reached: List[str] = []
+    pill = pill_of(app, words)
+    if pill is None:
+        raise Fail(f"the message “{words}” shows no thumbs-up pill")
     actions = [a for a in pill.get("actions", []) if a.startswith("Name:") and MORE_WORDS.search(a.split("\n")[0])]
     for action in actions:
-        current = pill_of(app) or pill
+        # Found again just before each action, under the message's own words.
+        current = pill_of(app, words)
+        if current is None:
+            raise Fail(f"the message “{words}”'s pill is gone before its action “{action.split(chr(10))[0]}”")
         app.ax("action", f"path={current['path']}", action, check=False)
         try:
             t.wait("what the pill's action opens", lambda: names_in(new_words(before, texts_of(app.tree())), names) or None, 5)
@@ -185,9 +199,13 @@ def reach_everyone(t: Row, app: kit.App, pill: Dict[str, Any], before: Dict[Tupl
     return reached
 
 
-def hover_parts(t: Row, app: kit.App, pill: Dict[str, Any], names: Sequence[str], away: List[float]) -> List[str]:
-    """(a) and (c), the copy in front: the pointer over the pill, then over Add Reaction."""
+def hover_parts(t: Row, app: kit.App, words: str, names: Sequence[str], away: List[float]) -> List[str]:
+    """(a) and (c), the copy in front: the pointer over the pill, then over Add Reaction, each found again under the
+    message's words just before the pointer moves."""
     problems: List[str] = []
+    pill = pill_of(app, words)
+    if pill is None:
+        return [f"the message “{words}” shows no thumbs-up pill to hover"]
     frame = pill["frame"]
     before = texts_of(app.tree())
     pointer.hover(app, frame, away)

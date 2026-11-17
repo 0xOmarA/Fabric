@@ -41,6 +41,21 @@ class HoverTests(unittest.TestCase):
         self.assertIn("could not be read", b36.judge_look(None, {"digest": "a"})[0])
 
 
+class PillTests(unittest.TestCase):
+    def test_the_pill_is_the_one_under_the_messages_own_words(self) -> None:
+        class Window:
+            def tree(self) -> list:
+                return [
+                    {"role": "AXCell", "path": "w0/1/0", "title": "", "description": "carol, an older note, 9:58"},
+                    {"role": "AXButton", "path": "w0/1/0/2", "title": "", "description": "Thumbs Up, 2", "actions": ["AXPress"]},
+                    {"role": "AXCell", "path": "w0/1/1", "title": "", "description": "bob, the launch plan, 10:02"},
+                    {"role": "AXButton", "path": "w0/1/1/2", "title": "", "description": "Thumbs Up, 8", "actions": ["AXPress"]},
+                ]
+
+        self.assertEqual(b36.pill_of(Window(), "the launch plan")["path"], "w0/1/1/2")  # type: ignore[arg-type,index]
+        self.assertIsNone(b36.pill_of(Window(), "a message nobody sent"))  # type: ignore[arg-type]
+
+
 class PointerTests(unittest.TestCase):
     def test_a_move_travels_in_steps_and_ends_on_its_target(self) -> None:
         steps = pointer.path([0.0, 0.0], [60.0, 30.0])
