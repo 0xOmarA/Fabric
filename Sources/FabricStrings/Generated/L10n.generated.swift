@@ -1326,6 +1326,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
     case mentionsOlderNone
 
+    /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
+    case mentionsOlderEncryptedUnread
+
     /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).
     case mentionsOlderFailed
 
@@ -6834,6 +6837,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsOlderNone:
             L10nTemplate(segments: [
                 .literal("No older mentions."),
+            ])
+        case .mentionsOlderEncryptedUnread:
+            L10nTemplate(segments: [
+                .literal("Older encrypted messages are checked for mentions once this Mac can read them."),
             ])
         case .mentionsOlderFailed:
             L10nTemplate(segments: [
@@ -16224,6 +16231,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsOlderNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsOlderNone, arguments: [])
+    }
+
+    /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderEncryptedUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderEncryptedUnread, arguments: [])
     }
 
     /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).

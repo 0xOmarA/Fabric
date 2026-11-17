@@ -1421,7 +1421,26 @@ read, viewed, delivery off, expired) while undecryptable; only a candidate
 closed because the user left the room or ignored the sender, or because the
 message was redacted, is not. A later decision of the same event (a
 provisional decision replaced, 1.7.6) replaces the kind. Calls, MatrixRTC
-notifications and invites are not recorded. The table is kept apart from
+notifications and invites are not recorded.
+
+A message that becomes readable without ever being a candidate is checked in
+the same transaction, by the same evaluation (`recordHistoryMentions`): one
+placed below its room's horizon (the first sign-in's skeleton, a page scrolled
+back to or filled into a gap there), one placed in an island, and one
+decrypted late (a key from the backup, a keys file or another device) that has
+no candidate. A server never lists a mention inside an encrypted message, so
+this is how one older than the sign-in reaches the Mentions list. Its decision
+is the provisional one when undetermined, since nothing re-evaluates history.
+Only a highlight in a joined room, sent while the user was joined, is
+recorded (the user's own member events placed nearest the message in its
+sequence say so; with none stored around it the join lies earlier, in history
+not loaded here; an event stored without a place in any timeline is left
+out), as a `highlight` record and
+nothing else: no candidate, no presentation, no count, no receipt. A record the
+history already holds (this device's decision, or the server's list) is kept
+as it is. The cost is one placement or candidate lookup and one evaluation per
+such message, on the writer, and two seeks and an insert per mention; no
+request is made. The table is kept apart from
 `notify_presented`, whose terminal rows the prune removes, so a mention
 outlives its notification. FabricNotify's `NotificationHistory` reads the
 highlight records only: newest first by `origin_ts` then `record_id`, one page
