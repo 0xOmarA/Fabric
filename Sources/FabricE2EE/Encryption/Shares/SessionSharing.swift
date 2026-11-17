@@ -23,7 +23,9 @@ struct SessionSharing {
 
     /// The share context of `session` in `room`.
     func shareContext(of session: StoredOutboundSession, room: RoomId) throws(StoreFailure) -> ShareContext {
-        ShareContext(room: room, session: try SessionText.of(session.sessionId), nextIndex: session.state.nextIndex.value)
+        ShareContext(
+            room: room, session: try SessionText.of(session.sessionId), nextIndex: session.state.nextIndex.value,
+            reachesBack: ShareContext.reaches(createdAt: session.createdAt, now: context.homeserverClock.now()))
     }
 
     /// The devices whose shares wait for an Olm session: pending shares without one (`missing`), and `m.no_olm`

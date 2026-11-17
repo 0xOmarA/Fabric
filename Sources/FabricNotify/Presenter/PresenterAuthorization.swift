@@ -52,4 +52,7 @@ package enum AuthorizationRequestOutcome: Sendable, Equatable {
     case notGranted
     /// The request itself failed (for example an untrusted signature, F-PN14).
     case failed
+    /// The process stopped waiting before the person answered the system's alert (the asking task was cancelled: a
+    /// quit, a log out, a restart, a stop of the background part). Nothing was learnt; the next activation asks again.
+    case abandoned
 }

@@ -256,6 +256,18 @@ package final class FirstRunController: NSViewController {
         redraw()
     }
 
+    /// Whether the controller still holds the recovery key's words (only while Keep Your Messages Safe shows them).
+    package var holdsRecoveryKey: Bool {
+        !recoveryKey.isEmpty
+    }
+
+    /// The pages closed (Done, or the account left): the recovery key and anything typed are dropped, so no secret stays
+    /// with a controller nobody shows.
+    package func forgetSecrets() {
+        recoveryKey = ""
+        values = [:]
+    }
+
     /// Save to File… ended: Keep Your Messages Safe says the key was saved to the file only once it was written, flushed
     /// to disk and read back equal; a failure says so, and the key stays on the page either way. A cancelled panel says
     /// nothing.
@@ -308,6 +320,8 @@ package final class FirstRunController: NSViewController {
         step = index < steps.count ? steps[index] : .done
         stage = .page
         values = [:]
+        // The recovery key's words are shown only on Keep Your Messages Safe; once it is left they are dropped.
+        recoveryKey = ""
         refusal = nil
         accepted = nil
         failure = nil
