@@ -464,6 +464,9 @@ final class SearchSuggestionRowView: NSView {
         switch suggestion {
         case .conversation(let conversation):
             configure(conversation: conversation, query: query)
+        case .openLink(let link):
+            glyph.image = FabricSymbol.image(SymbolUse(.link, 14, .semibold))
+            text = NSAttributedString(string: SearchWords.goTo(link), attributes: [.font: Self.font])
         case .openAddress(let alias):
             glyph.image = FabricSymbol.image(SymbolUse(.number, 14, .semibold))
             text = NSAttributedString(string: L10n.searchOpenAddress(address: alias.rawValue), attributes: [.font: Self.font])

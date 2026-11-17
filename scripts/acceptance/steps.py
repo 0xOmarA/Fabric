@@ -9,34 +9,12 @@ import kit
 import matrix
 
 
-# What a message the Mac cannot read says (Localization/en.strings, timelineAwaitingDecryption and timelineUndecryptable*):
-# the general sentence, and since develop bb37452c5 one sentence per reason the engine gives.
+# What a message the Mac cannot read says (Localization/en.strings, timelineAwaitingDecryption and timelineUnableToDecrypt*):
+# since the owner's report of 2026-11-17, the waiting row's words while a key may still come, else "Unable to decrypt"
+# and a short reason; the full sentences are only in Why?'s popover.
 UNREADABLE_WORDS = (
     'Waiting for this message',
-    'Unable to decrypt this message',
-    "The sender's device hasn't shared the key to this message yet.",
-    'Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.',
-    'Sent before you signed in on this Mac. Verify this Mac to read it.',
-    'Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & security to read it.',
-    'Sent before you signed in on this Mac.',
-    "Sent before you joined, so you can't read it.",
-    "The sender's device didn't share this message because this Mac isn't verified.",
-    "The sender's device blocked this Mac from reading their messages.",
-    "The sender's device didn't share this message with you.",
-    'The key to this message is no longer available.',
-    "The sender's device couldn't set up a secure connection with this Mac.",
-    "Sent before you joined, and this conversation doesn't share earlier messages.",
-    "The sender's device didn't share the key to this message.",
-    'Restoring this message from your key backup…',
-    "Asking your other devices for this message's key…",
-    "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security.",
-    "Your key backup's copy of this key can't be used. Enter your recovery key to try again.",
-    'This Mac has the key only for later messages. Enter your recovery key in Settings › Privacy & security to restore it from your key backup.',
-    'This Mac has the key only for later messages.',
-    "Fabric is repairing the secure connection with the sender's device.",
-    "This message reuses another message's key, so Fabric won't show it.",
-    "This message is damaged and can't be read.",
-    "This message uses encryption Fabric doesn't support.",
+    'Unable to decrypt',
 )
 
 

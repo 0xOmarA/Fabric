@@ -117,6 +117,8 @@ package final class RoomPaneController: NSViewController {
     /// Review Devices… on the composer's trust row: the window shows the first person whose identity changed, so the
     /// user can verify them (DESIGN 3.11.8, 3.14.6).
     package var reviewChangedIdentities: (TimelineKey) -> Void = { _ in }
+    /// This Mac's per-conversation settings, where a closed line about devices their owners have not verified is kept.
+    package var conversations: ConversationPreferences = .memory()
     /// Send Anyway on a message the trust policy holds back: the window accepts the changed identities of exactly the
     /// people its row names, which sends it once no one else holds it (DESIGN 3.12.2, EI 1.18).
     package var sendAnyway: (TransactionId, [HeldPerson], TimelineKey) -> Void = { _, _, _ in }
@@ -125,7 +127,7 @@ package final class RoomPaneController: NSViewController {
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
     /// Explains that an action needs a full account (ES 1.4.7's explanation sheet).
     package var needsFullAccount: (AccountAction) -> Void = { _ in }
-    /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.remedy`).
+    /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.fix`).
     package var openEncryptionSettings: () -> Void = {}
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
@@ -193,6 +195,13 @@ package final class RoomPaneController: NSViewController {
                 return
             }
             self.reviewChangedIdentities(key)
+        }
+        composerSurface.closeTrustLine = { [weak self] covered in
+            guard let self, let key = self.timeline.model?.key else {
+                return
+            }
+            self.conversations.closeUnverifiedDevicesLine(of: key.room, account: key.account, covering: covered)
+            self.composerSurface.showTrust(self.shownTrust(self.timeline.model?.trust?.state ?? .quiet, in: key))
         }
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true
@@ -438,6 +447,9 @@ extension RoomPaneController: TimelineActionHandling {
         case .loadMissing, .showMessage:
             self.timeline.perform(action, on: item)
             return
+        case .explainUnreadable:
+            // The row opens Why? over its own link (`TimelineRowView.perform`); nothing reaches the window.
+            return
         case .openEncryptionSettings:
             openEncryptionSettings()
             return
@@ -520,7 +532,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             break
         }
     }
@@ -547,9 +559,25 @@ extension RoomPaneController: TimelineActionHandling {
             guard let self, let model, self.trustFollowed === model else {
                 return
             }
-            self.composerSurface.showTrust(state)
+            self.composerSurface.showTrust(self.shownTrust(state, in: model.key))
         }
-        composerSurface.showTrust(model?.trust?.state ?? .quiet)
+        let state = model?.trust?.state ?? .quiet
+        composerSurface.showTrust(model.map { shownTrust(state, in: $0.key) } ?? state)
+    }
+
+    /// What the composer says of `state` in the conversation of `key`: the line about devices their owners have not
+    /// verified stays closed while every such device is one it covered when the person closed it (DESIGN 3.11.8); a
+    /// changed identity and devices Fabric could not get are said as they are.
+    private func shownTrust(_ state: ConversationTrust, in key: TimelineKey) -> ConversationTrust {
+        guard state.changed.isEmpty, state.unreadDevices.isEmpty, !state.unsigned.isEmpty else {
+            return state
+        }
+        let closed = conversations.closedUnverifiedDevices(of: key.room, account: key.account)
+        let current = Set(state.unsigned.flatMap { owner in owner.deviceIDs.map { "\(owner.user.rawValue)|\($0.rawValue)" } })
+        guard !closed.isEmpty, current.isSubset(of: closed) else {
+            return state
+        }
+        return .quiet
     }
 
     /// Whether the conversation's transcript, and the composer under it, are drawn.
@@ -611,7 +639,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
+            .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
             break
         }
     }
