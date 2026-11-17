@@ -66,9 +66,10 @@ enum ListConversations: PagedTool {
             throw ToolError(store: error)
         }
         let linked = Set(page.conversations.filter { $0.latestEvent != nil }.map(\.room))
+        let model = try await context.account().read(MessageLinkServers.self)
         let servers: [RoomId: [ServerName]]
         do throws(StoreFailure) {
-            servers = input.includePreview ? try await context.account().read(MessageLinkServers.self).via(of: linked) : [:]
+            servers = input.includePreview ? try await model.via(of: linked) : [:]
         } catch {
             throw ToolError(store: error)
         }

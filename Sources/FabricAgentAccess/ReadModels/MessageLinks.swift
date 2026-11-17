@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricStore
+internal import FabricE2EE
 internal import FabricRichText
 internal import FabricSync
 
@@ -52,9 +53,10 @@ enum MessageLink {
 
     /// The link to `event` in `room`, its servers read through `account` (one store read).
     static func of(_ event: EventId, in room: RoomId, account: AccountReads) async throws(ToolError) -> PermalinkText {
+        let model = try await account.read(MessageLinkServers.self)
         let servers: [RoomId: [ServerName]]
         do throws(StoreFailure) {
-            servers = try await account.read(MessageLinkServers.self).via(of: [room])
+            servers = try await model.via(of: [room])
         } catch {
             throw ToolError(store: error)
         }

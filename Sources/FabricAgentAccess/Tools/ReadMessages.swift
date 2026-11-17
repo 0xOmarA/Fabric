@@ -243,8 +243,9 @@ enum ReadMessages: QueryTool {
 
     /// The routing servers of links to messages of `room`, the window's Copy Link's (`MessageLinkServers`).
     static func linkServers(of room: RoomId, account: AccountReads) async throws(ToolError) -> [ServerName] {
+        let model = try await account.read(MessageLinkServers.self)
         do throws(StoreFailure) {
-            return try await account.read(MessageLinkServers.self).via(of: [room])[room] ?? []
+            return try await model.via(of: [room])[room] ?? []
         } catch {
             throw ToolError(store: error)
         }
