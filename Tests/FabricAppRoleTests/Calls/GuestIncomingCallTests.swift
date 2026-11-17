@@ -135,6 +135,34 @@ struct GuestIncomingCallTests {
         #expect(prepared.isEmpty)
     }
 
+    /// The members of a one-to-one conversation cannot be read when Call is pressed: who the call would go to is
+    /// unreadable, not "not one to one", and the press ends saying the conversation could not be read, so the person
+    /// is not told the conversation has more than one other person. Before, a failed read was taken for a room that is
+    /// not one to one: the button turned disabled and the press said so.
+    @Test func aCallWhoseMembersCannotBeReadSaysSoRatherThanNotOneToOne() async throws {
+        // Arrange
+        let open = try await Self.launch(.memberOnOne, extra: [])
+        let room = open.rooms[0]
+        let calls = open.session.calls
+        let readable = await calls.peer(in: room)
+        calls.membersRead = { _ throws(StoreFailure) in
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the members could not be read"))
+        }
+
+        // Act
+        let peer = await calls.peer(in: room)
+        let outcome = await calls.start(.voice, in: room)
+        await open.close()
+
+        // Assert
+        guard case .user = readable else {
+            Issue.record("the conversation is not one to one before the read fails: \(readable)")
+            return
+        }
+        #expect(peer == .unreadable)
+        #expect(outcome == .peerUnreadable)
+    }
+
     /// What reached the intake's far side first, settling `scene` until either came: the registry's first session or
     /// the admission's refusal (whose milestone wakes the scene); `nothing`, with the issue recorded, when the scene comes
     /// to rest with neither.

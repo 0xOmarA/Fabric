@@ -110,6 +110,9 @@ package final class AccountCalls {
     /// Runs once the shown room's call peer was read and before the answer lands (`AccountSession.callPeer`); nothing in
     /// the app. Tests hold the read here, as a busy Mac or a slow store would, and let a later read land first.
     package var callPeerRead: @MainActor (RoomId) async -> Void = { _ in }
+    /// Runs before a room's members are read for a call (`peer(in:)`); nothing in the app. Tests fail the read here, as a
+    /// store that cannot be read would.
+    package var membersRead: @MainActor (RoomId) throws(StoreFailure) -> Void = { _ in }
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
@@ -182,10 +185,12 @@ package final class AccountCalls {
         live.values.contains { $0.phase.activity == .active }
     }
 
-    /// The other user of `room` when exactly two members are joined and one of them is the account's user.
+    /// The other user of `room` when exactly two members are joined and one of them is the account's user; `unreadable`
+    /// when the members could not be read, which is not a room that is not one to one.
     package func peer(in room: RoomId) async -> CallPeer {
         let user = user
         do {
+            try membersRead(room)
             return try await readers.read { snapshot throws(StoreFailure) -> CallPeer in
                 let joined = try RoomFacts(account: user).members(of: room, in: snapshot).members.filter { $0.membership == .join }.map(\.user)
                 guard joined.count == 2, joined.contains(user), let other = joined.first(where: { $0 != user }) else {
@@ -195,7 +200,7 @@ package final class AccountCalls {
             }.value
         } catch {
             Log.voip.error("a room's members could not be read for a call: \(cases: error)")
-            return .notOneToOne
+            return .unreadable
         }
     }
 
@@ -230,8 +235,11 @@ package final class AccountCalls {
         guard offersCalls else {
             return .needsFullAccount
         }
-        guard case .user(let other) = await peer(in: room) else {
-            return .notOneToOne
+        let other: UserId
+        switch await peer(in: room) {
+        case .user(let user): other = user
+        case .notOneToOne: return .notOneToOne
+        case .unreadable: return .peerUnreadable
         }
         guard await mayInvite(in: room) else {
             return .belowInviteLevel
@@ -329,7 +337,7 @@ package final class AccountCalls {
         case .placed: return .done
         case .captureFailed(let failure): return Self.shareFailure(failure)
         case .accountLeft: return .cancelled
-        case .notOneToOne, .needsFullAccount, .belowInviteLevel, .refused: return .failed
+        case .notOneToOne, .peerUnreadable, .needsFullAccount, .belowInviteLevel, .refused: return .failed
         }
     }
 
@@ -662,8 +670,11 @@ package struct ScreenSharePlacement {
 
     /// Places the call to `peer` in `room` sharing `selection`.
     package func share(_ selection: ScreenShareSelection, with peer: CallPeer, in room: RoomId) async -> CallStartOutcome {
-        guard case .user(let other) = peer else {
-            return .notOneToOne
+        let other: UserId
+        switch peer {
+        case .user(let user): other = user
+        case .notOneToOne: return .notOneToOne
+        case .unreadable: return .peerUnreadable
         }
         guard screens.holds(selection) else {
             return .captureFailed(.noDevice(.screen))
@@ -740,6 +751,8 @@ nonisolated package enum CallPeer: Sendable, Equatable {
     case user(UserId)
     /// The room does not have exactly the account's user and one other joined.
     case notOneToOne
+    /// The room's members could not be read (the store failed): nothing is known, and a press reads them again.
+    case unreadable
 }
 
 /// How starting a call ended.
@@ -748,6 +761,8 @@ nonisolated package enum CallStartOutcome: Sendable, Equatable {
     case placed(CallKey)
     /// The room is not a one-to-one room.
     case notOneToOne
+    /// The room's members could not be read, so nothing was placed; a press reads them again.
+    case peerUnreadable
     /// The account is not offered calls (a guest on a server not known to reach v1.2, ES 1.4.7); nothing was sent.
     case needsFullAccount
     /// The room's power levels refuse the user the call invite, read for the type on the wire; nothing was sent.

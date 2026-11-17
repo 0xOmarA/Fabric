@@ -732,6 +732,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
 
+    /// Said when a call the person asked for was not placed because Fabric could not read who the conversation's members are; pressing again reads them again.
+    case callPeerUnreadable
+
     /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
     case callNotOneToOne
 
@@ -5866,6 +5869,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAnotherCallReason:
             L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callPeerUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read who is in this conversation, so no call was placed. Try again"),
             ])
         case .callNotOneToOne:
             L10nTemplate(segments: [
@@ -14245,6 +14252,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// Said when a call the person asked for was not placed because Fabric could not read who the conversation's members are; pressing again reads them again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callPeerUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callPeerUnreadable, arguments: [])
     }
 
     /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
