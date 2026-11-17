@@ -63,8 +63,9 @@ struct EncryptionStateIntegrationTests {
 
     /// The room is seen encrypted; then the stream restarts and the proxy serves a complete state snapshot from
     /// which `m.room.encryption` was removed. DC keeps the room encrypted and records the downgrade warning, and
-    /// an image, a reaction and a text all go out as `m.room.encrypted`, which nio decrypts; no plaintext event
-    /// reaches the server (C62). Level L1 (tuwunel, nio, proxy).
+    /// an image and a text both go out as `m.room.encrypted`, which nio decrypts; no plaintext event reaches the server
+    /// (C62). (A reaction is sent in clear in every room, DC 9.4's first named exception, so it proves nothing here.)
+    /// Level L1 (tuwunel, nio, proxy).
     @Test
     func strippedEncryptionStateNeverSendsPlaintext() async throws {
         try await EncryptionScenario.with { scenario in
@@ -72,7 +73,7 @@ struct EncryptionStateIntegrationTests {
             let bob = try await scenario.register("bob")
             let nio = try await scenario.nio(bob)
             let room = try await scenario.encryptedRoom(createdBy: nio)
-            let target = try await nio.sendText("react to me", to: room)
+            _ = try await nio.sendText("before the strip", to: room)
             let fresh = try await scenario.raw(.get, "/_matrix/client/v3/sync", as: scenario.alice)
             _ = try await scenario.proxy.addRule(
                 ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$"),
@@ -81,7 +82,7 @@ struct EncryptionStateIntegrationTests {
             scenario.device.resetPosition()
             try await scenario.device.sync()
             let device = scenario.device
-            let contents = [try OutgoingContent.image("image after the strip"), try .reaction("👍", to: target), try .text("text after the strip")]
+            let contents = [try OutgoingContent.image("image after the strip"), try .text("text after the strip")]
 
             // Act
             let sent = try await device.withEngine { engine in
@@ -106,9 +107,9 @@ struct EncryptionStateIntegrationTests {
                 return
             }
             #expect(downgrade == .encryptionStateMissingOrInvalid)
-            #expect(try sent.map { try $0.sent().encrypted.eventType.rawValue } == Array(repeating: "m.room.encrypted", count: 3))
+            #expect(try sent.map { try $0.sent().encrypted.eventType.rawValue } == Array(repeating: "m.room.encrypted", count: 2))
             let roomPuts = try await scenario.puts(containing: "/send/")
-            #expect(roomPuts.count == 3)
+            #expect(roomPuts.count == 2)
             #expect(roomPuts.allSatisfy { $0.path.contains("/send/m.room.encrypted/") })
             #expect(Set(seen.map(\.name)).isSubset(of: ["room_message", "room_event"]))
             #expect(Set(try seen.map { try $0.data.decode(String.self, at: "event_id") }) == Set(ids))

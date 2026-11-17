@@ -35,6 +35,7 @@ Tests/FabricIntegrationTests/Harness/LifelineTests.swift:startCancelledAtEachPha
 Tests/FabricIntegrationTests/Harness/ProcessFootprintReportTests.swift:lifetimeMaximumReportOfAFreedPeak  # real-process: the lifetime maximum footprint of a fresh process, read in an exit-test child
 Tests/FabricIntegrationTests/Harness/ProxyListenerTests.swift:listenerWhoseCountersAreRefusedStillAnswersItsStrayCount  # harness: the listener's refusal of sync counts while its long polls are real
 Tests/FabricIntegrationTests/Harness/ProxyTimerTests.swift:realLongPollTenantListenerRefusesItsSyncCounts  # harness: a tenant listener with real long polls refuses its sync counts
+Tests/FabricIntegrationTests/Pagination/SearchHistoryCostReportTests.swift:historyFetchCostReport  # own-server: the history-cost report pages a seeded deep-history account (SearchCoverageAccount) that the farm cannot share
 Tests/FabricIntegrationTests/Support/ScenarioServer.swift:open  # own-server: the exclusive instance of an unshareable configuration or a ServerUse.own(reason:)
 Tests/FabricIntegrationTests/Tooling/UnloggableContractTests.swift:run  # tooling: the one real-compiler contract test of check-unloggable
 Tests/FabricInteropTests/RichText/ComposerInteropTests.swift:schemaVerdicts  # oracle: the Python schema validator judges the composer's output

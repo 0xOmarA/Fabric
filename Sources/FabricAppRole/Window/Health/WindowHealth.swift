@@ -86,7 +86,21 @@ package final class WindowHealth {
         window.slots.fill(.statusCard, with: cardController)
         window.split.listItem.addBottomAlignedAccessoryViewController(footerController)
         footerController.heightFollower = { [weak self] height in
-            self?.session?.list.footerHeight = height
+            guard let self, let session = self.session else {
+                return
+            }
+            let changed = session.list.footerHeight != height
+            session.list.footerHeight = height
+            guard changed else {
+                return
+            }
+            // The ring mirror sits 8 pt above the footer's top line (3.25.3), measured where the footer is drawn. Its new
+            // height is applied by the layout pass under way (a line rewrapping at the pane's width) or the next one, which
+            // may come after `refresh` placed the mirror: placed again on the next turn, once that pass has run, the
+            // mirror never stays over the footer's new line.
+            session.ui.spawn { [weak self] _ in
+                self?.window?.placeRingMirrors()
+            }
         }
     }
 

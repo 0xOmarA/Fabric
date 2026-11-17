@@ -1,0 +1,143 @@
+# Acceptance gate order and runtime requirements.
+## FIRST.
+K11 | - | - | PART: Create Identity | K11's password part alone: no AutoFill list beside the copy, then Create Identity and its password sheet
+## 1.
+K13 | - | - | OWNER | The rail's active tile is the one whose content the window shows, by assistive tools and as drawn
+H4 | - | - | OWNER | A word never lists a message that holds it only inside another word (the owner's first report)
+H5 | - | - | OWNER | One letter never lists messages only because a word of them holds that letter (the owner's second report)
+C2 | - | - | OWNER | Inline images, thumbnails, Quick Look, download, authenticated media
+C6 | - | - | OWNER | A picture sent in a thread fits the thread card at every width and keeps its proportions
+C7 | - | - | OWNER | Pictures load: their place has its final size at once, is never empty, and holds the picture soon
+C8 | - | - | OWNER | A picture or a document opened or saved from Fabric reaches the system named with its type
+B28 | - | - | OWNER | The end of a conversation can be reached: the newest message shows whole above the message box, without and with the str
+B29 | - | - | OWNER | A conversation whose newest stretch is only joins and profile changes shows one set of rows and stays still
+B30 | - | - | OWNER | A send redraws no other message: one row for it, its text drawn, the others kept, in both orders
+B31 | - | - | OWNER | A row view stays on its row after an update above the rows on screen (a deletion a screen above the end)
+B33 | - | - | OWNER | A short conversation sits at the bottom of its pane, and older messages loading above move no row on screen
+C9 | - | - | OWNER | A message whose picture an edit replaced shows the new picture
+D5 | - | - | OWNER | Secret storage and recovery key; key backup create and restore; export and import keys
+## 2.
+A1 | - | - | - | First launch shows sign-in; a later launch shows cached content before any network request
+A2 | - | - | - | Sign in with a password by server address and by Matrix ID
+B1 | - | - | - | An invitation appears; accept; decline
+B2 | - | - | - | Others' messages appear live
+B3 | - | - | - | Send text once; it reaches the server
+B4 | - | - | - | Formatted text, emotes, notices, mentions of people and of the room
+B5 | - | - | - | Edit, delete, reply, react and remove a reaction
+A8 | - | - | - | Quit from the menu ends the app and the background agent takes over
+## 3.
+A15 | - | - | - | Quit ends the app while the first-run pages show, also while Verify this Mac waits for another device, and the other dev
+A13 | - | - | - | Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric reaches only the app, a
+A9 | - | - | - | The engine starts although no display shows the window
+A10 | - | - | - | The session survives access-token refresh
+B20 | - | - | - | Profile: display name, picture, time zone
+A11 | - | - | - | The window's frames come from its display link, and they arrive
+A16 | - | - | - | The basic path: click the box, send, switch conversations, right-click, quit
+B11 | - | - | - | Room settings: name, topic, picture, join rule, history visibility, guest access, power levels, addresses
+D8 | - | - | - | Nothing is ever sent in clear to an encrypted room
+A17 | - | - | - | A click from another app on Try Again and on Save Changes only brings Fabric forward
+A4 | - | - | - | Register an account (registration token, staged authentication)
+A5 | - | - | - | Sign out; a soft logout keeps the data; sign out of all devices; deactivate
+A6 | - | - | - | Two accounts side by side and switching between them
+A7 | - | - | - | Guest account and its upgrade
+B12 | - | - | - | Moderation: kick, ban, unban, knock and approve, report, ignore a user
+K12 | - | - | - | Leaving a field without Return sends and saves nothing
+B25 | - | - | - | A first click on a details row's label from another app joins nothing
+B26 | - | - | - | Activity lines are chosen per kind in Settings and per conversation, and follow the account
+B27 | - | - | - | A hidden activity kind leaves no trace, and showing it again asks the server for nothing
+G1 | - | - | - | Voice call placed, received, answered, ended
+G3 | - | - | - | Answered elsewhere stops the ring; both sides calling at once
+G4 | - | - | - | TURN servers from the homeserver
+G5 | - | - | - | Keypad tones reach the other side
+A18 | - | - | - | Sign Out while the server is out of reach ends the device once it is back
+A19 | - | - | - | A re-authentication that fails half-way keeps the device
+G7 | - | - | - | After an ICE restart WebRTC asks the TURN server with credentials that have not expired
+L4 | - | - | - | A connection that died while the app was frozen does not hold its sync
+B10 | - | - | - | Create a room, a direct chat with a new person, a group chat
+B13 | - | - | - | Leave and forget; follow a room upgrade
+B15 | - | - | - | Public room directory and a preview before joining
+B14 | - | - | - | Spaces: list, hierarchy, add and remove rooms, join through a space
+B16 | - | - | - | Favourites, low priority, server notices
+B17 | - | - | - | Stickers, image packs, recent emoji
+B18 | - | - | - | Location messages
+B22 | - | - | - | Maths in messages
+B21 | - | - | - | Third-party identifiers: an email address and a phone number added and removed, the identity server chosen, Let people f
+B23 | - | - | - | Only controls the server and the room support are shown
+B24 | - | - | - | From a message's sender to their profile and their direct chat, with real clicks
+B6 | - | - | - | Threads: reply in thread, thread list, thread unread
+B7 | - | - | - | Scroll back to the beginning, jump to a date, open a permalink
+B8 | - | - | - | Read receipts, read marker, unread counts, mark unread
+B9 | - | - | - | Typing notices both ways
+B19 | - | - | - | Presence shown, set, switched off
+C1 | - | - | - | Send an image, a file, a video and audio, with progress, cancel and retry
+C3 | - | - | - | Encrypted attachments both ways
+C4 | - | - | - | Link previews
+C5 | - | - | - | A file dropped on the window while a sheet is open is neither sent nor uploaded
+D10 | - | - | - | An encrypted message goes out behind a proxy that doubles the server's Date header
+D1 | - | - | - | Encrypted direct chat both ways
+D2 | - | - | - | A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives
+D3 | - | - | - | Verify a person by emoji (SAS) both ways, a mismatch leaves no trust; what QR offers without a camera
+D4 | - | - | - | Cross-signing: set up on first use, verify an own second device, reset the identity
+D6 | - | - | - | Warnings for unverified devices and changed identities
+D7 | - | - | - | History restored from backup after sign-in on a new device
+D9 | - | - | - | Verify this Mac with another device from first run and from Settings: one request, in front, ends at once
+E14 | - | - | - | A wake of the Mac reaches the background part, which syncs again at once (stand-in sleep and wake)
+G8 | - | - | - | A call survives the network going and coming back (stand-in path loss, route cut by the peer)
+F1 | - | - | - | The server answers while the app is closed, in each protocol revision
+F2 | - | - | - | A client is approved once in Fabric with a scope; an unapproved client gets nothing
+L1 | - | - | - | kill -9 during a send: the message is sent once after relaunch
+L2 | - | - | - | Offline: sends queue and go out on reconnect
+F3 | - | - | - | The first tools work: accounts, conversations, read (decrypted), send, message a new person, search, join, rename, displ
+F4 | - | - | - | New messages, mentions and invitations reach a connected client; the long-poll tool
+F5 | - | - | - | Every action is in the activity log; no message text in logs
+F6 | - | - | - | It works whichever process owns the account
+F7 | - | - | - | Adding a tool is one definition and one test
+K4 | - | - | - | Tests use only tuwunel, Synapse, matrix-nio, vodozemac, aiortc and the MCP SDK, nothing else made by Element
+A12 | - | - | - | Signing in to an existing account changes nothing on it that the user did not ask for
+H1 | - | - | - | Messages in plain and encrypted rooms from the local index
+H2 | - | - | - | People and rooms
+H3 | - | - | - | Server-side search for history not on the device
+H16 | - | - | - | A message is findable as soon as it shows, an edit by its new text only, a deleted message not at all
+I1 | - | - | - | Nothing is requested before the first frame; launch time on a large account
+I2 | - | - | - | Smooth scroll through ten thousand messages
+I3 | - | - | - | First sync of a large account
+I4 | - | - | - | Send echo
+I5 | - | - | - | Idle wakeups of app and agent
+J1 | - | - | - | Everything is in the unified log under the app's subsystem with categories
+J2 | - | - | - | No secret and no message text in an exported log
+J3 | - | - | - | Export Logs writes a file that includes the background agent's entries
+J4 | - | - | - | Signposts mark sync processing, transactions, decryption, layout, image decoding and launch
+K10 | - | - | - | A first click from another app selects a header tab and opens the scope menu
+K1 | - | - | - | No web view; nothing made by Element in the app; every third-party dependency is a large, trusted project
+K2 | - | - | - | Unsafe code only in the approved files
+K3 | - | - | - | The full test run is green in under ten minutes and lint under thirty seconds
+K5 | - | - | - | No flaky test
+K6 | - | - | - | VoiceOver reaches and operates every screen
+K6S | - | - | - | The Settings sidebar names, selects and presses every row through Accessibility
+K6M | - | - | - | VoiceOver reaches and operates the parts of a message
+K6N | - | - | - | Every kind of sheet tells VoiceOver what opened
+K7 | - | - | - | Light, dark and right-to-left
+K8 | - | - | - | The assembled window's layout matches DESIGN.md's frame (judged from Accessibility frames, not pixels)
+L3 | - | - | - | Exactly one process owns an account's store at any moment across handovers
+A3 | - | - | - | Sign in through the loopback browser (not the system browser session): single sign-on and OAuth, with a stand-in for Goo
+K9 | - | - | - | A test copy started without a data folder of its own refuses to run
+## 4.
+K11 | FRONT | - | - | A first click from another app on a SwiftUI button does nothing others see
+G2 | FRONT | - | - | Video, camera and microphone permission, screen share (the suite bundle's part)
+B32 | FRONT | - | - | An assistive client opens the Add Email or Phone Number menu and reads its items while the app is in front (on branch rows-repaired-1117-a2)
+## 5.
+E1 | FRONT | PERMISSION | - | App open: a banner for another room, none for the room in view
+E2 | - | PERMISSION | - | App closed: the agent posts within seconds
+E3 | - | PERMISSION | - | Encrypted rooms notify with decrypted text, app open and closed
+E7 | - | PERMISSION | - | Read elsewhere clears it here
+E11 | - | PERMISSION | - | Dock badge
+E8 | - | PERMISSION | - | No gap and no duplicate across launch, quit, kill -9, network loss, and a freeze standing in for sleep
+E10 | - | PERMISSION | - | The agent runs after login: the bundle's agent job loads, runs at load and comes back after a kill
+E12 | - | PERMISSION | - | Focus and Do Not Disturb: Fabric posts every notification once; macOS decides whether it shows
+E6 | - | PERMISSION | - | Mentions, keywords, direct chats, invitations, threads and calls follow the push rules; a muted room is silent; a rule e
+E4 | - | PERMISSION | - | A click opens the room, also when only the agent runs: the click starts a new interface, which opens the room, and the a
+E5 | - | PERMISSION | - | Reply from the notification
+G6 | - | PERMISSION | - | An incoming call rings through the system's notification; one nobody answers leaves a missed call
+E13 | - | PERMISSION | - | A notification added and removed in quick succession leaves nothing behind
+## LAST.
+A14 | - | - | - | After Quit the Dock shows Fabric as not running, also when Fabric was opened from the Finder or the Dock while the agent

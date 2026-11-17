@@ -126,7 +126,8 @@ def k6n(t: Row) -> None:
                   "formatted_body": f'see <a href="{link}">{alpha_name}</a>'})
 
         def press_link() -> bool:
-            node = b15.find_label(app, alpha_name, "AXLink")
+            # The link to a room alice has not joined reads its bare room ID (`b15.unjoined_room_link`).
+            node = b15.unjoined_room_link(app, alpha)
             if node is None:
                 return False
             try:
@@ -134,7 +135,7 @@ def k6n(t: Row) -> None:
             except Fail:
                 return False
             return True
-        t.wait(f"a press on the link “{alpha_name}”", press_link, 60)
+        t.wait(f"a press on the link to “{alpha_name}” ({alpha})", press_link, 60)
         t.wait(f"the preview of “{alpha_name}”", lambda: b15.preview_sheet(app, alpha_name), 60)
         try:
             return read_sheet(t, app, "room preview", "Conversation Preview")

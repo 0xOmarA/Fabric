@@ -41,6 +41,9 @@ package struct NewMessagePresence {
     var body: NewMessageBody
     /// Counts the people lookups, so only the newest one's answer shows.
     var ticket = 0
+    /// The text of a held new conversation reopened from the list's top (DESIGN 3.12.3), which the first composer the
+    /// pane shows takes: the new conversation's, or the existing conversation's when one with the people exists by now.
+    var heldText: String?
 
     /// The composer under the pane's header: the shown conversation's, or the new conversation's.
     package var composerUnder: ComposerController? {
@@ -86,6 +89,17 @@ extension MainWindowController {
         shown.focus()
     }
 
+    /// A held new conversation of the list's top was opened (DESIGN 3.12.3): its held creation is removed, so nothing of it
+    /// goes by itself, and New Message opens with its people in "To:" and its text in the box, where Send sends it now.
+    func openHeldConversation(_ held: HeldConversation, in session: AccountSession) {
+        let actions = session.actions
+        session.ui.spawn { _ in
+            await actions.answerHeldAct(held.intent, .drop)
+        }
+        showNewMessage(to: held.people, in: session)
+        newMessage?.heldText = held.body
+    }
+
     /// New Message with `people` already in "To:" (a profile's or a person page's Message): the pane opens as
     /// `showNewMessage(in:)` opens it, then their chips are added, named and pictured as the account's stored member
     /// events show them, and the card shows the conversation with exactly them (the existing one) or a composer whose
@@ -112,6 +126,18 @@ extension MainWindowController {
                 return
             }
             shown.field.add(tokens)
+        }
+    }
+
+    /// Gives the held conversation's text, if the pane carries one, to `composer`, once: after the conversation's draft,
+    /// never in its place.
+    private func giveHeldText(to composer: ComposerController, in session: AccountSession) {
+        guard let text = newMessage?.heldText else {
+            return
+        }
+        newMessage?.heldText = nil
+        session.ui.spawn { [weak composer] _ in
+            await composer?.giveBack(RichContent.document(plainBody: text))
         }
     }
 
@@ -187,6 +213,9 @@ extension MainWindowController {
             newMessage = shown
             session.show(room, anchor: .liveEnd, thread: .main)
             pane.composer?.onSent = { [weak self] in self?.newMessageSent() }
+            if let composer = pane.composer {
+                giveHeldText(to: composer, in: session)
+            }
         case .newConversation(let composer, _, let host, let line):
             newMessage = shown
             pane.showNewConversation(composer: composer, host: host, line: line)
@@ -206,6 +235,7 @@ extension MainWindowController {
             configuration: ComposerConfiguration(
                 model: model, draftKey: nil, drafts: UnsavedDrafts(), suggestions: SlashCommandSuggestions(), time: session.surface.time,
                 presentation: parts.presentation))
+        giveHeldText(to: composer, in: session)
         let starter = NewConversationStarter(window: self, session: session, people: people)
         let host = NewConversationHost(window: self)
         composer.starter = starter

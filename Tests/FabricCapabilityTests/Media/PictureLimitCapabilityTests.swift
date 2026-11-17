@@ -92,10 +92,66 @@ struct PictureLimitCapabilityTests {
         }
     }
 
+    /// Row C7's encrypted picture, as the row sends it: a nio device its owner never cross-signed, a 1000 × 750 PNG of
+    /// about 2 MB uploaded as nio encrypts a file (its `file` object, no `thumbnail_file`), sent as soon as the room's
+    /// key reached Alice's device. The row draws the picture, and every label its row carries on the way is recorded.
+    @Test func anEncryptedPictureFromADeviceNobodyCrossSignedDrawsAndItsLabelsAreRecorded() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Sealed pictures", encryption: .encrypted, members: [alice])
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.settleKeys(of: alice, knownTo: bob)
+            try await app.open(room)
+            let picture = Self.noisePNG(width: 1000, height: 750)
+            let file = try MediaCapabilityTests.write(picture, named: "sealed.png")
+            var labels: [String] = []
+
+            // Act
+            let attachment = try await bob.uploadEncryptedMedia(at: file)
+            let sent = try await bob.sendMedia(
+                CapabilityMediaMessage(messageType: "m.image", name: "sealed.png", file: attachment, mimeType: "image/png", size: Int64(picture.count)),
+                to: room)
+            try await app.settle("Bob's picture drawn, offering Load or failing in Alice's row") {
+                if let label = Self.label(of: sent, in: app), labels.last != label {
+                    labels.append(label)
+                }
+                switch Self.tile(of: sent, in: app) {
+                case .picture?, .needsLoad?, .failed?: return true
+                case .preview?, .placeholder?, nil: return false
+                }
+            }
+            if let label = Self.label(of: sent, in: app), labels.last != label {
+                labels.append(label)
+            }
+
+            // Assert
+            print("C7 LABELS: \(labels)")
+            guard case .picture = Self.tile(of: sent, in: app) else {
+                Issue.record("the row shows \(String(describing: Self.tile(of: sent, in: app))); its labels were \(labels)")
+                return
+            }
+            #expect(labels.last?.contains(", Photo") == true, "the drawn row is read as \(labels.last ?? "nothing")")
+        }
+    }
+
+    /// The accessibility label of `event`'s row, when the row is on the table.
+    static func label(of event: EventId, in app: CapabilityApp) -> String? {
+        guard let timeline = try? app.window.timeline,
+            let index = timeline.displayed.firstIndex(ofRow: .item(.event(event))),
+            let row = timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView
+        else {
+            return nil
+        }
+        return row.accessibilityLabel()
+    }
+
     /// What the media box of `event`'s row shows, when the row is on the table.
     static func tile(of event: EventId, in app: CapabilityApp) -> MediaTileShown? {
         guard let timeline = try? app.window.timeline,
-            let index = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }),
+            let index = timeline.displayed.firstIndex(ofRow: .item(.event(event))),
             let row = timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView
         else {
             return nil

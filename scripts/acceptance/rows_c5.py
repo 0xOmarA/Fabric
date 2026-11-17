@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
@@ -57,6 +57,23 @@ def c5(t: Row) -> None:
     finally:
         proxy.close()
 
+
+def sheet_button(app: kit.App, field: str, titles: Tuple[str, ...]) -> Optional[Dict[str, Any]]:
+    """The button of the sheet that holds the element `field` names: walking out from that element, the first enclosing
+    element that holds a button titled (or described) by one of `titles`, in their order, gives it; so the nearest
+    Cancel wins over one of a sheet or window further out. None when there is no such field or button."""
+    tree = app.tree()
+    held = next((n for n in tree if field in (n.get("title"), n.get("description"), n.get("placeholder"))), None)
+    if held is None:
+        return None
+    parts = held["path"].split("/")
+    for scope in ("/".join(parts[:i]) for i in range(len(parts) - 1, 0, -1)):
+        for title in titles:
+            found = next((n for n in tree if n["role"] == "AXButton" and n["path"].startswith(scope + "/")
+                          and title in (n.get("title"), n.get("description"))), None)
+            if found is not None:
+                return found
+    return None
 
 def c5_body(t: Row, server: kit.Server, proxy: b20.TokenProxy) -> None:
     alice, bob = server.register("alice"), server.register("bob")
@@ -93,10 +110,12 @@ def c5_body(t: Row, server: kit.Server, proxy: b20.TokenProxy) -> None:
     t.wait("five seconds with the sheet open", lambda: time.monotonic() - before > 5, 10, interval=1)
     chip = steps.shows_anywhere(app, second.name)
     open_requests = uploads_and_sends(proxy, before)
-    for title in ("Cancel", "Close", "Done"):
-        if app.find(role="AXButton", exact=title):
-            app.press(f"role=AXButton;exact={title}")
-            break
+    # The sheet's own Cancel (or Close, Done), found inside the sheet that holds the Add people field and pressed by its
+    # path at once: the window holds other buttons of the same name (the Details sheet under it, the composer's chip).
+    leave = sheet_button(app, "Name or Matrix ID", ("Cancel", "Close", "Done"))
+    if leave is None:
+        raise Fail("the Add people sheet offers no Cancel, Close or Done inside it")
+    app.press(f"path={leave['path']};role=AXButton")
     t.wait("the Add people sheet to close", lambda: not app.find(label="Name or Matrix ID"), 20)
     closed = time.monotonic()
     t.wait(f"{QUIET_AFTER_CLOSE:.0f} seconds after the sheet closed", lambda: time.monotonic() - closed > QUIET_AFTER_CLOSE,
