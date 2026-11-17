@@ -46,6 +46,14 @@ class NioHost(nio_peers.NioHost):
     def __init__(self, t: Row):
         super().__init__(t, NIO_EXTENSIONS)
 
+    def open(self, user: matrix.User, device_name: str = "nio peer", cross_signed: bool = True) -> "NioPeer":
+        """A device of `user` (`nio_peers.NioHost.open`); with `cross_signed`, `user` publishes a cross-signing
+        identity that signs this device (the EI driver), and `peer.master` is its master key; without, it is ''."""
+        peer = super().open(user, device_name)
+        peer.master = (peer.call("ext_ei_verify_identity", password=user.password, timeout=90)["master"]
+                       if cross_signed else "")
+        return peer
+
 
 
 

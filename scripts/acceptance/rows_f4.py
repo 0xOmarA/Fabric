@@ -581,8 +581,13 @@ def f4(t: Row) -> None:
     # 5. Messages missing: the link is held while bob sends more than one sync carries.
     missing(t, feed, link, bob, alice, rooms["plain"])
 
-    # 6. Another account's events never reach the client.
-    outside = other_account(t, feed, carol, bob, alice)
+    # 6. Another account's events never reach the client. An account that cannot be added fails the leg, and the
+    # checks of the whole run still run.
+    try:
+        outside = other_account(t, feed, carol, bob, alice)
+    except Fail as failure:
+        problems.append(f"another account: {failure}")
+        outside = []
     if BREAK == "scope":
         outside.append(rooms["plain"])
     check_scope(t, feed, alice, outside, "over the whole run")
@@ -733,7 +738,7 @@ def read_all(t: Row, client: Any, room: str, words: List[str]) -> List[str]:
 def add_account(t: Row, app: kit.App, shown: matrix.User) -> str:
     """Starts adding an account; returns the way it took. First the rail tile's account menu through the in-app menu
     step (the menu closes by itself for an outside client, since a test copy is never frontmost); when that menu is
-    not one the tile carries (built and popped up by its action), the Add Account… row of Settings' section list."""
+    not one the tile carries (built and popped up by its action), the Add Account… button of Settings' section list."""
     tile = f"role=AXButton;exact={shown.user_id}"
     app.wait_for(f"the rail account tile labelled {shown.user_id}", 30, role="AXButton", exact=shown.user_id)
     try:
@@ -748,24 +753,23 @@ def add_account(t: Row, app: kit.App, shown: matrix.User) -> str:
     name = kit.plist_value(t.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
 
-    def rows() -> List[Dict[str, Any]]:
+    def button() -> Optional[Dict[str, Any]]:
+        """The Add Account… button inside the section list's own rows: each row holds one cell that holds the row's
+        element, here an AXButton named by its description (the account and pane rows hold named cells)."""
         tree = app.tree()
-        lists = {n["path"] for n in tree if n.get("description") == "Settings sections"}
-        return [n for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in lists]
+        lists = [n["path"] + "/" for n in tree if n["role"] == "AXList" and n.get("description") == "Settings sections"]
+        return next((n for n in tree if n["role"] == "AXButton" and any(n["path"].startswith(p) for p in lists)
+                     and "Add Account…" in (n.get("title", ""), n.get("description", ""))), None)
 
-    found = t.wait("the Settings section list", lambda: rows() if len(rows()) > 2 else None, 30, interval=1)
-    # The row opens sign-in when pressed, never when selected (SettingsPaneList.swift, `accessibilityPerformPress`).
-    # By its label; while the rows carry none, by place: the account rows (one here), then Add Account….
-    named = next((n for n in found if "Add Account" in (n.get("title", "") + n.get("description", ""))), None)
-    target = f"path={(named or found[1])['path']}"
-    how = "by its label" if named else "as the second row (the rows carry no names)"
-    if app.ax("press", target, check=False).returncode == 0:
-        return f"Settings › section list › Add Account…, pressed {how}"
-    # From outside the row answers no AXPress: AppKit's table exposes its own empty rows, not the row view that
-    # implements the press (accessibility defect accounts-rooms.md 1). The app's own tree reaches the row view.
-    app.in_app_step("press", target, "press Settings › Add Account… (outside refused: accessibility defect "
-                                     "accounts-rooms.md 1)")
-    return f"Settings › section list › Add Account…, pressed {how} through the in-app backend"
+    found = t.wait("the Add Account… button in the Settings section list", button, 30, interval=1)
+    # The button opens sign-in when pressed, never when its row is selected (SettingsPaneList.swift); row K6S presses it
+    # from outside too. It is found again for the press, by role and name, not by a path read earlier.
+    target = f"path={found['path']};role=AXButton"
+    pressed = app.ax("press", target, check=False)
+    if pressed.returncode != 0:
+        raise Fail(f"Add Account… ({found['path']}, AXButton) refused the press: "
+                   f"{(pressed.stderr or '').strip()[:120]}")
+    return "Settings › section list › the Add Account… button, pressed through Accessibility"
 
 
 def other_account(t: Row, feed: Feed, carol: matrix.User, bob: matrix.User, alice: matrix.User) -> List[str]:
@@ -776,11 +780,11 @@ def other_account(t: Row, feed: Feed, carol: matrix.User, bob: matrix.User, alic
     try:
         t.note(f"added carol through {add_account(t, app, alice)}")
     except Fail as failure:
-        t.note(f"NOT CHECKED: a second account cannot be added in a test copy yet (the rail tile's menu is built by "
-               f"its action, out of reach until the presenter work lands; Settings' Add Account… row answers no "
-               f"press from outside or in-app, accounts-rooms.md 1): {str(failure)[:160]}")
         app.quit()
-        return []
+        # Settings' Add Account… opens sign-in when pressed from outside (row K6S), so a failure here is the row's
+        # finding, not a leg it may leave out.
+        raise Fail(f"the second account could not be added through Settings' Add Account… (row K6S presses it from "
+                   f"outside): {str(failure)[:200]}") from None
     steps.sign_in(t, app, ProxiedServer(bob.base), carol)
     t.wait("the app to hold two account stores", lambda: len(t.stores()) == 2, 60)
     room = bob.create_room("F4 carol", invite=[carol.user_id])

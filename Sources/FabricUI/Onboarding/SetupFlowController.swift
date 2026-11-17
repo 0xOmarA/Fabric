@@ -251,8 +251,7 @@ package final class SetupFlowController: NSViewController {
                 reset?.reset(newPassword: typed, otherSessions: context.signsOutOtherDevices ? .signOut : .keep)
             }
         case .resend:
-            reset?.startOver()
-            performReset(.requestReset)
+            reset?.resend()
         case .toggleSignOutOthers:
             context.signsOutOtherDevices.toggle()
             pageView.show(page(for: model.state))

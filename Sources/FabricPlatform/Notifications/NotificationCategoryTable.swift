@@ -26,6 +26,11 @@ package import UserNotifications
 /// | `fab1.a.request`, `fab1.a.step`, `fab1.a.attention` | none | none (they carry no message content) |
 /// | `fab1.a.sent` | none | "New activity" |
 ///
+/// Every action sends, answers, joins or changes something another person or the account's state sees (a reply, a read
+/// receipt, a join or a decline, an answered call, a cancelled verification), so every one requires an unlocked Mac
+/// (`authenticationRequired`): nobody at a locked Mac acts for the account from the lock screen. Only dismissing a
+/// notification needs no unlock. What the lock screen shows of a notification's text follows the system's own setting.
+///
 /// The four `fab1.a.` categories are agent access's notices (agent access 2.7, PN 1.7.10; CR-W14-29): none has an
 /// action, so nothing an agent asked for can be allowed from a banner.
 ///
@@ -88,7 +93,7 @@ package enum NotificationCategoryTable {
         switch action {
         case .textInput(let identifier):
             UNTextInputNotificationAction(
-                identifier: identifier.rawValue, title: vocabulary.title(identifier), options: [],
+                identifier: identifier.rawValue, title: vocabulary.title(identifier), options: ActionPresentation.unlocked,
                 textInputButtonTitle: vocabulary.send, textInputPlaceholder: vocabulary.replyPlaceholder)
         case .button(let identifier, let presentation):
             UNNotificationAction(identifier: identifier.rawValue, title: vocabulary.title(identifier), options: presentation.options)
@@ -113,12 +118,15 @@ package enum ActionPresentation: Sendable, Equatable {
     /// Shown as destructive, handled in the background.
     case destructive
 
-    /// The UserNotifications options.
+    /// What every action asks of the Mac: an unlocked one, since every action acts for the account.
+    static let unlocked: UNNotificationActionOptions = [.authenticationRequired]
+
+    /// The UserNotifications options, each requiring an unlocked Mac.
     var options: UNNotificationActionOptions {
         switch self {
-        case .plain: []
-        case .foreground: [.foreground]
-        case .destructive: [.destructive]
+        case .plain: Self.unlocked
+        case .foreground: Self.unlocked.union([.foreground])
+        case .destructive: Self.unlocked.union([.destructive])
         }
     }
 }

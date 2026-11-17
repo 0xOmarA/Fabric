@@ -24,12 +24,19 @@ package enum SearchMessageKind: Int64, Sendable, Hashable, CaseIterable {
     case own = 8
     /// An `m.server_notice` message (DC 14.2).
     case serverNotice = 9
+    /// It has an edit, decrypted or not: the conversation marks it edited, and search holds what the conversation
+    /// shows (the original's text until the edit decrypts).
+    case edited = 10
+    /// The analyser stopped before the end of its text or shortened a token (too long, too many words, too many
+    /// tokens): the coverage note counts these ("1 message is too long to search to its end.") through the field
+    /// token, inside the index; which limit cut it is not kept. A rebuild writes it again from the text.
+    case cut = 11
 
     /// Whether the kind can change after the message is indexed, which rewrites its field tokens (`setKinds`).
     package var changesAfterIndexing: Bool {
         switch self {
         case .reaction, .pin, .saved: true
-        case .link, .file, .image, .thread, .direct, .own, .serverNotice: false
+        case .link, .file, .image, .thread, .direct, .own, .serverNotice, .edited, .cut: false
         }
     }
 }
@@ -140,6 +147,10 @@ package enum SearchMetaKey: String, Sendable, CaseIterable {
     case appliedCommit
     /// Whether the move from the blind index has filled this file (4.6).
     case built
+    /// The commit the search file's database file holds every change up to: `appliedCommit` as read just before a
+    /// pass of the file's log that copied every frame, so durable even under `synchronous = NORMAL` (the checkpointer
+    /// records it; the writer deletes outbox rows only up to it).
+    case checkpointedCommit
     /// Sealed page writes under this file's key, an integer the background checkpointer adds the file layer's count
     /// to after each pass of the file's log (DC 2.8.4), so a kill loses at most one pass's writes; the layer is
     /// registered with it (`sealedBefore`) and changes the key at 2^31.
@@ -150,8 +161,13 @@ package enum SearchMetaKey: String, Sendable, CaseIterable {
 package enum SearchStateKey: String, Sendable, CaseIterable {
     /// Which index answers queries: `SearchIndexGeneration`, default `blind`.
     case answering
-    /// How far the move has filled the search file: the smallest document key copied, default none.
+    /// How far the move has filled the search file: the smallest document key copied, default none. A mirror: the
+    /// move's own cursor is written in the search file's transaction with the batch it covers (search-switch.md 2).
     case buildCursor
+    /// The salt of the search file whose move finished, written only after that file's commit is checkpointed; a
+    /// file with another salt (a new file after damage, or after a key change's new file) or none is moved again,
+    /// so no separate flag can outlive the file it was set for (search-switch.md 2). Default none.
+    case moved
     /// The key generation the search file's pages are sealed under (DC 2.8.3), default 1.
     case generation
     /// The search file's salt: 16 random bytes drawn whenever a search file is created, so every file has its own
@@ -183,6 +199,9 @@ package enum SearchIndexGeneration: Int64, Sendable, Hashable {
 package enum SearchOutboxChange: Int64, Sendable, Hashable {
     /// Write the record and its tokens at `content_version`.
     case upsert = 1
-    /// Remove the record and its tokens (redaction, a forgotten conversation).
+    /// Remove the record and its tokens (redaction).
     case removal = 2
+    /// Remove every record of the conversation `search_outbox.room_id`, at once and for good: the person forgot it or
+    /// lost the right to read it (leaving keeps its messages findable; the lead's decision of 2026-11-16).
+    case conversationRemoval = 3
 }

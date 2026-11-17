@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
@@ -35,6 +35,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
     package private(set) var controller: FirstRunController?
     /// The sheet window that holds the pages.
     private var sheet: NSWindow?
+    /// The sheet the pages show in, while they show (tests: it and the pages are let go once first run ends, with any
+    /// text field's undo stack and accessibility value in them).
+    package var shownSheet: NSWindow? {
+        sheet
+    }
     /// The window the sheet is on.
     private weak var parent: NSWindow?
     /// The pages' registration with the account's scope, which closes them when the account leaves.
@@ -72,11 +77,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
         }
         let security = session.settings.security
         let actions = session.settings.securityActions
-        let (identity, recovery, state) = withObservationTracking {
-            () -> (OwnIdentityState, SecretStorageState, SecurityActionState) in
+        let (identity, recovery, readiness, state) = withObservationTracking {
+            () -> (OwnIdentityState, SecretStorageState, SecretStorageReadiness, SecurityActionState) in
             switch security.content {
-            case .loaded(let overview), .failedKeeping(let overview, _): (overview.identity, overview.recovery, actions.state)
-            case .loading, .failed: (.loading, .notLoaded, actions.state)
+            case .loaded(let overview), .failedKeeping(let overview, _): (overview.identity, overview.recovery, overview.recoveryReadiness, actions.state)
+            case .loading, .failed: (.loading, .notLoaded, .waitingForIdentity, actions.state)
             }
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
@@ -86,7 +91,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
             }
         }
         if controller == nil {
-            present(identity: identity, recovery: recovery)
+            present(identity: identity, recovery: recovery, readiness: readiness)
         }
         guard let controller else {
             return
@@ -105,7 +110,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
     }
 
     /// Shows the pages once the overview says whether this Mac is verified and whether recovery exists.
-    private func present(identity: OwnIdentityState, recovery: SecretStorageState) {
+    private func present(identity: OwnIdentityState, recovery: SecretStorageState, readiness: SecretStorageReadiness) {
         guard case .loaded(let setup) = recovery, let window else {
             return
         }
@@ -114,14 +119,25 @@ package final class FirstRunCoordinator: FirstRunHandling {
         // enter. Without either (a new account while this Mac is still publishing its own identity, or an account whose
         // devices all signed out) the page could do nothing, and the foot's reminder leads to This Mac's row instead.
         let unverified: Bool
+        let canAsk: Bool
         switch identity {
         case .loading: return
-        case .thisDeviceUnverified(let options): unverified = !options.verifiers.isEmpty || setup == .configured
-        case .identityChanged: unverified = setup == .configured
-        case .verified, .noIdentity: unverified = false
+        case .thisDeviceUnverified(let options):
+            unverified = !options.verifiers.isEmpty || setup == .configured
+            canAsk = !options.verifiers.isEmpty
+        case .identityChanged:
+            unverified = setup == .configured
+            canAsk = true
+        case .verified, .noIdentity:
+            unverified = false
+            canAsk = false
         }
+        // Set Up Recovery writes with the identity's keys. Where another device published the identity and this Mac does
+        // not hold it, it can only fail until this Mac is verified: Keep Your Messages Safe then comes only after Verify
+        // This Mac, which the plan already skips with it.
         let plan = FirstRunPlan(
-            user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest)
+            user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest,
+            canAskAnotherDevice: canAsk, canSetUpRecovery: unverified || readiness != .identityNotHeld)
         let made = FirstRunController(plan: plan, appIcon: NSApplication.shared.applicationIconImage, options: window.parts.displayOptions)
         made.handler = self
         let holder = SheetWindow(contentViewController: made)
@@ -150,11 +166,16 @@ package final class FirstRunCoordinator: FirstRunHandling {
             if case .finished(_, _, let key?, _) = EncryptionStatus(state) {
                 controller.recoveryKeyMade(key)
             } else {
-                controller.recoveryKeyFailed()
+                controller.recoveryKeyFailed(SecurityCopy.result(.failed(.internalFault)))
             }
         case (.setUpRecovery, _):
             Log.ui.notice("first run could not make the recovery key")
-            controller.recoveryKeyFailed()
+            controller.recoveryKeyFailed(SecurityCopy.result(result))
+        case (.enterRecovery, .completed(.backupKeyAccepted)):
+            controller.backupKeyAccepted(SecurityCopy.result(result))
+        case (.confirmRecoveryKeySaved, _) where !result.succeeded:
+            // The key stays kept, so the reminders go on and offer it again.
+            Log.ui.notice("first run could not record that the recovery key was saved: \(cases: result)")
         case (.enterRecovery, _) where !result.succeeded:
             controller.recoveryRefused(SecurityCopy.result(result))
         case (.startVerification, _) where !result.succeeded:
@@ -193,27 +214,37 @@ package final class FirstRunCoordinator: FirstRunHandling {
         begin(.setUpRecovery(.randomKey))
     }
 
-    /// Puts the key on the pasteboard.
+    /// Puts the key on the window's pasteboard as a secret (`SecretCopies`): marked so clipboard managers neither show
+    /// nor keep it, and taken off after its time or when Fabric quits, unless something else was copied.
     package func copy(_ key: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(key, forType: .string)
+        window?.copySecret(key)
     }
 
-    /// Writes the key to a file the user chooses.
+    /// Writes the key to a file the user chooses, in a save panel on first run's own sheet (on the window the sheet is
+    /// on, it would wait behind first run and show only once it ended). The page says it was saved only once the file
+    /// holds the key on disk (`RecoveryKeyFile`), and says a failure; the key stays on the page either way.
     package func save(_ key: String) {
         guard let window else {
             return
         }
-        window.parts.chooser.chooseExportDestination(suggestedName: "Fabric Recovery Key.txt", on: window.window) { url in
+        window.parts.chooser.chooseExportDestination(suggestedName: "Fabric Recovery Key.txt", on: sheet ?? window.window) { [weak self] url in
             guard let url else {
+                self?.controller?.recoveryKeySaveEnded(.cancelled)
                 return
             }
-            do {
-                try Data((key + "\n").utf8).write(to: url, options: [.atomic, .completeFileProtection])
+            do throws(RecoveryKeyFileFailure) {
+                try RecoveryKeyFile.write(key, to: url)
+                self?.controller?.recoveryKeySaveEnded(.saved(url.lastPathComponent))
             } catch {
-                Log.ui.error("the recovery key file could not be written: \(cases: error)")
+                Log.ui.error("the recovery key file could not be saved: \(cases: error)")
+                self?.controller?.recoveryKeySaveEnded(.failed(url.lastPathComponent))
             }
         }
+    }
+
+    /// The person typed the key's last group and pressed Continue: this Mac forgets the key it kept.
+    package func recoveryKeySaved(_ key: String) {
+        begin(.confirmRecoveryKeySaved(RecoveryKeyText(key)))
     }
 
     /// Asks for the notification permission.
@@ -250,6 +281,12 @@ package final class FirstRunCoordinator: FirstRunHandling {
             parent.endSheet(sheet, returnCode: .cancel)
         }
         sheet = nil
+        // The pages and whatever secret they held go with the sheet, and the window lets first run go.
+        controller?.forgetSecrets()
+        controller = nil
+        if let window, window.firstRun === self {
+            window.firstRun = nil
+        }
     }
 
     /// What was typed, read as Settings reads it: a recovery key when it looks like one, otherwise a passphrase.

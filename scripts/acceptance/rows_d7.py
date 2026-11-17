@@ -462,7 +462,7 @@ def close_settings(t: Row, app: kit.App) -> None:
         return
     inner = inside(app.tree(), window)
     button = next((n for n in inner if n["subrole"] == "AXCloseButton"), None) or \
-        next((n for n in inner if n["role"] == "AXButton" and n.get("description") == "Close"
+        next((n for n in inner if n["role"] == "AXButton" and kit.named(n, "Close")
               and n["path"].count("/") <= 2), None)
     if button is None:
         raise Fail("the Settings window has no close button through Accessibility")
@@ -750,6 +750,13 @@ def d7(t: Row) -> None:
     fabric_key = made.strip()
     secret_words += key_forms(fabric_key)
     t.note("Settings > Set Up Recovery… showed a recovery key of 12 groups of 4 (not quoted here)")
+    # Fabric keeps the key until the person confirms they saved it: its last group, then I Saved It (DESIGN 3.14).
+    field = t.wait("the last-group field under the key",
+                   lambda: next((n for n in settings_nodes(second) if n["role"] == "AXTextField"
+                                 and "Last group of the key" in (n.get("title"), n.get("description"), n.get("label"))), None), 30)
+    second.set(f"path={field['path']}", fabric_key.split()[-1])
+    press_in_settings(t, second, "I Saved It", 30)
+    t.wait("Settings to say “Your recovery key is saved.”", lambda: "Your recovery key is saved." in settings_texts(second), 30)
     press_in_settings(t, second, "Done", 30)
     if "Message keys are backed up to your server." not in settings_texts(second):
         press_in_settings(t, second, "Back up message keys", 30)

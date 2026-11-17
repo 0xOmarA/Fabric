@@ -139,7 +139,10 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
     if try_again is None:
         raise Fail(f"step 1: the message “{text}” offers no Try Again action after the refused click (its actions: "
                    f"{[a.split(chr(10))[0] for a in (cell or {}).get('actions', [])]})")
-    app.ax("action", f"role=AXCell;label={text}", try_again)
+    # The transcript's own cell, by its path: the sidebar's row of the conversation quotes the newest message, this one,
+    # in its label and comes first in the window's tree, so a query by the words met it and refused Try Again
+    # (AXError -25206, 2026-11-17).
+    app.ax("action", f"path={(cell or {})['path']}", try_again)
     try:
         t.wait(f"“{text}” at the server after Try Again", lambda: [m for m in author.texts(room) if m["body"] == text], 60)
     except Fail:

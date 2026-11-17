@@ -55,9 +55,9 @@ enum RoomMemberNamesQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// The members of one room whose display name is one of a set of names, with their stored names: complete for
-/// each name, so a name's uniqueness count is exact. `CROSS JOIN` keeps the names as the outer loop: without
-/// it SQLite walks every member of the room and probes the names for each.
+/// The members of one room whose look-alike key (`name_fold`) is one of a set of keys, with their stored names:
+/// complete for each key, so a key's count is exact. `CROSS JOIN` keeps the keys as the outer loop: without it
+/// SQLite walks every member of the room and probes the keys for each.
 enum MemberNameInputQuery: StoreQuery {
     /// By room and a JSON array of names.
     case named
@@ -71,7 +71,7 @@ enum MemberNameInputQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT m.user_nid, u.user_id, m.display_name, m.membership, d.name FROM json_each(?2) AS n
-        CROSS JOIN room_member AS m ON m.room_nid = ?1 AND m.display_name = n.value
+        CROSS JOIN room_member AS m ON m.room_nid = ?1 AND m.name_fold = n.value
         JOIN user_ref AS u ON u.user_nid = m.user_nid
         LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
         """
@@ -83,7 +83,7 @@ enum MemberNameInputQuery: StoreQuery {
 }
 
 /// One batch of a room's members in user order for a chunked rebuild, each with its stored name and the number
-/// of present (joined or invited) members using its exact display name.
+/// of present (joined or invited) members whose display name has its look-alike key.
 enum MemberNameBatchQuery: StoreQuery {
     /// The room's first members.
     case first
@@ -102,7 +102,7 @@ enum MemberNameBatchQuery: StoreQuery {
             """
             SELECT m.user_nid, u.user_id, m.display_name, m.membership, d.name,
               (SELECT count(*) FROM room_member AS o
-               WHERE o.room_nid = m.room_nid AND o.display_name = m.display_name AND o.membership IN (1, 2))
+               WHERE o.room_nid = m.room_nid AND o.name_fold = m.name_fold AND o.membership IN (1, 2))
             FROM room_member AS m JOIN user_ref AS u ON u.user_nid = m.user_nid
             LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
             WHERE m.room_nid = ?1 ORDER BY m.user_nid LIMIT ?2
@@ -111,7 +111,7 @@ enum MemberNameBatchQuery: StoreQuery {
             """
             SELECT m.user_nid, u.user_id, m.display_name, m.membership, d.name,
               (SELECT count(*) FROM room_member AS o
-               WHERE o.room_nid = m.room_nid AND o.display_name = m.display_name AND o.membership IN (1, 2))
+               WHERE o.room_nid = m.room_nid AND o.name_fold = m.name_fold AND o.membership IN (1, 2))
             FROM room_member AS m JOIN user_ref AS u ON u.user_nid = m.user_nid
             LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
             WHERE m.room_nid = ?1 AND m.user_nid > ?2 ORDER BY m.user_nid LIMIT ?3
@@ -148,7 +148,7 @@ struct MemberBatchBindings: SQLBindable {
     }
 }
 
-/// A set of display names bound as one JSON array of strings, which `json_each` reads back byte for byte.
+/// A set of look-alike keys bound as one JSON array of strings, which `json_each` reads back byte for byte.
 struct DisplayNameSet: SQLBindable {
     /// The names.
     private let names: Set<ExactName>
@@ -345,8 +345,8 @@ enum MemberDisplayClear: StoreStatement {
 }
 
 extension MemberNameInput: SQLRowDecodable {
-    /// Decodes `user_nid, user_id, display_name, membership`; a blank display name reads as absent, and a stored
-    /// ID that no longer validates is `corruptRow(.outOfRange)`.
+    /// Decodes `user_nid, user_id, display_name, membership`; the display name as drawn, a blank one read as absent;
+    /// a stored ID that no longer validates is `corruptRow(.outOfRange)`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         user = try RelationColumns.user(row, 0)
         id = try SummaryColumns.user(row, 1)
@@ -354,9 +354,9 @@ extension MemberNameInput: SQLRowDecodable {
         membership = try row.code(Membership.self, 3)
     }
 
-    /// A display name that is present and not blank.
+    /// A display name as drawn (`DisplayNames.visible`), when present and not blank once nothing invisible is left.
     static func usable(_ text: String?) -> String? {
-        text.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
+        text.map(DisplayNames.visible).flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
     }
 }
 

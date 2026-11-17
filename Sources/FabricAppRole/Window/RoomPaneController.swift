@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
+package import FabricStore
 package import FabricSync
 package import FabricTextLayout
 package import FabricUI
@@ -72,6 +73,8 @@ package final class RoomPaneController: NSViewController {
     package var drawsThread: (TimelineKey) -> Bool = { _ in false }
     /// Deletes an own event (the window asks first, then redacts it).
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// End Poll… on a poll: the window asks "End this poll?" and ends it when confirmed.
+    package var endPoll: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Forward… on a message (the window asks which conversation, then sends the copy there, DESIGN.md 3.8.5).
     package var forward: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Pin to Conversation or Unpin from Conversation on an event (the window applies it at once, DESIGN.md 3.8.5).
@@ -84,6 +87,10 @@ package final class RoomPaneController: NSViewController {
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Delete Message on an unsent message: the window drops it and its echo (DESIGN 3.12.3).
     package var discardOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Try Again on a room act held for want of a connection: it is done once more, with a new hour.
+    package var retryHeldAct: (IntentID, TimelineKey) -> Void = { _, _ in }
+    /// Delete on a room act held for want of a connection: it leaves the queue and is never done.
+    package var dropHeldAct: (IntentID, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Saves a media row's original where the user chooses (Save to File…; the window asks for the place and fetches it).
@@ -458,7 +465,7 @@ extension RoomPaneController: TimelineActionHandling {
                 discardOutgoing(echo.transaction, timeline)
             }
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
             break
         }
         guard case .item(let identity) = item.id, case .event(let event) = identity else {
@@ -503,6 +510,8 @@ extension RoomPaneController: TimelineActionHandling {
             editPins(event, .unpin, timeline)
         case .delete:
             delete(event, timeline)
+        case .endPoll:
+            endPoll(event, timeline)
         case .viewSource:
             showSource(event, timeline)
         case .report:
@@ -563,6 +572,15 @@ extension RoomPaneController: TimelineActionHandling {
         guard case .outgoing(let echo) = item.content else {
             return
         }
+        // A room act held for want of a connection (an invitation, a setting, a join): Try Again and Delete act on it.
+        if let act = echo.heldAct {
+            switch action {
+            case .tryAgain: retryHeldAct(act.intent, timeline)
+            case .deleteUnsent: dropHeldAct(act.intent, timeline)
+            default: break
+            }
+            return
+        }
         switch action {
         case .tryAgain, .sendNow:
             // Send Now on a message held after an hour without a connection reopens it as Try Again does, with a new hour.
@@ -588,7 +606,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps:
+            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
             break
         }
     }

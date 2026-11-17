@@ -133,6 +133,53 @@ struct SearchCheckpointTests {
         #expect(stored == .integer(300))
     }
 
+    /// After a pass that copies the whole log, the checkpointer records the `appliedCommit` it read just before the
+    /// pass as `checkpointedCommit`; a later `appliedCommit` without a pass is not recorded; the next pass records it.
+    /// The writer deletes outbox rows only up to it (search engine options 4.4). Fails if the bound were never recorded
+    /// (outbox rows could never go) or if it ran ahead of what a pass copied.
+    @Test func checkpointedCommitFollowsFullPasses() async throws {
+        // Arrange
+        let files = try Self.files()
+        let creator = try SQLiteConnection(path: files.search.path(percentEncoded: false), mode: .createIfMissing)
+        try creator.registerFabricText()
+        for statement in SearchFileModule.creation {
+            try creator.execute("\(statement)")
+        }
+        creator.close()
+        let checkpointer = BackgroundCheckpointer(
+            file: files.store, kind: .registry, grant: .sharedFile, profile: .host,
+            policy: .passive(after: try CheckpointThreshold(frames: 20)),
+            search: .attach(SearchCheckpointAttachment(attach: Self.attach(files.search), sealedWrites: { nil })))
+        let writer = try Self.writer(files, reportingTo: BackgroundCheckpointer(
+            file: files.store, kind: .registry, grant: .sharedFile, profile: .host, policy: .manual))
+        func apply(_ commit: Int) throws {
+            try writer.execute(
+                "INSERT INTO search.search_meta (key, value) VALUES ('appliedCommit', \(commit)) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+        }
+
+        // Act
+        try apply(5)
+        checkpointer.committed(.attached(SearchFileModule.schemaName), WALFrameCount(frames: 1_000))
+        let first = await checkpointer.settled().searchCheckpointedCommit
+        try apply(9)
+        let unpassed = await checkpointer.settled().searchCheckpointedCommit
+        checkpointer.committed(.attached(SearchFileModule.schemaName), WALFrameCount(frames: 1_000))
+        let second = await checkpointer.settled().searchCheckpointedCommit
+        checkpointer.stop()
+        _ = await checkpointer.settled()
+        let select = try writer.prepareUncached("SELECT value FROM search.search_meta WHERE key = 'checkpointedCommit'")
+        _ = try select.step()
+        let stored = select.column(at: 0)
+        try select.reset()
+        writer.close()
+
+        // Assert
+        #expect(first == 5)
+        #expect(unpassed == 5)
+        #expect(second == 9)
+        #expect(stored == .integer(9))
+    }
+
     /// Without the search file followed, its commits schedule nothing: not a pass of the store's file and not one of
     /// the search file. Fails if an attached file's frames counted toward the store's threshold.
     @Test func unfollowedSearchFileSchedulesNothing() async throws {

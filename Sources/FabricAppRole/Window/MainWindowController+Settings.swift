@@ -256,7 +256,7 @@ extension MainWindowController {
             chooser: parts.chooser,
             openURL: { [weak self] url in self?.openExternal(url) },
             bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
-            time: parts.time,
+            time: parts.time, poster: parts.poster, screenReader: parts.screenReader,
             agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps, approvals: process.agentApprovals, activity: process.agentActivity),
             helperPath: parts.agentHelperPath,
             copyText: { [weak self] text in
@@ -266,6 +266,7 @@ extension MainWindowController {
                 pasteboard.clearContents()
                 pasteboard.setString(text, forType: .string)
             },
+            copySecret: { [weak self] secret in self?.copySecret(secret) },
             addAccount: process.addAccount,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
             departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
@@ -491,5 +492,12 @@ package struct WindowProcessParts {
         self.departures = departures
         self.guestUpgrades = guestUpgrades
         self.upgradeGuest = upgradeGuest
+    }
+}
+
+extension MainWindowController {
+    /// Puts `secret` (a recovery key) on the window's pasteboard as a secret (`SecretCopies`).
+    package func copySecret(_ secret: String) {
+        secretCopies.copy(secret, to: pane.pasteboard, tasks: tasks, time: parts.time)
     }
 }

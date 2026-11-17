@@ -32,6 +32,8 @@ package struct DeferredShareWake: DeviceListAnswers {
             guard case .interned(let nid) = try txn.lookup(user) else {
                 continue
             }
+            // A device of the user may be cross-signed now: the refused ones are caught up by the next batches (EI 1.18).
+            try ShareCatchUp.mark([nid], in: &txn)
             for owed in try DeferredRecipientStore.sessions(awaiting: nid, in: txn) where woken.insert(owed.session).inserted {
                 guard let session = try? MegolmSessionId(owed.session), case .interned(let room) = try txn.identifier(of: owed.room) else {
                     continue

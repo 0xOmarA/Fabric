@@ -1,0 +1,273 @@
+import AppKit
+import FabricCore
+import FabricJSON
+import FabricProtocol
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricTextLayout
+import Foundation
+import Testing
+
+@testable import FabricPresentation
+@testable import FabricUI
+
+/// A poll's row (DESIGN.md C44, MSC3381): the card with the question, the hint, the answers with their marks, counts and
+/// share bars, and the footer; results hidden on an open undisclosed poll; voting offered only where the room lets the
+/// account send the response, as buttons that vote on their own click and as VoiceOver actions; End Poll… for the
+/// poll's sender or a member who may remove other people's messages.
+@MainActor
+struct PollCardTests {
+    /// The poll's event.
+    static let event = try! EventId("$poll:example.org")
+    /// The account.
+    static let me = try! UserId("@me:example.org")
+    /// The room's creator.
+    static let alice = try! UserId("@alice:example.org")
+    /// The width of the table the rows are laid out in.
+    static let width: CGFloat = 640
+
+    /// A poll by `sender` ("Bob" unless the account's) asking "Which day?" with Tuesday, Wednesday and Thursday, of
+    /// `disclosure` and `maxSelections`, with `tally`.
+    static func poll(
+        disclosure: PollDisclosure = .disclosed, maxSelections: Int = 1, tally: PollTally?, own: Bool = false
+    ) throws -> TimelineItem {
+        let header = EventHeader(
+            event: event, sender: own ? me : try UserId("@bob:example.org"), senderLabel: .named(UserText(own ? "Me" : "Bob")),
+            authorship: own ? .own : .others, timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "16:30", edit: .unedited, reactions: [],
+            thread: .none, authenticity: .notEncrypted)
+        var item = PollItem(header: header, question: UserText("Which day?"), reply: .none)
+        item.answers = [("tue", "Tuesday"), ("wed", "Wednesday"), ("thu", "Thursday")].map { PollItemAnswer(id: $0.0, text: UserText($0.1)) }
+        item.disclosure = disclosure
+        item.maxSelections = maxSelections
+        item.tally = tally
+        return TimelineItem(id: .item(.event(event)), content: .poll(item))
+    }
+
+    /// A tally of `votes` per answer (Tuesday, Wednesday, Thursday), `state`, and the account's `own` vote.
+    static func tally(_ votes: [Int], state: PollState = .open, own: OwnPollVote = .notVoted) -> PollTally {
+        PollTally(
+            answers: zip(["tue", "wed", "thu"], votes).map { PollAnswerVotes(answerID: $0.0, voters: $0.1) }, voters: votes.reduce(0, +), spoiled: 0, undecrypted: 0,
+            state: state, ownVote: own)
+    }
+
+    /// The account's rules in a version 11 room Alice created with power levels `levels`.
+    static func room(_ levels: String = "{}") throws -> RowRoomCapabilities {
+        let rules = KnownRoomVersion.v11.rules
+        let creators = try rules.creators(createSender: alice, content: try JSONDocument.parse(Array(#"{"room_version":"11"}"#.utf8)).root)
+        let facts = try rules.powerLevels(from: try JSONDocument.parse(Array(levels.utf8)).root, creators: creators)
+        return .read(RoomCapabilities(user: me, powerReading: .known(RoomPowerFacts(rules: rules, creators: creators, levels: facts)), membership: .joined, encryption: .unencrypted))
+    }
+
+    /// An English context under `room`.
+    static func context(_ room: RowRoomCapabilities) -> TimelineRowContext {
+        TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"), room: room)
+    }
+
+    /// The drawing of `item` under `room`.
+    static func drawing(_ item: TimelineItem, room: RowRoomCapabilities) -> RowDrawing {
+        TimelineRowLines.drawing(for: item, width: width, height: 400, context: context(room), reveal: .resting)
+    }
+
+    /// A row of `item` laid out under `room`, reporting to `handler`.
+    static func row(_ item: TimelineItem, room: RowRoomCapabilities, handler: any TimelineRowHandling) -> TimelineRowView {
+        let height = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: width))
+        let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context(room), handler: handler))
+        row.layoutSubtreeIfNeeded()
+        return row
+    }
+
+    /// An open disclosed poll shows the question, "Choose one", each answer with its count and a share bar in proportion
+    /// to its voters, the account's choice filled `accent` and Semibold, and "3 votes"; the card fits the 420 pt widest.
+    @Test func openDisclosedPollShowsCountsBarsAndTheChoice() throws {
+        // Arrange
+        let item = try Self.poll(tally: Self.tally([1, 2, 0], own: .voted(["wed"])))
+
+        // Act
+        let drawing = Self.drawing(item, room: try Self.room())
+
+        // Assert
+        #expect(TimelineRowMetrics.kind(of: item) == .poll)
+        #expect(drawing.lines.filter { $0.style == .pollQuestion }.map(\.text) == ["Which day?"])
+        #expect(drawing.lines.filter { $0.style == .pollHint }.map(\.text) == ["Choose one", "3 votes"])
+        #expect(drawing.lines.filter { $0.style == .pollCount }.map(\.text) == ["1", "2", "0"])
+        #expect(drawing.lines.filter { $0.style == .pollOptionChosen }.map(\.text) == ["Wednesday"])
+        let bars = drawing.marks.filter { $0.shape == .rounded(radius: 6, fill: .pollShareFill, edge: nil) }.map(\.frame.width)
+        let rows = drawing.pollOptions.map(\.frame.width)
+        #expect(bars == [(rows[0] / 3).rounded(), (rows[1] * 2 / 3).rounded()])
+        #expect(drawing.marks.contains { $0.shape == .rounded(radius: 8, fill: .accent, edge: nil) })
+        #expect(drawing.pollOptions.map(\.state) == [.pressable, .pressable, .pressable])
+        let card = try #require(drawing.marks.first { $0.shape == .rounded(radius: 8, fill: .cardBackground, edge: .hairline) })
+        #expect(card.frame.width == PollCard.widest)
+    }
+
+    /// An open undisclosed poll shows no counts, bars or total, says "Results show when the poll ends" and still marks the
+    /// account's choice; once ended it shows every count, the total, and the winner Bold with its mark.
+    @Test func undisclosedPollShowsNoCountsUntilEnded() throws {
+        // Arrange
+        let open = try Self.poll(disclosure: .undisclosed, tally: Self.tally([1, 2, 0], own: .voted(["tue"])))
+        let ended = try Self.poll(disclosure: .undisclosed, tally: Self.tally([1, 2, 0], state: .ended(by: try EventId("$end:example.org")), own: .voted(["tue"])))
+
+        // Act
+        let openDrawing = Self.drawing(open, room: try Self.room())
+        let endedDrawing = Self.drawing(ended, room: try Self.room())
+        let openLabel = TimelineRowDescription(item: open, context: Self.context(try Self.room())).label
+
+        // Assert
+        #expect(openDrawing.lines.filter { $0.style == .pollCount }.isEmpty)
+        #expect(!openDrawing.marks.contains { $0.shape == .rounded(radius: 6, fill: .pollShareFill, edge: nil) })
+        #expect(openDrawing.lines.filter { $0.style == .pollHint }.map(\.text) == ["Choose one", "Results show when the poll ends"])
+        #expect(openDrawing.lines.filter { $0.style == .pollOptionChosen }.map(\.text) == ["Tuesday"])
+        #expect(!openLabel.contains("votes,") && !openLabel.contains("1 vote"))
+        #expect(endedDrawing.lines.filter { $0.style == .pollCount }.map(\.text) == ["1", "2", "0"])
+        #expect(endedDrawing.lines.filter { $0.style == .pollHint }.map(\.text) == ["Choose one", "Poll ended · 3 votes"])
+        #expect(endedDrawing.lines.filter { $0.style == .pollOptionWinner }.map(\.text) == ["Wednesday"])
+        #expect(endedDrawing.marks.contains { $0.shape == .symbol(.checkmarkCircleFill, size: 13, weight: .regular, colour: .accent) })
+    }
+
+    /// Voting follows the room's rules for the response's type: offered where the account reaches its level (buttons),
+    /// unknown while the rules are not read (disabled buttons), denied below the level or on an ended poll (display only:
+    /// no button, no empty mark, no vote action).
+    @Test func pollVotingFollowsMembershipAndTheResponseLevel() throws {
+        // Arrange
+        let open = try Self.poll(tally: Self.tally([1, 0, 0]))
+        let ended = try Self.poll(tally: Self.tally([1, 0, 0], state: .ended(by: try EventId("$end:example.org"))))
+        let below = try Self.room(#"{"events":{"org.matrix.msc3381.poll.response":50}}"#)
+        let handler = PollRowHandler()
+
+        // Act
+        let offered = Self.drawing(open, room: try Self.room())
+        let notRead = Self.drawing(open, room: .notRead)
+        let denied = Self.drawing(open, room: below)
+        let over = Self.drawing(ended, room: try Self.room())
+        let deniedRow = Self.row(open, room: below, handler: handler)
+        let unknownRow = Self.row(open, room: .notRead, handler: handler)
+
+        // Assert
+        #expect(offered.pollOptions.map(\.state) == [.pressable, .pressable, .pressable])
+        #expect(notRead.pollOptions.map(\.state) == [.disabled, .disabled, .disabled])
+        #expect(denied.pollOptions.map(\.state) == [.display, .display, .display])
+        #expect(over.pollOptions.map(\.state) == [.display, .display, .display])
+        #expect(!denied.marks.contains { $0.shape == .rounded(radius: 7, fill: nil, edge: .metaText) })
+        #expect(offered.marks.filter { $0.shape == .rounded(radius: 7, fill: nil, edge: .metaText) }.count == 3)
+        #expect(deniedRow.pollOptionButtons.isEmpty)
+        #expect(unknownRow.pollOptionButtons.map(\.isEnabled) == [false, false, false])
+        #expect(!(deniedRow.accessibilityCustomActions() ?? []).contains { $0.name.hasPrefix("Vote for") })
+        #expect(!(unknownRow.accessibilityCustomActions() ?? []).contains { $0.name.hasPrefix("Vote for") })
+    }
+
+    /// A click on an answer votes for it, a click on the chosen one takes the vote back, and with several choices allowed
+    /// an answer toggles inside the vote; laying the row out sends nothing and the buttons refuse the click that only
+    /// brings Fabric forward.
+    @Test func clickVotesAndAClickOnTheChoiceTakesItBack() throws {
+        // Arrange
+        let single = try Self.poll(tally: Self.tally([1, 0, 0], own: .voted(["tue"])))
+        let multiple = try Self.poll(maxSelections: 2, tally: Self.tally([1, 1, 0], own: .voted(["tue", "wed"])))
+        let handler = PollRowHandler()
+        let singleRow = Self.row(single, room: try Self.room(), handler: handler)
+        let multipleRow = Self.row(multiple, room: try Self.room(), handler: handler)
+        let before = handler.interactions
+
+        // Act
+        singleRow.pollOptionButtons[1].performClick(nil)
+        singleRow.pollOptionButtons[0].performClick(nil)
+        multipleRow.pollOptionButtons[0].performClick(nil)
+        multipleRow.pollOptionButtons[2].performClick(nil)
+
+        // Assert
+        #expect(before.isEmpty)
+        #expect(handler.interactions == [.vote(["wed"]), .vote([]), .vote(["wed"])])
+        #expect(singleRow.pollOptionButtons.allSatisfy { !$0.acceptsFirstMouse(for: nil) })
+        #expect(singleRow.pollOptionButtons.allSatisfy { $0.cell?.accessibilityRole() == .radioButton })
+    }
+
+    /// VoiceOver reads the poll as one element (question, answer count, each answer with its count, the account's
+    /// choice, the total) and offers a vote action per answer that votes as the click would.
+    @Test func voiceOverReadsThePollAndVotesThroughActions() throws {
+        // Arrange
+        let item = try Self.poll(tally: Self.tally([1, 2, 0], own: .voted(["wed"])))
+        let handler = PollRowHandler()
+        let row = Self.row(item, room: try Self.room(), handler: handler)
+
+        // Act
+        let label = TimelineRowDescription(item: item, context: Self.context(try Self.room())).label
+        let actions = (row.accessibilityCustomActions() ?? []).filter { $0.name.contains("Vote for") }
+        _ = actions.first { $0.name == "Vote for \u{2068}Tuesday\u{2069}" }?.handler?()
+        _ = actions.first { $0.name == "Remove Vote for \u{2068}Wednesday\u{2069}" }?.handler?()
+
+        // Assert
+        #expect(
+            label
+                == "Bob, 16:30, Poll, \u{2068}Which day?\u{2069}, 3 options, \u{2068}Tuesday\u{2069}, 1 vote, \u{2068}Wednesday\u{2069}, 2 votes, "
+                + "\u{2068}Thursday\u{2069}, 0 votes, you voted \u{2068}Wednesday\u{2069}, 3 votes")
+        #expect(actions.map(\.name) == ["Vote for \u{2068}Tuesday\u{2069}", "Remove Vote for \u{2068}Wednesday\u{2069}", "Vote for \u{2068}Thursday\u{2069}"])
+        #expect(handler.interactions == [.vote(["tue"]), .vote([])])
+    }
+
+    /// A vote on its way is marked as not sent yet (its mark `metaText`, the footer says so); one whose send failed leaves
+    /// the vote the server has and says it was not sent.
+    @Test func voteOnItsWayIsMarkedAndAFailedOneIsSaid() throws {
+        // Arrange
+        let sending = try Self.poll(tally: Self.tally([0, 1, 0], own: .sending(["wed"])))
+        let failed = try Self.poll(tally: Self.tally([1, 0, 0], own: .notSent(counted: ["tue"], attempted: ["thu"])))
+
+        // Act
+        let sendingDrawing = Self.drawing(sending, room: try Self.room())
+        let failedDrawing = Self.drawing(failed, room: try Self.room())
+
+        // Assert
+        #expect(sendingDrawing.lines.filter { $0.style == .pollHint }.map(\.text) == ["Choose one", "1 vote · Sending your vote…"])
+        #expect(sendingDrawing.marks.contains { $0.shape == .rounded(radius: 8, fill: .metaText, edge: nil) })
+        #expect(!sendingDrawing.marks.contains { $0.shape == .rounded(radius: 8, fill: .accent, edge: nil) })
+        #expect(failedDrawing.lines.filter { $0.style == .pollFailure }.map(\.text) == ["Your vote wasn't sent. Choose an answer to try again."])
+        #expect(failedDrawing.lines.filter { $0.style == .pollOptionChosen }.map(\.text) == ["Tuesday"])
+        #expect(
+            TimelineRowMetrics.height(of: failed, textHeight: 0, textWidth: 576) == TimelineRowMetrics.height(of: sending, textHeight: 0, textWidth: 576) + 18)
+    }
+
+    /// End Poll… is offered on an open poll to its sender where the room lets the account send the end, and on another
+    /// person's poll only to a member who may remove other people's messages; never on an ended poll, nor where the end's
+    /// type is refused.
+    @Test func endPollIsOfferedToTheSenderAndToModeratorsOnly() throws {
+        // Arrange
+        let own = try Self.poll(tally: Self.tally([0, 0, 0]), own: true)
+        let others = try Self.poll(tally: Self.tally([0, 0, 0]))
+        let ended = try Self.poll(tally: Self.tally([0, 0, 0], state: .ended(by: try EventId("$end:example.org"))), own: true)
+        let moderator = try Self.room(#"{"users":{"@me:example.org":50}}"#)
+        let refused = try Self.room(#"{"events":{"org.matrix.msc3381.poll.end":50}}"#)
+
+        // Act
+        let offers = { (item: TimelineItem, room: RowRoomCapabilities) in TimelineRowAction.available(for: item, in: Self.context(room)).contains(.endPoll) }
+
+        // Assert
+        #expect(offers(own, try Self.room()))
+        #expect(!offers(others, try Self.room()))
+        #expect(offers(others, moderator))
+        #expect(!offers(ended, try Self.room()))
+        #expect(!offers(own, refused))
+        #expect(!offers(own, .notRead))
+        #expect(MessageMenu.groups(of: [.endPoll]).flatMap { $0 }.map(\.title) == ["End Poll…"])
+    }
+}
+
+/// A row handler that records the interactions asked of it.
+@MainActor
+final class PollRowHandler: TimelineRowHandling {
+    /// The interactions, in order.
+    private(set) var interactions: [RowInteraction] = []
+
+    /// Records nothing.
+    func perform(_ action: TimelineRowAction, on item: TimelineItem) {}
+
+    /// Records `interaction`.
+    func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {
+        interactions.append(interaction)
+    }
+
+    /// Opens nothing.
+    func open(_ target: RegionTarget) {}
+
+    /// Ignores focus.
+    func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
+}

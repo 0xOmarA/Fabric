@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The one entry point for Fabric's test suites (ES 1.13.6, BB 1.5).
 #
-# Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [--print-calls] [-- extra swift test arguments]
+# Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [--prebuilt|--prebuilt-only] [--print-calls] [-- extra swift test arguments]
 #        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
 #        scripts/test.sh design [--shard NAME]... [--keep-renders] [options as above]
 #        scripts/test.sh cost design [--shard NAME] [options as above]
@@ -10,6 +10,13 @@
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
 #                       FABRIC_SCRATCH_PATH environment value does the same, the option wins
+#   --prebuilt          build nothing and assemble nothing when scripts/prebuild.sh recorded a whole-package build of
+#                       this exact tree in the build folder and no build ran there since (scripts/lib/prebuilt.sh): the
+#                       suites of one check share that build and its gui-suite bundle. When the record does not hold
+#                       (another tree, a changed file, a build since, no record) the run says why and builds as without
+#                       the option. Not with --coverage, which builds with other flags
+#   --prebuilt-only     as --prebuilt, but a record that does not hold fails the run before anything starts: suites
+#                       running side by side in one build folder must never build while another one tests
 #   --shard NAME        a shard of the design suite to run (scripts/design-shards.txt), for `design` and
 #                       `cost design` only: each shard is its own machine-queue job, so the queue runs them side by side;
 #                       `design` takes the option more than once and runs the shards named, `cost design` takes one
@@ -205,13 +212,15 @@
 # a 5 s reading, at most FABRIC_STARVED_WAIT_SECONDS (180), and runs the call's unfinished tests once more as <label>-rerun (`starved_rerun`);
 # the rerun's verdict is final, and the report judges those tests by it. Busy, parked and slow stay hangs.
 #
-# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
+# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH, FABRIC_TEST_REPORT_DIR,
 # FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
 # FABRIC_STARVED_WAIT_SECONDS (how long a starved call's rerun waits for free processors at most, whole seconds),
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
 # watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`), FABRIC_UNIT_BUNDLE_WIDTH (how many unit
 # bundles run at once, at least 1; see `unit`), FABRIC_SUITE_WIDTH and FABRIC_SUITE_PROCESS_WIDTH (how many suites of
-# `all`, and how many test processes of one other suite's call, run at once, at least 1), FABRIC_TESTING_HELPER
+# `all`, and how many test processes of one other suite's call, run at once, at least 1), FABRIC_TEST_PROCESSES and
+# FABRIC_TEST_WIDTH (the machine queue's share for the job: test processes of the whole run at once, and tests at once
+# in each; see where the widths are read), FABRIC_TESTING_HELPER
 # (SwiftPM's swiftpm-testing-helper, which launches a unit bundle; replaced only by the runner's own tests). Set only by
 # the runner's own tests, so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
 # the runner runs, `runner_sleep`), FABRIC_CLOCK (the program every time reading of the runner runs, `runner_clock`),
@@ -260,9 +269,15 @@ RUN_STARTED="$(runner_clock "run start")"
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
 
-# Every run runs at Swift Testing's default width: a width the caller's
-# environment names (a person's shell, or an outer run inherited by a test that starts this runner) never changes it.
+# Every run runs at Swift Testing's default width unless the machine queue gives it one: FABRIC_TEST_WIDTH, which
+# .tools/testq/q sets from the job's share of the Mac's test budget, is how many tests each test process of the run
+# runs at once. A width the caller's environment names under Swift Testing's own name (a person's shell, or an outer
+# run inherited by a test that starts this runner) never changes it.
 unset SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
+if [[ -n "${FABRIC_TEST_WIDTH:-}" ]]; then
+    [[ "$FABRIC_TEST_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_WIDTH must be a whole number, at least 1"
+    export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$FABRIC_TEST_WIDTH"
+fi
 
 SUITE="${1:-}"
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
@@ -271,6 +286,7 @@ shift
 COVERAGE=0
 OPT_IN=0
 PRINT_CALLS=0
+PREBUILT=0
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
 # The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
@@ -292,6 +308,8 @@ while [[ $# -gt 0 ]]; do
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
         --print-calls) PRINT_CALLS=1; shift ;;
+        --prebuilt) PREBUILT=1; shift ;;
+        --prebuilt-only) PREBUILT=2; shift ;;
         --scratch-path)
             [[ $# -ge 2 ]] || fail "--scratch-path needs a folder"
             SCRATCH_PATH="$2"; shift 2 ;;
@@ -855,8 +873,17 @@ bundle_start() {
 # started processes' logs, in launch order, into <run>/swift-test-LABEL.log (unless one process is LABEL's own call,
 # whose log that already is), prints it and names each failed process; fails when one failed or never started.
 bundle_pool_run() {
-    local label="$1" index call status=0 own=no tested=no
+    local label="$1" index call status=0 own=no tested=no at_once width
+    # With the machine queue's share (FABRIC_TEST_WIDTH), a pool that runs fewer processes at once than it may gives
+    # the rest of its share to the width of those it runs: the pool's places times FABRIC_TEST_WIDTH, divided by the
+    # processes it actually runs at once (the system suite's one process gets the whole share, not one place of it).
+    if [[ -n "${FABRIC_TEST_WIDTH:-}" ]]; then
+        at_once=${#POOL_NAMES[@]}; [[ $at_once -le $2 ]] || at_once=$2; [[ $at_once -ge 1 ]] || at_once=1
+        width=$(($2 * FABRIC_TEST_WIDTH / at_once)); [[ $width -ge $FABRIC_TEST_WIDTH ]] || width=$FABRIC_TEST_WIDTH
+        export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$width"
+    fi
     pool_run "$label" "$2" "$3" "$4" bundle_start || status=1
+    [[ -z "${FABRIC_TEST_WIDTH:-}" ]] || export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$FABRIC_TEST_WIDTH"
     for index in ${POOL_STARTED[@]+"${POOL_STARTED[@]}"}; do
         call="${POOL_LABELS[$index]}"
         [[ "$call" == "$label" ]] && own=yes
@@ -1160,6 +1187,13 @@ PLAN=0
 # Tooling held 84% of the serial unit time), so the longest bundle never starts last and the suite ends
 # about when its longest bundle does. An order only: a name that no bundle has is passed over.
 UNIT_LONG_BUNDLES=(FabricSearchTests FabricRuntimeTests FabricSyncTests FabricNotifyTests FabricToolingTests)
+# How many test processes the whole run may have at once (FABRIC_TEST_PROCESSES, set by the machine queue from the
+# job's share of the Mac's test budget, so that processes times FABRIC_TEST_WIDTH stays within it; 2026-11-17: with only
+# the width bounded, one design run still had 16 test processes at once). When set, it is the default of
+# FABRIC_UNIT_BUNDLE_WIDTH (at least 2: a width of 1 makes `unit` one `swift test` call) and of
+# FABRIC_SUITE_PROCESS_WIDTH, and `all` divides it among the suites it runs side by side; a width set by name is kept.
+JOB_PROCESSES="${FABRIC_TEST_PROCESSES:-}"
+[[ -z "$JOB_PROCESSES" || "$JOB_PROCESSES" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_PROCESSES must be a whole number, at least 1"
 UNIT_BUNDLE_WIDTH="${FABRIC_UNIT_BUNDLE_WIDTH:-4}"
 [[ "$UNIT_BUNDLE_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_UNIT_BUNDLE_WIDTH must be a whole number, at least 1"
 # How many suites of `all` run at once (see the header): every one of them unless FABRIC_SUITE_WIDTH says fewer.
@@ -1168,6 +1202,15 @@ SUITE_WIDTH="${FABRIC_SUITE_WIDTH:-7}"
 # How many test processes of one call of another suite run at once (see the header): one per processor.
 SUITE_PROCESS_WIDTH="${FABRIC_SUITE_PROCESS_WIDTH:-$(sysctl -n hw.ncpu 2>/dev/null || echo 8)}"
 [[ "$SUITE_PROCESS_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_SUITE_PROCESS_WIDTH must be a whole number, at least 1"
+if [[ -n "$JOB_PROCESSES" ]]; then
+    per_suite=$JOB_PROCESSES
+    if [[ "$SUITE" == all ]]; then
+        [[ -n "${FABRIC_SUITE_WIDTH:-}" || $SUITE_WIDTH -le $JOB_PROCESSES ]] || SUITE_WIDTH=$JOB_PROCESSES
+        per_suite=$((JOB_PROCESSES / SUITE_WIDTH)); [[ $per_suite -ge 1 ]] || per_suite=1
+    fi
+    [[ -n "${FABRIC_UNIT_BUNDLE_WIDTH:-}" ]] || UNIT_BUNDLE_WIDTH=$((per_suite < 2 ? 2 : per_suite))
+    [[ -n "${FABRIC_SUITE_PROCESS_WIDTH:-}" ]] || SUITE_PROCESS_WIDTH=$per_suite
+fi
 # The bundles split across several processes, `<Target>:<processes>` (see the header): the interface targets, whose
 # tests are nearly all @MainActor (FabricUITests 174 of 204 files, FabricAppRoleTests 170 of 197, FabricCapabilityTests
 # 55 of 65). FabricAppRoleTests gets more processes than FabricUITests for fewer tests: its composition tests take
@@ -1564,9 +1607,29 @@ for generator in generate-catalog-index.sh generate-tool-case-index.sh; do
 done
 
 # `report` alone needs only its release build (`run_suite report`), so it skips the debug one.
+# --prebuilt: the record of scripts/prebuild.sh, read after the generators above (a generator that changed a file
+# makes the tree differ from the recorded one, so the run builds).
+PREBUILT_BUNDLE=""
+if [[ $PREBUILT -ge 1 && "$SUITE" != report ]]; then
+    # shellcheck source=lib/prebuilt.sh
+    source "$SCRIPT_DIR/lib/prebuilt.sh" || fail "cannot read scripts/lib/prebuilt.sh"
+    if [[ $COVERAGE -eq 1 ]]; then
+        [[ $PREBUILT -eq 1 ]] || fail "--prebuilt-only: a coverage run builds with other flags"
+        echo "test.sh: --prebuilt: a coverage run builds with other flags; building" >&2
+    elif PREBUILT_BUNDLE="$(prebuilt_holds "$SCRATCH_PATH")"; then
+        echo "test.sh: --prebuilt: the recorded whole-package build of this tree holds; building nothing" >&2
+    else
+        [[ $PREBUILT -eq 1 ]] || fail "--prebuilt-only: the record does not hold ($PREBUILT_BUNDLE); nothing built or run"
+        echo "test.sh: --prebuilt: the record does not hold ($PREBUILT_BUNDLE); building" >&2
+        PREBUILT_BUNDLE=""
+    fi
+fi
+
 if [[ "$SUITE" != report ]]; then
     plan_build || fail "cannot plan the build"
-    if [[ ${#BUILD_TARGETS[@]} -eq 0 ]]; then
+    if [[ -n "$PREBUILT_BUNDLE" ]]; then
+        :
+    elif [[ ${#BUILD_TARGETS[@]} -eq 0 ]]; then
         (cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"
     else
         echo "test.sh: building only ${BUILD_TARGETS[*]}" >&2
@@ -1582,8 +1645,14 @@ if [[ "$SUITE" != report ]]; then
         system | gui | all | cost)
             # shellcheck source=lib/gui-bundle.sh
             source "$SCRIPT_DIR/lib/gui-bundle.sh" || fail "cannot read scripts/lib/gui-bundle.sh"
-            FABRIC_GUI_BUNDLE="$(gui_bundle_assemble "$SCRATCH_PATH" "$FABRIC_RUN_DIR/gui-bundle")" \
-                || fail "assembling the gui-suite bundle the bundle checks copy failed"
+            # The recorded bundle when --prebuilt holds: each bundle check clones it into its own folder (`cp -c`), so
+            # the suites of one check share it as one suite's checks share the bundle assembled here.
+            if [[ -n "$PREBUILT_BUNDLE" ]]; then
+                FABRIC_GUI_BUNDLE="$PREBUILT_BUNDLE"
+            else
+                FABRIC_GUI_BUNDLE="$(gui_bundle_assemble "$SCRATCH_PATH" "$FABRIC_RUN_DIR/gui-bundle")" \
+                    || fail "assembling the gui-suite bundle the bundle checks copy failed"
+            fi
             export FABRIC_GUI_BUNDLE ;;
     esac
 fi
@@ -1746,14 +1815,17 @@ exit 124;
 
 # report_run MODE: judges every call in STREAMS with scripts/test-report.py (`run` for the ordinary suites, `cost`
 # for a cost run) and writes build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when
-# the report finds a reason to fail the run (see the header) or cannot judge it.
+# the report finds a reason to fail the run (see the header) or cannot judge it. FABRIC_TEST_REPORT_DIR names another
+# folder for the first two, so suites run side by side in one checkout each keep their own report.
 report_run() {
+    local reports="${FABRIC_TEST_REPORT_DIR:-$REPO_ROOT/build}"
+    mkdir -p "$reports" || return 1
     local timing=(--run-seconds "$(($(runner_clock "run end") - RUN_STARTED))")
     [[ -n "$LINT_SECONDS" ]] && timing+=(--lint-seconds "$LINT_SECONDS")
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
         --classes "$SCRIPT_DIR/test-classes.txt" --budgets "$SCRIPT_DIR/test-budgets.txt" \
-        --json "$FABRIC_RUN_DIR/test-report.json" --markdown "$REPO_ROOT/build/test-report.md" \
-        --work-items "$REPO_ROOT/build/test-work-items.json" --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
+        --json "$FABRIC_RUN_DIR/test-report.json" --markdown "$reports/test-report.md" \
+        --work-items "$reports/test-work-items.json" --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
 }
 
 # 4. Suites, then the report over their event streams (`report` runs no `swift_test` and is judged by its exit

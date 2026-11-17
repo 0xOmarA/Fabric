@@ -28,7 +28,7 @@ struct DownloadResumeIntegrationTests {
 
             // Act
             let first = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
-            let partialAfterFirst = try resume.partialBytes()
+            let partialAfterFirst = try await resume.cutPartial(after: first, fixture: fixture)
             let second = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
             let log = try await fixture.proxy.finishedLog { $0.path == resume.path }
 
@@ -57,7 +57,7 @@ struct DownloadResumeIntegrationTests {
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(entityTag: "\"v1\"")), times: 1)
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)
             let first = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
-            let partialAfterFirst = try resume.partialBytes()
+            let partialAfterFirst = try await resume.cutPartial(after: first, fixture: fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(entityTag: "\"v2\"")))
 
             // Act
@@ -86,7 +86,7 @@ struct DownloadResumeIntegrationTests {
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing()), times: 1)
             try await fixture.proxy.addRule(resume.match, .dropAfterBytes(ResumeScenario.cut), times: 1)
             let first = await netOutcome { () throws(NetworkFailure) in try await resume.download(fixture) }
-            let partialAfterFirst = try resume.partialBytes()
+            let partialAfterFirst = try await resume.cutPartial(after: first, fixture: fixture)
             try await fixture.proxy.addRule(resume.match, .serveRanges(RangeServing(misreportedStart: 1_000)), times: 1)
 
             // Act
@@ -169,6 +169,23 @@ private struct ResumeScenario: Sendable {
             into: DownloadTarget(destination: destination), progress: TransferID(owner: "resume-test", part: .original))
     }
 
+    /// The bytes the first download, cut by the proxy, left beside the destination. When that download did not end at the
+    /// cut (the proxy's first answer was not the cut 200: the server refused or failed it, as a loaded Mac can make it),
+    /// throws `ResumeSetupFailure.notCut` with the download's outcome and the proxy's answers, so the test names the setup
+    /// that did not happen instead of failing on a missing file; a cut answer that left no file throws `noPartial`.
+    func cutPartial(after first: Result<DownloadReceipt, NetworkFailure>, fixture: NetFixture) async throws -> Data {
+        let answers = try await fixture.proxy.finishedLog { $0.path == path }
+        guard let cut = answers.first, cut.status == 200, cut.faults.contains("drop_after_bytes") else {
+            throw ResumeSetupFailure.notCut(
+                outcome: "\(first)", answers: answers.map { "\($0.status.map(String.init) ?? "no status") \($0.faults) \($0.bytesOut) bytes" })
+        }
+        do {
+            return try partialBytes()
+        } catch {
+            throw ResumeSetupFailure.noPartial(outcome: "\(first)", sent: cut.bytesOut)
+        }
+    }
+
     /// The bytes of the partial file beside the destination.
     func partialBytes() throws -> Data {
         try Data(contentsOf: destination.deletingLastPathComponent().appending(path: ".media.bin.download"))
@@ -177,5 +194,23 @@ private struct ResumeScenario: Sendable {
     /// The names in the destination's folder.
     func leftovers() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: destination.deletingLastPathComponent().path(percentEncoded: false)).sorted()
+    }
+}
+
+/// Why a resume scenario could not be set up.
+private enum ResumeSetupFailure: Error, CustomStringConvertible {
+    /// The first download never reached the proxy's cut: what it ended with and every answer the proxy gave its path.
+    case notCut(outcome: String, answers: [String])
+    /// The proxy cut the first download after `sent` bytes, yet no partial file lay beside the destination.
+    case noPartial(outcome: String, sent: Int)
+
+    /// What went wrong.
+    var description: String {
+        switch self {
+        case .notCut(let outcome, let answers):
+            "the first download did not end at the proxy's cut, so there was nothing to resume: it ended \(outcome); the proxy answered \(answers)"
+        case .noPartial(let outcome, let sent):
+            "the proxy cut the first download after \(sent) bytes and it ended \(outcome), yet no partial file was kept"
+        }
     }
 }

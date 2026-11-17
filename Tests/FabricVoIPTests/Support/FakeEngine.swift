@@ -26,6 +26,16 @@ final class FakeEngine: CallMediaEngine {
         state.withLock { $0.operations }
     }
 
+    /// The servers each session was handed after it was prepared, with how many operations had run before, in order.
+    var iceServerUpdates: [IceServerUpdate] {
+        state.withLock { $0.iceServerUpdates }
+    }
+
+    /// Records the servers.
+    func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async {
+        state.withLock { $0.iceServerUpdates.append(IceServerUpdate(session: session, servers: servers, after: $0.operations.count)) }
+    }
+
     /// Sessions whose event stream was finished.
     var finishedStreams: Set<MediaSessionID> {
         state.withLock { $0.finished }
@@ -112,7 +122,8 @@ final class FakeEngine: CallMediaEngine {
     func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
         -> SignallingPayload<SessionDescription>
     {
-        try state.withLock { state throws(CallMediaFailure) in
+        await parkIfHeld(.answer)
+        return try state.withLock { state throws(CallMediaFailure) in
             try state.consumeFailure(for: session)
             state.operations.append(.answer(session))
             return SignallingPayload(SessionDescription(type: .answer, sdp: CallContent.sdp(video: false)))
@@ -273,6 +284,8 @@ private struct EngineState: Sendable {
     var streams: [MediaSessionID: EventStream] = [:]
     /// Operations in order.
     var operations: [EngineOperation] = []
+    /// Servers handed after preparation.
+    var iceServerUpdates: [IceServerUpdate] = []
     /// The failure the next throwing operation reports.
     var failure: CallMediaFailure?
     /// What the media says of tones when asked again.
@@ -299,12 +312,24 @@ private struct EngineState: Sendable {
     }
 }
 
+/// Servers handed to a prepared session, and how many engine operations had run before.
+struct IceServerUpdate: Sendable, Equatable {
+    /// The session.
+    let session: MediaSessionID
+    /// The servers.
+    let servers: [IceServer]
+    /// The operations recorded before it.
+    let after: Int
+}
+
 /// An engine operation a test can hold in flight.
 enum ParkableOperation: Sendable, Equatable {
     /// `prepare`.
     case prepare
     /// `makeOffer`.
     case makeOffer
+    /// `answer`.
+    case answer
     /// `addVideo`.
     case addVideo
 }

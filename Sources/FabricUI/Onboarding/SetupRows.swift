@@ -176,7 +176,7 @@ struct SetupRowBuilder {
         }
         var rows: [SetupRow] = page.header == .none ? [] : [header]
         if let kicker = page.kicker {
-            rows.append(textRow(.kicker, SetupText.plain(kicker, font: SetupText.kickerFont, colour: .metaText, alignment: .center), lines: 1))
+            rows.append(kickerRow(SetupText.plain(kicker, font: SetupText.kickerFont, colour: .metaText, alignment: .center)))
         }
         rows.append(titleRow)
         if let body = page.body {
@@ -224,9 +224,10 @@ struct SetupRowBuilder {
     private func stepRows(primary: SetupPrimaryButton?, leading: SetupQuietButton?) -> [SetupRow] {
         var rows: [SetupRow] = []
         if let kicker = page.kicker {
-            rows.append(textRow(.kicker, SetupText.plain(kicker, font: SetupText.kickerFont, colour: .metaText, alignment: .left), lines: 1))
+            rows.append(kickerRow(SetupText.plain(kicker, font: SetupText.kickerFont, colour: .metaText, alignment: .left)))
         }
         let title = SetupLabel(SetupText.title(page.title, fitting: width, alignment: .left), lines: 2)
+        readAsTitle(title)
         let titleHeight = title.height(forWidth: width)
         rows.append(SetupRow(kind: .title, height: titleHeight, views: [title]) { frame in title.frame = frame })
         if let body = page.body {
@@ -356,11 +357,30 @@ struct SetupRowBuilder {
     /// The title: Slack's headline, as wide as `titleWidth` and centred on the column, which it may overhang.
     private var titleRow: SetupRow {
         let label = SetupLabel(SetupText.title(page.title, fitting: titleWidth), lines: 2)
+        readAsTitle(label)
         let height = label.height(forWidth: titleWidth)
         let titleWidth = titleWidth
         return SetupRow(kind: .title, height: height, views: [label]) { frame in
             label.frame = CGRect(x: (frame.midX - titleWidth / 2).rounded(), y: frame.minY, width: titleWidth, height: height)
         }
+    }
+
+    /// Makes `label`, the page's title, read as a heading (DESIGN.md 3.32.4: every sheet's title), so VoiceOver's heading
+    /// keys reach it, with the kicker after the title ("Get Notified, Step 3 of 3", 3.23).
+    private func readAsTitle(_ label: SetupLabel) {
+        label.setVoiceOverHeading()
+        if page.kicker != nil {
+            label.setVoiceOverLabel(SetupPageView.spokenTitle(of: page))
+        }
+    }
+
+    /// The kicker ("Step 2 of 3") over the title: drawn, and read with the title rather than before it (3.23).
+    private func kickerRow(_ text: NSAttributedString) -> SetupRow {
+        let row = textRow(.kicker, text, lines: 1)
+        for case let label as SetupLabel in row.views {
+            label.hideFromVoiceOver()
+        }
+        return row
     }
 
     /// A row of wrapping text the column's width.
@@ -388,7 +408,7 @@ struct SetupRowBuilder {
         case .otherOption(let link): return linkRow(.other, link, alignment: .center)
         case .line(let line): return lineRow(line)
         case .notice(let notice): return SetupNoticeRow.row(notice, centred: false, host: host)
-        case .qrCode(let payload): return qrRow(payload)
+        case .qrCode(let payload, let address): return qrRow(payload, address: address)
         case .grantCode(let code): return textRow(.grantCode, SetupText.grantCode(code), lines: 1)
         case .spinner: return spinnerRow
         case .agreement(let agreement): return agreementRow(agreement)
@@ -573,7 +593,7 @@ struct SetupRowBuilder {
 
     /// The QR code at 200 pt in a 224 pt white rounded square, with a 1 pt `controlEdge` in dark; both smaller in a
     /// column narrower than the square.
-    private func qrRow(_ payload: String) -> SetupRow {
+    private func qrRow(_ payload: String, address: String) -> SetupRow {
         let plate = NSView()
         host.fill(plate, with: .onPrimary)
         plate.layer?.cornerRadius = 12
@@ -585,7 +605,7 @@ struct SetupRowBuilder {
         let image = NSImageView()
         image.image = QRCodeImage.image(for: Data(payload.utf8))
         image.imageScaling = .scaleProportionallyUpOrDown
-        image.setVoiceOverLabel(SetupCopy.qrLabel)
+        image.setVoiceOverLabel(SetupCopy.qrLabel(address))
         plate.addSubview(image)
         let side = min(224, width)
         return SetupRow(kind: .qrCode, height: side, views: [plate]) { frame in

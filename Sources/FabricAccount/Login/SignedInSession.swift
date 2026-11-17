@@ -95,8 +95,10 @@ package enum OAuthFailure: Error, Sendable, Equatable {
     case cancelled
     /// The server or the user denied the authorisation.
     case denied(OAuthErrorCode)
-    /// The callback was not one Fabric understands, or only callbacks of other attempts kept arriving.
+    /// The callback was not one Fabric understands.
     case malformedCallback
+    /// Only callbacks of other attempts (another `state`) kept arriving: the answers were not meant for this sign-in.
+    case callbackOfAnotherAttempt
     /// The code or device-code exchange at the token endpoint failed.
     case exchange(NetworkFailure)
     /// `GET /account/whoami` with the new token failed.

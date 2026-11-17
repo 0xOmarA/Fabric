@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -13,7 +14,8 @@ import Testing
 /// itself, and with it the session and its model tasks, after the window was gone (fixed in
 /// `MainWindowController+RoomAdmin.swift`; this test fails with that fix taken out: the session is not freed and tasks
 /// stay alive). The Upgrade card's handler holds the session weakly too; it never held the tab, and this test passes with
-/// it holding the session strongly, so that change is one of consistency, not a leak this test can show.
+/// it holding the session strongly, so that change is one of consistency, not a leak this test can show. The scene answers
+/// the room's directory listing, which the Room Directory card reads from the server, as a server does.
 @MainActor
 @Suite(.scratchDirectory)
 struct RoomAdminCardsReleaseCompositionTests {
@@ -31,6 +33,7 @@ struct RoomAdminCardsReleaseCompositionTests {
         // Arrange
         var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.admin]]) { scene, account in
             try await scene.recordFacts(versions: ["v1.15"], capabilities: Self.capabilities, of: account.key)
+            scene.transport.answer(.get, "/_matrix/client/v3/directory/list/room/!room0:fabric.test", status: 200, body: #"{"visibility":"private"}"#)
         }
         let scene = try #require(open).scene
 

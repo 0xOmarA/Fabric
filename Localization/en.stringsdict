@@ -590,5 +590,85 @@
 			<string>%1$d new messages</string>
 		</dict>
 	</dict>
+	<key>pollVoteCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d vote</string>
+			<key>other</key>
+			<string>%1$d votes</string>
+		</dict>
+	</dict>
+	<key>pollEndedVoteCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Poll ended · %1$d vote</string>
+			<key>other</key>
+			<string>Poll ended · %1$d votes</string>
+		</dict>
+	</dict>
+	<key>a11yPollAnswerCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d option</string>
+			<key>other</key>
+			<string>%1$d options</string>
+		</dict>
+	</dict>
+	<key>a11yPollAnswerVotes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$@, %2$d vote</string>
+			<key>other</key>
+			<string>%1$@, %2$d votes</string>
+		</dict>
+	</dict>
+	<key>a11yPollAnswerResult</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d vote, %2$@</string>
+			<key>other</key>
+			<string>%1$d votes, %2$@</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

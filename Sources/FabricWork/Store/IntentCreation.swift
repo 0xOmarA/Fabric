@@ -5,7 +5,7 @@ package import FabricStore
 /// Creates intents inside a fenced transaction: command handlers at import, projections in a batch, and kinds
 /// that start other kinds (backbone 4.1, 4.2).
 ///
-/// A kind with a connectivity bound starts it at `IntentWallTime.now`, the import's moment, when the creation runs inside
+/// A kind with a connectivity bound starts it at `IntentWallTime.reading`, the import's moment, when the creation runs inside
 /// an import; otherwise the engine starts it when it first looks (`IntentBound`).
 ///
 /// Creation is idempotent: a row with the same intent ID, or a live row (not failed or cancelled) with the same
@@ -31,8 +31,11 @@ package struct IntentCreator: Sendable {
         kinds.kind(Kind.id) != nil
     }
 
-    /// Inserts a new intent unless the same work is already live.
-    package func insert<Kind: IntentKind>(_ new: NewIntent<Kind>, in txn: inout WriteTransaction)
+    /// Inserts a new intent unless the same work is already live. `transmission` says whether an intent whose first
+    /// step is a remote step with frozen bytes is tracked from its creation (`IntentTransmission` written `clear`), so a
+    /// cancel can remove it while none of its request has left this Mac; untracked, such an intent counts as possibly
+    /// sent from the start, as a step entered from an editable one does not.
+    package func insert<Kind: IntentKind>(_ new: NewIntent<Kind>, transmission: CreationTransmission = .untracked, in txn: inout WriteTransaction)
         throws(StoreFailure) -> IntentInsertion
     {
         guard let registered = kinds.kind(Kind.id) else {
@@ -69,20 +72,34 @@ package struct IntentCreator: Sendable {
                 registered.versions.current.value, sealed, initialPark.map { StoredReasonText.text($0.jsonValue()) },
                 new.trace),
             effect: IntentWrites.visibleEffect(storedLane))
-        if registered.behaviour.connectivityBound(on: lane.kind) != nil, let now = IntentWallTime.now {
-            try IntentBound.set(now, for: new.id, in: &txn)
+        if registered.behaviour.connectivityBound(of: storedLane) != nil, let now = IntentWallTime.reading {
+            try IntentBound.set(.act(at: now), for: new.id, in: &txn)
+        }
+        if case .trackedFromCreation = transmission, registered.behaviour.editability(atStep: Kind.initialStep.rawValue) == .bytesFrozen,
+            case .remote? = registered.behaviour.placement(ofStep: Kind.initialStep.rawValue)
+        {
+            try IntentTransmission.set(.clear, for: new.id, in: &txn)
         }
         return .inserted(new.id)
     }
 
-    /// Starts the bound of `id` at the instant the bound of `source` runs from, when `source` has one: a send another
-    /// intent queues for the person (a new chat's first message) keeps the hour of the person's act, not the moment the
-    /// chat came to exist.
+    /// Gives `id` the mark of `source`'s bound, when `source` has one: a send another intent queues for the person (a new
+    /// chat's first message) keeps the wait of the person's act, not the moment the chat came to exist.
     package func inheritBound(of source: IntentID, to id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let since = try IntentBound.since(of: source, in: txn) else {
+        guard let mark = try IntentBound.mark(of: source, in: txn) else {
             return
         }
-        try IntentBound.set(since, for: id, in: &txn)
+        try IntentBound.set(mark, for: id, in: &txn)
+    }
+
+    /// Starts the bound of the live intent `id` again at the import's moment (`IntentWallTime.reading`): a newer state of
+    /// the same notice was announced to an intent already queued. Outside an import it does nothing, and the engine
+    /// keeps the instant it has.
+    package func renewBound(of id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard let now = IntentWallTime.reading else {
+            return
+        }
+        try IntentBound.set(.act(at: now), for: id, in: &txn)
     }
 
     /// Writes the dependency rows; returns the park reason when a `mustSucceedFirst` target already failed.
@@ -215,4 +232,13 @@ package enum IntentInsertion: Sendable, Equatable {
     case alreadyPresent(IntentID)
     /// A live row holds the idempotency key; nothing was written.
     case alreadyLive(IntentID)
+}
+
+/// Whether a new intent created at a remote step with frozen bytes is tracked until its first request starts.
+package enum CreationTransmission: Sendable, Equatable {
+    /// Not tracked: the intent counts as possibly sent from its creation, and a cancel answers `bytesFrozen`.
+    case untracked
+    /// Tracked from creation (`IntentTransmission` `clear`): until a request of its first step starts, a cancel removes
+    /// it (a report the person takes back before it left this Mac).
+    case trackedFromCreation
 }
