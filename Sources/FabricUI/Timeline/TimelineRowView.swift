@@ -559,6 +559,12 @@ package final class TimelineRowView: NSTableRowView {
         profileButton.isHidden ? nil : profileButton
     }
 
+    /// The row's parts with a hover look of their own (`ListPointerLight`): the one under a still pointer after a scroll
+    /// is found among these, so no other row is looked at.
+    package var pointerParts: [any PointerFollowing] {
+        [senderNameTarget, repliesBar, profileButton] + previewCards
+    }
+
     /// Shows `configuration`, replacing whatever the row showed.
     package func configure(_ configuration: TimelineRowConfiguration) {
         self.configuration = configuration

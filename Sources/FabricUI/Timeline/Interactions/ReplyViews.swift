@@ -210,7 +210,7 @@ package final class ReplyQuoteView: NSView {
 /// reply's age) in 13 pt `metaText`, all one button that opens the thread card.
 /// Hovered, it takes a `cardBackground` fill with a `hairline` edge reaching the text column's end or 520 pt, and
 /// "View thread ›" at its trailing end.
-package final class RepliesBarView: NSView {
+package final class RepliesBarView: NSView, PointerFollowing {
     /// Where a click goes.
     package var onActivate: () -> Void = {}
     /// The count's words (tests read them back).
@@ -376,6 +376,28 @@ package final class RepliesBarView: NSView {
         self.hovered = hovered
         HoverWork.lookChanges += 1
         needsDisplay = true
+        if hovered {
+            ListPointerLight.didLight(self)
+        } else {
+            ListPointerLight.didDim(self)
+        }
+    }
+
+    /// Joined or left a window: only a part in a window can be under the pointer, and one taken out (its row scrolled
+    /// off and set aside for reuse) gets no exit, so its look goes now (`ListPointerLight`).
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
+    }
+
+    /// The pointer is at `point`, or off the bar (`ListPointerLight`): the same rule as `pointerIsAt(_:)`, with the
+    /// window's hit at `point` when the caller has it.
+    package func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
+        guard let point else {
+            setHovered(false)
+            return
+        }
+        setHovered(bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit))
     }
 
     /// Tracks the pointer for the hover fill.
