@@ -44,6 +44,11 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             replacement:
                 #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricTestDoubles"])"#,
             expectedMessage: "bundled executable links test support"),
+        ManifestViolation(
+            name: "FabricE2EE added back to FabricSearch",
+            original: #"Node(name: "FabricSearch", level: 5, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricE2EE", "#,
+            expectedMessage: "FabricSearch must not reach FabricE2EE"),
     ]
 
     /// The start of the agent role's row in the checked-in manifest, up to its dependency list, so the edits below
