@@ -34,6 +34,11 @@ nonisolated package struct CallIntake: Sendable {
     package static let decryptionWait = Duration.seconds(90)
     /// The most events one read takes.
     static let batch = 200
+    /// How long the intake waits before reading again after a read failed, doubled at each further failure up to
+    /// `retryPauseLimit`: a failed read is not followed by a commit of its own, and an invite it missed must still ring.
+    static let retryPause = Duration.seconds(1)
+    /// The longest pause between reads that keep failing.
+    static let retryPauseLimit = Duration.seconds(8)
 
     /// The account's reader pool.
     private let readers: ReaderPool
@@ -81,15 +86,27 @@ nonisolated package struct CallIntake: Sendable {
         }
     }
 
-    /// Follows the store from the start until the calling task is cancelled.
+    /// Follows the store from the start until the calling task is cancelled. A read that fails is tried again after a
+    /// pause (`retryPause`, growing to `retryPauseLimit`), whether or not another commit comes meanwhile.
     package func run() async {
         let subscription = feed.subscribeToEveryCommit()
+        let clock = OpenedClock.continuous(of: time)
         var cursor = start
         var waiting: [WaitingEvent] = []
+        var pause = Self.retryPause
         var wakeups = subscription.wakeups.makeAsyncIterator()
         while !Task.isCancelled {
             _ = subscription.drain()
-            let read = await self.read(after: cursor, waiting: waiting)
+            guard let read = await self.read(after: cursor, waiting: waiting) else {
+                do {
+                    try await clock.sleep(for: pause)
+                } catch {
+                    return
+                }
+                pause = min(pause * 2, Self.retryPauseLimit)
+                continue
+            }
+            pause = Self.retryPause
             cursor = read.cursor
             waiting = read.waiting
             for item in read.items {
@@ -157,8 +174,9 @@ nonisolated package struct CallIntake: Sendable {
         }
     }
 
-    /// The items of the events after `cursor` and of the waiting encrypted events whose key arrived.
-    private func read(after cursor: CallIntakeStart, waiting: [WaitingEvent]) async -> IntakeRead {
+    /// The items of the events after `cursor` and of the waiting encrypted events whose key arrived; nil when the store
+    /// could not be read.
+    private func read(after cursor: CallIntakeStart, waiting: [WaitingEvent]) async -> IntakeRead? {
         let now = time.continuousNow
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> IntakeRead in
@@ -191,7 +209,7 @@ nonisolated package struct CallIntake: Sendable {
             }.value
         } catch {
             Log.voip.error("the call intake could not read new events: \(cases: error)")
-            return IntakeRead(items: [], waiting: waiting, cursor: cursor, more: false)
+            return nil
         }
     }
 
