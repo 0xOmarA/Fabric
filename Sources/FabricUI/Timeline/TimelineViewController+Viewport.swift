@@ -278,7 +278,7 @@ extension TimelineViewController: TimelineRowHandling {
             requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
         case .showMessage:
             // Shown in this timeline only, never stored (`UnverifiedDeviceHold`).
-            guard case .item(.event(let event)) = item.id else {
+            guard let event = item.shownEvent else {
                 return
             }
             model.showFromUnverifiedDevice(event)

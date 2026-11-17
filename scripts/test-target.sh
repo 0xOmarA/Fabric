@@ -40,6 +40,10 @@
 # into the file stall-stop.py writes when it stops the process (FABRIC_STALL_VERDICT, <run>/stall-<target>.txt), in the
 # form scripts/test.sh reads from its own calls' files: the verdict's word, its line, and the line of tests not ended.
 #
+# A test process whose memory footprint passes FABRIC_TEST_MEMORY_LIMIT_GB (8 unless set) is ended at once by the same
+# stopper and fails its bundle with "test process ended by the memory guard at N GB (resident R GB) while <tests> ran"
+# (scripts/lib/stall-stop.py says how the footprint is read; compressed memory counts).
+#
 # It is not a suite run: no run report, no history. Run it through the machine limiter, whose timeout
 # ends a run that hangs. Each bundle writes its event stream into the run folder, so the in-process stall watch
 # (FabricTestScratchTesting's `StallWatch`) follows it and, once no test ended for FABRIC_STALL_STACK_SECONDS (240
@@ -206,7 +210,9 @@ for target in "${TARGETS[@]}"; do
             starved+=("$target")
             continue
         fi
-        if [[ -n "$verdict_line" ]]; then
+        if [[ "$verdict" == memory ]]; then
+            echo "test-target.sh: $target: $verdict_line" >&2
+        elif [[ -n "$verdict_line" ]]; then
             echo "test-target.sh: $target: stopped on the test process's stall report ($verdict_line); $running_line" >&2
         else
             echo "test-target.sh: $target: stopped: no test ended for $STALL_SECONDS s and the process printed no stall report; $running_line" >&2

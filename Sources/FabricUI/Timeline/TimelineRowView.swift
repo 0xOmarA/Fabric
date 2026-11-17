@@ -385,6 +385,10 @@ package final class TimelineRowView: NSTableRowView {
         true
     }
 
+    /// How many times the view was given a configuration: a row whose content did not change keeps its count across an
+    /// update (tests read it, `RowRedrawProbe`).
+    package private(set) var configurationCount = 0
+
     /// The item shown.
     package var item: TimelineItem? {
         configuration?.item
@@ -569,6 +573,7 @@ package final class TimelineRowView: NSTableRowView {
 
     /// Shows `configuration`, replacing whatever the row showed.
     package func configure(_ configuration: TimelineRowConfiguration) {
+        configurationCount &+= 1
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
