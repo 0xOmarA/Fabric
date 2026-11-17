@@ -37,6 +37,8 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+import os
+
 import kit
 import matrix
 import mcp_client
@@ -336,6 +338,11 @@ def visible_effect(before: Dict[str, Any], now: Dict[str, Any]) -> Optional[str]
 
 @row("K11", "A first click from another app on a SwiftUI button does nothing others see", unlocked=True)
 def k11(t: Row) -> None:
+    # A mode, off by default: FABRIC_K11_LAUNCH_ARGUMENTS=off launches the copy without the shared AutoFill launch
+    # arguments, so the row shows whether the copy's own in-process switch (SuiteAutoFillChoice) alone keeps the system's
+    # AutoFill list away from its password sheet. Run only after the row has passed with them.
+    if os.environ.get("FABRIC_K11_LAUNCH_ARGUMENTS") == "off":
+        t.without_suite_arguments("FABRIC_K11_LAUNCH_ARGUMENTS=off: the copy's in-process AutoFill switch alone")
     server = t.server()
     proxy = b12.Recorder(t, server.url)
     # The app's own cross-signing set-up at sign-in is held back from the start, so the account has no identity and
@@ -471,6 +478,9 @@ def k11(t: Row) -> None:
 
         def settled() -> Optional[dict]:
             field = secure_field(app)
+            if field is not None:
+                # First, before anything in the sheet is read or pressed: no system AutoFill list beside its field.
+                kit.refuse_autofill(app, "while the password sheet is up")
             key = master_key(alice)
             if field is not None and key:
                 first = list((key.get("keys") or {}).values())[:1]
