@@ -59,10 +59,19 @@ class OrphanAgents(unittest.TestCase):
         return [argv[2].rsplit("/", 1)[-1] for argv in self.ran if argv[1:2] == ["bootout"]]
 
     def test_only_the_agent_job_of_an_instance_no_runner_holds_is_booted_out(self) -> None:
-        with mock.patch.object(kit, "run", self.run_stub), mock.patch.object(kit, "SCRATCH", self.scratch):
+        with mock.patch.object(kit, "run", self.run_stub), mock.patch.object(kit, "SCRATCH", self.scratch), \
+                mock.patch.object(kit, "RUNNERS_SCRATCH", self.scratch):
             swept = kit.sweep_orphan_agents(3)
         self.assertEqual(swept, ["app.fabric.acceptance.7.agent"])
         self.assertEqual(self.booted(), ["app.fabric.acceptance.7.agent"])
+
+    def test_a_runner_on_a_folder_of_its_own_sweeps_nothing(self) -> None:
+        # A test's runner (test_kit_guard) moves SCRATCH to a folder of its own, where every instance's lock is free,
+        # while the labels it would read are this Mac's: on 2026-11-17 it booted out a lead's run's agent of instance 9.
+        with mock.patch.object(kit, "run", self.run_stub), mock.patch.object(kit, "SCRATCH", self.scratch):
+            swept = kit.sweep_orphan_agents(3)
+        self.assertEqual(swept, [])
+        self.assertEqual(self.ran, [])
 
     def test_the_label_pattern_is_exactly_an_instance_agent(self) -> None:
         for label in LISTED[3:]:

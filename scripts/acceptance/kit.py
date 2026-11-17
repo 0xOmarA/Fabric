@@ -49,7 +49,9 @@ import backends
 import matrix
 
 REPO = Path(__file__).resolve().parents[2]
-SCRATCH = Path("/private/tmp/fabric-acceptance")
+# The folder of every runner on this Mac: their instance locks, which say which launchd labels a live runner holds.
+RUNNERS_SCRATCH = Path("/private/tmp/fabric-acceptance")
+SCRATCH = RUNNERS_SCRATCH
 TOOLS = REPO / ".tools"
 TUWUNEL = TOOLS / "bin" / "tuwunel"
 # Synapse for runs with `--server synapse` (scripts/install-synapse.sh). Its interpreter is the tools' uv Python, which
@@ -740,7 +742,11 @@ def sweep_orphan_agents(own: int) -> List[str]:
     runner that ended without its clean-up, or an older runner's `--keep`), and returns the labels it booted out. Only a
     label that is exactly an instance's agent label (`INSTANCE_LABEL`, `app.fabric.acceptance.<n>.agent`) is ever
     touched, never another job and never the owner's `app.fabric.mac` ones; no process is signalled by this runner
-    (launchd ends the job's process); an instance whose lock is held is left alone."""
+    (launchd ends the job's process); an instance whose lock is held is left alone. A runner on a folder of its own (a
+    test's: `SCRATCH` moved away from `RUNNERS_SCRATCH`) sweeps nothing: its locks say nothing of this Mac's runners, while
+    the labels are the Mac's, so it could boot out a live runner's job."""
+    if SCRATCH != RUNNERS_SCRATCH:
+        return []
     booted: List[str] = []
     for label in loaded_labels():
         if not INSTANCE_LABEL.fullmatch(label):
