@@ -143,6 +143,13 @@ class Skip(Exception):
     says why in one line."""
 
 
+class MayNotComeForward(Skip):
+    """A step that needs the test copy in front (the frontmost application, its window key), refused: the copy never
+    takes the front from the person at this Mac unless the runner was started with --may-come-forward, which only the
+    lead passes when the owner said the Mac is free, and the Mac then had FORWARD_IDLE seconds without input
+    (`notify.raise_app`). A row or part refused this counts as not run, never as passed."""
+
+
 class SetupError(Exception):
     """Something the runner needs is missing or refused; no row can run."""
 
@@ -2225,6 +2232,10 @@ CRASH_HANDLER_FRAMES = ("handleCrash", "_sigtramp")
 CRASH_REPORT_WAIT = 10.0
 # The crash point every launch of this run traps at (`run.py --plant-crash`), or None.
 PLANTED_CRASH: Optional[str] = None
+# Whether a step may bring the test copy to the front (`notify.raise_app`): set only by run.py's --may-come-forward,
+# and even then only after FORWARD_IDLE seconds without input at the Mac.
+MAY_COME_FORWARD = False
+FORWARD_IDLE = 600.0
 
 
 class Crash:

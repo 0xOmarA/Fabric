@@ -10,7 +10,8 @@ import Testing
 /// uses a facility only a debug build has (fault injection) declares it, nothing names one outside such a row, and on a
 /// release-configuration copy the runner counts such a row as not applicable without starting anything. A row finds a
 /// control by its title or its description (`kit.named`), never one of the two alone, except in the files listed with
-/// their reason in `rowcheck.SINGLE_FIELD_EXCEPTIONS`.
+/// their reason in `rowcheck.SINGLE_FIELD_EXCEPTIONS`. No rows file brings a process to the front itself: only
+/// `notify.raise_app` may, and only in a run with --may-come-forward.
 @Suite(.scratchDirectory)
 struct AcceptanceRowRulesTests {
     /// The checks that must run and pass, by name.
@@ -29,6 +30,7 @@ struct AcceptanceRowRulesTests {
         "test_a_button_found_by_its_title_alone_is_found",
         "test_a_control_found_by_its_description_alone_or_its_start_is_found",
         "test_either_field_a_window_a_sheet_or_a_menu_item_is_allowed", "test_a_listed_exception_is_not_reported_and_says_why",
+        "test_the_drivers_raise_in_a_rows_file_is_found", "test_notify_raise_app_and_words_about_raising_are_allowed",
     ]
 
     /// Every named check runs and passes, and the module passes as a whole.

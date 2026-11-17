@@ -137,6 +137,18 @@ class ControlNames(unittest.TestCase):
         self.assertTrue(all(reason for reason in rowcheck.SINGLE_FIELD_EXCEPTIONS.values()))
 
 
+class ComingForward(unittest.TestCase):
+    """A rows file never brings a process to the front itself; only notify.raise_app may, behind its gate."""
+
+    def test_the_drivers_raise_in_a_rows_file_is_found(self) -> None:
+        self.assertEqual(len(found('kit.run([str(kit.AXDRIVE), "raise", str(pid)])\n')), 1)
+        self.assertEqual(len(found('app.ax("raise", "")\n')), 1)
+
+    def test_notify_raise_app_and_words_about_raising_are_allowed(self) -> None:
+        self.assertEqual(found('before = notify.raise_app(app.pid)\n'), [])
+        self.assertEqual(found('t.note("the window was raised")\nraise Fail("x")\n'), [])
+
+
 class DebugOnlyRows(unittest.TestCase):
     """A row that needs fault injection says so, and a release-configuration copy counts it as not applicable."""
 

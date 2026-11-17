@@ -6,10 +6,10 @@ A test copy is never the active application, so every real click a row posts to 
 mouse-up at the element's middle, to the copy's own process) is a first click from another app. The rule: such a click
 may bring Fabric forward and nothing else; it never sends, joins, saves or approves (`Sources/FabricUI/Shell/
 FirstClick.swift`). Each part makes the real click, waits 3 s and reads the server (or the client) to see that nothing
-happened, then makes the same real click again with the copy in front (`second_click`: brought there only after two
-minutes without input at the Mac, the front given back after), which must act, as a person's second click does; when
-the Mac was in use it presses the control through Accessibility instead. So the part shows both that the first click
-did nothing and that it was aimed at a control a person can click.
+happened, then presses the same control through Accessibility, as the person's second click would, and reads that it
+then did happen: so the part shows both that the first click did nothing and that it was aimed at the right control.
+Only a run with --may-come-forward (the lead's, when the owner said the Mac is free) makes K11's second click a real
+click with the copy in front instead (`second_click`).
 
 K11: SwiftUI buttons, which `FirstClick.swift` cannot list (row A16 covers Send and the editor's Save, row A17 Try
 Again and Room Settings' Save Changes): Settings › Privacy & security › Create Identity (the app's own identity upload held back by the row's proxy, so
@@ -85,11 +85,6 @@ def refused(t: Row, app: App, query: str, what: str, happened: Callable[[], Any]
     t.note(f"a real click on {what} from another app did nothing in {REFUSAL_WAIT:g} s")
 
 
-# The Mac must have had no input for this long before a part brings the copy to the front (as the E rows do), so the
-# person at it is never interrupted.
-IDLE_BEFORE_RAISE = 120.0
-
-
 def second_click(t: Row, app: App, find: Callable[[], Optional[str]], what: str, happened: Callable[[], Any],
                  timeout: float = 30) -> bool:
     """The same real click as the refused first one, posted to the copy's own process again, now with the copy the
@@ -97,14 +92,15 @@ def second_click(t: Row, app: App, find: Callable[[], Optional[str]], what: str,
     (`notify.raise_app`; a click posted to the copy never makes it active by itself) and the front is given back
     after. It must act (`happened`): a real click that does nothing where an Accessibility press acts is a button a
     person cannot click, an app fault of the first order, and fails the part saying so. Returns False, having clicked
-    nothing, while the Mac was used in the last IDLE_BEFORE_RAISE seconds; the caller then presses through
-    Accessibility. `find` gives the control's query afresh."""
-    idle = notify.idle_seconds()
-    if idle < IDLE_BEFORE_RAISE:
-        t.note(f"the second real click on {what} was not made: the Mac was used {idle:.0f} s ago, and the copy is brought "
-               f"to the front only after {IDLE_BEFORE_RAISE:.0f} s without input; pressed through Accessibility instead")
+    nothing, when the copy may not come forward (the default: only a run with --may-come-forward, after ten minutes
+    without input, may; `notify.forward_refusal`); the caller then presses through Accessibility, and the proof that a
+    real click reaches a SwiftUI button in a key window is the app's own tests'. `find` gives the control's query
+    afresh."""
+    try:
+        before = notify.raise_app(app.pid)
+    except kit.MayNotComeForward as refusal:
+        t.note(f"the second real click on {what} was not made ({refusal}); pressed through Accessibility instead")
         return False
-    before = notify.raise_app(app.pid)
     try:
         t.wait("the copy to be the frontmost application", lambda: notify.int_frontmost() == app.pid, 10)
         query = t.wait(f"{what} found again", find, 15)

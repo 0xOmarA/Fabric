@@ -10,8 +10,9 @@ What it shows, each part against the aiortc call peer (`callpeer.py`) and the se
   Fabric negotiated to receive, and Fabric sending none of its own (no camera). The picture Fabric draws is not read:
   its remote video view carries no accessibility element and nothing is logged per frame;
 - a video call placed with no camera: Conversation › Start Video Call (the header's Call Options menu is built at the
-  press and cannot be reached, and a row never pops a menu up; a menu command acts only while the copy is in front, so
-  the copy is brought there only after two minutes without input at the Mac, the front given back at once);
+  press and cannot be reached, and a row never pops a menu up; a menu command acts only while the copy is in front,
+  which only a run with --may-come-forward allows, after ten minutes without input; otherwise this part is NOT RUN
+  and the row counts as not run, never as passed);
   aiortc answers; the invite's offer and aiortc's stats show the call connected with audio both ways and no video
   from Fabric;
 - Share My Screen in a connected call: the call window's Share My Screen ends without a share; nothing is negotiated
@@ -91,14 +92,17 @@ def g2(t: Row) -> None:
         callpeer.wait_phase(t, peer, "ended", 15, call_id)
         steps.wait_shows_anywhere(t, app, "The other person ended the call", 15)
 
+    not_run: List[str] = []
+
     def placed_without_camera() -> None:
-        idle = notify.idle_seconds()
-        if idle < ro.IDLE_BEFORE_RAISE:
-            raise Fail(f"NOT RUN: Start Video Call is a menu command, which acts only with the copy in front, and the Mac "
-                       f"was used {idle:.0f} s ago (the copy is brought forward only after {ro.IDLE_BEFORE_RAISE:.0f} s "
-                       f"without input)")
         before_invites = {e["event_id"] for e in callpeer.call_events(bob, room, "invite")}
-        front = notify.raise_app(app.pid)
+        try:
+            front = notify.raise_app(app.pid)
+        except kit.MayNotComeForward as refusal:
+            # Start Video Call is a menu command, which acts only with the copy in front.
+            not_run.append(f"a video call placed with no camera: {refusal}")
+            t.note(f"[a video call placed with no camera] {refusal}")
+            return
         try:
             t.wait("the copy to be the frontmost application", lambda: notify.int_frontmost() == app.pid, 10)
             name = kit.plist_value(t.bundle, "CFBundleName")
@@ -154,3 +158,6 @@ def g2(t: Row) -> None:
     parts.run("a video call placed with no camera", placed_without_camera)
     parts.run("Share My Screen", share_screen)
     parts.end()
+    if not_run:
+        # Never a pass while a part did not run: the row counts as not run, saying which part and why.
+        raise kit.Skip(f"{'; '.join(not_run)}; the parts that ran passed (received video, Share My Screen)")

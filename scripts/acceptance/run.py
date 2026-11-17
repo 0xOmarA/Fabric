@@ -37,6 +37,11 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
   --pictures      let a row take a picture of a window (`screencapture -l`, row K7's colours and alignment). Without it
                   no row ever calls screencapture, whatever this Mac allows: macOS can still ask the person at the
                   Mac to confirm Screen Recording. Refused together with --record
+  --may-come-forward
+                  let a row bring its copy to the front (the frontmost application, its window key), and then only
+                  after 600 s without input at the Mac. Without it no row does: a step that needs the front reads
+                  "NOT RUN: the copy may not come forward on this Mac" and counts as not run. Only the lead passes it,
+                  when the owner said the Mac is free: a copy in front takes the person's menu bar and keystrokes
   --list          list the automated rows and exit
   --server S      the homeserver every row's `t.server()` starts: "tuwunel" (the default) or "synapse" (Synapse from
                   .tools/synapse, scripts/install-synapse.sh, on the instance's ports, cloned from the machine's
@@ -471,12 +476,18 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--check-notification-permission", action="store_true")
     parser.add_argument("--prepare-notification-identity", action="store_true")
     parser.add_argument("--pictures", action="store_true")
+    parser.add_argument("--may-come-forward", action="store_true")
     args = parser.parse_args(argv)
     if args.pictures and args.record:
         print("--pictures is refused with --record: a recorded run takes no picture of a window", file=sys.stderr)
         return 2
     # The machine limiter ends a job with SIGTERM at its time limit and on cancel: clean up as on Ctrl-C.
     kit.install_stop_signals()
+    if args.may_come_forward:
+        kit.MAY_COME_FORWARD = True
+        print(f"--may-come-forward: a row may bring its copy to the front, only after {kit.FORWARD_IDLE:.0f} s without "
+              f"input at the Mac", flush=True)
+
     if args.plant_crash is not None:
         if not re.fullmatch(r"[A-Za-z0-9_.]+(\([0-9*]+\))?", args.plant_crash):
             print(f"--plant-crash takes a crash point's name, such as shared.uiState.afterCommit, not {args.plant_crash!r}",

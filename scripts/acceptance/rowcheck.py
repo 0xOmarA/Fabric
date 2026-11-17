@@ -28,6 +28,11 @@ K11 each waited for a button that was there under the other field. Found: in one
 control role (`CONTROL_ROLES`), an equality or `startswith` on `title` alone or `description` alone. A window, a sheet
 or a menu item looked up by its title is not a control and stays allowed. The files still being repaired by their
 owners are listed in `SINGLE_FIELD_EXCEPTIONS` with the reason; take a file out when its repair lands.
+
+A sixth rule: a rows file never brings a process to the front itself. The one way is `notify.raise_app`, closed by
+default (`notify.forward_refusal`: only a run with --may-come-forward, after ten minutes without input), because a
+copy in front takes the menu bar and the keystrokes of the person at the Mac. Found: the driver's `raise` command in a
+command list or as the command of a driver call (`app.ax("raise", …)`, `kit.drive(["raise", …])`).
 """
 
 from __future__ import annotations
@@ -111,6 +116,7 @@ def violations(source: str, name: str = "<rows file>") -> List[str]:
         if isinstance(node, ast.Constant) and node.value == PEER_HOST:
             report(node, f"starts {PEER_HOST} itself; open the rows' other client through nio_peers (NioHost, open_peer)")
     found += debug_only_violations(tree, name)
+    found += forward_violations(tree, name)
     if name not in SINGLE_FIELD_EXCEPTIONS:
         found += single_field_violations(tree, name)
     return sorted(set(found), key=lambda line: (line.split(":")[0], int(line.split(":")[1])))
@@ -154,6 +160,22 @@ def single_field_violations(tree: ast.AST, name: str) -> List[str]:
                 found.append(f"{name}:{value.lineno}: finds a {'/'.join(sorted(roles))} by its {field} alone; a "
                              f"control may carry its name in either field: use kit.named(node, name) or "
                              f"kit.find_named(tree, role, name)")
+    return found
+
+
+def forward_violations(tree: ast.AST, name: str) -> List[str]:
+    """Each use of the driver's `raise` command in a rows file (the sixth rule)."""
+    found: List[str] = []
+    message = ("brings a process to the front with the driver's raise; only notify.raise_app may, and only in a run "
+               "with --may-come-forward")
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.List, ast.Tuple)) and any(
+                isinstance(e, ast.Constant) and e.value == "raise" for e in node.elts):
+            found.append(f"{name}:{node.lineno}: {message}")
+        elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) \
+                and node.args[0].value == "raise" and getattr(node.func, "attr", getattr(node.func, "id", "")) in (
+                    "ax", "drive", "run"):
+            found.append(f"{name}:{node.lineno}: {message}")
     return found
 
 
