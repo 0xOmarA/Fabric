@@ -7,6 +7,19 @@ package protocol IceServerSource: Sendable {
     /// The STUN and TURN servers for a media session being prepared now; empty means host and reflexive
     /// candidates only, and the call proceeds.
     func iceServers() async -> [IceServer]
+    /// How long until the servers held now should be fetched again (half their life; zero or less when they are due
+    /// already), so a call fetches fresh ones before they run out; nil when nothing held runs out. A duration, not an
+    /// instant: each opened clock counts from its own opening.
+    func untilRefresh() async -> Duration?
+    /// Starts fetching new servers when the held ones are due, without waiting for the answer.
+    func prefetch() async
+}
+
+extension IceServerSource {
+    /// Nothing held runs out.
+    package func untilRefresh() async -> Duration? { nil }
+    /// Nothing to fetch.
+    package func prefetch() async {}
 }
 
 /// The homeserver's TURN credentials, cached in memory (ES 1.6.4, V8; UI role only).
@@ -85,10 +98,24 @@ package actor TurnCredentialCache: IceServerSource {
     /// Starts fetching a stale entry when a ring arrives, so the answer does not wait for the fetch; returns at once, and
     /// nothing for a guest.
     package func ringArrived() async {
+        await prefetch()
+    }
+
+    /// Starts a fetch when the entry is stale, without waiting for it; nothing for a guest.
+    package func prefetch() async {
         guard case .asked = requests else {
             return
         }
         _ = startFetchIfStale()
+    }
+
+    /// How long until half the life of the fetched credentials, when they are due again; nil while nothing is held, or
+    /// the server offers no TURN, or for a guest.
+    package func untilRefresh() async -> Duration? {
+        guard case .asked = requests, case .fetched(_, let at, let ttl) = entry, ttl > .zero else {
+            return nil
+        }
+        return clock.now.duration(to: at.advanced(by: ttl / 2))
     }
 
     /// What the cache holds now.
