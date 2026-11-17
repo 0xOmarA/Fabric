@@ -125,6 +125,8 @@ class ControlNames(unittest.TestCase):
         self.assertEqual(found('x = [n for n in t if n["role"] == "AXButton" and kit.named(n, "Save")]\n'), [])
         self.assertEqual(found('x = [n for n in t if n["role"] == "AXButton" and "S" in (n.get("title"), n.get("description"))]\n'),
                          [])
+        self.assertEqual(found('x = [n for n in t if n["role"] == "AXButton" and (n.get("title") or n.get("description")) == "M"]\n'),
+                         [])
         self.assertEqual(found('x = [n for n in t if n["role"] == "AXWindow" and n.get("title") == "Settings"]\n'), [])
         self.assertEqual(found('x = [n for n in t if n["role"] == "AXMenuItem" and n.get("title", "").startswith("Add")]\n'),
                          [])

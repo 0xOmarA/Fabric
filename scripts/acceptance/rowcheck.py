@@ -117,9 +117,12 @@ def violations(source: str, name: str = "<rows file>") -> List[str]:
 
 
 def name_field(node: ast.AST) -> str:
-    """The name field `node` reads, `title` or `description` (`n.get("title")`, `n["title"]`, `(n.get("title") or
-    "")`), or ''."""
+    """The one name field `node` reads, `title` or `description` (`n.get("title")`, `n["title"]`, `(n.get("title") or
+    "")`), or '' (none, or both: `(n.get("title") or n.get("description"))`)."""
     if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or) and node.values:
+        # `(n.get("title") or n.get("description"))` reads both fields, the title else the description: not one alone.
+        if {name_field(value) for value in node.values} >= NAME_FIELDS:
+            return ""
         return name_field(node.values[0])
     if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and node.args
             and isinstance(node.args[0], ast.Constant) and node.args[0].value in NAME_FIELDS):
