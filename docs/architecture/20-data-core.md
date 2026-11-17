@@ -2820,7 +2820,8 @@ still on its way, of which nothing has left this Mac, not sent as
 `keptUnencrypted`, as it does one that already ended because the hold outlasted
 its wait. Such an item goes only through its own Send…, which asks first "Send
 without encryption?"; it keeps its place in the room's queue, so what is
-written afterwards follows it, as it follows any message not sent (C54). The
+written afterwards follows it, as it follows any message not sent (C54), and
+its row says it waits behind a message not sent (`OutgoingQueueState.behindNotSent`), never "Sending…". The
 reason is stored in the sync store's `outgoing.failure` (sync 14). (Until 2026-11-16 nothing
 marked the room before the echo: a call's invite went out in clear at once,
 and a message after an echo slower than ten seconds; `EncryptionTurnedOnHereTests`,

@@ -2550,6 +2550,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08).
     case timelineSending
 
+    /// The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted.
+    case timelineWaitingBehindNotSent
+
     /// Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08).
     case timelineDelivered
 
@@ -8432,6 +8435,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineSending:
             L10nTemplate(segments: [
                 .literal("Sending…"),
+            ])
+        case .timelineWaitingBehindNotSent:
+            L10nTemplate(segments: [
+                .literal("Waiting for the messages above that weren't sent. Send or delete them first."),
             ])
         case .timelineDelivered:
             L10nTemplate(segments: [
@@ -19239,6 +19246,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineSending(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineSending, arguments: [])
+    }
+
+    /// The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingBehindNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingBehindNotSent, arguments: [])
     }
 
     /// Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08).

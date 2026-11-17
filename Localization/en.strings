@@ -2690,6 +2690,9 @@
 /* Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08). */
 "timelineSending" = "Sending…";
 
+/* The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted. */
+"timelineWaitingBehindNotSent" = "Waiting for the messages above that weren't sent. Send or delete them first.";
+
 /* Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08). */
 "timelineDelivered" = "Delivered";
 

@@ -48,7 +48,7 @@ package struct OutgoingRepository: Sendable {
         let storedIDs = Set(stored.map(\.transaction))
         let inboxItems = inboxed.filter { !storedIDs.contains($0.transaction) }
         let known = storedIDs.union(inboxItems.map(\.transaction))
-        return stored + inboxItems + submitted.filter { !known.contains($0.transaction) }
+        return OutgoingItem.markingWaitsBehindNotSent(stored + inboxItems + submitted.filter { !known.contains($0.transaction) })
     }
 
     /// How many of the account's outgoing items, in every room, have not reached the server: messages, edits, files,
@@ -120,7 +120,7 @@ package struct OutgoingItem: Sendable, Equatable {
     /// The send state.
     package let phase: OutgoingPhase
     /// Where its queue mechanics stand.
-    package let queue: OutgoingQueueState
+    package internal(set) var queue: OutgoingQueueState
     /// Which source the item came from.
     package let source: OutgoingSource
     /// Whether Delete can still take it back with nothing reaching the server: an item not imported yet always can.
@@ -174,6 +174,31 @@ package struct OutgoingItem: Sendable, Equatable {
         source = .store
     }
 
+    /// `items`, in their room's queue order, with every item still waiting its turn on the room's lane behind one that
+    /// needs the user (a message not sent) marked `behindNotSent`: the room's lane is ordered (C54), so it cannot go
+    /// before that one is sent or deleted. Call and verification items keep lanes of their own and are never behind one.
+    static func markingWaitsBehindNotSent(_ items: [OutgoingItem]) -> [OutgoingItem] {
+        var blocked = false
+        return items.map { item in
+            guard item.kind != .callSignal, item.kind != .verification else {
+                return item
+            }
+            var marked = item
+            switch (item.phase, item.queue) {
+            case (.queued, .waiting), (.waiting, .waiting):
+                if blocked {
+                    marked.queue = .behindNotSent
+                }
+            default:
+                break
+            }
+            if item.needsUser {
+                blocked = true
+            }
+            return marked
+        }
+    }
+
     /// Whether the item has not reached the server: anything but an item the server took or one withdrawn.
     var isUnsent: Bool {
         if case .sent = phase {
@@ -207,6 +232,10 @@ package enum OutgoingQueueState: Sendable, Equatable {
     /// Waiting because the server refused its last attempt for its rate limit (429, `M_LIMIT_EXCEEDED`): it goes again
     /// by itself once the wait the server named has passed, so it is on its way, never a failure.
     case slowedByServer
+    /// Waiting in its room's queue behind a message that was not sent (failed, held, or kept unencrypted after turning
+    /// encryption on failed, DC 9.4, C54): it goes once that message is sent or deleted, never by itself, so its row says
+    /// why it waits and where the way out is, never "Sending…".
+    case behindNotSent
     /// Parked for the user or for repair, with the reason.
     case parked(ParkReason)
     /// Failed for good, with the reason.

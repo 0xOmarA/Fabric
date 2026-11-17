@@ -23,10 +23,12 @@ nonisolated package enum SendingState: Equatable {
     /// may have; `title` says what happened, `text` what it means and who can act.
     case notice(title: String, text: String)
 
-    /// The state of `echo` as its row and label show it: quiet for its first 2 s on its way, otherwise as `asked(_:)`.
+    /// The state of `echo` as its row and label show it: quiet for its first 2 s on its way, unless it waits behind a message
+    /// not sent; otherwise as `asked(_:)`.
     package init(_ echo: OutgoingEchoItem) {
         switch (echo.phase, echo.queue) {
-        case (.blocked, _), (.failed, _), (_, .parked(.accountRestricted)), (_, .parked(.noConnection)):
+        case (.blocked, _), (.failed, _), (_, .parked(.accountRestricted)), (_, .parked(.noConnection)), (_, .behindNotSent):
+            // A message waiting behind one not sent goes only when the person acts, so it says why at once.
             self = Self.asked(echo)
         case (.queued, _), (.sending, _), (.waiting, _):
             self = echo.pendingLook == .shown ? Self.asked(echo) : .quiet
@@ -44,6 +46,7 @@ nonisolated package enum SendingState: Equatable {
         case (.blocked, _), (.failed, _): SendingState(phase: echo.phase)
         case (_, .parked(.accountRestricted)): .status(L10n.timelineWaitingSuspended())
         case (_, .parked(.noConnection)): .failure(L10n.timelineNotSentNoConnection())
+        case (_, .behindNotSent): .status(L10n.timelineWaitingBehindNotSent())
         case (.queued, .slowedByServer), (.sending, .slowedByServer), (.uploading, .slowedByServer), (.waiting, .slowedByServer):
             .status(L10n.timelineSendingSlowed())
         default: SendingState(phase: echo.phase)

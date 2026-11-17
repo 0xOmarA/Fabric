@@ -48,10 +48,17 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.holding = .only(transaction) }
     }
 
-    /// Lets held `PUT`s go on, and later ones pass.
+    /// Holds every upload, once its bytes are received, until `release()`: the file has reached the server and its
+    /// answer has not reached the send yet.
+    func holdUploads() {
+        state.withLock { $0.holdingUploads = true }
+    }
+
+    /// Lets held `PUT`s and uploads go on, and later ones pass.
     func release() {
         let parked = state.withLock { state -> [TrackedResumer<Void, Never>] in
             state.holding = .none
+            state.holdingUploads = false
             defer { state.parked = [] }
             return state.parked
         }
@@ -341,6 +348,11 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         if let refusal {
             throw .rejected(refusal.kind, status: refusal.status)
         }
+        // A held request has started, as FabricNet's exchange starts one: it passes the step's `RequestStartGate` first,
+        // which marks the intent's transmission armed, so a cancel or an end meanwhile knows it may have left.
+        if state.withLock({ $0.holding.holds(put.txnId) }), let gate = RequestStartGate.current, await !gate() {
+            throw .cancelled
+        }
         await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
             let resumeNow = state.withLock { state -> Bool in
                 guard state.holding.holds(put.txnId) else {
@@ -416,6 +428,21 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         }
         if expired {
             throw .rejected(.notFound, status: 404)
+        }
+        if state.withLock({ $0.holdingUploads }), let gate = RequestStartGate.current, await !gate() {
+            throw .cancelled
+        }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            let resumeNow = state.withLock { state -> Bool in
+                guard state.holdingUploads else {
+                    return true
+                }
+                state.parked.append(resumer)
+                return false
+            }
+            if resumeNow {
+                resumer.resume(returning: ())
+            }
         }
         return UploadReceipt(uri: uri, serverDate: .unknown(.notReportedByServer))
     }
@@ -521,6 +548,8 @@ private struct SendServerState: Sendable {
     var holding = PutHold.none
     /// Held `PUT`s.
     var parked: [TrackedResumer<Void, Never>] = []
+    /// Whether uploads are held (`holdUploads()`).
+    var holdingUploads = false
     /// Refusals for the next `PUT`s.
     var refusals: [SendRefusal] = []
     /// The `PUT`s received.

@@ -15198,7 +15198,9 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   says the same line with Keep Unencrypted and the forward action Try Again; the composer comes back once the
   person chooses. A message held meanwhile stays not sent: "Not sent. This conversation is not encrypted." with
   "Send…", which asks first with [C68] "Send without encryption?", "This conversation is not encrypted. The server
-  and everyone in it can read this message.", Cancel and Send, and Delete Message. A message the last check refused
+  and everyone in it can read this message.", Cancel and Send, and Delete Message. A message written afterwards waits
+  behind the held ones in the conversation's order, as behind any message not sent, and its line says "Waiting for the
+  messages above that weren't sent. Send or delete them first.", never "Sending…". A message the last check refused
   to send in clear reads "Not sent. This conversation is encrypted and the message could not be encrypted." with Try
   Again.
 - Shields only: this card never shows a padlock (2.8).

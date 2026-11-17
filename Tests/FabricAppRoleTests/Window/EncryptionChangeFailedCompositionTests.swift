@@ -106,6 +106,20 @@ struct EncryptionChangeFailedCompositionTests {
         #expect(fixes?.actions.prefix(2) == [.sendUnencrypted, .deleteUnsent])
     }
 
+    /// A message waiting behind one that was not sent says why it waits and where the way out is, never "Sending…".
+    @Test func aMessageBehindANotSentOneSaysWhyItWaits() throws {
+        // Arrange
+        let transaction = try TransactionId("behind-1")
+        let echo = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("later"), phase: .queued, queue: .behindNotSent)
+
+        // Act
+        let state = SendingState(echo)
+
+        // Assert
+        #expect(state == .status(L10n.timelineWaitingBehindNotSent()))
+        #expect(state != .status(L10n.timelineSending()))
+    }
+
     /// A row held while the change failed, then kept unencrypted.
     static func keptUnencrypted() throws -> (TransactionId, TimelineItem) {
         let transaction = try TransactionId("kept-1")
