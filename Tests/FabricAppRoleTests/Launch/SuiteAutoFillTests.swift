@@ -1,6 +1,8 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -10,7 +12,7 @@ import Testing
 /// AutoFill defaults false in the process's volatile argument domain, which is never written, and keeps the arguments
 /// the process was started with; `system` touches nothing.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct SuiteAutoFillTests {
     /// The defaults' volatile argument domain now.
     static func arguments(of defaults: UserDefaults) -> [String: Any] {
@@ -37,7 +39,7 @@ struct SuiteAutoFillTests {
     /// `system` leaves the domain exactly as it was.
     @Test func offSetsBothDefaultsInTheArgumentDomainAndSystemChangesNothing() throws {
         // Arrange
-        let defaults = try #require(UserDefaults(suiteName: "fabric-autofill-\(UUID().uuidString)"))
+        let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "autofill")))
         let before = Self.arguments(of: defaults)
         var withArgument = before
         withArgument["FabricAutoFillTestArgument"] = "kept"
