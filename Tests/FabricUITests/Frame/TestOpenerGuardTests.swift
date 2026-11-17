@@ -29,7 +29,7 @@ struct TestOpenerGuardTests {
     @Test func anOpenIsRefusedAndReported() throws {
         // Arrange
         try #require(TestOpener.isWatching, "without the guard this test would ask the system to open a link")
-        let answered = Answer()
+        let answered = RefusedOpenAnswer()
 
         // Act
         let (opened, refused) = TestOpener.expectingRefusal {
@@ -50,7 +50,7 @@ struct TestOpenerGuardTests {
 }
 
 /// What a refused open's completion handler heard: whether an app opened and whether an error came.
-final class Answer: Sendable {
+final class RefusedOpenAnswer: Sendable {
     /// Nil until the handler runs.
     let heard = Mutex<(opened: Bool, failed: Bool)?>(nil)
 }
