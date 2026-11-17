@@ -28,6 +28,11 @@ struct ReaderYardstickTests {
 
         // Assert
         print("READER yardstick: questions \(scores.questions) successAtOne \(scores.successAtOne) ndcgAtTen \(scores.ndcgAtTen)")
+        for (queryClass, classScores) in run.scoresByClass() {
+            print(
+                "READER class \(queryClass): questions \(classScores.questions) successAtOne \(classScores.successAtOne) ndcgAtTen \(classScores.ndcgAtTen) exact \(classScores.exactSets.right) of \(classScores.exactSets.of)"
+            )
+        }
         for (rule, violations) in rules {
             print("READER rule \(rule): \(violations.count)\(violations.first.map { " e.g. \($0)" } ?? "")")
         }
