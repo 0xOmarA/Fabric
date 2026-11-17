@@ -138,6 +138,17 @@ final class ReaderEngineFile: SearchMatchStore {
         return Int(count)
     }
 
+    func threadRoots(writtenBy sender: UserId) throws(StoreFailure) -> Set<EventId> {
+        let found = try rows(
+            """
+            SELECT DISTINCT coalesce(search_record.thread_root_id, CASE WHEN search_record.kinds & 32 THEN search_record.event_id END)
+            FROM search_text JOIN search_record ON search_record.doc_id = search_text.rowid
+            WHERE search_text MATCH ?
+            """,
+            [.text("f : " + SearchTextColumns.quoted(FieldToken.sender(sender).stored))])
+        return Set(found.compactMap { row in if case .text(let id) = row[0] { try? EventId(id) } else { nil } })
+    }
+
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {
         var records: [SearchRecord] = []
         for key in keys {

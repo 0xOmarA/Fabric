@@ -52,6 +52,9 @@ package protocol SearchMatchStore {
     func facets(_ probe: MatchProbe) throws(StoreFailure) -> [FacetCount]
     /// How many rows of `probe.plan.expression` within the probe's keys match, counting at most `probe.limit`.
     func count(_ probe: MatchProbe) throws(StoreFailure) -> Int
+    /// The roots of the threads `sender` wrote in, as the search file holds them: the root of each of their replies,
+    /// and each message of theirs that has replies (`with:`).
+    func threadRoots(writtenBy sender: UserId) throws(StoreFailure) -> Set<EventId>
     /// The records of `keys`, in any order; a key with no record is left out.
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord]
     /// The work done on this snapshot so far.

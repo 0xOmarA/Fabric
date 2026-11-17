@@ -97,6 +97,11 @@ final class FailingStore: SearchMatchStore {
         return try file.count(probe)
     }
 
+    func threadRoots(writtenBy sender: UserId) throws(StoreFailure) -> Set<EventId> {
+        try read()
+        return try file.threadRoots(writtenBy: sender)
+    }
+
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {
         try read()
         return try file.records(keys)
