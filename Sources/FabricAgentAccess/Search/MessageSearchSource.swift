@@ -30,6 +30,9 @@ package protocol MessageSearchSource: Sendable {
     func messages(_ events: [EventId], in room: VisibleRoom) async throws(MessageSearchFailure) -> [ConversationMessage]
     /// Up to `count` messages before and after `event` in `room`, from `thread` when the message is in one.
     func context(of event: EventId, thread: EventId?, in room: VisibleRoom, count: Int) async throws(MessageSearchFailure) -> SearchContext
+    /// A correction of one word of `query` that this account's messages hold (T1, T2): asked only when the query as
+    /// typed finds nothing (T4), among the conversations `rooms` shows; nil when there is none.
+    func correction(of query: StructuredQuery, rooms: GrantRoomFilter) async -> QueryCorrection?
     /// Asks the user's server for `query` in `rooms` (each unencrypted, its older history not on this Mac): the answer,
     /// once its hits are stored and indexed, so the next page read ranks them with the rest (C2).
     func searchServer(_ query: StructuredQuery, rooms: [RoomId]) async -> ServerSearchAnswer
@@ -96,10 +99,27 @@ package struct SearchPagePosition: Sendable, Hashable {
     }
 }
 
+/// One word of a query and the word that replaces it (T4: "Showing results for seach → search").
+package struct QueryCorrection: Sendable, Hashable {
+    /// The word as typed.
+    package let from: String
+    /// The word the index holds.
+    package let to: String
+
+    /// A correction.
+    package init(from: String, to: String) {
+        self.from = from
+        self.to = to
+    }
+}
+
 /// One page as the reader answers it.
 package struct MessageSearchPage: Sendable {
     /// The hits, in order.
     package let hits: [MessageSearchHit]
+    /// The order the hits are in, which an engine that cannot rank answers differently from the order asked (today's
+    /// index lists newest first whatever was asked).
+    package let order: SearchSort
     /// Whether more hits follow the last one.
     package let more: Bool
     /// The snapshot the page was read in.
@@ -113,9 +133,11 @@ package struct MessageSearchPage: Sendable {
 
     /// A page from its parts.
     package init(
-        hits: [MessageSearchHit], more: Bool, snapshot: SearchSnapshot, total: SearchTotal, rankedAmongNewest: Int64?, documentsRead: Int64
+        hits: [MessageSearchHit], order: SearchSort, more: Bool, snapshot: SearchSnapshot, total: SearchTotal, rankedAmongNewest: Int64?,
+        documentsRead: Int64
     ) {
         self.hits = hits
+        self.order = order
         self.more = more
         self.snapshot = snapshot
         self.total = total

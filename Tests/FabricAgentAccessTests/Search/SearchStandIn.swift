@@ -97,14 +97,22 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
     let serverAnswer: ServerSearchAnswer
     /// The present for date reading.
     let now: Date
+    /// Whether the engine ranks and honours Oldest; one that does not answers newest first whatever was asked, as
+    /// today's index does.
+    let ranks: Bool
+    /// The corrections the index offers, by the word typed (lower case).
+    let corrections: [String: String]
     /// The messages, the index's generation, and the log.
     private let state: Mutex<(messages: [StandInMessage], generation: Int64, log: StandInLog)>
 
     /// A world.
     init(
         me: UserId, people: [ResolvedPerson], rooms: [StandInRoom], messages: [StandInMessage], leaky: Bool = false, guest: Bool = false,
-        serverAnswer: ServerSearchAnswer = .searched, now: Date = Date(timeIntervalSince1970: 1_790_000_000)
+        serverAnswer: ServerSearchAnswer = .searched, now: Date = Date(timeIntervalSince1970: 1_790_000_000), ranks: Bool = true,
+        corrections: [String: String] = [:]
     ) {
+        self.ranks = ranks
+        self.corrections = corrections
         self.me = me
         self.people = people
         self.rooms = rooms
@@ -176,7 +184,8 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
                 matching.append((index, message))
             }
         }
-        if request.sort != .oldest {
+        let order: SearchSort = ranks ? request.sort : .newest
+        if order != .oldest {
             matching.reverse()
         }
         let total = SearchTotal(count: Int64(min(matching.count, 1_000)), exact: matching.count <= 1_000)
@@ -192,7 +201,7 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
                 via: [], position: SearchPagePosition(score: nil, key: Self.key(index)))
         }
         return MessageSearchPage(
-            hits: Array(hits), more: start + slice.count < matching.count, snapshot: SearchSnapshot(generation: generation, mark: mark), total: total,
+            hits: Array(hits), order: order, more: start + slice.count < matching.count, snapshot: SearchSnapshot(generation: generation, mark: mark), total: total,
             rankedAmongNewest: nil, documentsRead: Int64(slice.count))
     }
 
@@ -238,6 +247,16 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         let before = line[max(0, at - count)..<at].compactMap { Self.message($0.element, index: $0.offset) }
         let after = line[(at + 1)..<min(line.count, at + 1 + count)].compactMap { Self.message($0.element, index: $0.offset) }
         return SearchContext(before: before, after: after)
+    }
+
+    /// The first positive word of `query` the corrections know.
+    func correction(of query: StructuredQuery, rooms filter: GrantRoomFilter) async -> QueryCorrection? {
+        for condition in query.requirements.flatMap(\.anyOf) where !condition.excluded {
+            if case .term(let typed, _) = condition.test, let to = corrections[typed.lowercased()] {
+                return QueryCorrection(from: typed, to: to)
+            }
+        }
+        return nil
     }
 
     /// Records the ask and answers as set.
