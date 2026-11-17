@@ -2855,7 +2855,14 @@ expected encrypted waits for that complete state, asks the state endpoint
 once, and ends "not sent" at its normal bound; it is never planned in clear.
 The last check before a room event or a plain upload reaches the network
 refuses cleartext for a room that is encrypted, expected encrypted, or whose
-store cannot be read; redactions stay clear, as servers must read them. The decision itself
+store cannot be read; redactions stay clear, as servers must read them. A
+refused send is planned again from its prerequisites when the room changed
+after its bytes were made; when its decision still says clear, the decision
+and the check disagree, and the refusal is final for that attempt: the item
+ends not sent, "This conversation is encrypted and the message could not be
+encrypted.", with Try Again (`couldNotEncrypt`), never planned again by itself
+(until 2026-11-17 it went back to its prerequisites without end;
+`SendRefusalBoundTests`). The decision itself
 is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 
 Nothing this account sends into an encrypted room is readable by the server
