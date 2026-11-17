@@ -121,16 +121,18 @@ struct LinkLandingCompositionTests {
         }
         let back1 = try #require(controller.timeline.readingPlace()?.anchors.first)
         let flashAfterBack = controller.timeline.searchJump
+        let historyBefore = controller.history.entries.map { "\($0.target) place \($0.place?.anchors.first.map { "\($0.row) \($0.offset)" } ?? "none") pinned \($0.place?.pinned ?? false)" }
         controller.perform(.back)
         await open.scene.settle { controller.timeline.readingPlace()?.anchors.first?.row == start.row }
         let back2 = try #require(controller.timeline.readingPlace()?.anchors.first)
+        let landed = "model anchor \(String(describing: controller.timeline.model?.anchor)), history \(historyBefore), start \(start), back2 \(back2)"
         await open.close()
 
         // Assert
         #expect(Set(firstBack).count == 1, "the list landed once, on the place; it showed \(firstBack)")
         #expect(back1.row == afterFirst.row && abs(back1.offset - afterFirst.offset) < 1)
         #expect(flashAfterBack == nil, "Back to a place flashes nothing and lands on no message")
-        #expect(back2.row == start.row && abs(back2.offset - start.offset) < 1)
+        #expect(back2.row == start.row && abs(back2.offset - start.offset) < 1, "\(landed)")
     }
 
     @Test func newMessagesArrivingWhileAwayDoNotMoveThePlaceBackReturnsTo() async throws {
