@@ -5,7 +5,9 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
+import Foundation
 import Testing
 
 /// Each shared-document edit is written at the lowest payload version that expresses it (backbone 4.2): every edit
