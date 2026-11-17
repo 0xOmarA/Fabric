@@ -78,6 +78,33 @@ struct SetupStagePagesTests {
         #expect(sheet.footer.leading?.action == .cancel && sheet.footer.leading?.title == SetupCopy.cancelButton)
     }
 
+    /// A refused password stage says what the server said (fourth audit S-C2): only `M_FORBIDDEN` reads as a wrong
+    /// password and shakes the field; too many tries, a deactivated, locked or suspended account and any other code each
+    /// have their own sentence and leave the field still.
+    @Test func aRefusedPasswordSaysTheServersReason() throws {
+        // Arrange
+        let kinds: [MatrixErrorKind] = [.forbidden, .limitExceeded(retryAfter: .notGiven), .userDeactivated, .userLocked, .userSuspended, .unknown]
+        let context = SetupContext(serverName: "example.org")
+
+        // Act
+        let pages = kinds.map { kind in
+            SetupStagePages.page(
+                UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .rejected(kind)), accepted: [], busy: false,
+                form: .sheet(Self.server), problem: nil, context: context)
+        }
+        let said = pages.map { page in
+            page.parts.compactMap { part -> String? in if case .notice(.refusal(let text)) = part { text } else { nil } }
+        }
+
+        // Assert
+        #expect(
+            said == [
+                [SetupCopy.wrongPassword], [SetupCopy.tooManyPasswordTries], [SetupCopy.accountDeactivated], [SetupCopy.accountLocked],
+                [SetupCopy.accountSuspended], [SetupCopy.passwordNotAccepted],
+            ])
+        #expect(pages.map(\.refusalShakes) == [true, false, false, false, false, false])
+    }
+
     /// The registration token stage of the sign-in window is the page view itself, shown on the page's white card, with
     /// every line of it readable there (k02: the stage was a stock SwiftUI form over the window's aubergine field, its
     /// near-black text at 1.3:1).
