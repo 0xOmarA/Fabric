@@ -533,16 +533,34 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// `loadOlder()` in a thread: grows the newest window by pages to 400 rows, then moves it back by a page.
+    /// `loadOlder()` in a thread, sized by the rows it draws as the main timeline's window is: a window that draws more
+    /// than `TimelineRows.kept` rows moves back, keeping its oldest `kept` drawn rows; the window of the thread's newest
+    /// rows that draws fewer grows (a page and as many rows again as drew nothing, up to the cap), so a newest stretch of
+    /// thread events that draw nothing is read through rather than handed back and forth between the newest window and
+    /// one moved back from it (2026-11-17). A window moved back holds at least `kept` drawn rows, so it moves again.
     private func loadOlderThread(_ output: TimelineOutput, parameters: TimelineParameters) {
-        if parameters.rows != .maximum && parameters.anchor == .liveEnd {
-            query.update(parameters.moved(to: .liveEnd, rows: parameters.rows.grown))
+        let cursors = output.cursors
+        let starts = Self.drawnRowStarts(of: output)
+        if starts.count > TimelineRows.kept {
+            let end = starts[TimelineRows.kept]
+            guard let anchor = Self.olderAnchor(in: cursors, at: end) else {
+                return
+            }
+            query.update(parameters.moved(to: anchor, rows: TimelineRows(reading: min(end + TimelineRows.page.value, storedRowCap))))
             return
         }
-        guard let anchor = Self.olderAnchor(in: output.cursors, at: TimelineRows.kept) else {
+        guard output.holdsThreadNewest else {
+            guard let anchor = Self.olderAnchor(in: cursors, at: TimelineRows.kept) else {
+                return
+            }
+            query.update(parameters.moved(to: anchor, rows: .maximum))
             return
         }
-        query.update(parameters.moved(to: anchor, rows: .maximum))
+        let rows = min(cursors.count + TimelineRows.page.value + (cursors.count - starts.count), storedRowCap)
+        guard rows > cursors.count else {
+            return
+        }
+        query.update(parameters.moved(to: .liveEnd, rows: TimelineRows(reading: rows)))
     }
 
     /// Where each row the list draws from `output` begins among its stored rows (every stored row when the output says
@@ -642,15 +660,19 @@ package final class TimelineModel: Observable {
         else {
             return
         }
-        guard case .main = thread else {
-            guard let anchor = Self.newerAnchor(in: loaded.output.cursors, at: TimelineRows.page.value - 1) else {
-                return
-            }
-            query.update(query.parameters.moved(to: anchor, rows: .maximum))
-            return
-        }
         let cursors = loaded.output.cursors
         let starts = Self.drawnRowStarts(of: loaded.output)
+        guard case .main = thread else {
+            // A thread window that is not its newest was moved back holding `kept` drawn rows: it moves on keeping its
+            // newest `kept` drawn rows, and its read gives the newest rows once fewer than a window follow.
+            let first = starts.count > TimelineRows.kept ? starts[starts.count - TimelineRows.kept] : TimelineRows.page.value
+            guard first > 0, let anchor = Self.newerAnchor(in: cursors, at: first - 1) else {
+                return
+            }
+            query.update(
+                query.parameters.moved(to: anchor, rows: TimelineRows(reading: min(max(cursors.count - first + TimelineRows.page.value, TimelineRows.maximum.value), storedRowCap))))
+            return
+        }
         if starts.count > TimelineRows.kept {
             let first = starts[starts.count - TimelineRows.kept]
             guard first > 0, case .main(let cursor) = cursors[first - 1] else {

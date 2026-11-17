@@ -55,6 +55,31 @@ struct RailTilePointerTests {
         #expect(Self.shows(chosenHovered, .railTileSelected))
     }
 
+    /// A press ended the way AppKit's click tracking ends it, past the cell's setter (`highlight(_:withFrame:in:)`),
+    /// after it began by the setter as a real click's press does (`NSButton.highlight(_:)`): the tile drops its pressed
+    /// look. Row K13 (2026-11-17) saw every tab tile clicked once keep `railTileSelected` in the real window, two and
+    /// three tiles drawn chosen at once, because the cell heard only the setter.
+    @Test(arguments: [RailTab.home, .directMessages])
+    func aPressAppKitEndsPastTheSetterLeavesNoPressedFill(_ tab: RailTab) throws {
+        // Arrange
+        let tile = Self.tile(.tab(tab))
+        let space = Self.tile(.space(try RoomId("!design:example.org")))
+
+        // Act
+        tile.highlight(true)
+        space.highlight(true)
+        let pressed = (tile.layer?.backgroundColor, space.coverFill)
+        tile.cell?.highlight(false, withFrame: tile.bounds, in: tile)
+        space.cell?.highlight(false, withFrame: space.bounds, in: space)
+
+        // Assert
+        #expect(Self.shows(pressed.0, .railTileSelected))
+        #expect(Self.shows(pressed.1, .railTileHover))
+        #expect(tile.layer?.backgroundColor == nil)
+        #expect(!tile.drawsChosen)
+        #expect(space.coverFill == nil)
+    }
+
     /// The account tile and the own avatar: the 2 pt `railTileHover` ring while hovered and while their menu shows,
     /// none otherwise.
     @Test(arguments: [RailTileKind.account, .profile])
