@@ -3287,7 +3287,17 @@ version that holds every key, so its old value leaves secret storage only after
 a new version holds everything the old one did (1.27, 1.28). Every writer of the
 held secrets (`setupRecovery`, both `changeRecoveryKey`s, `resetIdentity` step 12)
 first reads `m.megolm_backup.v1`, then the backup version, and writes the held
-backup key only when it derives that version's public key. With a version it
+backup key only when it derives that version's public key. Every patch of
+`m.megolm_backup.v1` it then plans expects the entries that read found (and,
+under the target, its own copies): another device that reset the backup and
+wrote its key since fails the patch's precondition, and the operation reads and
+decides again (`PreconditionPolicy.recheck`, at most five rounds, then
+`concurrentEditing`), so that key is never overwritten or removed; a second
+decision that no longer carries the key removes the copy the operation wrote
+under the target, and the old key's copy stays. Account data has no
+compare-and-set on the server, so a write landing between a patch's own read and
+its write is still not seen (`BackupKeyRaceTests`, `SecretPatchExpectationTests`;
+the audit's S-3). With a version it
 does not open, `m.megolm_backup.v1` is left as it is, so a device still holding a
 replaced version's key never overwrites, or by `changeRecoveryKey`'s removal of
 O's copies removes, the copy that opens the current version (tuwunel test with

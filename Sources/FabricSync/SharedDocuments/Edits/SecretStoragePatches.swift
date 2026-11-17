@@ -39,6 +39,11 @@ package enum SecretStorageKeyPatch: Sendable, Hashable, JSONCodable {
 /// `addEncryption` and `removeEncryption` may combine in one patch (EI 1.28 step 12, EI 1.27 `resetBackup`
 /// step 4); the key ID added is never among those removed, and a patch always does something.
 ///
+/// A patch may also expect entries (`expected`): each named key ID must hold one of the values given (an absent entry
+/// is `nil`) in the latest copy, or the patch fails its precondition and writes nothing. EI writes the backup key with
+/// the entries its decision read, so a key another device wrote since is never overwritten or removed (the audit's
+/// S-3); a patch without expectations merges as before.
+///
 /// ```swift
 /// let patch = try SecretPatch(addition: SecretCopy(keyID: newKey, encrypted: ciphertext), removals: staleSet)
 /// ```
@@ -47,10 +52,12 @@ package struct SecretPatch: Sendable, Hashable, JSONCodable {
     package let addition: SecretCopy?
     /// The key IDs whose entries are removed, in byte order.
     package let removals: [SecretStorageKeyID]
+    /// The entries the latest copy must hold for the patch to write, in key ID order; empty for none.
+    package let expected: [ExpectedSecretEntry]
 
-    /// A patch adding `addition` and removing `removals`; refuses a patch that does nothing or removes the
-    /// key ID it adds.
-    package init(addition: SecretCopy?, removals: Set<SecretStorageKeyID>) throws(DocumentValueError) {
+    /// A patch adding `addition` and removing `removals`, only over entries as `expected` names them; refuses a patch
+    /// that does nothing or removes the key ID it adds.
+    package init(addition: SecretCopy?, removals: Set<SecretStorageKeyID>, expected: [ExpectedSecretEntry] = []) throws(DocumentValueError) {
         guard addition != nil || !removals.isEmpty else {
             throw .contradictory(.secretPatch)
         }
@@ -59,6 +66,7 @@ package struct SecretPatch: Sendable, Hashable, JSONCodable {
         }
         self.addition = addition
         self.removals = removals.sorted()
+        self.expected = expected.sorted { $0.keyID < $1.keyID }
     }
 
     /// `addEncryption(keyID, ciphertext)` alone.
@@ -72,8 +80,11 @@ package struct SecretPatch: Sendable, Hashable, JSONCodable {
             view.isNull ? nil : try SecretCopy(json: view)
         }
         let removals = try json.decode([SecretStorageKeyID].self, at: "remove")
+        let expected = try json["expect"].map { view throws(JSONDecodingError) in
+            try view.elements().map { element throws(JSONDecodingError) in try ExpectedSecretEntry(json: element) }
+        } ?? []
         do {
-            try self.init(addition: addition, removals: Set(removals))
+            try self.init(addition: addition, removals: Set(removals), expected: expected)
         } catch {
             throw TaggedJSON.violation(error.valueName)
         }
@@ -83,11 +94,47 @@ package struct SecretPatch: Sendable, Hashable, JSONCodable {
     private init(validatedAddition: SecretCopy, removals: [SecretStorageKeyID]) {
         addition = validatedAddition
         self.removals = removals
+        expected = []
     }
 
-    /// Encodes `{add: copy | null, remove: [keyID]}`.
+    /// Encodes `{add: copy | null, remove: [keyID]}`, with `expect` only when the patch expects entries, so a patch
+    /// without expectations encodes as it did before they existed.
     package func jsonValue() -> JSONValue {
-        ["add": addition?.jsonValue() ?? .null, "remove": .array(removals.map { $0.jsonValue() })]
+        var members: [JSONObject.Member] = [
+            JSONObject.Member(key: "add", value: addition?.jsonValue() ?? .null),
+            JSONObject.Member(key: "remove", value: .array(removals.map { $0.jsonValue() })),
+        ]
+        if !expected.isEmpty {
+            members.append(JSONObject.Member(key: "expect", value: .array(expected.map { $0.jsonValue() })))
+        }
+        return .object(JSONObject(members: members))
+    }
+}
+
+/// An entry a `SecretPatch` expects: the latest copy's entry under `keyID` is one of `acceptable` (`nil` for no entry).
+package struct ExpectedSecretEntry: Sendable, Hashable, JSONCodable {
+    /// The key ID.
+    package let keyID: SecretStorageKeyID
+    /// The values the entry may hold; `nil` stands for no entry.
+    package let acceptable: [JSONValue?]
+
+    /// An expectation from its parts.
+    package init(keyID: SecretStorageKeyID, acceptable: [JSONValue?]) {
+        self.keyID = keyID
+        self.acceptable = acceptable
+    }
+
+    /// Decodes `{key, any: [entry | null]}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        keyID = try json.decode(SecretStorageKeyID.self, at: "key")
+        acceptable = try json.member("any").elements().map { view throws(JSONDecodingError) -> JSONValue? in
+            view.isNull ? nil : try JSONValue(json: view)
+        }
+    }
+
+    /// Encodes `{key, any: [entry | null]}`.
+    package func jsonValue() -> JSONValue {
+        ["key": keyID.jsonValue(), "any": .array(acceptable.map { $0 ?? .null })]
     }
 }
 
