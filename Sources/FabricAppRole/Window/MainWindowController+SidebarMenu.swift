@@ -10,6 +10,7 @@ internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
+internal import FabricWork
 internal import os
 
 /// The sidebar's context menus (DESIGN.md 3.4.5): a room or direct message row's, in Slack's channel-menu order mapped to
@@ -86,18 +87,27 @@ extension MainWindowController {
                 groups.append([leave])
             }
         case .held:
-            var last: [NSMenuItem] = []
-            if account.availability(of: .forget) == .offered {
-                let forget = DetailsMenuItem(title: L10n.menuForgetConversation()) { [weak self, weak session] in
+            // A held row is a removal or a ban (DC 10.5). Forget where the account may forget and the server did not
+            // forget with the removal; otherwise Remove from List…, or the row would stay for good (3.4.5, 3.4.6).
+            let name = RoomListText.title(item.title, locale: parts.locale)
+            let last: NSMenuItem
+            if account.availability(of: .forget) == .offered, !account.policy.forgetsOnLeave {
+                last = DetailsMenuItem(title: L10n.menuForgetConversation()) { [weak self, weak session] in
                     guard let self, let session else {
                         return
                     }
-                    self.confirmForget(room, named: RoomListText.title(item.title, locale: self.parts.locale), in: session)
+                    self.confirmForget(room, named: name, in: session)
                 }
-                forget.drawsAsDestructive()
-                last.append(forget)
+            } else {
+                last = DetailsMenuItem(title: L10n.menuRemoveFromList()) { [weak self, weak session] in
+                    guard let self, let session else {
+                        return
+                    }
+                    self.confirmRemoveFromList(room, named: name, in: session)
+                }
             }
-            groups = [[copyLinkItem(room, session: session)], last]
+            last.drawsAsDestructive()
+            groups = [[copyLinkItem(room, session: session)], [last]]
         case .knocked:
             let cancel = DetailsMenuItem(title: L10n.sidebarCancelRequest()) { [weak self, weak session] in
                 guard let session else {
@@ -247,15 +257,13 @@ extension MainWindowController {
     /// Marks `room` read (its receipt and read marker at its newest event, every thread included) or unread.
     func setRead(_ room: RoomId, to read: Bool, in session: AccountSession) {
         let actions = session.actions
-        session.ui.spawn { _ in
-            do {
+        session.ui.spawn { [weak self] ui in
+            await PressRecording.record(read ? .markRead : .markUnread, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 if read {
                     try await actions.markRead(room)
                 } else {
                     try await actions.markUnread(room)
                 }
-            } catch {
-                Log.ui.error("mark as read or unread could not be recorded: \(cases: error)")
             }
         }
     }
@@ -263,9 +271,10 @@ extension MainWindowController {
     /// Hides or shows `room`'s alerts through the per-room notification edit.
     func setAlertsHidden(_ room: RoomId, to hidden: Bool, in session: AccountSession) {
         let alerts = session.alerts
-        tasks.spawn {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, hidden ? .mute : .defaultSetting))) {
-                Log.ui.error("an alerts change could not be recorded: \(cases: failure)")
+                PressRecording.refused(.alerts, failure, inform: { ui.inform($0, on: self?.window) })
             }
         }
     }
@@ -273,15 +282,14 @@ extension MainWindowController {
     /// Moves `room` to Low Priority or out of it.
     func setLowPriority(_ room: RoomId, to low: Bool, in session: AccountSession) {
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            await PressRecording.record(.lowPriority, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 if low {
                     try await actions.moveToLowPriority(room)
                 } else {
                     try await actions.removeFromLowPriority(room)
                 }
-            } catch {
-                Log.ui.error("a low priority change could not be recorded: \(cases: error)")
             }
         }
     }
@@ -334,7 +342,154 @@ extension MainWindowController {
             self.pane.pasteboard.clearContents()
             self.pane.pasteboard.setString(Permalink.room(room, canonicalAlias: alias, via: via), forType: .string)
             self.statistics.conversationLinksCopied += 1
+            // The copy leaves no trace on screen, so a toast says it happened (C70).
+            self.showToast(.linkCopied)
         }
+    }
+
+    /// Remove from List… on a removed or banned row where Forget is not offered: the remove alert (3.30), and only its
+    /// Remove drops the room from the list and deletes its data on this Mac, with no request to the server (3.4.6).
+    private func confirmRemoveFromList(_ room: RoomId, named name: String, in session: AccountSession) {
+        let question = Confirmation(
+            message: L10n.sidebarRemoveFromListQuestion(name: name), detail: L10n.sidebarRemoveFromListDetail(),
+            confirmTitle: L10n.sidebarRemoveFromListConfirm())
+        session.ui.confirm(question, on: window) { [weak self, weak session] answer in
+            guard case .confirmed = answer, let session else {
+                return
+            }
+            self?.parts.conversations.forget(room, account: session.surface.key)
+            let actions = session.actions
+            session.ui.spawn { [weak self, weak session] ui in
+                do {
+                    try await actions.removeFromList(room)
+                } catch {
+                    Log.ui.error("a removal from the list could not be recorded: \(cases: error)")
+                    ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                    return
+                }
+                if let session, session.shownRoom == room {
+                    session.showNoRoom()
+                }
+            }
+        }
+    }
+
+    // MARK: Swipes
+
+    /// The swipe actions of the sidebar row `row` (3.4.5), each under its menu item's fact: Mark as Read or Unread on
+    /// the leading edge, Hide or Show Alerts and Leave on the trailing one; none on a held, knocked or invited row.
+    func sidebarSwipes(for row: SidebarRow) -> [RowSwipe] {
+        guard let session, lockedSlots.state == .active, case .room(let item, let section) = row, case .member = item.standing, section != .invitations else {
+            return []
+        }
+        let room = item.id
+        let account = session.capabilities.current
+        var swipes: [RowSwipe] = []
+        if account.availability(of: .markRead) == .offered {
+            let unread = Self.isUnread(item.badge)
+            swipes.append(
+                RowSwipe(unread ? .markRead : .markUnread) { [weak self] in
+                    self?.setRead(room, to: unread, in: session)
+                })
+        }
+        if account.availability(of: .setRoomNotificationLevel) == .offered {
+            let hidden = item.alerts == .hidden
+            swipes.append(
+                RowSwipe(hidden ? .showAlerts : .hideAlerts) { [weak self] in
+                    self?.setAlertsHidden(room, to: !hidden, in: session)
+                })
+        }
+        if account.availability(of: .leave) == .offered {
+            swipes.append(
+                RowSwipe(.leave) { [weak self, weak session] in
+                    guard let self, let session else {
+                        return
+                    }
+                    self.confirmLeave(room, of: session)
+                })
+        }
+        return swipes
+    }
+
+    // MARK: Dragging between sections
+
+    /// Whether rooms may move between the sidebar's sections now: a full account (tags), and an open window.
+    func sidebarRowsMayMove() -> Bool {
+        guard let session, lockedSlots.state == .active else {
+            return false
+        }
+        return session.capabilities.current.availability(of: .tagRoom) == .offered
+    }
+
+    /// Writes the tags of a row dropped into a section (3.4.7): into Favourites, a user tag or Low Priority, that tag
+    /// with an order between the drop's neighbours (Favourites and Low Priority exclude each other, as Pin and Move to
+    /// Low Priority do), the source section's tag removed where the row came from another tag section; into Rooms or
+    /// Direct Messages, the source section's tag removed.
+    func performDrop(_ drop: SidebarDrop) {
+        guard let session, sidebarRowsMayMove() else {
+            return
+        }
+        let items = session.listModel.content.items
+        let carried = items.first { $0.id == drop.room }?.userTags ?? []
+        let sourceTags = drop.source == drop.target ? [] : Self.tags(of: drop.source, carried: carried)
+        let target = Self.tag(of: drop.target, among: items)
+        let actions = session.actions
+        let readers = session.surface.readers
+        session.ui.spawn { [weak self] ui in
+            do {
+                var patches = sourceTags.filter { $0 != target }.map(TagPatch.remove)
+                if let target {
+                    let stored = try await readers.read { snapshot throws(StoreFailure) in
+                        try ConversationMenuReads.ordered(under: target, of: try ConversationMenuReads.rooms(taggedWith: target, in: snapshot), in: snapshot)
+                    }.value
+                    let writes = SidebarDropOrder.writes(moving: drop.room, to: drop.place, among: stored.map { ($0.room, $0.order) })
+                    for (other, order) in writes where other != drop.room {
+                        try await actions.editTags(other, [.add(target, try Self.tagOrder(order))])
+                    }
+                    let own = try writes.first { $0.room == drop.room }.map { try Self.tagOrder($0.order) }
+                    switch target {
+                    case .favourite: patches.append(.remove(.lowPriority))
+                    case .lowPriority: patches.append(.remove(.favourite))
+                    default: break
+                    }
+                    patches.append(.add(target, own))
+                }
+                try await actions.editTags(drop.room, patches)
+                self?.statistics.dropsRecorded += 1
+            } catch {
+                Log.ui.error("a drop between sections could not be recorded: \(cases: error)")
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+            }
+        }
+    }
+
+    /// The tags that put a room in `section`, of those the room carries: a user tag section's by its display name
+    /// (a bare `work` and `u.work` are one section); none for a section that is no tag's.
+    private static func tags(of section: SidebarSectionID, carried: [RowUserTag]) -> [TagName] {
+        switch section {
+        case .favourites: [.favourite]
+        case .lowPriority: [.lowPriority]
+        case .userTag(let name): carried.filter { $0.displayName == name }.map(\.name)
+        case .invitations, .rooms, .subspace, .directMessages: []
+        }
+    }
+
+    /// The tag a drop into `section` writes: the `u.` tag of a user tag section where the listed rooms carry one, else
+    /// the name they carry, else `u.` and the name; none for a section that is no tag's.
+    private static func tag(of section: SidebarSectionID, among items: [RoomListItem]) -> TagName? {
+        switch section {
+        case .favourites: return .favourite
+        case .lowPriority: return .lowPriority
+        case .userTag(let name):
+            let names = items.flatMap(\.userTags).filter { $0.displayName == name }.map(\.name)
+            return names.first { $0.wireValue.hasPrefix("u.") } ?? names.first ?? .unknown("u.\(name)")
+        case .invitations, .rooms, .subspace, .directMessages: return nil
+        }
+    }
+
+    /// A tag order of `value`, in [0, 1].
+    private static func tagOrder(_ value: Double) throws -> TagOrder {
+        try TagOrder(try JSONNumber("\(value)"))
     }
 
     /// Cancel Request on a knocked row: withdraws the request to join (a leave over the knock).

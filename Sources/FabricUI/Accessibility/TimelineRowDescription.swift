@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
 internal import FabricStrings
+internal import FabricTextLayout
 internal import FabricWork
 package import FabricSync
 package import Foundation
@@ -38,6 +39,9 @@ package struct TimelineRowDescription {
     /// nil for a row without a failure line. A cancelled upload's notice is heard the same way: its title, then its
     /// explanation.
     package static func failureLineLabel(of item: TimelineItem) -> String? {
+        if let held = heldLabel(of: item) {
+            return held
+        }
         guard case .outgoing(let echo) = item.content else {
             return nil
         }
@@ -50,6 +54,22 @@ package struct TimelineRowDescription {
         let head = words.hasPrefix(L10n.timelineNotSent()) ? L10n.timelineNotSent() : L10n.timelineNotDelivered()
         let reason = SendingFixes.of(item)?.reasons.joined(separator: " ") ?? ""
         return reason.isEmpty ? head : head + ", " + reason
+    }
+
+    /// What VoiceOver hears of a send held for want of a connection (DESIGN 3.12.3), an unsent message's or a message's
+    /// held reaction, edit or deletion: the line's sentences, then the fix menu's reason ("Not sent. There was no
+    /// connection for over an hour. Fabric held this message. It goes only if you choose Send Now."); nil otherwise.
+    static func heldLabel(of item: TimelineItem) -> String? {
+        let words: String
+        if let held = SendingFixes.heldWords(of: item) {
+            words = held
+        } else if case .outgoing(let echo) = item.content, case .parked(.noConnection) = echo.queue, case .failure(let line) = SendingState(echo) {
+            words = line
+        } else {
+            return nil
+        }
+        let reason = SendingFixes.of(item)?.reasons.joined(separator: " ") ?? ""
+        return reason.isEmpty ? words : words + " " + reason
     }
 
     /// The words structure and spoilers are announced with.
@@ -99,6 +119,9 @@ package struct TimelineRowDescription {
             let count = Int(clamping: replies.shownCount)
             parts.append(count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
         }
+        if let held = heldLabel(of: item) {
+            parts.append(held)
+        }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -123,6 +146,9 @@ package struct TimelineRowDescription {
         case .notice(let title, let text):
             return title + " " + text
         case .failure(let words):
+            if let held = heldLabel(of: item) {
+                return held
+            }
             let reason = fixes?.reasons.joined(separator: " ") ?? words
             return words.hasPrefix(L10n.timelineNotSent()) ? L10n.a11yNotSent(reason: reason) : L10n.a11yNotDelivered(reason: reason)
         case .status(let words):
@@ -148,6 +174,8 @@ package struct TimelineRowDescription {
     package static func authenticityWarning(of header: EventHeader) -> String? {
         let name = SenderText.text(of: header.senderLabel)
         switch header.authenticity {
+        case .sentInClear(.message): return L10n.timelineNotEncryptedMessage()
+        case .sentInClear(.ignoredEdit): return L10n.timelineNotEncryptedEdit()
         case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
         case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
         case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
@@ -164,10 +192,16 @@ package struct TimelineRowDescription {
         if case .location(let location) = content {
             return LocationCard.spoken(location, locale: context.locale)
         }
+        if case .poll(let poll) = content {
+            return PollCard(item: poll, voting: PollCard.voting(of: poll, context: context)).spoken
+        }
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)
         }
-        return PlainProjection.text(of: message.document, for: .accessibility(vocabulary.reading(spoilers)), names: context.names).revealForDisplay()
+        // A formula reads as drawn (DESIGN C41): its source when typeset, the fallback the row draws when it cannot be.
+        return PlainProjection.text(
+            of: message.document, for: .accessibility(vocabulary.reading(spoilers)), names: context.names, maths: .asDrawn(DrawnMaths())
+        ).revealForDisplay()
     }
 }
 
@@ -303,6 +337,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case loadMissing
     /// Send an unsent message again (Try Again, DESIGN 3.12.3).
     case tryAgain
+    /// Send a message held after an hour without a connection (Send Now, DESIGN 3.12.3): the same route as Try Again.
+    case sendNow
     /// Send a text message the server found too long as a text file (DESIGN 3.12.2).
     case sendAsFile
     /// Open the page an account-limit refusal points to (DESIGN 3.12.2).
@@ -332,6 +368,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case dismissNotice
     /// Show a received location's place in the Maps app (Open in Maps, DESIGN C42), only when chosen.
     case openInMaps
+    /// End a poll for everyone, after the alert "End this poll?" (End Poll…, DESIGN C44): its sender's, or a member's
+    /// whose power may remove other people's messages (MSC3381).
+    case endPoll
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -350,6 +389,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .report: L10n.messageMenuReport()
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
+        case .sendNow: L10n.timelineFixSendNow()
         case .sendAsFile: L10n.timelineFixSendAsFile()
         case .learnMore: L10n.timelineFixLearnMore()
         case .contactAdministrator: L10n.timelineFixContactAdministrator()
@@ -363,6 +403,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .cancelUpload: L10n.actionCancelUpload()
         case .dismissNotice: L10n.timelineFixDismiss()
         case .openInMaps: L10n.actionOpenInMaps()
+        case .endPoll: L10n.actionEndPoll()
         }
     }
 
@@ -401,7 +442,13 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
                 case .local: true
                 }
-            let roomAllows = action == .delete ? room.allowsDeletion(ofOwn: TimelineRowHeader.header(of: item.content)?.authorship == .own) : room.allows(action)
+            let own = TimelineRowHeader.header(of: item.content)?.authorship == .own
+            let roomAllows =
+                switch action {
+                case .delete: room.allowsDeletion(ofOwn: own)
+                case .endPoll: room.allowsEndingPoll(ofOwn: own)
+                default: room.allows(action)
+                }
             return account && roomAllows
         }
     }
@@ -425,7 +472,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .edit: .account(.edit)
         case .delete: .account(.redact)
         case .report: .account(.report)
-        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+        case .endPoll: .account(.poll)
+        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
@@ -459,7 +507,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 case .location(let location) where LocationCard(location) != nil: [.openInMaps]
                 default: []
                 }
-            return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
+            // End Poll… on an open poll whose results were read; who may end it is the room's question.
+            let end: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, !poll.hasEnded { [.endPoll] } else { [] }
+            return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + end + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .undecryptable(_, let reason):
@@ -475,9 +525,23 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             if let fixes = SendingFixes.of(item) {
                 return fixes.actions
             }
-            return (echo.body == nil ? [] : [.copy]) + (uploadCancellable(echo) ? [.cancelUpload] : [])
+            let upload = uploadCancellable(echo)
+            return (echo.body == nil ? [] : [.copy]) + (upload ? [.cancelUpload] : []) + (!upload && waitingDeletable(echo) ? [.deleteUnsent] : [])
         case .collapsedRun, .boundary, .daySeparator, .readMarker:
             return []
+        }
+    }
+
+    /// Whether `echo` is a message still waiting to be sent that Delete takes back with nothing reaching the server
+    /// (DESIGN 3.12.3): queued, waiting or sending while no request of it can have left this Mac (`OutgoingWithdrawal`). A
+    /// send that may have left is never removed silently, so it offers no Delete.
+    private static func waitingDeletable(_ echo: OutgoingEchoItem) -> Bool {
+        guard echo.withdrawal == .possible else {
+            return false
+        }
+        switch echo.phase {
+        case .queued, .waiting, .sending: return true
+        case .uploading, .sent, .blocked, .failed, .withdrawn: return false
         }
     }
 
@@ -549,10 +613,25 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true
+        case (.endPoll, .notRead): false
+        case (.endPoll, .read(let capabilities)): capabilities.redact(.others) == .allowed
         }
+    }
+
+    /// Whether the room's rules let the account end a poll, its own (`own`) or another person's (MSC3381: an end counts
+    /// from the poll's sender or from a member who may redact other people's events), and send the end's type on the
+    /// wire: a known answer only, as for Delete, so End Poll… never leads into an end the room refuses or that others
+    /// would ignore.
+    package func allowsEndingPoll(ofOwn own: Bool) -> Bool {
+        guard case .read(let capabilities) = self, let type = try? EventType(SendRoomEventCommand.pollEndType),
+            capabilities.send(type) == .allowed
+        else {
+            return false
+        }
+        return own || capabilities.redact(.others) == .allowed
     }
 
     /// Whether the room's rules allow Delete on an event, the account's own (`own`) or another person's: a known answer

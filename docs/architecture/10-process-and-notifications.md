@@ -564,7 +564,7 @@ transition is logged at `notice` with role, generation and reason.
 | `observing(.lowerPriority)` (agent) | while the app keeps `app.lock`: the plan changes (agent access 2.4) or the registry changes (`accountsChanged`; not the app's `storeCommitted`) | `observing(.blocked(.outOfScope))`, `observing(.blocked(.stageNotOwnable))` or `observing(.lowerPriority)` again | The attempt reads the scope and the stage again at once, so the published state follows while the app runs; one standby thread blocked on `app.lock` serves every account and outlives the wait that started it, so no change leaves a thread behind. |
 | `observing(.lowerPriority)` (agent) | `flock(app.lock, LOCK_SH)` returns | `acquiring` | EI's `StoreCustody.check` (EI 1.7), then a blocking acquire of `owner.lock` on the account's lock thread. |
 | `observing(.lowerPriority)` (agent) | `flock(app.lock, LOCK_SH)` returns while the account's crash-loop count says three ownerships of this build died at the store's current position before committing a final segment (`agent_account.catch_up_starts ≥ 3`, 1.10.2) | `observing(.blocked)` | `DeliveryProblem.catchUpKeepsFailing` and its health notice; no acquisition (so no recompute and no download) until the store's position digest differs (the app synced past it; re-read on `storeCommitted` and `accountsChanged`) or a process of another build runs (round 3: R3-PERFORMANCE-08). |
-| `acquiring` | `owner.lock` held, before the writer is constructed | `acquiring` or `observing` | Registry-stage re-check under the lock: the coordinator re-reads the account's stage from `registry.sqlite` and continues only when it is `active` or `softLoggedOut`; any other stage (`loggingOut(_)`, `retired(_)`, unknown) releases `owner.lock` without opening the writer, and the account leaves the coordinator's set until `accountsChanged` shows it `active` or `softLoggedOut` again (a logging-out account is driven by the journal through `acquireForWipe`, below; EI 5.2 P1, round 2: R2-INTEGRITY-13). A read of the row that fails releases `owner.lock` the same way and is a transient failure (next row). |
+| `acquiring` | `owner.lock` held, before the writer is constructed | `acquiring` or `observing` | A yield asked for after the re-check below, while the runtime starts (a `loggingOut`, `retired` or `accessChanged` stage, the agent's `yieldRequested`), is kept and applied the moment the runtime exists, and a plan that leaves the account out by then ends the lease with `planChanged`, so neither is lost to the start (B-7). Registry-stage re-check under the lock: the coordinator re-reads the account's stage from `registry.sqlite` and continues only when it is `active` or `softLoggedOut`; any other stage (`loggingOut(_)`, `retired(_)`, unknown) releases `owner.lock` without opening the writer, and the account leaves the coordinator's set until `accountsChanged` shows it `active` or `softLoggedOut` again (a logging-out account is driven by the journal through `acquireForWipe`, below; EI 5.2 P1, round 2: R2-INTEGRITY-13). A read of the row that fails releases `owner.lock` the same way and is a transient failure (next row). |
 | `observing` or `acquiring` | a transient failure on the way to the lease: the account's registry row (the stage check before the lease or the re-check under the lock), the custody check's binding read (EI 1.7 `undecided(.binding(.store(_)))`), the lease's store open or bump, or the owner's first store work (migrations, readers, the first transaction, the inbox) fails `busy`, `io` or with a full disk | `observing(.blocked(...))` | The attempt holds nothing (a lock it took is released, a writer it built is closed), a store failure is shown (`DeliveryProblem.storageUnavailable` with its backbone 5.2 class, from the custody check or the ownership source; an unreadable registry row is logged only), the agent counts no crash-loop start for it (1.10.2), and the coordinator tries again after backbone 4.6's backoff on the continuous clock (`RetryPolicy.decide`, profile `mustSucceed`: 2 s, 4 s, 8 s up to 300 s, jittered, never giving up; the failed attempts are counted in a row and the count starts over at a stop for a condition, a UI role's priority or an owned lease) as well as at the next change, in both roles. No signal says when such a failure passes, and a failed read is never taken for a stage, a key or a lock it did not read: an unreadable row waits as `registryUnreadable`, never as a stage that cannot be owned (C15; CR-W13-163). A failure no wait resolves (a corrupt store or projection, a newer schema, a local fault), an unavailable sealing key (its unlock, wake or answer wakes the loop, EI 1.6) and every refusal for a condition (a missing or locked key, a stage, the scope, an uninitialised store) waits for a change only. |
 | `acquiring` | lease granted | `owning(g)` | Re-check `flock(app.lock, LOCK_SH \| LOCK_NB)` (agent only; on failure release and return to observing), in the agent record the ownership attempt for the crash-loop count (1.10.2), run migrations, run EI's `IdentityGate.onAcquire` in the first fenced transaction (it acts only when the boot session changed: outbound Megolm sessions retiring, one-time-key counter jumped, EI 1.7; for a guest it also confirms the gate locally, and for an upgraded guest it makes the gate pending, EI 1.36), build owner components (1.3.5) for the access of the row read under the lock (`AccountContext.access`, 1.3.7), EI's lease-scoped `CustodyMirror` included. |
 | `acquiring` | `OwnershipFailure.schemaTooNew` | `observing(.blocked)` | `DeliveryProblem.storageUnavailable(.readOnly)`; no retry until the build changes. |
@@ -591,7 +591,10 @@ skips the reconciler's last pass, so no notification of the account is added
 after that point. `acquireForWipe` then obtains the lease: when this process
 still holds the lock (its teardown is finishing), the coordinator waits for
 the teardown and hands the held lock to the wipe instead of releasing it;
-otherwise it acquires `owner.lock` itself, first posting `yieldRequested` (a
+when this process is still acquiring the account (the lock held, its runtime
+not yet started), the wipe waits for that runtime and takes its lock the same
+way the moment it exists, or, when the attempt ends without a runtime, takes
+the lock the attempt released (B-7); otherwise it acquires `owner.lock` itself, first posting `yieldRequested` (a
 holder that has not yet read the `loggingOut` stage yields with
 `YieldReason.loggingOut`, backbone 3.3), and hands that lock over. A caller
 that is cancelled while it waits for another holder gets
@@ -1219,6 +1222,14 @@ every commit, and wakeups only make the reconciler run sooner (C1, N1).
 Integer codes map to the Swift enums named in the comments; an unknown code
 reads as `StoreFailure.corruptRow` (backbone 5.2). `NULL` appears only where a
 `CHECK` ties it to an enum case.
+
+The module is at version 3. Version 2 added `notify_history` and
+`notify_ring_ignored`. Version 3 changes no table: from it a presented row's
+sealed payload may hold `NotificationText.messageNotEncrypted`, the text of a
+message that arrived in clear in a room this Mac knows to be encrypted
+(`ClearArrival`; it says "Not encrypted" above the preview). A build that knows
+only version 2 cannot decode that text, so it refuses a version 3 store as too
+new (`schemaTooNew`) and leaves it unchanged.
 
 ```sql
 CREATE TABLE notify_state (
@@ -1957,6 +1968,13 @@ a handover window the agent owns while the app shows the room, so a
 notification can appear for the focused room; the receipt gate marks it read
 within a second of attention and the receipt withdraws it. Rings are never
 suppressed by focus.
+
+A live candidate whose push decision waits for its room's context (1.7.6) is
+judged for focus when it arrives, before it waits: focused, it is
+`suppressed(.focused)` at once and asks for no context, so a message the person
+read as it came never posts later against a later attention. One that waits is
+judged again by the transaction that decides it, the context's arrival or its
+grace's expiry, so a conversation opened while it waited suppresses it too.
 
 #### 1.7.10 Content, identifiers and privacy
 

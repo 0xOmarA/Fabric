@@ -125,6 +125,15 @@ package struct AccountManagementPolicy: Sendable, Equatable {
         return versions.value?.advertises(atLeast: Self.erasureVersion) == true ? .offered : .notOffered(.specVersion(Self.erasureVersion))
     }
 
+    /// Whether the server forgets a room with the account's leave, kick or ban itself (`client-server-api`
+    /// "`m.forget_forced_upon_leave` capability", v1.18): true only where `/capabilities` answered with it `enabled`.
+    /// Absent, `enabled` false, or not known (never read, every read failed, a guest's token) is false, the default the
+    /// specification gives clients, so Forget stays offered on a server whose answer Fabric has not got (DESIGN.md
+    /// 3.4.5).
+    package var forgetsOnLeave: Bool {
+        capabilities.value?.forgetForcedUponLeave?.enabled == true
+    }
+
     /// Signing out every session (`POST /logout/all`): native on a legacy server. On an OAuth server it is never
     /// offered, whatever the page lists (CR-W14-25): no account-management action signs out every session, and the page
     /// owns the user's sessions there, so the request is withheld (`accountManagementPage`, or `noAccountManagementPage`

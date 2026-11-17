@@ -21,6 +21,7 @@ import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -107,38 +108,18 @@ class Oracle(Lines):
         return self.request({"cmd": command, "args": args}, timeout)
 
 
-class NioHost(Lines):
-    """One matrix-nio peer host (Tests/Peers/nio/peer_host.py) with the EI extensions on every peer."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with the EI extensions."""
 
     def __init__(self, t: Row):
-        super().__init__(t, [str(PEERS / "nio" / "peer_host.py")], "nio-host")
-        self.count = 0
-
-    def open(self, user: matrix.User, device_name: str) -> "NioPeer":
-        """A nio device of `user`, signed in with the password (a device of its own), its keys uploaded."""
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer", "args": {"extensions": [str(EI)]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.call("sync_once", timeout_ms=0)
-        peer.drain()  # the EI driver captures to-device events from its first call on
-        return peer
+        super().__init__(t, (nio_peers.EI,))
 
 
-class NioPeer:
-    """One nio device. Its sync is driven by the row (the EI commands sync by themselves), never by nio's own loop."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+NioPeer = nio_peers.NioPeer
 
-    def drain(self) -> List[Dict[str, Any]]:
-        """Syncs once and returns every to-device event the EI driver captured and no one took yet."""
-        return self.call("ext_ei_verify_drain", timeout_s=0)["events"]
+
 
 
 # The spec's SAS emoji table (client-server API, "SAS method: emoji"), index -> (emoji, name): written from the spec,
@@ -248,6 +229,10 @@ def valid_signature(oracle: Oracle, obj: Optional[Dict[str, Any]], user_id: str,
 
 def keys_query(viewer: matrix.User, user_id: str) -> Dict[str, Any]:
     return viewer.call("POST", "/_matrix/client/v3/keys/query", {"device_keys": {user_id: []}})
+
+
+# Seconds after Cancel on the reset's question during which the published identity must not change.
+CANCEL_QUIET_S = 10
 
 
 def identity(oracle: Oracle, viewer: matrix.User, user_id: str, devices: List[str]) -> Dict[str, Any]:
@@ -431,13 +416,6 @@ def open_privacy(t: Row, app: kit.App) -> Pick:
     return SETTINGS
 
 
-def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
-    """The unified log entries of `pids` since the row began that contain any of `words`: none may exist."""
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-            if any(w in e.get("eventMessage", "") for w in words)]
-
-
 # MARK: The row
 
 
@@ -450,6 +428,7 @@ def d4(t: Row) -> None:
     alice.join(shared)
 
     # 1. Set up on first use: signing in is all the user does.
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice)
     first = t.wait("alice's cross-signing identity on the server, complete, signing the Mac",
@@ -508,6 +487,25 @@ def d4(t: Row) -> None:
 
     # 3. Reset the identity from Settings; bob shares a room with alice and watches.
     since = sync_token(bob)
+    # First the question alone changes nothing: while it shows, and after Cancel, the server publishes the same
+    # identity.
+    press_in(t, app, SETTINGS, "Reset Identity…")
+    t.wait("the reset's confirmation", lambda: "Reset your identity?" in texts_in(app, SETTINGS), 30)
+    asking = identity(oracle, alice, alice.user_id, [])["master"]
+    press_in(t, app, SETTINGS, "Cancel")
+    t.wait("the confirmation to close after Cancel, Settings still showing Reset Identity…",
+           lambda: (lambda shown: "Reset your identity?" not in shown and "Reset Identity…" in shown)(
+               texts_in(app, SETTINGS)), 30)
+    quiet = time.monotonic()
+    while time.monotonic() - quiet < CANCEL_QUIET_S:
+        if identity(oracle, alice, alice.user_id, [])["master"] != first["master"]:
+            break
+        time.sleep(1)
+    kept = identity(oracle, alice, alice.user_id, [])["master"]
+    t.check(asking == first["master"] and kept == first["master"],
+            f"Reset Identity… waits for its confirmation: while “Reset your identity?” showed, and {CANCEL_QUIET_S} s "
+            f"after Cancel, the server still publishes master {short(first['master'])} (read {short(asking)}, then "
+            f"{short(kept)})")
     press_in(t, app, SETTINGS, "Reset Identity…")
     t.wait("the reset's confirmation", lambda: "Reset your identity?" in texts_in(app, SETTINGS), 30)
     t.note("the confirmation says: " + " ".join(s for s in texts_in(app, SETTINGS) if s.endswith(".")
@@ -547,5 +545,5 @@ def d4(t: Row) -> None:
     t.wait("Settings to say “This Mac is verified.” after the reset",
            lambda: "This Mac is verified." in texts_in(app, SETTINGS), 60)
     t.note("Settings says “This Mac is verified.” after the reset")
-    leaks = log_leaks(t, [app.pid], [alice.password])
+    leaks = scan.leaks([alice.password])
     t.check(not leaks, f"the app's unified log never holds alice's password ({len(leaks)} entries: {leaks[:2]})")

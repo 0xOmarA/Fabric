@@ -45,6 +45,8 @@ package struct WaitReasonName: Sendable, Hashable {
     package static let forNetwork = WaitReasonName("for_network")
     /// The user, in Fabric.
     package static let forYouInFabric = WaitReasonName("for_you_in_fabric")
+    /// Held for the user: it waited for a connection longer than its bound (`ParkReason.noConnection`).
+    package static let held = WaitReasonName("held")
     /// The account needs signing in again.
     package static let forSignIn = WaitReasonName("for_sign_in")
     /// The homeserver rate-limited the request.

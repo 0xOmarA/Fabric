@@ -9,12 +9,12 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The app role of the real bundle (ES 4.3 gui checks; PN-S40, C100, ES-S1 to ES-S5, ES-B1): launched through LaunchServices as Finder,
-/// the Dock and notification clicks launch it, observed through its suite report and the fault proxy.
-///
-/// The `gui` suite runs them (`scripts/test.sh gui --opt-in`, the owner at the Mac: windows come on screen, the bundle
-/// is signed with the owner's identity and sealing items are placed in the login keychain); everywhere else they are
-/// skipped. ES-S1 needs the owner in the system browser sheet: it prints what to do and waits for the account.
+/// The app role of the real bundle that needs the owner at the Mac (ES 4.3 gui checks; ES-S1, C100): they run only in
+/// `scripts/test.sh gui --opt-in` started by him outside the machine queue, and are listed in docs/ACCEPTANCE.md
+/// ("Checks that need the owner") and scripts/expected-skips.txt. ES-S1 needs a person in the system browser sheet: it
+/// prints what to do and waits for the account. C100's second launch activates the first instance, by design (PN
+/// 1.8.7): that takes the person's focus. The bundle's other app-role checks run in every check: `AppWindowGuiTests`
+/// (launched windows, the gui step) and `BundleSignatureTests` (no window, the system step).
 @Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(30)), .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AppRoleGuiTests {
     /// ES-S1: on a Mac with no account, the bundled app started with `FABRIC_SIGN_IN_SERVER` (a suite setting) looks up
@@ -39,8 +39,7 @@ struct AppRoleGuiTests {
         let signedIn = try await report.line("signedIn", from: app) { _ in true }
         let account = try signedIn.decode(String.self, at: "account")
         let device = try signedIn.decode(String.self, at: "deviceId")
-        await AppBundleRig.quitAwaitingExit(app)
-        KeychainCopy(service: KeychainNamespace.testRun(run).sealingKeyItem(try AccountKey(account)).service, account: account, hex: "").remove()
+        await AppBundleRig.quitAwaitingExit(app, root: root)
         let listed = try await HarnessHTTP(baseURL: instance.baseURL).send(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/devices"), bearer: owner.accessToken
         ).requiring(status: 200..<300, path: "devices").document()
@@ -48,55 +47,10 @@ struct AppRoleGuiTests {
         await instance.stop()
 
         // Assert
+        #expect(!account.isEmpty)
         #expect(devices.contains(device))
         #expect(device != owner.deviceID.rawValue)
         #expect(report.events.firstIndex(of: "firstFrame") ?? Int.max < report.events.firstIndex(of: "signedIn") ?? Int.min)
-    }
-
-    /// PN-S40 `notificationClickOpensTheEventOfflineOnColdLaunch`: an account signed in and filled through an app-role
-    /// host that then quits; with the proxy refusing every connection, the bundled app launched by `NSWorkspace` with the
-    /// clicked event's `ActivationURL` reports navigation to that event and shows its row, rendered from the store, and
-    /// the proxy sees no request.
-    @Test @MainActor func notificationClickOpensTheEventOfflineOnColdLaunch() async throws {
-        // Arrange
-        let bundle = try AppBundleRig.assemble(suite: "gui")
-        defer { AppBundleRig.unregister(bundle) }
-        let report = try AppReport.make(named: "click")
-
-        // Act
-        let observed = try await SystemScenario.with { scenario in
-            let host = try await scenario.launch(.app)
-            let account = try await scenario.signIn("click", through: host)
-            let peer = try await scenario.peer("clicker")
-            let room = try await scenario.sharedRoom(account, with: peer, encryption: .plain)
-            var events: [EventId] = []
-            for index in 0..<30 {
-                events.append(try await peer.sendText("message \(index)", to: room))
-            }
-            try await scenario.waitForDecrypted(events, account: account, through: host)
-            try await host.quit()
-            let root = try await AgentRoot.prepare(scenario.root, for: bundle)
-            defer { root.cleanUp() }
-            try await scenario.proxy.refuse()
-            try await scenario.proxy.resetCounters()
-            let clicked = events[5]
-            let url = try ClickURL.make(root: scenario.root, account: account.key, room: room, event: clicked)
-            let app = try await AppBundleRig.open(bundle, root: scenario.root, keychainRun: AgentRoot.keychainRun, report: report.file, urls: [url])
-            defer { app.forceTerminate() }
-            let shown = try await report.line("eventShown", from: app) { (try? $0.decode(String.self, at: "eventId")) == clicked.rawValue }
-            let navigated = try await report.line("navigated", from: app) { _ in true }
-            let requests = try await scenario.proxy.counters().requests.values.reduce(0, +)
-            await AppBundleRig.quitAwaitingExit(app)
-            return ClickObservation(
-                shownRoom: try shown.decode(String.self, at: "room"), destination: try navigated.member("destination").decode(String.self, at: "eventId"),
-                requests: requests, room: room.rawValue, event: clicked.rawValue)
-        }
-
-        // Assert
-        #expect(observed.shownRoom == observed.room)
-        #expect(observed.destination == observed.event)
-        #expect(observed.requests == 0)
-        #expect(report.events.firstIndex(of: "firstFrame") ?? Int.max < report.events.firstIndex(of: "navigated") ?? Int.min)
     }
 
     /// C100 `secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow`: with the bundled app running on a root, a
@@ -118,7 +72,7 @@ struct AppRoleGuiTests {
         let activator = try await secondReport.line("activator", from: second) { _ in true }
         await AppBundleRig.awaitExit(second)
         let firstRunning = !first.isTerminated
-        await AppBundleRig.quitAwaitingExit(first)
+        await AppBundleRig.quitAwaitingExit(first, root: root)
 
         // Assert
         #expect(try activator.decode(Int64.self, at: "windows") == 0)
@@ -126,109 +80,6 @@ struct AppRoleGuiTests {
         #expect(secondReport.events == ["activator"])
         #expect(firstRunning)
         #expect(firstReport.events.filter { $0 == "firstFrame" }.count == 1)
-    }
-
-    /// ES-S5 (calls-mic): a voice call from the bundled app to the aiortc peer over tuwunel. The account is signed in and
-    /// shares a room with the peer through an app-role host that then quits; the bundle, started with `FABRIC_SUITE_CALL`
-    /// naming the room, places a voice call with the microphone, which in a suite bundle is the silent audio device's
-    /// tone (no device opens, nothing plays on the Mac's speakers and nothing asks for access), the peer answers by
-    /// itself, the app reports the call connected, and the peer hears Fabric's audio.
-    @Test @MainActor func voiceCallFromTheBundleConnectsToTheAiortcPeer() async throws {
-        // Arrange
-        let bundle = try AppBundleRig.assemble(suite: "gui")
-        defer { AppBundleRig.unregister(bundle) }
-        let report = try AppReport.make(named: "call")
-
-        // Act
-        let observed = try await SystemScenario.with { scenario in
-            let host = try await scenario.launch(.app)
-            let account = try await scenario.signIn("caller", through: host)
-            let callee = try await MatrixCallPeer.start(account: try await scenario.instance.registerUser(prefix: "callee"), homeserver: scenario.instance.baseURL)
-            try await scenario.waitForDeviceKeys(of: account)
-            let room = try await callee.createRoom(inviting: account.user.userID)
-            try await scenario.join(room, as: account)
-            let marker = try await callee.sendText("call me", to: room)
-            try await scenario.waitForDecrypted([marker], account: account, through: host)
-            try await callee.startSync()
-            try await host.quit()
-            let root = try await AgentRoot.prepare(scenario.root, for: bundle)
-            defer { root.cleanUp() }
-            let app = try await AppBundleRig.open(
-                bundle, root: scenario.root, keychainRun: AgentRoot.keychainRun, report: report.file, environment: ["FABRIC_SUITE_CALL": room.rawValue])
-            defer { app.forceTerminate() }
-            _ = try await report.line("callPhase", from: app) { (try? $0.decode(String.self, at: "phase")) == "connected" }
-            let heard = try await callee.heardAudio()
-            await AppBundleRig.quitAwaitingExit(app)
-            await callee.stop()
-            return CallObservation(room: room.rawValue, audioFrames: heard, phases: report.lines().compactMap { try? $0.decode(String.self, at: "phase") })
-        }
-
-        // Assert
-        #expect(observed.audioFrames >= 50)
-        #expect(observed.phases.starts(with: ["preparing", "inviting"]))
-        #expect(observed.phases.contains("connected"))
-    }
-
-    /// ES-S2: `Fabric --self-test webrtc` in the bundle creates an `RTCPeerConnectionFactory` and a peer connection,
-    /// which proves the rpath and the signature of `Contents/Frameworks/WebRTC.framework`.
-    @Test func webrtcSelfTestCreatesAPeerConnectionInTheBundle() throws {
-        // Arrange
-        let bundle = try AppBundleRig.assemble(suite: "gui")
-        defer { AppBundleRig.unregister(bundle) }
-        let report = try AppReport.make(named: "selftest")
-        let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
-
-        // Act
-        let outcome = try ToolRun.run(executable, ["--self-test", "webrtc"], environment: try AppBundleRig.selfTestEnvironment(report: report.file))
-        let line = report.lines().first
-
-        // Assert
-        #expect(outcome.status == 0)
-        #expect((try? line?.decode(String.self, at: "event")) == "selfTest")
-        #expect((try? line?.decode(String.self, at: "outcome")) == "passed")
-    }
-
-    /// ES-S3: the bundle's `Info.plist` carries the keys of ES 1.12, no `OSLogPreferences` and, being a test copy, no URL
-    /// scheme or document type (`app_strip_suite_claims`); the icon is there (the
-    /// compiled asset catalog with the default and dark appearances, and the static `AppIcon.icns`, CR-W14-32),
-    /// `codesign --verify --deep --strict` passes, the designated requirement names the identifier and `anchor apple
-    /// generic` and no `cdhash`, and no nested bundle exists.
-    @Test func bundleCarriesItsKeysIconAndSignatureAndNoNestedBundle() throws {
-        // Arrange
-        let bundle = try AppBundleRig.assemble(suite: "gui")
-        defer { AppBundleRig.unregister(bundle) }
-        let plist = bundle.app.appending(path: "Contents/Info.plist").path(percentEncoded: false)
-        let identifier = try ToolRun.require("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", plist]).standardOutput
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        // Act
-        let keys = try ["CFBundleExecutable", "CFBundleIconFile", "CFBundleIconName", "NSPrincipalClass", "FabricBuildID", "LSMinimumSystemVersion"].map {
-            try ToolRun.run("/usr/bin/plutil", ["-extract", $0, "raw", "-o", "-", plist]).status
-        }
-        let claims = try ["CFBundleURLTypes", "CFBundleDocumentTypes"].map { try ToolRun.run("/usr/bin/plutil", ["-extract", $0, "xml1", "-o", "-", plist]).status }
-        let logPreferences = try ToolRun.run("/usr/bin/plutil", ["-extract", "OSLogPreferences", "raw", "-o", "-", plist]).status
-        let verify = try ToolRun.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.app.path(percentEncoded: false)])
-        let requirement = try ToolRun.run("/usr/bin/codesign", ["-d", "-r-", bundle.app.path(percentEncoded: false)])
-        let designated = requirement.standardOutput + requirement.standardError
-        let nested = try FileManager.default.subpathsOfDirectory(atPath: bundle.app.appending(path: "Contents").path(percentEncoded: false))
-            .filter { $0.hasSuffix(".app") }
-        let icon = ["Assets.car", "AppIcon.icns"].allSatisfy {
-            FileManager.default.fileExists(atPath: bundle.app.appending(path: "Contents/Resources/\($0)").path(percentEncoded: false))
-        }
-        let catalog = try ToolRun.run("/usr/bin/xcrun", ["assetutil", "--info", bundle.app.appending(path: "Contents/Resources/Assets.car").path(percentEncoded: false)])
-        let darkAndLight = ["NSAppearanceNameAqua", "NSAppearanceNameDarkAqua"].allSatisfy { catalog.standardOutput.contains("\"\($0)\"") }
-
-        // Assert
-        #expect(keys.allSatisfy { $0 == 0 })
-        #expect(logPreferences != 0)
-        #expect(claims.allSatisfy { $0 != 0 }, "a test copy claims a URL scheme or document type")
-        #expect(verify.status == 0)
-        #expect(designated.contains("identifier \"\(identifier)\""))
-        #expect(designated.contains("anchor apple generic"))
-        #expect(!designated.contains("cdhash"))
-        #expect(nested.isEmpty)
-        #expect(icon)
-        #expect(catalog.status == 0 && darkAndLight)
     }
 }
 
@@ -272,10 +123,6 @@ enum ClickURL {
 
     /// The one integer `query` reads.
     private static func nid(_ query: String, store: String) throws -> Int64 {
-        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", store, query])
-        guard let value = Int64(outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw AgentRigError.tool("no nid for \(query)")
-        }
-        return value
+        try StoreToolRead.integer(query, in: store)
     }
 }

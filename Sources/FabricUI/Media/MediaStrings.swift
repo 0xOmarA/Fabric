@@ -60,6 +60,8 @@ nonisolated enum MediaStrings {
     static var kindFile: String { L10n.mediaKindFile() }
     /// The text when a file could not be opened and nothing more is known.
     static var openFailed: String { L10n.mediaOpenFailed() }
+    /// A file that is web content, which no viewer is given.
+    static var openWebContent: String { L10n.mediaOpenWebContent() }
     /// The text when the message names no file to open.
     static var openNoFile: String { L10n.mediaOpenNoFile() }
     /// The text when the download failed on the network.
@@ -74,4 +76,47 @@ nonisolated enum MediaStrings {
     static var openCannotDecrypt: String { L10n.mediaOpenCannotDecrypt() }
     /// The text when Fabric cannot store the file.
     static var openStorage: String { L10n.mediaOpenStorage() }
+
+    /// The media viewer's Save….
+    static var viewerSave: String { L10n.mediaViewerSave() }
+    /// The media viewer's Copy.
+    static var viewerCopy: String { L10n.mediaViewerCopy() }
+    /// The media viewer's Share.
+    static var viewerShare: String { L10n.mediaViewerShare() }
+    /// The media viewer's More.
+    static var viewerMore: String { L10n.mediaViewerMore() }
+    /// The media viewer's Close.
+    static var viewerClose: String { L10n.mediaViewerClose() }
+    /// The media viewer's older picture.
+    static var viewerPrevious: String { L10n.mediaViewerPrevious() }
+    /// The media viewer's newer picture.
+    static var viewerNext: String { L10n.mediaViewerNext() }
+    /// Zoom In.
+    static var viewerZoomIn: String { L10n.mediaViewerZoomIn() }
+    /// Zoom Out.
+    static var viewerZoomOut: String { L10n.mediaViewerZoomOut() }
+    /// Actual Size.
+    static var viewerActualSize: String { L10n.mediaViewerActualSize() }
+    /// Zoom to Fit.
+    static var viewerZoomToFit: String { L10n.mediaViewerZoomToFit() }
+    /// Show in Conversation.
+    static var viewerShowInConversation: String { L10n.mediaViewerShowInConversation() }
+    /// Open in Preview.
+    static var viewerOpenInPreview: String { L10n.mediaViewerOpenInPreview() }
+    /// Open in QuickTime Player.
+    static var viewerOpenInQuickTime: String { L10n.mediaViewerOpenInQuickTime() }
+    /// Try Again.
+    static var viewerTryAgain: String { L10n.mediaViewerTryAgain() }
+    /// The failure line of a picture.
+    static var viewerFailedPicture: String { L10n.mediaViewerFailedPicture() }
+    /// The failure line of a video.
+    static var viewerFailedVideo: String { L10n.mediaViewerFailedVideo() }
+    /// The loading bar's VoiceOver name.
+    static var viewerLoading: String { L10n.mediaViewerLoading() }
+    /// A fitted picture, for VoiceOver.
+    static var viewerFitted: String { L10n.mediaViewerFitted() }
+    /// Why Save, Copy and Share wait.
+    static var viewerAvailableAfterDownload: String { L10n.mediaViewerAvailableAfterDownload() }
+    /// File > Close Window's title while the viewer shows.
+    static var viewerCloseViewer: String { L10n.mediaViewerCloseViewer() }
 }

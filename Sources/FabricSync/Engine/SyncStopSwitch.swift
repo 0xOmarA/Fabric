@@ -23,6 +23,10 @@ package final class SyncStopSwitch: Sendable {
     private let state = Mutex(SyncStopState.running)
     /// Notified by every request, so the engine's waits for a stop are tracked waits (backbone 3.7, CR-W13-37).
     private let requested = WakeSignal()
+    /// How many retries the runtime asked for (`retrySoon()`).
+    private let retries = Mutex(0)
+    /// Notified by every stop request and every retry request: what a wait that a retry request ends waits on.
+    private let stopOrRetry = WakeSignal()
 
     /// A switch with no stop requested.
     package init() {}
@@ -39,6 +43,21 @@ package final class SyncStopSwitch: Sendable {
             }
         }
         requested.notify()
+        stopOrRetry.notify()
+    }
+
+    /// Asks the engine and the bootstrap job to try again now: the network path returned or changed, the Mac woke, or
+    /// the person acted (brought Fabric forward). Each admits at most one such request per
+    /// `RetryPolicy.attemptResetInterval` (`RecoveryResets`): an admitted one ends its pause after connection failures
+    /// (the bootstrap's after any failed chunk) and starts its count again; other waits are unchanged.
+    package func retrySoon() {
+        retries.withLock { $0 += 1 }
+        stopOrRetry.notify()
+    }
+
+    /// How many retries the runtime asked for so far.
+    var retryRequests: Int {
+        retries.withLock { $0 }
     }
 
     /// Whether a stop is requested, and why.
@@ -65,6 +84,19 @@ package final class SyncStopSwitch: Sendable {
             return .signalled
         }
         return await clock.wait(for: delay, or: requested, since: generation)
+    }
+
+    /// Waits until `deadline` on `clock`, or until a stop or a retry later than the `seen`th is requested, whichever
+    /// comes first, as one tracked race; `.cancelled` when the calling task was cancelled.
+    func sleep(until deadline: ClockReading, on clock: OpenedClock, retriesAfter seen: Int) async -> TimedWake {
+        let generation = stopOrRetry.generation
+        if case .stopping = current {
+            return .signalled
+        }
+        if retryRequests != seen {
+            return .signalled
+        }
+        return await clock.wait(until: deadline, or: stopOrRetry, since: generation)
     }
 }
 

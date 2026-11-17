@@ -286,8 +286,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.onSelectionKey = { [weak self] key in
             self?.selectionKey(key) ?? false
         }
-        environment.media?.onImage = { [weak self] row, image in
-            self?.imageArrived(image, for: row)
+        environment.media?.onTile = { [weak self] row, tile in
+            self?.tileArrived(tile, for: row)
         }
         environment.people?.onPhoto = { [weak self] photo in
             self?.photoArrived(photo)
@@ -529,6 +529,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
             if let pendingOriginal {
                 seekOriginal(pendingOriginal, asked: .again)
             }
+            // A window that grew through stored rows that draw nothing changes no row either: the list asks beyond it
+            // again, until it draws rows or the store holds no more (`TimelineModel.loadOlder()`).
+            askForHistory()
             return
         }
         apply(target, context: context, width: width, model: model)
@@ -702,7 +705,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
-            previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale)
+            previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale, columnWidth: CGFloat(width.points),
+            tile: mediaTile(of: item))
     }
 
     /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).
@@ -916,11 +920,27 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// Hands a decoded image to its row's view, when loaded.
-    private func imageArrived(_ image: CGImage, for row: TimelineRowID) {
+    private func tileArrived(_ tile: MediaTileState, for row: TimelineRowID) {
         guard let index = index(of: row), let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else {
             return
         }
-        view.showImage(image)
+        view.showTile(MediaTileShown(tile, preview: mediaPreview(of: displayed[index])))
+    }
+
+    /// The blurred preview `item`'s picture message carries, when it is one and carries one.
+    func mediaPreview(of item: TimelineItem) -> CGImage? {
+        guard let media = environment.media, case .media(let message) = item.content else {
+            return nil
+        }
+        return media.preview(for: item.id, of: message)
+    }
+
+    /// What `item`'s picture tile shows now: the picture, the preview, Load, or why not.
+    func mediaTile(of item: TimelineItem) -> MediaTileShown? {
+        guard let media = environment.media, case .media = item.content else {
+            return nil
+        }
+        return MediaTileShown(media.tile(for: item.id), preview: mediaPreview(of: item))
     }
 
     /// The clip view scrolled: visibility, history, preparation and media follow the viewport, and the sticky date pill.
@@ -1262,6 +1282,7 @@ nonisolated enum TimelineFocus: Equatable {
 nonisolated enum AskedAt: Equatable {
     /// Never.
     case never
-    /// At this revision of the shown rows.
-    case revision(UInt64)
+    /// At this revision of the shown rows and this read of the model's window (`TimelineModel.windowReads`): a window
+    /// read again that draws the same rows (it grew through rows that draw nothing) may be asked beyond again.
+    case update(rows: UInt64, window: UInt64)
 }

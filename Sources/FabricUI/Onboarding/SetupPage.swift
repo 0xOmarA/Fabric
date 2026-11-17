@@ -374,6 +374,8 @@ nonisolated package enum SetupNotice: Sendable, Equatable {
     case weather(String, [SetupLink])
     /// A compact warning banner with its buttons on a row under it (`confirmingServer`).
     case callout(String, [SetupLink])
+    /// Something finished: the words in `metaText`, with no spinner ("Saved to Fabric Recovery Key.txt.").
+    case done(String)
 
     /// Whether this is a refusal of input, the only notice drawn in `inputError` (3.22.13, rubric 3.22.b).
     package var isRefusalOfInput: Bool {
@@ -386,7 +388,7 @@ nonisolated package enum SetupNotice: Sendable, Equatable {
     /// The sentence.
     package var sentence: String {
         switch self {
-        case .status(let text), .refusal(let text), .weather(let text, _), .callout(let text, _): text
+        case .status(let text), .refusal(let text), .weather(let text, _), .callout(let text, _), .done(let text): text
         }
     }
 }

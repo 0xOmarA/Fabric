@@ -342,7 +342,7 @@ struct SlackTranscriptTests {
         let topic = TimelineItem(
             id: .item(.event(try EventId("$topic"))), content: .stateChange(StateChangeItem(header: try Self.header("$topic"), change: .topic(UserText("Launch week")))))
         let run = TimelineItem(id: .readMarker, content: .collapsedRun(CollapsedRun(changes: [], hiddenEvents: 2, time: "9:00 AM")))
-        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
         let width = try LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: Self.width)))
         let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: 52))
         let handler = QuietRowHandler()

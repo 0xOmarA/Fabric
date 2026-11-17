@@ -2,6 +2,7 @@ package import AppKit
 package import FabricPresentation
 package import FabricRichText
 package import FabricCore
+package import FabricSync
 internal import FabricPlatform
 
 /// One composer (main, thread or edit; ES 1.8.6): the text view, its model, its draft, its autocomplete and its
@@ -46,6 +47,9 @@ package final class ComposerController: NSObject {
     package weak var window: NSWindow?
     /// The notice shown, if any.
     package private(set) var notice: ComposerNotice?
+    /// Whether the text changed since the draft was read, saved or sent: only then does letting go of the composer hand
+    /// its text to the drafts (`keepDraftNow()`).
+    var draftChanged = false
     /// Called when Return or Save would send an edit whose text was emptied: the edit's owner asks whether to delete the
     /// message, as Slack does, instead of sending an empty replacement.
     package var emptiedEdit: @MainActor () -> Void = {}
@@ -56,6 +60,10 @@ package final class ComposerController: NSObject {
     /// Counts every change of `attachments`, so a view rebuilds its chips only when they changed, without comparing
     /// pasted images' bytes on each keystroke.
     package private(set) var attachmentsRevision = 0
+    /// The poll the poll editor is writing (DESIGN C44), while the composer is the poll editor; the question is the text.
+    package internal(set) var pollDraft: ComposerPollDraft?
+    /// Whether a poll this composer started is being recorded, so a second press does not start it twice.
+    var startingPoll = false
 
     /// Which draft this composer keeps; none for New Message's composer before its conversation exists, which keeps its
     /// text only while the pane shows.
@@ -95,6 +103,9 @@ package final class ComposerController: NSObject {
     private var pastedChangeCounts: Set<Int> = []
     /// A document to put back once the input method finishes its composition.
     var pendingRestore: PendingRestore = .none
+    /// Whether the person changed this composer's text (typed, pasted, sent and so emptied it): a saved draft whose read
+    /// lands after that is not put back (`restoreDraft()`), so a message just sent never comes back as a draft.
+    var changedByPerson = false
     /// The edits in place made from this composer that are still alive (`makeEditor(for:)`), whose suggestions go with
     /// this composer's (`dismissSuggestions()`).
     private let editors = NSHashTable<ComposerController>.weakObjects()
@@ -128,6 +139,11 @@ package final class ComposerController: NSObject {
         textView.delegate = self
         autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
         autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
+    }
+
+    /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go.
+    isolated deinit {
+        keepDraftNow()
     }
 
     /// Starts a reply to `event`, in the main timeline or within the composer's own thread. A reply in any other thread
@@ -220,6 +236,8 @@ package final class ComposerController: NSObject {
             return
         }
         attachments.remove(at: index)
+        // The pasteboard's content may be pasted again now: the chip it made is gone.
+        pastedChangeCounts.removeAll()
         host?.composerAttachmentsChanged(self)
         stateChanged()
     }
@@ -326,7 +344,7 @@ extension ComposerController: ComposerTextViewActions {
     /// Whether a reply, an edit or a thread started from the main timeline is active: anything but the composer's
     /// resting mode, which Escape returns to.
     package var replyState: ReplyState {
-        model.mode == model.restingMode ? .none : .replyingOrEditing
+        model.mode == model.restingMode && pollDraft == nil ? .none : .replyingOrEditing
     }
 
     /// Sends.
@@ -345,6 +363,11 @@ extension ComposerController: ComposerTextViewActions {
     /// Escape: cancels a reply or an edit; an edit's text leaves the composer with it, and its suggestions panel with
     /// the text.
     package func composerShouldCancelReplyOrEdit(_ view: ComposerTextView) {
+        // The reply row goes before the poll editor (DESIGN 3.11.12's Escape order).
+        if model.mode == model.restingMode, pollDraft != nil {
+            cancelPoll()
+            return
+        }
         if case .edit = model.mode {
             autocomplete.dismiss()
             textView.clear()
@@ -371,6 +394,7 @@ extension ComposerController: ComposerTextViewActions {
     /// A committed change: a waiting restore, the notice goes (the user edited the text it refers to, DESIGN.md 3.11.8),
     /// autocomplete, composing signals and the draft save.
     package func composerDidCommitChange(_ view: ComposerTextView) {
+        changedByPerson = true
         applyPendingRestore()
         if notice != nil {
             notice = nil
@@ -395,6 +419,8 @@ extension ComposerController: ComposerTextViewActions {
             return []
         }
         attachments = []
+        // Sent or taken: the same pasteboard content may be pasted again as a new chip.
+        pastedChangeCounts.removeAll()
         host?.composerAttachmentsChanged(self)
         stateChanged()
         return taken
@@ -488,6 +514,15 @@ package protocol ComposerStateObserving: AnyObject {
     func composerStateChanged(_ composer: ComposerController)
     /// The composer's glass on screen, which the autocomplete panel sits above; `nil` while it is not in a window.
     func composerFrameOnScreen() -> NSRect?
+    /// Return or Send in the poll editor asked to start `poll`; the composer stays the editor until `pollStarted()`.
+    func composer(_ composer: ComposerController, startsPoll poll: PollStartDraft)
+}
+
+extension ComposerStateObserving {
+    /// An observer that starts no polls ends the attempt at once, leaving the editor as it is.
+    package func composer(_ composer: ComposerController, startsPoll poll: PollStartDraft) {
+        composer.pollNotStarted()
+    }
 }
 
 /// A document waiting to be put back into the composer.

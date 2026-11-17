@@ -46,6 +46,10 @@ package struct FirstMessageSends: Sendable {
         guard case .inserted(let inserted) = try creator.insert(new, in: &txn) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a first message's send intent ID already exists"))
         }
+        // The message keeps the hour of the person's act: the chat's creation or the join that carried it.
+        if case .intent(let creating, _) = txn.origin {
+            try creator.inheritBound(of: creating, to: inserted, in: &txn)
+        }
         try OutgoingRows.insert(
             NewOutgoing(
                 transaction: message.transaction, intent: inserted, room: room, laneSequence: try LanePosition.of(inserted, in: txn), kind: .message,

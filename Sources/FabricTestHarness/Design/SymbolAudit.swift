@@ -34,11 +34,11 @@ package enum SymbolAudit {
     /// The symbol names DESIGN.md 2.8's Symbol column lists, spelled as the table spells them. Kept equal to the table
     /// by `symbolTableMatchesDesignSectionTwoEight`, so the audit and the design cannot disagree on a symbol.
     package static let documented: Set<String> = [
-        "app.connected.to.app.below.fill", "archivebox", "arrow.down.right.and.arrow.up.left.rectangle", "arrow.up.forward.square",
-        "arrow.up.left.and.arrow.down.right.rectangle", "square", "chevron.up", "display", "headphones", "paperplane", "arrow.clockwise", "arrow.left", "arrow.right",
+        "archivebox", "arrow.down.right.and.arrow.up.left.rectangle", "arrow.up.forward.square", "point.3.connected.trianglepath.dotted",
+        "arrow.up.left.and.arrow.down.right.rectangle", "arrow.up.left.and.arrow.down.right", "arrow.down.right.and.arrow.up.left", "minus.magnifyingglass", "plus.magnifyingglass", "square", "chevron.up", "display", "headphones", "paperplane", "arrow.clockwise", "arrow.left", "arrow.right",
         "arrow.down", "arrow.down.to.line", "questionmark.circle",
         "arrow.up", "arrow.up.circle", "arrow.up.forward.app", "arrow.uturn.backward",
-        "arrowshape.turn.up.left", "arrowshape.turn.up.right", "at", "bell", "bell.and.waves.left.and.right", "bell.badge", "bell.fill", "bell.slash",
+        "arrowshape.turn.up.left", "arrowshape.turn.up.right", "at", "at.circle", "at.circle.fill", "bell", "bell.and.waves.left.and.right", "bell.badge", "bell.fill", "bell.slash",
         "bell.slash.fill", "bold", "bubble.left", "bubble.left.and.bubble.right",
         "bubble.left.and.text.bubble.right", "bubble.left.and.text.bubble.right.fill", "calendar", "car",
         "chart.bar.xaxis", "checkmark", "checkmark.circle.fill", "checkmark.seal.fill", "checkmark.shield",

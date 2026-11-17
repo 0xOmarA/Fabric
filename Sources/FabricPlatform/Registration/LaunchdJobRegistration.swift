@@ -86,6 +86,7 @@ package struct LaunchdJobRegistration: AgentRegistration {
     /// The suite settings the job's agent needs from the launch that registers it.
     package static let forwardedVariables = [
         "FABRIC_DATA_ROOT", "FABRIC_KEYCHAIN_RUN", AgentJobChoice.variable, WindowScreenRequest.variable, LaunchctlExecutor.variable,
+        SuiteSystemEvents.variable,
     ]
 
     /// The job's label.

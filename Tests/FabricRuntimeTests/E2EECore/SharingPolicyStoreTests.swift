@@ -37,7 +37,7 @@ struct SharingPolicyStoreTests {
         // Assert
         #expect(before == SharingPolicySettings(account: .notChosen, room: .inheritsAccount))
         #expect(read == SharingPolicy.allCases.map { SharingPolicySettings(account: .chosen($0), room: .overrides($0)) })
-        #expect(cleared == SharingPolicySettings(account: .chosen(.verifiedUsersOnly), room: .inheritsAccount))
+        #expect(cleared == SharingPolicySettings(account: .chosen(.allDevices), room: .inheritsAccount))
     }
 
     /// A stored code no build defines makes the account's choice, and a room's override, a store fault.

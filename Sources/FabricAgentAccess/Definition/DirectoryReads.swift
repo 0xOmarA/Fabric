@@ -3,6 +3,7 @@ package import FabricAPI
 package import FabricCore
 internal import FabricE2EE
 package import FabricMCP
+package import FabricProtocol
 package import FabricRuntime
 package import FabricSearch
 internal import FabricStore
@@ -52,10 +53,16 @@ package struct DirectoryReads: Sendable {
     private let time: TimeSource
     /// Which servers the reads may make the homeserver contact.
     private let reach: DirectoryReach
+    /// A member's or a guest's account, which chooses its media endpoints (ES 1.2.7).
+    private let access: AccountAccess
 
-    /// The reads of `user`'s account `account` on `device`, through the senders `source` hands out, timed on `time`,
-    /// reaching the servers `reach` allows.
-    package init(account: AccountKey, user: UserId, device: DeviceId, source: any DirectorySource, time: TimeSource, reach: DirectoryReach) {
+    /// The reads of `user`'s account `account` on `device`, a member's unless `access` says otherwise, through the senders
+    /// `source` hands out, timed on `time`, reaching the servers `reach` allows.
+    package init(
+        account: AccountKey, user: UserId, device: DeviceId, source: any DirectorySource, time: TimeSource, reach: DirectoryReach,
+        access: AccountAccess = .member
+    ) {
+        self.access = access
         self.account = account
         self.user = user
         self.device = device
@@ -190,6 +197,58 @@ package struct DirectoryReads: Sendable {
             } catch {
                 throw ToolError(directory: error, server: server, notFound: .conversationNotFound)
             }
+        }
+    }
+
+    /// The bound of an attachment read (agent access 9): one file of at most 4 MiB.
+    package static let attachmentDeadline: Duration = .seconds(60)
+
+    /// The plaintext of the attachment at `media` (agent access 9): fetched with the account's credentials from the
+    /// media endpoints its recorded server facts imply, an encrypted file decrypted in memory only after its hash
+    /// matched, nothing written to a file (`AttachmentReads`). A file the server no longer holds is `event_not_found`;
+    /// one larger than 4 MiB is `too_large` with its size; a file whose ciphertext does not match the event's hash, or
+    /// whose encryption Fabric does not open, is an `internal_fault`, never bytes.
+    ///
+    /// Under `ownServerOnly`, a file whose `mxc` address is on another server is `other_server_not_allowed` before
+    /// anything is sent (A9, 6.2's table): the homeserver would fetch it from that server unless it holds it already,
+    /// which tells that server the message was read, and nothing tells Fabric whether it holds it (authenticated media
+    /// has no cache-only read). A file on the user's own server is read as before.
+    package func attachment(_ media: MediaSource) async throws(ToolError) -> AttachmentBytes {
+        if case .ownServerOnly = reach, Self.server(of: media) != user.server {
+            throw .otherServerNotAllowed
+        }
+        let account = account
+        let access = access
+        let readers: any AccountReaders = source
+        let server = user.server
+        return try await within(Self.attachmentDeadline, naming: server) { sender throws(ToolError) in
+            let reads = AttachmentReads(sender: sender, scope: .account(account)) {
+                guard case .readers(let pool) = await readers.readers(for: account),
+                    let facts = try? await pool.read({ snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }).value
+                else {
+                    return .unknown
+                }
+                return facts.mediaEndpointGeneration(for: access)
+            }
+            do throws(AttachmentReadFailure) {
+                return try await reads.read(media, trace: .random())
+            } catch {
+                switch error {
+                case .network(let failure): throw ToolError(directory: failure, server: server, notFound: .eventNotFound)
+                case .tooLarge(let bytes): throw .attachmentTooLarge(bytes: bytes)
+                case .tampered: throw .internalFault(FaultReference.logged("an attachment's ciphertext did not match its hash"))
+                case .unsupported: throw .internalFault(FaultReference.logged("an attachment's encryption is not one Fabric opens"))
+                case .unreadable: throw .internalFault(FaultReference.logged("an attachment's bytes could not be read"))
+                }
+            }
+        }
+    }
+
+    /// The server that holds the file `media` names.
+    private static func server(of media: MediaSource) -> ServerName {
+        switch media {
+        case .plain(let uri): uri.server
+        case .encrypted(let file): file.url.server
         }
     }
 

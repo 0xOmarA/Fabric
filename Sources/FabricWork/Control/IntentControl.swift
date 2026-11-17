@@ -108,7 +108,30 @@ package struct IntentControl: Sendable {
             break
         }
         try txn.execute(IntentStateStatement.reopen, id.bytes, effect: IntentWrites.visibleEffect(header.lane))
+        if case .known(let registered, _) = kinds.compatibility(of: header), registered.behaviour.connectivityBound(on: header.laneKind) != nil {
+            // Send Now gives the person's send a new bound from now; without the import's clock the engine starts it.
+            if let now = IntentWallTime.reading {
+                try IntentBound.set(.act(at: now), for: id, in: &txn)
+            } else {
+                try IntentBound.forget(id, in: &txn)
+            }
+        }
         return .reopened
+    }
+
+    /// Holds a pending intent of a kind with a connectivity bound for the person (`ParkReason.noConnection`): it waited
+    /// for a connection past its bound. Its transmission marker stays, so a Delete Message afterwards still knows whether
+    /// anything of it left (`cancel`). Answers whether it held it; an intent that moved on, ended or belongs to another
+    /// build is left as it is.
+    package func hold(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .found(let header) = try IntentRecords.header(of: id, in: txn), case .pending = header.state,
+            case .known(let registered, _) = kinds.compatibility(of: header),
+            registered.behaviour.connectivityBound(on: header.laneKind) != nil
+        else {
+            return false
+        }
+        try IntentWrites.hold(header, in: &txn)
+        return true
     }
 
     /// Rewrites the payload of an intent that has no frozen bytes; the lane cannot change.

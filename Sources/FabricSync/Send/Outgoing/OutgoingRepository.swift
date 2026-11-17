@@ -123,6 +123,8 @@ package struct OutgoingItem: Sendable, Equatable {
     package let queue: OutgoingQueueState
     /// Which source the item came from.
     package let source: OutgoingSource
+    /// Whether Delete can still take it back with nothing reaching the server: an item not imported yet always can.
+    package var withdrawal = OutgoingWithdrawal.possible
 
     /// The item of a submission or an inbox row: queued.
     init(submitted send: SendRoomEventCommand, source: OutgoingSource) {
@@ -161,11 +163,14 @@ package struct OutgoingItem: Sendable, Equatable {
         target = record.target
         thread = record.thread
         phase = record.phase
-        queue =
-            switch try IntentRecords.header(of: record.intent, in: snapshot) {
-            case .noRow: .finished
-            case .found(let header): OutgoingQueueState(header, lastFailure: try IntentRecords.lastFailure(of: record.intent, in: snapshot))
-            }
+        switch try IntentRecords.header(of: record.intent, in: snapshot) {
+        case .noRow:
+            queue = .finished
+            withdrawal = .tooLate
+        case .found(let header):
+            queue = OutgoingQueueState(header, lastFailure: try IntentRecords.lastFailure(of: record.intent, in: snapshot))
+            withdrawal = try OutgoingWithdrawal.of(header, in: snapshot)
+        }
         source = .store
     }
 

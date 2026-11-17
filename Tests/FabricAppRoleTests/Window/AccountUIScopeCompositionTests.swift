@@ -34,7 +34,7 @@ struct AccountUIScopeCompositionTests {
     @Test func everyKindOfAccountUIOfALeavingAccountGoesAndTheOtherAccountsStays() async throws {
         // Arrange
         let others = WindowAccountSwitchTests.others
-        let kept = SignedOutAccountCompositionTests.image("$kept:fabric.test", media: "kept", in: try RoomId("!room0:fabric.test"))
+        let kept = SignedOutAccountCompositionTests.file("$kept:fabric.test", media: "kept", in: try RoomId("!room0:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: [kept]) { scene, _ in
             let second = try await scene.signInSecondAccount()
             try await scene.join(
@@ -43,7 +43,7 @@ struct AccountUIScopeCompositionTests {
             try await scene.sync(
                 [
                     .text("$a-text:fabric.test", in: others[0], body: "for the second account", at: 1_700_000_200_000),
-                    SignedOutAccountCompositionTests.image("$a-image:fabric.test", media: "shown", in: others[0]),
+                    SignedOutAccountCompositionTests.file("$a-image:fabric.test", media: "shown", in: others[0]),
                 ], in: second.key)
             try await VerificationCompositionTests.placeRequest(in: scene, account: second)
             SignedOutAccountCompositionTests.answerDownloads(of: "kept", on: scene.transport)
@@ -516,8 +516,9 @@ struct AccountUIScopeCompositionTests {
 
     /// Two navigations open the second account at once; the one whose surface opened second keeps its session and
     /// shows it, and the account is removed while the other closes its surface: that open hands back no session (the
-    /// one it found was dropped meanwhile), so its navigation is refused and nothing of the account is shown; the
-    /// window shows the first account, with one surface and one set of helpers.
+    /// one it found was dropped meanwhile), and its navigation, older than the one that showed the account, lands nowhere
+    /// and says nothing; nothing of the account is shown, and the window shows the first account, with one surface and
+    /// one set of helpers.
     @Test func anOpenThatLostHandsBackNoSessionDroppedWhileItsSurfaceClosed() async throws {
         // Arrange
         let open = try await WindowAccountSwitchTests.launch()
@@ -554,7 +555,7 @@ struct AccountUIScopeCompositionTests {
         try await SignedOutAccountCompositionTests.retireTheSecondAccount(in: open)
         await open.scene.settle { window.session?.surface.key == open.account.key }
         closing.release()
-        await open.scene.settle { window.statistics.signedOutRefusals == 1 }
+        await open.scene.settle { closing.waiting == 0 }
         await open.commandsSettled()
         await open.scene.settle { surfaces.current == 1 && helpers.current == 1 }
         let after = (
@@ -569,7 +570,8 @@ struct AccountUIScopeCompositionTests {
         #expect(after.2 == [open.account.key])
         #expect(after.3 == 1)
         #expect(after.4 == 1)
-        #expect(after.5 == [AppCopy.accountNotSignedIn])
+        #expect(after.5 == [])
+        #expect(window.statistics.signedOutRefusals == 0)
     }
 
     /// The question Send Anyway asks about `name`, a verified person whose identity changed.

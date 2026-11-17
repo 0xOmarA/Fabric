@@ -97,6 +97,9 @@ enum FixtureInsert: StoreStatement, CaseIterable {
     case intent
     /// `job_mark`.
     case jobMark
+    /// `intent_bound` (work version 5): the sample intent was made 2026-11-15 00:00 UTC and had waited ten minutes at its
+    /// mark, in a boot whose continuous clock read 5,000 s then.
+    case intentBound
 
     /// No parameters: the rows are literals.
     typealias Bindings = NoBindings
@@ -110,7 +113,7 @@ enum FixtureInsert: StoreStatement, CaseIterable {
             .receipt, .accountData, .summaries, .unread, .listEntries:
             .sync
         case .searchDoc, .searchTokens, .searchCoverage, .roomDirectory: .search
-        case .intent, .jobMark: SchemaModuleID("work")
+        case .intent, .jobMark, .intentBound: SchemaModuleID("work")
         }
     }
 
@@ -205,6 +208,11 @@ enum FixtureInsert: StoreStatement, CaseIterable {
             """
         case .jobMark:
             "INSERT INTO job_mark VALUES ('fixtureJob', x'01', 2)"
+        case .intentBound:
+            """
+            INSERT INTO intent_bound (intent_id, since_ms, waited_ms, boot, mono_ms, read_ms)
+            VALUES (x'000102030405060708090A0B0C0D0E0F', 1794700800000, 600000, x'0F0E0D0C0B0A09080706050403020100', 5000000, 1794701400000)
+            """
         }
     }
 }

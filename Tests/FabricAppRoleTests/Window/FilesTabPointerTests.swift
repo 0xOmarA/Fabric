@@ -218,8 +218,9 @@ struct FilesTabPointerTests {
     }
 
     /// ⋯'s menu, the item's own menu (a secondary click) and its VoiceOver actions hold the same items: for a photo
-    /// Open in Quick Look, Save…, Copy Image, Copy Link, Forward… (a conversation qualifies) and Show in Conversation;
-    /// for a document the same without Copy Image. Open in Quick Look opens the tab's items from that one.
+    /// Save…, Copy Image, Copy Link, Forward… (a conversation qualifies), Share and Show in Conversation, and no Open in
+    /// Quick Look (a photo opens in the media viewer, DESIGN.md C71); for a document Open in Quick Look first and no Copy
+    /// Image. A document's Open in Quick Look opens the tab's documents from that one.
     @Test func mediaMenuOffersCopyImageOnlyForAnImage() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: FilesTabCompositionTests.media)
@@ -238,14 +239,15 @@ struct FilesTabPointerTests {
         let photoView = try #require(tab.itemView(of: photo.id))
         let secondaryClick = photoView.menu?.items.map(\.title)
         let voiceOver = photoView.accessibilityCustomActions()?.map(\.name)
-        let quickLook = try #require(photoMenu.items.first)
-        tab.mediaMenuChosen(quickLook)
-        await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
-        let series = window.statistics.quickLookSeries.first
         tab.choose(FilesTabSegment.documents)
         await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
         let document = try #require(tab.shownEntries.first)
-        let documentItems = tab.mediaMenu(for: document).items.map(\.title)
+        let documentMenu = tab.mediaMenu(for: document)
+        let documentItems = documentMenu.items.map(\.title)
+        let quickLook = try #require(documentMenu.items.first)
+        tab.mediaMenuChosen(quickLook)
+        await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
+        let series = window.statistics.quickLookSeries.first
         await open.close()
 
         // Assert
@@ -253,12 +255,14 @@ struct FilesTabPointerTests {
             L10n.filesTabOpenInQuickLook(), L10n.filesTabSave(), L10n.filesTabCopyImage(), L10n.actionCopyLink(), L10n.actionsMenuForward(),
             L10n.filesTabShowInConversation(),
         ]
-        #expect(photoItems == every)
-        #expect(secondaryClick == every)
-        #expect(voiceOver == every)
-        #expect(documentItems == every.filter { $0 != L10n.filesTabCopyImage() })
-        #expect(series?.entries.map(\.id.rawValue) == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test"])
-        #expect(series.map { $0.entries[$0.index].id } == photo.id)
+        let menu = Array(every.dropLast()) + [StandInSharing.title, L10n.filesTabShowInConversation()]
+        let photoMenuItems = menu.filter { $0 != L10n.filesTabOpenInQuickLook() }
+        #expect(photoItems == photoMenuItems)
+        #expect(secondaryClick == photoMenuItems)
+        #expect(voiceOver == every.filter { $0 != L10n.filesTabOpenInQuickLook() })
+        #expect(documentItems == menu.filter { $0 != L10n.filesTabCopyImage() })
+        #expect(series?.entries.map(\.id.rawValue) == ["$report:fabric.test"])
+        #expect(series?.index == 0)
     }
 
     /// The selected tile draws a 1.5 pt `accent` edge while the grid holds the keyboard focus and a 1.5 pt `metaText`

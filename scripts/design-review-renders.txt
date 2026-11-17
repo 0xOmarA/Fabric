@@ -1,0 +1,67 @@
+# The review renders of the assembled window (scripts/design-renders.sh): the render suites the review runs, and the
+# screens a review must find in the run's folder, each in light and in dark (scripts/design-render-index.py lists every
+# picture in the folder's index.md and fails the run when a screen below has no picture in either appearance).
+#
+#   suite <Suite>                              a suite of FabricDesignTests the review runs (in its shard of
+#                                              scripts/design-shards.txt)
+#   screen <glob>[,<glob>...] <description>    a screen: the pictures whose path in the run folder
+#                                              (`<surface>/<file>.png`) matches a glob, and what the index calls it
+#   screen-light <glob>[,<glob>...] <desc.>    a screen judged in light only (Slack's captures of it are light)
+#
+# A screen added here needs a render that writes it; a suite added here needs a shard.
+
+suite ShellRenders
+suite AssembledWindowRenders
+suite SlackReplicaRenders
+suite SidebarRenders
+suite RailPreviewRenders
+suite SearchRenders
+suite DetailsRenders
+suite PeopleReplicaRenders
+suite PinsTabRenders
+suite FilesTabRenders
+suite MediaViewerRenders
+suite SettingsRenders
+suite SettingsReplicaRenders
+suite SettingsSheetRenders
+suite SecuritySettingsRenders
+suite CallWindowRenders
+suite CallCorpusRenders
+suite CallReplicaRenders
+suite FormsRenders
+suite FormsReplicaRenders
+suite HealthRenders
+suite AuthenticationDialogRenders
+suite ActionsRenders
+suite SendStatesRenders
+suite ThreadImageFitRenders
+suite ComposerRenders
+suite SignInReplicaRenders
+
+screen s3/shell-design-review.*.standard.760x480.png The main window at the smallest size (760 x 480)
+screen s3/shell-design-review.*.standard.1440x900.png,s3/assembled-design-review.*,s3/assembled-alice-direct.*,s3/assembled-composer-text.* The main window at the default size (1440 x 900)
+screen s3/shell-design-review.*.standard.1680x1050.png The main window at a large size (1680 x 1050)
+screen s3/assembled-design-review-thread.*,s9/thread-card.*,s3/shell-right-card.*,replica/gallery-channel-thread.* A thread open beside the conversation
+screen s9/thread-image-fit.*,s9/thread-image-fit-narrowest.* Pictures, a file and code in the thread card at its opening width and at its narrowest (320 pt)
+screen s4-search/results-*,people-replica/gallery-search.* Search with results
+screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.*,people-replica/slack-039-about.*,people-replica/slack-043-settings.* The details panel: About and Settings tabs
+screen s3/design-review-pins.*,s3/design-review-files-*.* The details tabs in the header: Pins and Files
+screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/video.* The media viewer over the window: fitted, zoomed, loading, failed and a video (C71)
+screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
+screen s13/person-*,people-replica/slack-024-profile-card.*,people-replica/gallery-profile.* A profile (panel, page and card)
+screen s24/*,s24-replica/* Every Settings pane
+screen s25/ring-*,s25/row23-ben-ringing.*,replica/replica-invitation.* The call ringing
+screen s25/video-connected.*,s25/audio-connected.*,s25/row23-call-window.*,replica/replica-huddle-window.*,replica/replica-mini-window-connected.* The call window live
+screen s25/ended.*,s25/ended-call-back.* The call window ended
+screen s25/row23-alice-call.*,replica/replica-mini-window.* The docked call bar in the main window
+screen s15/*,s17/*,s17-replica/*,s18/*,s24-sheets/*,s22-dialogs/*,s8/delete-modal.* Each sheet
+screen s30/*,s24-failures/*,s20/* Each alert and notice
+screen s8/hover-bar.*,s8/reactions-and-replies.* The hover bar on a message
+screen s8/menu-own.*,s8/menu-others.* A message's menu
+screen s11/emoji-picker*,s8/emoji-picker.* The emoji picker
+screen s4/narrowest-long-names.* The list pane at its narrowest (200 pt), with long names
+screen s4/long-names.* The list pane with long names at its default width
+screen s4/home*,s4/dms.*,s4/space.*,s3/rail-* The list pane and the rail
+screen s11/* The message box
+screen replica/owner-01-dm-messages.*,replica/owner-02-dm-composer.* The owner's two Slack pictures side by side
+screen-light signin-replica/* Sign-in and first run beside Slack (light only, as Slack's captures)

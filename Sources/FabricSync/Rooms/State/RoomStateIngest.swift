@@ -81,6 +81,9 @@ package struct RoomStateIngest: Sendable {
             if case .needed = try awaitRefresh(lagging: lagging, section: delta.section, context: context, in: &txn) {
                 refresh = .needed
             }
+            if case .needed = try refreshOtherState(sections, section: delta.section, context: context, in: txn) {
+                refresh = .needed
+            }
             try RoomMetaStore.touch(nid: nid, commit: commit, in: &txn)
         }
         return RoomStateOutcome(
@@ -297,6 +300,23 @@ package struct RoomStateIngest: Sendable {
         }
         try RoomMetaStore.updateStateCoverage(.stale(.laggingStateAfter, since: context.commit), room: context.room, nid: context.nid, in: &txn)
         return .needed
+    }
+
+    /// Asks for a joined room's state refresh when its `state_after` lacks a later event its own timeline carries for a
+    /// key that does not decide who gets the room's keys (`StateSections.otherStateOutsideBlock`, DC 6.10), unless the
+    /// stored key holds the event: the block stays the room's state, as for the key-deciding ones (`awaitRefresh`), and
+    /// `GET /state` reads the state the server settled on. The state coverage is left as it is, so no send waits.
+    private func refreshOtherState(_ sections: StateSections, section: MembershipSection, context: StateWriteContext, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> StateRefreshNeed
+    {
+        guard case .join = section, case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn), case .joined = meta.ownMembership
+        else {
+            return .notNeeded
+        }
+        for item in sections.otherStateOutsideBlock() where try !holds(item, context: context, in: txn) {
+            return .needed
+        }
+        return .notNeeded
     }
 
     /// Whether the room's joined or invited members fall short of the counts the server sent with the same batch

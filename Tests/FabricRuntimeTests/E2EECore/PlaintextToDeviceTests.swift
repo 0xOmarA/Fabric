@@ -15,7 +15,7 @@ struct PlaintextToDeviceTests {
     @Test func interleavedUsersGroupInFirstSeenOrderWithTheirDevicesInOrder() async throws {
         // Arrange
         let unit = try await CoreUnitStore.make()
-        let kind = SendToDeviceKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody())
+        let kind = SendToDeviceKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody(), readers: try unit.bound.fixture.readers())
         let bob = try UserId("@bob:x.test")
         let carol = try UserId("@carol:x.test")
         let payload = SendToDevicePayload(

@@ -58,7 +58,7 @@ extension RequestCoordinator {
     ) -> Exchange {
         let facts = ExchangeFacts(
             scope: request.scope, operation: request.operation, rateClass: request.rateClass, effect: request.effect,
-            profile: request.profile, epoch: epoch, trace: trace, transfer: request.transfer, breaker: breaker)
+            profile: request.profile, epoch: epoch, trace: trace, transfer: request.transfer, breaker: breaker, bound: request.bound)
         let table = inFlight
         let slots = slots
         let signpost = Signposts.begin(request.transfer == nil ? .netRequest : .netTransfer)

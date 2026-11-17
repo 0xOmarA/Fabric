@@ -2,7 +2,7 @@ package import AppKit
 package import FabricAccount
 package import FabricCore
 internal import FabricAPI
-internal import FabricE2EE
+package import FabricE2EE
 internal import FabricJSON
 internal import FabricMedia
 package import FabricNotify
@@ -42,6 +42,9 @@ package final class WindowDetails {
     var cardPresentation: AccountPresentation?
     /// The card's photo subscription, with the source to release it to.
     var cardPhoto: (any RoomAvatarImages, MediaInterestToken)?
+    /// The number of the latest profile card asked for: the store read of a card that lands after a later card was asked
+    /// for shows nothing, so a quick second click never ends on the first person's card.
+    var cardReading = 0
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
     /// The account the open or opening details belong to.
@@ -830,7 +833,7 @@ nonisolated package struct DetailsKeySharingState: Sendable, Equatable {
     }
 
     /// The state of the stored `settings`.
-    init(_ settings: SharingPolicySettings) {
+    package init(_ settings: SharingPolicySettings) {
         account = Self.sharing(settings.account.effective)
         switch settings.room {
         case .inheritsAccount: room = nil
@@ -846,6 +849,7 @@ nonisolated package struct DetailsKeySharingState: Sendable, Equatable {
     /// The details' name of `policy`.
     static func sharing(_ policy: SharingPolicy) -> DetailsKeySharing {
         switch policy {
+        case .allDevices: .everyone
         case .crossSignedOnly: .verifiedDevices
         case .crossSignedOrIdentityless: .unverifiedPeople
         case .verifiedUsersOnly: .verifiedPeople
@@ -853,8 +857,9 @@ nonisolated package struct DetailsKeySharingState: Sendable, Equatable {
     }
 
     /// The policy `sharing` names.
-    static func policy(_ sharing: DetailsKeySharing) -> SharingPolicy {
+    package static func policy(_ sharing: DetailsKeySharing) -> SharingPolicy {
         switch sharing {
+        case .everyone: .allDevices
         case .verifiedDevices: .crossSignedOnly
         case .unverifiedPeople: .crossSignedOrIdentityless
         case .verifiedPeople: .verifiedUsersOnly
@@ -1385,6 +1390,7 @@ package enum DetailsPlan {
     /// The words of a key sharing policy, as Settings › Privacy & Security names it.
     static func keySharingTitle(_ sharing: DetailsKeySharing) -> String {
         switch sharing {
+        case .everyone: L10n.detailsKeysEveryone()
         case .verifiedDevices: L10n.detailsKeysVerifiedDevices()
         case .unverifiedPeople: L10n.detailsKeysUnverifiedPeople()
         case .verifiedPeople: L10n.detailsKeysVerifiedPeople()
@@ -1394,6 +1400,7 @@ package enum DetailsPlan {
     /// What a key sharing policy means for the messages sent here.
     static func keySharingEffect(_ sharing: DetailsKeySharing) -> String {
         switch sharing {
+        case .everyone: L10n.detailsKeysEveryoneEffect()
         case .verifiedDevices: L10n.detailsKeysVerifiedDevicesEffect()
         case .unverifiedPeople: L10n.detailsKeysUnverifiedPeopleEffect()
         case .verifiedPeople: L10n.detailsKeysVerifiedPeopleEffect()

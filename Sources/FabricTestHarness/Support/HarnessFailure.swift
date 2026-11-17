@@ -32,6 +32,13 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     case peerClosed(name: String)
     /// A request could not be sent or its response not read.
     case transport(reason: String)
+    /// The test server did not answer a set-up call of the harness (`SetupRetry`): `request` lost its connection or
+    /// could not connect on every one of its `attempts`, the last time for `lastReason`. A fault of the shared test
+    /// server or of the Mac's load, not of the app.
+    case testServerDidNotAnswer(request: String, attempts: Int, lastReason: String)
+    /// A test's read of a store by the system's `sqlite3` (`StoreToolRead`) failed: the tool exited `status` reading
+    /// `query` in `file`, saying `reason` (a lock held past the read's wait says "database is locked").
+    case storeReadFailed(query: String, file: String, status: Int32, reason: String)
     /// A server answered with a status the harness did not expect.
     case unexpectedStatus(status: Int, path: String, body: String)
     /// A document could not be read as the shape the harness expected.

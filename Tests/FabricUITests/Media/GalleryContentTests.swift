@@ -93,7 +93,7 @@ struct GalleryContentTests {
         #expect(senderThumbnail.demand == .automatic)
         #expect(original.key.variant == .original)
         #expect(original.key.uri == GalleryHistory.uri(of: "plain"))
-        #expect(original.demand == .automaticUpTo(try ByteCount(1 << 20), declared: .valid(try ByteCount(64))))
+        #expect(original.demand == .automaticUpTo(try ByteCount(5 << 20), declared: .valid(try ByteCount(64))))
         #expect(plans["$clip"] == .symbolOnly)
         #expect(plans["$song"] == .symbolOnly)
         #expect(plans["$paper"] == .symbolOnly)
@@ -203,7 +203,7 @@ struct GalleryContentTests {
 
         // Act
         let outcomes = try await GalleryMediaHarness.with { media in
-            let opener = MediaOpener(files: media.repository)
+            let opener = MediaOpener(files: media.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 0) }))
             var failures: [String: MediaOpenFailure] = [:]
             for (id, entry) in byID {
                 do throws(MediaOpenFailure) {

@@ -129,6 +129,10 @@ package final class SetupPageView: NSView {
     /// Whether the next layout gives the focus back: a busy state ended, or a refusal of input appeared, on a page that
     /// kept its title.
     private var returnsFocus = false
+    /// Where the page's announcements go (DESIGN.md 3.22.14, 3.32.6): the system's accessibility clients; tests record.
+    package var poster: any AccessibilityPosting = SystemAccessibilityPoster()
+    /// Whether VoiceOver runs, read before each announcement: nothing is announced while it does not.
+    package var screenReader: any ScreenReaderStatus = SystemScreenReaderStatus()
 
     /// A page view drawing `page`, with `appIcon` as step 1's header, moving as `options` say: the window's display
     /// settings, never this Mac's read on the page's own.
@@ -198,6 +202,35 @@ package final class SetupPageView: NSView {
         }
         self.page = page
         rebuild()
+        announceChange(from: shown)
+    }
+
+    /// Tells VoiceOver what changed from `shown` to the page now (DESIGN.md 3.22.14, 3.23): a page with another title is
+    /// announced by its title, followed by its kicker ("Get notified, Step 3 of 3"), since the button that moved the page
+    /// on is gone and VoiceOver would otherwise say nothing of the new page; a page that keeps its title but says
+    /// something else (Get Notified's Login Items half) is announced by its new body; a notice that appears or changes (a
+    /// status line, a refusal, a weather line) is announced by its sentence. Each once, at medium priority, and only
+    /// while VoiceOver runs and the page is in a window.
+    private func announceChange(from shown: SetupPage) {
+        guard hostWindow != nil, screenReader.state == .running else {
+            return
+        }
+        if page.title != shown.title {
+            poster.announce(SetupPageView.spokenTitle(of: page), priority: .medium, from: self)
+        } else if let body = page.body, body != shown.body, !body.words.isEmpty {
+            poster.announce(body.words, priority: .medium, from: self)
+        }
+        if let notice = page.notice, notice != shown.notice, !notice.sentence.isEmpty {
+            poster.announce(notice.sentence, priority: .medium, from: self)
+        }
+    }
+
+    /// What VoiceOver reads for `page`'s title: the title, then the kicker after it where the page has one.
+    package static func spokenTitle(of page: SetupPage) -> String {
+        guard let kicker = page.kicker else {
+            return page.title
+        }
+        return "\(page.title), \(kicker)"
     }
 
     /// Puts `values` into the fields that hold something else, as when the window opens again on a page the user had
