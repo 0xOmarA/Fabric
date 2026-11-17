@@ -461,7 +461,8 @@ extension TimelineViewController {
     }
 
     /// Return or Space on the selected message (3.8.5): Return on a thread root opens its thread in the thread card,
-    /// Space on a media message opens it in its viewer; false for any other row, so Space types into the composer.
+    /// Return and Space on an image or a video open it in the media viewer (C71), Space on other media opens it in its
+    /// viewer; false for any other row, so Space types into the composer.
     func selectionKey(_ key: TranscriptKey) -> Bool {
         guard let model, displayed.indices.contains(table.selectedRow) else {
             return false
@@ -469,6 +470,10 @@ extension TimelineViewController {
         let item = displayed[table.selectedRow]
         switch key {
         case .return:
+            if case .media(let media) = item.content, media.kind == .image || media.kind == .video {
+                environment.actions.openRow(item, in: model.key)
+                return true
+            }
             guard let header = TimelineRowHeader.header(of: item.content), case .root = header.thread,
                 model.key.thread != .thread(root: header.event)
             else {

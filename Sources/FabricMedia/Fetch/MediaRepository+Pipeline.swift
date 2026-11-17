@@ -84,6 +84,7 @@ extension MediaRepository {
         case .granted: break
         case .deferred(let instant): return .deferred(instant)
         case .stale: return .cancelled
+        case .awaitingUser(let declared): return .awaitingUser(declared)
         }
         return await download(order)
     }

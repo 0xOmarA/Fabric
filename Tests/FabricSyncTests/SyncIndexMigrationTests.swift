@@ -13,12 +13,14 @@ import Testing
 /// it is migrated, not only once it is recreated.
 @Suite(.scratchDirectory)
 struct SyncIndexMigrationTests {
-    /// The version-5 fixture has none of the three indexes; its pending steps are `work`'s steps from 1 (agent access's
-    /// command tables) and from 2 (the transmission markers' table), then `sync`'s steps from 5, 6 and 7 (the last adds the arrival journal's tables), and afterwards the store is at the current version and holds all three, with the definitions a new store
-    /// creates. Each step's statements, applied alone to another copy, build exactly their own indexes: the step from 5
-    /// the successor and gap indexes and not the own member one, the step from 6 the own member index alone, so the one
-    /// unit of the upgrade that reads every event (DC 17) carries nothing else and nothing else carries it. The
-    /// version-6 fixture holds the first two and not the third.
+    /// The version-5 fixture has none of the three indexes; the run applies `sync`'s steps from 5 to its current
+    /// version, and every module the fixture recorded below its current version moves up one step per unit, from its
+    /// recorded version to the one the catalog holds afterwards, so a step any module adds later is checked here
+    /// without a list to edit; afterwards `work`, `sync` and `search` are at their current versions and the store holds
+    /// all three, with the definitions a new store creates. Each step's statements, applied alone to another copy, build
+    /// exactly their own indexes: the step from 5 the successor and gap indexes and not the own member one, the step
+    /// from 6 the own member index alone, so the one unit of the upgrade that reads every event (DC 17) carries nothing
+    /// else and nothing else carries it. The version-6 fixture holds the first two and not the third.
     @Test func versionFiveStoreGainsTheSuccessorGapAndOwnMemberIndexes() async throws {
         // Arrange
         let target = try Self.versionFiveCopy()
@@ -28,6 +30,7 @@ struct SyncIndexMigrationTests {
             WHERE type = 'index' AND name IN ('room_summary_successor', 'timeline_gap_sequence', 'event_member_key')
             """
         let before = try RawStore.integer(indexes, on: target.store)
+        let recorded = try RawStore.moduleVersions(on: target.store)
         let sixCopy = try TestScratch.newFolder(named: "sync").appending(path: "sync-v6.sqlite")
         try FileManager.default.copyItem(at: FixtureContent.url(SyncModule.id, .sixth), to: sixCopy)
         let versionSix = try SchemaObjects.read(sixCopy)
@@ -38,23 +41,18 @@ struct SyncIndexMigrationTests {
         let report = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         await writer.release()
         let after = try SchemaObjects.read(target.store.paths.store)
+        let reached = try RawStore.moduleVersions(on: target.store)
         let fromFive = try Self.indexes(afterApplying: .fifth, to: stepwise).intersection(built)
         let fromSix = try Self.indexes(afterApplying: .sixth, to: stepwise).intersection(built).subtracting(fromFive)
 
         // Assert
         #expect(before == 0)
+        #expect(Self.stepsPerModule(report) == Self.chains(from: recorded, to: reached))
         #expect(
-            report.applied.map(\.module) == [
-                WorkModule.id, WorkModule.id, WorkModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id,
-                SyncModule.id, SyncModule.id,
-            ])
+            [WorkModule.id, SearchModule.id].map { reached[$0.rawValue] } == [WorkModule.currentVersion.value, SearchModule.currentVersion.value])
         #expect(
-            report.applied.map(\.kind) == [
-                .stepped(from: .first, .schemaOnly), .stepped(from: .second, .schemaOnly), .stepped(from: .third, .schemaOnly),
-                .stepped(from: .fifth, .schemaOnly), .stepped(from: .sixth, .schemaOnly),
-                .stepped(from: .seventh, .schemaOnly), .stepped(from: .eighth, .schemaOnly), .stepped(from: .ninth, .schemaOnly),
-                .stepped(from: .tenth, .schemaOnly), .stepped(from: .eleventh, .schemaOnly), .stepped(from: .twelfth, .schemaOnly),
-            ])
+            report.applied.filter { $0.module == SyncModule.id }.map(\.kind)
+                == SyncModule.steps.filter { $0.from >= .fifth }.map { AppliedSchemaWorkKind.stepped(from: $0.from, $0.followUp) })
         #expect(fromFive == ["room_summary_successor", "timeline_gap_sequence"])
         #expect(fromSix == ["event_member_key"])
         #expect(SyncModule.steps.first { $0.from == .sixth }?.statements.count == 1)
@@ -75,6 +73,31 @@ struct SyncIndexMigrationTests {
         try FileManager.default.createDirectory(at: fixture.store.paths.spill, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: FixtureContent.url(SyncModule.id, .fifth), to: fixture.store.paths.store)
         return fixture
+    }
+
+    /// The `from` versions of each module's applied steps, in the order they ran; a module created by the run maps to
+    /// version 0 so it cannot pass as a step.
+    private static func stepsPerModule(_ report: MigrationReport) -> [String: [Int64]] {
+        report.applied.reduce(into: [:]) { steps, unit in
+            switch unit.kind {
+            case .stepped(let from, _): steps[unit.module.rawValue, default: []].append(from.value)
+            case .created: steps[unit.module.rawValue, default: []].append(0)
+            }
+        }
+    }
+
+    /// One step per version from each module's recorded version up to the version it reached, for every module that
+    /// moved; a module the store did not record is created, one unit marked 0.
+    private static func chains(from recorded: [String: Int64], to reached: [String: Int64]) -> [String: [Int64]] {
+        reached.reduce(into: [:]) { chains, module in
+            guard let start = recorded[module.key] else {
+                chains[module.key] = [0]
+                return
+            }
+            if module.value > start {
+                chains[module.key] = Array(start..<module.value)
+            }
+        }
     }
 
     /// The index names of `fixture`'s store after running the statements of `SyncModule`'s step from `version` on it.

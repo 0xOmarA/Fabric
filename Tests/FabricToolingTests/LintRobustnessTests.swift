@@ -272,6 +272,51 @@ struct LintRobustnessTests {
         #expect(result.standardError.contains("lint: internal error: Sources/FabricCore has no target in the package description\n"))
     }
 
+    /// With `--changed`, L6 runs only when a Swift file under Sources differs from the base: a change to tests alone
+    /// cannot add an undocumented symbol, and it no longer builds the package for the graphs. The `swift` stand-in
+    /// fails and leaves a mark, so a build started anyway fails the run and shows.
+    @Test func changedRunWithoutASourcesChangeBuildsNoGraphs() async throws {
+        // Arrange
+        let fixture = try fixtureWithInputs("L6/bad")
+        let root = LintRoot(url: fixture.root)
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
+        try root.write("Tests/LibTests/LibTests.swift", "/// A test file.\nlet probe = 1\n")
+        let mark = try Tooling.makeScratchDirectory().appending(path: "swift-ran")
+        let path = try swiftStandIn("touch '\(mark.path(percentEncoded: false))'\nexit 1")
+
+        // Act
+        let result = try await lint(fixture.root, ["--rules", "L6", "--changed", "--base", "develop"], environment: ["PATH": path])
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(result.standardOutput.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: mark.path(percentEncoded: false)))
+    }
+
+    /// With `--changed` and a Swift file of Sources changed, L6 reports what the full rule reports.
+    @Test func changedRunWithASourcesChangeReportsWhatTheFullRunReports() async throws {
+        // Arrange
+        let fixture = try fixtureWithInputs("L6/bad")
+        let root = LintRoot(url: fixture.root)
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
+        let source = fixture.root.appending(path: "Sources/Lib/Lib.swift")
+        try (try String(contentsOf: source, encoding: .utf8) + "// changed\n").write(to: source, atomically: true, encoding: .utf8)
+
+        // Act
+        let full = try await lint(fixture.root, ["--rules", "L6"] + fixture.inputs)
+        let changed = try await lint(fixture.root, ["--rules", "L6", "--changed", "--base", "develop"] + fixture.inputs)
+
+        // Assert
+        #expect(full.status == 1)
+        #expect(!full.standardOutput.isEmpty)
+        #expect(changed.status == full.status)
+        #expect(changed.standardOutput == full.standardOutput)
+    }
+
     /// A Sources target without its symbol graph was not checked at all, so L6 refuses to call the run clean.
     @Test func lintFailsWhenASourcesTargetHasNoSymbolGraph() async throws {
         // Arrange

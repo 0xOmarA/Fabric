@@ -13,10 +13,10 @@ import Testing
 
 @testable import FabricPresentation
 
-/// The held row of DESIGN.md 3.12.2, set A's state `s12/held-it-waited-for-a-connection-for-an-hour-of`: an own message
-/// held because it waited an hour without a connection, its failure line "Not sent. There was no connection for over an
-/// hour." with Send Now and Delete, rendered in light and in dark; and, as a variant of the same row, a message whose
-/// reaction is held, which carries the same line naming the reaction.
+/// The held rows of DESIGN.md 3.12.2 in set A, rendered in light and in dark: an own message held because it waited an
+/// hour without a connection ("Not sent. There was no connection for over an hour." with Send Now and Delete) and, as a
+/// variant, a message whose reaction is held; a message waiting behind a held one; and a held room act ("Not done. …"
+/// with Try Again and Delete).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HeldSendRenders {
@@ -25,28 +25,35 @@ struct HeldSendRenders {
     /// The account.
     static let me = try! UserId("@noor:example.org")
 
-    /// The held message and the message with a held reaction render in light and dark, each drawing its line, Send Now
-    /// and Delete in the row: the words among the row's drawn lines, the two controls shown inside it.
-    @Test func theHeldRowRendersInLightAndDark() throws {
+    /// The held message, the message with a held reaction, a message waiting behind a held one and a held room act render
+    /// in light and dark: a held row draws its line with its two controls in the row (Send Now or Try Again, and Delete);
+    /// the waiting row draws no line and no control and says its wait to VoiceOver.
+    @Test func theHeldRowsRenderInLightAndDark() throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "sending-states")
-        let rows: [(variant: String?, item: TimelineItem, words: String)] = [
-            (nil, try Self.heldMessage(), "Not sent. There was no connection for over an hour."),
-            ("reaction", try Self.messageWithHeldReaction(), "Reaction not sent. There was no connection for over an hour."),
+        let rows: [HeldRender] = [
+            HeldRender(state: Self.state, variant: nil, item: try Self.heldMessage(), line: "Not sent. There was no connection for over an hour.", fix: "Send Now"),
+            HeldRender(
+                state: Self.state, variant: "reaction", item: try Self.messageWithHeldReaction(),
+                line: "Reaction not sent. There was no connection for over an hour.", fix: "Send Now"),
+            HeldRender(state: "waiting-behind-a-held-one-a-message-reaction", variant: nil, item: try Self.behindHeld(), line: nil, fix: nil),
+            HeldRender(
+                state: "a-held-room-act-an-invitation-a-removal-a-ban-a", variant: nil, item: try Self.heldAct(),
+                line: "Not done. There was no connection for over an hour.", fix: "Try Again"),
         ]
 
         // Act
         var outputs: [RenderOutput] = []
-        var drawn: [(lines: [String], send: String?, delete: String?)] = []
+        var drawn: [(lines: [String], fix: String?, delete: String?, label: String)] = []
         for row in rows {
             for appearance in RenderSet.a.appearances {
                 let (window, view) = Self.window(showing: row.item)
-                let key = try RenderKey(surface: "s12", state: Self.state, appearance: appearance, variant: row.variant)
+                let key = try RenderKey(surface: "s12", state: row.state, appearance: appearance, variant: row.variant)
                 outputs.append(try WindowRenderer.render(window, RenderRequest(key: key), into: folder))
                 drawn.append(
                     (
                         view.drawnLines.map(\.text), view.inlineFixButton.flatMap { $0.isHidden ? nil : $0.title },
-                        view.inlineDeleteButton.flatMap { $0.isHidden ? nil : $0.title }
+                        view.inlineDeleteButton.flatMap { $0.isHidden ? nil : $0.title }, view.accessibilityLabel() ?? ""
                     ))
                 window.close()
             }
@@ -58,11 +65,38 @@ struct HeldSendRenders {
         for (index, row) in rows.enumerated() {
             for appearance in RenderSet.a.appearances.indices {
                 let seen = drawn[index * RenderSet.a.appearances.count + appearance]
-                #expect(seen.lines.contains(row.words), "\(seen.lines)")
-                #expect(seen.send == "Send Now")
-                #expect(seen.delete == "Delete")
+                if let line = row.line {
+                    #expect(seen.lines.contains(line), "\(seen.lines)")
+                    #expect(seen.fix == row.fix)
+                    #expect(seen.delete == "Delete")
+                } else {
+                    #expect(seen.fix == nil && seen.delete == nil)
+                    #expect(seen.label.hasSuffix("Waiting for the message before it"), "\(seen.label)")
+                }
             }
         }
+    }
+
+    /// Noor's message waiting behind a held one, past its first 2 s.
+    static func behindHeld() throws -> TimelineItem {
+        var echo = OutgoingEchoItem(
+            transaction: try TransactionId("behind-render"), kind: .message, body: UserText("And the slides."), phase: .queued, queue: .behindHeld(.message))
+        echo.pendingLook = .shown
+        echo.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")
+        var row = TimelineItem(id: .item(.outgoing(echo.transaction)), content: .outgoing(echo))
+        row.placement = RowPlacement(run: .first, ownSender: OwnSender(user: me, label: .named(UserText("Noor"))))
+        return row
+    }
+
+    /// Noor's invitation of Ava held after an hour without a connection.
+    static func heldAct() throws -> TimelineItem {
+        let act = HeldAct(intent: IntentID.random(), act: .invite(try UserId("@ava:example.org")), standing: .stillPossible, reach: .nothingLeft)
+        var echo = OutgoingEchoItem(transaction: act.rowTransaction, kind: .stateChange, body: nil, phase: .queued, queue: .parked(.noConnection))
+        echo.heldAct = act
+        echo.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")
+        var row = TimelineItem(id: .item(.outgoing(echo.transaction)), content: .outgoing(echo))
+        row.placement = RowPlacement(run: .first, ownSender: OwnSender(user: me, label: .named(UserText("Noor"))))
+        return row
     }
 
     /// An offscreen window of the standard width holding one timeline row showing `item`, laid out.
@@ -103,6 +137,21 @@ struct HeldSendRenders {
         row.placement = RowPlacement(run: .first)
         return row
     }
+}
+
+/// One held state's render: its set A state and variant, the row, its line's words (none for a waiting row) and its
+/// inline fix.
+private struct HeldRender {
+    /// The set A state.
+    let state: String
+    /// The variant, if any.
+    let variant: String?
+    /// The row.
+    let item: TimelineItem
+    /// The failure line's words, nil for a row that draws none.
+    let line: String?
+    /// The inline fix's title.
+    let fix: String?
 }
 
 /// A row handler that does nothing: the render only draws.

@@ -41,10 +41,10 @@ struct SharingPolicyChangeTests {
         #expect(try await PolicyShares.row(of: Self.phone, in: session, unit: unit) == PolicyShareRow(state: 4, fromIndex: 0, code: "m.unverified"))
     }
 
-    /// Loosening the account's policy with `setSharingPolicy` applies from the next send on, in the same session: the
-    /// device withheld under the default gets a pending share from the session's current index (one message was sent),
-    /// so it reads the next message and not the earlier one.
-    @Test func looseningThePolicySharesFromTheCurrentIndex() async throws {
+    /// Loosening the account's policy with `setSharingPolicy` applies at the next send, in the same session: the device
+    /// withheld under the default gets its share from the first index it was refused (one message was sent before), so it
+    /// reads the earlier message too (EI 1.18's catch-up).
+    @Test func looseningThePolicySharesFromTheFirstIndexRefused() async throws {
         // Arrange
         let unit = try await Self.unit()
         let inbox = try await PolicyInbox.open(unit)
@@ -62,7 +62,7 @@ struct SharingPolicyChangeTests {
         }
         #expect(session == first)
         #expect(outcome == .allDevices)
-        #expect(try await PolicyShares.row(of: Self.phone, in: session, unit: unit) == PolicyShareRow(state: 2, fromIndex: 1, code: nil))
+        #expect(try await PolicyShares.row(of: Self.phone, in: session, unit: unit) == PolicyShareRow(state: 2, fromIndex: 0, code: nil))
     }
 
     /// Tightening the account's policy rotates a session whose key a device that no longer qualifies may hold: the next

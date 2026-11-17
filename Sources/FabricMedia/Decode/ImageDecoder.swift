@@ -43,12 +43,12 @@ package enum ImageDecoder {
         return .animated(AnimatedFrames(input: input, first: first, frameCount: frames, target: target))
     }
 
-    /// The picture of `input` for Copy Image (hostile-input audit B5): whole when it has at most `pixelLimit` pixels,
-    /// scaled down to that many otherwise (`ReceivedMediaBounds.copyPixels`), orientation applied. The size is read from
+    /// The original picture of `input` for Copy Image and the media viewer (hostile-input audit B5): whole when it has at most `pixelLimit` pixels,
+    /// scaled down to that many otherwise (`ReceivedMediaBounds.originalPixels`), orientation applied. The size is read from
     /// the properties first, as `decode` reads it, so a picture past the decode cap or one stating no size is refused
     /// before any pixel is allocated.
     @concurrent
-    package static func decodeForCopy(_ input: ImageInput, pixelLimit: Int = ReceivedMediaBounds.copyPixels) async throws(MediaFailure)
+    package static func decodeOriginal(_ input: ImageInput, pixelLimit: Int = ReceivedMediaBounds.originalPixels) async throws(MediaFailure)
         -> CGImage
     {
         let source = try makeSource(input)

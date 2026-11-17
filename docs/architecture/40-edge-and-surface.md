@@ -2255,8 +2255,11 @@ display (MEM-11).
   (`SendOptions.answerLimit`), so the request layer cuts it one byte past; the
   repository checks the finished size again, deletes the file and its partial
   download, and fails it as `.largerThanAllowed`; the user's
-  approval lifts the automatic limit, never this bound. Copy Image decodes through
-  `ImageDecoder.decodeForCopy`: at most 50 MP, a larger picture scaled down to it.
+  approval lifts the automatic limit, never this bound. Copy Image and the media
+  viewer decode an original through `ImageDecoder.decodeOriginal`: at most 50 MP, a
+  larger picture scaled down to it; one past the decode cap is not decoded, and Copy
+  Image says "This picture is too large to copy.", the viewer "This picture is too
+  large to show. Save it to open it in another app."
 - Animation is decided after decoding (frame count above 1 and at most 1,000; a
   picture of more frames is a still whose later frames are never read, MEDIA-11):
   `AnimatedImage` (actor) keeps the image source and frame delays and decodes
@@ -2348,8 +2351,17 @@ post-orientation `w` and `h` for image and thumbnail.
   accepted.
 - Use: `AttachmentReader` decrypts with EI's streaming `AttachmentDecryptor`
   (EI 1.29) and uses plaintext only after `finish()` reports `.hashMatches`: into memory for images up to 16 MiB (then decode), else
-  into `TMPDIR/Fabric/<pid>/<random>` with mode 0600 for decode, Quick Look,
-  AVFoundation, Open With and save. Temporary plaintext is deleted when its
+  into `TMPDIR/Fabric/<pid>/<random>` with mode 0600 for decode. A plain file
+  opened for Quick Look, AVFoundation, Open With or save gets a hard link of its
+  cache file in the temporary area (a copy across volumes), so the cache's size
+  eviction removes only its own name while the viewer or the save reads the
+  bytes. A file handed to the system (the viewer, Quick Look, AVFoundation, Open
+  With, a save, a share) is `TMPDIR/Fabric/<pid>/<random>/<name>`, mode 0600 in
+  a 0700 folder of its own: the message's safe file name with the extension of
+  the type its bytes are when the name has none or names another
+  (`OpenedFileName`), so the system reads it as what it is, never a digest or a
+  random name without a type; the hard link or the decrypted file is moved
+  there. Temporary plaintext is deleted (a named file with its folder) when its
   consumer closes (a viewer window closing, a decode or a save ending). Each
   account's area (`TemporaryPlaintextArea`) keeps a ledger of the files it made
   that no consumer has closed, and deletes them all when the account's surface
@@ -2376,9 +2388,14 @@ post-orientation `w` and `h` for image and thumbnail.
   ciphertext (1.5.7), so neither direction leaves an encrypted room's media at
   rest in plaintext in Fabric's storage (attack R2-NOTIFICATIONS-17).
 - Memory for any transfer or decryption is O(chunk) (MEM-05).
-- Automatic download (MEDIA-05): encrypted images show `thumbnail_file` when
-  present; the original is fetched when the user opens it, or automatically
-  when it is at most 1 MiB (setting); videos and files never auto-download.
+- Automatic download (MEDIA-05): a picture row shows the smallest source that
+  is enough, the sender's `thumbnail_file` in an encrypted room and the
+  server's thumbnail in an unencrypted one, and these always show. An
+  original, in either kind of room, is fetched when the person opens it or
+  presses Load, or automatically when it is at most the one automatic
+  download limit (Settings › Media: Never, 1, 5 or 20 MB; 5 MB by default,
+  the lead's decision of 2026-11-17, so that "Never" means never for both
+  kinds); videos and files never auto-download.
 
 #### 1.5.7 Sending media
 
@@ -2546,8 +2563,8 @@ file are staged by the account's `MediaPreparer` (bytes that exist only in
 memory go through a `0600` file of the process's temporary area first) and sent
 as one `sync.sendRoomEvent` each with the plan's content and the staged files
 (`SendAttachment.media`); a file that cannot be staged or recorded tells the
-user why. The automatic download limit of encrypted images and gallery pictures
-(1 MiB by default, 1.5.6) is FabricUI's `AutomaticDownloadLimit`, one instance
+user why. The automatic download limit of original pictures in either kind of
+room, the timeline's and the galleries' (5 MB by default, 1.5.6), is FabricUI's `AutomaticDownloadLimit`, one instance
 per window shared by the timeline's interest and the galleries, set in Settings
 › Media and kept in the app's user defaults beside the text size. The room
 list's avatars (1.8.4) come from the same repository: each row of a room with
@@ -2920,6 +2937,14 @@ at launch, while the agent still yields, the fetch can wait for the hand-over;
 without the bound an answer to a call ringing at launch waited for it until the
 invite ran out.
 
+A call outlives the credentials it started with, and WebRTC asks the relay again only when it gathers again, at an
+ICE restart. So every restart first hands the peer connection the servers the cache holds then
+(`CallSessionEffect.refreshIceServers`, `CallMediaEngine.setIceServers`, WebRTC's `setConfiguration` with the rest of
+the configuration kept), fetched first when they are past half their `ttl` (the same 3 s bound). While a call holds a
+media session the registry also wakes when the held credentials reach half their `ttl`
+(`IceServerSource.untilRefresh`) and starts a fetch without waiting for it (`prefetch`), so a restart rarely waits;
+while that fetch has not landed it looks again 30 s later, doubling to 10 minutes.
+
 #### 1.6.5 The media engine protocol
 
 ```swift
@@ -2929,6 +2954,8 @@ package protocol CallMediaEngine: Sendable {
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID
     /// Creates and applies a local offer (also for ICE restarts).
     func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SessionDescription
+    /// Replaces the peer connection's STUN and TURN servers; the next gathering (an ICE restart) uses them.
+    func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async
     /// Applies a remote offer and returns the applied local answer.
     func answer(_ session: MediaSessionID, _ offer: SessionDescription) async throws(CallMediaFailure) -> SessionDescription
     /// Applies a remote answer.

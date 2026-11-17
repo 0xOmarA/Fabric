@@ -11,7 +11,7 @@ package import FabricProtocol
 /// | a download Fabric makes without asking that declares no size (avatars, server and sender thumbnails, link previews) | 8 MiB | the same, and the picture is not shown |
 /// | a download the person asked for that declares no size | none here; the request layer's own limit for a download | — |
 /// | a picture decoded | 200 MP (`ImageDecoder.pixelCap`), read from its header before any pixel; a picture whose header states no size is not decoded | not decoded; shown as a file |
-/// | Copy Image | 50 MP copied, a larger picture scaled down to it; the decode bound above first | nothing copied; the person is told |
+/// | an original Copy Image copies or the media viewer shows | 50 MP, a larger picture scaled down to it; the decode bound above first | nothing copied or shown; the person is told |
 /// | an animation | 1,000 frames | shown as its first frame, still; no frame after the first is read |
 ///
 /// A byte bound goes with the download as its answer limit (`SendOptions.answerLimit`), so the request layer cuts the
@@ -34,8 +34,9 @@ package enum ReceivedMediaBounds {
     package static let declaredSlackDivisor: Int64 = 8
     /// The most a download Fabric makes without asking may hold when its message declares no size: 8 MiB.
     package static let undeclaredAutomaticBytes: Int64 = 8 << 20
-    /// The most pixels Copy Image puts on the pasteboard: 50 MP, a 200 MB bitmap; a larger picture is scaled down to it.
-    package static let copyPixels = 50_000_000
+    /// The most pixels of an original Copy Image copies or the media viewer shows: 50 MP, a 200 MB bitmap; a larger
+    /// picture is scaled down to it.
+    package static let originalPixels = 50_000_000
     /// The most frames an animation plays; one with more is shown as its first frame.
     package static let animationFrames = 1_000
 

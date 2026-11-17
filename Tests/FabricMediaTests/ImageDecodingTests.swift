@@ -185,7 +185,7 @@ struct DecodingBoundsTests {
 
         // Act
         let shown = await Result { () async throws(MediaFailure) in try await ImageDecoder.decode(.data(pdf), target: target) }
-        let copied = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeForCopy(.data(pdf)) }
+        let copied = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(.data(pdf)) }
 
         // Assert
         #expect(throws: MediaFailure.unsupportedFormat(.uniformType("com.adobe.pdf"))) { try shown.get() }
@@ -220,9 +220,9 @@ struct DecodingBoundsTests {
         let bomb = try ImageFixtures.pngBomb(width: 20_000, height: 10_001)
 
         // Act
-        let whole = try await ImageDecoder.decodeForCopy(.data(png))
-        let scaled = try await ImageDecoder.decodeForCopy(.data(png), pixelLimit: 768)
-        let refused = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeForCopy(.data(bomb)) }
+        let whole = try await ImageDecoder.decodeOriginal(.data(png))
+        let scaled = try await ImageDecoder.decodeOriginal(.data(png), pixelLimit: 768)
+        let refused = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(.data(bomb)) }
 
         // Assert
         #expect((whole.width, whole.height) == (64, 48))

@@ -5,7 +5,7 @@ package import AppKit
 /// keyboard, and draws the states Slack's button has: hovered, it fills inside the outline with `tileFill`; pressed, the
 /// fill darkens to twice that; with keyboard focus, the system focus ring follows the outline's 8 pt corners. Its fills
 /// are translucent, so the title under them reads through.
-package final class IntroProfileButtonView: KeyStopButton {
+package final class IntroProfileButtonView: KeyStopButton, PointerFollowing {
     /// The fills the button draws, in order (tests read them).
     package enum Look: Sendable, Equatable {
         /// At rest: nothing over the row's outline and title.
@@ -94,14 +94,28 @@ package final class IntroProfileButtonView: KeyStopButton {
         tracking = area
     }
 
-    /// The pointer entered: the hover fill shows.
+    /// The pointer entered: the hover fill shows where a click would reach the button.
     package override func mouseEntered(with event: NSEvent) {
-        setHovering(true)
+        pointerIsAt(event.locationInWindow)
+    }
+
+    /// Joined or left a window: only a part in a window can be under the pointer, and one taken out (its row scrolled
+    /// off and set aside for reuse) gets no exit, so its look goes now (`ListPointerLight`).
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
     }
 
     /// The pointer left: the hover fill goes.
     package override func mouseExited(with event: NSEvent) {
-        setHovering(false)
+        pointerIsAt(nil)
+    }
+
+    /// The pointer is at `point` (window coordinates), or off the button, from its own tracking or after the rows moved
+    /// under a still pointer (`ListPointerLight`): the fill shows only where the point lies on the button and a click
+    /// there would reach it. `hit` is the window's hit at `point` when the caller has it.
+    package func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
+        setHovering(point.map { bounds.contains(convert($0, from: nil)) && receivesClick(at: $0, given: hit) } ?? false)
     }
 
     /// Shows or hides the hover fill (the row also clears it when it is reused).
@@ -111,5 +125,10 @@ package final class IntroProfileButtonView: KeyStopButton {
         }
         self.hovering = hovering
         needsDisplay = true
+        if hovering {
+            ListPointerLight.didLight(self)
+        } else {
+            ListPointerLight.didDim(self)
+        }
     }
 }

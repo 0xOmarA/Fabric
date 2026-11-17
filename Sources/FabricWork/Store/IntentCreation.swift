@@ -5,7 +5,7 @@ package import FabricStore
 /// Creates intents inside a fenced transaction: command handlers at import, projections in a batch, and kinds
 /// that start other kinds (backbone 4.1, 4.2).
 ///
-/// A kind with a connectivity bound starts it at `IntentWallTime.now`, the import's moment, when the creation runs inside
+/// A kind with a connectivity bound starts it at `IntentWallTime.reading`, the import's moment, when the creation runs inside
 /// an import; otherwise the engine starts it when it first looks (`IntentBound`).
 ///
 /// Creation is idempotent: a row with the same intent ID, or a live row (not failed or cancelled) with the same
@@ -72,8 +72,8 @@ package struct IntentCreator: Sendable {
                 registered.versions.current.value, sealed, initialPark.map { StoredReasonText.text($0.jsonValue()) },
                 new.trace),
             effect: IntentWrites.visibleEffect(storedLane))
-        if registered.behaviour.connectivityBound(on: lane.kind) != nil, let now = IntentWallTime.now {
-            try IntentBound.set(now, for: new.id, in: &txn)
+        if registered.behaviour.connectivityBound(of: storedLane) != nil, let now = IntentWallTime.reading {
+            try IntentBound.set(.act(at: now), for: new.id, in: &txn)
         }
         if case .trackedFromCreation = transmission, registered.behaviour.editability(atStep: Kind.initialStep.rawValue) == .bytesFrozen,
             case .remote? = registered.behaviour.placement(ofStep: Kind.initialStep.rawValue)
@@ -83,14 +83,23 @@ package struct IntentCreator: Sendable {
         return .inserted(new.id)
     }
 
-    /// Starts the bound of `id` at the instant the bound of `source` runs from, when `source` has one: a send another
-    /// intent queues for the person (a new chat's first message) keeps the hour of the person's act, not the moment the
-    /// chat came to exist.
+    /// Gives `id` the mark of `source`'s bound, when `source` has one: a send another intent queues for the person (a new
+    /// chat's first message) keeps the wait of the person's act, not the moment the chat came to exist.
     package func inheritBound(of source: IntentID, to id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let since = try IntentBound.since(of: source, in: txn) else {
+        guard let mark = try IntentBound.mark(of: source, in: txn) else {
             return
         }
-        try IntentBound.set(since, for: id, in: &txn)
+        try IntentBound.set(mark, for: id, in: &txn)
+    }
+
+    /// Starts the bound of the live intent `id` again at the import's moment (`IntentWallTime.reading`): a newer state of
+    /// the same notice was announced to an intent already queued. Outside an import it does nothing, and the engine
+    /// keeps the instant it has.
+    package func renewBound(of id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard let now = IntentWallTime.reading else {
+            return
+        }
+        try IntentBound.set(.act(at: now), for: id, in: &txn)
     }
 
     /// Writes the dependency rows; returns the park reason when a `mustSucceedFirst` target already failed.

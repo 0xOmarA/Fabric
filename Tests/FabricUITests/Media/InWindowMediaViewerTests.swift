@@ -1,0 +1,548 @@
+import AppKit
+import AVKit
+import CoreImage
+import FabricCore
+import FabricMedia
+import FabricProtocol
+import FabricStrings
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricUI
+import FabricAPI
+import Foundation
+import Testing
+
+@testable import FabricPresentation
+
+/// Fabric's own media viewer inside a window (DESIGN.md C71), over a source the test scripts: it opens at once with the
+/// row's picture and sharpens when the original arrives, says why when the original cannot be had and asks again on Try
+/// Again, pages through the pictures, zooms within its limits, plays a video with its sound but never over a call, and
+/// closes back onto the view that had the keyboard.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct InWindowMediaViewerTests {
+    // MARK: Opening and the original
+
+    /// The viewer opens at once with the picture the row draws, loading, before any original arrives; when the original
+    /// arrives it replaces the preview and the bar goes.
+    @Test func opensWithThePreviewBeforeTheOriginal() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        let opened = (viewer.view.showsPicture, viewer.view.showsOriginal, viewer.view.phase, viewer.view.progressBar.isHidden)
+        source.progress(.downloading(0.5))
+        let half = viewer.view.progressBar.progress
+        source.answer(.success(try Self.file(png: 400)))
+        await arrivals.until(1)
+        let arrived = (viewer.view.phase, viewer.view.progressBar.isHidden)
+        viewer.close()
+
+        // Assert
+        #expect(opened.0 && !opened.1)
+        #expect(opened.2 == .loading(.waiting) && !opened.3)
+        #expect(half == .downloading(0.5))
+        #expect(arrived.0 == .shown && arrived.1)
+    }
+
+    /// With no picture drawn yet the viewer shows the spinning indicator, not an empty bar.
+    @Test func withoutAPreviewTheIndicatorSpins() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: nil)
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let shown = (viewer.view.showsPicture, viewer.view.spinner.isHidden, viewer.view.progressBar.isHidden)
+        viewer.close()
+
+        // Assert
+        #expect(shown == (false, false, true))
+    }
+
+    /// An original that cannot be had says why in plain words with Try Again, which asks again and shows the original once
+    /// it comes; Save…, Copy and Share wait for the original.
+    @Test func aFailedOriginalSaysWhyAndTriesAgain() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let failure = MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503)))
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        let savableWhileLoading = viewer.view.saveButton.isEnabled
+        source.answer(.failure(failure))
+        await arrivals.until(1)
+        let failed = (viewer.view.phase, viewer.view.failureReason.stringValue, viewer.view.retry.isHidden, viewer.view.failureTitle.stringValue)
+        viewer.view.retryButton.performClick(nil)
+        await source.asked.until(2)
+        source.answer(.success(try Self.file(png: 400)))
+        await arrivals.until(2)
+        let savableAfter = viewer.view.saveButton.isEnabled
+        viewer.close()
+
+        // Assert
+        #expect(!savableWhileLoading)
+        #expect(failed.0 == .failed(reason: failure.explanation, canRetry: true))
+        #expect(failed.1 == failure.explanation && !failed.2)
+        #expect(failed.3 == L10n.mediaViewerFailedPicture())
+        #expect(source.asked.count == 2)
+        #expect(savableAfter)
+    }
+
+    /// A failure asking again cannot help (a damaged file) has no Try Again.
+    @Test func aDamagedOriginalHasNoTryAgain() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: nil)
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        source.answer(.failure(.unavailable(.hashMismatch)))
+        await arrivals.until(1)
+        let retryHidden = viewer.view.retry.isHidden
+        viewer.close()
+
+        // Assert
+        #expect(retryHidden)
+    }
+
+    /// An original whose header states 20,000 × 10,001 pixels (24 KB on disk, past the 200 MP decode cap) is not
+    /// decoded: the viewer says the picture is too large to show, with no Try Again, and shows no original (hostile-input
+    /// audit B5).
+    @Test func anOriginalPastTheDecodeCapIsNotShownAndSaysSo() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let url = try TestScratch.newFolder(named: "bomb").appending(path: "original.png")
+        try Self.pngBomb(width: 20_000, height: 10_001).write(to: url)
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        source.answer(.success(OpenedFile(kind: .image, title: "original.png", plaintext: .cacheFile(url))))
+        await arrivals.until(1)
+        let refused = (viewer.view.phase, viewer.view.showsOriginal)
+        viewer.close()
+
+        // Assert
+        #expect(refused.0 == .failed(reason: L10n.mediaViewerTooLarge(), canRetry: false))
+        #expect(!refused.1)
+    }
+
+    // MARK: Paging
+
+    /// The arrows show only toward a picture that exists; → and ← move between pictures and ask for each original, and an
+    /// original that arrives for a picture no longer shown is let go.
+    @Test func arrowsPageAndALateOriginalIsLetGo() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 0), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        let atFirst = (viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden)
+
+        // Act
+        #expect(viewer.key(try Self.key(NSRightArrowFunctionKey)))
+        await source.asked.until(2)
+        let late = try Self.temporaryFile(try Self.png(side: 40), kind: .image)
+        source.answer(.success(late.file), at: 0)
+        await arrivals.until(1)
+        let lateKept = FileManager.default.fileExists(atPath: late.url.path(percentEncoded: false))
+        let lateShown = (viewer.view.showsOriginal, viewer.view.phase)
+        viewer.perform(.next)
+        let atLast = (viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden, viewer.sequence.index)
+        viewer.perform(.next)
+        let stillLast = viewer.sequence.index
+        viewer.close()
+
+        // Assert
+        #expect(atFirst == (true, false))
+        #expect(!lateShown.0 && lateShown.1 == .loading(.waiting) && !lateKept)
+        #expect(atLast == (false, true, 2))
+        #expect(stillLast == 2)
+    }
+
+    // MARK: Zoom
+
+    /// ⌘+ and ⌘− zoom in steps and stop at the limits, where their buttons disable; ⌘0 is actual size.
+    @Test func zoomKeysStayWithinTheLimits() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image], size: CGSize(width: 4000, height: 3000)), in: stage.window, source: source))
+        stage.window.contentView?.layoutSubtreeIfNeeded()
+        let fitted = try #require(viewer.view.picture.zoom?.scale)
+
+        // Act
+        for _ in 0..<30 {
+            _ = viewer.key(try Self.key("=", command: true))
+        }
+        let top = (viewer.view.picture.zoom?.scale, viewer.view.zoomInButton.isEnabled, viewer.view.picture.magnification)
+        _ = viewer.key(try Self.key("0", command: true))
+        let actual = viewer.view.picture.zoom?.scale
+        for _ in 0..<30 {
+            _ = viewer.key(try Self.key("-", command: true))
+        }
+        let bottom = (viewer.view.picture.zoom?.scale, viewer.view.zoomOutButton.isEnabled)
+        viewer.close()
+
+        // Assert
+        #expect(fitted < 1)
+        #expect(top.0 == 8 && !top.1 && abs(top.2 - 8) < 0.001)
+        #expect(actual == 1)
+        #expect(bottom.0 == fitted && !bottom.1)
+    }
+
+    // MARK: Video
+
+    /// A video plays when its original can play, with its sound on, and stops and lets its player and file go on close.
+    @Test func aVideoStartsWithSoundAndStopsOnClose() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.video]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        let file = try Self.temporaryFile()
+
+        // Act
+        source.answer(.success(file.file))
+        await arrivals.until(1)
+        let playing = (viewer.videoPlays, viewer.videoSoundOn)
+        let player = try #require(source.players.last)
+        viewer.close()
+
+        // Assert
+        #expect(playing.0 == true && playing.1 == true)
+        #expect(!player.isPlaying && player.paused)
+        #expect(viewer.videoPlays == nil)
+        #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false)))
+    }
+
+    /// While a call is connected a video opens paused, so the call is never talked over.
+    @Test func aVideoOpensPausedDuringACall() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: nil)
+        source.callConnected = true
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.video]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+
+        // Act
+        source.answer(.success(try Self.temporaryFile().file))
+        await arrivals.until(1)
+        let playing = viewer.videoPlays
+        viewer.close()
+
+        // Assert
+        #expect(playing == false)
+    }
+
+    // MARK: Closing and focus
+
+    /// Escape, ⌘W, Close and a click on the backdrop each close the viewer and give the keyboard back to the view that
+    /// had it.
+    @Test func everyWayOfClosingGivesTheKeyboardBack() async throws {
+        // Arrange
+        let stage = try Stage()
+        let ways: [(String, (MediaViewer) throws -> Void)] = [
+            ("Escape", { _ = $0.key(try Self.key("\u{1B}")) }),
+            ("⌘W", { _ = $0.key(try Self.key("w", command: true)) }),
+            ("Close", { $0.view.closeButton.performClick(nil) }),
+            ("backdrop", { viewer in viewer.view.mouseDown(with: try #require(Self.click(in: stage.window))) }),
+        ]
+        var results: [String: (Bool, Bool, Bool)] = [:]
+
+        // Act
+        for (name, close) in ways {
+            stage.window.makeFirstResponder(stage.field)
+            let source = ScriptedViewerSource(preview: nil)
+            let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+            let tookKeyboard = stage.window.firstResponder === viewer.view
+            try close(viewer)
+            results[name] = (tookKeyboard, MediaViewer.showing(in: stage.window) == nil, stage.hasKeyboard)
+        }
+
+        // Assert
+        for (name, result) in results {
+            #expect(result == (true, true, true), "\(name)")
+        }
+    }
+
+    /// The click that only brings the window forward never closes the viewer: its backdrop refuses the first click.
+    @Test func theBackdropRefusesTheFirstClick() throws {
+        // Arrange
+        let stage = try Stage()
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: ScriptedViewerSource(preview: nil)))
+
+        // Act
+        let takes = viewer.view.acceptsFirstMouse(for: Self.click(in: stage.window))
+        let pictureTakes = viewer.view.picture.imageView.acceptsFirstMouse(for: Self.click(in: stage.window))
+        viewer.close()
+
+        // Assert
+        #expect(!takes && !pictureTakes)
+    }
+
+    /// VoiceOver reads the viewer as a group named by the file, and the picture by its name, its zoom and its place.
+    @Test func voiceOverReadsAGroupNamedByTheFile() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image], index: 1), in: stage.window, source: source))
+        stage.window.contentView?.layoutSubtreeIfNeeded()
+        let group = (viewer.view.accessibilityRole(), viewer.view.accessibilityLabel())
+        let picture = viewer.view.picture.imageView.accessibilityLabel() ?? ""
+        viewer.close()
+
+        // Assert
+        #expect(group.0 == .group)
+        #expect(group.1 == L10n.mediaViewerLabel(name: "picture-1.png"))
+        #expect(picture.hasPrefix("picture-1.png") && picture.contains(L10n.mediaViewerPosition(position: 2, count: 2)))
+    }
+
+    // MARK: Fixtures
+
+    /// A window with a text field that has the keyboard.
+    @MainActor
+    struct Stage {
+        /// The window.
+        let window: NSWindow
+        /// The field.
+        let field = NSTextField(frame: CGRect(x: 20, y: 20, width: 200, height: 24))
+
+        /// A stage.
+        init() throws {
+            window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 700))
+            window.contentView?.addSubview(field)
+            window.makeFirstResponder(field)
+        }
+
+        /// Whether the field has the keyboard: it, or the window's field editor editing it.
+        var hasKeyboard: Bool {
+            let responder = window.firstResponder
+            return responder === field || (responder as? NSTextView)?.delegate === field
+        }
+
+    }
+
+    /// A sequence of pictures of `kinds`, Alice's, named `picture-n.png`, showing the one at `index`.
+    static func sequence(_ kinds: [MediaKind], index: Int = 0, size: CGSize? = nil) throws -> MediaViewerSequence {
+        let items = try kinds.enumerated().map { offset, kind -> MediaViewerItem in
+            let event = try EventId("$p\(offset):example.org")
+            let header = EventHeader(
+                event: event, sender: try UserId("@alice:example.org"), senderLabel: .named(UserText("Alice")), authorship: .others,
+                timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: [], thread: .none,
+                authenticity: .notEncrypted)
+            let info = try size.map { MediaInfo(size: .valid(try PixelSize(width: Int($0.width), height: Int($0.height)))) }
+            let media = MediaItem(
+                header: header, kind: kind, media: MediaMessage(url: try MxcUri("mxc://example.org/p\(offset)"), info: info),
+                body: UserText("picture-\(offset).png"), caption: nil, reply: .none, mentionsOfYou: .unmentioned)
+            return try #require(MediaViewerItem(media), "a picture")
+        }
+        return try #require(MediaViewerSequence(items: items, index: index))
+    }
+
+    /// Counts the originals the viewer took in, or let go.
+    static func arrivals(of viewer: MediaViewer) -> Arrivals {
+        let arrivals = Arrivals()
+        viewer.onArrival = { arrivals.record() }
+        return arrivals
+    }
+
+    /// A grey square of `side` pixels.
+    static func image(side: Int) -> CGImage? {
+        let rect = CGRect(x: 0, y: 0, width: side, height: side)
+        return CIContext().createCGImage(CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5)).cropped(to: rect), from: rect)
+    }
+
+    /// The PNG bytes of a grey square of `side` pixels.
+    static func png(side: Int) throws -> Data {
+        let image = try #require(Self.image(side: side))
+        return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+    }
+
+    /// A black-and-white PNG of `width` × `height` whose pixels are all zero: a few kilobytes whose header states a pixel
+    /// count far past the decode cap.
+    static func pngBomb(width: Int, height: Int) throws -> Data {
+        let raw = Data(count: (width / 8 + 1) * height)
+        let deflated = try (raw as NSData).compressed(using: .zlib) as Data
+        let adler = UInt32(1) | (UInt32(raw.count % 65_521) << 16)
+        let stream = [0x78, 0x01] + [UInt8](deflated) + bigEndian(adler)
+        let header = bigEndian(UInt32(width)) + bigEndian(UInt32(height)) + [1, 0, 0, 0, 0]
+        return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + chunk("IHDR", header) + chunk("IDAT", stream) + chunk("IEND", []))
+    }
+
+    /// One PNG chunk.
+    private static func chunk(_ type: String, _ payload: [UInt8]) -> [UInt8] {
+        let typed = Array(type.utf8) + payload
+        return bigEndian(UInt32(payload.count)) + typed + bigEndian(crc32(typed))
+    }
+
+    /// `value` as four big-endian bytes.
+    private static func bigEndian(_ value: UInt32) -> [UInt8] {
+        [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }
+    }
+
+    /// The CRC-32 of `bytes`, as PNG chunks carry it.
+    private static func crc32(_ bytes: [UInt8]) -> UInt32 {
+        var crc: UInt32 = 0xFFFF_FFFF
+        for byte in bytes {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 {
+                crc = crc & 1 == 1 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1
+            }
+        }
+        return ~crc
+    }
+
+    /// A cache file holding a PNG of `side` pixels.
+    static func file(png side: Int) throws -> OpenedFile {
+        let url = try TestScratch.newFolder(named: "original").appending(path: "original.png")
+        try Self.png(side: side).write(to: url)
+        return OpenedFile(kind: .image, title: "original.png", plaintext: .cacheFile(url))
+    }
+
+    /// A decrypted temporary file of `kind` holding `bytes`, which closing deletes.
+    static func temporaryFile(_ bytes: Data = Data([0, 1, 2]), kind: MediaKind = .video) throws -> (file: OpenedFile, url: URL) {
+        let area = TemporaryPlaintextArea(root: try TestScratch.newFolder(named: "viewer"), processID: 1)
+        let temporary = try area.create()
+        try bytes.write(to: temporary.url)
+        return (OpenedFile(kind: kind, title: "clip", plaintext: .temporary(temporary)), temporary.url)
+    }
+
+    /// A key-down of `key` (a function key's code) in no window.
+    static func key(_ key: Int, command: Bool = false) throws -> NSEvent {
+        try Self.key(String(Character(try #require(Unicode.Scalar(key)))), command: command)
+    }
+
+    /// A key-down of `characters`.
+    static func key(_ characters: String, command: Bool = false) throws -> NSEvent {
+        try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: command ? [.command] : [], timestamp: 0, windowNumber: 0, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0))
+    }
+
+    /// A left mouse-down near the top leading corner of `window`, on the backdrop.
+    static func click(in window: NSWindow) -> NSEvent? {
+        InactiveWindowClick.mouseDown(at: CGPoint(x: 4, y: 4), in: window)
+    }
+}
+
+/// A source whose originals the test answers, one request at a time, and whose players have no sound.
+@MainActor
+final class ScriptedViewerSource: MediaViewerSource {
+    /// What each row draws.
+    let preview: CGImage?
+    /// Each request for an original.
+    let asked = Arrivals()
+    /// The waiting requests, oldest first.
+    private var waiting: [(progress: @MainActor (MediaViewerProgress) -> Void, answer: CheckedContinuation<Result<OpenedFile, MediaOpenFailure>, Never>)] = []
+    /// Whether a call is connected.
+    var callConnected = false
+    /// The players handed out.
+    private(set) var players: [RecordingPlayer] = []
+    /// The actions performed.
+    private(set) var actions: [MediaViewerAction] = []
+
+    /// A source drawing `preview` for every row.
+    init(preview: CGImage?) {
+        self.preview = preview
+    }
+
+    /// The row's picture.
+    func preview(of item: MediaViewerItem) -> CGImage? {
+        preview
+    }
+
+    /// Waits for the test's answer.
+    func original(of item: MediaViewerItem, progress: @escaping @MainActor (MediaViewerProgress) -> Void) async -> Result<OpenedFile, MediaOpenFailure> {
+        await withCheckedContinuation { continuation in
+            waiting.append((progress, continuation))
+            asked.record()
+        }
+    }
+
+    /// Tells the newest request how far it came.
+    func progress(_ value: MediaViewerProgress) {
+        waiting.last?.progress(value)
+    }
+
+    /// Answers the request at `index` (the newest by default).
+    func answer(_ result: Result<OpenedFile, MediaOpenFailure>, at index: Int? = nil) {
+        guard !waiting.isEmpty else {
+            return
+        }
+        let request = waiting.remove(at: index ?? waiting.count - 1)
+        request.answer.resume(returning: result)
+    }
+
+    /// Records the action.
+    func perform(_ action: MediaViewerAction, on item: MediaViewerItem, from control: NSView) {
+        actions.append(action)
+    }
+
+    /// Every action.
+    func offers(_ action: MediaViewerAction) -> Bool {
+        true
+    }
+
+    /// A player that records what it is told and plays nothing.
+    func player(for url: URL) -> any MediaViewerPlayer {
+        let player = RecordingPlayer()
+        players.append(player)
+        return player
+    }
+
+    /// The test plays as the shipping app would; its players record and play nothing, so nothing reaches the speakers.
+    var speakersAllowed: Bool {
+        true
+    }
+}
+
+/// A video player that records play and pause, with its sound on, and plays nothing.
+@MainActor
+final class RecordingPlayer: MediaViewerPlayer {
+    /// Whether it was told to play last.
+    private(set) var isPlaying = false
+    /// Whether it was ever paused.
+    private(set) var paused = false
+
+    /// No system player.
+    var avPlayer: AVPlayer? {
+        nil
+    }
+
+    /// The file's sound, untouched.
+    var soundOn: Bool {
+        true
+    }
+
+    /// Records playing.
+    func play() {
+        isPlaying = true
+    }
+
+    /// Records the pause.
+    func pause() {
+        isPlaying = false
+        paused = true
+    }
+}
