@@ -313,12 +313,12 @@ struct DetailsSheetTests {
     }
     /// The details panes speak Slack's sentence case and Slack's words (`channel-header/039`, `041`, `043`): "All new
     /// posts" for the level that notifies for everything, "Leave conversation" (Slack's "Leave channel"), "Add people",
-    /// and every other row, pill, page and choice in sentence case, a name or "ID" aside.
+    /// and every other row, pill, page and choice in sentence case, a name, "ID" or the Settings window's name aside.
     @Test func detailsPanesSpeakSlacksSentenceCase() {
         // Arrange
         let words: [String] = [
             L10n.detailsLevelEveryMessage(), L10n.detailsLeave(), L10n.detailsAddPeople(), L10n.detailsSendReadReceipts(),
-            L10n.detailsShowJoinsAndLeaves(), L10n.detailsBrowseConversations(), L10n.detailsInvitePeople(), L10n.detailsLeaveSpace(),
+            L10n.detailsActivity(), L10n.detailsActivitySameAsSettings(), L10n.detailsActivitySetHere(), L10n.detailsBrowseConversations(), L10n.detailsInvitePeople(), L10n.detailsLeaveSpace(),
             L10n.detailsSharedConversations(), L10n.detailsThisConversation(), L10n.detailsLevelMentions(), L10n.detailsHideAlerts(),
             L10n.detailsGroupAskedToJoin(), L10n.detailsCopyLink(), L10n.detailsViewProfile(), L10n.detailsCopyUserID(),
             FormsCopy.allowGuests, FormsCopy.joinRuleLabel(.invite, space: nil), FormsCopy.joinRuleLabel(.knock, space: nil),
@@ -331,7 +331,7 @@ struct DetailsSheetTests {
                 guard let first = word.first, first.isUppercase else {
                     return false
                 }
-                return !["ID", "(All"].contains(String(word))
+                return !["ID", "(All", "Settings"].contains(String(word))
             }
         }
 
