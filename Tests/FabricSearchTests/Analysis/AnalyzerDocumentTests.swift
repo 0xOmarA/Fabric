@@ -246,6 +246,27 @@ struct AnalyzerDocumentTests {
         #expect(result == ["0:word:ภาษาไทย", "1:word:ไม่มี", "2:word:ช่องว่าง"])
     }
 
+    /// M1, M20: the system's splitter sees the text in stretches of `TextSegments.splitterStretch` characters; a long
+    /// text with spaces keeps every word whole where a stretch ends, and a Chinese run longer than a stretch stays one
+    /// run, its pairs continuing across the cut. Fails if a stretch ends inside a word with white space after it, or a
+    /// run loses its pair at the cut.
+    @Test func splitterStretchesKeepWordsAndRunsWhole() {
+        // Arrange
+        let words = String(repeating: "word ", count: 600)
+        let run = String(repeating: "検", count: 1_500)
+
+        // Act
+        let wordTokens = analyzer.document(words)
+        let runTokens = analyzer.document(run)
+
+        // Assert
+        #expect(words.count > TextSegments.splitterStretch)
+        #expect(wordTokens.count == 600)
+        #expect(wordTokens.allSatisfy { $0.mark == .word && $0.text == "word" })
+        #expect(runTokens.filter { $0.mark == .cjkPair }.count == 1_499)
+        #expect(runTokens.last?.position == 1_499)
+    }
+
     /// The revision carries Fabric's rules and the forms' system build, so stored tokens can be recomputed after a
     /// system update. Fails if the build is not passed through.
     @Test func revisionCarriesTheFormsSystemBuild() {

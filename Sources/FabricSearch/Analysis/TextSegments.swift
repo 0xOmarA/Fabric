@@ -103,29 +103,64 @@ struct TextSegments {
         case hanOrKana(Range<String.Index>)
     }
 
+    /// The most characters the system's word splitter is given at once. Its cost grows faster than its input on a long
+    /// stretch with no break (a 256 KB hostile text held a test process for four minutes, 2026-11-17), so the text is
+    /// handed to it in stretches of at most this many characters, each ending after its last white space when it has
+    /// one; a word longer than a stretch is cut where the stretch ends.
+    static let splitterStretch = 1_024
+
     /// The system's words, each split into runs of Chinese and Japanese characters and runs of anything else; pieces
-    /// that fold to nothing (a lone presentation selector, a control character) are left out.
+    /// that fold to nothing (a lone presentation selector, a control character) are left out. The splitter sees the
+    /// text in stretches of at most `splitterStretch` characters; a Chinese or Japanese run cut between two stretches
+    /// is joined again.
     private static func pieces(of text: String, work: inout AnalysisWork) -> [Piece] {
-        guard !text.isEmpty else {
-            return []
-        }
-        let tokenizer = NLTokenizer(unit: .word)
-        tokenizer.string = text
         var pieces: [Piece] = []
-        var covered = text.startIndex
-        tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { tokenRange, _ in
+        let tokenizer = NLTokenizer(unit: .word)
+        var start = text.startIndex
+        while start < text.endIndex {
+            var end = start
+            var count = 0
+            var afterLastSpace: String.Index?
+            while end < text.endIndex, count < splitterStretch {
+                let isSpace = text[end].isWhitespace
+                end = text.index(after: end)
+                count += 1
+                work.count(1)
+                if isSpace {
+                    afterLastSpace = end
+                }
+            }
+            if end < text.endIndex, let afterLastSpace {
+                end = afterLastSpace
+            }
+            split(start..<end, of: text, with: tokenizer, into: &pieces, work: &work)
+            start = end
+        }
+        return pieces
+    }
+
+    /// Splits one stretch of `text` with the system's word splitter and adds its pieces.
+    private static func split(
+        _ stretch: Range<String.Index>, of text: String, with tokenizer: NLTokenizer, into pieces: inout [Piece],
+        work: inout AnalysisWork
+    ) {
+        let part = String(text[stretch])
+        tokenizer.string = part
+        let base = text.utf8.distance(from: text.startIndex, to: stretch.lowerBound)
+        var covered = stretch.lowerBound
+        tokenizer.enumerateTokens(in: part.startIndex..<part.endIndex) { partRange, _ in
             // The splitter's ranges can end inside a cluster of characters (a lone combining mark after a space), so a
             // range is clipped to start where the last one ended: pieces never overlap and always run forward.
-            let lower = max(tokenRange.lowerBound, covered)
-            guard lower < tokenRange.upperBound else {
+            let lower = max(Self.index(of: partRange.lowerBound, in: part, within: text, at: base), covered)
+            let upper = Self.index(of: partRange.upperBound, in: part, within: text, at: base)
+            guard lower < upper else {
                 return true
             }
-            let range = lower..<tokenRange.upperBound
-            covered = range.upperBound
-            var runStart = range.lowerBound
+            covered = upper
+            var runStart = lower
             var runIsHan: Bool?
-            var index = range.lowerBound
-            while index < range.upperBound {
+            var index = lower
+            while index < upper {
                 let next = text.index(after: index)
                 work.count(1)
                 let isHan = text[index].unicodeScalars.first.map { AnalysisScript($0) == .hanOrKana } ?? false
@@ -137,11 +172,16 @@ struct TextSegments {
                 index = next
             }
             if let current = runIsHan {
-                Self.close(run: runStart..<range.upperBound, isHan: current, into: &pieces, in: text)
+                Self.close(run: runStart..<upper, isHan: current, into: &pieces, in: text)
             }
             return true
         }
-        return pieces
+    }
+
+    /// The index of `text` that `index` of `part`, a copy of the stretch starting `base` UTF-8 bytes into `text`,
+    /// stands for.
+    private static func index(of index: String.Index, in part: String, within text: String, at base: Int) -> String.Index {
+        text.utf8.index(text.startIndex, offsetBy: base + part.utf8.distance(from: part.startIndex, to: index))
     }
 
     /// Adds a run, joining a Chinese or Japanese run to the one just before it when nothing lies between them.
