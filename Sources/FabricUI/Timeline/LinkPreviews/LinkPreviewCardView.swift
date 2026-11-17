@@ -20,7 +20,7 @@ package final class LinkPreviewCardView: NSView {
     /// The description.
     private let summary = NSTextField(labelWithString: "")
     /// The image.
-    private let picture = NSView()
+    package let picture = NSView()
     /// Hide Preview.
     package let hideButton = HidePreviewButton()
     /// The card shown.
@@ -33,6 +33,9 @@ package final class LinkPreviewCardView: NSView {
     private var tracking: NSTrackingArea?
     /// Opens the card's link.
     package var onOpen: () -> Void = {}
+    /// Opens the card's picture in the media viewer (C71); nil where the card has no picture to open, so a click on the
+    /// image opens the link as the rest of the card does.
+    package var onOpenPicture: (() -> Void)?
     /// Hides the card's preview.
     package var onHide: () -> Void = {}
 
@@ -251,17 +254,30 @@ package final class LinkPreviewCardView: NSView {
     }
 
     /// A click on the card acts on the first click from another app: the card is a link (the lead's list, 2026-11-13).
+    /// A click on its picture does not: the click that only brings Fabric forward opens no viewer (C71).
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
+        guard let event else {
+            return true
+        }
+        return !opensPicture(at: convert(event.locationInWindow, from: nil))
     }
 
-    /// A click on the card, outside the hide button, opens the link.
+    /// A click on the card, outside the hide button, opens the link; on its picture, the picture in the media viewer.
     package override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         guard bounds.contains(point), !hideButton.frame.contains(point) else {
             return
         }
+        if opensPicture(at: point), let openPicture = onOpenPicture {
+            openPicture()
+            return
+        }
         onOpen()
+    }
+
+    /// Whether a click at `point` (the card's coordinates) lands on a picture the card opens in the viewer.
+    package func opensPicture(at point: NSPoint) -> Bool {
+        onOpenPicture != nil && !picture.isHidden && picture.frame.contains(point)
     }
 
     /// The card takes the click itself rather than the row under it.

@@ -121,6 +121,10 @@ package enum SearchModule: SchemaModule {
         "CREATE INDEX search_kept_room ON search_kept (room_nid)",
     ]
 
+    /// The tables version 3 adds (their indexes go with them), for tooling that must tell a version 2 store from a
+    /// version 3 one.
+    package static let versionThreeTables = ["search_outbox", "search_state", "search_kept"]
+
     /// One row per search-file change this store's transaction committed and the search file's database file is not
     /// known to hold yet (search engine options 4.4). Rows name the event and the conversation by their identifiers, not
     /// by interned numbers, so a change still resolves after eviction dropped the event's number. A row is deleted only

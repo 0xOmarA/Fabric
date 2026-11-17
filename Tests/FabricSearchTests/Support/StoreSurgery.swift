@@ -55,6 +55,10 @@ enum StoreSurgery {
     static func downgradeSearchToVersionOne(_ location: StoreLocation) throws {
         let connection = try SQLiteConnection(path: location.paths.store.path(percentEncoded: false), mode: .existingOnly)
         defer { connection.close() }
+        // A version 1 build never made version 3's tables (their indexes go with them).
+        for table in SearchModule.versionThreeTables {
+            try connection.execute("DROP TABLE IF EXISTS \(table)")
+        }
         try connection.execute("ALTER TABLE search_doc DROP COLUMN kind")
         try connection.execute("UPDATE schema_module SET version = 1 WHERE module = 'search'")
         try connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")

@@ -273,58 +273,74 @@ if grep -qE '^control\.swift:[0-9]+:[0-9]+: error: ' "$WORK/out.log"; then
     exit 1
 fi
 
-# errors_of MODULE TYPE PART: the error lines on that line of the wrapper's function (of each, for a row listed twice).
-errors_of() {
-    awk -v m="$1" -v t="$2" -v p="$3" '$2 == m && $3 == t && $4 == p {print $1}' "$WORK/wrappers.txt" | while read -r location; do
-        errors_at "$location"
-    done
-}
-
-# where_declared MODULE TYPE: ` (<file>:<line>)` of a type the graphs listed, nothing for one of the hand table.
-where_declared() {
-    [[ -f "$WORK/holders.tsv" ]] || return 0
-    awk -F'\t' -v m="$1" -v t="$2" '$1 == m && $2 == t { printf " (%s)", $5; exit }' "$WORK/holders.tsv"
-}
-
 # The verdict of each wrapper from the errors on its lines: unexpected when its declaration carries an error (the type
 # is missing) or a logging line carries an error other than the conformance complaint; compiling when a logging line
-# carries no error; unloggable only when both logging lines carry the complaint.
-while read -r module type; do
-    echo "$MISSING" | grep -qxF "$module" && continue
-    signature="$(errors_of "$module" "$type" signature)"
-    if [[ -n "$signature" ]]; then
-        echo "check-unloggable: $module.$type failed for an unexpected reason:" >&2
-        echo "$signature" | head -n 3 >&2
-        STATUS=1
+# carries no error; unloggable only when both logging lines carry the complaint. Each wrapper in the order wrappers.txt
+# first names it; the error lines of a location are out.log's lines that start with `<file>:<line>:` and carry
+# `: error: `, in out.log's order. One pass over both files: the shell loop it replaces started about ten awk and grep
+# processes per wrapper, 110 s of lint's L49 on a loaded Mac (2026-11-16) for the same messages in the same order.
+VERDICT="$(/usr/bin/python3 -I - "$WORK" "$MISSING" <<'PY'
+import os, sys
+work, missing = sys.argv[1], set(sys.argv[2].split())
+rows = [line.split() for line in open(os.path.join(work, "wrappers.txt"), encoding="utf-8", errors="replace") if line.strip()]
+log = open(os.path.join(work, "out.log"), encoding="utf-8", errors="replace").read().split("\n")
+errors_by_location = {}
+for line in log:
+    if ": error: " in line:
+        parts = line.split(":", 2)
+        if len(parts) >= 3:
+            errors_by_location.setdefault(parts[0] + ":" + parts[1], []).append(line)
+def errors_of(module, kind, part):
+    found = []
+    for location, m, t, p in rows:
+        if m == module and t == kind and p == part:
+            found.extend(errors_by_location.get(location, []))
+    return found
+objc = set()
+if os.path.exists(os.path.join(work, "objc.txt")):
+    objc = {line.rstrip("\n") for line in open(os.path.join(work, "objc.txt"), encoding="utf-8", errors="replace")}
+declared = {}
+if os.path.exists(os.path.join(work, "holders.tsv")):
+    for line in open(os.path.join(work, "holders.tsv"), encoding="utf-8", errors="replace"):
+        fields = line.rstrip("\n").split("\t")
+        if len(fields) >= 2:
+            declared.setdefault((fields[0], fields[1]), " (%s)" % (fields[4] if len(fields) >= 5 else ""))
+say = lambda text: sys.stderr.write(text + "\n")
+status, seen = 0, set()
+for _, module, kind, _ in rows:
+    if (module, kind) in seen:
         continue
-    fi
-    if [[ -f "$WORK/objc.txt" ]] && grep -qxF "$module $type" "$WORK/objc.txt" \
-        && [[ -z "$(errors_of "$module" "$type" logger)$(errors_of "$module" "$type" facade)" ]]; then
-        echo "check-unloggable: $module.$type logs only its class name and address (an NSObject subclass without a description of its own)" >&2
+    seen.add((module, kind))
+    if module in missing:
         continue
-    fi
-    unloggable=1
-    for part in logger facade; do
-        errors="$(errors_of "$module" "$type" "$part")"
-        if [[ -z "$errors" ]]; then
-            if [[ "$part" == logger ]]; then
-                echo "check-unloggable: $module.$type$(where_declared "$module" "$type") compiles inside a logger" >&2
-            else
-                echo "check-unloggable: $module.$type$(where_declared "$module" "$type") compiles inside Log" >&2
-            fi
-            unloggable=0
-        elif ! echo "$errors" | grep -qF "requires that '$type' conform to"; then
-            echo "check-unloggable: $module.$type failed for an unexpected reason:" >&2
-            echo "$errors" | head -n 3 >&2
-            unloggable=0
-        fi
-    done
-    if [[ $unloggable == 1 ]]; then
-        echo "check-unloggable: $module.$type is unloggable" >&2
-    else
-        STATUS=1
-    fi
-done < <(awk '{print $2, $3}' "$WORK/wrappers.txt" | awk '!seen[$0]++')
+    signature = errors_of(module, kind, "signature")
+    if signature:
+        say(f"check-unloggable: {module}.{kind} failed for an unexpected reason:")
+        for line in signature[:3]: say(line)
+        status = 1
+        continue
+    if f"{module} {kind}" in objc and not errors_of(module, kind, "logger") and not errors_of(module, kind, "facade"):
+        say(f"check-unloggable: {module}.{kind} logs only its class name and address (an NSObject subclass without a description of its own)")
+        continue
+    unloggable = True
+    for part in ("logger", "facade"):
+        errors = errors_of(module, kind, part)
+        if not errors:
+            place = declared.get((module, kind), "")
+            say(f"check-unloggable: {module}.{kind}{place} compiles inside " + ("a logger" if part == "logger" else "Log"))
+            unloggable = False
+        elif not any(f"requires that '{kind}' conform to" in line for line in errors):
+            say(f"check-unloggable: {module}.{kind} failed for an unexpected reason:")
+            for line in errors[:3]: say(line)
+            unloggable = False
+    if unloggable:
+        say(f"check-unloggable: {module}.{kind} is unloggable")
+    else:
+        status = 1
+print(status)
+PY
+)" || { echo "check-unloggable: internal error: the verdict pass failed" >&2; exit 1; }
+[[ "$VERDICT" == 1 ]] && STATUS=1
 
 # The public verdict: the line must fail, for want of the `PublicLogValue` conformance (or as no overload matching).
 PUBLIC_ERRORS="$(errors_at public.swift:8)"

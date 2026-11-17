@@ -406,6 +406,15 @@ package final class TimelineRowView: NSTableRowView {
         return short + message
     }
 
+    /// The picture of `card` under `item`'s message as the media viewer opens it (C71): the page's image the card draws,
+    /// named by the page's title, else its site; nil for a card that draws no image.
+    static func linkPicture(of card: LinkPreviewCard, on item: TimelineItem) -> MediaItem? {
+        guard let picture = card.picture, let header = TimelineRowHeader.header(of: item.content) else {
+            return nil
+        }
+        return MediaItem.linkPicture(of: header, uri: picture.uri, size: picture.size, title: card.title ?? card.site)
+    }
+
     /// The tooltip over a media row's box: a sticker's body, its description, as hovering a sticker shows it (C42); none
     /// over a picture or video, whose name line above it already says it.
     static func mediaToolTip(of item: TimelineItem) -> String? {
@@ -601,6 +610,11 @@ package final class TimelineRowView: NSTableRowView {
             let item = configuration.item
             view.onOpen = { [weak self] in
                 self?.configuration?.handler?.openPreview(card.url, on: item)
+            }
+            view.onOpenPicture = Self.linkPicture(of: card, on: item).map { picture in
+                { [weak self, weak view] in
+                    self?.configuration?.handler?.interact(.openLinkPicture(picture), on: item, anchor: view)
+                }
             }
             view.onHide = { [weak self] in
                 self?.configuration?.handler?.hidePreview(card.url, on: item)
