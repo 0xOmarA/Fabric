@@ -66,7 +66,8 @@ struct HarnessConnectionTests {
         var statuses: [String] = []
         for _ in 0..<3 {
             do {
-                statuses.append("\(try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/versions")).status)")
+                let answer = try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/versions"))
+                statuses.append(String(answer.status))
             } catch {
                 statuses.append("\(error)")
             }

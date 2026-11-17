@@ -4,6 +4,7 @@ import Synchronization
 import Testing
 
 import FabricCore
+import FabricJSON
 @testable import FabricTestHarness
 
 /// The harness's clients share a few kept-alive connections per test server (`HarnessSessions`) instead of opening one
