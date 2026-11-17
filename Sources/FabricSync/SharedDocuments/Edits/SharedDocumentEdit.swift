@@ -58,6 +58,10 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case identityServer(IdentityServerPatch)
     /// `m.accepted_terms`.
     case acceptedTerms(AcceptedTermsPatch)
+    /// The account's global `app.fabric.activity_lines`: Settings' choice for one kind of activity line.
+    case activityLines(GlobalActivityLinesPatch)
+    /// One room's `app.fabric.activity_lines`: the conversation's overrides.
+    case roomActivityLines(RoomId, RoomActivityLinesPatch)
 
     /// The document's key; an event type that does not validate (never the case for the types Fabric
     /// names, all non-empty constants or a validated ID appended to one), or a room tag longer than 255 bytes, throws.
@@ -86,6 +90,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .roomTags(let room, let patch): .roomTags(try Self.withinTagLimit(room, patch))
         case .identityServer: .globalAccountData(try EventType("m.identity_server"))
         case .acceptedTerms: .globalAccountData(try EventType("m.accepted_terms"))
+        case .activityLines: .globalAccountData(try EventType(ActivityLinesDocument.type))
+        case .roomActivityLines(let room, _): .roomAccountData(room, try EventType(ActivityLinesDocument.type))
         }
     }
 
@@ -136,6 +142,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case ("roomTags", 2): self = .roomTags(try RoomId(json: parts[0]), try TagPatch(json: parts[1]))
         case ("identityServer", 1): self = .identityServer(try IdentityServerPatch(json: parts[0]))
         case ("acceptedTerms", 1): self = .acceptedTerms(try AcceptedTermsPatch(json: parts[0]))
+        case ("activityLines", 1): self = .activityLines(try GlobalActivityLinesPatch(json: parts[0]))
+        case ("roomActivityLines", 2): self = .roomActivityLines(try RoomId(json: parts[0]), try RoomActivityLinesPatch(json: parts[1]))
         default: throw tagged.unknown()
         }
     }
@@ -166,6 +174,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .roomTags(let room, let patch): ["roomTags", room.jsonValue(), patch.jsonValue()]
         case .identityServer(let patch): ["identityServer", patch.jsonValue()]
         case .acceptedTerms(let patch): ["acceptedTerms", patch.jsonValue()]
+        case .activityLines(let patch): ["activityLines", patch.jsonValue()]
+        case .roomActivityLines(let room, let patch): ["roomActivityLines", room.jsonValue(), patch.jsonValue()]
         }
     }
 }

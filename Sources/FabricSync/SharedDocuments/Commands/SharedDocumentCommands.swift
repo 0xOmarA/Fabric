@@ -15,8 +15,9 @@ package import FabricWork
 package struct EditSharedDocumentCommand: CommandPayload {
     /// `sync.editSharedDocument`.
     package static let kind = CommandKindID("sync.editSharedDocument")
-    /// One encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds the `activityLines` and `roomActivityLines` edits (DESIGN 3.8.8.6): an older owner leaves such a
+    /// command in the inbox for a build that knows it (backbone 10.3), and version 1's commands decode unchanged.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// The edit.
     package let edit: KeyedDocumentEdit

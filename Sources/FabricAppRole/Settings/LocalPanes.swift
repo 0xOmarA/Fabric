@@ -48,6 +48,18 @@ package final class SettingsAccountModels {
     private var photoSubscription: (photo: MxcUri, token: MediaInterestToken)?
     /// Privacy & Security, once built.
     private var builtPrivacy: PrivacyPaneModel?
+    /// Messages & media's activity section, once built.
+    private var builtActivityLines: ActivityLinesSettingsPane?
+
+    /// Messages & media's activity section of the account (DESIGN 3.8.8.4).
+    package var activityLines: ActivityLinesSettingsModel {
+        if let builtActivityLines {
+            return builtActivityLines.model
+        }
+        let made = ActivityLinesSettingsPane(session: session, tasks: tasks)
+        builtActivityLines = made
+        return made.model
+    }
     /// Server Settings' identity server section, once built.
     private var builtIdentityServer: IdentityServerPane?
 

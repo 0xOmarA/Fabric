@@ -5,6 +5,7 @@ import FabricJSON
 import FabricPresentation
 import FabricSearch
 import FabricStrings
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -59,7 +60,7 @@ struct LocaleRenders {
 @Suite(.serialized, .scratchDirectory)
 struct LocaleRendersChild {
     /// The states of set G, in the order the child renders them.
-    static let states: [LocaleState] = [.s1, .s4, .settings, .signIn]
+    static let states: [LocaleState] = [.s1, .s4, .settings, .signIn, .activitySheet]
 
     /// The words a German or Arabic table gives the rail's Home tile, which shows in S1 and S4; the report names them.
     static let homeKey = L10nKey.railHome
@@ -80,6 +81,7 @@ struct LocaleRendersChild {
         var renders: [LocaleRender] = []
         renders += try await Self.renderWindowStates(locale, into: folder)
         renders.append(try Self.renderSignIn(locale, into: folder))
+        renders.append(try Self.renderActivitySheet(locale, into: folder))
         _ = try DesignAudits.write(renders.map(\.output), surface: "g-locale-\(locale.rawValue)", context: .other, into: folder)
         let words = try LocaleWords(locale)
         let found = renders.flatMap { render in render.findings.map { (render.state.name, $0) } }
@@ -146,6 +148,20 @@ struct LocaleRendersChild {
         return render
     }
 
+    /// A conversation's Activity sheet (DESIGN 3.8.8.5) under a Settings that hides joins, pins always hidden: its longest
+    /// pop-up item is the hidden kind's "Same as Settings", which must fit the 520 pt sheet in German.
+    static func renderActivitySheet(_ locale: RenderLocale, into folder: RenderRunFolder) throws -> LocaleRender {
+        RenderProcess.prepare()
+        let choices = ConversationChoicesShown(settings: [.joinsAndLeaves: .hide], overrides: [.pins: .alwaysHide], origin: .readable)
+        let model = ConversationActivityModel(choices: choices) { _ in }
+        let window = FormsRenderFixtures.sheetWindow(FormHosting.activityLines(model) {})
+        window.setContentSize(window.contentView?.fittingSize ?? .zero)
+        let output = try WindowRenderer.render(window, RenderRequest(key: try LocaleState.activitySheet.key(locale), set: .g), into: folder)
+        let render = LocaleRender(state: .activitySheet, output: output, findings: TextFitAudit.findings(in: window), runTogether: [])
+        window.close()
+        return render
+    }
+
     /// Renders `window` as `state` in `locale` once the scene rests, with what `TextFitAudit` finds in it.
     static func render(
         _ state: LocaleState, _ locale: RenderLocale, in scene: DesignScene, window: NSWindow, into folder: RenderRunFolder
@@ -190,6 +206,8 @@ enum LocaleState: String, Sendable, CaseIterable {
     case settings
     /// The sign-in server step.
     case signIn
+    /// A conversation's Activity sheet with a hidden kind's "Same as Settings".
+    case activitySheet
 
     /// Keys of `Localization/en.strings` whose words the state draws: the rail, the header's tabs and the list in S1,
     /// the results card in S4, the window's frame, pane list and Messages & Media in Settings, and every word of the
@@ -202,6 +220,7 @@ enum LocaleState: String, Sendable, CaseIterable {
         case .settings:
             [.settingsWindowTitle, .settingsAddAccount, .settingsPaneMessagesAndMedia, .settingsPanePrivacyAndSecurity, .settingsDownloadLabel, .settingsClearMediaCache]
         case .signIn: [.setupSignInTitle, .setupServerBody, .setupServerPlaceholder, .setupContinue]
+        case .activitySheet: [.activitySheetTitle, .activityKindJoins, .activityKindUnsupported, .activityChoiceSameHidden, .activityChoiceAlwaysHide]
         }
     }
 
@@ -212,6 +231,7 @@ enum LocaleState: String, Sendable, CaseIterable {
         case .s4: "s4"
         case .settings: "settings-messages-and-media"
         case .signIn: "sign-in-server"
+        case .activitySheet: "activity-sheet"
         }
     }
 
@@ -223,6 +243,7 @@ enum LocaleState: String, Sendable, CaseIterable {
         case .s1, .s4: try RenderKey(surface: "s3", state: "locale-\(name)", appearance: .light, variant: locale.rawValue)
         case .settings: try RenderKey(surface: "s24", state: "locale-\(name)", appearance: .light, size: SettingsRenders.size, variant: locale.rawValue)
         case .signIn: try RenderKey(surface: "s22", state: "locale-\(name)", appearance: .light, variant: locale.rawValue)
+        case .activitySheet: try RenderKey(surface: "s13", state: "locale-\(name)", appearance: .light, variant: locale.rawValue)
         }
     }
 }

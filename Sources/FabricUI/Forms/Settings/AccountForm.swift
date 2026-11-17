@@ -1267,9 +1267,16 @@ package enum SettingsPaneViews {
         AnyView(AppearancePane(model: local))
     }
 
-    /// Messages & Media.
-    package static func messagesAndMedia(_ local: SettingsLocalModel) -> AnyView {
-        AnyView(MessagesAndMediaPane(model: local))
+    /// Messages & Media, with the chosen account's activity section (`nil` with no account signed in) under the Account
+    /// pop-up when two or more accounts are signed in.
+    package static func messagesAndMedia(_ local: SettingsLocalModel, activity: ActivityLinesSettingsModel?, settings: SettingsModel) -> AnyView {
+        let placement: ActivityLinesPlacement =
+            if let activity {
+                .account(activity, picker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil)
+            } else {
+                .noAccount
+            }
+        return AnyView(MessagesAndMediaPane(model: local, activity: placement))
     }
 
     /// Calls.

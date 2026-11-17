@@ -3,6 +3,7 @@ package import AppKit
 package import Foundation
 package import FabricPresentation
 package import SwiftUI
+internal import FabricStrings
 
 /// Hosts every form of FabricUI in a view controller (ES 1.8.1: forms are SwiftUI inside `NSHostingController`, the
 /// window chrome, sheets and split views stay AppKit).
@@ -127,6 +128,11 @@ package enum FormHosting {
     /// The report form, a Slack dialog in a window titled "Report" whose titlebar shows no second title.
     package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
         SlackDialogHostingController(rootView: ReportView(model: model, close: close), title: RoomCopy.reportTitle)
+    }
+
+    /// A conversation's Activity sheet (DESIGN 3.8.8.5).
+    package static func activityLines(_ model: ConversationActivityModel, close: @escaping () -> Void) -> NSViewController {
+        SlackDialogHostingController(rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle())
     }
 }
 

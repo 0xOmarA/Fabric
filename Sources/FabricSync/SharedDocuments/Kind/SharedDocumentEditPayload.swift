@@ -173,6 +173,9 @@ package protocol SharedDocumentClass: Sendable {
     static var kindID: IntentKindID { get }
     /// The retry profile.
     static var profile: RetryProfile { get }
+    /// The payload versions the class's kind writes and reads (backbone 4.2): a version whose edits an older build
+    /// cannot decode is a new version, so such a build holds the intent unread instead of failing it.
+    static var payloadVersions: DeclaredPayloadVersions { get }
 }
 
 /// Account data, tags, ignore lists, power levels, space children, push rules and the other documents the user
@@ -182,6 +185,9 @@ package enum UserDocuments: SharedDocumentClass {
     package static var kindID: IntentKindID { IntentKindID("sync.sharedDocumentEdit") }
     /// `userVisible`.
     package static var profile: RetryProfile { .userVisible }
+    /// Version 2 adds the `activityLines` and `roomActivityLines` edits (DESIGN 3.8.8.6); version 1's payloads decode
+    /// unchanged.
+    package static var payloadVersions: DeclaredPayloadVersions { DeclaredPayloadVersions(oldestReadable: 1, current: 2) }
 }
 
 /// EI's documents (secret storage, secrets, `m.key_backup`, the rollback marker), whose edits must eventually
@@ -191,6 +197,8 @@ package enum IdentityDocuments: SharedDocumentClass {
     package static var kindID: IntentKindID { IntentKindID("sync.identityDocumentEdit") }
     /// `mustSucceed`.
     package static var profile: RetryProfile { .mustSucceed }
+    /// EI's documents have had one encoding.
+    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
 }
 
 /// Which class an edit's document belongs to.
@@ -209,7 +217,7 @@ extension SharedDocumentEdit {
         case .keyBackup, .secretStorageKey, .secret, .defaultKey, .rollbackMarker, .retiredRollbackMarker:
             .identity
         case .direct, .ignoredUsers, .recentEmoji, .invitePermission, .imagePackRooms, .powerLevels, .pinnedEvents, .imagePack, .serverACL, .canonicalAlias,
-            .spaceChild, .spaceParent, .topic, .pushRule, .roomTags, .identityServer, .acceptedTerms:
+            .spaceChild, .spaceParent, .topic, .pushRule, .roomTags, .identityServer, .acceptedTerms, .activityLines, .roomActivityLines:
             .user
         }
     }

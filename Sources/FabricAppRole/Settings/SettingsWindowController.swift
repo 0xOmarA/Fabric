@@ -423,7 +423,10 @@ package final class SettingsPanes {
         case .appearance:
             return SettingsPaneViews.appearance(local)
         case .messagesAndMedia:
-            return SettingsPaneViews.messagesAndMedia(local)
+            guard let account = settings.chosenAccount, case .ready(let models) = paneState(of: account.key) else {
+                return SettingsPaneViews.messagesAndMedia(local, activity: nil, settings: settings)
+            }
+            return SettingsPaneViews.messagesAndMedia(local, activity: models.activityLines, settings: settings)
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:

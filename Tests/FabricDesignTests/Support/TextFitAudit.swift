@@ -63,9 +63,12 @@ enum TextFitAudit {
 
     /// The hosted SwiftUI texts of `window` (`DrawnTextReader`, a container's label and a field's placeholder left out:
     /// the view walk measures placeholders) that are drawn outside the window, squeezed under a point, or over another
-    /// hosted text (one not nested in it) or over one of the view walk's `texts`.
+    /// hosted text (one not nested in it) or over one of the view walk's `texts`. A text inside a scroll view's document
+    /// (a Settings pane longer than the window) is shown by scrolling, so lying past the window's edge is no finding;
+    /// one outside the scroll view's visible width, which scrolling up and down never shows, is.
     private static func hostedFindings(in window: NSWindow, root: NSView, texts: [ShownText]) -> [TextFitFinding] {
         let bounds = NSRect(origin: .zero, size: root.bounds.size)
+        let documents = scrollDocuments(in: root)
         let hosted = DrawnTextReader.placedTexts(of: window).filter {
             $0.drawn.role != NSAccessibility.Role.group.rawValue && $0.drawn.role != DrawnTextReader.placeholderRole
         }
@@ -79,7 +82,16 @@ enum TextFitAudit {
                 findings.append(TextFitFinding(kind: .collapsed, text: drawn.text, view: name, frame: frame, wanted: 0, formatted: false))
                 continue
             }
-            if !bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) {
+            if let scroll = documents.first(where: { $0.document.intersects(frame) }) {
+                // Scrolling shows a text anywhere in the content, but only within the visible width: a pane that scrolls
+                // up and down never shows a text cut off at its side.
+                let reachable = scroll.document.insetBy(dx: -tolerance, dy: -tolerance).contains(frame)
+                    && frame.minX >= scroll.visible.minX - tolerance && frame.maxX <= scroll.visible.maxX + tolerance
+                if !reachable {
+                    findings.append(
+                        TextFitFinding(kind: .drawnOutside(scroll.visible), text: drawn.text, view: name, frame: frame, wanted: frame.width, formatted: false))
+                }
+            } else if !bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(frame) {
                 findings.append(TextFitFinding(kind: .drawnOutside(bounds), text: drawn.text, view: name, frame: frame, wanted: frame.width, formatted: false))
             }
             for other in (index + 1)..<hosted.count where !placed.nests(with: hosted[other]) && crosses(frame, frames[other]) {
@@ -91,6 +103,25 @@ enum TextFitAudit {
             }
         }
         return findings
+    }
+
+    /// The scroll views under `root`: each one's document and the part of the window it shows, in the top-left window
+    /// points the hosted texts are read in.
+    private static func scrollDocuments(in root: NSView) -> [(document: NSRect, visible: NSRect)] {
+        var found: [(document: NSRect, visible: NSRect)] = []
+        var pending = [root]
+        while let view = pending.popLast() {
+            if let scroll = view as? NSScrollView, let document = scroll.documentView {
+                found.append((topLeft(document.convert(document.bounds, to: root), in: root), topLeft(scroll.convert(scroll.bounds, to: root), in: root)))
+            }
+            pending.append(contentsOf: view.subviews)
+        }
+        return found
+    }
+
+    /// `rect`, in `root`'s points, measured from the top left.
+    private static func topLeft(_ rect: NSRect, in root: NSView) -> NSRect {
+        NSRect(x: rect.minX, y: root.isFlipped ? rect.minY : root.bounds.height - rect.maxY, width: rect.width, height: rect.height)
     }
 
     /// Whether `first` and `second` intersect by more than the tolerance both ways.

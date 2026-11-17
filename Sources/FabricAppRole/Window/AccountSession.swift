@@ -177,6 +177,8 @@ package final class AccountSession {
     private var undeliveredWatch: UndeliveredScrollWatch?
     /// Draft restores and selection writes.
     private let tasks: ModelTasks
+    /// Each conversation's switches of this Mac, which the activity line carry-over reads once.
+    private let switches: ConversationPreferences
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
     /// restored); a search result shown beside the results is never kept.
     package private(set) var keptSelection: RoomId?
@@ -257,6 +259,7 @@ package final class AccountSession {
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
+        switches = conversations
         let key = surface.key
         let choice = AccountReceiptChoice(readers: surface.readers, feed: surface.feed)
         receiptChoice = choice
@@ -498,8 +501,24 @@ package final class AccountSession {
         health.start()
         serverNotices.start()
         receiptChoice.start()
+        carryActivityLines()
         settings.presence.changed = { [weak self] in
             self?.ownPresenceChanged()
+        }
+    }
+
+    /// Carries this Mac's old Show Joins and Leaves switches into the account's activity line choices, once per account
+    /// (`ActivityLinesCarryOver`), in the background of the account's scope.
+    private func carryActivityLines() {
+        let account = surface.key
+        let switches = switches
+        let backend = surface.activityLines
+        let capabilities = capabilities.current
+        tasks.spawn {
+            let outcome = await ActivityLinesCarryOver.run(for: account, switches: switches, backend: backend, capabilities: capabilities)
+            if case .carried(let rooms) = outcome, !rooms.isEmpty {
+                Log.ui.notice("carried the joins-and-leaves switches of \(rooms.count) conversations into the activity line choices")
+            }
         }
     }
 

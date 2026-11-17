@@ -284,6 +284,9 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case pushRules
     /// Invitation permissions.
     case invitationPermissions
+    /// Which activity lines show, in Settings and per conversation: the account's `app.fabric.activity_lines` account
+    /// data (DESIGN 3.8.8), which a guest's token cannot write.
+    case chooseActivityLines
     /// Removing or renaming a room pack's emoji and stickers, an edit that adds no image (a state write; an edit that adds
     /// an image is an upload, `sendAttachment`).
     case editImagePack
@@ -309,7 +312,7 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
             .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms, .thirdPartyLookup,
             .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses,
             .signOutEverywhere, .deactivate, .crossSigning, .recoveryAndBackup, .pushers, .integrations, .receiptsAndTyping, .linkPreviews,
-            .pushRules, .invitationPermissions:
+            .pushRules, .invitationPermissions, .chooseActivityLines:
             .needsFullAccount
         }
     }

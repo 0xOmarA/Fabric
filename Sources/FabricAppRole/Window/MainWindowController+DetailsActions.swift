@@ -52,6 +52,8 @@ extension MainWindowController {
             copyLink(of: room)
         case .encryption:
             pushEncryptionPage(of: room, in: session)
+        case .activityLines:
+            presentActivityLines(of: room, in: session)
         case .keySharing(let sharing):
             chooseKeySharing(sharing, of: room, in: session)
         case .verify:

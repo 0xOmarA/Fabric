@@ -161,7 +161,7 @@ struct GuestRefusedAttempts {
         .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms, .thirdPartyLookup,
         .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses, .signOutEverywhere,
         .deactivate, .crossSigning, .recoveryAndBackup, .pushers, .integrations, .receiptsAndTyping, .linkPreviews, .pushRules,
-        .invitationPermissions,
+        .invitationPermissions, .chooseActivityLines,
     ]
 
     /// The capabilities the scene's server answers: every account change the operations need is enabled, so the
@@ -422,6 +422,8 @@ struct GuestRefusedAttempts {
             return try edit(.pushRule(PushRuleTarget(kind: .override, rule: SharedDocumentKey.RuleID(".m.rule.master")), .setEnabled(.enabled)))
         case .invitationPermissions:
             return try edit(.invitePermission(.setDefaultAction(.block)))
+        case .chooseActivityLines:
+            return try edit(.activityLines(.set(.joinsAndLeaves, .hide)))
         }
     }
 

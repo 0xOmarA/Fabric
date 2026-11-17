@@ -38,8 +38,8 @@ package struct SharedDocumentEditKind<Documents: SharedDocumentClass>: IntentKin
     package static var userParking: UserParking { .mayPark }
     /// The document's serial lane only.
     package static var permittedLanes: Set<LaneKind> { [.sharedDocument] }
-    /// One payload encoding so far.
-    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
+    /// The class's payload versions.
+    package static var payloadVersions: DeclaredPayloadVersions { Documents.payloadVersions }
 
     /// The requests.
     private let editor: SharedDocumentEditor
@@ -119,6 +119,19 @@ package struct SharedDocumentEditKind<Documents: SharedDocumentClass>: IntentKin
             }
         case (.fetchLatest, .written), (.verify, .written), (.put, .latest), (.merge, _):
             return .failed(.localFault)
+        }
+    }
+
+    /// A refused activity line choice (DESIGN 3.8.8) is handed to the window, which follows every such edit and says so
+    /// at the choice, so the document's lane moves on and the next choice is sent; every other document's failed edit
+    /// keeps its lane until the user retries or cancels it (C54). Its echo row stays, so the follower reads the end as a
+    /// withdrawal, and the next edit of the document forgets it.
+    package func failing(_ payload: SharedDocumentEditPayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> FailureHandling
+    {
+        switch payload.edit.edit {
+        case .activityLines, .roomActivityLines: .handledByOwner(discarding: [])
+        default: .awaitsUser
         }
     }
 
