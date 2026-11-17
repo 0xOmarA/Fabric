@@ -1,4 +1,7 @@
 package import AppKit
+internal import FabricCore
+internal import FabricPresentation
+internal import FabricSync
 
 /// A key the Threads tab acts on (R8): Return opens the thread of the selected row's card in the thread panel, as a
 /// click on its replies does; ⌥↓ and ⌥↑ select the next or previous card's root. The plain arrow keys move the selection
@@ -62,10 +65,8 @@ extension ThreadListViewController {
     /// The row of each card's root (its first message row), top to bottom.
     package var cardRoots: [Int] {
         rows.indices.filter { index in
-            guard let item = rows[index].item, case .item(.event(let event)) = item.id else {
-                return false
-            }
-            return event == rows[index].id.root
+            let row = rows[index]
+            return row.item?.id == TimelineRowID.item(.event(row.id.root))
         }
     }
 }
