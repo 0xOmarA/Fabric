@@ -165,6 +165,15 @@ extension TimelineRowAction {
     }
 }
 
+/// A picture tile's Load and Try Again (DESIGN C42): each fetches the picture, so a click that only brings Fabric forward
+/// from another app loads nothing; the next click does.
+package final class MediaTileButton: KeyStopButton {
+    /// Refuses the first click.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+}
+
 /// A failed message's inline fix in its row (DESIGN 3.12.2): its act decides the first click.
 package final class RowFixButton: KeyStopButton {
     /// The act a press performs now, read as the press reads it; nil while the row offers none.

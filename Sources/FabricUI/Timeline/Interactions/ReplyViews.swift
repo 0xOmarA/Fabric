@@ -17,6 +17,17 @@ package final class ReplyContextView: NSView {
     package init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
+        click.acts = { [weak self] in self?.words?.opensOriginal == true }
+        click.attach(to: self)
+    }
+
+    /// The pointing hand where a click reaches it while it leads to the original, and the click on release.
+    package let click = RowClickTarget()
+
+    /// Tracks the pointer for its shape.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        click.install(on: self)
     }
 
     /// Views are built in code only.
@@ -80,9 +91,14 @@ package final class ReplyContextView: NSView {
         text.draw(at: CGPoint(x: mirror.x(Self.symbolSide + 4, width: size.width), y: (bounds.height - size.height) / 2))
     }
 
-    /// A click opens the original.
+    /// A press on it: it takes the click rather than the row under it.
     override package func mouseDown(with event: NSEvent) {
-        onActivate()
+        click.press(event, in: self)
+    }
+
+    /// A release over it after a press on it opens the original; one dragged off does nothing.
+    override package func mouseUp(with event: NSEvent) {
+        click.release(event, in: self, perform: onActivate)
     }
 
     /// Redraws in the new appearance.
@@ -104,6 +120,17 @@ package final class ReplyQuoteView: NSView {
     package init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
+        click.acts = { [weak self] in self?.words?.opensOriginal == true }
+        click.attach(to: self)
+    }
+
+    /// The pointing hand where a click reaches it while it leads to the original, and the click on release.
+    package let click = RowClickTarget()
+
+    /// Tracks the pointer for its shape.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        click.install(on: self)
     }
 
     /// Views are built in code only.
@@ -161,9 +188,14 @@ package final class ReplyQuoteView: NSView {
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
     }
 
-    /// A click opens the original.
+    /// A press on it: it takes the click rather than the row under it.
     override package func mouseDown(with event: NSEvent) {
-        onActivate()
+        click.press(event, in: self)
+    }
+
+    /// A release over it after a press on it opens the original; one dragged off does nothing.
+    override package func mouseUp(with event: NSEvent) {
+        click.release(event, in: self, perform: onActivate)
     }
 
     /// Redraws in the new appearance.
@@ -208,7 +240,12 @@ package final class RepliesBarView: NSView {
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
+        click.acts = { [weak self] in self?.style == .bar }
+        click.attach(to: self)
     }
+
+    /// The pointing hand where a click reaches the bar (never on the thread card's divider), and the click on release.
+    package let click = RowClickTarget()
 
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
@@ -350,6 +387,7 @@ package final class RepliesBarView: NSView {
         let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
+        click.install(on: self)
     }
 
     /// The pointer is at `point` (window coordinates), from its own tracking or from the timeline after a scroll moved the
@@ -375,12 +413,14 @@ package final class RepliesBarView: NSView {
         setHovered(false)
     }
 
-    /// A click opens the thread.
+    /// A press on the bar: it takes the click rather than the row under it.
     override package func mouseDown(with event: NSEvent) {
-        guard style == .bar else {
-            return
-        }
-        onActivate()
+        click.press(event, in: self)
+    }
+
+    /// A release over the bar after a press on it opens the thread; one dragged off does nothing.
+    override package func mouseUp(with event: NSEvent) {
+        click.release(event, in: self, perform: onActivate)
     }
 
     /// VoiceOver and Full Keyboard Access open the thread, once the press has been answered: the card opening changes

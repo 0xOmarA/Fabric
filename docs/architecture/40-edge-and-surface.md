@@ -2362,9 +2362,14 @@ post-orientation `w` and `h` for image and thumbnail.
   ciphertext (1.5.7), so neither direction leaves an encrypted room's media at
   rest in plaintext in Fabric's storage (attack R2-NOTIFICATIONS-17).
 - Memory for any transfer or decryption is O(chunk) (MEM-05).
-- Automatic download (MEDIA-05): encrypted images show `thumbnail_file` when
-  present; the original is fetched when the user opens it, or automatically
-  when it is at most 1 MiB (setting); videos and files never auto-download.
+- Automatic download (MEDIA-05): a picture row shows the smallest source that
+  is enough, the sender's `thumbnail_file` in an encrypted room and the
+  server's thumbnail in an unencrypted one, and these always show. An
+  original, in either kind of room, is fetched when the person opens it or
+  presses Load, or automatically when it is at most the one automatic
+  download limit (Settings › Media: Never, 1, 5 or 20 MB; 5 MB by default,
+  the lead's decision of 2026-11-17, so that "Never" means never for both
+  kinds); videos and files never auto-download.
 
 #### 1.5.7 Sending media
 
@@ -2532,8 +2537,8 @@ file are staged by the account's `MediaPreparer` (bytes that exist only in
 memory go through a `0600` file of the process's temporary area first) and sent
 as one `sync.sendRoomEvent` each with the plan's content and the staged files
 (`SendAttachment.media`); a file that cannot be staged or recorded tells the
-user why. The automatic download limit of encrypted images and gallery pictures
-(1 MiB by default, 1.5.6) is FabricUI's `AutomaticDownloadLimit`, one instance
+user why. The automatic download limit of original pictures in either kind of
+room, the timeline's and the galleries' (5 MB by default, 1.5.6), is FabricUI's `AutomaticDownloadLimit`, one instance
 per window shared by the timeline's interest and the galleries, set in Settings
 › Media and kept in the app's user defaults beside the text size. The room
 list's avatars (1.8.4) come from the same repository: each row of a room with
@@ -3813,7 +3818,11 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 #### 1.8.5 Timeline
 
 - Window: DC's `TimelineWindow` (at most 400 materialised items, pages of 100
-  from the store, gap items explicit). The scroll anchor (item ID plus offset)
+  from the store, gap items explicit). Its size is counted in the rows the list
+  draws: a window drawing more than 300 rows moves and keeps 300, one drawing
+  fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
+  handed a window that sits at its other end (the list that swapped between
+  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is
@@ -3936,7 +3945,9 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   view stays pinned; otherwise a "new messages" pill appears.
 - Pagination: when the visible top comes within 1.5 screens of the window top
   or of a gap, the model asks DC to paginate (one request per direction in
-  flight, DC). A gap row names its kind (`HistoryGap`: a room gap or a thread
+  flight, DC). The list asks again after each update of its rows and after each
+  new read of the window, which may draw the same rows (a window that grew
+  through rows that draw nothing), and asks while it draws no row at all. A gap row names its kind (`HistoryGap`: a room gap or a thread
   gap, whose rowids are separate), and the kind picks the demand: `visibleGap`
   for a room gap, `threadGap` for a thread view's gap, filled through
   `/relations` (DC 7.4, 8.5). Gap rows show "Load missing messages" with progress; offline they

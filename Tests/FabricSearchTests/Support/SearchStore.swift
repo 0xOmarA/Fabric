@@ -250,10 +250,10 @@ struct SearchStore {
 
     /// Records the account's membership and the room's members, as the state writer does.
     func setRoom(
-        _ room: RoomId, own: OwnMembership, name: String? = nil, topic: String? = nil, members: [TestMember] = []
+        _ room: RoomId, own: OwnMembership, name: String? = nil, alias: String? = nil, topic: String? = nil, members: [TestMember] = []
     ) async throws {
         try await write { txn throws(StoreFailure) in
-            try Self.record(room, own: own, name: name, topic: topic, members: members, in: &txn)
+            try Self.record(room, own: own, name: name, alias: alias, topic: topic, members: members, in: &txn)
         }
     }
 
@@ -261,20 +261,23 @@ struct SearchStore {
     func setRooms(named rooms: [(room: RoomId, name: String)]) async throws {
         try await write { txn throws(StoreFailure) in
             for entry in rooms {
-                try Self.record(entry.room, own: .joined, name: entry.name, topic: nil, members: [], in: &txn)
+                try Self.record(entry.room, own: .joined, name: entry.name, alias: nil, topic: nil, members: [], in: &txn)
             }
         }
     }
 
     /// The writes of `setRoom`.
     private static func record(
-        _ room: RoomId, own: OwnMembership, name: String?, topic: String?, members: [TestMember], in txn: inout WriteTransaction
+        _ room: RoomId, own: OwnMembership, name: String?, alias: String?, topic: String?, members: [TestMember], in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let roomNid = try txn.intern(room)
         try txn.execute(RoomMetaWrite.meta, Parameters(roomNid, own.rawValue), effect: .changes([.membership: [.room(room)]]))
         var stateEvents: [(type: String, key: String, content: JSONValue)] = []
         if let name {
             stateEvents.append(("m.room.name", "", ["name": .string(name)]))
+        }
+        if let alias {
+            stateEvents.append(("m.room.canonical_alias", "", ["alias": .string(alias)]))
         }
         if let topic {
             stateEvents.append(("m.room.topic", "", ["topic": .string(topic)]))

@@ -63,7 +63,20 @@ nonisolated package struct EmojiCatalog: Sendable {
     }
 
     /// The emoji whose names have a word starting with every word of `query`, in catalogue order; none for a blank query.
+    /// A query of emoji characters themselves (pasted, as a person finds one they saw) finds each of them instead, in the
+    /// query's order: an emoji finds itself with or without U+FE0F, and a skin-tone variant finds its base ("👍🏽" finds
+    /// 👍), as the catalogue holds no variants.
     package func search(_ query: String) -> [Emoji] {
+        let characters = query.filter { !$0.isWhitespace }
+        if !characters.isEmpty, characters.allSatisfy(Self.drawsAsEmoji) {
+            var found: [Emoji] = []
+            for character in characters {
+                if let emoji = self.emoji(matching: character), !found.contains(emoji) {
+                    found.append(emoji)
+                }
+            }
+            return found
+        }
         let words = query.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == ":" || $0 == "_" }).map(String.init)
         guard !words.isEmpty else {
             return []
@@ -71,6 +84,30 @@ nonisolated package struct EmojiCatalog: Sendable {
         return sections.flatMap(\.emoji).filter { emoji in
             let names = emoji.name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
             return words.allSatisfy { word in names.contains { $0.hasPrefix(word) } }
+        }
+    }
+
+    /// The catalogue's emoji `character` is, or the base of a skin-tone variant: compared without U+FE0F and without
+    /// skin-tone modifiers; nil for a sequence the catalogue does not hold (a family joined with U+200D, a keycap).
+    func emoji(matching character: Character) -> Emoji? {
+        let base = Self.bare(String(character))
+        guard !base.isEmpty else {
+            return nil
+        }
+        return sections.lazy.flatMap(\.emoji).first { Self.bare($0.key) == base }
+    }
+
+    /// `text` without U+FE0F and without skin-tone modifiers.
+    static func bare(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.value != 0xFE0F && !$0.properties.isEmojiModifier }))
+    }
+
+    /// Whether `character` is an emoji: a scalar Unicode counts as one outside ASCII ("❤" without U+FE0F too), or one
+    /// U+FE0F or a skin-tone modifier makes one. A digit, "#" or "*" alone (Unicode counts them as emoji) is a word to
+    /// search for.
+    static func drawsAsEmoji(_ character: Character) -> Bool {
+        character.unicodeScalars.contains { scalar in
+            (scalar.properties.isEmoji && !scalar.isASCII) || scalar.value == 0xFE0F || scalar.properties.isEmojiModifier
         }
     }
 

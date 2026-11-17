@@ -338,7 +338,7 @@ nonisolated package enum AppCopy {
     /// A guest removal that could not start.
     package static let removeGuestFailed = "Fabric couldn't remove this guest account. Try again."
     /// The Media pane's automatic download label.
-    package static let automaticDownloadLabel = "Download encrypted pictures automatically:"
+    package static let automaticDownloadLabel = "Download pictures automatically:"
     /// An automatic download limit.
     package static func automaticDownload(_ bytes: Int64) -> String {
         bytes == 0 ? "Never" : "Up to \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"

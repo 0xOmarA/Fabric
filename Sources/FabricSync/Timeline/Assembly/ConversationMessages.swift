@@ -60,13 +60,15 @@ package struct ConversationMessages: AgentRoomReadable {
             let ignored = Set(try IgnoredUsersReading.list(in: snapshot))
             let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
             let highlights = try own.map { user throws(StoreFailure) in try EventHighlights.prepare(room: roomID, account: user, in: snapshot) }
+            let clear = try ClearArrival.room(roomID, in: snapshot)
             return try window.items.map { row throws(StoreFailure) -> AssembledRow in
                 switch row.content {
                 case .event(let event):
                     guard !ignored.contains(event.sender) else {
                         return AssembledRow(cursor: row.cursor, event: event.id, message: nil, mark: .event)
                     }
-                    let assembler = MessageAssembler(cursor: row.cursor, own: own, events: events, trust: trust, highlights: highlights)
+                    let assembler = MessageAssembler(
+                        cursor: row.cursor, own: own, events: events, trust: trust, highlights: highlights, clear: clear)
                     let message = try assembler.message(event, in: snapshot)
                     return AssembledRow(cursor: row.cursor, event: event.id, message: message, mark: .event)
                 case .gap(let gap):
@@ -371,6 +373,8 @@ package struct ConversationMessage: Sendable, Hashable {
     package let decryption: MessageDecryption?
     /// Its attachment's facts.
     package let media: MessageMedia?
+    /// Whether it arrived in clear in a conversation this Mac knows to be encrypted (`ClearArrival`).
+    package var clear: ClearArrivalMark = .unmarked
 }
 
 /// A message's kind (agent access 15.4).
@@ -490,9 +494,26 @@ private struct MessageAssembler {
     let trust: SenderDeviceTrust
     /// The push rules' highlights of the room, absent for a store bound to no one.
     let highlights: EventHighlights?
+    /// What this Mac knows of the room's encryption, which marks a message in clear (`ClearArrival`).
+    let clear: ClearArrivalRoom
 
-    /// The message `event` is, or `nil` for an event that is not one.
+    /// The message `event` is, or `nil` for an event that is not one; a message in clear in a conversation this Mac knows
+    /// to be encrypted says so (`ClearArrival`).
     func message(_ event: TimelineEventRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationMessage? {
+        guard var message = try assembled(event, in: snapshot) else {
+            return nil
+        }
+        if event.type.rawValue != "m.room.encrypted", event.redaction == .none, message.kind != .event {
+            let related = try ClearArrival.relation(to: message.replyTo, in: snapshot)
+            if try clear.marks(event.nid, type: event.type.rawValue, stateKey: .absent, relation: related, in: snapshot) {
+                message.clear = .notEncrypted
+            }
+        }
+        return message
+    }
+
+    /// The message `event` is, as it reads before its mark.
+    private func assembled(_ event: TimelineEventRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationMessage? {
         let outer = try? JSONDocument.parse(event.raw).root
         let outerContent = outer?["content"]
         let isState = outer?["state_key"] != nil

@@ -66,7 +66,8 @@ final class RuntimeUnit: Sendable {
         sender: (any RequestSender)? = nil, transfers: (any TransferSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
         syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(),
         host: any HostIdentitySource = FixedHost(), signals unitSignals: UnitSignals = .loopback,
-        bindings: any BindingSource = StoreBindingReader(profile: .host), systemEvents: any SystemEvents = NoSystemEvents()
+        bindings: any BindingSource = StoreBindingReader(profile: .host), systemEvents: any SystemEvents = NoSystemEvents(),
+        grantPresence: any AgentGrantPresence = NoAgentGrants()
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -119,7 +120,7 @@ final class RuntimeUnit: Sendable {
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
             safetyPasses: safetyPasses, migrations: migrations,
-            accountSet: reading, creationRecoveries: creationRecoveries, syncJitter: syncJitter)
+            accountSet: reading, creationRecoveries: creationRecoveries, syncJitter: syncJitter, grantPresence: grantPresence)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
             logouts: try await PendingServerLogouts.open(paths, profile: .host), platform: platform, server: server, presenter: presenter,
