@@ -271,11 +271,12 @@ nonisolated package enum TimelineRowMetrics {
         return height
     }
 
-    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's sentence sits
-    /// on the name row's line beside its tile, every other system row's in its 36 pt band.
+    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt
+    /// tile, beside whose middle its sentence sits (Slack's tombstone puts "1 reply" below the tile, `messages/020`), every
+    /// other system row's under its 36 pt band.
     package static func compactBodyBottom(of item: TimelineItem) -> CGFloat {
         if case .redacted = item.content {
-            return runTop + headerHeight
+            return avatarTop + avatarSide
         }
         return compactHeight
     }

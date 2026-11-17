@@ -2156,8 +2156,9 @@ package enum TimelineItemID: Sendable, Hashable {
     case outgoing(TransactionId)
     /// A gap.
     case gap(GapID)
-    /// A boundary.
-    case boundary(SequenceID, Boundary)
+    /// A boundary at its place: a sequence may hold more than one `visibilityLimit` (7.3), so the order key keeps
+    /// two of them two rows.
+    case boundary(SequenceID, Boundary, OrderKey)
     /// A synthetic separator, derived deterministically from its neighbours.
     case dateSeparator(DayStamp, after: AnchorID)
 }
@@ -2954,12 +2955,29 @@ deprecated `sender_key` and `device_id`) and these named exceptions, which the
 Matrix specification requires (the lead's decisions D1 and D2, 2026-11-15,
 and of 2026-11-16):
 
-1. A reaction's relation with its emoji. `m.relates_to` stays outside the
-   ciphertext of every encrypted event ("Relationships and encryption" in
-   `event_relationships.md`): the server groups reactions, edits and threads
-   by it, and other clients read reactions from it. For a reaction it holds
-   the annotation's `key`, so the server and its operator see who reacted to
-   which message with which emoji.
+1. A reaction, whole, in its bare form only (its content exactly
+   `m.relates_to` with `rel_type` `m.annotation`, an `event_id` and a `key`;
+   `EncryptionDecision.isBareAnnotation`, read by the decision and by the
+   last check where the bytes leave; any other `m.reaction` is encrypted like
+   a message), and only where a message would be encrypted: a room whose
+   state is unknown makes it wait, and one with an algorithm Fabric does not
+   implement refuses it, as a message.
+   Its relation, with the emoji as the annotation's `key`, stays outside the
+   ciphertext of any encrypted event ("Forming relationships between
+   events": the server groups reactions, edits and threads by it), so the
+   server and its operator see who reacted to which message with which
+   emoji however it is sent; encrypting it hid only its type. And encrypting
+   it cost what other people see (the owner's report R19, 2026-11-17): the
+   default push rule `.m.rule.encrypted` notifies every member for an
+   encrypted event, where `.m.rule.reaction` silences `m.reaction`; and a
+   reaction taken back left a redacted `m.room.encrypted`, which other
+   clients draw as a deleted message. Other clients send reactions in clear
+   for these reasons. Until 2026-11-17 Fabric encrypted them; an encrypted
+   reaction is still read (`ReactionInTheClearCapabilityTests`,
+   `NothingInClearWireTests`, `EncryptionValuesTests`). A reaction an older
+   build sent encrypted cannot be changed: taking it back still redacts that
+   `m.room.encrypted` event, which other clients go on drawing as a deleted
+   message (`OlderEncryptedReactionTests`).
 2. The target of an edit, a reply or a thread message, for the same reason:
    its relation shows only its kind and the event it points at (`rel_type`,
    `event_id`, `is_falling_back`, `m.in_reply_to.event_id`), never its words.
@@ -3674,7 +3692,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | join, leave, invite, kick, ban, unban, knock, forget (a guest's invite, kick, ban and unban go through `PUT /state/m.room.member/{user}`, 9.10) | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`); both count a membership that can only follow the accepted change (an invited user already joined) and, after a refusal, only the requested membership or one that satisfies it (CR-W7-17). An invite to a room the store knows is encrypted depends (`mustAttemptFirst`) on the `e2ee.shareHistory` its import creates, unless the room's history visibility is known to keep history from new members; a guest's creates none (`DataCoreProfile.inviteHistory`, EI 1.30, D7). A member's join or knock by room ID sends its servers under one query parameter (`JoinRouting`, CR-W14-24, CR-W14-43): `via` when the versions the store last recorded for the server (`SendContext.versions`, the owner's facts refresh) include v1.12 or later, `server_name` otherwise and while they are not known (`joining.yaml` and `knocking.yaml` add `via` in v1.12; v1.12 deprecates `server_name`, MSC4156, and v1.14 removes it, MSC4213), never both. |
 | create room | `sync.createRoom` | `.independent` | `userVisible` | `response`, then a settle step that queues, for a room created inside a space, the space's `m.space.child` edit (CR-W12-98) and observes the own join placed by sync (CR-W7-7), and queues the room's first message when the command carries one (New Message to several people, through `FirstMessageSends` as `sync.openDM` does); payload and command version 2 carry the space, command version 3 the first message; unknown outcome: `verify` finds a joined room whose `m.room.create` carries the key (D11) |
 | open DM | `sync.openDM` (9.5; payload version 2 adds the purpose `verificationRequest`) | `.independent` | `userVisible` | as create room, plus 13; a definitive failure of the purpose `verificationRequest` never waits for the user: `failing` hands it to EI as an unsent request (CR-W7-10) |
-| edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
+| edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13; payload version 2, and version 2 of the command `sync.editSharedDocument`, add the `app.fabric.activity_lines` edits, DESIGN 3.8.8.6, so an older build holds such an edit unread; EI's `sync.identityDocumentEdit` stays at version 1) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
 | mark read, read marker, receipt, marked unread | `sync.publishMarker` (11.5) | `.independent` | `mustSucceed` | `response` |
 | typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout): command `sync.setTyping` `{room, typing}` overwrites the room's `typing_outbox` row one revision later and ensures one live intent per room; `prepare` freezes the newest state with its revision, `send` is `PUT /rooms/{roomId}/typing/{userId}` (`timeout` 10,000 ms while typing; ES 1.8.6 rule 11 refreshes a continuing typer 6 s after the last start, before this timeout runs out, and sends the stop at once on send or clear, CR-W10-13), recording acknowledges the revision and prepares again when a newer one exists, so a stop typed while the start is in flight goes out right after it; a definitive failure is dropped (`failing` answers `.handledByOwner(discarding: [])`, no failed row waits for a Retry nobody sees); a command for a room the store has never seen is ignored. ES's `ComposingCommands` submits the composer's typing signals in order (CR-W6-10) | `.independent` | `bestEffort` | `response` |
 | presence | `sync.presence` (coalesced): command `sync.setPresence` `{presence, status?}` (`online`, `unavailable`, `offline`; `status` absent leaves the status message, `""` clears it, other text of 1 to 256 characters (`PresenceStatusText.maximumCharacters`; the spec sets no limit) sets it) overwrites `presence_outbox` the same way, keeping the stored `status` when the choice leaves it, so every publish sends the message the user last set (CR-W6-17); `send` is `PUT /presence/{userId}/status` with `status_msg` from the stored status (none while it is absent); the app's `/sync` requests, bootstrap chunks included, send the same choice as `set_presence` (6.3 step 2, 6.5, CR-W6-12); a definitive failure is dropped like typing's (CR-W6-10) | `.independent` | `bestEffort` | `response` |
@@ -4056,7 +4074,7 @@ edit is still queued.
 | `m.key_backup` | set(enabled) | Writes `enabled` as a boolean; unknown keys kept (EI 1.27). |
 | `m.identity_server` | use(url), disable | Writes `base_url` as the chosen `https` URL text or `null`; other keys kept. Written only for the user's answer to the identity question or a choice in Settings, never for a default (EI 1.37; spec "Clients SHOULD NOT update the account data with the default identity server"). |
 | `m.accepted_terms` | accept(urls) | Appends each URL `accepted` lacks, in order, once; earlier URLs and other keys kept; an `accepted` that is not an array parks `documentNeedsAttention` (EI 1.37). |
-| `app.fabric.activity_lines`, global and per room (being built on `activity-lines-settings`; DESIGN 3.8.8) | global: set(kind, show or hide); room: setKinds([kind: always show, always hide or none]), one edit for the conversation sheet's Save Changes | `{"v": 1, "kinds": {…}}`; the patch touches only the kinds it names, a kind set to none is removed, and every key it does not name (a kind a newer build added, an unknown top-level key) is kept verbatim. An absent document, or one that is not an object, reads as every kind following its default (global: show; room: Settings'); a patch onto one that is not an object parks `documentNeedsAttention` with "replace this entry". A `v` above 1 is a newer build's: it reads as absent and the edit is refused before it is queued (`preconditionFailed(latest)` if it appears between queueing and `merge`). Not offered to a guest (13.1). Synced like any account data (the `account_data` table stores every type's exact bytes; the live sync filter does not narrow account data), so no store version changes. The two new `SharedDocumentEdit` cases change the shared-document kind's payload, which backbone 4.2 says bumps its `payload_version` with the decoder of version 1 kept, so an older agent leaves such an edit waiting instead of failing it. |
+| `app.fabric.activity_lines`, global and per room (DESIGN 3.8.8; `ActivityLinesRule`, read by `ActivityLineChoices` with the pending edits overlaid) | global: set(kind, show or hide); room: setKinds([kind: always show, always hide or none]), one edit for the conversation sheet's Save Changes | `{"v": 1, "kinds": {…}}`; the patch touches only the kinds it names, a kind set to none is removed, and every key it does not name (a kind a newer build added, an unknown top-level key) is kept verbatim. An absent document, or one that is not an object, reads as every kind following its default (global: show; room: Settings'); a patch onto one that is not an object parks `documentNeedsAttention` with "replace this entry". A `v` above 1 is a newer build's: it reads as absent and the edit is refused before it is queued (`preconditionFailed(latest)` if it appears between queueing and `merge`). Not offered to a guest (13.1). Synced like any account data (the `account_data` table stores every type's exact bytes; the live sync filter does not narrow account data), so no store version changes. The two new `SharedDocumentEdit` cases change the shared-document kind's payload, which backbone 4.2 says bumps its `payload_version` with the decoder of version 1 kept, so an older agent leaves such an edit waiting instead of failing it. A refused edit of these documents is removed from its lane by the window once it read the refusal (`ActivityLinesBackend.follow`, `FailedIntentDismissal`, C54), so the next choice goes out. |
 
 ---
 
