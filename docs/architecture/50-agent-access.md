@@ -5016,9 +5016,12 @@ The whole definition is in 5.11.
   with no structured filter is `invalid_argument` (`/query`, "query or a filter is required").
 - Output: `{results: [{message: Message (15.4's, text cut to an excerpt), conversation: {id, name}, thread_root?, link,
   matched_words: [UntrustedText] (at most 10), context?: {before: [Message], after: [Message]}}], next_cursor?, total:
-  {count, exact} (exact false when counting stopped at 1,000), sort, understood: {terms, phrases, excluded, filters:
-  [{modifier, value, resolved_to?: {id, name}}], unresolved: [{modifier, value, candidates: [{id, name}]}], corrected?:
-  {from, to}}, coverage: {complete, conversations_searched, incomplete: [{conversation: {id, name}, searched_back_to?,
+  {count, exact} (exact false when counting stopped at 1,000), sort, understood: {terms (a word's beginning with its star),
+  phrases, excluded, either? (the clauses of each OR group), filters: [{modifier, value, excluded?: true, resolved_to:
+  [{id, name}] (always a list: an in: naming a space or a person resolves to several), range?: {after?, before?} (a date
+  filter's instants, UTC, RFC 3339)}], unresolved: [{modifier, value, reason: not_found|ambiguous|unreadable,
+  candidates: [{id, name}]}], notes? ([{code, clause}], stable codes), corrected?: {from, to} (filled by the
+  typing-mistakes part)} (search spec Q27; fields with no content are left out), coverage: {complete, conversations_searched, incomplete: [{conversation: {id, name}, searched_back_to?,
   history: complete|partial|not_downloaded, unreadable_messages, waiting_for_keys}] (at most 20, the least covered
   first), incomplete_count, excluded_encrypted_conversations, server:
   searched|not_needed|not_asked|offline|failed|unsupported|not_available_to_guest, ranked_among_newest?}}`. A result's
