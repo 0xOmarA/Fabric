@@ -1110,16 +1110,16 @@ a message the store holds; `search_kept` vouches for a searchable message whose 
 
 | When | Who | What happens to the message's `search_kept` row | In which transaction |
 |---|---|---|---|
-| Eviction deletes an event that has a search record | the compaction job's eviction phase | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current` | the chunk that deletes the event |
+| Eviction deletes an event that has a search record | the compaction job's eviction phase (`SearchEviction.eventsDeleted`, cause `evicted`) | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current` | the chunk that deletes the event |
 | History is stored as search records without its events (part D's history fetch) | the writer's batch path | inserted per record, with the record's version, `current` | the batch chunk's store transaction, with its outbox rows |
-| A redaction of the message arrives | the redaction's path (by event ID, through `keptKey`) | deleted | the transaction that records the redaction |
-| The person forgets the conversation or may no longer read it | the forget or access path | every row of the conversation deleted (`search_kept_room`) | the transaction that records it, with the outbox's conversation removal |
-| An edit of the evicted original arrives | the relations path | version set to the edit's, state `replaced` until the writer indexes the edit's text, then `current` | the transaction that stores the edit |
-| The event is stored again (a back-fill brings it back) | the timeline writer | deleted: the event row vouches again | the transaction that stores the event |
+| A redaction of the message arrives | `RedactionCascade.apply`, target not stored | deleted (by event ID, through `keptKey`) | the transaction that records the redaction |
+| The person forgets the conversation | the compaction job's forgotten-rooms phase (`EvictionParticipant.forgottenRoomRowsDeleted`) | every row of the conversation deleted (`search_kept_room`), at most a chunk's rows at a time; a forgotten room's own events write none | bounded chunks after the forget; its results are hidden from the forget on, by the reader's conversation check |
+| An edit of the evicted original arrives | the relations index (`RelationsIncrementalRun`) | version set to the edit's (`SearchKeptRows.editVersion`), state `replaced` until the writer indexes the edit's text, then `current` | the transaction that stores the edit |
+| The event is stored again (a back-fill brings it back) | the search projection, as it writes the event's new document | deleted: the event row vouches again | the transaction that stores the event |
 | Sign-out | the store is deleted | gone with the store | |
 
 The reader checks every hit before it is shown or returned to a program, in the page's read transaction (about 30 point
-reads a page):
+reads a page); `SearchVouch.check` is the message half of the check:
 
 | The store holds | The hit is |
 |---|---|
