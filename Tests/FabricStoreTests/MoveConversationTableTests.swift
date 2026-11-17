@@ -13,8 +13,16 @@ struct MoveConversationTableTests {
     /// The search file's tables in a new file of the test's scratch folder, created as a main database.
     private static func searchFile() throws -> SQLiteConnection {
         let path = try TestScratch.newFolder(named: "move-table").appending(path: "search.sqlite").path(percentEncoded: false)
+        return try searchFile(at: path)
+    }
+
+    /// The search file at `path`, its tables created if it has none.
+    private static func searchFile(at path: String) throws -> SQLiteConnection {
         let connection = try SQLiteConnection(path: path, mode: .createIfMissing)
         try connection.registerFabricText()
+        guard try integers("SELECT count(*) FROM sqlite_schema WHERE name = 'move_conversation'", on: connection) == [0] else {
+            return connection
+        }
         for statement in SearchFileModule.creation {
             try connection.execute("\(statement)")
         }
@@ -62,12 +70,15 @@ struct MoveConversationTableTests {
         #expect(started == [0, 0])
     }
 
-    /// A conversation is done with the number of the batch that found its end, which stays readable after a relaunch;
-    /// the gate's `done > 0` reads it as done, a row still walking as not done. Fails if done could only hold 1 (the
-    /// store would not know which checkpointed batch it waits for).
-    @Test func doneHoldsTheBatchThatFoundTheEnd() throws {
+    /// A conversation is done with the number of the batch that found its end, which a relaunch reads back from the
+    /// file (the connection closed and the file opened again), so the store still knows which checkpointed batch it
+    /// waits for before it mirrors the conversation as moved; the gate's `done > 0` reads it as done, a row still
+    /// walking as not done. Fails if done could only hold 1 (after a relaunch the store would mirror it too early or
+    /// never).
+    @Test func doneHoldsTheBatchThatFoundTheEndAcrossARelaunch() throws {
         // Arrange
-        let file = try Self.searchFile()
+        let path = try TestScratch.newFolder(named: "move-relaunch").appending(path: "search.sqlite").path(percentEncoded: false)
+        let file = try Self.searchFile(at: path)
         try file.execute(
             """
             INSERT INTO move_conversation (room_id, below_event, to_move, moved) VALUES ('!a:x', 900, 120, 40);
@@ -76,9 +87,11 @@ struct MoveConversationTableTests {
 
         // Act
         try file.execute("UPDATE move_conversation SET done = 17, moved = 120 WHERE room_id = '!a:x'")
-        let doneBatches = try Self.integers("SELECT done FROM move_conversation WHERE done > 0", on: file)
-        let walking = try Self.integers("SELECT count(*) FROM move_conversation WHERE done = 0", on: file)
         file.close()
+        let relaunched = try Self.searchFile(at: path)
+        let doneBatches = try Self.integers("SELECT done FROM move_conversation WHERE done > 0", on: relaunched)
+        let walking = try Self.integers("SELECT count(*) FROM move_conversation WHERE done = 0", on: relaunched)
+        relaunched.close()
 
         // Assert
         #expect(doneBatches == [17])
