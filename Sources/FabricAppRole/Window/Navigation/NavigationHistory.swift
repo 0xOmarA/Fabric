@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricUI
+internal import FabricPresentation
 
 /// The places the main window showed, for Go › Back and Go › Forward (ES 1.8.8, ⌘[ and ⌘]).
 ///
