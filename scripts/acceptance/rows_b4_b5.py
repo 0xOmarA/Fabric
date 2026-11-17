@@ -12,6 +12,7 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
 
+import kit
 import matrix
 import steps
 from kit import App, Fail, Row, row
@@ -202,7 +203,7 @@ def b4(t: Row) -> None:
         url = f"https://example.org/{tag()}"
         format_button(app, "Add Link…")
         sheet = t.wait("the Add a link form (a sheet with an Add Link button)", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXSheet" or (n["role"] == "AXButton" and n.get("title") == "Add Link")), None), 15)
+            (n for n in app.tree() if n["role"] == "AXSheet" or (n["role"] == "AXButton" and kit.named(n, "Add Link"))), None), 15)
         inside = sheet["path"].rsplit("/", 1)[0]
 
         def field(label: str) -> Dict[str, Any]:

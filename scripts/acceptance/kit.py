@@ -1667,6 +1667,30 @@ def first_match(nodes: List[Dict[str, Any]], role: Optional[str] = None, label: 
     return None
 
 
+# The direction marks and isolates the app wraps a name in (FabricStrings' BidiIsolation), left out when names compare.
+NAME_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"))
+
+
+def name_of(node: Dict[str, Any]) -> str:
+    """The name an assistive tool reads for `node`: its title, else its description, without direction marks. A SwiftUI
+    control with an accessibility label (and an AppKit view given one) leaves its title empty and carries its name as
+    the description (row A7, 2026-11-17: a Continue looked up by title was never found)."""
+    return (node.get("title") or node.get("description") or "").translate(NAME_MARKS).strip()
+
+
+def named(node: Dict[str, Any], name: str) -> bool:
+    """Whether `node` is named `name` by its title or by its description (`name_of`), compared without direction
+    marks. Use it for every control looked up by its name; a window, sheet or menu item by title is fine as it is."""
+    wanted = name.translate(NAME_MARKS).strip()
+    return any((node.get(key) or "").translate(NAME_MARKS).strip() == wanted for key in ("title", "description"))
+
+
+def find_named(nodes: List[Dict[str, Any]], role: str, name: str, within: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The first of `nodes` (one tree read) of `role` named `name` (`named`), only below the path `within` when given."""
+    return next((n for n in nodes if n["role"] == role and named(n, name)
+                 and (within is None or n["path"].startswith(within.rstrip("/") + "/"))), None)
+
+
 def tree_texts(nodes: List[Dict[str, Any]]) -> List[str]:
     """`App.texts` over tree lines already read."""
     return [node[key] for node in nodes for key in ("title", "description", "value") if node.get(key)]

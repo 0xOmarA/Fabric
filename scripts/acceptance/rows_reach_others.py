@@ -156,8 +156,7 @@ def k11(t: Row) -> None:
             if picture is None:
                 return None
             window = picture["path"].split("/")[0] + "/"
-            return next((n for n in tree if n["role"] == "AXButton" and "Save" in (n.get("title"), n.get("description"))
-                         and n["path"].startswith(window)), None)
+            return kit.find_named(tree, "AXButton", "Save", within=window)
 
         save = t.wait("the Photo sheet's Save", sheet_save, 20)
 

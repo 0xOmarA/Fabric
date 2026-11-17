@@ -754,10 +754,9 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
         window = photo_window(tree)
         if window is None:
             return None
-        # The sheet's Save is named by its description (AXDescription), as every button of that window is; a title
-        # is accepted too, so either way of naming it is found.
-        return next((n for n in tree if n["role"] == "AXButton" and "Save" in (n.get("title"), n.get("description"))
-                     and n["path"].startswith(window)), None)
+        # The sheet's Save is named by its description (AXDescription), as every button of that window is
+        # (`kit.named` takes a title or a description).
+        return kit.find_named(tree, "AXButton", "Save", within=window)
 
     try:
         save = t.wait("the Photo sheet with its Save after Choose Photo", photo_save, 20)

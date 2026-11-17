@@ -996,8 +996,8 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def after_launch() -> Tuple[kit.App, str]:
         sheet = next((n for n in app.tree() if n["role"] == "AXSheet"), None)
         if sheet:
-            words = [n.get("value") or n.get("title") for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
-                     and (n.get("value") or n.get("title"))]
+            words = [n.get("value") or kit.name_of(n) for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
+                     and (n.get("value") or kit.name_of(n))]
             t.note(f"before Quit a sheet showed “{' '.join(words)}”; pressed its OK")
             app.ax("press", f"role=AXButton;exact=OK;within={sheet['path']}", check=False)
         app.quit()
