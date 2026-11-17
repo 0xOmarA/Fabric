@@ -88,9 +88,15 @@ package enum SearchFileModule: SchemaModule {
         "CREATE INDEX recent_search_newest ON recent_search (last_run)",
         """
         CREATE TABLE move_conversation (
-          room_id     TEXT    PRIMARY KEY,       -- a conversation the move has started or finished
-          below_event INTEGER,                   -- the store's event number the walk continues below; NULL before it started
-          done        INTEGER NOT NULL           -- 1 once the walk found nothing below its position
+          room_id     TEXT    PRIMARY KEY,       -- a conversation of the store when the move started (its starting set):
+                                                 -- one row each, all written in the move's first transaction on a new
+                                                 -- file; a conversation with no row was first seen later, so is moved
+          below_event INTEGER,                   -- the store's event number the walk continues below; NULL until its walk starts
+          to_move     INTEGER NOT NULL CHECK (to_move >= 0),            -- its documents to move, counted at the start
+          moved       INTEGER NOT NULL DEFAULT 0 CHECK (moved >= 0),    -- its documents the move has written
+          done        INTEGER NOT NULL DEFAULT 0 CHECK (done >= 0)      -- 0 until the walk found nothing below its position;
+                                                 -- then the search_meta.moveBatch of the batch that found it, so the
+                                                 -- store mirrors it once checkpointedMoveBatch reaches that batch
         ) STRICT, WITHOUT ROWID
         """,
     ]
