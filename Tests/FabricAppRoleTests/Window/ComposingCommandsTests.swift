@@ -113,6 +113,35 @@ struct ComposingCommandsTests {
         #expect(composer.textView.string.isEmpty)
         #expect(state == .stopped)
     }
+
+    /// Send Read Receipts turned off while the room is announced as typing (fourth audit S-C8): the send that follows
+    /// still records the room's typing state as stopped at once, instead of others seeing "typing" until the server's
+    /// idle stop, and the room is no longer announced.
+    @Test func turningReceiptsOffWhileTypingStillStopsTheTyping() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.openRoom(open.rooms[0])
+        guard case .room(_, _, let composer) = open.session.shown else {
+            Issue.record("the room is not shown")
+            return
+        }
+        let room = open.rooms[0]
+        let account = open.account.key
+        composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
+        _ = try await open.scene.waitForTypingState(.typing, of: room, account: account, feed: open.session.surface.feed)
+        open.session.composing.sendsTyping = { _ in false }
+
+        // Act
+        composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let state = try await open.scene.waitForTypingState(.stopped, of: room, account: account, feed: open.session.surface.feed)
+        await open.scene.settled { await composer.sendsSettled() }
+        let announced = open.session.composing.announcedRooms
+        await open.close()
+
+        // Assert
+        #expect(state == .stopped)
+        #expect(!announced.contains(room))
+    }
 }
 
 /// `ComposingCommands.recorded()` on its own (CR-W13-152): a wait for the typing hand-overs ends when its task is

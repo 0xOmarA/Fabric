@@ -75,9 +75,13 @@ package final class ComposingCommands: ComposingSignalSink {
 
     /// Hands the typing notification to the ledger, unless the account never sends one (a guest), the room's Send Read
     /// Receipts switch reads off, or the room shows only as a search result's preview; the pre-share hint has no
-    /// receiver yet.
+    /// receiver yet. A room announced as typing before its switch went off is stopped then, at once, so others do not
+    /// see "typing" until the server's own idle stop (fourth audit S-C8).
     package func deliver(_ signal: ComposingSignal, in room: RoomId) {
         guard capabilities.offers(.receiptsAndTyping), sendsTyping(room) else {
+            if ledger.announced.contains(room) {
+                ledger.release(room)
+            }
             return
         }
         guard !isPreview(room) else {
