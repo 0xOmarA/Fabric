@@ -192,14 +192,15 @@ struct SearchMessagesTextTests {
         }
     }
 
-    /// A message of 700 flags comes back through the tool as an excerpt of at most 600 whole flags, marked cut.
-    /// Mistake it catches: the tool's own cut done on another unit than the character.
+    /// A message of 700 flags comes back through the tool as an excerpt of at most 600 whole flags, marked cut. The
+    /// eight characters before the flags make a cut counted in scalars land inside a flag. Mistake it catches: the
+    /// tool's own cut done on another unit than the character.
     @Test func resultExcerptIsCutOnCharacters() async throws {
         // Arrange
         let room = try SearchWorld.room("plain")
         let standIn = StandInSearch(
             me: AccessWorld.alice, people: try SearchWorld.people(), rooms: [StandInRoom(room, "Planning")],
-            messages: [try SearchWorld.message("flags", in: room, "budget " + String(repeating: "🇸🇪", count: 700), second: 1)])
+            messages: [try SearchWorld.message("flags", in: room, "budget  " + String(repeating: "🇸🇪", count: 700), second: 1)])
         let server = try SearchWorld.server(standIn)
 
         // Act
