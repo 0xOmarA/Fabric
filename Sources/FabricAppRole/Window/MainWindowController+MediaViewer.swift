@@ -128,7 +128,9 @@ extension MainWindowController {
     /// of the Files tab.
     func drawnPicture(of event: EventId) -> CGImage? {
         for timeline in [pane.timeline, threadCard.timeline] {
-            if let image = timeline.environment.media?.image(for: .item(.event(event))) {
+            // An own picture is named by the transaction this device sent it under; the row's own name finds its image.
+            let row = timeline.displayed.row(.item(.event(event)))?.id ?? .item(.event(event))
+            if let image = timeline.environment.media?.image(for: row) {
                 return image
             }
         }

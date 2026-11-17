@@ -48,6 +48,42 @@ struct KeyRequestRetriesTests {
         #expect(sleepersAfter == 0, "a timer is left after the last ask")
     }
 
+    /// A message waits ("Waiting for this message…", read as `askingOtherDevices`) only through its session's first request
+    /// and answer window; the timer's later asks go on silently (the lead's decision of 2026-11-17 on the owner's report:
+    /// waiting ends). A sender that never answers (the request went out) and a device that is gone (no device could be
+    /// asked, the request cancelled) are asked again an hour and a day later, each ask's intent live, and the message reads
+    /// as its own reason every time; a first request with a live intent still reads as asked for. Before, every ask again
+    /// turned the row back to "Asking your other devices for this message's key…" for its two minutes.
+    @Test(arguments: [KeyRequestRetriesTests.Settled.sent, .cancelled])
+    func theLaterAsksGoOnSilently(_ settled: Settled) async throws {
+        // Arrange
+        let world = try await RetryWorld.make()
+        let session = try await world.waiting(reason: StoredReason.keyNotYetReceivedCode, request: settled)
+        let event = try EventNid(world.lastEvent)
+        let first = try await world.waiting(reason: StoredReason.keyNotYetReceivedCode, request: settled)
+        let firstEvent = try EventNid(world.lastEvent)
+        let timer = await world.start()
+
+        // Act
+        var read: [String] = []
+        for offset: Duration in [.seconds(3_600), .seconds(6 * 3_600), .seconds(24 * 3_600)] {
+            await world.time.advance(by: offset)
+            await world.time.settle()
+            read.append(try await world.shown(event))
+            try await world.markSent(session)
+            await world.time.settle()
+        }
+        try await world.asFirstRequest(first)
+        let firstRead = try await world.shown(firstEvent)
+        let asked = try await world.request(session).asks
+        await timer.stop()
+
+        // Assert
+        #expect(asked == 3, "the session was not asked again three times: the test did not reach the later asks")
+        #expect(read == ["keyNotYetReceived", "keyNotYetReceived", "keyNotYetReceived"], "a later ask reads as asked for: \(read)")
+        #expect(firstRead == "asking(keyNotYetReceived)", "a first request with a live intent does not wait: \(firstRead)")
+    }
+
     /// One person leaves the app open for a day; another quits and reopens it ten times in that day, every 2 hours 24
     /// minutes. Both ask the session again the same number of times, at the same steps.
     @Test func quittingAndReopeningTenTimesADayAsksNoMoreThanLeavingItOpen() async throws {
@@ -202,6 +238,29 @@ private final class RetryWorld: Sendable {
         return session
     }
 
+    /// The event of the newest message `waiting` made.
+    var lastEvent: Int64 {
+        events.withLock { $0 }
+    }
+
+    /// What the window reads for `event` (`DecryptedPayloadReader`): its stored reason, under `asking(…)` while its key is
+    /// shown as asked for.
+    func shown(_ event: EventNid) async throws -> String {
+        try await unit.read { snapshot throws(StoreFailure) in
+            switch try DecryptedPayloadReader().read(event, in: snapshot) {
+            case .undecryptable(.askingOtherDevices(let stored)): "asking(\(stored))"
+            case .undecryptable(let reason): "\(reason)"
+            case .decrypted: "decrypted"
+            case .noRecord: "noRecord"
+            }
+        }
+    }
+
+    /// Makes `session`'s request, opened again by the timer with its intent live, read as the session's first request.
+    func asFirstRequest(_ session: FabricCore.MegolmSessionId) async throws {
+        try await unit.write { txn throws(StoreFailure) in try txn.execute(FirstAsk.update, session.rawValue, effect: .bookkeeping) }
+    }
+
     /// Marks the request of `session` sent when the timer opened it again, as its intent does after its wait.
     func markSent(_ session: FabricCore.MegolmSessionId) async throws {
         try await unit.write { txn throws(StoreFailure) in try txn.execute(MarkSent.update, session.rawValue, effect: .bookkeeping) }
@@ -350,6 +409,21 @@ private enum AsksQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT asks, asked_at FROM key_request WHERE session_id = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// A request read as the session's first: no ask again counted.
+private enum FirstAsk: StoreStatement {
+    /// The update.
+    case update
+
+    /// The session.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE key_request SET asks = 0 WHERE session_id = ?1" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

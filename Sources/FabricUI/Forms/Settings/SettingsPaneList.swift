@@ -961,7 +961,7 @@ final class SettingsAccountCell: SettingsRowCell {
         let named = SettingsCopy.name(of: account) != account.userId.rawValue
         detailText = account.isGuest || (named && sharesName) ? SettingsCopy.detail(of: account) : nil
         super.init(frame: .zero)
-        avatar.show(.defaultAvatar(userID: account.userId.rawValue))
+        avatar.show(.defaultAvatar(userID: account.userId))
         title.lineBreakMode = named ? .byTruncatingTail : .byTruncatingMiddle
         detail.lineBreakMode = account.isGuest ? .byTruncatingTail : .byTruncatingMiddle
         detail.maximumNumberOfLines = 1

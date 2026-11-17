@@ -22,7 +22,7 @@ extension MainWindowController {
         let opener = session.mediaOpener
         let area = session.surface.media.temporary
         let name = entry.saveName
-        let type = ReceivedFileType.identifier(of: entry.fileName)
+        let type = ReceivedFileType.identifier(of: entry.typedFileName)
         let file = SharedFile(name: name, type: type) { [weak self, weak ui = session.ui] produced in
             guard let ui, ui.isLive else {
                 return produced(nil)
