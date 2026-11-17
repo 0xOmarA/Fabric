@@ -25,6 +25,10 @@ package protocol VerificationRoomTransport: Sendable {
     /// Queues a verification request to `user` in their DM (creating it first when there is none).
     func request(_ request: InRoomVerificationRequest, to user: UserId, in txn: inout WriteTransaction)
         throws(StoreFailure) -> RoomTransportOutcome
+    /// Queues a verification request to `user` in the direct chat `room` only: `unavailable` when it is no longer the
+    /// account's joined direct chat with `user`. Never creates a chat.
+    func request(_ request: InRoomVerificationRequest, to user: UserId, inChat room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
     /// Whether this device's request to `user` in `room` is queued or in flight with its event ID not recorded yet: the
     /// only case in which an in-room event for an unknown flow may belong to this device (EI 1.24, the fan-out race).
     func ownRequest(to user: UserId, in room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnRequestSend
@@ -65,6 +69,13 @@ package struct UnavailableRoomTransport: VerificationRoomTransport {
 
     /// Queues nothing.
     package func request(_ request: InRoomVerificationRequest, to user: UserId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    {
+        .unavailable
+    }
+
+    /// Queues nothing.
+    package func request(_ request: InRoomVerificationRequest, to user: UserId, inChat room: RoomId, in txn: inout WriteTransaction)
         throws(StoreFailure) -> RoomTransportOutcome
     {
         .unavailable

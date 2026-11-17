@@ -71,9 +71,10 @@ def suggestion_rows(app: kit.App) -> List[Dict[str, Any]]:
 
 
 def results(app: kit.App) -> Optional[List[Dict[str, Any]]]:
-    """The results card's rows, or None while the card is not open. The table lists its rows as AppKit serves them: a
-    row carries no label of its own, the labelled cell inside it does ("room, sender, time, text"), so a row without
-    one reads as its first labelled cell."""
+    """The results card's result rows, or None while the card is not open: each row whose labelled cell is a result
+    card ("room, sender, time, text" for a message, the name first for a conversation), read as that cell's label. The
+    table's other rows, the group headers, the coverage note, the server row and its footnote (an `AXGroup`, an
+    `AXStaticText` or an `AXButton` with no labelled cell, SearchResultRows.swift), are no results and are left out."""
     tree = app.tree()
     card = next((n for n in tree if n.get("identifier") == RESULTS_LIST), None)
     if card is None:
@@ -82,7 +83,8 @@ def results(app: kit.App) -> Optional[List[Dict[str, Any]]]:
     read = []
     for row in rows:
         cell = next((n for n in tree if n["path"].startswith(row["path"] + "/") and n["role"] == "AXCell" and labels(n)), None)
-        read.append(row if labels(row) or cell is None else dict(row, description=labels(cell)))
+        if cell is not None:
+            read.append(dict(row, description=labels(cell)))
     return read
 
 

@@ -1,0 +1,182 @@
+package import AppKit
+internal import FabricStrings
+
+/// What one switch of the Server Administration sheet shows.
+nonisolated package enum ServerAdministrationSwitch: Sendable, Equatable {
+    /// The server does not grant this action: no row.
+    case absent
+    /// The state is being read: the row shows, disabled.
+    case reading
+    /// The server's answer.
+    case shown(isOn: Bool)
+}
+
+/// One connection of the person's sessions, as the sheet words it.
+nonisolated package struct ServerAdministrationConnection: Sendable, Equatable {
+    /// The IP address, the row's title.
+    package let address: String
+    /// The lines under it: when it was last seen, then the user agent.
+    package let lines: [String]
+
+    /// A connection of its parts.
+    package init(address: String, lines: [String]) {
+        self.address = address
+        self.lines = lines
+    }
+}
+
+/// One device of the person's sessions.
+nonisolated package struct ServerAdministrationDevice: Sendable, Equatable {
+    /// The caption: the device ID, or "Not linked to a device".
+    package let caption: String
+    /// Its connections.
+    package let connections: [ServerAdministrationConnection]
+
+    /// A device of its parts.
+    package init(caption: String, connections: [ServerAdministrationConnection]) {
+        self.caption = caption
+        self.connections = connections
+    }
+}
+
+/// What the Server Administration sheet shows for one person (DESIGN 3.13.16).
+nonisolated package struct ServerAdministrationContent: Sendable, Equatable {
+    /// The person's name.
+    package var person: String
+    /// The account's server, named in the footer.
+    package var server: String
+    /// Suspend Account.
+    package var suspend: ServerAdministrationSwitch
+    /// Lock Account.
+    package var lock: ServerAdministrationSwitch
+    /// The person's sessions; nil while they are read or when the server refuses the lookup.
+    package var devices: [ServerAdministrationDevice]?
+    /// Why the last change or read failed.
+    package var problem: String?
+
+    /// Content of its parts.
+    package init(
+        person: String, server: String, suspend: ServerAdministrationSwitch, lock: ServerAdministrationSwitch, devices: [ServerAdministrationDevice]?,
+        problem: String?
+    ) {
+        self.person = person
+        self.server = server
+        self.suspend = suspend
+        self.lock = lock
+        self.devices = devices
+        self.problem = problem
+    }
+}
+
+/// Which switch of the sheet was turned.
+nonisolated package enum ServerAdministrationAction: Sendable, Equatable {
+    /// Suspend Account.
+    case suspend
+    /// Lock Account.
+    case lock
+}
+
+/// The Server Administration sheet (DESIGN 3.13.16, `admin.md`): stacked over the details, titled with the page's
+/// title, it holds Suspend Account and Lock Account as Slack's switch rows (each only where the server grants it,
+/// disabled until the server's answer arrived, and refusing a click that only brings Fabric forward, as every switch of
+/// a Settings card does), then the person's sessions, one card per device with a row per connection, and the footer
+/// "Only administrators of example.org can see this.". A switch's turn is handed to `onSwitch` with the state asked
+/// for; the switch shows the server's answer again on the next `content`, so it moves only when the server answered.
+package final class ServerAdministrationSheet: FormSheetController {
+    /// What the sheet shows.
+    package var content: ServerAdministrationContent {
+        didSet {
+            if content != oldValue {
+                build()
+            }
+        }
+    }
+    /// A switch was turned, asking for the state given.
+    package var onSwitch: (@MainActor (ServerAdministrationAction, Bool) -> Void)?
+
+    /// A sheet showing `content`.
+    package init(content: ServerAdministrationContent) {
+        self.content = content
+        super.init()
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows the sheet.
+    override package func viewDidLoad() {
+        super.viewDidLoad()
+        build()
+    }
+
+    /// The switches' card, the sessions and the footer.
+    private func build() {
+        guard isViewLoaded else {
+            return
+        }
+        var rows: [SettingsRow] = []
+        for (action, state) in [(ServerAdministrationAction.suspend, content.suspend), (.lock, content.lock)] {
+            let isOn: Bool
+            switch state {
+            case .absent: continue
+            case .reading: isOn = false
+            case .shown(let on): isOn = on
+            }
+            let reading = state == .reading
+            switch action {
+            case .suspend:
+                rows.append(
+                    .toggle(
+                        title: L10n.serverAdminSuspend(), line: L10n.serverAdminSuspendLine(), isOn: isOn, action: reading ? nil : #selector(suspendTurned(_:))))
+            case .lock:
+                rows.append(.toggle(title: L10n.serverAdminLock(), line: L10n.serverAdminLockLine(), isOn: isOn, action: reading ? nil : #selector(lockTurned(_:))))
+            }
+        }
+        var body: [NSView] = [FormKit.label(content.person, font: FormKit.bodyFont, ink: .metaText)]
+        if !rows.isEmpty {
+            let card = SettingsCardView(rows: rows, target: self, readOnly: false)
+            card.setAccessibilityLabel(L10n.serverAdminTitle())
+            body.append(card)
+        }
+        if let problem = content.problem {
+            body.append(FormWeatherLine(problem))
+        }
+        if let devices = content.devices, !devices.isEmpty {
+            body.append(FormKit.label(L10n.serverAdminSessions(), font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .metaText))
+            for device in devices {
+                let rows: [SettingsRow] = device.connections.map { connection in
+                    .label(
+                        label: connection.address, value: connection.lines.first ?? "", placeholder: true, line: connection.lines.dropFirst().first, glyph: nil,
+                        link: nil, monospaced: false)
+                }
+                let card = SettingsCardView(rows: rows, target: nil, readOnly: false)
+                card.setAccessibilityLabel(device.caption)
+                body.append(FormKit.label(device.caption, font: FabricFont.font(size: 12.5, weight: .regular, design: .monospaced), ink: .metaText))
+                body.append(card)
+            }
+        }
+        body.append(FormKit.label(L10n.serverAdminFooter(server: content.server), font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2))
+        let done = FormKit.dialogButton(L10n.serverAdminDone(), style: .green)
+        done.target = self
+        done.action = #selector(donePressed)
+        done.keyEquivalent = "\r"
+        show(FormSheetView(width: 480, title: L10n.serverAdminTitle(), body: body, buttons: [done]))
+    }
+
+    /// Suspend Account was turned.
+    @objc private func suspendTurned(_ sender: DetailsCheckbox) {
+        onSwitch?(.suspend, sender.isOn)
+    }
+
+    /// Lock Account was turned.
+    @objc private func lockTurned(_ sender: DetailsCheckbox) {
+        onSwitch?(.lock, sender.isOn)
+    }
+
+    /// Done closes the sheet.
+    @objc private func donePressed() {
+        cancel()
+    }
+}

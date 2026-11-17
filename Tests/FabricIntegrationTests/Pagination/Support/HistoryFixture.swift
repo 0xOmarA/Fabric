@@ -44,8 +44,9 @@ struct HistoryParts: Sendable {
     /// DC's projections, as registered on the writer.
     let projections: [any Projection]
 
-    /// Builds the store and the parts over `net`.
-    static func make(net: NetFixture) async throws -> HistoryParts {
+    /// Builds the store and the parts over `net`, with the projections `projecting` makes (DC's, as the runtime registers them, unless a test
+    /// measures or adds one).
+    static func make(net: NetFixture, projecting: (UserId) -> [any Projection] = HistoryFixture.projections(for:)) async throws -> HistoryParts {
         let folder = try TestScratch.newFolder(named: "history")
         let store = StoreLocation(root: FabricPaths(root: folder), account: net.account)
         let modules = try AccountSchema.dataCoreModuleSet()
@@ -55,7 +56,7 @@ struct HistoryParts: Sendable {
         let keys = secrets.sealingKeyProvider(for: .sealingKey)
         let lease = try await FileLeaseAcquirer(modules: modules, build: BuildIdentity.buildNumber).acquire(store, as: .app, wait: .immediate)
         let me = net.alice.userID
-        let projections = HistoryFixture.projections(for: me)
+        let projections = projecting(me)
         let feed = ChangeFeed()
         ScenarioAudit.register(store: store, sealing: keys, projections: projections)
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)

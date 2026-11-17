@@ -242,17 +242,18 @@ struct ReadMarkerCapabilityTests {
 
     /// The events of the timeline's rows, in order.
     private static func events(in timeline: TimelineModel) -> [EventId] {
-        timeline.rows.compactMap { row in if case .item(.event(let event)) = row.id { event } else { nil } }
+        timeline.rows.compactMap(\.shownEvent)
     }
 
     /// The event of the last event row before the read-marker line, if the timeline shows the line.
     private static func eventBeforeLine(_ timeline: TimelineModel) -> EventId? {
         var last: EventId?
         for row in timeline.rows {
-            switch row.id {
-            case .readMarker: return last
-            case .item(.event(let event)): last = event
-            case .item, .daySeparator, .collapsed: continue
+            if row.id == .readMarker {
+                return last
+            }
+            if let event = row.shownEvent {
+                last = event
             }
         }
         return nil

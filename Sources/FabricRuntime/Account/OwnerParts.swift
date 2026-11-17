@@ -383,6 +383,15 @@ struct OwnerParts: Sendable {
                     BackupFetchRetriesLoop(
                         retries: BackupFetchRetries(creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time))
                 })
+            let keyRequests = context.access.keyRequests
+            let homeserver = context.homeserverClock
+            loops.append(
+                Self.supervised(supervisor) {
+                    KeyRequestRetriesLoop(
+                        retries: KeyRequestRetries(
+                            device: own, creator: IntentCreator(kinds: kinds), policy: keyRequests, homeserver: homeserver, writer: writer,
+                            readers: readers, feed: feed, time: time))
+                })
         case .guest:
             break
         }

@@ -122,7 +122,7 @@ enum EncryptedGapRead {
         var order: [EventId] = []
         var kinds: [EventId: EncryptedRowKind] = [:]
         for item in harness.timeline.displayed {
-            guard case .item(.event(let event)) = item.id else {
+            guard let event = item.shownEvent else {
                 continue
             }
             order.append(event)

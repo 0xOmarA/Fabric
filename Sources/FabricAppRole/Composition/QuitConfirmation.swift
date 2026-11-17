@@ -136,6 +136,22 @@ extension AppComposition: QuitPreparing {
         parts.prompts.confirm(question, on: sheet) { answer($0 == .confirmed) }
     }
 
+    /// Asks on the main window whether to quit while a confirmed act is still being saved: "Quit Fabric?", that it may
+    /// be lost and not sent, Cancel and Quit Anyway.
+    package func askToQuitLosingActs(answer: @escaping @MainActor (Bool) -> Void) {
+        parts.prompts.confirm(Self.quitLosingActsQuestion, on: window?.window) { answer($0 == .confirmed) }
+    }
+
+    /// The question about acts still being saved. Fabric's own prompt sheet asks it (`SheetPrompts`), whose confirming
+    /// button refuses a click that only brings Fabric forward from another app, so Quit Anyway needs a deliberate click.
+    package static let quitLosingActsQuestion = Confirmation(
+        message: AppCopy.quitWithSheetTitle, detail: AppCopy.quitLosesConfirmedAct, confirmTitle: AppCopy.quitAnyway, destructive: true)
+
+    /// The longest the quit waits for the records of acts the person confirmed (`AccountUIScope.recordsSettled`): a
+    /// record is a write into the account's own store and ends in moments; one that cannot (a locked store, a full disk)
+    /// does not hold the quit up past this bound, as the quit question's read does not (`quitQuestionReadBound`).
+    package static let quitRecordBound = Duration.seconds(2)
+
     /// Takes down the window's sheets, forms and menus that lose nothing, or with `everything` all of them
     /// (`MainWindowController.clearForQuit(everything:)`).
     package func takeDownForQuit(everything: Bool) {
@@ -200,6 +216,42 @@ nonisolated enum QuitAnswer: Sendable, Equatable {
     case withdrawn
 }
 
+/// An app-modal session begun on a run-loop turn of its own (2026-11-16, A13's finding applied to the quit question):
+/// `NSApplication.runModal(for:)` spins the run loop until the session stops, and run inside a main-actor task (a job
+/// of the main queue, which is serial) it let no other main-actor work run while it showed: the window, the sync's
+/// results, and taking the question down when an account it names leaves all stood still until the person answered.
+/// Begun from a block the run loop performs, the session's run loop drains the main queue as AppKit's own modal
+/// sessions do. A session withdrawn before its turn comes (the person answered elsewhere, an account left) never begins.
+///
+/// ```swift
+/// let modal = QuitModalStart()
+/// modal.begin(on: RunLoopQuitTurn()) { NSApp.runModal(for: dialog) }
+/// modal.withdraw()   // before the turn: nothing begins
+/// ```
+@MainActor
+package final class QuitModalStart {
+    /// Whether the session is no longer wanted.
+    private var withdrawn = false
+
+    /// A session not begun.
+    package init() {}
+
+    /// Runs `session` on a turn of `turn`, unless withdrawn first.
+    package func begin(on turn: any QuitStarting, _ session: @escaping @MainActor () -> Void) {
+        turn.start { [self] in
+            guard !withdrawn else {
+                return
+            }
+            session()
+        }
+    }
+
+    /// The session is no longer wanted: a turn still to come begins nothing.
+    package func withdraw() {
+        withdrawn = true
+    }
+}
+
 /// The quit dialog on the main window (DESIGN.md 3.30.4): Slack's confirm dialog as a sheet on the main window, or
 /// app-modal with no window shown, centred on the display the run asks for (`WindowScreenPlacement.runModal(for:)`).
 extension MainWindowController {
@@ -212,10 +264,12 @@ extension MainWindowController {
         clearForQuit(everything: false)
         let quit = QuitAlert(model: model)
         let withdrawal = QuitWithdrawal()
+        let modal = QuitModalStart()
         let named: [AccountKey] = if case .asking(let content) = model.state { content.reasons.flatMap(\.accounts).map(\.account) } else { [] }
         let registrations = Set(named).map { account in
             accountScope(of: account).own(.quitQuestion) { [weak self, weak quit] in
                 withdrawal.withdrawn = true
+                modal.withdraw()
                 model.cancel()
                 if let quit {
                     self?.takeDown(quit)
@@ -236,13 +290,21 @@ extension MainWindowController {
                 parts.sheets.begin(quit.window, on: window)
             } else {
                 // Shown centred on the display the run asks for before the session starts, so AppKit never shows it on
-                // another display first.
-                parts.screen.runModal(for: quit.window)
+                // another display first; begun on a run-loop turn of its own, not inside this task, so the main actor's
+                // work (the window, the sync's results, taking the question down when an account leaves) goes on while
+                // it shows (`QuitModalStart`).
+                let screen = parts.screen
+                modal.begin(on: parts.modalTurn) { [weak quit] in
+                    if let quit {
+                        screen.runModal(for: quit.window)
+                    }
+                }
             }
         case .offscreen:
             quit.loadViewIfNeeded()
         }
         let decision = await QuitDecisionWait.decision(of: model)
+        modal.withdraw()
         takeDown(quit)
         quitSheet = nil
         quitAlert = nil
