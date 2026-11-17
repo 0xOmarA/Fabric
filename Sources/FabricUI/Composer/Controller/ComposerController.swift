@@ -4,7 +4,6 @@ package import FabricRichText
 package import FabricCore
 package import FabricSync
 internal import FabricPlatform
-internal import FabricSync
 
 /// One composer (main, thread or edit; ES 1.8.6): the text view, its model, its draft, its autocomplete and its
 /// composing signals, tied together.
