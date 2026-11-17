@@ -10,6 +10,7 @@ import Testing
 /// account whose report could not be read says so with Try Again, which measures that account again; a choice that
 /// could not be recorded says so under its checkbox.
 @MainActor
+@Suite(.serialized)
 struct StoragePanePressTests {
     /// The unmeasured account shows its sentence and Try Again, whose press asks for that account; the failed choice's
     /// sentence shows under the other account's checkbox.

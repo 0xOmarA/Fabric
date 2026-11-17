@@ -14,6 +14,7 @@ import Testing
 /// `NSHostingController` the app uses). The pane's SwiftUI elements exist only while an assistive client asks for the
 /// enhanced interface, which this process turns on as its renders do (`DrawnTextReader.enable`).
 @MainActor
+@Suite(.serialized)
 struct PrivacyPanePressTests {
     /// A recovery key "shown only now" in the encryption card's strip stays until Done (third audit SE2): pressing Back
     /// up message keys right under it starts nothing and leaves the key on screen; after Done the same press asks to
