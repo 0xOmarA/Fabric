@@ -38,4 +38,28 @@ struct ThreadsTabEmptyCompositionTests {
         #expect(title == L10n.threadsTabEmpty())
         #expect(body == L10n.threadsTabEmptyBody())
     }
+
+    /// A conversation with a thread never shows the empty words on its way to its card: at every frame from opening the
+    /// tab until the card's rows show, there is no empty state.
+    @Test func aConversationWithAThreadNeverSaysItHasNone() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        var saidNone = 0
+
+        // Act
+        open.window.perform(.threads)
+        await open.scene.settle {
+            if open.window.threadsTab?.emptyState != nil {
+                saidNone += 1
+            }
+            return open.window.threadsTab?.rows.isEmpty == false
+        }
+        let shown = open.window.threadsTab?.rows.isEmpty == false
+        await open.close()
+
+        // Assert
+        #expect(shown)
+        #expect(saidNone == 0)
+    }
 }
