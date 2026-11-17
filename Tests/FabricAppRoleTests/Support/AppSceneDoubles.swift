@@ -1088,6 +1088,17 @@ final class ScriptedPrompts: WindowPrompting {
     var alertAnswer = RestrictionAlertButton.ok
     /// The questions and messages that stayed open (`holds`), in the order they were shown.
     private(set) var held: [HeldPrompt] = []
+    /// What Open Link…'s sheet answers.
+    var linkToOpen = OpenLinkAnswer.cancelled
+    /// How often Open Link…'s sheet was asked for.
+    private(set) var linkSheets = 0
+
+    /// Answers Open Link…'s sheet with `linkToOpen`.
+    func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt {
+        linkSheets += 1
+        answer(linkToOpen)
+        return .gone
+    }
 
     /// Prompts answering cancel to everything until told otherwise.
     init() {}

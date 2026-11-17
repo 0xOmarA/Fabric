@@ -21,11 +21,11 @@ extension MainWindowController {
 
     /// Opens `link` through the entry `matrix:` URIs use, as the link text that call takes.
     func openPastedLink(_ link: MatrixLink) {
-        guard let session, let text = link.matrixURI else {
+        guard let text = link.matrixURI else {
             return
         }
         let open = openLink
-        session.ui.spawn { _ in
+        tasks.spawn {
             await open(text)
         }
     }

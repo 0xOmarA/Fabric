@@ -2,7 +2,7 @@ package import AppKit
 internal import FabricRichText
 internal import FabricStrings
 package import FabricPresentation
-internal import FabricUI
+package import FabricUI
 
 /// What Open Link…'s sheet answered.
 package enum OpenLinkAnswer: Equatable {
@@ -23,6 +23,19 @@ extension SheetPrompts {
             answer(.cancelled)
             return .gone
         }
+        let (sheet, field) = Self.linkSheet()
+        return begin(sheet, on: window) { response in
+            guard response == .alertFirstButtonReturn, let link = PastedLink(field.field.stringValue) else {
+                answer(.cancelled)
+                return
+            }
+            answer(.open(link))
+        }
+    }
+
+    /// Open Link…'s sheet and its field: the line under the title follows what is typed or pasted, and Open is offered
+    /// only while the text reads as a link.
+    package static func linkSheet() -> (PromptSheet, FormTextBox) {
         let field = FormTextBox(placeholder: "https://matrix.to/#/…")
         field.field.setAccessibilityLabel(L10n.openLinkTitle())
         let sheet = PromptSheet(
@@ -41,18 +54,12 @@ extension SheetPrompts {
             }
             sheet?.confirmButton?.performClick(nil)
         }
-        return begin(sheet, on: window) { response in
-            guard response == .alertFirstButtonReturn, let link = PastedLink(field.field.stringValue) else {
-                answer(.cancelled)
-                return
-            }
-            answer(.open(link))
-        }
+        return (sheet, field)
     }
 
     /// What the sheet says for `text`, and the link it reads as: the sentence before anything is typed, the kind of a
     /// link, or that the text is not a link Fabric opens.
-    static func reading(of text: String) -> (line: String, link: PastedLink?) {
+    package static func reading(of text: String) -> (line: String, link: PastedLink?) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return (L10n.openLinkDetail(), nil)
         }
