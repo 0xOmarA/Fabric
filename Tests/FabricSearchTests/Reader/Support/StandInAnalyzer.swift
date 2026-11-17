@@ -26,9 +26,15 @@ struct StandInAnalyzer: SearchAnalyzing, SearchWordRanges {
         }
     }
 
-    /// The alternatives of a typed term.
+    /// The alternatives of a typed term; a term of several words (`@alice:fabric.test`, `PR-1234`) is a compound that
+    /// matches its words in order (M2, M9), as the analyser's parts.
     func term(_ typed: UserText, beginning: Bool) -> AnalyzedTerm {
-        guard let word = Self.words(of: typed.revealForDisplay()).first else {
+        let typedWords = Self.words(of: typed.revealForDisplay())
+        if typedWords.count > 1 {
+            let parts = typedWords.map { [TermAlternative(token: IndexToken(position: 0, mark: .word, text: Self.fold($0)), beginning: false, grade: .folded)] }
+            return AnalyzedTerm(alternatives: [], parts: parts)
+        }
+        guard let word = typedWords.first else {
             return AnalyzedTerm(alternatives: [], parts: [])
         }
         let folded = Self.fold(word)
