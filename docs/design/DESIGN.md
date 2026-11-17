@@ -3305,9 +3305,15 @@ label colours only (2.9.7 rule 7).
   f8f8f8/868686, 868686/f8f8f8, ebfcfa/0bd4c4), the same in all four appearances: index = the high word of FNV-1a 64
   over the UTF-8 bytes of the full user ID times 26 (`MonogramHue.index(for:among:)`). The name never shows, so a
   rename changes nothing. Used wherever a person without a photo appears: messages, direct conversations in the list,
-  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls. A
-  direct conversation's list row and room intro take its person's user ID (its one other joined or invited member,
-  read from the store), so they match that person's messages; the room ID stands in only while no person is known.
+  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls. The
+  pair is keyed by the typed user ID alone (`AvatarContent.defaultAvatar(userID:)`), and every place draws it through
+  `AvatarContent.image(side:locale:)` or an `AvatarView`, so one person is one colour everywhere (the owner, 2026-11-17:
+  "Alex is the blue one"; `GeneratedPictureInventoryTests`). A person's conversation (`ConversationFaces`: one the
+  account's data marks direct, or one with no name, address or picture of its own whose members other than the account
+  are exactly one person, joined, invited or left) is drawn as that person in the list row, the header, the room intro
+  and search, also after they left, with their photo once decoded; a person not known yet is the neutral `skeleton`
+  tile, never a colour from the room ID. Check: `aPersonWhoLeftIsTheSamePictureEverywhere`,
+  `searchReadsTheConversationAsTheSidebarDoes`, `searchShowsAPersonsPhotoWhenItArrives`.
   Slack's own picture files are never bundled. Checked by `defaultAvatarPairsAreSlacks`,
   `defaultAvatarPairIsStableAcrossRuns`, `defaultAvatarFigureMatchesSlacksPicture` (each measured row within 1.5 px)
   and `personAvatarShowsSlacksDefaultAvatar`.
@@ -3329,7 +3335,8 @@ label colours only (2.9.7 rule 7).
   Initials never move for a mark: the mark covers what it covers.
 - Which avatar a conversation shows, wherever a conversation is drawn as an avatar (standard rows, the header, the
   room intro, search rows, the details sheet). Compact rows show glyphs for rooms [C34].
-  1. A direct conversation (`m.direct`) with one other member: that person's avatar. An invitation to one: the
+  1. A person's conversation (`m.direct` with one other member, joined, invited or left; or no name, address or picture
+     of its own and exactly one other person, joined, invited or left): that person's avatar. An invitation to one: the
      inviter's.
   2. A direct conversation with two or more other members and no room photo: the count tile in compact rows, the
      member stack everywhere else [D23]. With fewer than two other members loaded, the room monogram.

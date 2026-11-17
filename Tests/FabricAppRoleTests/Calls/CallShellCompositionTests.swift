@@ -232,8 +232,8 @@ struct CallShellCompositionTests {
         let room = open.rooms[0]
         var first: [CallControl] = []
         var second: [CallControl] = []
-        let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:fabric.test"), duration: "1:02")
-        let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .defaultAvatar(userID: "@ben:fabric.test"), duration: "0:12")
+        let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), face: .person("@ava:fabric.test"), duration: "1:02")
+        let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .person("@ben:fabric.test"), duration: "0:12")
         window.showCallBar(ava) { first.append($0) }
 
         // Act

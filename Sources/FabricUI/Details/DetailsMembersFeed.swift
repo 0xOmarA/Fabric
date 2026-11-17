@@ -193,7 +193,7 @@ package final class DetailsMembersFeed: FrameClient {
         }
         let reported = item.membership == .join ? presence(item.id) : nil
         return DetailsMember(
-            id: item.id, name: name, avatar: .defaultAvatar(userID: item.id.rawValue), photo: photo, isYou: item.id == facts.own,
+            id: item.id, name: name, avatar: .defaultAvatar(userID: item.id), photo: photo, isYou: item.id == facts.own,
             isVerified: item.id != facts.own && verified(item.id), presence: reported?.presence, status: reported?.status,
             role: roleWords(of: item.id, facts: facts))
     }
