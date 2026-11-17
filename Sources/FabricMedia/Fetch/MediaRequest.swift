@@ -21,14 +21,37 @@ package struct MediaRequest: Sendable, Hashable {
     package let priority: RequestPriority
     /// Whether the bytes may be downloaded automatically.
     package let demand: MediaDemand
+    /// The person's automatic download limit as it is now, when the demand's limit follows it: the repository allows the
+    /// lower of the two (`demandNow`).
+    package let limitNow: DownloadLimitNow?
 
     /// A request.
-    package init(key: MediaResourceKey, role: MediaRole, target: MediaTarget, priority: RequestPriority, demand: MediaDemand) {
+    package init(
+        key: MediaResourceKey, role: MediaRole, target: MediaTarget, priority: RequestPriority, demand: MediaDemand, limitNow: DownloadLimitNow? = nil
+    ) {
         self.key = key
         self.role = role
         self.target = target
         self.priority = priority
         self.demand = demand
+        self.limitNow = limitNow
+    }
+
+    /// This request with a demand up to a limit following `limit` as the person sets it; any other demand is left as
+    /// it is.
+    package func following(_ limit: DownloadLimitNow) -> MediaRequest {
+        guard case .automaticUpTo = demand else {
+            return self
+        }
+        return MediaRequest(key: key, role: role, target: target, priority: priority, demand: demand, limitNow: limit)
+    }
+
+    /// The demand as it stands now: up to the lower of its own limit and the person's limit of this moment.
+    package var demandNow: MediaDemand {
+        guard let limitNow, case .automaticUpTo(let limit, let declared) = demand, let now = try? ByteCount(max(limitNow.bytes, 0)) else {
+            return demand
+        }
+        return .automaticUpTo(min(limit, now), declared: declared)
     }
 }
 

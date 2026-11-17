@@ -47,7 +47,9 @@ struct FetchRecord {
     /// the two decided, and a picture that showed Load stayed on it). Otherwise it waits for the user, with the size a
     /// subscription declares when one does.
     var networkPermission: NetworkPermission {
-        let demands = subscribers.values.map(\.request.demand)
+        // Each subscriber's demand as it stands now: a limit the person lowered since the subscription was made counts at
+        // once, before the next request goes out.
+        let demands = subscribers.values.map(\.request.demandNow)
         if approval == .given || demands.isEmpty || demands.contains(where: \.allowsByItself) {
             return .allowed
         }
