@@ -559,6 +559,7 @@ struct WindowCommandsTests {
     @Test func roomInfoReadsTheRoomsSettingsAndQueuesAChange() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
         open.session.open(open.rooms[0], origin: .keyboard)
         let forms = open.session.surface.forms
 
@@ -567,7 +568,7 @@ struct WindowCommandsTests {
         await open.commandsSettled()
         let content = open.window.inspector.content
         let reading = await forms.currentSettings(of: open.rooms[0])
-        let outcome = await forms.settings.apply(.topic("Plans for the week"), in: open.rooms[0])
+        let outcome = await open.scene.settled { await forms.settings.apply(.topic("Plans for the week"), in: open.rooms[0]) }
         let kinds = try await open.intentKinds(holding: "sync.setState", orOnceEnded: {})
         let collapsed = open.window.inspectorItem.isCollapsed
         await open.close()

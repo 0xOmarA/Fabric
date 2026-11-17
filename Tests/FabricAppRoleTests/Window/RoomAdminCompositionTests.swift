@@ -35,13 +35,14 @@ struct RoomAdminCompositionTests {
         // Arrange
         let rule = SceneState(type: "m.room.join_rules", content: #"{"join_rule":"restricted","allow":[{"type":"m.room_membership","room_id":"!space:fabric.test"}]}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [rule]])
+        open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
         let forms = open.session.surface.forms
         let room = open.rooms[0]
 
         // Act
         let reading = await forms.currentSettings(of: room)
         let offered = await forms.joinRules(of: room)
-        let outcome = await forms.settings.apply(.joinRule(.knockRestricted([Self.space])), in: room)
+        let outcome = await open.scene.settled { await forms.settings.apply(.joinRule(.knockRestricted([Self.space])), in: room) }
         try await open.untilEveryRecordedCommandIsImported()
         let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
         await open.close()
@@ -67,6 +68,7 @@ struct RoomAdminCompositionTests {
             [SceneState(type: "m.room.history_visibility", content: #"{"history_visibility":"\#(word)"}"#)]
         }
         let open = try await OpenWindow.launch(rooms: 6, state: Dictionary(uniqueKeysWithValues: stored.enumerated().map { ($0.offset, $0.element) }))
+        open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
         let forms = open.session.surface.forms
 
         // Act
@@ -78,7 +80,7 @@ struct RoomAdminCompositionTests {
         }
         var outcomes: [RoomSettingOutcome] = []
         for history in [RoomHistory.invited, .joined, .shared, .worldReadable] {
-            outcomes.append(await forms.settings.apply(.history(history), in: open.rooms[5]))
+            outcomes.append(await open.scene.settled { await forms.settings.apply(.history(history), in: open.rooms[5]) })
         }
         try await open.untilEveryRecordedCommandIsImported()
         let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
@@ -114,6 +116,30 @@ struct RoomAdminCompositionTests {
         #expect(outcome == .refused(.topicTooLong(maximum: 1_000)))
         #expect(!kinds.contains(SetStateKind.id.rawValue))
         #expect(RoomCopy.refusal(.topicTooLong(maximum: 1_000)) == "A topic can have at most 1000 characters.")
+    }
+
+    /// A room setting the server refuses is said, never counted as applied once queued (second audit S8): the server
+    /// refuses the topic's state write with `M_FORBIDDEN`, the change ends with that refusal, and the refused write is
+    /// taken off the room's lane, so the next change goes out and is taken.
+    @Test func aRefusedRoomSettingIsSaidAndTheNextChangeGoesOut() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let topicPath = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.topic/"
+        open.scene.transport.answerOnce(.put, topicPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"You may not change the topic."}"#)
+        open.scene.transport.answer(.put, topicPath, status: 200, body: #"{"event_id":"$topic:fabric.test"}"#)
+        let forms = open.session.surface.forms
+        let room = open.rooms[0]
+
+        // Act
+        let refused = await open.scene.settled { await forms.settings.apply(.topic("First"), in: room) }
+        let taken = await open.scene.settled { await forms.settings.apply(.topic("Second"), in: room) }
+        let puts = open.scene.transport.count(.put, topicPath)
+        await open.close()
+
+        // Assert
+        #expect(refused == .failed(.connection(.refused(.forbidden))))
+        #expect(taken == .applied)
+        #expect(puts == 2)
     }
 
     /// The explorer lists the space's rooms depth-first in the spec's order (a valid `order` first, then timestamps,
@@ -257,6 +283,7 @@ struct RoomAdminCompositionTests {
         let long = String(repeating: "word ", count: 800)
         let topic = SceneState(type: "m.room.topic", content: #"{"topic":"\#(long)"}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower, topic]])
+        open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
         let forms = open.session.surface.forms
         let room = open.rooms[0]
 
@@ -273,7 +300,7 @@ struct RoomAdminCompositionTests {
         let changes = RoomSettingsModel.changes(from: settings, to: draft)
         var outcomes: [RoomSettingOutcome] = []
         for change in changes {
-            outcomes.append(await forms.settings.apply(change, in: room))
+            outcomes.append(await open.scene.settled { await forms.settings.apply(change, in: room) })
         }
         guard outcomes == [.applied] else {
             Issue.record("saving the name was \(outcomes)")

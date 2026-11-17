@@ -32,6 +32,8 @@ nonisolated package struct RoomFormBackends: Sendable {
     private let readers: ReaderPool
     /// The account's UI feed, which the relay keeps moving whoever owns the store.
     private let feed: ChangeFeed
+    /// The account's owner, which takes a refused room setting off the room's lane once read.
+    private let owner: OwnerAccess
     /// The directory reader of the account's device.
     private let directory: DirectoryReader
     /// The account's media, whose preparer stages a room photo the user chose.
@@ -44,13 +46,14 @@ nonisolated package struct RoomFormBackends: Sendable {
     /// `feed`, searching the directory through `directory`, staging room photos through `media`, and bounding a
     /// directory join's wait on `outcomeClock`.
     package init(
-        user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, directory: DirectoryReader, media: AccountMedia,
-        outcomeClock: any Clock<Duration>
+        user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, owner: OwnerAccess, directory: DirectoryReader,
+        media: AccountMedia, outcomeClock: any Clock<Duration>
     ) {
         self.user = user
         self.commands = commands
         self.readers = readers
         self.feed = feed
+        self.owner = owner
         self.directory = directory
         self.media = media
         self.outcomeClock = outcomeClock
@@ -60,7 +63,8 @@ nonisolated package struct RoomFormBackends: Sendable {
     /// tells "queued" apart from a server's answer by moving it, and one that never moves it gets the server's answer
     /// however long the server takes, with no race against a real-time bound.
     package func timingJoins(on clock: any Clock<Duration>) -> RoomFormBackends {
-        RoomFormBackends(user: user, commands: commands, readers: readers, feed: feed, directory: directory, media: media, outcomeClock: clock)
+        RoomFormBackends(
+            user: user, commands: commands, readers: readers, feed: feed, owner: owner, directory: directory, media: media, outcomeClock: clock)
     }
 
     /// File › New Room.
@@ -122,7 +126,9 @@ nonisolated package struct RoomFormBackends: Sendable {
 
     /// Room › Room Info.
     package var settings: any RoomSettingsEditing {
-        CommandRoomSettings(user: user, commands: commands, readers: readers, media: media)
+        CommandRoomSettings(
+            user: user, commands: commands, readers: readers, media: media, follower: IntentFollower(readers: readers, feed: feed),
+            dismissal: FailedIntentDismissal(owner: owner))
     }
 
     /// The settings of `room` as the store holds them, or that they cannot be read.
@@ -536,8 +542,14 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
     let readers: ReaderPool
     /// The account's media, whose preparer stages a chosen photo.
     let media: AccountMedia
+    /// Follows each state write to the server's answer.
+    let follower: IntentFollower
+    /// Takes a refused state write off the room's lane once its refusal was read.
+    let dismissal: FailedIntentDismissal
 
-    /// Queues `change`.
+    /// Queues `change` and, for a state write, follows it until the server took or refused it (second audit S8): a
+    /// refusal is the change's answer, so the tab says it and stops showing the value, and the refused write is taken
+    /// off the room's lane, where it would hold the room's later sends (C54). A photo is queued as before.
     func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
         switch change {
         case .photo(let choice):
@@ -558,13 +570,37 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         case .name, .history, .enableEncryption, .guests:
             break
         }
+        let command: SetStateCommand
         do {
-            let command = try Self.state(of: change, in: room)
-            _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
-            return .applied
+            command = try Self.state(of: change, in: room)
+        } catch {
+            Log.ui.error("a room setting could not be made: \(cases: error)")
+            return .failed(.storage)
+        }
+        return await submitFollowing(command, in: room)
+    }
+
+    /// Records the state write `command` on `room`'s lane and follows it to the server's answer: applied once the server
+    /// took it (or once nobody waits any more, the write completing by itself), its failure otherwise.
+    private func submitFollowing(_ command: SetStateCommand, in room: RoomId) async -> RoomSettingOutcome {
+        let intent: IntentID
+        let bound: CommitSeq
+        do {
+            bound = try await readers.read { _ throws(StoreFailure) in }.version.commitSeq
+            intent = IntentID(try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room)))).id)
         } catch {
             Log.ui.error("a room setting could not be recorded: \(cases: error)")
             return .failed(.storage)
+        }
+        switch await follower.end(of: intent, shownBy: StateWriteLanded(write: command, syncedAfter: bound)) {
+        case .accepted, .stoppedWaiting:
+            return .applied
+        case .withdrawn:
+            return .failed(.connection(.cancelled))
+        case .failed(let failure):
+            Log.ui.notice("a room setting was refused: \(cases: failure)")
+            await dismissal.dismiss(intent)
+            return .failed(failure)
         }
     }
 
@@ -625,13 +661,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             case .invalidType: return .failed(.storage)
             }
         }
-        do {
-            _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
-            return .applied
-        } catch {
-            Log.ui.error("a join rule could not be recorded: \(cases: error)")
-            return .failed(.storage)
-        }
+        return await submitFollowing(command, in: room)
     }
 
     /// Whether the room lets the account set its photo: not when its power is known to be below the `m.room.avatar` state
