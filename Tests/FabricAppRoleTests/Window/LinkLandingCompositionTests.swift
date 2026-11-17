@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricRichText
 import FabricRuntime
+import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
