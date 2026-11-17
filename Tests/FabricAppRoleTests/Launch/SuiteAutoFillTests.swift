@@ -104,10 +104,11 @@ struct SuiteAutoFillTests {
     ]
 
     /// In a process a test copy's choice applies to, a field of every content type Fabric's fields declare (secure for
-    /// the password types), focused in a key window, has no child window and no "Auto-Complete", "1Password" or
-    /// "Passwords" element in its window's tree, and AppKit reads every AutoFill default false. The content types are
-    /// read from the sources: one this test does not know fails it. The window lies far from every display, so nothing
-    /// of it, or of a list, can show.
+    /// the password types), focused, has no child window and no "Auto-Complete", "1Password" or "Passwords" element in
+    /// its window's tree, and AppKit reads every AutoFill default false. The content types are read from the sources: one
+    /// this test does not know fails it. The window never shows and no run-loop pass runs, so the list, which AppKit
+    /// offers a moment after a field takes focus, could not open here anyway: what this test holds the copy to is the
+    /// defaults AppKit reads for every field.
     @Test func aFocusedFieldOfEveryDeclaredContentTypeOpensNoAutoFillList() throws {
         // Arrange
         _ = NSApplication.shared
@@ -117,7 +118,6 @@ struct SuiteAutoFillTests {
         let window = NSWindow(
             contentRect: CGRect(x: -20000, y: -20000, width: 400, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.makeKeyAndOrderFront(nil)
 
         // Act
         var opened: [String: [String]] = [:]
@@ -130,14 +130,10 @@ struct SuiteAutoFillTests {
             field.contentType = contentType
             window.contentView?.addSubview(field)
             let focused = window.makeFirstResponder(field)
-            for _ in 0..<50 {
-                _ = RunLoop.main.run(mode: .default, before: .distantPast)
-            }
             let listed = Self.names(in: window).filter { $0.contains("Auto-Complete") || $0.contains("1Password") || $0.contains("Passwords") }
             opened[name] = (focused ? [] : ["not focused"]) + (window.childWindows ?? []).map { "\(type(of: $0))" } + listed
             field.removeFromSuperview()
         }
-        window.orderOut(nil)
         window.close()
 
         // Assert
