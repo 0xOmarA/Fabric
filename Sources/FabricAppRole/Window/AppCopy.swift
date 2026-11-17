@@ -170,6 +170,11 @@ nonisolated package enum AppCopy {
         case .noAccount: "Sign in to Fabric to open this link."
         }
     }
+    /// Join was pressed on a call that ended or left the conversation.
+    package static let joinCallEnded = "This call has ended."
+    /// Join was pressed on a call that cannot be joined now (another call is under way, or the conversation does not let
+    /// this account answer).
+    package static let joinCallNotNow = "Fabric can't join this call right now."
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
     /// What joining a linked room does.
