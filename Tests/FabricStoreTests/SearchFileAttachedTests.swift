@@ -73,8 +73,9 @@ struct SearchFileAttachedTests {
         return storeFile
     }
 
-    /// The search file created through its attachment to an account store's writer, as the file layer creates it,
-    /// with `creationSettings` and `attachedCreation`: the account store keeps exactly its own objects, its log (WAL)
+    /// The search file created through its attachment to an account store's writer, as the file layer creates it (an
+    /// empty file first, since the store's writer opens existing files only, then `creationSettings` and
+    /// `attachedCreation`): the account store keeps exactly its own objects, its log (WAL)
     /// and its `auto_vacuum`, and the search file gets the sealed layout's settings and the same objects as the
     /// module's `creation` run on a main database. Fails if any creation statement or setting were left unqualified
     /// (a search table in the account store, or the store's log switched off WAL, which a crash would turn into lost
@@ -92,6 +93,7 @@ struct SearchFileAttachedTests {
         let referenceObjects = try Self.objects(of: "main", on: reference)
         reference.close()
         let searchFile = folder.appending(path: "search.sqlite")
+        try #require(FileManager.default.createFile(atPath: searchFile.path(percentEncoded: false), contents: nil))
         let writer = try ConnectionOpener(kind: .accountStore, profile: .host).open(storeFile, as: .writer(.scratch))
         try writer.registerFabricText()
         let storeObjects = try Self.objects(of: "main", on: writer)
