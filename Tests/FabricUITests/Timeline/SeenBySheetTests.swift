@@ -170,7 +170,8 @@ struct SeenBySheetTests {
         let late = PersonPhoto(uri: try MxcUri("mxc://example.org/p25"), pixels: TimelinePeoplePhotos.rowPixels)
         sheet.showPhotos([late: picture])
         let after = sheet.rowFace(25)
-        let drawn = (sheet.table.view(atColumn: 0, row: 25, makeIfNecessary: true) as? SeenByRowView)?.face
+        let row = try checkedRow(25, of: sheet.table.numberOfRows, "the Seen by sheet's table")
+        let drawn = (sheet.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? SeenByRowView)?.face
 
         // Assert
         #expect(wanted.count == 30 && wanted.contains(late))
