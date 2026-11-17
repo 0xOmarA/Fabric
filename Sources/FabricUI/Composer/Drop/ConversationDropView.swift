@@ -157,7 +157,7 @@ extension ComposerSurfaceView {
     /// the message box under it, so no highlight and no chip), refused where a bar replaces the composer or the room
     /// refuses messages, refused with the guest sheet for an account that may not upload, otherwise chips.
     package var dropAcceptance: ComposerDropAcceptance {
-        guard let composer, window?.attachedSheet == nil else {
+        guard let composer, FormKit.window(of: self)?.attachedSheet == nil else {
             return .unavailable
         }
         if replacement != nil || composer.model.roomRefuses(.message) {
