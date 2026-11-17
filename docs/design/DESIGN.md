@@ -352,8 +352,8 @@ full.
     trace, such as "Copied", and carries no action and no Undo [D53]. Checked
     by 3.0's `errorsAreInlineNeverToasts`, the string table test (the toast
     takes only the confirmations 2.11 lists) and rubric G16.
-18. **The theme is data.** One theme ships, Aubergine, in light and dark, with
-    no theme picker [D41]. Every theme role (the field's base gradient and
+18. **The theme is data.** One theme ships, Aubergine, in light and dark; a
+    person may bring in a theme of their own as a JSON file (2.7.6) [D41]. Every theme role (the field's base gradient and
     glows, the list pane, the selection, the badges, the rail tile fills, the
     tab underline, each with four values, and the drift limits
     of principle 14) is read from one theme record. No view names a theme
@@ -980,7 +980,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D38 | The window's root view draws a static field (the theme's base gradient and glows) under a transparent 40 pt `.unifiedCompact` toolbar with 20 pt window corners. The rail sits on it, and the conversation and right cards are opaque with 12 pt corners on 8 pt gutters. Below 1100 pt, opening the right card collapses the list pane; below 980 pt the gutters go to zero and the cards meet the window edges; the minimum window is 760 x 480. If the on-screen check finds the inset fighting the system, the fallback is edge to edge with the same colours [OS]. | What makes the window read as Slack's frame, with public API only. | Approved by the owner, 2026-10-28. |
 | D39 | The rail's top tile is the current account: a 36 pt near-white rounded square (radius 10) with the server's initial; a dot cut out of the tile's corner (C28) means unread on another account. Its menu has system menu items, one two-line item per account (avatar, name, user ID as subtitle, checkmark, badge with the account's unread count), then Add Account… and Settings…. With two accounts on one server, the tile adds the user's 14 pt avatar at its bottom trailing corner and the search placeholder names the full user ID. Switching swaps the rail, the list and the cards. | Slack's workspace tile, for Fabric's accounts. System items keep the system's highlight, type-select and VoiceOver (3.19). | Product owner, 2026-10-28 (SMAP open question 3); amended the same day (system items, the cut-out dot). |
 | D40 | `lock` marks a room people must be invited to or ask to join (invite, knock, knock_restricted); `number` marks every other room. Encryption never uses a padlock: `checkmark.shield`, `shield.slash` and the authenticity shields. | Slack's padlock means private; one glyph with two meanings would mislead. | Product owner, 2026-10-28 (owner decision 25). |
-| D41 | One theme ships, Aubergine, in light and dark. A theme is data: the field (base gradient and glows), the list pane, the selection, the badges, the rail tile fills and the tab underline, each with four values, plus principle 14's drift limits. There is no theme picker. | Adding a theme later needs no layout work; a picker is a preference Fabric's documents lack. | Approved by the owner, 2026-10-28 (owner decision 22). |
+| D41 | One theme ships, Aubergine, in light and dark, and it is the default. A theme is data: the field (base gradient and glows), the list pane, the selection, the badges, the rail tile fills and the tab underline, each with four values, plus principle 14's drift limits. A person may also bring in a theme of their own: a JSON file in the format Fabric publishes (2.7.6), checked before it is offered, kept in the app's own data on this Mac and listed in Settings > Appearance with Remove. | Adding a theme needs no layout work; the owner wants people to build and share their own themes. | Approved by the owner, 2026-10-28 (owner decision 22); revised 2026-11-17 by the owner (themes from a file; was: no theme picker). |
 | D42 | Dark follows Slack's dark Aubergine theme: neutral graphite content, a near-black plum list, a deep dark aubergine band and rail, a selection no lighter and no more saturated than Slack's measured #7D3886 (2.6.12), and no pink anywhere (principle 14). | The owner's feedback on the renders. | Owner, 2026-10-28 (owner decision 23). |
 | D43 | The light list pane is Slack's light Aubergine sidebar: dark aubergine with white text and a white selected pill with dark plum text (`sidebar/041`, `sidebar/052`). The owner compared it side by side with the lilac frost of the first approved renders on 2026-10-28 and chose it ("B looks nicer"). Section 2.6 carries its values; 2.6.14 keeps the lilac values as data only. The band, rail, cards and dark mode are the same either way. | The real product draws it this way, and the owner preferred it. | Owner, 2026-10-28. |
 | D44 | Green (`primaryGreen`) is the primary colour for Send, Join, Accept, Rejoin, Save and Create. The accent (`accent`) is for focus rings, the caret, the Threads dot, poll marks, the selected result's edge and the verified seal, and follows the system accent when the person sets one; links and the own reaction pill stay Fabric's blue (2.6.7). | Slack's safe primary is green. | Product owner, 2026-10-28 (SMAP open question 6). |
@@ -2398,11 +2398,10 @@ One evaluator, `FieldPainter`, draws the field and gives the wash its field colo
 
 #### 2.7.4 Adding a theme later
 
-A new theme is a new static value of `FabricTheme` and a new fixture. It changes no view, frame or layout, and it must
-pass, with its own values: `customRolesHaveFourValues`, `textPairsMeetContrast`, `themeIsDataOnly`, and drift limits
-it declares for itself. A picker is not part of this revision. Choosing a theme would be a preference, and Fabric's
-documents have none; it would need an owner decision and a row in Settings > Appearance (3.24.9). The retired variant A
-(2.6.14) is the first test of the format: it is the Aubergine record with other light values.
+A new built-in theme is a new static value of `FabricTheme` and a new fixture. It changes no view, frame or layout, and
+it must pass, with its own values: `customRolesHaveFourValues`, `textPairsMeetContrast`, `themeIsDataOnly`, and drift
+limits it declares for itself. The retired variant A (2.6.14) is the first test of the format: it is the Aubergine record
+with other light values. A theme a person makes needs no build of Fabric: it is a file (2.7.6).
 
 #### 2.7.5 Checks
 
@@ -2419,6 +2418,48 @@ documents have none; it would need an owner decision and a row in Settings > App
 | `callRolesAreNeutralInBothModes` (new) | `callStage` lies within 2.6.13's neutral limit in all four values; `callStage`, `callControlOn`, `callControlOnGlyph` and `callTileEdge` give their dark value in light, since call windows are always dark (3.25); no call role is a [T] role | W14.1 unit tests; `ThemeDriftCheck` on 3.25's renders |
 | `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce` | 2.7.3 and 2.9.4 to 2.9.9 | W14.1 unit tests |
 | Lint L29 | no colour literal outside `Sources/FabricUI/Design/` | `lint` |
+| `aubergineRoundTripsThroughItsFile`, `aubergineFilePassesTheContrastCheck` (new) | Aubergine written as a theme file reads back to the same file and passes the check a person's theme takes (2.7.6) | W14.1 unit tests |
+| `publishedSchemaIsTheFormatsOwn` (new) | the schema in the repository is `ThemeSchema`'s, and its palette lists exactly the roles a theme may set | W14.1 unit tests |
+| `eachProblemIsNamedByItsLine`, `hostileFilesAreRefused` (new) | 2.7.6's problems, each by line; a file over 64 KB, bytes that are not JSON, deep nesting, keys written twice and wrong types are refused | W14.1 unit tests |
+| `aPairUnderItsFloorOffersTheNearestPassingColour`, `aSurfaceTheThemeSetsKeepsFabricsOwnColoursReadable` (new) | 2.6.12's floors over a theme's pairs, the role that would move, its nearest passing colour, and the record of what moved | W14.1 unit tests |
+
+
+#### 2.7.6 Themes from a file
+
+The owner's decision of 2026-11-17: people define a palette in a JSON file and bring it into Fabric, so they can build
+and share their own themes. Slack has no such file (its old custom sidebar theme was eight colours pasted as one line
+of text; its current one is two colours chosen in Settings); the format is Fabric's.
+
+- The format. One JSON object: `$schema` (`fabric-theme-1`), `version` (1), `name` (1 to 60 characters on one line), an
+  optional `author` (the same), and a `light` palette, a `dark` palette or both; each palette maps role names to colours
+  written `#RRGGBB` or `#RRGGBBAA`. A role a palette leaves out keeps Fabric's own colour, and so does every
+  appearance the theme gives no palette for and everything under Increase Contrast. An exported theme Fabric adjusted
+  (below) adds `adjusted`: each moved role with the colour it came from. The schema is published in the repository
+  (`docs/design/themes/fabric-theme-1.schema.json`) and in Help, and is generated by the code that reads the files
+  (`ThemeSchema`), so the two cannot differ; Fabric never fetches it. Nothing in a theme runs, loads or points
+  anywhere: a key or a value the format does not have is refused.
+- What a theme may set. Every role whose meaning is not its colour: the theme roles of 2.7.1, the field from its top
+  (`field`) to its bottom (`fieldEnd`) and the list pane as one fill (`listPane`), which a theme gives in place of
+  Aubergine's painted field and glows, and the content roles of 2.6.6 to 2.6.10 (the card and its edge, body and meta
+  text, links, hover and selection fills, the composer's field and the rest). Fabric's own stay fixed under any theme,
+  and a file that sets one is refused with why: the reds of what was not delivered, of a refusal and of what cannot be
+  undone; presence; the focus rings; the marks of encryption and verification; warnings; generated pictures' colours;
+  calls (3.25); what only Increase Contrast draws; and the colours macOS gives (the [Sys] roles and those that follow
+  the system accent). `ThemeRoleCatalog` holds the list.
+- The check, before a theme is offered (`ThemeFile`, `ThemeContrast`). A file over 64 KB is refused unread. Every
+  problem is named by its line, never only the first: an unknown key or role, one of Fabric's own roles with why, a
+  colour written otherwise, a value of the wrong type, a key written twice, a `$schema` or version this Fabric does not
+  read, a name that is empty, too long or on two lines. Then 2.6.12's floors are checked in each palette's appearance
+  for every registered pair a colour the palette sets takes part in, as the text, a layer or the surface beneath, with
+  Fabric's own colour for every role it leaves out; calls are not checked, being Fabric's own. A pair under its floor
+  is named by line with its ratio and the role that would move (the text when the theme set it, else the layer, else
+  the surface), and Fabric offers, per pair, the nearest colour of that role at which it passes: the same hue and
+  chroma, the OKLab lightness moved the least. If the person takes it, the stored theme records each moved role and the
+  colour it came from. Aubergine itself, written as a file, passes (`aubergineFilePassesTheContrastCheck`).
+- Where themes live. In the app's own data on this Mac (`ui.sqlite`), not an account's: a theme paints the window, which
+  every account shares. Settings > Appearance lists them with Remove and Export, which writes the same file back.
+  Aubergine is the default; a theme the person brought in is the only other kind (piece 2 of R11 adds the pane and the
+  running theme; 3.24.9).
 
 ### 2.8 Symbols
 
@@ -3305,9 +3346,15 @@ label colours only (2.9.7 rule 7).
   f8f8f8/868686, 868686/f8f8f8, ebfcfa/0bd4c4), the same in all four appearances: index = the high word of FNV-1a 64
   over the UTF-8 bytes of the full user ID times 26 (`MonogramHue.index(for:among:)`). The name never shows, so a
   rename changes nothing. Used wherever a person without a photo appears: messages, direct conversations in the list,
-  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls. A
-  direct conversation's list row and room intro take its person's user ID (its one other joined or invited member,
-  read from the store), so they match that person's messages; the room ID stands in only while no person is known.
+  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls. The
+  pair is keyed by the typed user ID alone (`AvatarContent.defaultAvatar(userID:)`), and every place draws it through
+  `AvatarContent.image(side:locale:)` or an `AvatarView`, so one person is one colour everywhere (the owner, 2026-11-17:
+  "Alex is the blue one"; `GeneratedPictureInventoryTests`). A person's conversation (`ConversationFaces`: one the
+  account's data marks direct, or one with no name, address or picture of its own whose members other than the account
+  are exactly one person, joined, invited or left) is drawn as that person in the list row, the header, the room intro
+  and search, also after they left, with their photo once decoded; a person not known yet is the neutral `skeleton`
+  tile, never a colour from the room ID. Check: `aPersonWhoLeftIsTheSamePictureEverywhere`,
+  `searchReadsTheConversationAsTheSidebarDoes`, `searchShowsAPersonsPhotoWhenItArrives`.
   Slack's own picture files are never bundled. Checked by `defaultAvatarPairsAreSlacks`,
   `defaultAvatarPairIsStableAcrossRuns`, `defaultAvatarFigureMatchesSlacksPicture` (each measured row within 1.5 px)
   and `personAvatarShowsSlacksDefaultAvatar`.
@@ -3329,7 +3376,8 @@ label colours only (2.9.7 rule 7).
   Initials never move for a mark: the mark covers what it covers.
 - Which avatar a conversation shows, wherever a conversation is drawn as an avatar (standard rows, the header, the
   room intro, search rows, the details sheet). Compact rows show glyphs for rooms [C34].
-  1. A direct conversation (`m.direct`) with one other member: that person's avatar. An invitation to one: the
+  1. A person's conversation (`m.direct` with one other member, joined, invited or left; or no name, address or picture
+     of its own and exactly one other person, joined, invited or left): that person's avatar. An invitation to one: the
      inviter's.
   2. A direct conversation with two or more other members and no room photo: the count tile in compact rows, the
      member stack everywhere else [D23]. With fewer than two other members loaded, the room monogram.

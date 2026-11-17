@@ -151,7 +151,7 @@ struct UndecryptableRowTests {
             notReceivedBare
                 == UnreadableWhy(
                     sentence:
-                        "The sender's device hasn't shared this message's key with this Mac. If one of your devices or the sender's sends it later, the message appears here.",
+                        "This Mac hasn't received this message's key. If the sender's device or one of your devices sends it later, the message appears here.",
                     fix: nil))
         #expect(laterOnly?.fix == .restoreFromRecoveryKey)
         #expect(laterOnly?.fix?.title == "Restore from Recovery Key…")
