@@ -135,7 +135,8 @@ struct SearchMessagesTextTests {
     }
 
     /// Every free-text string of the output (texts, names, matched words, the echo of the query) carries 4.9's fixed
-    /// description; only identifiers, links, instants, cursors and enumerations are plain. Mistake it catches: a
+    /// sentence in its description (after the field's own words); only identifiers, links, instants, cursors, media
+    /// handles and enumerations are without it. Mistake it catches: a
     /// result's or the echo's text written as an ordinary string.
     @Test func everyFreeTextIsUntrustedInTheSchema() throws {
         // Arrange
@@ -146,12 +147,12 @@ struct SearchMessagesTextTests {
 
         // Assert
         let plain = leaves.filter { leaf in
-            leaf.description != UntrustedText.fixedDescription && !leaf.isEnum && leaf.format == nil && !leaf.path.hasSuffix("/next_cursor")
-                && leaf.description?.hasPrefix("A fabric://media/") != true
+            leaf.description?.contains(UntrustedText.fixedDescription) != true && !leaf.isEnum && leaf.format == nil
+                && !leaf.path.hasSuffix("/next_cursor") && leaf.description?.contains("fabric://media/") != true
         }
         #expect(plain.map(\.path) == [])
-        #expect(leaves.contains { $0.path == "/results/*/matched_words/*" && $0.description == UntrustedText.fixedDescription })
-        #expect(leaves.contains { $0.path == "/summary/understood/terms/*" && $0.description == UntrustedText.fixedDescription })
+        #expect(leaves.contains { $0.path == "/results/*/matched_words/*" && $0.description?.contains(UntrustedText.fixedDescription) == true })
+        #expect(leaves.contains { $0.path == "/summary/understood/terms/*" && $0.description?.contains(UntrustedText.fixedDescription) == true })
     }
 
     /// 400 accented or CJK characters, 800 to 1,200 bytes, are under the limit of 600 and are not cut. Mistake it
