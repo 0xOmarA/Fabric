@@ -1,0 +1,144 @@
+import AppKit
+import FabricAppRole
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// A theme brought in through Settings › Appearance in the composed app (DESIGN.md 2.7.6): the main window with Design
+/// Review open, rendered under Aubergine and under the made-up example theme Harbour (`docs/design/themes/
+/// harbour.example.json`) in light and dark, and under Increase Contrast. The suite has a shard of its own
+/// (`scripts/design-shards.txt`, `themes`): it changes the process's running theme, which every drawing reads, so no
+/// other suite renders in its process.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ThemeWindowRenders {
+    /// The example theme's file.
+    static var harbour: [UInt8] {
+        get throws {
+            let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            return [UInt8](try Data(contentsOf: root.appending(path: "docs/design/themes/harbour.example.json")))
+        }
+    }
+
+    /// Choosing Harbour in Appearance, with Design Review open and Settings open beside the main window, redraws every
+    /// open window in place: the same windows stay open at the same frames, every view of the main window keeps its
+    /// frame and visibility in light and in dark, the field takes Harbour's blue where Aubergine's plum was, and the
+    /// renders differ. Under Increase Contrast the window is pixel for pixel Aubergine's high-contrast window; turning it
+    /// off brings Harbour back unchanged, and choosing Aubergine again draws Aubergine's window pixel for pixel.
+    @Test func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "themes")
+        let file = try Self.harbour
+
+        // Act
+        let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts) { scene, corpus in
+            let designReview = try #require(corpus.manifest.rooms[.designReview])
+            let controller = try #require(scene.composition.window)
+            await scene.show(designReview, in: corpus.session)
+            try await scene.settle("design-review's message box") { controller.pane.composer != nil }
+            let settings = try await SettingsRenders.open(.appearance, in: scene)
+            let main = try #require(scene.window)
+            let before = Self.state(of: [main, settings])
+
+            let aubergine = try await Self.renderStates("aubergine", in: scene, into: folder)
+            await scene.operate("scene.importTheme") {
+                controller.themes.model.review(file, file: "harbour.example.json")
+            }
+            await scene.rest()
+            let chosen = controller.themes.model.chosenListing?.theme.name
+            let during = Self.state(of: [main, settings])
+            let harbour = try await Self.renderStates("harbour", in: scene, into: folder)
+            let settingsKey = try RenderKey(surface: "s24", state: "appearance-harbour", appearance: .light)
+            let settingsRender = try await scene.render(RenderRequest(key: settingsKey), of: settings, into: folder)
+            let harbourAgain = try await Self.render("harbour-again", .light, in: scene, into: folder)
+            await scene.operate("scene.chooseAubergine") {
+                controller.themes.model.choose(index: 0)
+            }
+            await scene.rest()
+            let aubergineAgain = try await Self.render("aubergine-again", .light, in: scene, into: folder)
+            let after = Self.state(of: [main, settings])
+            return ThemeWindowRun(
+                aubergine: aubergine, harbour: harbour, harbourAgain: harbourAgain, aubergineAgain: aubergineAgain, settings: settingsRender,
+                chosen: chosen, windows: [before, during, after])
+        }
+
+        // Assert
+        let renders = run.value
+        #expect(renders.chosen == "Harbour")
+        #expect(renders.windows[0] == renders.windows[1] && renders.windows[1] == renders.windows[2], "\(renders.windows)")
+        #expect(renders.windows[0].count == 2 && renders.windows[0].allSatisfy { $0.hasSuffix("open") })
+        for name in ["light", "dark"] {
+            let plum = try #require(renders.aubergine[name]), blue = try #require(renders.harbour[name])
+            #expect(Self.layout(of: plum.sidecar) == Self.layout(of: blue.sidecar), "\(name): a view moved, resized, appeared or hid")
+            #expect(plum.pixels != blue.pixels, "\(name): the theme changed no pixel")
+            let plumHue = try #require(Self.fieldHue(in: plum)), blueHue = try #require(Self.fieldHue(in: blue))
+            #expect(plumHue > 290 && plumHue < 345, "\(name): Aubergine's field hue \(plumHue)")
+            #expect(blueHue > 200 && blueHue < 265, "\(name): Harbour's field hue \(blueHue)")
+        }
+        let plumHigh = try #require(renders.aubergine["light-high"]), blueHigh = try #require(renders.harbour["light-high"])
+        #expect(plumHigh.pixels == blueHigh.pixels, "Increase Contrast shows Harbour's colours instead of Fabric's own")
+        #expect(renders.harbourAgain.pixels == renders.harbour["light"]?.pixels, "Harbour did not come back unchanged after Increase Contrast")
+        #expect(renders.aubergineAgain.pixels == renders.aubergine["light"]?.pixels, "choosing Aubergine again does not draw Aubergine's window")
+        #expect(FileManager.default.fileExists(atPath: renders.settings.png.path(percentEncoded: false)))
+    }
+
+    /// The main window and Settings, each by identity with its frame and whether AppKit still lists it as open.
+    static func state(of windows: [NSWindow]) -> [String] {
+        let open = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
+        return windows.map { window in "\(ObjectIdentifier(window)) \(window.frame) " + (open.contains(ObjectIdentifier(window)) ? "open" : "closed") }
+    }
+
+    /// Every view of a render with its class, frame and visibility, in the sidecar's order: equal lists mean nothing
+    /// moved, resized, appeared or hid.
+    static func layout(of sidecar: RenderSidecar) -> [String] {
+        sidecar.views.map { "\($0.className) \($0.frame) \($0.visibility)" }
+    }
+
+    /// The OKLCH hue of the field 4 pt in from the window's leading edge, a third of the way down: the rail's ground.
+    static func fieldHue(in output: RenderOutput) -> Double? {
+        let scale = output.pixels.scale
+        guard let pixel = output.pixels.colour(x: 4 * scale, y: output.pixels.height / 3) else {
+            return nil
+        }
+        return Double(SRGBValue(red: CGFloat(pixel.red), green: CGFloat(pixel.green), blue: CGFloat(pixel.blue)).oklch.hue)
+    }
+
+    /// The main window as `theme` draws it: light, dark and light under Increase Contrast, keyed by those names.
+    static func renderStates(_ theme: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [String: RenderOutput] {
+        [
+            "light": try await render(theme, .light, in: scene, into: folder),
+            "dark": try await render(theme, .dark, in: scene, into: folder),
+            "light-high": try await render(theme, .light, contrast: .high, in: scene, into: folder),
+        ]
+    }
+
+    /// One render of the main window as state `theme`.
+    static func render(
+        _ theme: String, _ appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard, in scene: DesignScene,
+        into folder: RenderRunFolder
+    ) async throws -> RenderOutput {
+        try await ShellRenders.appear(appearance, contrast: contrast, in: scene)
+        let key = try RenderKey(surface: "s3", state: "theme-\(theme)", appearance: appearance, contrast: contrast)
+        return try await scene.render(RenderRequest(key: key), into: folder)
+    }
+}
+
+/// What the theme renders produced.
+struct ThemeWindowRun {
+    /// Aubergine's renders by state.
+    let aubergine: [String: RenderOutput]
+    /// Harbour's renders by state.
+    let harbour: [String: RenderOutput]
+    /// Harbour in light after Increase Contrast was turned off.
+    let harbourAgain: RenderOutput
+    /// Aubergine in light after it was chosen again.
+    let aubergineAgain: RenderOutput
+    /// Settings › Appearance with Harbour chosen.
+    let settings: RenderOutput
+    /// The chosen theme's name after the import.
+    let chosen: String?
+    /// The open windows before the import, after it, and after Aubergine was chosen again.
+    let windows: [[String]]
+}

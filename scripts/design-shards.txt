@@ -14,6 +14,7 @@ viewer MediaViewerRenders
 rtl ShellRightToLeftRenders,ShellRightToLeftChild
 locale LocaleRenders,LocaleRendersChild
 window AssembledWindowRenders
+themes ThemeWindowRenders
 replica SlackReplicaRenders
 health HealthRenders
 dialogs AuthenticationDialogRenders

@@ -430,7 +430,7 @@ package final class SettingsPanes {
             }
             return SettingsPaneViews.notifications(notifications, actions: window.bannerActions, settings: settings)
         case .appearance:
-            return SettingsPaneViews.appearance(local)
+            return SettingsPaneViews.appearance(local, themes: window.themes)
         case .messagesAndMedia:
             return SettingsPaneViews.messagesAndMedia(local)
         case .calls:

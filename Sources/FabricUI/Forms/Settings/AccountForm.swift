@@ -1274,8 +1274,8 @@ struct SettingsAccountPopUp: View {
 @MainActor
 package enum SettingsPaneViews {
     /// Appearance.
-    package static func appearance(_ local: SettingsLocalModel) -> AnyView {
-        AnyView(AppearancePane(model: local))
+    package static func appearance(_ local: SettingsLocalModel, themes: ThemeSettingsModel) -> AnyView {
+        AnyView(AppearancePane(model: local, themes: themes))
     }
 
     /// Messages & Media.

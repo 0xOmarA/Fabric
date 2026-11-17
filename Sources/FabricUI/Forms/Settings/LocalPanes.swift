@@ -99,16 +99,21 @@ nonisolated package enum SettingsLocalPanes {
     static let megabyte: Int64 = 1_048_576
 }
 
-/// Settings › Appearance (3.24.9): text size, Slack's select over the seven steps, with its example message. No theme
-/// picker, colour mode or font menu; the conversation list's density is left out until the list follows it.
+/// Settings › Appearance (3.24.9): the theme (Aubergine, the default, or one the person brought in as a file, 2.7.6),
+/// then text size, Slack's select over the seven steps, with its example message. No colour mode or font menu; the
+/// conversation list's density is left out until the list follows it.
 struct AppearancePane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
+    /// The theme rows.
+    let themes: ThemeSettingsModel
 
     /// The pane.
     var body: some View {
         let values = model.values
         VStack(alignment: .leading, spacing: 0) {
+            ThemeRows(model: themes)
+            PrefsSectionDivider()
             PrefsSection(LocalPaneCopy.textSize, description: LocalPaneCopy.textSizeDescription) {
                 PrefsTextSizeRow(
                     LocalPaneCopy.textSize, scale: Binding(get: { model.values.textScale }, set: { scale in model.change { $0.textScale = scale } }),

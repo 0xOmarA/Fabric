@@ -94,6 +94,10 @@ package struct InterfaceParts {
     /// The accessibility display settings Fabric's own drawing follows (Increase Contrast, Reduce Transparency): the
     /// system's in the running app, values a test or render injects otherwise.
     package var displayOptions: DisplayOptionsSource
+    /// The theme the window's windows draw with (DESIGN.md 2.7.6): the process's, which every view reads, in the running
+    /// app. A test process holds many compositions side by side, so a test composition keeps one of its own, and a theme
+    /// one composition chooses never reaches the drawing of another's window.
+    package var runningTheme: RunningTheme = .shared
     /// Where the window hears that a menu began or ended tracking (`NSMenu.didBeginTrackingNotification`), to register
     /// it with the scopes of the accounts it names: the default center, where AppKit posts them, in the running app,
     /// which has one window. A test process holds many compositions side by side; each gets a center of its own there,

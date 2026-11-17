@@ -1,0 +1,30 @@
+{
+  "$schema": "fabric-theme-1",
+  "version": 1,
+  "name": "Harbour",
+  "author": "Fabric's tests",
+  "light": {
+    "bandSearchFill": "#3A5872",
+    "field": "#1D3B53",
+    "fieldEnd": "#16304A",
+    "link": "#1F6FB2",
+    "listPane": "#20425C",
+    "listSelected": "#245C86",
+    "railBadge": "#E6F3FF",
+    "railBadgeText": "#0B2F4A",
+    "railTileSelected": "#9ECBEA4D",
+    "tabUnderline": "#1F6FB2"
+  },
+  "dark": {
+    "bandSearchFill": "#2A3D4D",
+    "field": "#0E1A24",
+    "fieldEnd": "#0B1620",
+    "link": "#6CB4EE",
+    "listPane": "#12212D",
+    "listSelected": "#1F5378",
+    "railBadge": "#9ECBEA",
+    "railBadgeText": "#0B2233",
+    "railTileSelected": "#9ECBEA40",
+    "tabUnderline": "#6CB4EE"
+  }
+}
