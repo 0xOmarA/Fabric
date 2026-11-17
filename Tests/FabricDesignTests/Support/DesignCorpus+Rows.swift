@@ -556,6 +556,12 @@ extension DesignCorpus {
                 try await corpus.noorAccepts(room)
                 let event = try await corpus.rawSend(as: try corpus.account(.ava), in: room, type: "m.room.message", content: ["msgtype": "m.text", "body": "The office is closed on Friday."])
                 corpus.manifest.expect(.event(event, in: room), for: .announcements)
+                // A poll Noor may not vote in: her power is below the room's `events_default` 100, which the response
+                // needs, so its answers are display only (C44's "voting denied" render).
+                let poll = try await corpus.rawSend(
+                    as: try corpus.account(.ava), in: room, type: "m.poll.start",
+                    content: Self.poll("Which day for the office party?", kind: "m.disclosed", answers: ["Thursday", "Friday"]))
+                corpus.manifest.expect(.event(poll, in: room), for: .announcements)
                 corpus.manifest.expect(.state(room, type: "m.room.power_levels", stateKey: ""), for: .announcements)
                 corpus.manifest.made(.readOnlyRoom)
             }
