@@ -32,14 +32,13 @@ struct TableWordForms: WordForms {
 }
 
 /// What the reader does with an analysed term, written out independently of the analyser so the tests can say whether
-/// a term finds a document and with what grade. It follows the search file's match plan (`MatchPlan`, branch
-/// `search-store-v3`): any alternative matches, the best grade at a position counts, and a match of a part mark at a
-/// position caps the grade there at `.part` (M11); a `.beginning` alternative matches a token's beginning; `parts` match
-/// as a phrase at consecutive positions at grade `.folded` (M9). Two differences, reported to the lead: an `.accented`
-/// beginning alternative (the analyser's accent probe for a word typed without accents) caps the grade at its position
-/// at `.folded` and never matches by itself, a rule the plan does not have yet; and the plan builds
-/// its phrase from each part's `.word` alternative only, and this matcher takes each part's first alternative of any
-/// mark when it has no `.word` one, so a Chinese or Japanese term of three characters or more (M20) can match.
+/// a term finds a document and with what grade. It follows the search file's match plan (`MatchPlan`): any alternative
+/// matches, the best grade at a position counts, and a match of a part mark at a position caps the grade there at
+/// `.part` (M11); a `.beginning` alternative matches a token's beginning; an `.accented` beginning alternative (the
+/// analyser's accent probe for a word typed without accents) caps the grade at its position at `.folded` and never
+/// matches by itself (M18); `parts` match as a phrase at consecutive positions at grade `.folded` (M9), each part by its
+/// `.word` alternative or else its first alternative of any mark, so a Chinese or Japanese term of three characters or
+/// more (M20) matches.
 enum TermMatch {
     /// The best grade with which `term` finds `tokens`, or nil when it does not.
     static func grade(_ term: AnalyzedTerm, in tokens: [IndexToken]) -> MatchGrade? {

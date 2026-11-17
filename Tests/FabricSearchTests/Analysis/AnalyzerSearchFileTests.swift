@@ -19,7 +19,8 @@ struct AnalyzerSearchFileTests {
     /// The messages every end-to-end test reads: document key → text.
     private static let messages: [(Int64, String)] = [
         (1, "the research is done"), (2, "Search results"), (3, "use snake_case"), (4, "a snake"), (5, "die Häuser"),
-        (6, "un café"), (7, "全文検索のテスト"), (8, "deploy plan"), (9, "deploying the planned fix"),
+        (6, "un café"), (7, "全文検索のテスト"), (8, "deploy plan"), (9, "deploying the planned fix"), (10, "a cafe"),
+        (11, "une école"),
     ]
 
     /// A search file holding `messages`, each analysed and written as its column text.
@@ -135,18 +136,24 @@ struct AnalyzerSearchFileTests {
         #expect(house == [5: .form])
     }
 
-    /// M18 and M20 end to end: `café` finds "un café" at 10; `検索` finds the Japanese text by its pair. Fails if the
-    /// accented spelling or the pair were not at the word's or character's position.
+    /// M18 and M20 end to end: each spelling finds itself at 10 and the other at 9, both ways, also with the accent on
+    /// the first letter (`ecole`, `école`); `検索` finds the Japanese text by its pair and `全文検索` by the phrase of
+    /// its pairs. Fails if the accented token or the probe did not meet at the word's position, the probe matched by
+    /// itself, or a term of more than two characters were not the phrase of its pairs.
     @Test func accentsAndCharacterPairsInTheSearchFile() throws {
         // Arrange
         let file = try Self.searchFile()
 
         // Act
-        let accented = try Self.found("café", in: file)
+        let spellings = try ["café", "cafe", "école", "ecole"].map { try Self.found($0, in: file) }
         let pair = try Self.found("検索", in: file)
+        let phrase = try Self.found("全文検索", in: file)
 
         // Assert
-        #expect(accented == [6: .accented])
+        #expect(spellings == [
+            [6: .accented, 10: .folded], [6: .folded, 10: .accented], [11: .accented], [11: .folded],
+        ])
         #expect(pair == [7: .folded])
+        #expect(phrase == [7: .folded])
     }
 }

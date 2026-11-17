@@ -177,10 +177,8 @@ struct AnalyzerTermTests {
 
     /// M18, R4: a term finds the spelling it was typed in with the best grade and the other spelling folded, both ways:
     /// `café` finds "café" at 10 and "cafe" at 9; `cafe` finds "cafe" at 10 and "café" at 9 (the accent probe), and so do
-    /// `ecole` and `école`, whose accent is on the first letter. Fails if
-    /// accents decide a match, or the spelling as typed cannot outrank the other. Intent only for `cafe` in "un café":
-    /// the search file's match plan grades it 10 until it caps the accent probe's position at 9 (gap reported to the
-    /// store's author); `AnalyzerSearchFileTests` holds what the plan does today.
+    /// `ecole` and `école`, whose accent is on the first letter. Fails if accents decide a match, or the spelling as
+    /// typed cannot outrank the other. `AnalyzerSearchFileTests` holds the same through the search file's match plan.
     @Test func m18AccentsNeverDecideButRank() {
         // Arrange
         let cases = [
@@ -254,9 +252,7 @@ struct AnalyzerTermTests {
     }
 
     /// M20: Chinese and Japanese terms match by character sequence anywhere in a run, across the system's word cuts;
-    /// one character finds it anywhere. Intent only for `全文検索` (three characters or more): the search file's match
-    /// plan finds it once it builds a phrase from each part's first alternative of any mark (gap reported to the store's
-    /// author); one and two characters match through the plan today.
+    /// one character finds it anywhere; a term of three characters or more is the phrase of its pairs.
     @Test func m20HanAndKanaMatchByCharacterSequence() {
         // Arrange
         let cases = [
