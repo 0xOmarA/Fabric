@@ -35,6 +35,10 @@ package protocol EvictionParticipant: Sendable {
     func referencedIntegers(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> Set<EventNid>
 
+    /// Reads what this participant keeps of `deletion`'s events while their rows are still there, just before the chunk
+    /// deletes them (FabricSearch's `search_kept` rows, from the event's own type and content version).
+    func eventsWillBeDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure)
+
     /// Deletes this participant's rows of events whose `event` row the chunk deleted.
     func eventsDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure)
 
@@ -86,6 +90,9 @@ extension EvictionParticipant {
     {
         []
     }
+
+    /// Keeps nothing of events about to go.
+    package func eventsWillBeDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {}
 
     /// Keeps no rows of events.
     package func eventsDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {}
