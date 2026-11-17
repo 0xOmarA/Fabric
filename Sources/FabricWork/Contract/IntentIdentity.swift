@@ -22,9 +22,23 @@ package struct IntentKindID: Sendable, Hashable, PublicLogValue {
 
 /// Persisted state carried between steps; encoded with FabricJSON and sealed (backbone 4.3).
 ///
-/// A kind writes its payload at the current version of its `payloadVersions` and keeps a decoder for every
-/// older version it can still meet, so a row written by an older build of the other role still runs.
-package protocol IntentPayload: Sendable, Equatable, JSONCodable {}
+/// A kind writes its payload at the current version of its `payloadVersions`, or at the lower version the payload
+/// itself names (`writtenPayloadVersion`), and keeps a decoder for every older version it can still meet, so a row
+/// written by an older build of the other role still runs.
+package protocol IntentPayload: VersionedPayload, Sendable, Equatable, JSONCodable {}
+
+/// A payload of a command or an intent that may name the version it is written at (backbone 4.2).
+package protocol VersionedPayload {
+    /// The lowest version that expresses this payload, which the row or command is written at: an older build that
+    /// reads that version keeps running it, and only a payload a reader cannot decode is written at a version that
+    /// reader does not know (and holds as foreign). Nil writes the kind's current version.
+    var writtenPayloadVersion: Int64? { get }
+}
+
+extension VersionedPayload {
+    /// The kind's current version.
+    package var writtenPayloadVersion: Int64? { nil }
+}
 
 /// One step of a kind, persisted by raw value in `intent.step` (backbone 4.3).
 ///
@@ -93,6 +107,15 @@ package struct DeclaredPayloadVersions: Sendable, Hashable {
 
 /// Validated payload versions: every version from `oldestReadable` to `current` decodes in this build.
 package struct PayloadVersionRange: Sendable, Hashable {
+    /// The version a payload asking for `requested` is written at: that version when this range reads it, else
+    /// `current`.
+    package func written(_ requested: Int64?) -> PayloadVersion {
+        guard let requested, let version = try? PayloadVersion(requested), reads(version) else {
+            return current
+        }
+        return version
+    }
+
     /// The oldest readable version.
     package let oldestReadable: PayloadVersion
     /// The version this build writes.

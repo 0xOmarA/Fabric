@@ -207,15 +207,15 @@ enum IntentWrites {
             IntentEnvelope(source: source, state: payload).encoded(), column: WorkModule.payloadColumn, rowKey: id.bytes)
     }
 
-    /// Moves a row to a new step and payload at the kind's current version.
+    /// Moves a row to a new step and payload at the version the payload names, else the kind's current version.
     private static func advance(
-        _ header: IntentHeader, source: IntentSource, step: String, payload: JSONValue, state: IntentState,
+        _ header: IntentHeader, source: IntentSource, step: String, payload: WrittenPayload, state: IntentState,
         kind: RegisteredKind, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        let sealed = try seal(source: source, payload: payload, for: header.id, in: txn)
+        let sealed = try seal(source: source, payload: payload.json, for: header.id, in: txn)
         try txn.execute(
             IntentAdvanceStatement.advance,
-            Parameters(state, step, kind.versions.current.value, sealed, header.id.bytes),
+            Parameters(state, step, kind.versions.written(payload.version).value, sealed, header.id.bytes),
             effect: visibleEffect(header.lane))
         try moveTransmission(of: header, to: step, kind: kind, in: &txn)
     }

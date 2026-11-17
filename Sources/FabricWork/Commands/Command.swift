@@ -20,11 +20,12 @@ package struct CommandKindID: Sendable, Hashable, PublicLogValue {
 /// The typed payload of one command kind, encoded into the sealed envelope (backbone 4.2).
 ///
 /// Every build keeps the decoders of every version it can still meet (DC 5.6), declared in its handler's
-/// `payloadVersions`; a producer always writes `payloadVersions.current`.
-package protocol CommandPayload: Sendable, Equatable, JSONCodable {
+/// `payloadVersions`; a producer writes the lowest version that expresses the payload (`writtenPayloadVersion`),
+/// `payloadVersions.current` unless the payload names a lower one, so an older build that reads that version imports it.
+package protocol CommandPayload: VersionedPayload, Sendable, Equatable, JSONCodable {
     /// The kind this payload belongs to.
     static var kind: CommandKindID { get }
-    /// The versions of this payload's encoding; producers write `current`.
+    /// The versions of this payload's encoding.
     static var payloadVersions: DeclaredPayloadVersions { get }
 }
 
@@ -50,13 +51,14 @@ package struct Command: Sendable, Equatable {
     /// The trace carried through import.
     package let trace: TraceID
 
-    /// A new command of a typed payload at its current version, with a fresh identity and trace.
+    /// A new command of a typed payload at the version it names, else its current version, with a fresh identity and
+    /// trace.
     package init<Payload: CommandPayload>(_ payload: Payload, lane: Lane, origin: CommandOrigin)
         throws(PayloadVersionRangeError)
     {
         self.init(
             id: CommandID.random(), kind: Payload.kind,
-            payloadVersion: try PayloadVersionRange(Payload.payloadVersions).current, lane: lane, origin: origin,
+            payloadVersion: try PayloadVersionRange(Payload.payloadVersions).written(payload.writtenPayloadVersion), lane: lane, origin: origin,
             payload: payload.jsonValue(), trace: TraceID.random())
     }
 

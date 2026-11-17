@@ -69,7 +69,7 @@ package struct IntentCreator: Sendable {
             Parameters(
                 new.id.bytes, Kind.id.rawValue, new.key.bytes, lane.storedText, position,
                 initialPark.map { _ in IntentState.parked } ?? .pending, Kind.initialStep.rawValue,
-                registered.versions.current.value, sealed, initialPark.map { StoredReasonText.text($0.jsonValue()) },
+                registered.versions.written(new.payload.writtenPayloadVersion).value, sealed, initialPark.map { StoredReasonText.text($0.jsonValue()) },
                 new.trace),
             effect: IntentWrites.visibleEffect(storedLane))
         if registered.behaviour.connectivityBound(of: storedLane) != nil, let now = IntentWallTime.reading {

@@ -188,7 +188,7 @@ package struct IntentControl: Sendable {
         }
         let sealed = try IntentWrites.seal(source: loaded.source, payload: edited.jsonValue(), for: id, in: txn)
         try txn.execute(
-            IntentPayloadStatement.rewrite, Parameters(registered.versions.current.value, sealed, id.bytes),
+            IntentPayloadStatement.rewrite, Parameters(registered.versions.written(edited.writtenPayloadVersion).value, sealed, id.bytes),
             effect: IntentWrites.visibleEffect(header.lane))
         return .applied
     }
