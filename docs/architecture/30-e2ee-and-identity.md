@@ -572,7 +572,7 @@ CREATE TABLE held_signature_refusal (    -- a verified pin whose signature the s
 
 CREATE TABLE sharing_policy_account (    -- the account's sharing policy (1.18); no row: SharingPolicy.accountDefault
   id             INTEGER PRIMARY KEY CHECK (id = 1),
-  policy         INTEGER NOT NULL        -- SharingPolicy: 1 crossSignedOrIdentityless, 2 crossSignedOnly, 3 verifiedUsersOnly
+  policy         INTEGER NOT NULL        -- SharingPolicy: 1 crossSignedOrIdentityless, 2 crossSignedOnly, 3 verifiedUsersOnly, 4 allDevices (version 12)
 ) STRICT;
 
 CREATE TABLE sharing_policy_room (       -- one room's override of it (1.18); no row: the room inherits the account's
@@ -614,6 +614,12 @@ CREATE TABLE key_share (                 -- the key-distribution outbox (C39)
   CHECK ((state IN (4, 5)) = (withheld_code IS NOT NULL))
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX key_share_open ON key_share (state, session_id);
+CREATE INDEX key_share_by_user ON key_share (user_nid, state);   -- a user's refused shares, for the catch-up (1.18), version 12
+
+CREATE TABLE share_catch_up (            -- users whose refused devices may qualify now (1.18), version 12
+  user_nid       INTEGER PRIMARY KEY,
+  marked_seq     INTEGER NOT NULL        -- the commit that marked it: the oldest mark is worked first
+) STRICT;
 
 CREATE TABLE retired_outbound (          -- a replaced session some device is still owed (1.19), version 10
   session_id     TEXT    PRIMARY KEY,
@@ -635,7 +641,8 @@ CREATE TABLE withheld_share (            -- every device a session's key was wit
   withheld_code  TEXT    NOT NULL,       -- WithheldCode raw value; device_id '' is every device of a deferred recipient (1.17)
   from_index     INTEGER NOT NULL DEFAULT 0, -- first message index the device was entitled to (version 8)
   reason         INTEGER NOT NULL DEFAULT 0, -- KeyRefusalReason, decided when withheld; 0 marks a version 7 row (version 8)
-  readable_from  INTEGER,                -- index from which the device got the key later (a late share); NULL while none (version 8)
+  readable_from  INTEGER,                -- index from which the device got the key later (a late share); NULL while none (version 8);
+                                         -- a device refused as unverified that qualifies later is shared from its from_index (1.18's rule), so its row goes
   PRIMARY KEY (session_id, user_nid, device_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -1804,12 +1811,31 @@ already blocked on the lock when `stoppingOwners` committed cannot become an
 owner of that account, and the only holder of a `loggingOut` account's lock is
 the journal's wipe lease.
 
+Gone is gone: once the journal removed the row, each process's ownership loop
+of the account reads no row and ends (`RowRead.gone`), and a process that
+forgot the account (`ProcessAccess.forget`) ends its change source and agent
+access's relay over it, so nothing the account started runs on after its
+sign-out, in the app or the background part (PN 1.3.2).
+
+What the app keeps of an account outside its folders goes when it hears the
+account leave, and at the next launch for an account whose sign-out finished
+while the app was closed: its drafts and the last selection in `ui.sqlite`
+(each names its room), its conversations' switches and Settings' tab and row in
+user defaults (`AppComposition.forgetDeparted`). `agent.sqlite`'s
+`agent_account` row (the key and a position digest, no room) is not removed
+yet.
+
 Before Sign Out… or Remove Guest Account… starts the journal, the app ends
 every call of the account and waits for the hang-ups to be sent, at most 3 s
 (`AccountCalls.departureHangUpBound`): from `stoppingOwners` on nothing sends
 for the account again, so a hang-up queued after it would never reach the other
 side. An invite ringing here is not declined: it stops ringing here and rings
 on on the person's other devices.
+Sign Out of All Devices… and Deactivate… end the account's calls where they
+really proceed, with the same bound: Sign Out of All Devices… once the person
+confirmed, since `POST /logout/all` asks for no authentication; Deactivate…
+once the person answered the server's authentication step, before the request
+that acts, so a deactivation cancelled at the password leaves the call going.
 
 One order, in every process (attack R3-NOTIFICATIONS-10): owners stop at
 `stoppingOwners`; notifications are removed and files deleted only under the
@@ -2107,7 +2133,15 @@ loop queries; other work that needs a current list (a share's wait, a history
 bundle's notices, 1.30) marks the list dirty and waits for the loop's answer. Users listed in `failures` become `failing(n + 1)`; the
 coordinator's per-server breaker and negative cache (backbone 4.6) bound
 their retry rate, so dead servers cost a bounded number of requests per hour
-(C75).
+(C75). A failing list is asked again: by the owner's timer
+(`FailingListRetries`, one per lease) after a pause of 1 minute doubled for
+each failure after the first, at most an hour, and at once for every list
+already failing when a lease starts; and at once by a send that needs it,
+which does not wait for that answer (a list asked again after a failure is
+never waited for, C31): the send goes to the devices known and defers the
+user, whose devices get the key from the recorded index once the list
+arrives. Before, a list that failed once stayed failing until the user's
+devices changed or they wrote to this Mac (the audit's A-2).
 
 Validation of every device object: self-signature by the object's own
 Ed25519 key over canonical JSON of the received bytes minus `signatures` and
@@ -2146,11 +2180,17 @@ pinned `verified` instead.
   `timeout: 10000`, batched per send. Per device the result is a typed
   `ClaimResult`: `.key(SignedKeyObject)` (signature checked against the
   device's Ed25519 key, `fallback: true` accepted) creates an outbound session
-  in a local step; `.noKeysAvailable` records the device for a `m.no_olm`
-  withheld notice and retries at the next send after an hour or after the
-  device's list changes; `.transientFailure` (in `failures`, timeout, 5xx)
-  keeps its shares pending under backoff (element-web#24138: never treated as
-  "no keys").
+  in a local step, and every channel it opens queues the late shares owed to
+  that device (`OwedShareWake`); `.noKeysAvailable` records the device for a
+  `m.no_olm` withheld notice, and while a room key, current or kept after its
+  replacement, still owes the listed device a share, the same intent claims it
+  again after 2 s, doubling to at most 600 s, until a key comes or the device
+  no longer qualifies (the intent carries the device from round to round, so
+  its claims never overlap; a send waits only for a claim that has not had its
+  answer); a send also claims it again after an hour; `.transientFailure` (in
+  `failures`, timeout, 5xx)
+  keeps its shares pending under backoff, at once when the network returns
+  (element-web#24138: never treated as "no keys").
 
 Channel repair (C37). Any undecryptable Olm message from a peer device
 (normal message with no matching session, MAC failure, or a lost message key
@@ -2158,8 +2198,10 @@ after de-duplication, V3) triggers, at most once per peer per hour (S10,
 `olm_repair.last_repair_at` in server time): claim a key, create a new
 session, send `m.dummy` over it, and reset that device's `key_share` rows of
 every active outbound Megolm session to `pending` with their original
-`from_index`, so the sessions the peer missed are re-shared over the new
-channel. The trigger is the undecryptable message, not an existing broken
+`from_index`; once the dummy is delivered, queue an `e2ee.completeShares` of
+each of those sessions (one live per session), so the keys the peer missed go
+out over the new channel at once, not with this account's next send in each
+room. The trigger is the undecryptable message, not an existing broken
 session, so it also works when no session ever existed
 (matrix-rust-sdk#3427). Re-delivered messages are filtered by `olm_seen`
 before decryption, so a duplicate delivery is never mistaken for a wedge.
@@ -2380,6 +2422,8 @@ package enum SharingPolicy: Sendable, Equatable {
     case crossSignedOnly
     /// Only devices of users this account verified, cross-signed by them.
     case verifiedUsersOnly
+    /// Every device of every member, verified or not (never the default; store version 12).
+    case allDevices
 }
 
 /// The stored result of the policy for one send (C69).
@@ -2412,7 +2456,11 @@ account's choice, else the default, in the transaction that plans each share;
 `EncryptionContext` takes its source with no default, so no production path
 can leave the setting out. The user may loosen the policy to
 `crossSignedOrIdentityless` (Fabric then also talks to clients without
-cross-signing, such as nio, N1) or tighten it to `verifiedUsersOnly`, in
+cross-signing, such as nio, N1), open it to `allDevices` (every device of
+every member, whether or not its owner verified it: no `m.unverified` notice
+goes out, a changed identity still blocks a send, C69, and the composer's row
+and a sent message's menu say nothing of unverified devices in a conversation
+where it is in force, since they read the messages) or tighten it to `verifiedUsersOnly`, in
 Settings or for one conversation (DESIGN 3.13, 3.24.6), through the command
 `setSharingPolicy` (`SharingPolicyCommand`, kind `e2ee.sharingPolicy`:
 `.account(policy)`, `.roomOverride(room, policy)`, `.clearRoomOverride(room)`),
@@ -2421,9 +2469,72 @@ follow it through `SharingPolicyModel`. A policy change re-evaluates every
 active outbound session at its room's next `prepareShares`, which plans
 under the new policy: a device that may hold the key and no longer qualifies
 rotates the session (`recipientNoLongerQualifies`), and a device withheld
-with `m.unverified` that now qualifies gets a `pending` share from the
-session's next index (`ShareReconciler`), so it reads messages sent from then
-on and never the ones it was refused. A blocked send parks with `ParkReason.blockedByPolicy`, keeps its
+with `m.unverified` that now qualifies gets a `pending` share from the first
+index it was refused (`ShareReconciler`, store version 12).
+
+Catch-up (version 12). A device refused with `m.unverified` that qualifies
+later, because the choice was widened or its owner cross-signed it, gets every
+session this Mac still holds that refused it, the room's active one and the
+replaced ones `retired_outbound` keeps for it, from the first index it was
+refused, so the messages it could not read become readable there without being
+sent again. Until version 12 it got the active session from the next index
+only, and never the earlier messages. That was safe but wrong for the case the
+owner met: a person who verifies a new phone, or a sender who widens the
+choice, expects the conversation to become readable on that phone, and what
+the device is let in to now is exactly what it was refused for, so nothing is
+given that the current choice would not give. What can change a verdict marks
+the user in `share_catch_up`: a device list answered for them
+(`DeferredShareWake`), a pin of theirs verified (`IdentityPins.markVerified`),
+the choice changed (`SharingPolicyStore`: the account's marks every user with a
+refused share, a room's the users refused in that room). Once per sync batch
+(`CryptoIngest.applyKeyMetadata`) `ShareCatchUp.pass` takes the oldest marks
+and queues one `e2ee.completeShares` intent per session, the late-share step a
+send and a repaired channel use, at most 20 sessions per pass (`sessionsPerPass`;
+each completion sends at most one to-device request per device), so a busy
+account catches up over a few sync batches and a sync never carries a large
+burst. The completion plans as the room's next send does, so a device that left
+the room, or still does not qualify, gets nothing, and its share stays withheld.
+A session is queued once per (user, session) and process, so a device that
+never qualifies is not asked about in a loop, and a mark goes once every
+session of its user was queued. One share per (session, device) holds: the
+`key_share` row moves `withheld` → `pending` → `encrypted` once, and the
+`withheld_share` record goes, its `from_index` covered. A replaced session
+that refused a device is kept in `retired_outbound` for the seven days 1.19
+keeps any owed session, then goes with the refusal unhealed.
+
+The rule of what a refused device gets later (confirmed by the lead, 2026-11-17;
+the withheld record, `withheld_share`, follows it: a device's row goes once a
+late share covers every message it was refused). When a device that was
+refused as unverified (`m.unverified`) later qualifies, it gets, for every
+session this Mac still holds that refused it (the room's current session, and
+any replaced session, kept for at most seven days), the key from the first
+message it was refused onward: every message sent while it was a recipient and
+refused, never anything earlier, and never a message older than seven days (a
+session reaches back only while it was created within `ShareContext.reach`, a
+week, on the homeserver's clock; past that, or while the server's time is
+unknown, a late share starts at the next message, as before version 12). The
+rule is the same for all three ways in: the person widens the choice (for the
+account or for this conversation), the device's owner verifies it, or the
+person is verified. It gets the keys only if, when the late share runs, it
+qualifies under the choice in force then, is in the room by its current
+members, and no changed identity is blocking sends. It must not get them: a
+device that became a recipient after a message was sent (its first message is
+the one it was first planned for); a member who left (the late share plans
+for the room's current members); a device refused for any reason other than
+being unverified (the catch-up only looks at `m.unverified`; a device told "the
+key follows" with `m.no_olm` and a person whose devices had not arrived keep
+their rule, the key from their own first message); a device its server listed
+wrongly, never, under any choice. A member who left and rejoined is caught up,
+from a session kept from before they left, on the messages sent while they
+were in the room and refused, and on nothing sent while they were out: the
+session was replaced at their leave, and the sessions of the time they were out
+never had them as recipients (`aMemberWhoLeftAndRejoinedIsCaughtUpOnWhatTheyWereRefusedWhileInAndNothingSentWhileOut`).
+Widening the choice says so where it is made: "If you let more devices in,
+devices that were left out will also be able to read your messages from the
+last 7 days." (DESIGN 3.13, 3.24.6); verifying a device or a person needs no
+such line, since the catch-up is what the person asked for.
+
+A blocked send parks with `ParkReason.blockedByPolicy`, keeps its
 place in the ordered room lane with the users named, and later sends wait
 behind it (C69, element-x-ios#3473); acknowledging the change or verifying
 unparks it. The transaction that settles the pin does the unparking:
@@ -2446,8 +2557,8 @@ trust only the to-device `sender` the server attaches. On receipt a notice names
 reason of its own sender's messages only, and never stops the key request or the
 backup lookup (1.16 routing table, 1.20). A policy change
 re-evaluates every active outbound session: newly allowed devices get
-`pending` shares from the current index; newly excluded devices force
-rotation. Verification never depends on the policy: in-room verification
+`pending` shares from the index they were refused (the catch-up above serves
+the room's other held sessions); newly excluded devices force rotation. Verification never depends on the policy: in-room verification
 events use a dedicated outbound session, rotated after the flow, shared with
 every device of both users (spec lines 606 to 612, element-web#13656).
 
@@ -2486,7 +2597,9 @@ process can reuse an index (C41).
 
 Replacement keeps what is owed (module version 10): when the replaced session
 still owes a device its key (a share `pending`, or `withheldRetrying` after an
-`m.no_olm` notice that said the key follows) or has deferred recipients, it is
+`m.no_olm` notice that said the key follows), has deferred recipients, or
+refused a device with `m.unverified` that may qualify later (version 12, the
+catch-up of 1.18), it is
 copied into `retired_outbound` (its ratchet for the signing key and its
 index-0 key, sealed under that table) and those rows stay; every other row of
 it goes. `e2ee.completeShares` serves a retired session to exactly the devices
@@ -3096,7 +3209,17 @@ package enum RecoveryValidation: Sendable, Equatable {
   form); without them the key is valid when it decrypts a secret encrypted
   under that key ID, and valid by the spec's rule when no such secret exists.
 - The validated key is kept only in the running identity operation's sealed
-  `material` and discarded when the operation ends.
+  `material` and discarded when the operation ends, with one exception: an
+  operation that made a random recovery key and showed it once
+  (`setupRecovery(.random)`, `changeRecoveryKey(.newKey(.random))`,
+  `resetIdentity`) and succeeded keeps that key alone, as
+  `.secretStorageKey`, in its ended row until the person confirms they saved
+  it (`IdentityOperations.confirmKeptRecoveryKey`), so a page left early, a
+  quit or the pane's deadline never leaves recovery set up with a key nobody
+  saw. `keptRecoveryKey` offers it only while it opens the current default
+  key; any later key-changing operation that succeeds forgets it. The table
+  and the codec are unchanged: an older build reads such a row as ended and
+  never opens its material.
 
 ### 1.26 Account crypto configuration verdict
 
@@ -3279,7 +3402,7 @@ R3-NOTIFICATIONS-06):
 | 10 | Check: the published master still equals the generated one, and the latest default is N; record, per secret (each cross-signing secret and `m.megolm_backup.v1`), the key IDs other than N present in it as that secret's stale set | readBack | | published master changed on two reads in a row (a lagging read is read again, as at step 5): compensation (which first runs `switchDefault(expected: N, to: O)`, a no-op when the default is no longer N), then terminal `concurrentReset`. Default no longer N with our master still published: back to 8 (another client wrote a stale default; ours is the identity peers see), at most 5 rounds, then terminal `concurrentEditing` with the verdict of 1.26 |
 | 11 | Each cross-signing secret: `removeEncryption(its stale set)` (the superseded identity's keys under O and under any other key) | remote, shared-document lane | copies of superseded keys | `.rebaseFrom(fetchLatest)`; the stale sets are frozen in `material`, so an entry another device adds later is never removed |
 | 12 | Carry the backup forward (1.27 "Identity reset"). (a) A version exists and the held backup key derives its public key: `m.megolm_backup.v1`: `addEncryption(N)` with that same key and `removeEncryption(its stale set)` in one patch, then add the new master key's signature to the version's `auth_data` (1.27 trust by key match: re-read, add, read back). (b) No version exists: `m.megolm_backup.v1`: `removeEncryption(its stale set)`, since no copy there opens a version (a client that deletes a backup without clearing secret storage leaves one; left under O it would be a backup key that opens nothing, with a repair that cannot succeed); creating a version is `enableBackup`'s, after the user decides, 1.12. (c) A version exists and no held key opens it: `m.megolm_backup.v1` is left as it is, its stale set included, because an entry under O may be the only copy of that version's key | remote, shared-document lane, readBack | in (a), copies of the same backup key under other key IDs; in (b), copies of keys that open no version; never the only copy of any key that opens one | the patch resumes with `.rebaseFrom(fetchLatest)` and its frozen stale set, as step 11 does, so an entry another device adds later is never removed: in (a) the set frozen at step 10; in (b) every key ID step 12's check read in `m.megolm_backup.v1` before its version read found none; the signature step resumes from its own re-read. The version and every key in it stay on the server untouched; in (c) the operation ends with the verdict `secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, O)`, whose repair is entering the old recovery key, which runs `adoptBackupKey` (O's cross-signing copies were removed at step 11 and belonged to the replaced identity, so `adoptIdentity` with O could never succeed) and then the re-encryption under N, or, for a user who lost O (the common case: every device lost, the identity reset on a new Mac), Reset Key Backup… with the counted consent (1.27): the reset ends `consentRequired` naming V's `count`, and Reset Anyway… replaces V accepting that loss (tuwunel tests of (b) and both ways out of (c)) |
-| 13 | Drop `material`; terminal `succeeded` | local | | |
+| 13 | Drop `material` (a made random recovery key stays until confirmed, 1.25); terminal `succeeded` | local | | |
 
 Compensation (`concurrentReset` found at step 5, 8 or 10). Another device
 published its identity after ours, so its secrets, not ours, must remain. The

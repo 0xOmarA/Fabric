@@ -1,6 +1,7 @@
 """Whether a Swift Testing run's own record says it ended, for runners that judge a test process by its exit status.
 
 Usage: run-ended.py STREAM [CONSOLE]
+       run-ended.py --none-started STREAM
 
 STREAM is the run's event stream (`--event-stream-output-path`), CONSOLE what the test process printed. A test process
 that ends early with status 0 (a test that calls `exit(0)`, or that runs AppKit's event loop until something tells the
@@ -10,6 +11,11 @@ and `testCaseStarted` event has its ended event, the stream holds `runEnded`, an
 "Test run with N tests" line names as many tests as the stream says started or skipped. Exits 0 when it ended; otherwise prints
 "the test process ended before the run finished: ..." naming every test and suite that started and did not end, and
 exits 1.
+
+With --none-started it says instead whether the run selected no test at all, which is what a process that exits 69
+(Swift Testing's status when the arguments select no test) must show: no test or test case started, and every run that
+started ended. Exits 0 when so; otherwise prints what started and exits 1. A filter that matches nothing in one of
+several bundles is not a failure (scripts/test-target.sh), but a process that exits 69 after starting tests is.
 
 scripts/test-target.sh and scripts/test.sh's `report` suite judge their test processes with it; scripts/test.sh's
 other suites judge theirs with scripts/test-report.py, which pairs the same events.
@@ -59,7 +65,36 @@ def unended(stream_path):
     return runs, started_functions, sorted(open_tests), sorted(open_suites)
 
 
+def none_started(stream_path):
+    """--none-started: 0 when the stream shows a run that selected no test, else 1 with the reason printed."""
+    try:
+        runs, started, open_tests, open_suites = unended(stream_path)
+    except OSError:
+        # A process that selected nothing may end before it writes a stream; nothing in it says a test started.
+        return 0
+    began = {LOCATION_SUFFIX.sub("", test) for test in started}
+    with open(stream_path, encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            try:
+                payload = json.loads(line)["payload"]
+            except (ValueError, KeyError, TypeError):
+                continue
+            if payload.get("kind") in ("testStarted", "testCaseStarted") and isinstance(payload.get("testID"), str):
+                began.add(LOCATION_SUFFIX.sub("", payload["testID"]))
+    reasons = []
+    if began:
+        reasons.append(f"{len(began)} tests started: {', '.join(sorted(began))}")
+    if runs["runEnded"] < runs["runStarted"]:
+        reasons.append("the run started and never ended (no runEnded event)")
+    if reasons:
+        print("; ".join(reasons))
+        return 1
+    return 0
+
+
 def main():
+    if sys.argv[1] == "--none-started":
+        return none_started(sys.argv[2])
     stream_path = sys.argv[1]
     console_path = sys.argv[2] if len(sys.argv) > 2 else None
     lead = "the test process ended before the run finished"

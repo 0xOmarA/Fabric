@@ -141,11 +141,11 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(QueryKeysKind(
                 device: own, sender: sender, changes: context.access.keyChanges,
                 answers: ListAnswerFanOut([services.verification, DeferredShareWake(creator: creator)]), clock: context.homeserverClock))
-            try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
+            try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody, opened: OwedShareWake(creator: creator)))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: lease.readers))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
             try kinds.register(CancelKeyRequestKind(device: own, sender: sender, custody: custody))
-            try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
+            try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: creator))
             try kinds.register(CompleteSharesKind(context: services.encryptionContext, creator: creator))
             try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification, creator: creator))
             try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
@@ -285,6 +285,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(UnreadRecountJob(counts: UnreadCounts(account: context.user, plaintext: plaintext)))
             try jobs.register(LatestEventScanJob(ownUser: context.user, plaintext: plaintext, previewWords: context.vocabulary))
             try jobs.register(RoomListRekeyJob())
+            try jobs.register(MemberNameRefoldJob())
             try jobs.register(
                 ProjectionAuditJob(
                     audit: ProjectionAudit(registry: lease.registryOfProjections, readers: lease.readers), anomalies: RoomAnomalies(kinds: kinds),

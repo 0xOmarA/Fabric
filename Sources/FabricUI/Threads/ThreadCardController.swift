@@ -351,7 +351,7 @@ package final class ThreadCardController: NSViewController {
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator,
-            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
             fallback?.perform(action, on: item, in: key)
         }
     }
@@ -469,6 +469,12 @@ private final class ThreadActionRelay: TimelineActionHandling, ComposerHost {
     /// A link activation.
     func open(_ target: RegionTarget, in timeline: TimelineKey) {
         card?.open(target, in: timeline)
+    }
+
+    /// Return or Space on a selected picture, video or file: the row's Open, which the window takes (the media viewer for
+    /// a picture or a video, DESIGN.md C71), as a click on it does.
+    func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
+        card?.perform(.open, on: item, in: timeline)
     }
 
     /// A row interaction.

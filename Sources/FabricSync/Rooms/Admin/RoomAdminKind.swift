@@ -36,8 +36,13 @@ package struct RoomAdminKind: IntentKind {
     package static let profile = RetryProfile.userVisible
     /// The request.
     package static let initialStep = RoomAdminStep.request
-    /// Nothing waits for the user.
-    package static let userParking = UserParking.never
+    /// Only the hour without a connection waits for the user: an act made offline that waited an hour is held, never
+    /// done by itself (audit row 14, DESIGN 3.12.3).
+    package static let userParking = UserParking.mayPark
+    /// Held after an hour without a connection, as the person's messages are.
+    package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
+        ConnectivityBounds.personsAct
+    }
     /// No ordering with the room's sends.
     package static let permittedLanes: Set<LaneKind> = [.independent]
     /// One payload encoding so far.
@@ -251,9 +256,15 @@ struct RoomAdminHandler: CommandHandler {
     /// Creates the intent; its registry holds `RoomAdminKind`.
     let creator: IntentCreator
 
-    /// Creates the intent.
+    /// Creates the intent; a report's is tracked from its creation, so the report form's Don't Send can take it back
+    /// while none of its request has left this Mac.
     func handle(_ command: ImportedCommand<RoomAdminCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         let payload = RoomAdminPayload(command: command.payload, stage: .requested)
-        _ = try creator.insert(NewIntent<RoomAdminKind>(command: command.context, payload: payload), in: &txn)
+        let transmission: CreationTransmission =
+            switch command.payload.action {
+            case .reportEvent, .reportRoom, .reportUser: .trackedFromCreation
+            default: .untracked
+            }
+        _ = try creator.insert(NewIntent<RoomAdminKind>(command: command.context, payload: payload), transmission: transmission, in: &txn)
     }
 }

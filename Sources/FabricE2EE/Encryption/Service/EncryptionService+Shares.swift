@@ -74,7 +74,7 @@ extension EncryptionService {
         case .unmet(let preparation): return bounded(preparation, send: send)
         case .met(let met): inputs = met
         }
-        let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, in: &txn)
+        let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, failing: .askAgain, in: &txn)
         if !lists.pending.isEmpty {
             let waited = context.waits.elapsed(.deviceLists, of: send)
             guard waited >= context.bounds.deviceLists else {
@@ -106,15 +106,16 @@ extension EncryptionService {
         }
         try ShareDistribution(creator: creator).distribute(
             ensured.session, room: room, plan: plan, ownCurve: inputs.own.curve25519, in: &txn)
+        try sharing.logTally(of: share, in: txn)
         return .ready(
             session: OutboundSessionRef(sessionId: share.session), dependencies: try sharing.dependencies(of: share.session, in: txn),
             outcome: try sharing.outcome(of: share.session, in: txn))
     }
 
-    /// The bounded wait for Olm sessions: the send's claims are issued once, the send waits while one is live
-    /// and the bound has not expired, and afterwards the devices still without a session move to `m.no_olm`
-    /// (their key follows once the claims made progress). Devices due for another claim are claimed along, and
-    /// never waited for.
+    /// The bounded wait for Olm sessions: the send's claims are issued once, the send waits while one is live and
+    /// has not had its answer (`SessionSharing.awaited`) and the bound has not expired, and afterwards the devices
+    /// still without a session move to `m.no_olm` (their key follows once a claim opens their channel). Devices due
+    /// for another claim are claimed along, and never waited for.
     private func claimPhase(
         send: IntentID, share: ShareContext, plan: SharePlan, sharing: SessionSharing, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> ClaimPhase {
@@ -139,7 +140,7 @@ extension EncryptionService {
             return .proceed(liveClaims: live)
         }
         let waited = context.waits.elapsed(.olmSessions, of: send)
-        if !live.isEmpty, waited < context.bounds.olmSessions {
+        if try !sharing.awaited(live, in: txn).isEmpty, waited < context.bounds.olmSessions {
             return .wait(needs.missing.map(\.address), remaining: context.bounds.olmSessions - waited)
         }
         try sharing.deferToSession(needs.missing, context: share, in: &txn)

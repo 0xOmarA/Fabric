@@ -194,8 +194,9 @@ nonisolated package enum SetupPart: Sendable, Equatable {
     case line(SetupLine)
     /// The notice slot.
     case notice(SetupNotice)
-    /// The device grant's QR code: 200 pt in a 224 pt white rounded square.
-    case qrCode(String)
+    /// The device grant's QR code of the first value: 200 pt in a 224 pt white rounded square; VoiceOver names the address
+    /// of the second, where the code is typed.
+    case qrCode(String, address: String)
     /// The device grant's code in 28 pt Semibold monospaced digits.
     case grantCode(String)
     /// Slack's spinner (`SetupSpinner`) at 16 pt under the title ("Setting up your account…").
@@ -374,6 +375,8 @@ nonisolated package enum SetupNotice: Sendable, Equatable {
     case weather(String, [SetupLink])
     /// A compact warning banner with its buttons on a row under it (`confirmingServer`).
     case callout(String, [SetupLink])
+    /// Something finished: the words in `metaText`, with no spinner ("Saved to Fabric Recovery Key.txt.").
+    case done(String)
 
     /// Whether this is a refusal of input, the only notice drawn in `inputError` (3.22.13, rubric 3.22.b).
     package var isRefusalOfInput: Bool {
@@ -386,7 +389,7 @@ nonisolated package enum SetupNotice: Sendable, Equatable {
     /// The sentence.
     package var sentence: String {
         switch self {
-        case .status(let text), .refusal(let text), .weather(let text, _), .callout(let text, _): text
+        case .status(let text), .refusal(let text), .weather(let text, _), .callout(let text, _), .done(let text): text
         }
     }
 }

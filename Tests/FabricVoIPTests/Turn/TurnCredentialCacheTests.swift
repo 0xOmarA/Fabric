@@ -83,6 +83,30 @@ import Testing
     }
 
     /// A 404 is a confirmed absence: no servers and no request for 6 hours, then one recheck.
+    /// Fetched credentials are due again at half their `ttl`; nothing is due before a fetch or when the server offers no
+    /// TURN.
+    @Test func credentialsAreDueAgainAtHalfTheirTtl() async {
+        // Arrange
+        let clock = ManualClock()
+        let sender = ScriptedTurnServer(answers: [.servers(uris: ["turn:192.0.2.1"], ttl: 600)])
+        let cache = TurnCredentialCache(sender: sender, account: TurnFixture.account, time: TurnFixture.time(clock))
+        let absent = TurnCredentialCache(
+            sender: ScriptedTurnServer(answers: [.failure(.rejected(.notFound, status: 404))]), account: TurnFixture.account, time: TurnFixture.time(clock))
+        let before = await cache.untilRefresh()
+
+        // Act
+        _ = await cache.iceServers()
+        _ = await absent.iceServers()
+        let atFetch = await cache.untilRefresh()
+        await clock.advance(by: .seconds(100))
+
+        // Assert
+        #expect(before == nil)
+        #expect(atFetch == .seconds(300))
+        #expect(await cache.untilRefresh() == .seconds(200))
+        #expect(await absent.untilRefresh() == nil)
+    }
+
     @Test func notFoundIsConfirmedAbsentAndRecheckedAfterSixHours() async {
         // Arrange
         let clock = ManualClock()

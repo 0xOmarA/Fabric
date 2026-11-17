@@ -54,6 +54,9 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     /// Space or a double-click on a file: Quick Look over the tab's files (their media, in the list's order) from the
     /// one at the index (3.6.5).
     package var quickLook: ([MediaItem], Int) -> Void = { _, _ in }
+    /// Opens a photo or a video result in the window's media viewer (DESIGN.md C71); false for any other file, which
+    /// keeps Quick Look.
+    package var openViewer: (MediaItem, RoomId) -> Bool = { _, _ in false }
     /// Where photos' and videos' thumbnails come from.
     package var files: (any MediaFiles)?
     /// The automatic download limit an image without a sender thumbnail is fetched under.
@@ -465,9 +468,12 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// Quick Look over the tab's files that can be opened, from `file`.
+    /// A photo or a video in the media viewer; Quick Look over the tab's other files that can be opened, from `file`.
     private func quickLook(over file: SearchFileResult) {
-        let openable = tabFiles.filter { $0.media != nil }
+        if let media = file.media, openViewer(media, file.room) {
+            return
+        }
+        let openable = tabFiles.filter { $0.media.map { MediaViewerKind($0.kind) == nil } ?? false }
         guard let index = openable.firstIndex(where: { $0.event == file.event }) else {
             return
         }

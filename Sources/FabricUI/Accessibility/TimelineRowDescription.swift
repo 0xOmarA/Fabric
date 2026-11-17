@@ -134,6 +134,9 @@ package struct TimelineRowDescription {
         if let state = echoState(of: item, echo: echo) {
             parts.append(state)
         }
+        if case .tooLate = echo.deleteRefused {
+            parts.append(L10n.timelineDeleteRefused())
+        }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -155,6 +158,9 @@ package struct TimelineRowDescription {
             if case .parked(.accountRestricted) = echo.queue, let reason = fixes?.reasons.first {
                 return reason
             }
+            if case .behindHeld = echo.queue {
+                return words
+            }
             if case .slowedByServer = echo.queue {
                 switch echo.phase {
                 case .queued, .sending, .uploading, .waiting: return L10n.a11ySendingSlowed()
@@ -174,6 +180,8 @@ package struct TimelineRowDescription {
     package static func authenticityWarning(of header: EventHeader) -> String? {
         let name = SenderText.text(of: header.senderLabel)
         switch header.authenticity {
+        case .sentInClear(.message): return L10n.timelineNotEncryptedMessage()
+        case .sentInClear(.ignoredEdit): return L10n.timelineNotEncryptedEdit()
         case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
         case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
         case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
@@ -189,6 +197,9 @@ package struct TimelineRowDescription {
     private static func text(of content: TimelineItemContent, context: TimelineRowContext, spoilers: SpoilerSpeech) -> String {
         if case .location(let location) = content {
             return LocationCard.spoken(location, locale: context.locale)
+        }
+        if case .poll(let poll) = content {
+            return PollCard(item: poll, voting: PollCard.voting(of: poll, context: context)).spoken
         }
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)
@@ -363,6 +374,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case dismissNotice
     /// Show a received location's place in the Maps app (Open in Maps, DESIGN C42), only when chosen.
     case openInMaps
+    /// End a poll for everyone, after the alert "End this poll?" (End Poll…, DESIGN C44): its sender's, or a member's
+    /// whose power may remove other people's messages (MSC3381).
+    case endPoll
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -395,6 +409,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .cancelUpload: L10n.actionCancelUpload()
         case .dismissNotice: L10n.timelineFixDismiss()
         case .openInMaps: L10n.actionOpenInMaps()
+        case .endPoll: L10n.actionEndPoll()
         }
     }
 
@@ -433,7 +448,13 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
                 case .local: true
                 }
-            let roomAllows = action == .delete ? room.allowsDeletion(ofOwn: TimelineRowHeader.header(of: item.content)?.authorship == .own) : room.allows(action)
+            let own = TimelineRowHeader.header(of: item.content)?.authorship == .own
+            let roomAllows =
+                switch action {
+                case .delete: room.allowsDeletion(ofOwn: own)
+                case .endPoll: room.allowsEndingPoll(ofOwn: own)
+                default: room.allows(action)
+                }
             return account && roomAllows
         }
     }
@@ -457,6 +478,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .edit: .account(.edit)
         case .delete: .account(.redact)
         case .report: .account(.report)
+        case .endPoll: .account(.poll)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
@@ -491,7 +513,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 case .location(let location) where LocationCard(location) != nil: [.openInMaps]
                 default: []
                 }
-            return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
+            // End Poll… on an open poll whose results were read; who may end it is the room's question.
+            let end: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, !poll.hasEnded { [.endPoll] } else { [] }
+            return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + end + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .undecryptable(_, let reason):
@@ -504,7 +528,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .gap:
             return [.loadMissing]
         case .outgoing(let echo):
-            if let fixes = SendingFixes.of(item) {
+            // The echo's own fixes; a held reaction, edit or deletion of it offers its fixes on its line, not here.
+            if let fixes = SendingFixes(echo, server: item.placement.ownSender?.user.server.rawValue ?? "") {
                 return fixes.actions
             }
             let upload = uploadCancellable(echo)
@@ -598,7 +623,22 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true
+        case (.endPoll, .notRead): false
+        case (.endPoll, .read(let capabilities)): capabilities.redact(.others) == .allowed
         }
+    }
+
+    /// Whether the room's rules let the account end a poll, its own (`own`) or another person's (MSC3381: an end counts
+    /// from the poll's sender or from a member who may redact other people's events), and send the end's type on the
+    /// wire: a known answer only, as for Delete, so End Poll… never leads into an end the room refuses or that others
+    /// would ignore.
+    package func allowsEndingPoll(ofOwn own: Bool) -> Bool {
+        guard case .read(let capabilities) = self, let type = try? EventType(SendRoomEventCommand.pollEndType),
+            capabilities.send(type) == .allowed
+        else {
+            return false
+        }
+        return own || capabilities.redact(.others) == .allowed
     }
 
     /// Whether the room's rules allow Delete on an event, the account's own (`own`) or another person's: a known answer

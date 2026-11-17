@@ -114,13 +114,16 @@ nonisolated package enum SearchRowMetrics {
     }
 }
 
-/// Text marked where it matches (3.6.3): matched words on `searchMatchFill` behind `searchMatchText`, Semibold.
+/// Text marked where it matches (3.6.3): matched words on `searchMatchFill` behind `searchMatchText`, Semibold; what is
+/// marked is what matched (`SearchMarks`), never a fragment inside another word.
 nonisolated enum SearchMarking {
-    /// `text` in `attributes`, with the ranges matching `marks` marked.
-    static func marked(_ text: String, marks: [String], attributes: [NSAttributedString.Key: Any], bold: NSFont) -> NSAttributedString {
+    /// `text` in `attributes`, with the ranges matching `marks` under `rule` marked.
+    static func marked(
+        _ text: String, marks: [String], rule: SearchMarkRule = .message, attributes: [NSAttributedString.Key: Any], bold: NSFont
+    ) -> NSAttributedString {
         let marked = NSMutableAttributedString(string: text, attributes: attributes)
         let query = marks.joined(separator: " ")
-        for range in SearchSuggestionRules.matchedRanges(in: text, query: query) {
+        for range in SearchMarks.ranges(in: text, query: query, rule: rule) {
             let span = NSRange(range, in: text)
             marked.addAttributes(
                 [.backgroundColor: FabricColor.color(.searchMatchFill), .foregroundColor: FabricColor.color(.searchMatchText), .font: bold], range: span)
@@ -349,7 +352,7 @@ final class SearchConversationRowView: SearchRowView {
         }
         let nameFont = FabricFont.font(size: 14, weight: .semibold, design: .standard)
         name.attributedStringValue = SearchMarking.marked(
-            conversation.name, marks: [query], attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)], bold: nameFont)
+            conversation.name, marks: [query], rule: .name, attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)], bold: nameFont)
         if case .notEncrypted = conversation.line {
             shield.image = FabricSymbol.image(SymbolUse(.shieldSlash, 11))
             shield.contentTintColor = FabricColor.color(.metaText)

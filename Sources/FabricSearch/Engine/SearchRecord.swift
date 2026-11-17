@@ -24,12 +24,15 @@ package enum SearchMessageKind: Int64, Sendable, Hashable, CaseIterable {
     case own = 8
     /// An `m.server_notice` message (DC 14.2).
     case serverNotice = 9
+    /// It has an edit, decrypted or not: the conversation marks it edited, and search holds what the conversation
+    /// shows (the original's text until the edit decrypts).
+    case edited = 10
 
     /// Whether the kind can change after the message is indexed, which rewrites its field tokens (`setKinds`).
     package var changesAfterIndexing: Bool {
         switch self {
         case .reaction, .pin, .saved: true
-        case .link, .file, .image, .thread, .direct, .own, .serverNotice: false
+        case .link, .file, .image, .thread, .direct, .own, .serverNotice, .edited: false
         }
     }
 }
@@ -140,6 +143,10 @@ package enum SearchMetaKey: String, Sendable, CaseIterable {
     case appliedCommit
     /// Whether the move from the blind index has filled this file (4.6).
     case built
+    /// The commit the search file's database file holds every change up to: `appliedCommit` as read just before a
+    /// pass of the file's log that copied every frame, so durable even under `synchronous = NORMAL` (the checkpointer
+    /// records it; the writer deletes outbox rows only up to it).
+    case checkpointedCommit
     /// Sealed page writes under this file's key, an integer the background checkpointer adds the file layer's count
     /// to after each pass of the file's log (DC 2.8.4), so a kill loses at most one pass's writes; the layer is
     /// registered with it (`sealedBefore`) and changes the key at 2^31.
@@ -183,6 +190,9 @@ package enum SearchIndexGeneration: Int64, Sendable, Hashable {
 package enum SearchOutboxChange: Int64, Sendable, Hashable {
     /// Write the record and its tokens at `content_version`.
     case upsert = 1
-    /// Remove the record and its tokens (redaction, a forgotten conversation).
+    /// Remove the record and its tokens (redaction).
     case removal = 2
+    /// Remove every record of the conversation `search_outbox.room_id`, at once and for good: the person forgot it or
+    /// lost the right to read it (leaving keeps its messages findable; the lead's decision of 2026-11-16).
+    case conversationRemoval = 3
 }

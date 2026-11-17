@@ -158,8 +158,12 @@ package final class CallSurfaceCoordinator {
     /// The calls whose ring VoiceOver was told of, by room: each ring is announced once, not again when its mirror
     /// returns after Fabric was in the background or when its content changes.
     private var announced: [RoomId: CallID] = [:]
-    /// When each room's call connected, on the dependencies' clock.
+    /// When each room's call connected, on the dependencies' clock, moved later by every time it spent reconnecting, so
+    /// its duration counts connected time only.
     private var connectedAt: [RoomId: ClockReading] = [:]
+    /// When each reconnecting call lost its connection: its duration is held there until it connects again, and then
+    /// goes on from where it stopped (3.25.4).
+    private var reconnectingSince: [RoomId: ClockReading] = [:]
     /// The clock of the dependencies' time.
     private let clock: OpenedClock?
     /// Whether the duration's ticker runs.
@@ -172,6 +176,8 @@ package final class CallSurfaceCoordinator {
     private let tasks = ModelTasks()
     /// What each room's state says, as the app last read it.
     private var roomFacts: [RoomId: CallRoomFacts] = [:]
+    /// How the account stands towards its rings: whether it can send and is online, as the app last handed it over.
+    package private(set) var standing = RingStanding.ready
     /// What the name capsule's press asks for: the call's conversation in the main window, switching its account first.
     package var showConversation: (RoomId) -> Void
     /// The visible frame of the main window's screen, where call windows first open; `nil` without a main window.
@@ -212,13 +218,27 @@ package final class CallSurfaceCoordinator {
         rings.keys.sorted { $0.rawValue < $1.rawValue }
     }
 
-    /// The rooms whose call rings for the user now, in room order: a presented invite not yet answered or declined,
-    /// with its room's facts read where the coordinator waits for them. `answerable` keeps only those the room lets the
-    /// user answer (3.25.5's answering fact). Answer Call and Decline Call in the Window menu act on these, whether or not
-    /// the mirror shows.
-    package func ringingRooms(answerable: Bool) -> [RoomId] {
-        facts.values.filter { $0.isRinging && isReady($0.room) && (!answerable || roomFacts[$0.room]?.answering != false) }.map(\.room)
-            .sorted { $0.rawValue < $1.rawValue }
+    /// The rooms whose call rings for the user now, in room order: a presented invite not yet answered or declined.
+    /// Window › Answer Call and Decline Call act on the first the window prefers, as `response(for:)` offers.
+    package var ringingRooms: [RoomId] {
+        facts.values.filter(\.isRinging).map(\.room).sorted { $0.rawValue < $1.rawValue }
+    }
+
+    /// What a call ringing for the user in `room` offers (`RingResponse`): the room's answering fact as last read, and the
+    /// account's standing. The mirror's Join and Not Now, the header's Join pill and Window › Answer Call and Decline Call
+    /// all read this, so none offers what another refuses.
+    package func response(for room: RoomId) -> RingResponse {
+        RingResponse(answering: roomFacts[room]?.answering, standing: standing)
+    }
+
+    /// Takes how the account stands now and redraws the rings when it changed: a lock, a suspension, a sign-in that ended
+    /// or a lost network path takes Join and Not Now away or disables Join at once, with no new ring.
+    package func update(_ next: RingStanding) {
+        guard next != standing else {
+            return
+        }
+        standing = next
+        reconcile()
     }
 
     /// The call window of `room`.
@@ -292,12 +312,23 @@ package final class CallSurfaceCoordinator {
             facts[room] = next
         }
         switch next.stage {
-        case .connected, .reconnecting:
+        case .connected:
             if connectedAt[room] == nil {
                 connectedAt[room] = clock?.now
             }
+            if let lost = reconnectingSince.removeValue(forKey: room), let since = connectedAt[room], let now = clock?.now {
+                connectedAt[room] = since.advanced(by: lost.duration(to: now))
+            }
+        case .reconnecting:
+            if connectedAt[room] == nil {
+                connectedAt[room] = clock?.now
+            }
+            if reconnectingSince[room] == nil {
+                reconnectingSince[room] = clock?.now
+            }
         case .preparing, .calling, .incoming, .answering, .connecting, .ended:
             connectedAt[room] = nil
+            reconnectingSince[room] = nil
         }
         if !followed, facts[room] != nil {
             needsRoomFacts(room)
@@ -324,15 +355,16 @@ package final class CallSurfaceCoordinator {
         closed = []
         minimised = []
         connectedAt = [:]
+        reconnectingSince = [:]
         changed()
     }
 
-    /// The time since the call of `room` connected, on the dependencies' clock.
+    /// How long the call of `room` has been connected, on the dependencies' clock: held while it reconnects.
     package func connectedFor(in room: RoomId) -> Duration? {
         guard let since = connectedAt[room], let now = clock?.now else {
             return nil
         }
-        return since.duration(to: now)
+        return since.duration(to: reconnectingSince[room] ?? now)
     }
 
     /// Opens the call window of `room` again after the user closed it, or brings it back from the Dock (the "Call
@@ -356,7 +388,12 @@ package final class CallSurfaceCoordinator {
     package var inCallItem: InCallItemContent? {
         let sorted = facts.values.sorted { $0.room.rawValue < $1.room.rawValue }
         if let call = sorted.first(where: \.isInCall) {
-            let held = call.streams.hold != .none
+            // A hold or resume the other side has not answered reads as the duration, never "On Hold" (3.25.8).
+            let held: Bool =
+                switch CallWindowContent.held(of: call.streams) {
+                case .local, .remote: true
+                case .holding, .resuming, nil: false
+                }
             let label: InCallLabel =
                 switch call.stage {
                 case .preparing, .calling: .calling
@@ -426,7 +463,7 @@ package final class CallSurfaceCoordinator {
         guard let now = clock?.now else {
             return nil
         }
-        return connectedAt.values.map { since in
+        return connectedAt.filter { reconnectingSince[$0.key] == nil }.values.map { since in
             since.advanced(by: .seconds(since.duration(to: now).components.seconds + 1))
         }.min { $0 < $1 }
     }
@@ -451,16 +488,18 @@ package final class CallSurfaceCoordinator {
             let anotherCall = facts.values.contains { $0.room != room && ($0.isRinging || $0.isInCall) }
             show(CallWindowContent(current, connectedFor: connectedFor(in: room), callBack: roomFacts[room]?.placing ?? false, anotherCall: anotherCall))
         }
-        for room in rings.keys where !plan.rings.contains(room) {
+        // A ring that offers neither button (an account that cannot send) draws no mirror: it would be a card with
+        // nothing the server could honour.
+        let shownRings = plan.rings.filter { !response(for: $0).offersNothing }
+        for room in rings.keys where !shownRings.contains(room) {
             rings[room]?.dismiss()
             rings[room] = nil
         }
-        for room in plan.rings {
+        for room in shownRings {
             guard let ringing = facts[room], isReady(room) else {
                 continue
             }
-            let read = roomFacts[room]
-            ring(RingMirrorContent(ringing, account: read?.account, answerable: read?.answering ?? true))
+            ring(RingMirrorContent(ringing, account: roomFacts[room]?.account, response: response(for: room)))
         }
         changed()
     }

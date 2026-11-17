@@ -27,11 +27,33 @@ extension MainWindowController {
             guard case .confirmed = answer else {
                 return
             }
-            self?.tasks.spawn {
-                do {
+            let ui = session.ui
+            self?.tasks.spawn { [weak self] in
+                await PressRecording.record(.deleteMessage, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.redact(event, in: timeline.room, reason: .none)
+                }
+            }
+        }
+    }
+
+    /// End Poll… on the poll `event` of `timeline`: after the alert "End this poll?" is confirmed, the end is queued on
+    /// the room's lane; the results are then final for everyone once it is placed (DESIGN C44, C68).
+    func endPoll(_ event: EventId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        let question = Confirmation(message: L10n.pollEndConfirmTitle(), detail: L10n.pollEndConfirmMessage(), confirmTitle: L10n.pollEndConfirmButton())
+        session.ui.confirm(question, on: window) { [weak self] answer in
+            guard case .confirmed = answer else {
+                return
+            }
+            session.ui.spawn { ui in
+                do {
+                    try await actions.endPoll(event, of: timeline.room, fallback: L10n.pollEndFallback())
                 } catch {
-                    Log.ui.error("a deletion could not be recorded: \(cases: error)")
+                    Log.ui.error("a poll's end could not be recorded: \(cases: error)")
+                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
                 }
             }
         }
@@ -50,12 +72,29 @@ extension MainWindowController {
             return
         }
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            await PressRecording.record(.tryAgain, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 try await actions.retryOutgoing(transaction, in: timeline.room)
-            } catch {
-                Log.ui.error("a retry could not be recorded: \(cases: error)")
             }
+        }
+    }
+
+    /// Try Again or Delete on a room act held for want of a connection (DESIGN 3.12.3), through the account's owner.
+    func heldAct(_ intent: IntentID, in timeline: TimelineKey, _ choice: HeldActChoice) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        tasks.spawn {
+            await actions.answerHeldAct(intent, choice)
+        }
+    }
+
+    /// Tells every timeline showing `timeline` that the Delete of `transaction` was refused.
+    func noteRefusedDelete(_ transaction: TransactionId, in timeline: TimelineKey) {
+        for controller in [messageTimeline, self.timeline, threadCard.timeline] where controller.model?.key == timeline {
+            controller.model?.noteRefusedDelete(transaction)
         }
     }
 
@@ -65,11 +104,15 @@ extension MainWindowController {
             return
         }
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            let end = await PressRecording.record(.deleteUnsent, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 try await actions.discardOutgoing(transaction, in: timeline.room)
-            } catch {
-                Log.ui.error("an unsent message could not be dropped: \(cases: error)")
+            }
+            // A Delete the queue refuses (the message may already have been sent) says so on its row, which then offers no
+            // Delete (DESIGN 3.12.3).
+            if case .refused? = end {
+                self?.noteRefusedDelete(transaction, in: timeline)
             }
         }
     }
@@ -379,14 +422,19 @@ extension MainWindowController {
         }
     }
 
-    /// Puts a View Source window on screen through the account's scope and keeps it until its account leaves; once the
-    /// account left nothing opens.
+    /// Puts a View Source window on screen through the account's scope and keeps it until it closes or its account
+    /// leaves, whichever comes first: a closed window is let go at once, with the event's text; once the account left
+    /// nothing opens.
     private func presentSource(_ controller: SourceWindowController, in ui: AccountUIScope) {
         let shown = ui.open(controller, as: .sourceWindow) { [weak self, weak controller] in
             self?.sources.removeAll { $0 === controller }
         }
-        guard shown != nil else {
+        guard let shown else {
             return
+        }
+        controller.closed = { [weak self, weak controller, weak shown] in
+            shown?.end()
+            self?.sources.removeAll { $0 === controller }
         }
         sources.append(controller)
         statistics.sourcesShown += 1
