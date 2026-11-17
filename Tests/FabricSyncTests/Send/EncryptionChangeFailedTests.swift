@@ -16,8 +16,9 @@ import Testing
 /// (`keptUnencrypted`) and goes only if the person sends it again.
 @Suite(.scratchDirectory)
 struct EncryptionChangeFailedTests {
-    /// The server refuses the change: the failed change names the room, the room stays expected encrypted, and a message
-    /// queued after the press leaves nothing.
+    /// The server refuses the change: the failed change is found on its own queue, the room stays expected encrypted,
+    /// and a message queued after the press leaves nothing: it waits for the room's encryption, held by the press, not
+    /// behind the failed change.
     @Test func aRefusedTurnOnKeepsTheRoomHeldAndIsFound() async throws {
         // Arrange
         let harness = try await Self.harness()
@@ -38,7 +39,7 @@ struct EncryptionChangeFailedTests {
             Issue.record("the message is gone")
             return
         }
-        #expect(record.phase == .queued, "it waits behind the failed change")
+        #expect(record.phase == .waiting(.encryptionKnown), "it waits for the room's encryption: \(record.phase)")
     }
 
     /// Try Again sends the change once more and the room stays held; the failure is no longer shown.
@@ -58,6 +59,31 @@ struct EncryptionChangeFailedTests {
         #expect(harness.server.requests.filter { $0.hasPrefix("PUT") && $0.contains("/state/m.room.encryption") }.count == 2)
         #expect(failure == nil)
         #expect(try await Self.isHeld(harness))
+    }
+
+    /// Two rooms whose changes both failed: Keep Unencrypted in one withdraws only that room's change; the other's is
+    /// still found and its room still held. Both changes run on no lane, so the room is told apart by the change itself.
+    @Test func keepUnencryptedInOneRoomLeavesAnotherRoomsFailedChange() async throws {
+        // Arrange
+        let harness = try await Self.harness()
+        let other = try RoomId("!other:example.org")
+        try Self.refuseTurnOn(in: other, on: harness.server)
+        try await Self.turnOn(harness)
+        try await harness.settle()
+        try await Self.turnOn(harness, in: other)
+        try await harness.settle()
+
+        // Act
+        try await harness.submit(KeepUnencryptedCommand(room: SendHarness.room), lane: .independent)
+        try await harness.settle()
+        let otherFailure = try await harness.read { snapshot throws(StoreFailure) in try FailedEncryptionChange.failure(in: other, in: snapshot) }
+        let failure = try await Self.failure(harness)
+        let held = try await Self.isHeld(harness)
+
+        // Assert
+        #expect(otherFailure != nil, "the other room's failed change is still there")
+        #expect(failure == nil)
+        #expect(!held)
     }
 
     /// Keep Unencrypted: the failed change is withdrawn, the hold released; the message held meanwhile ends not sent as
@@ -162,11 +188,12 @@ struct EncryptionChangeFailedTests {
         }
     }
 
-    /// A file uploaded in clear before the press (the room was unencrypted then), whose message the last check refused
-    /// once the press made the room held: the message waits as long as an encrypted send waits for its server, then ends
-    /// not sent, and the change runs and fails. Keep Unencrypted marks it `keptUnencrypted`; the server holds the one
-    /// file uploaded before the press and no event. Sent again, the message goes out once, with that same file: nothing
-    /// is uploaded again.
+    /// A file uploaded in clear before the press (the room was unencrypted then), whose message the press then held: the
+    /// change runs at once and fails, and the message waits as long as an encrypted send waits for its server, then ends
+    /// not sent. Keep Unencrypted marks it `keptUnencrypted`; the server holds the one file uploaded before the press and
+    /// no event. Sent again, the room still unencrypted, the message goes out once with that same file: nothing is
+    /// uploaded twice (the lead's decision of 2026-11-17: the first upload is reused only while the room stays
+    /// unencrypted).
     @Test func aFileUploadedBeforeThePressStaysTheOnlyUploadAndGoesOnlyWhenSent() async throws {
         // Arrange
         let harness = try await Self.harness()
@@ -209,18 +236,25 @@ struct EncryptionChangeFailedTests {
         #expect(try MediaIdExpiryTests.sentURL(in: harness) == harness.server.uploads.first?.uri.rawValue)
     }
 
-    /// A harness whose server refuses the room's `m.room.encryption` once.
+    /// A harness whose server refuses the room's `m.room.encryption` once, for a reason other than the right (a refusal
+    /// for want of the right ends the hold instead, `EncryptionChangeNotBehindSendsTests`).
     static func harness() async throws -> SendHarness {
         let harness = try await SendHarness.make(binding: .bound)
-        let write = SetRoomStateWithKey(
-            roomId: SendHarness.room, eventType: try EventType("m.room.encryption"), stateKey: StateKey(""), content: try EncryptionTurnedOnHereTests.turnOn().content)
-        harness.server.script("PUT \(ScriptedSendServer.path(of: write))", first: [.refused(.forbidden, status: 403)])
+        try refuseTurnOn(in: SendHarness.room, on: harness.server)
         return harness
     }
 
-    /// Room Settings' Turn On.
-    static func turnOn(_ harness: SendHarness) async throws {
-        try await harness.submit(try EncryptionTurnedOnHereTests.turnOn(), lane: .serial(.room(SendHarness.room)))
+    /// Scripts `server` to refuse `room`'s `m.room.encryption` once, as a malformed request.
+    static func refuseTurnOn(in room: RoomId, on server: ScriptedSendServer) throws {
+        let write = SetRoomStateWithKey(
+            roomId: room, eventType: try EventType("m.room.encryption"), stateKey: StateKey(""), content: try EncryptionTurnedOnHereTests.turnOn().content)
+        server.script("PUT \(ScriptedSendServer.path(of: write))", first: [.refused(.badJson, status: 400)])
+    }
+
+    /// Room Settings' Turn On in `room`, on no lane as the window submits it.
+    static func turnOn(_ harness: SendHarness, in room: RoomId = SendHarness.room) async throws {
+        let command = try EncryptionTurnedOnHereTests.turnOn()
+        try await harness.submit(SetStateCommand(room: room, eventType: command.eventType, stateKey: command.stateKey, content: command.content), lane: .independent)
     }
 
     /// The failed change of the harness's room.

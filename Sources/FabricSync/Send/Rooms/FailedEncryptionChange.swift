@@ -13,8 +13,9 @@ package import FabricWork
 /// if let failed = try FailedEncryptionChange.failure(in: room, in: snapshot) { ... }   // the failed change's intent
 /// ```
 package enum FailedEncryptionChange {
-    /// The failed change of `room`'s encryption that still holds it: the newest failed `sync.setState` of
-    /// `m.room.encryption` on the room's lane, while the room is expected encrypted by that change and not seen encrypted.
+    /// The failed change of `room`'s encryption that still holds it: the newest failed `sync.setState` of the room's
+    /// `m.room.encryption`, while the room is expected encrypted by that change and not seen encrypted. The change runs on
+    /// no lane (`SetStateKind.lane(for:)`); one queued by a build before 2026-11-17 is on the room's lane.
     package static func failure(in room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentID? {
         guard case .interned(let nid) = try snapshot.lookup(room), try ExpectedEncryption.isTurnedOnHere(nid, in: snapshot) else {
             return nil
@@ -24,7 +25,7 @@ package enum FailedEncryptionChange {
         }
         for bytes in try snapshot.query(FailedStateChangeQuery.onLane, LaneKey.room(room).encoded) {
             guard let id = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: id, as: SetStateKind.self, in: snapshot),
-                Self.turnsEncryptionOn(payload.command)
+                payload.command.room == room, SetStateKind.changesEncryption(payload.command)
             else {
                 continue
             }
@@ -43,18 +44,13 @@ package enum FailedEncryptionChange {
         }
         for bytes in try txn.query(FailedStateChangeQuery.onLane, LaneKey.room(room).encoded) {
             guard let id = try? IntentID(bytes: bytes), case .found(let payload) = try IntentRecords.payload(of: id, as: SetStateKind.self, in: txn),
-                Self.turnsEncryptionOn(payload.command)
+                payload.command.room == room, SetStateKind.changesEncryption(payload.command)
             else {
                 continue
             }
             return id
         }
         return nil
-    }
-
-    /// Whether `command` writes the room's `m.room.encryption`.
-    static func turnsEncryptionOn(_ command: SetStateCommand) -> Bool {
-        command.eventType.rawValue == StateTypes.encryption && command.stateKey.rawValue.isEmpty
     }
 }
 
@@ -173,19 +169,19 @@ struct KeepUnencryptedHandler: CommandHandler {
     }
 }
 
-/// The failed state changes of one room's lane, newest first.
+/// The failed state changes on no lane or on one room's lane, newest first; the caller keeps those of its room.
 nonisolated enum FailedStateChangeQuery: StoreQuery {
-    /// On the lane.
+    /// On no lane or on the room's lane.
     case onLane
 
-    /// The lane's encoded key.
+    /// The room lane's encoded key.
     typealias Bindings = String
     /// The intent's ID.
     typealias Row = [UInt8]
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT intent_id FROM intent WHERE state = 5 AND lane = ?1 AND kind = 'sync.setState' ORDER BY lane_seq DESC"
+        "SELECT intent_id FROM intent WHERE state = 5 AND (lane IS NULL OR lane = ?1) AND kind = 'sync.setState' ORDER BY created_commit DESC"
     }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
