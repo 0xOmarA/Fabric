@@ -93,6 +93,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 import backends
 import kit
+import expected
 import rowcheck
 
 HERE = Path(__file__).resolve().parent
@@ -581,6 +582,11 @@ def main(argv: List[str]) -> int:
         if outside:
             record(outside)
     print(summary(results))
+    # Only the surprises: every row whose result differs from what expected.txt says it reads today.
+    unexpected = expected.surprises(results)
+    print(f"{len(unexpected)} surprise(s) against {expected.FILE.name}" + (":" if unexpected else ""), flush=True)
+    for line in unexpected:
+        print(f"  SURPRISE {line}", flush=True)
     failed = [r for r, v in results.items() if v == "fail"]
     return 1 if failed or len(results) < len(selected) else 0
 
