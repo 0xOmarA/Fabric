@@ -62,8 +62,19 @@ struct SuiteAutoFillTests {
         }
     }
 
+    /// The names of AppKit's text content types (`NSTextContentType`), so a scan of the sources tells a content type from
+    /// another `content:` argument (an avatar's).
+    static let appleContentTypes: Set<String> = [
+        "username", "password", "newPassword", "oneTimeCode", "emailAddress", "telephoneNumber", "name", "namePrefix", "givenName",
+        "middleName", "familyName", "nameSuffix", "nickname", "jobTitle", "organizationName", "location", "fullStreetAddress",
+        "streetAddressLine1", "streetAddressLine2", "addressCity", "addressState", "addressCityAndState", "sublocality", "countryName",
+        "postalCode", "URL", "creditCardNumber", "creditCardName", "creditCardExpiration", "creditCardSecurityCode", "creditCardType",
+        "dateTime", "flightNumber", "shipmentTrackingNumber", "birthdate", "cellularEID", "cellularIMEI",
+    ]
+
     /// The content types Fabric's fields declare, read from the sources, so a field of a new type cannot be missed: the
-    /// right-hand sides of `contentType` and of a `content:` argument, and the cases of `SetupField.contentType`.
+    /// right-hand sides of `contentType` and of a `content:` argument, and the cases of `SetupField.contentType`, that
+    /// name one of AppKit's text content types.
     static func declaredContentTypes() throws -> Set<String> {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appending(path: "Sources/FabricUI", directoryHint: .isDirectory)
@@ -77,7 +88,7 @@ struct SuiteAutoFillTests {
                 continue
             }
             for match in text.matches(of: pattern) {
-                if let name = (match.output[1].substring ?? match.output[2].substring).map(String.init) {
+                if let name = (match.output[1].substring ?? match.output[2].substring).map(String.init), appleContentTypes.contains(name) {
                     found.insert(name)
                 }
             }
