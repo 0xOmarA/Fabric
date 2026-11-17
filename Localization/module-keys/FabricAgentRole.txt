@@ -1,0 +1,9 @@
+# The strings FabricAgentRole shows, one key of Localization/en.strings per line, in alphabetical order.
+# scripts/gen-strings.rb writes Sources/FabricAgentRole/Generated/L10n.generated.swift from it with only these keys, so
+# FabricAgentRole does not depend on FabricStrings and a new string for the window does not rebuild it. A key FabricAgentRole uses
+# and does not list fails to compile there ("type 'L10n' has no member ..."): add its line here and run the script.
+a11yCodeBlock
+a11yHiddenSpoiler
+a11yListItem
+a11yQuote
+a11ySpoiler
