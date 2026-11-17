@@ -158,14 +158,22 @@ package final class SearchPanelView: NSView {
         chipRow == nil ? 6 : 0
     }
 
-    /// The scrolled parts' height with their insets.
-    private var partsHeight: CGFloat {
-        parts.reduce(partsInset) { $0 + $1.frame.height } + 6
+    /// The scrolled parts' height with their insets at the panel's `width`: the quick filters wrap onto more lines in a
+    /// narrow panel.
+    private func partsHeight(width: CGFloat) -> CGFloat {
+        parts.reduce(partsInset) { total, part in
+            total + ((part as? SearchPanelChipRow)?.height(forWidth: width) ?? part.frame.height)
+        } + 6
     }
 
-    /// The panel's height: the field's row, its parts up to 480 pt, and the footer.
+    /// The panel's height at `width`: the field's row, its parts up to 480 pt, and the footer.
+    package func contentHeight(width: CGFloat) -> CGFloat {
+        partsTop + min(partsHeight(width: width), SearchSuggestionsView.maximumHeight) + (content.footer ? Self.footerHeight : 0)
+    }
+
+    /// The panel's height at its own width.
     package var contentHeight: CGFloat {
-        partsTop + min(partsHeight, SearchSuggestionsView.maximumHeight) + (content.footer ? Self.footerHeight : 0)
+        contentHeight(width: bounds.width)
     }
 
     /// The narrowest the panel may be for what it shows: the quick-filter row in one line (Slack's panel is about 720 pt
@@ -315,11 +323,12 @@ package final class SearchPanelView: NSView {
         footer.frame = CGRect(x: 0, y: bounds.height - footerHeight, width: bounds.width, height: footerHeight)
         layer?.shadowPath = NSBezierPath(roundedRect: bounds, xRadius: SearchSuggestionsView.radius, yRadius: SearchSuggestionsView.radius).cgPath
         let width = scroller.contentSize.width
-        rowsView.frame = CGRect(x: 0, y: 0, width: width, height: max(partsHeight, scroller.contentSize.height))
+        rowsView.frame = CGRect(x: 0, y: 0, width: width, height: max(partsHeight(width: width), scroller.contentSize.height))
         var y = partsInset
         for part in parts {
-            part.frame = CGRect(x: 0, y: y, width: width, height: part.frame.height)
-            y += part.frame.height
+            let height = (part as? SearchPanelChipRow)?.height(forWidth: width) ?? part.frame.height
+            part.frame = CGRect(x: 0, y: y, width: width, height: height)
+            y += height
         }
         hover.install(on: scroller)
     }
@@ -396,14 +405,33 @@ package final class SearchPanelChipRow: NSView {
         chipViews.reduce(12) { $0 + $1.fittingWidth + 8 } - 8 + 12
     }
 
+    /// The chips' frames in a row `width` wide: in one line where they fit, else wrapped onto the next line, 8 pt apart.
+    func chipFrames(width: CGFloat) -> [CGRect] {
+        var frames: [CGRect] = []
+        var x: CGFloat = 12
+        var y: CGFloat = 8
+        for chip in chipViews {
+            let chipWidth = chip.fittingWidth
+            if x > 12, x + chipWidth > width - 12 {
+                x = 12
+                y += 28 + 8
+            }
+            frames.append(CGRect(x: x, y: y, width: chipWidth, height: 28))
+            x += chipWidth + 8
+        }
+        return frames
+    }
+
+    /// The row's height in a row `width` wide: its lines of chips and 8 pt above and below.
+    func height(forWidth width: CGFloat) -> CGFloat {
+        (chipFrames(width: width).last?.maxY ?? 28) + 8
+    }
+
     /// Places the chips.
     override package func layout() {
         super.layout()
-        var x: CGFloat = 12
-        for chip in chipViews {
-            let width = chip.fittingWidth
-            chip.frame = CGRect(x: x, y: 8, width: width, height: 28)
-            x += width + 8
+        for (chip, frame) in zip(chipViews, chipFrames(width: bounds.width)) {
+            chip.frame = frame
         }
     }
 }

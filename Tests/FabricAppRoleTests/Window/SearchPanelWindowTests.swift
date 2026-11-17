@@ -122,8 +122,9 @@ struct SearchPanelWindowTests {
 
     /// The field and the panel are one surface, as Slack's field grows into its panel (`search/005` to `search/008`):
     /// focused, the field widens and draws as the panel's first row (no fill of its own), inside the panel's frame, and
-    /// the panel is 720 pt wide where the window has room, kept inside the window; closed by Escape, the field is the
-    /// band's again at its own width. Fails if the panel hangs under the field, or the field keeps the row's look after.
+    /// the panel is the field and 12 pt each side, at most 720 pt, and ends before Help (which the toolbar draws over
+    /// the content); closed by Escape, the field is the band's again at its own width. Fails if the panel hangs under the
+    /// field, runs under Help, or the field keeps the row's look after.
     @Test func fieldAndPanelAreOneSurface() async throws {
         // Arrange
         let (open, field) = try await Self.launch()
@@ -135,6 +136,8 @@ struct SearchPanelWindowTests {
         let panel = field.driver.panel
         let host = open.window.shell.field
         let fieldFrame = band.convert(band.bounds, to: host)
+        let help = open.window.toolbar.band.help
+        let helpFrame = help.convert(help.bounds, to: host)
         let shown = (band.drawsAsPanelRow, panel.frame, host.bounds.width)
         await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
         let closed = (band.drawsAsPanelRow, band.frame.width, panel.isHidden)
@@ -144,7 +147,10 @@ struct SearchPanelWindowTests {
         #expect(shown.0)
         #expect(shown.1.contains(fieldFrame), "panel \(shown.1), field \(fieldFrame)")
         #expect(abs(fieldFrame.minY - shown.1.minY - 6) < 0.5, "the field sits in the panel's first row: \(fieldFrame) \(shown.1)")
-        #expect(shown.1.width == min(720, shown.2 - 8 - shown.1.minX), "\(shown.1) in \(shown.2)")
+        #expect(shown.1.width == fieldFrame.width + 24, "\(shown.1), field \(fieldFrame)")
+        let room = helpFrame.minX - ToolbarBandView.searchBeforeHelp + 12 - shown.1.minX
+        #expect(shown.1.width == min(720, room, shown.2 - 8 - shown.1.minX), "Slack's 720 pt where there is room: \(shown.1), room \(room)")
+        #expect(shown.1.maxX <= helpFrame.minX, "Help would draw over the panel: \(shown.1) \(helpFrame)")
         #expect(closed.0 == false && closed.1 == restingWidth && closed.2, "\(closed) resting \(restingWidth)")
     }
 
@@ -292,7 +298,8 @@ struct SearchPanelWindowTests {
     }
 
     /// M17, the owner's report: one letter typed asks no message previews and shows no message rows, while three letters
-    /// do. Fails if a letter reaches the message feed or a message row shows for it.
+    /// do, each a bordered, rounded card as Slack's recent messages are (`search/008`). Fails if a letter reaches the
+    /// message feed, a message row shows for it, or a preview is drawn as a plain row.
     @Test func oneLetterShowsNoMessageRows() async throws {
         // Arrange
         let feed = CountingPreviews()
@@ -304,6 +311,8 @@ struct SearchPanelWindowTests {
         let one = (feed.asked, field.driver.panel.headerViews.map(\.header))
         await Self.type("mes", open, field)
         let three = (feed.asked, field.driver.panel.headerViews.map(\.header))
+        let card = field.driver.panel.rowViews.first { if case .message = $0.row { true } else { false } }?.card
+        let drawn = (card?.isHidden, card?.layer?.borderWidth, card?.layer?.cornerRadius)
         await open.close()
 
         // Assert
@@ -311,6 +320,7 @@ struct SearchPanelWindowTests {
         #expect(!one.1.contains(.messages))
         #expect(three.0 == ["mes"])
         #expect(three.1.contains(.messages))
+        #expect(drawn.0 == false && drawn.1 == 1 && drawn.2 == 8, "a message preview is a bordered, rounded card: \(drawn)")
     }
 
     /// ⌥⌘F (Find in Conversation) writes `in:` and the open conversation at the start of the field, a space and the caret

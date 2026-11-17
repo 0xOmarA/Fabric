@@ -750,19 +750,22 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         let resting = field.convert(field.bounds, to: host)
         let leading = max(resting.minX - Self.rowInset, 8)
-        let width = max(min(panel.neededWidth, host.bounds.width - 8 - leading), resting.width + 2 * Self.rowInset)
-        if band?.expandedSearchWidth != width - 2 * Self.rowInset {
-            band?.expandedSearchWidth = width - 2 * Self.rowInset
+        let wanted = max(min(panel.neededWidth, host.bounds.width - 8 - leading), resting.width + 2 * Self.rowInset)
+        if band?.expandedSearchWidth != wanted - 2 * Self.rowInset {
+            band?.expandedSearchWidth = wanted - 2 * Self.rowInset
             band?.layoutSubtreeIfNeeded()
         }
         row?.drawsAsPanelRow = true
         let grown = field.convert(field.bounds, to: host)
+        // The band stops the grown field before Help, which the toolbar draws over the content: the panel ends 12 pt
+        // after the field, so Help never sits on the panel's first row in a narrow window.
+        let width = min(grown.width + 2 * Self.rowInset, host.bounds.width - 8 - leading)
         if !Self.standsFrontmost(panel, in: host) {
             host.addSubview(panel, positioned: .above, relativeTo: nil)
         }
         let top = host.isFlipped ? max(grown.minY - Self.rowInset / 2, 0) : grown.maxY + Self.rowInset / 2
         panel.fieldRowHeight = grown.height + Self.rowInset
-        let height = panel.contentHeight
+        let height = panel.contentHeight(width: width)
         let y = host.isFlipped ? top : top - height
         panel.frame = CGRect(x: leading, y: y, width: width, height: height)
         panel.layoutSubtreeIfNeeded()
@@ -785,8 +788,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// The panel's frame in `host` for a field at `field`: its leading edge on the field's, 6 pt below it, as wide as the
     /// field but at least 560 pt, kept 8 pt inside the host.
-    package static func frame(of field: CGRect, height: CGFloat, in host: NSView, minimumWidth: CGFloat = SearchSuggestionsView.minimumWidth) -> CGRect {
-        let width = min(max(field.width, minimumWidth), max(host.bounds.width - 16, 0))
+    package static func frame(of field: CGRect, height: CGFloat, in host: NSView) -> CGRect {
+        let width = min(max(field.width, SearchSuggestionsView.minimumWidth), max(host.bounds.width - 16, 0))
         let x = min(max(field.minX, 8), max(host.bounds.width - 8 - width, 8))
         let y = host.isFlipped ? field.maxY + SearchSuggestionsView.gap : field.minY - SearchSuggestionsView.gap - height
         return CGRect(x: x, y: y, width: width, height: height)
