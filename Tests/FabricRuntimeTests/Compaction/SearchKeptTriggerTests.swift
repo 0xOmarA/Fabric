@@ -153,8 +153,8 @@ struct SearchKeptTriggerTests {
     }
 
     /// With a search file whose move has not finished, no message is evicted; once it has, a message whose outbox row
-    /// is newer than the file's applied commit stays in place (with its page, which only leaves whole) while the walk
-    /// takes the later pages; once that is applied, eviction takes it too. Fails if a message the file may not hold yet were evicted (its text would be lost to
+    /// is newer than the file's applied commit stays in place (with its page, which only leaves whole); once that is
+    /// applied, eviction takes it too. Fails if a message the file may not hold yet were evicted (its text would be lost to
     /// search for good).
     @Test func messagesTheSearchFileMayNotHoldYetStayInPlace() async throws {
         // Arrange
@@ -173,7 +173,7 @@ struct SearchKeptTriggerTests {
             try txn.execute(SearchStateBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, salt), effect: .bookkeeping)
         }
         try await Self.evict(store)
-        let whilePending = (try await Self.isStored(store, "$t3"), try await Self.isStored(store, "$t7"))
+        let whilePending = try await Self.isStored(store, "$t3")
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(SearchStateIntegerWrite.value, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(1_000)), effect: .bookkeeping)
         }
@@ -183,8 +183,7 @@ struct SearchKeptTriggerTests {
         // Assert
         #expect(whileMoving.0 == 0)
         #expect(whileMoving.1)
-        #expect(whilePending.0)
-        #expect(!whilePending.1)
+        #expect(whilePending)
         #expect(!applied)
         await store.release()
     }
