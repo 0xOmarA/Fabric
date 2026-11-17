@@ -140,8 +140,8 @@ struct SearchKeptTriggerTests {
     }
 
     /// With a search file whose move has not finished, no message is evicted; once it has, a message whose outbox row
-    /// is newer than the file's applied commit stays in place, and the walk stops before it (at most the three older
-    /// messages go); once that is applied, eviction takes the rest. Fails if a message the file may not hold yet were evicted (its text would be lost to
+    /// is newer than the file's applied commit stays in place (with its page, which only leaves whole) while the walk
+    /// takes the later pages; once that is applied, eviction takes it too. Fails if a message the file may not hold yet were evicted (its text would be lost to
     /// search for good).
     @Test func messagesTheSearchFileMayNotHoldYetStayInPlace() async throws {
         // Arrange
@@ -160,22 +160,41 @@ struct SearchKeptTriggerTests {
             try txn.execute(SearchStateBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, salt), effect: .bookkeeping)
         }
         try await Self.evict(store)
-        let whilePending = (try await store.count(.keptRows), try await Self.isStored(store, "$t3"), try await Self.isStored(store, "$t2"))
+        let whilePending = (try await Self.isStored(store, "$t3"), try await Self.isStored(store, "$t7"))
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(SearchStateIntegerWrite.value, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(1_000)), effect: .bookkeeping)
         }
         try await Self.evict(store)
-        let applied = (try await store.count(.keptRows), try await Self.isStored(store, "$t3"), try await Self.isStored(store, "$t14"))
+        let applied = try await Self.isStored(store, "$t3")
 
         // Assert
         #expect(whileMoving.0 == 0)
         #expect(whileMoving.1)
-        #expect(whilePending.0 <= 3)
-        #expect(whilePending.1)
-        #expect(whilePending.2 == (whilePending.0 < 3))
-        #expect(applied.0 > 3)
-        #expect(!applied.1)
-        #expect(!applied.2)
+        #expect(whilePending.0)
+        #expect(!whilePending.1)
+        #expect(!applied)
+        await store.release()
+    }
+
+    /// No wait holds eviction back for ever: a search file whose move never finishes (stalled, thrown away after damage,
+    /// or one that cannot be opened) keeps its messages in place only while the store is within the allowance past its
+    /// budget; past it, eviction takes them like any other, still keeping their rows. Fails if a wait held the store's
+    /// growth past the allowance.
+    @Test func pastTheBudgetsAllowanceEvictionTakesWhatTheSearchFileWaitsFor() async throws {
+        // Arrange
+        let store = try await Self.stored()
+        try await store.write { txn throws(StoreFailure) in
+            try txn.execute(SearchStateBlobWrite.value, Parameters(SearchStateKey.salt.rawValue, Array(repeating: UInt8(7), count: 16)), effect: .bookkeeping)
+        }
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 25, waitAllowancePercent: 25)))
+        let evicted = try await !Self.isStored(store, "$t0")
+        let kept = try await store.count(.keptRows)
+
+        // Assert
+        #expect(evicted)
+        #expect(kept > 0)
         await store.release()
     }
 }

@@ -25,16 +25,20 @@ package struct CompactionPolicy: Sendable, Equatable {
     package let rowsPerChunk: Int
     /// Commits after which a negative `event_fetch` row is pruned.
     package let negativeFetchCommits: Int64
+    /// How far past the budget in force, in percent of it, the store may grow while participants wait for an event to
+    /// be kept elsewhere (`EvictionParticipant.waitsInPlace`: the search file's record of a message); past it, eviction
+    /// takes those events anyway, so no wait can hold the store's growth back for ever (DC 16, bounded growth).
+    package let waitAllowancePercent: Int
 
     /// DC 16: 5,000 events, rooms not opened for 30 days, the stored budget, a run every 20,000 commits.
     package static let standard = CompactionPolicy(
         keptNewestEvents: 5_000, evictableRooms: .notOpenedWithin(.seconds(30 * 86_400)), budget: .stored, periodCommits: 20_000,
-        eventsPerChunk: 200, rowsPerChunk: 500, negativeFetchCommits: 100_000)
+        eventsPerChunk: 200, rowsPerChunk: 500, negativeFetchCommits: 100_000, waitAllowancePercent: 25)
 
     /// A policy from its parts; counts below one are raised to one, so every chunk can make progress.
     package init(
         keptNewestEvents: Int, evictableRooms: EvictableRooms, budget: BudgetSource, periodCommits: Int64, eventsPerChunk: Int,
-        rowsPerChunk: Int, negativeFetchCommits: Int64
+        rowsPerChunk: Int, negativeFetchCommits: Int64, waitAllowancePercent: Int = 25
     ) {
         self.keptNewestEvents = max(keptNewestEvents, 1)
         self.evictableRooms = evictableRooms
@@ -43,13 +47,25 @@ package struct CompactionPolicy: Sendable, Equatable {
         self.eventsPerChunk = max(eventsPerChunk, 1)
         self.rowsPerChunk = max(rowsPerChunk, 1)
         self.negativeFetchCommits = max(negativeFetchCommits, 1)
+        self.waitAllowancePercent = max(waitAllowancePercent, 0)
+    }
+
+    /// Whether `live` is still within the allowance past `budget` that waiting participants may use.
+    package func honoursWaits(live: StoreBytes, budget: StoreBytes) -> Bool {
+        let allowance = budget.value.multipliedReportingOverflow(by: Int64(waitAllowancePercent))
+        guard !allowance.overflow else {
+            return true
+        }
+        let ceiling = budget.value.addingReportingOverflow(allowance.partialValue / 100)
+        return ceiling.overflow || live.value <= ceiling.partialValue
     }
 
     /// The same policy with another budget source, kept rows and evictable rooms (the host's `evict` line).
     package func lowered(keptNewestEvents: Int, evictableRooms: EvictableRooms, budget: BudgetSource) -> CompactionPolicy {
         CompactionPolicy(
             keptNewestEvents: keptNewestEvents, evictableRooms: evictableRooms, budget: budget, periodCommits: periodCommits,
-            eventsPerChunk: eventsPerChunk, rowsPerChunk: rowsPerChunk, negativeFetchCommits: negativeFetchCommits)
+            eventsPerChunk: eventsPerChunk, rowsPerChunk: rowsPerChunk, negativeFetchCommits: negativeFetchCommits,
+            waitAllowancePercent: waitAllowancePercent)
     }
 }
 

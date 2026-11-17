@@ -222,8 +222,13 @@ package struct CompactionJob: DeferredJob {
     /// with its walk's cursor kept, so the next chunk reads on past them instead of giving the room up.
     private func evictionChunk(progress: inout RunProgress, in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
         let record = try CompactionRecord.read(in: txn)
-        guard try StoreSpace.measure(in: txn).live > budget(of: record) else {
+        let live = try StoreSpace.measure(in: txn).live
+        guard live > budget(of: record) else {
             return .finished
+        }
+        let honoursWaits = policy.honoursWaits(live: live, budget: budget(of: record))
+        if !honoursWaits {
+            Log.sync.notice("compaction evicts events participants wait for: the store is past its budget's allowance")
         }
         let cutoff: Int64
         switch policy.evictableRooms {
@@ -243,7 +248,7 @@ package struct CompactionJob: DeferredJob {
                 return .scanned
             }
             examined += 1
-            let eviction = RoomEviction(room: room, account: account, policy: policy, participants: participants)
+            let eviction = RoomEviction(room: room, account: account, policy: policy, participants: participants, honoursWaits: honoursWaits)
             switch try eviction.run(resuming: progress.walks[room.nid], in: &txn) {
             case .evicted(let summary, let cursor):
                 progress.walks[room.nid] = cursor

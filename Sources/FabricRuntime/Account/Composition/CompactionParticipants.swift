@@ -36,9 +36,10 @@ package struct SearchEvictionParticipant: EvictionParticipant {
     /// The participant.
     package init() {}
 
-    /// Holds in place the messages the search file may not hold yet: while its move has not finished, or while an
-    /// outbox row for one is newer than the file's applied commit (DC 3.6 "search_kept", `SearchKeptTrigger`).
-    package func heldInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+    /// Waits for the messages the search file may not hold yet: while its move has not finished, or while an outbox
+    /// row for one is newer than the file's applied commit (DC 3.6 "search_kept", `SearchKeptTrigger`); the walk keeps
+    /// them only while the store is within the policy's allowance past its budget.
+    package func waitsInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Set<EventNid>
     {
         try SearchKeptTrigger.held(among: events, in: txn)

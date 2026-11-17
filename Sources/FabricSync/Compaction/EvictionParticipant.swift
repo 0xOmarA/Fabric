@@ -25,6 +25,12 @@ package protocol EvictionParticipant: Sendable {
     func heldInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Set<EventNid>
 
+    /// The events among `events` this participant would keep in place until something it waits for has happened
+    /// (FabricSearch: the search file holding the message's record). Unlike `heldInPlace`, a wait gives way: the walk
+    /// keeps these events only while the store is within `CompactionPolicy.waitAllowancePercent` past its budget.
+    func waitsInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> Set<EventNid>
+
     /// The events among `events` whose `event` row this participant still reads (a call's invite): such an event
     /// leaves the timeline with its range but keeps its row and everything derived from it.
     func pinnedRows(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
@@ -72,6 +78,13 @@ extension EvictionParticipant {
 
     /// Holds nothing in place.
     package func heldInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> Set<EventNid>
+    {
+        []
+    }
+
+    /// Waits for nothing.
+    package func waitsInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Set<EventNid>
     {
         []
