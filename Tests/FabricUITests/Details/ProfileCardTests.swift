@@ -10,7 +10,7 @@ struct ProfileCardTests {
     /// A card of Zoe, online, with a status, a local time and Message.
     static func card() -> ProfileCardController {
         let content = ProfileCardContent(
-            name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .defaultAvatar(userID: "@zoe:example.org"), isVerified: false, presence: .online,
+            name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .person("@zoe:example.org"), isVerified: false, presence: .online,
             status: "In a meeting", localTime: "11:23 PM", offersMessage: true)
         return ProfileCardController(content: content) { _ in }
     }
@@ -55,7 +55,7 @@ struct ProfileCardTests {
         card.show(photo: image)
 
         // Assert
-        #expect(before == .defaultAvatar(userID: "@zoe:example.org"))
+        #expect(before == .person("@zoe:example.org"))
         #expect(card.photo == .photo(image))
     }
 
@@ -65,7 +65,7 @@ struct ProfileCardTests {
         // Arrange
         let own = ProfileCardController(
             content: ProfileCardContent(
-                name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .defaultAvatar(userID: "@zoe:example.org"), isVerified: false, presence: nil,
+                name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .person("@zoe:example.org"), isVerified: false, presence: nil,
                 status: nil, localTime: nil, offersMessage: false, isYou: true)
         ) { _ in }
         let other = Self.card()
@@ -92,7 +92,7 @@ struct ProfileCardTests {
         func card(_ presence: PresenceMark?, isYou: Bool = false) -> ProfileCardController {
             ProfileCardController(
                 content: ProfileCardContent(
-                    name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .defaultAvatar(userID: "@zoe:example.org"), isVerified: false,
+                    name: "Zoe Maxwell", userID: "@zoe:example.org", avatar: .person("@zoe:example.org"), isVerified: false,
                     presence: presence, status: nil, localTime: nil, offersMessage: !isYou, isYou: isYou)
             ) { _ in }
         }

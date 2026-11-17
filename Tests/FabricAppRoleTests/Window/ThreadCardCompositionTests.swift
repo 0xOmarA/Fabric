@@ -151,7 +151,7 @@ struct ThreadCardCompositionTests {
     /// while the room's kind is not known yet.
     @Test func threadKindFollowsTheConversationHeader() {
         // Arrange
-        let headers: [HeaderKind?] = [.publicRoom, .privateRoom, .person(.defaultAvatar(userID: "@ava:fabric.test")), nil]
+        let headers: [HeaderKind?] = [.publicRoom, .privateRoom, .person(.person("@ava:fabric.test")), nil]
 
         // Act
         let kinds = headers.map { MainWindowController.threadKind($0) }

@@ -95,7 +95,7 @@ extension TimelineViewController {
             statistics.olderRequests += 1
             model.loadOlder()
         }
-        if table.bounds.height - viewport.maxY < distance, newerAsked != asked {
+        if table.rowsHeight - viewport.maxY < distance, newerAsked != asked {
             newerAsked = asked
             model.loadNewer()
         }
@@ -285,7 +285,7 @@ extension TimelineViewController: TimelineRowHandling {
             }
             model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

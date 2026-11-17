@@ -60,9 +60,9 @@ struct RoomListAvatarTests {
         }
 
         // Assert
-        #expect(shown[0] == .defaultAvatar(userID: ava.rawValue))
-        #expect(shown[1] == .defaultAvatar(userID: ava.rawValue))
-        #expect(shown[2] == .defaultAvatar(userID: "!dm-new:example.org"))
+        #expect(shown[0] == .defaultAvatar(userID: ava))
+        #expect(shown[1] == .defaultAvatar(userID: ava))
+        #expect(shown[2] == .person("!dm-new:example.org"))
         #expect(shown[3] == .roomMonogram(roomID: "!design:example.org", name: "Room"))
     }
 

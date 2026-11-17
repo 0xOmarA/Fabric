@@ -248,13 +248,26 @@ nonisolated struct RoomReader {
                 case .settling: nil
                 }
             }
+        // Whose conversation it is, by the one rule the sidebar, the header and the intro follow (`ConversationFaces`), so a
+        // conversation is drawn the same in search as in the sidebar; with that person's photo.
         let mark: SearchRoomMark
+        var photo: MxcUri?
         if summary?.kind == .space {
             mark = .space
-        } else if summary?.directness == .direct, let peer = header.joinedMembers.first(where: { $0 != account }) {
-            mark = .person(peer)
         } else {
-            mark = header.access == .anyone ? .publicRoom : .privateRoom
+            let face = try summary.map { record throws(StoreFailure) in try ConversationFaces.face(of: room, own: account, summary: record, in: snapshot) } ?? .room
+            switch face {
+            case .person(let person):
+                mark = .person(person)
+                photo = try ConversationMenuReads.memberProfile(of: person, in: room, in: snapshot).avatar
+            case .group(let lead, _):
+                mark = .group(lead)
+                photo = try ConversationMenuReads.memberProfile(of: lead, in: room, in: snapshot).avatar
+            case .personNotKnown:
+                mark = .personNotKnown
+            case .room:
+                mark = header.access == .anyone ? .publicRoom : .privateRoom
+            }
         }
         let line: SearchConversationLine
         if membership == .invited {
@@ -266,7 +279,7 @@ nonisolated struct RoomReader {
         } else {
             line = .members(members)
         }
-        return SearchConversation(room: room, name: name, mark: mark, line: line, membership: membership, encrypted: encrypted)
+        return SearchConversation(room: room, name: name, mark: mark, line: line, membership: membership, encrypted: encrypted, photo: photo)
     }
 
     /// Whether any joined room of the account is encrypted.

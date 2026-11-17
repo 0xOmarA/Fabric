@@ -31,4 +31,19 @@ struct UndecryptableRemediesTests {
             #expect(remedies == expected, "\(identity), \(recovery)")
         }
     }
+
+    /// A Mac that holds every key of the account's storage gains nothing from the recovery key; one that lacks the
+    /// backup's key does.
+    @Test func theRecoveryKeyIsARemedyOnlyWhereThisMacLacksKeys() {
+        // Arrange
+        let configured = SecretStorageState.loaded(.configured)
+
+        // Act
+        let holding = MainWindowController.remedies(identity: .verified, recovery: configured, keys: .consistent)
+        let lacking = MainWindowController.remedies(identity: .verified, recovery: configured, keys: .backupKeyNotHeld)
+
+        // Assert
+        #expect(holding == UndecryptableRemedies(thisMac: .verified, keyStorage: false))
+        #expect(lacking == UndecryptableRemedies(thisMac: .verified, keyStorage: true))
+    }
 }
