@@ -113,22 +113,25 @@ struct TranscriptFootCompositionTests {
         return #"{"start":"p\#(index)","chunk":[\#(events.joined(separator: ","))]\#(end)}"#
     }
 
-    /// The window over the report's conversation whose gap above is filled by four pages of 81, 50, 50 and 50 events,
-    /// as the owner's opening placed them (16:35:56 to 16:35:57): mostly people joining, which fold into a line or two,
-    /// so each page leaves the gap near what shows and the next is asked for at once; the newest page's joins come just
-    /// before the folded joins the live part starts with.
-    static func launchWithFourPages() async throws -> OpenWindow {
-        let firstLive: Int64 = 1_699_700_000_000
+    /// The four history pages of the owner's opening (16:35:56 to 16:35:57): 81, 50, 50 and 50 events, mostly people
+    /// joining, which fold into a line or two, so each page leaves the gap near what shows and the next is asked for at
+    /// once; the newest page's joins come just before the folded joins the live part starts with, and the last page
+    /// reaches the room's start.
+    static func fourPages() -> [String] {
+        var before: Int64 = 1_699_700_000_000
+        return [81, 50, 50, 50].enumerated().map { index, count in
+            let joins = index == 0 ? 75 : 46
+            defer { before -= Int64(joins) * 60_000 + Int64(count - joins) * 3_600_000 }
+            return Self.page(index, count: count, joins: joins, before: before, next: index < 3 ? "p\(index + 1)" : nil)
+        }
+    }
+
+    /// The window over the report's conversation, shown at its end after another conversation, with its gap above and
+    /// no answer to any `/messages` request yet: the wire holds each one until the test answers it.
+    static func launchWithAGapAbove() async throws -> OpenWindow {
         let open = try await OpenWindow.launch(rooms: 2, messages: 30) { scene, account in
             try await scene.sync(try Self.live(), in: account.key, history: .gapAbove("p0"))
             scene.transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: #"{"next_batch":"s-foot"}"#)
-            var before = firstLive
-            for (index, count) in [81, 50, 50, 50].enumerated() {
-                let joins = index == 0 ? 75 : 46
-                scene.transport.answerOnce(.get, Self.messagesPath, status: 200, body: Self.page(index, count: count, joins: joins, before: before, next: index < 3 ? "p\(index + 1)" : nil))
-                before -= Int64(joins) * 60_000 + Int64(count - joins) * 3_600_000
-            }
-            scene.transport.answer(.get, Self.messagesPath, status: 200, body: #"{"start":"p4","chunk":[]}"#)
         }
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[1])
@@ -149,19 +152,26 @@ struct TranscriptFootCompositionTests {
         return found
     }
 
-    /// The owner's opening: the conversation shows at its end while four history pages land above what shows. Every
-    /// row view stays on its row, and the newest message's view ends where the transcript ends, so nothing of it lies
-    /// below the end a scroll can reach.
+    /// The owner's opening: the conversation shows at its end while four history pages land above what shows, one
+    /// after another, each asked for by the list itself as the one before is placed. The order is forced on the wire:
+    /// the test waits for the list's next `/messages` request, answers it with the next page, and waits for that page's
+    /// messages to show before the next. Every row view stays on its row, and the newest message's view ends where the
+    /// transcript ends, so nothing of it lies below the end a scroll can reach.
     @Test func fourHistoryPagesLandingAboveKeepEveryRowInPlace() async throws {
         // Arrange
-        let open = try await Self.launchWithFourPages()
+        let open = try await Self.launchWithAGapAbove()
         let timeline = open.window.timeline
+        let shows = { (page: Int) in timeline.displayed.contains { "\($0.id)".contains("$p\(page)m") } }
 
         // Act
-        let pages = { (0..<4).map { page in timeline.displayed.contains { "\($0.id)".contains("$p\(page)m") } } }
-        await open.scene.settle { timeline.gapRequestsInFlight == 0 && pages().allSatisfy(\.self) }
+        for (index, page) in Self.fourPages().enumerated() {
+            await open.scene.transport.waitForRequests(index + 1, .get, prefix: Self.messagesPath)
+            open.scene.transport.answerOnce(.get, Self.messagesPath, status: 200, body: page)
+            await open.scene.settle { shows(index) }
+        }
         open.window.window?.contentView?.layoutSubtreeIfNeeded()
-        let placed = pages()
+        let placed = (0..<4).map(shows)
+        let asked = open.scene.transport.requests(.get, Self.messagesPath).count
         let misplaced = Self.misplaced(in: timeline)
         let last = timeline.table.numberOfRows - 1
         let newest = timeline.table.rowView(atRow: last, makeIfNecessary: false)?.frame
@@ -171,6 +181,7 @@ struct TranscriptFootCompositionTests {
 
         // Assert
         #expect(placed == [true, true, true, true], "every page was placed: \(placed)")
+        #expect(asked == 4, "the list asked for the four pages, one each: \(asked)")
         #expect(misplaced.isEmpty, "row views off their rows: \(misplaced.prefix(4))")
         #expect(newest?.maxY == tableEnd)
         #expect(viewportEnd == tableEnd)

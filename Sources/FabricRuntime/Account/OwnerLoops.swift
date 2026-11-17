@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricE2EE
 package import FabricNotify
 package import FabricStore
@@ -336,5 +336,37 @@ package struct BootstrapLoop: SupervisedLoop {
             return true
         }
         return false
+    }
+}
+
+/// The cleanup pass of the account's staged media as a supervised loop (DC 12.5): a pass after the lease's first import
+/// pass, so what an earlier process left (a send cancelled just before a quit, a file staged by a process killed before
+/// its inbox commit) goes at launch, then after every change to the outgoing work, and once a file nothing claimed is
+/// an hour old; an idle account with no such file leaves no timer.
+package struct StagedMediaSweepLoop: SupervisedLoop {
+    /// `stagedMediaSweep`.
+    package static let name = LoopName("stagedMediaSweep")
+
+    /// The lease's sweep.
+    private let sweep: StagedMediaSweep
+    /// The lease's change feed.
+    private let feed: ChangeFeed
+    /// The importer's pass ends; generation 0 until the lease's first pass ended.
+    private let imports: WakeSignal
+    /// The clocks.
+    private let time: TimeSource
+
+    /// A loop over `sweep`, woken by `feed`, starting after the first of `imports`.
+    package init(sweep: StagedMediaSweep, feed: ChangeFeed, imports: WakeSignal, time: TimeSource) {
+        self.sweep = sweep
+        self.feed = feed
+        self.imports = imports
+        self.time = time
+    }
+
+    /// Sweeps until cancelled.
+    package func run(liveness: LivenessReporter) async throws(LoopExit) {
+        liveness.progressed()
+        await sweep.follow(feed: feed, firstImport: imports, since: 0, time: time)
     }
 }

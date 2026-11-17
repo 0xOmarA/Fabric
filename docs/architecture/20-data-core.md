@@ -3722,9 +3722,22 @@ event's (C94). DC's steps:
 ciphertext into its cache without a plaintext copy (16).
 
 The target room is captured in the command at creation, never read from
-navigation state (C33). Cancel at any step deletes the intent, the `outgoing`
-row and the staged files in one transaction (staged file deletion after commit
-by a cleanup pass keyed on rows that no longer exist).
+navigation state (C33). Cancel at any step deletes the intent and the
+`outgoing` row in one transaction; the staged files go after that commit, in
+the next pass of `StagedMediaSweep`, an owner loop (`StagedMediaSweepLoop`)
+that runs after the lease's first import pass and after every change to the
+outgoing work; it sleeps on a clock only while a file nothing claimed yet (or a
+partial one) is younger than an hour, until the first of them is that old, so
+an idle account with nothing to age leaves no timer. It judges only the staging writer's names (32
+hexadecimal digits, and `.<name>.partial`); every pass sets the modification
+date of each file a live send, room photo or hold refers to to the start of
+1970, so a file with that mark and no live reference had its send end
+(cancelled, dismissed, a hold whose window ended) and goes at once, in this
+process or after a kill at the next launch. A file without the mark was never
+seen referred to (its command may still be on its way from the preparer or
+the agent's file intake to the inbox): it goes only once it is an hour old and
+the inbox holds no command, and its key never reached the store. A partial
+file goes once it is an hour old.
 
 ### 12.6 Reconciliation
 
@@ -4275,7 +4288,7 @@ EI owns binding, rollback and copy detection (backbone 10.1). DC provides:
 | Intents | Succeeded intents deleted when recorded (backbone 4.2); failed and parked ones remain until the user acts. |
 | `event_fetch` | Negative rows older than 100,000 commits deleted. |
 | `space_hierarchy_cache` | Pages of spaces no longer joined (the account left or was banned) deleted; pages of spaces never joined (unjoined intermediates, a previewed or invited space, 9.6) stay, since the cache exists for them. |
-| Staging files | Staged media is ciphertext under random names (12.5); no plaintext staged file exists to delete (`decryptForUpload`'s temporary plaintext lives outside `staging/` and ends with its step). A cancelled or failed send's files are deleted with its intent. A succeeded send's staged ciphertext stays until the app's media repository has imported it into its cache (`OutgoingMediaReader.markImported`, ES 1.5.7) or 10,000 commits have passed, whichever comes first. Spilled bodies live under `staging/spill/` with one fixed name per concurrent reader (`sync.json`, `bootstrap.json`, `intent-<intent id>.json`), overwritten by a retry, so a crash loop on a large catch-up keeps one file, not one per attempt (attack R2-INTEGRITY-15). They are process scratch that no committed row depends on: every reader refetches when its file is missing (6.3, 6.5, 6.9), so `LeaseAcquirer` empties the directory at every acquisition, and each file is also deleted after the commit that consumed it (the final segment, the chunk's last part, the intent's last `applyState` chunk or its terminal transaction), so an owner that runs for weeks keeps no file of a finished repair (backbone 2.1; attacks R3-INTEGRITY-06, R3-PERFORMANCE-03, R3-PERFORMANCE-07). |
+| Staging files | Staged media is ciphertext under random names (12.5); no plaintext staged file exists to delete (`decryptForUpload`'s temporary plaintext lives outside `staging/` and ends with its step). A cancelled or dismissed send's files are deleted by the next pass of `StagedMediaSweep` after its intent's deletion committed (12.5); a failed send keeps them until the user dismisses it, for Try Again. A succeeded send's staged ciphertext stays until the app's media repository has imported it into its cache (`OutgoingMediaReader.markImported`, ES 1.5.7) or 10,000 commits have passed, whichever comes first, and the next pass deletes it once its hold ended. Spilled bodies live under `staging/spill/` with one fixed name per concurrent reader (`sync.json`, `bootstrap.json`, `intent-<intent id>.json`), overwritten by a retry, so a crash loop on a large catch-up keeps one file, not one per attempt (attack R2-INTEGRITY-15). They are process scratch that no committed row depends on: every reader refetches when its file is missing (6.3, 6.5, 6.9), so `LeaseAcquirer` empties the directory at every acquisition, and each file is also deleted after the commit that consumed it (the final segment, the chunk's last part, the intent's last `applyState` chunk or its terminal transaction), so an owner that runs for weeks keeps no file of a finished repair (backbone 2.1; attacks R3-INTEGRITY-06, R3-PERFORMANCE-03, R3-PERFORMANCE-07). |
 | WAL | `journal_size_limit` 64 MB; commits never checkpoint (`wal_autocheckpoint = 0`); each writer's `BackgroundCheckpointer` runs a `PASSIVE` pass on its own connection between transactions once the log holds 4,000 frames (2.1); the compaction job runs `wal_checkpoint(TRUNCATE)` on a separate connection with `busy_timeout = 0` and records `checkpointDeferred` when any reader in any process holds the WAL, retried at its next run; never on a timer (attack R1-IC-13, backbone 9.1 agent idle rule). |
 | Free pages | `PRAGMA incremental_vacuum(2000)` per compaction chunk when the freelist exceeds 10% of pages. |
 | FTS segments | `'merge'` chunks when idle (14.4). |
