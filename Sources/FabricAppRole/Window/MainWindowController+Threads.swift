@@ -102,7 +102,7 @@ extension MainWindowController {
         let record = NavigationRecord.event(account, room, event)
         let ticket = startNavigation()
         if case .thread(let root) = thread {
-            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket)
+            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket, flash: true)
             return
         }
         tasks.spawn { [weak self] in
