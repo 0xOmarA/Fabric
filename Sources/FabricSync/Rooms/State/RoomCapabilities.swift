@@ -277,7 +277,6 @@ package struct RoomPowerFacts: Sendable, Equatable {
     }
 }
 
-/// The account's own membership as the capabilities read it.
 /// Whether a room was upgraded into another (its `m.room.tombstone` names a replacement room the store holds as valid).
 package enum RoomUpgradeFact: Sendable, Equatable {
     /// It was not, or no tombstone is held.
@@ -286,6 +285,7 @@ package enum RoomUpgradeFact: Sendable, Equatable {
     case upgraded
 }
 
+/// The account's own membership as the capabilities read it.
 package enum CapabilityMembership: Sendable, Equatable {
     /// Joined: the questions read the power levels.
     case joined
