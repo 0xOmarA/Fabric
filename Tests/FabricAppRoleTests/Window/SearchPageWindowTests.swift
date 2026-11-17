@@ -74,6 +74,40 @@ struct SearchPageWindowTests {
         #expect(field == "message is:thread")
     }
 
+    /// Mistake: ⌘G and ⇧⌘G taken by the focused composer, or stepping the wrong way (S20, O11): with focus in the
+    /// composer, ⌘G chooses the first result and then the next, ⇧⌘G the previous, each shown beside the results.
+    @Test func commandGStepsTheResultsFromTheComposer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        try await open.showRoomWithRows(open.rooms[0])
+        let page = try await Self.usePage(in: open, query: "message")
+        let composer = try #require(controller.pane.composer?.textView)
+        window.makeFirstResponder(composer)
+        let next = try #require(ConversationMenuTests.key("g", [.command], in: window))
+        let previous = try #require(ConversationMenuTests.key("g", [.command, .shift], in: window))
+        let events = page.cards.prefix(2).map(\.result.record.event)
+
+        // Act
+        var chosen: [EventId?] = []
+        var taken: [Bool] = []
+        for event in [next, next, previous] {
+            var answered = false
+            await open.scene.settled { answered = window.performKeyEquivalent(with: event) }
+            taken.append(answered)
+            chosen.append(page.chosen)
+        }
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(taken == [true, true, true])
+        #expect(chosen == [events[0], events[1], events[0]])
+        #expect(shown == page.cards.first?.result.record.room)
+    }
+
     // MARK: Support
 
     /// Puts the new page in `open`'s window over the messages its store holds and searches `query` from the field.

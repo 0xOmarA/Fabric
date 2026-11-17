@@ -40,6 +40,23 @@ extension MainWindowController {
         search.presenter.host.show(page)
     }
 
+    /// ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous): while the new results page is open they choose the next and
+    /// the previous result from anywhere in the window (S20, O11), the composer and the transcript included, so the
+    /// window answers them before a focused text view can take them; with the page closed they go to the menus as before.
+    func stepSearchResults(_ event: NSEvent) -> KeyEquivalentAnswer {
+        guard let search, search.isOpen, let page = search.page, event.type == .keyDown,
+            event.charactersIgnoringModifiers?.lowercased() == "g"
+        else {
+            return .notHandled
+        }
+        switch event.modifierFlags.intersection([.command, .option, .control, .shift]) {
+        case [.command]: page.step(1)
+        case [.command, .shift]: page.step(-1)
+        default: return .notHandled
+        }
+        return .handled
+    }
+
     /// Where a message hit opens: its conversation at the event, in its thread for a reply.
     static func destination(of result: SearchMessageResult, account: AccountKey) -> Destination {
         .event(account, result.record.room, result.record.event, result.record.thread)
