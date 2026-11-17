@@ -314,6 +314,9 @@ final class SendRig {
             try await storeSentMessage()
             queue.clear()
             try await queueMoment("queue read, window held", held: true, expect: { true }, "")
+            // Another read of the queue before the window's read lands (any change to the queue, a trust change): the
+            // placed send is still listed once.
+            try await queueMoment("queue read again, window held", held: true, expect: { true }, "")
             gate.open()
             await eventMoment("window read")
         }
