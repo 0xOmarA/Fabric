@@ -52,7 +52,7 @@ struct MediaViewerWindowTests {
     }
 
     /// More's Open in Preview hands Preview a copy of the original named as Save… names it, with the received-file mark,
-    /// in the account's private temporary area; the copy stays while Fabric runs, since Preview reads it, and is deleted
+    /// `0600` in a `0700` folder of the account's private temporary area; the copy stays while Fabric runs, since Preview reads it, and is deleted
     /// when the account's media close at quit. No app of this Mac starts: the window's opener is the scene's stand-in.
     @Test func openInPreviewHandsPreviewAMarkedCopyThatGoesAtQuit() async throws {
         // Arrange
@@ -77,6 +77,8 @@ struct MediaViewerWindowTests {
         let file = try #require(handed.first?.file)
         let bytes = try Data(contentsOf: file)
         let agent = ReceivedFileSafetyCompositionTests.quarantineAgent(of: file)
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.posixPermissions] as? Int
+        let folderMode = try FileManager.default.attributesOfItem(atPath: file.deletingLastPathComponent().path(percentEncoded: false))[.posixPermissions] as? Int
         let temporary = open.session.surface.media.temporary.directory.path(percentEncoded: false)
         viewer.close()
         let keptAfterClosing = FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
@@ -89,6 +91,7 @@ struct MediaViewerWindowTests {
         #expect(file.lastPathComponent == "beach.png")
         #expect(Array(bytes) == Self.png)
         #expect(agent == "Fabric", "the copy carries the received-file mark")
+        #expect(mode == 0o600 && folderMode == 0o700, "only this user reads the copy: file \(String(describing: mode)), folder \(String(describing: folderMode))")
         #expect(file.path(percentEncoded: false).hasPrefix(temporary), "\(file.path) is in the account's temporary area \(temporary)")
         #expect(open.scene.links.links.isEmpty)
         #expect(keptAfterClosing, "Preview reads the copy while it shows it")

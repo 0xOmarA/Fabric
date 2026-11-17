@@ -71,6 +71,8 @@ extension MainWindowController {
             case .temporary(let source):
                 try manager.copyItem(at: source.url, to: destination)
             }
+            // Only this user reads it, whatever the source's mode: a clear room's cache file is copied with its own.
+            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path(percentEncoded: false))
             try mark.apply(to: destination)
             return ProducedFile(url: destination) {
                 try? manager.removeItem(at: folder)
@@ -85,10 +87,12 @@ extension MainWindowController {
 }
 
 /// Open in Preview (a picture) or QuickTime Player (a video) from the media viewer (C71, 3.26.3): the original is fetched
-/// as opening it fetches it (decrypted for an encrypted room) and copied under the name Save… gives it, with the
-/// received-file mark, into a folder of the account's private temporary area, and that copy is handed to the app
-/// through the window's opener. The app reads the copy while it shows it, so the copy stays until the account's media
-/// close (sign-out, removal, the app's quit), when the area deletes it with its other files.
+/// as the viewer opens it (decrypted for an encrypted room; web content refused) and copied under the name Save… gives
+/// it, `0600`, with the received-file mark, into a `0700` folder of the account's private temporary area
+/// (`$TMPDIR/Fabric/<pid>/<random>.open/<name>`), and that copy is handed to the app through the window's opener. The
+/// app reads the copy while it shows it, and neither closing its window nor quitting it deletes the copy, so it stays
+/// until the account's media close (sign-out, removal, the app's quit), when the area deletes it with its other files;
+/// after a crash, the next launch's sweep deletes it.
 extension MainWindowController {
     /// Opens `entry` of `account` in Preview or QuickTime Player; nothing while another account is shown.
     func openInApp(_ entry: GalleryEntry, account: AccountKey) {
@@ -103,7 +107,8 @@ extension MainWindowController {
         session.ui.spawn { [weak self] ui in
             let opened: OpenedFile
             do throws(MediaOpenFailure) {
-                opened = try await opener.open(entry)
+                // As the viewer opens it: a file whose bytes are web content is refused, never handed to another app.
+                opened = try await opener.openToView(entry)
             } catch {
                 self?.mediaOpenFailed(error, in: ui)
                 return
