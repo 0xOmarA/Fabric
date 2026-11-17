@@ -725,8 +725,9 @@ extension ProfileBodyView: SuiteDrawnPicture {
     package var suitePicture: SuitePictureState? {
         switch content.photo {
         case .photo: SuitePictureState(owner: "", kind: "photo", view: photo)
-        case .defaultAvatar(let userID): SuitePictureState(owner: userID, kind: "generated", view: photo)
+        case .defaultAvatar(let userID): SuitePictureState(owner: userID.rawValue, kind: "generated", view: photo)
         case .roomMonogram(let roomID, _): SuitePictureState(owner: roomID, kind: "monogram", view: photo)
+        case .personNotKnown: SuitePictureState(owner: "", kind: "not-known", view: photo)
         }
     }
 }

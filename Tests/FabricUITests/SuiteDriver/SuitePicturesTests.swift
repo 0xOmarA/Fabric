@@ -1,6 +1,7 @@
 import AppKit
 import CoreImage
 @testable import FabricPlatform
+import FabricCore
 import FabricUI
 import Foundation
 import Testing
@@ -27,12 +28,12 @@ struct SuitePicturesTests {
     }
 
     /// Two user IDs whose generated pictures have different colours.
-    static func twoPeople() -> (String, String) {
-        let first = "@ava:example.org"
-        let other = (0..<200).lazy.map { "@person\($0):example.org" }.first {
+    static func twoPeople() throws -> (UserId, UserId) {
+        let first = try UserId("@ava:example.org")
+        let other = (0..<200).lazy.compactMap { try? UserId("@person\($0):example.org") }.first {
             DefaultAvatarPalette.pair(for: $0).background != DefaultAvatarPalette.pair(for: first).background
         }
-        return (first, other ?? "@bo:example.org")
+        return (first, try other ?? UserId("@bo:example.org"))
     }
 
     /// The sRGB components of `value`, to compare with a read.
@@ -49,7 +50,7 @@ struct SuitePicturesTests {
     /// both times; another person's reads another colour; a conversation's monogram reads as a monogram.
     @Test func aPersonsGeneratedPictureReadsOneColourAtEverySizeAndAnotherPersonsAnother() throws {
         // Arrange
-        let (ava, other) = Self.twoPeople()
+        let (ava, other) = try Self.twoPeople()
         let small = AvatarView(side: 20, surface: .listPane)
         small.show(.defaultAvatar(userID: ava))
         let large = AvatarView(side: 36, surface: .card)
@@ -67,12 +68,12 @@ struct SuitePicturesTests {
         }.answer
 
         // Assert
-        let avas = read.filter { ($0["owner"] as? String) == ava }
+        let avas = read.filter { ($0["owner"] as? String) == ava.rawValue }
         let colours = avas.compactMap { $0["colour"] as? [Double] }
         let expected = Self.components(DefaultAvatarPalette.pair(for: ava).background)
         #expect(avas.count == 2 && avas.allSatisfy { ($0["kind"] as? String) == "generated" }, "read \(read)")
         #expect(colours.count == 2 && colours.allSatisfy { Self.alike($0, expected) }, "ava's pictures read \(colours), her square is \(expected)")
-        let otherColour = read.first { ($0["owner"] as? String) == other }?["colour"] as? [Double] ?? []
+        let otherColour = read.first { ($0["owner"] as? String) == other.rawValue }?["colour"] as? [Double] ?? []
         // Another person's picture reads another colour; which pixel of the square the read meets on their figure is the
         // drawing's business, so only the difference is asked.
         #expect(otherColour.count == 4 && !Self.alike(otherColour, expected),

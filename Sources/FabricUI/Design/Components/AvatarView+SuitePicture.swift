@@ -7,8 +7,9 @@ extension AvatarView: SuiteDrawnPicture {
     package var suitePicture: SuitePictureState? {
         switch content {
         case .photo: SuitePictureState(owner: "", kind: "photo", view: self)
-        case .defaultAvatar(let userID): SuitePictureState(owner: userID, kind: "generated", view: self)
+        case .defaultAvatar(let userID): SuitePictureState(owner: userID.rawValue, kind: "generated", view: self)
         case .roomMonogram(let roomID, _): SuitePictureState(owner: roomID, kind: "monogram", view: self)
+        case .personNotKnown: SuitePictureState(owner: "", kind: "not-known", view: self)
         }
     }
 }

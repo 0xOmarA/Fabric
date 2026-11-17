@@ -15,7 +15,8 @@ package struct SuitePictureState {
     /// Whose picture it is: the user ID of a person's generated picture, the room ID of a conversation's monogram, empty
     /// for a photo (a photo names nobody).
     package let owner: String
-    /// What it draws: "photo", "generated" (a person without a photo) or "monogram" (a conversation's letters).
+    /// What it draws: "photo", "generated" (a person without a photo), "monogram" (a conversation's letters) or
+    /// "not-known" (a person not read yet, the neutral tile).
     package let kind: String
     /// The view whose layer draws it, rendered for the read.
     package let view: NSView
