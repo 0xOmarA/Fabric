@@ -20,14 +20,14 @@ struct SeenMemberNamesTests {
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("lazy")
         try await fixture.join(room, state: try SummaryState.room(room, members: [TestMember("@alice:example.org", "join", name: "Alice")]))
-        try await Self.see(#"{"membership":"join","displayname":"Bob Builder","avatar_url":"mxc://example.org/bob"}"#, of: "@bob:example.org", in: room, fixture: fixture)
+        try await Self.see(Hoisted.bobBuilder, of: "@bob:example.org", in: room, fixture: fixture)
 
         // Act
         let shown = try await Self.shown("@bob:example.org", in: room, fixture: fixture)
 
         // Assert
         #expect(shown.name == "Bob Builder")
-        #expect(shown.picture == "mxc://example.org/bob")
+        #expect(shown.picture == Hoisted.bobPhoto)
     }
 
     /// A current member is named by the room's members, whatever an older page carried for them; a stored member event
@@ -37,8 +37,8 @@ struct SeenMemberNamesTests {
         let fixture = try await SummaryFixture.make()
         let room = RoomID.make("both")
         try await fixture.join(room, state: try SummaryState.room(room, members: [TestMember("@alice:example.org", "join", name: "Alice")]))
-        try await Self.see(#"{"membership":"join","displayname":"Old Alice","avatar_url":"mxc://example.org/old"}"#, of: "@alice:example.org", in: room, fixture: fixture)
-        try await Self.see(#"{"membership":"join","avatar_url":"mxc://example.org/carol"}"#, of: "@carol:example.org", in: room, fixture: fixture)
+        try await Self.see(Hoisted.oldAlice, of: "@alice:example.org", in: room, fixture: fixture)
+        try await Self.see(Hoisted.namelessCarol, of: "@carol:example.org", in: room, fixture: fixture)
 
         // Act
         let alice = try await Self.shown("@alice:example.org", in: room, fixture: fixture)
@@ -48,7 +48,7 @@ struct SeenMemberNamesTests {
         #expect(alice.name == "Alice")
         #expect(alice.picture == nil)
         #expect(carol.name == nil)
-        #expect(carol.picture == "mxc://example.org/carol")
+        #expect(carol.picture == Hoisted.carolPhoto)
     }
 
     /// Mallory is known only from a page, under a name that looks like Alice's, a member's (a zero-width space after
@@ -91,8 +91,8 @@ struct SeenMemberNamesTests {
         let carol = try await Self.shown("@carol:example.org", in: room, fixture: fixture)
 
         // Assert
-        #expect(afterOlder.name == "Robert" && afterOlder.picture == "mxc://example.org/robert")
-        #expect(afterNewer.name == "Rob" && afterNewer.picture == "mxc://example.org/rob")
+        #expect(afterOlder.name == "Robert" && afterOlder.picture == Hoisted.robertPhoto)
+        #expect(afterNewer.name == "Rob" && afterNewer.picture == Hoisted.robPhoto)
         #expect(carol.name == "Carol Now")
     }
 
@@ -153,8 +153,22 @@ enum SeenProfileWrite: StoreStatement {
     var module: SchemaModuleID { .sync }
 }
 
-/// The member contents of the page tests.
+/// The member contents and pictures of this file's tests, whose URLs hold `//`, kept outside the test bodies (lint L9).
 private enum Hoisted {
+    /// Bob with a name and a picture.
+    static let bobBuilder = #"{"membership":"join","displayname":"Bob Builder","avatar_url":"mxc://example.org/bob"}"#
+    /// Bob's picture.
+    static let bobPhoto = "mxc://example.org/bob"
+    /// Alice as an older page carried her.
+    static let oldAlice = #"{"membership":"join","displayname":"Old Alice","avatar_url":"mxc://example.org/old"}"#
+    /// Carol with a picture and no name.
+    static let namelessCarol = #"{"membership":"join","avatar_url":"mxc://example.org/carol"}"#
+    /// Carol's picture.
+    static let carolPhoto = "mxc://example.org/carol"
+    /// Bob's picture of last month.
+    static let robertPhoto = "mxc://example.org/robert"
+    /// Bob's picture of this week.
+    static let robPhoto = "mxc://example.org/rob"
     /// Bob as a page of last month carried him.
     static let robert = #"{"membership":"join","displayname":"Robert","avatar_url":"mxc://example.org/robert"}"#
     /// Bob as a page of three months ago carried him.

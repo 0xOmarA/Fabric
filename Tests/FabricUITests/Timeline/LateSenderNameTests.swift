@@ -14,6 +14,8 @@ import Testing
 /// Bob is not among the members this Mac loaded, so his rows read "@bob:example.org"; then a page brings his member
 /// event, as scrolling back or opening a link does. Frame by frame, every row on screen keeps its height and its place,
 /// and every row other than Bob's keeps its view, its configuration and its pixels.
+/// The frames end once the window has read the commit and asks for none, whatever it shows: a list that never shows
+/// the name ends there too, and fails.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LateSenderNameTests {
@@ -54,8 +56,6 @@ struct LateSenderNameTests {
         for _ in 0..<80 {
             await model.untilQueryRunning(atMost: 1)
             await window.timeline.tasks.untilRunning(atMost: 0)
-            // Settled once the window has read the commit with nothing left to apply (whatever it shows: a list that
-            // never shows the name ends here too, and fails below).
             if window.scheduler.state == .paused, model.statistics.readsStarted > readsBefore {
                 break
             }
