@@ -1,11 +1,6 @@
-"""The owner's reports fixed on the night of 2026-11-16, as real-app rows: B29 the message list that swapped between two
-sets of rows, K14 the message rows' lit look, D11 a message that arrived unencrypted in an encrypted conversation.
-
-B29. A conversation whose newest stretch is 450 profile changes (bob renames himself 450 times after 20 messages), which
-the list folds into one line, opened from another room through a recording proxy: once drawn, the transcript's rows read
-the same in 30 reads over 15 s with nothing arriving, and no `/messages` request reaches the server after the first
-read. On the owner's build the window counted stored events while the list judged by drawn rows, asked for older rows,
-then newer ones, for ever: the reads alternate between two sets and `/messages` keeps coming.
+"""The owner's reports fixed on the night of 2026-11-16, as real-app rows: K14 the message rows' lit look, D11 a message
+that arrived unencrypted in an encrypted conversation. (The list that swapped between two sets of rows is row B29, in
+rows_b29.py.)
 
 K14. What can be proven in the real window, and what only in the test targets. A row's pointer look comes from
 tracking areas that answer only in the key window (`activeInKeyWindow`), and a test copy's window is never key (making
@@ -55,65 +50,6 @@ def row_words(app: kit.App, node: Dict[str, Any]) -> str:
     tree = app.tree()
     cell = next((n for n in tree if n["path"].startswith(node["path"] + "/") and n["role"] == "AXCell" and owner.label(n)), None)
     return owner.label(cell or node)
-
-
-# MARK: B29
-
-
-@row("B29", "The message list stays as drawn: a conversation whose newest stretch folds into one line never swaps "
-            "between two sets of rows", unlocked=True)
-def b29(t: Row) -> None:
-    server = t.server()
-    proxy = b20.TokenProxy(server, t.instance.port_base + 9)
-    try:
-        b29_body(t, server, proxy)
-    finally:
-        proxy.close()
-
-
-def b29_body(t: Row, server: kit.Server, proxy: b20.TokenProxy) -> None:
-    alice, bob = server.register("alice"), server.register("bob")
-    tag = secrets.token_hex(2)
-    name = f"Busy profile room {tag}"
-    room = bob.create_room(name, invite=[alice.user_id])
-    alice.join(room)
-    for i in range(20):
-        bob.send_text(room, f"message {i} before the renames {tag}")
-    me = matrix.quote(bob.user_id)
-    for i in range(450):
-        bob.call("PUT", f"/_matrix/client/v3/profile/{me}/displayname", {"displayname": f"Bob {tag} {i}"})
-    t.note("bob sent 20 messages, then changed his display name 450 times: the newest 450 events of the room are "
-           "profile changes")
-    app = t.launch(agent=False)
-    steps.sign_in(t, app, b20.Via(proxy.url), alice)
-    steps.open_room(t, app, alice, bob, f"Other room {tag}")
-    steps.wait_shows_anywhere(t, app, name, 60)
-    app.select(f"role=AXCell;label={name}")
-    steps.wait_open(t, app, name, 30)
-    t.wait("the conversation's rows drawn", lambda: message_rows(app), 30)
-    time.sleep(3)
-    first_read = time.monotonic()
-    reads: List[Tuple[str, ...]] = []
-    for _ in range(30):
-        reads.append(tuple(row_words(app, n)[:80] for n in message_rows(app)))
-        time.sleep(0.5)
-    sets = list(dict.fromkeys(reads))
-    pages = [r for r in proxy.seen(first_read) if "/messages" in r["path"]]
-    t.note(f"30 reads over 15 s: {len(sets)} distinct set(s) of rows ({[len(s) for s in sets]} rows); "
-           f"{len(pages)} `/messages` request(s) after the first read")
-    problems = []
-    if not reads[0]:
-        problems.append("the conversation drew no rows")
-    if len(sets) > 1:
-        changed = next(i for i in range(1, len(reads)) if reads[i] != reads[i - 1])
-        problems.append(f"the rows changed with nothing arriving: read {changed} differs from read {changed + 1} "
-                        f"({len(reads[changed - 1])} rows, then {len(reads[changed])}; first rows "
-                        f"{list(reads[changed - 1][:2])} then {list(reads[changed][:2])}); {len(sets)} sets in 30 reads")
-    if pages:
-        problems.append(f"the app kept asking for history with nothing arriving: {len(pages)} `/messages` request(s) "
-                        f"after the rows were drawn ({[r['path'][-60:] for r in pages[:3]]})")
-    if problems:
-        raise Fail(" | ".join(problems))
 
 
 # MARK: K14

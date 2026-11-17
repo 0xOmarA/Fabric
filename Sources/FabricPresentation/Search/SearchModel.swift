@@ -381,13 +381,6 @@ private enum ServerAnswer: Sendable {
     case local(SearchFailure)
 }
 
-/// Where searches run: the view's `SearchSession`.
-nonisolated package protocol SearchQuerying: Sendable {
-    /// The first page of `query`.
-    func firstPage(_ query: SearchQuery) async throws(SearchFailure) -> SearchOutcome
-    /// The page of `query` after `cursor`.
-    func nextPage(_ query: SearchQuery, after cursor: SearchCursor) async throws(SearchFailure) -> SearchOutcome
-}
-
-/// The search session serves the search field.
-extension SearchSession: SearchQuerying {}
+/// Where searches run: one view's searches of the account's message search (`AccountMessageSearch.view()`), the
+/// seam behind which today's engine and the search file both stand (`docs/research/search-switch.md`).
+package typealias SearchQuerying = MessageSearching

@@ -173,6 +173,61 @@ struct ActivationQueueTests {
         #expect(window.destinations.isEmpty)
     }
 
+    /// No press of a `matrix:` link ends without a word: one Fabric cannot read, or one that arrives while no account is
+    /// shown, brings the window forward saying why, and brings the app forward to show it, each once.
+    @Test func aMatrixUriThatOpensNothingIsSaidOnTheWindow() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        let activations = RecordedActivations()
+        await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: DirectResolver(), activator: activations))
+
+        // Act
+        await queue.open(urls: ["matrix:x/thing", "matrix:u/", "matrix:r/plans:a.example", "matrix:roomid/r:a.example/e/ev"])
+
+        // Assert
+        #expect(window.refusals == [.unreadable, .unreadable, .noAccount, .noAccount])
+        #expect(activations.count == 4)
+        #expect(window.destinations.isEmpty)
+    }
+
+    /// A `matrix:` link Fabric cannot read that arrives before the window is ready is said once the window is ready, after
+    /// the newest destination queued before it opens; one queued before that destination is superseded by it.
+    @Test func anUnreadableMatrixUriBeforeWindowReadyIsSaidAfterTheFirstFrame() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        await queue.open(urls: ["matrix:x/before"])
+        await queue.navigate(to: .url(try Self.url(room: 1, event: 10)))
+        await queue.open(urls: ["matrix:x/after"])
+        let saidBeforeReady = window.refusals.count
+
+        // Act
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+
+        // Assert
+        #expect(saidBeforeReady == 0)
+        #expect(window.destinations == [Self.event(room: 1, event: 10)])
+        #expect(window.refusals == [.unreadable])
+        #expect(window.steps.last == .refused(.unreadable))
+    }
+
+    /// A link Fabric cannot read alone before the window is ready is said once it is ready.
+    @Test func anUnreadableMatrixUriAloneBeforeWindowReadyIsSaid() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        await queue.open(urls: ["matrix:u/"])
+
+        // Act
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+
+        // Assert
+        #expect(window.refusals == [.unreadable])
+        #expect(window.lastStates == 0)
+    }
+
     /// A window that is closed is opened before the navigation of every destination it shows: the window is brought
     /// forward for the destination before it navigates there, for an activation URL and a `matrix:` link alike, so
     /// whatever the navigation asks or says on the window (an account that is not signed in) begins on a window that is
@@ -230,6 +285,8 @@ final class RecordingNavigator: DestinationNavigating {
         case keptReply(String, Destination)
         /// Said a reply that was not recorded, with its text.
         case saidReply(String)
+        /// Brought forward to say why a link opened nothing.
+        case refused(LinkRefusal)
     }
 
     /// The account the window shows; none unless a test signs one in.
@@ -275,6 +332,21 @@ final class RecordingNavigator: DestinationNavigating {
     /// Counts the request.
     func showLastState() {
         lastStates += 1
+    }
+
+    /// Records the refusal.
+    func refuse(_ refusal: LinkRefusal) {
+        steps.append(.refused(refusal))
+    }
+
+    /// The links refused, in order.
+    var refusals: [LinkRefusal] {
+        steps.compactMap { step in
+            if case .refused(let refusal) = step {
+                return refusal
+            }
+            return nil
+        }
     }
 }
 

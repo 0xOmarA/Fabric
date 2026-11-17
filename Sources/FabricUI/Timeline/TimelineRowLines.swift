@@ -40,6 +40,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var notEncrypted: NotEncryptedMark?
     /// A poll's answers, each a control over its row (DESIGN C44).
     package var pollOptions: [PollOptionControl] = []
+    /// The frame of a poll's End Poll… control, while the card offers it.
+    package var pollEnd: NSRect?
 }
 
 /// The "Not encrypted" mark in the name row's badge slot (`AuthenticityMark.sentInClear`): its frame, which a tooltip
@@ -455,7 +457,7 @@ nonisolated package enum TimelineRowLines {
             drawing.lines.append(
                 RowLine(text: location.body.revealForDisplay(), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
         case .poll(let poll):
-            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context))
+            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context), ending: PollCard.ending(of: item, context: context))
                 .draw(top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
         case .location:
             drawing.lines.append(

@@ -306,10 +306,10 @@ struct DetailsPersonPageTests {
         let pressed = verify?.accessibilityPerformPress()
         await bench.scene.settle(untilAsync: { (try? await bench.commands(of: VerificationCommand.self))?.isEmpty == false })
         let verified: [UserId] = try await bench.commands(of: VerificationCommand.self).compactMap { command in
-            guard case .start(.user(let user)) = command else {
-                return nil
+            switch command {
+            case .start(.user(let user)), .start(.userInChat(let user, _)): return user
+            case .start, .act: return nil
             }
-            return user
         }
         await bench.close()
 

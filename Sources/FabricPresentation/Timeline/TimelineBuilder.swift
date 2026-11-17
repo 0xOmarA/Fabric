@@ -126,7 +126,7 @@ nonisolated struct TimelineBuilder {
         guard case .visible(let content) = classifier.classify(event) else {
             return nil
         }
-        return TimelineItem(id: .item(.event(event.id)), content: content)
+        return TimelineItem(id: .item(event.rowName), content: content)
     }
 
     /// The classification of one row.
@@ -139,7 +139,7 @@ nonisolated struct TimelineBuilder {
         case .event(let event):
             let kind: EntryKind =
                 switch classifier.classify(event) {
-                case .visible(let content): .visible(content, .dated(event.id, event.timestamp, Self.authorship(of: content)))
+                case .visible(let content): .visible(content, .dated(Self.anchor(of: row.id, event: event.id), event.timestamp, Self.authorship(of: content)))
                 case .membership(let change): .membership(change)
                 case .hidden: .hidden
                 }
@@ -157,7 +157,7 @@ nonisolated struct TimelineBuilder {
                 lastDay = day
                 let separator = DaySeparatorItem(day: day, text: formatter.day(of: timestamp))
                 result.append(
-                    PlacedItem(item: TimelineItem(id: .daySeparator(day, before: .event(event)), content: .daySeparator(separator)), order: item.order, dated: .undated))
+                    PlacedItem(item: TimelineItem(id: .daySeparator(day, before: event), content: .daySeparator(separator)), order: item.order, dated: .undated))
             }
             result.append(item)
         }
@@ -180,6 +180,15 @@ nonisolated struct TimelineBuilder {
     /// Who sent the event an item shows.
     private static func authorship(of content: TimelineItemContent) -> Authorship {
         header(of: content)?.authorship ?? .others
+    }
+
+    /// The anchor a day divider above the row `id` showing `event` is named by: the transaction an own event was sent
+    /// under, as its echo's divider was (`TimelineModel.dated`), else the event.
+    static func anchor(of id: TimelineItemID, event: EventId) -> AnchorID {
+        if case .outgoing(let transaction) = id {
+            return .outgoing(transaction)
+        }
+        return .event(event)
     }
 
     /// The event header of an item, when it shows one event.
@@ -231,8 +240,9 @@ nonisolated private enum EntryKind {
 
 /// Whether an item belongs to a day.
 nonisolated private enum Dating {
-    /// It shows an event of this ID, time and authorship.
-    case dated(EventId, ServerInstant, Authorship)
+    /// It shows an event, named by this anchor (its event ID, or the transaction this device sent it under), at this
+    /// time and of this authorship.
+    case dated(AnchorID, ServerInstant, Authorship)
     /// A gap, boundary or separator.
     case undated
 }
@@ -282,7 +292,7 @@ nonisolated private struct PendingRun {
         }
         let dating: Dating =
             switch (first.timestamp, first.id) {
-            case (.some(let timestamp), .event(let event)): .dated(event, timestamp, first.item.header.authorship)
+            case (.some(let timestamp), .event(let event)): .dated(.event(event), timestamp, first.item.header.authorship)
             case (.none, _), (.some, _): .undated
             }
         guard changes.count > 1 else {
