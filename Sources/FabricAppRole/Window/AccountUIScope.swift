@@ -53,6 +53,8 @@ package final class AccountUIScope {
     /// The records of confirmed acts still being made (`record(_:then:)`): never cancelled by the quit, which waits for
     /// them (`recordsSettled()`).
     private var recordings: [UInt64: ModelTask] = [:]
+    /// The waits for every record to be made (`recordsSettled()`), resumed once none is left.
+    private var recordWaiters: [TrackedResumer<Void, Never>] = []
     /// The number of the last entry or flight.
     private var lastNumber: UInt64 = 0
     /// The presentations refused because the account had left, in order (tests and diagnostics).
@@ -119,6 +121,7 @@ package final class AccountUIScope {
         recordings[number] = tasks.spawnCancellable { [self] in
             let recorded = await record()
             recordings[number] = nil
+            recordsMaybeSettled()
             spawn { ui in
                 await follow(ui, recorded)
             }
@@ -131,10 +134,26 @@ package final class AccountUIScope {
     }
 
     /// Returns once every record of a confirmed act begun so far is made.
+    ///
+    /// The wait is a tracked one (`TrackedContinuation`), which the record's own end resumes, so on a manual clock the
+    /// quit's task parks there while the record waits for time rather than keeping the clock's activity busy; cancelling
+    /// the waiting task ends it (the quit's bound passed).
     package func recordsSettled() async {
-        while let next = recordings.values.first {
-            await next.ended()
+        while !recordings.isEmpty, !Task.isCancelled {
+            await TrackedContinuation.wait(endingOnCancelWith: ()) { (resumer: TrackedResumer<Void, Never>) in
+                recordWaiters.append(resumer)
+            }
         }
+    }
+
+    /// Resumes the waits for records once none is left being made.
+    private func recordsMaybeSettled() {
+        guard recordings.isEmpty else {
+            return
+        }
+        let waiters = recordWaiters
+        recordWaiters = []
+        waiters.forEach { $0.resume(returning: ()) }
     }
 
     // MARK: Windows and sheets
@@ -458,6 +477,7 @@ package final class AccountUIScope {
         let flying = Array(flights.values) + Array(recordings.values)
         flights = [:]
         recordings = [:]
+        recordsMaybeSettled()
         flying.forEach { $0.cancel() }
         let shown = entries.sorted { $0.key > $1.key }.map(\.value)
         entries = [:]
