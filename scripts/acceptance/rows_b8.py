@@ -1,6 +1,6 @@
 """B8. Read receipts, the read marker, unread counts, mark as unread.
 
-The row checks four things, each from outside the app, and reports every one of them before it fails:
+The row checks five things, each from outside the app, and reports every one of them before it fails:
 
 1. the sidebar's unread count for a room matches the messages another user sent (alice's own count on the server is
    the independent side);
@@ -8,7 +8,9 @@ The row checks four things, each from outside the app, and reports every one of 
    alice's own sync and account data), and the sidebar's count drops; once nobody looks, a new message gets no
    receipt and the count stays, until someone looks again;
 3. Conversation › Mark as Unread sets `m.marked_unread` on the server, and Mark as Read clears it with a receipt;
-4. another user's receipt shows as "Seen by 1" in the message's More actions card.
+4. another user's receipt shows as "Seen by 1" in the message's More actions card;
+5. reactions this Mac cannot decrypt at the end of a conversation count nothing, and reading the conversation moves the
+   receipt and the read marker to the newest of them, so the server counts 0 too (the owner's report R18).
 
 Part 2 depends on the receipt gate (FabricRuntime/Receipts/ReceiptGate.swift): the app marks a row read only while it is
 the active application, its window key and visible, the login session unlocked and the system-wide idle time under
@@ -334,5 +336,44 @@ def b8(t: Row) -> None:
         t.note(f"after bob's receipt at {mine} the card reads “Seen by 1”")
     part("other people's receipts", seen_by)
 
+    # 5. A conversation whose newest events are reactions this Mac cannot decrypt (the owner's report R18): they count
+    # nothing in the sidebar, and once the conversation is opened and read alice's receipt and read marker reach the
+    # newest of them, the server counts 0 and the sidebar row drops its count.
+    def unreadable_reactions() -> None:
+        plans = f"Plans {secrets.token_hex(2)}"
+        plans_room = bob.create_room(plans, invite=[alice.user_id], encrypted=True)
+        alice.join(plans_room)
+        plans_view = RoomView(alice, plans_room)
+        agenda = bob.send_text(plans_room, f"Offsite agenda {secrets.token_hex(3)}")
+        reactions = [unreadable_reaction(bob, plans_room, agenda, key) for key in ("👍", "🎉")]
+        t.wait("the server to count bob's message and both reactions for alice",
+               lambda: plans_view.notification_count() == 3, 20)
+        t.wait(f"the sidebar row of “{plans}” to read “1 unread”, the message alone",
+               lambda: sidebar_says(app, plans, "1 unread"), 30)
+        t.note(f"before opening: server count 3, sidebar {sidebar_labels(app, plans)}")
+        app.select(f"role=AXCell;label={plans}")
+        app.wait_for(f"the composer of “{plans}”", 15, role="AXTextArea", label="Message")
+        try:
+            t.wait("a receipt of alice at bob's newest reaction on the server",
+                   lambda: reactions[-1] in plans_view.receipts_of(alice.user_id).values(), 45)
+        except Fail as failure:
+            raise Fail(f"{failure}; alice's receipts {plans_view.receipts_of(alice.user_id)}, message {agenda}, "
+                       f"reactions {reactions}; {gate_facts(app)}") from None
+        t.wait("alice's m.fully_read at bob's newest reaction", lambda: fully_read(alice, plans_room) == reactions[-1], 15)
+        t.wait("the server to count 0 for alice", lambda: plans_view.notification_count() == 0, 15)
+        t.wait(f"the sidebar row of “{plans}” to drop its unread count", lambda: not sidebar_unread(app, plans), 20)
+        t.note(f"read: receipts {plans_view.receipts_of(alice.user_id)}, server count 0, sidebar {sidebar_labels(app, plans)}")
+    part("reactions this Mac cannot decrypt at the end", unreadable_reactions)
+
     if failures:
-        raise Fail(f"{len(failures)} of 5 parts failed: " + " | ".join(failures))
+        raise Fail(f"{len(failures)} of 6 parts failed: " + " | ".join(failures))
+
+
+def unreadable_reaction(sender: matrix.User, room: str, target: str, key: str) -> str:
+    """An `m.room.encrypted` reaction of `sender` to `target`, its relation in the clear as the specification keeps it,
+    sealed with a Megolm session nobody shares: no device can decrypt it, as on a Mac whose key never came."""
+    content = {"algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "AwgAEnACc2Vzc2lvbiB1bmtub3du",
+               "session_id": f"never-shared-{secrets.token_hex(4)}", "sender_key": "nTQ2mY4p0Pz2xgD5Yb3yHqG0b3Kk2w1yH1vYf3z9xQ0",
+               "device_id": "BOBPHONE", "m.relates_to": {"rel_type": "m.annotation", "event_id": target, "key": key}}
+    txn = secrets.token_hex(8)
+    return sender.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.encrypted/{txn}", content)["event_id"]
