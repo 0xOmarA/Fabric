@@ -1345,6 +1345,30 @@
 /* File menu item that opens the public room directory. */
 "menuBrowsePublicRooms" = "Browse Public Rooms…";
 
+/* File menu item that opens a sheet taking a pasted link to a message, a conversation or a person. */
+"menuOpenLink" = "Open Link…";
+
+/* Title of the Open Link sheet. */
+"openLinkTitle" = "Open a link";
+
+/* The Open Link sheet's sentence before anything is pasted. */
+"openLinkDetail" = "Paste a link to a message, a conversation or a person.";
+
+/* The Open Link sheet's confirming button. */
+"openLinkConfirm" = "Open";
+
+/* The Open Link sheet's line once the pasted text reads as a link to a message. */
+"openLinkReadsMessage" = "This is a link to a message.";
+
+/* The Open Link sheet's line once the pasted text reads as a link to a conversation. */
+"openLinkReadsConversation" = "This is a link to a conversation.";
+
+/* The Open Link sheet's line once the pasted text reads as a link to a person. */
+"openLinkReadsPerson" = "This is a link to a person.";
+
+/* The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable. */
+"openLinkUnreadable" = "This isn't a link to a message, a conversation or a person.";
+
 /* File menu item that prints the shown conversation. */
 "menuPrint" = "Print…";
 
@@ -3323,21 +3347,31 @@
 /* @args count:int */
 "composerTrustUnreadDevicesMany" = "Fabric couldn't get the devices of %1$d people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
 
-/* The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
+/* The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
 /* @args person:user */
-"composerTrustUnsignedOne" = "%1$@ has a device they haven't verified, so it can't read what you send here. Ask them to verify it.";
+"composerTrustUnsignedOne" = "%1$@ has a device they haven't verified";
 
 /* The composer's trust row while one person has several devices they have not verified. */
 /* @args person:user, count:int */
-"composerTrustUnsignedOneMany" = "%1$@ has %2$d devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+"composerTrustUnsignedOneMany" = "%1$@ has %2$d devices they haven't verified";
 
 /* The composer's trust row while two people have devices they have not verified. */
 /* @args first:user, second:user */
-"composerTrustUnsignedTwo" = "%1$@ and %2$@ have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+"composerTrustUnsignedTwo" = "%1$@ and %2$@ have devices they haven't verified";
 
-/* The composer's trust row while three or more people have devices they have not verified. */
-/* @args count:int */
-"composerTrustUnsignedMany" = "%1$d people here have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+/* The composer's one-line trust row while three people have devices they have not verified, in a conversation of up to ten people. */
+/* @args first:user, second:user, third:user */
+"composerTrustUnsignedThree" = "%1$@, %2$@ and %3$@ have devices they haven't verified";
+
+/* The composer's one-line trust row while four or more people have devices they have not verified, in a conversation of up to ten people: the first two named, then how many more. */
+/* @args first:user, second:user, count:int */
+"composerTrustUnsignedMany" = "%1$@, %2$@ and %3$d others have devices they haven't verified";
+
+/* The tooltip and VoiceOver help of the composer's one-line row about devices their owners have not verified: what it means, and who can change it. */
+"composerTrustUnsignedHelp" = "Those devices can't read what you send here. Only their owners can verify them.";
+
+/* The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears. */
+"composerTrustClose" = "Close";
 
 /* A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48). */
 /* @args person:user */
@@ -4527,6 +4561,15 @@
 /* @args address:text */
 "searchOpenAddress" = "Open %1$@";
 
+/* Suggestion, first in the search panel, when the field holds a link to a message: opens that message. */
+"searchGoToMessage" = "Go to message";
+
+/* Suggestion, first in the search panel, when the field holds a link to a conversation: opens it. */
+"searchGoToConversation" = "Go to conversation";
+
+/* Suggestion, first in the search panel, when the field holds a link to a person: opens their profile. */
+"searchGoToProfile" = "Go to profile";
+
 /* Suggestion that messages a person by their user ID. */
 /* @args user:text */
 "searchMessagePerson" = "Message %1$@";
@@ -4956,9 +4999,6 @@
 
 /* The sentence beside the Send Read Receipts checkbox, saying what it does. */
 "detailsSendReadReceiptsLine" = "Let people here see when you've read their messages and when you're typing.";
-
-/* The switch row for showing joins and leaves in the conversation. */
-"detailsShowJoinsAndLeaves" = "Show joins and leaves";
 
 /* The sentence beside the Show Joins and Leaves checkbox, saying what it does. */
 "detailsShowJoinsAndLeavesLine" = "Show people joining and leaving among this conversation's messages.";
@@ -5932,6 +5972,113 @@
 /* @args answer:user */
 "actionRemoveVote" = "Remove Vote for %1$@";
 
+/* Settings › Messages & media: the title of the section whose rows choose which activity lines show in conversations (DESIGN 3.8.8.4). */
+"settingsActivityTitle" = "Activity in conversations";
+
+/* Settings › Messages & media: the description under the activity section's title, saying each conversation can differ. */
+"settingsActivityDescription" = "Each conversation can be set differently in its details.";
+
+/* Settings › Messages & media: the checkbox that shows people joining and leaving in conversations. */
+"settingsActivityJoins" = "Show when people join or leave";
+
+/* Settings › Messages & media: the help line under the joins and leaves checkbox. */
+"settingsActivityJoinsHelp" = "Includes invitations and requests to join.";
+
+/* Settings › Messages & media: the checkbox that shows people changing their display name or picture. */
+"settingsActivityProfiles" = "Show when people change their name or picture";
+
+/* Settings › Messages & media: the checkbox that shows people being removed, banned or unbanned. */
+"settingsActivityRemovals" = "Show when people are removed or banned";
+
+/* Settings › Messages & media: the help line under the removals checkbox, naming moderation policy rules. */
+"settingsActivityRemovalsHelp" = "Includes moderation rules that ban people, conversations or servers.";
+
+/* Settings › Messages & media: the checkbox that shows changes to a conversation's settings. */
+"settingsActivityConversation" = "Show changes to the conversation";
+
+/* Settings › Messages & media: the help line under the conversation changes checkbox, listing what it covers. */
+"settingsActivityConversationHelp" = "Its name, topic, picture, address, who can join or read history, permissions and which servers take part.";
+
+/* Settings › Messages & media: the checkbox that shows the line saying the pinned messages changed. */
+"settingsActivityPins" = "Show when messages are pinned or unpinned";
+
+/* Settings › Messages & media: the checkbox that shows the line left where a message was deleted. */
+"settingsActivityDeleted" = "Show where messages were deleted";
+
+/* Settings › Messages & media: the checkbox that shows the line for an event Fabric cannot display. */
+"settingsActivityUnsupported" = "Show messages Fabric can't display";
+
+/* Under the activity rows, in Settings and in a conversation's Activity sheet, when a newer version of Fabric wrote the choices: the rows are read-only. */
+"settingsActivityNewerVersion" = "These choices were made in a newer version of Fabric.";
+
+/* Under an activity checkbox in Settings whose choice the server did not take: the checkbox is back at the stored value. */
+"settingsActivityWriteFailed" = "Fabric couldn't save this choice to your account.";
+
+/* Settings › Messages & media: the line in place of the activity section for a guest account. */
+"settingsActivityGuest" = "With a full account you can also choose which activity shows in conversations.";
+
+/* A conversation's details: the row that opens the conversation's activity choices. */
+"detailsActivity" = "Activity";
+
+/* A conversation's details: the Activity row's value when the conversation follows Settings for every kind. */
+"detailsActivitySameAsSettings" = "Same as Settings";
+
+/* A conversation's details: the Activity row's value when the conversation overrides Settings for at least one kind. */
+"detailsActivitySetHere" = "Set for this conversation";
+
+/* Title of the sheet that chooses which activity lines show in one conversation. */
+"activitySheetTitle" = "Activity in this conversation";
+
+/* The sentence under the activity sheet's title. */
+"activitySheetLine" = "Choose what shows among this conversation's messages.";
+
+/* The activity sheet's label for people joining and leaving. */
+"activityKindJoins" = "People joining and leaving";
+
+/* The activity sheet's label for people's name and picture changes. */
+"activityKindProfiles" = "Name and picture changes";
+
+/* The activity sheet's label for removals, bans and moderation rules. */
+"activityKindRemovals" = "Removals and bans";
+
+/* The activity sheet's label for changes to the conversation's settings. */
+"activityKindConversation" = "Conversation changes";
+
+/* The activity sheet's label for the pinned messages line. */
+"activityKindPins" = "Pinned messages";
+
+/* The activity sheet's label for the line left where a message was deleted. */
+"activityKindDeleted" = "Deleted messages";
+
+/* The activity sheet's label for lines of events Fabric cannot display. */
+"activityKindUnsupported" = "Messages Fabric can't display";
+
+/* The activity sheet's pop-up item that follows Settings, which shows the kind now. */
+"activityChoiceSameShown" = "Same as Settings (Shown)";
+
+/* The activity sheet's pop-up item that follows Settings, which hides the kind now. */
+"activityChoiceSameHidden" = "Same as Settings (Hidden)";
+
+/* The activity sheet's pop-up item that shows the kind in this conversation whatever Settings says. */
+"activityChoiceAlwaysShow" = "Always Show";
+
+/* The activity sheet's pop-up item that hides the kind in this conversation whatever Settings says. */
+"activityChoiceAlwaysHide" = "Always Hide";
+
+/* The activity sheet's button that sets every kind back to Same as Settings. */
+"activityResetToSettings" = "Reset to Settings";
+
+/* The activity sheet's button that closes it without saving. */
+"activityCancel" = "Cancel";
+
+/* The activity sheet's button that saves the conversation's choices. */
+"activitySave" = "Save Changes";
+
+/* The activity sheet's line when the server did not take the conversation's choices: the sheet stays open with them. */
+"activitySaveFailed" = "Fabric couldn't save these choices to your account.";
+
+/* The activity sheet's button that saves the choices again after the server did not take them. */
+"activityTryAgain" = "Try Again";
 /* The composer's Add menu item that turns the message box into the poll editor. */
 "composerAddPoll" = "Poll";
 

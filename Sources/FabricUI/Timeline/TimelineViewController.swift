@@ -243,6 +243,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var applyingUpdate = false
     /// Notices the list swapping between two sets of rows on its own, and holds its history requests (`ListLoopAlarm`).
     var loopAlarm = ListLoopAlarm()
+    /// The guards that fired for the conversations this transcript showed, each once, in the order they first fired: the
+    /// test windows fail a test in which one fired that it did not say it expects.
+    package private(set) var alarms: [TranscriptAlarm] = []
+    /// Whether the list is held for swapping between two sets of rows on its own (tests and diagnostics).
+    package var historyHeld: Bool {
+        loopAlarm.held
+    }
+
+    /// Records that `alarm` fired, once.
+    func raise(_ alarm: TranscriptAlarm) {
+        if !alarms.contains(alarm) {
+            alarms.append(alarm)
+        }
+    }
     /// Whether rows with a repeated identity were reported for the timeline shown.
     var repeatedRowsReported = false
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
@@ -273,6 +287,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Builds the scroll view, the table and the pill.
     package override func loadView() {
+        // A list shorter than its pane sits at the pane's bottom edge (`TimelineClipView`).
+        scrollView.contentView = TimelineClipView()
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
@@ -308,6 +324,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         mentionsAbovePill.button.target = self
         mentionsAbovePill.button.action = #selector(jumpToMention(_:))
         mentionsAbovePill.isHidden = true
+        table.onRowViewsKeepLeaving = { [weak self] in
+            self?.raise(.rowViewsKeepLeaving)
+        }
         table.onKeyboardFocus = { [weak self] focus in
             self?.keyboardFocusChanged(focus)
         }
@@ -509,6 +528,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let (target, repeated) = UniqueRows.firstOfEach(observed)
         if repeated > 0, !repeatedRowsReported {
             repeatedRowsReported = true
+            raise(.repeatedRows)
             Log.ui.notice("the timeline left out \(repeated, privacy: .public) rows whose identity an earlier row has")
         }
         defer { updateJumpStatus(of: model) }
@@ -702,10 +722,18 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return edited
         }
         let layout = environment.textLayout
-        let text = layout.textHeight(of: item, in: key, width: width) ?? layout.textRow(for: item, width: width).map { layout.measureNow($0, in: key) } ?? 0
+        let text: Double
+        if let measured = layout.textHeight(of: item, in: key, width: width) {
+            text = measured
+        } else if let row = layout.textRow(for: item, width: width) {
+            raise(.measurementLost)
+            text = layout.measureNow(row, in: key)
+        } else {
+            text = 0
+        }
         return TimelineRowMetrics.height(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeysLine: (historyKeys ?? rowContext.historyKeys)?.row == item.id)
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil })
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
