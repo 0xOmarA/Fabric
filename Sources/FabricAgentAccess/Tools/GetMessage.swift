@@ -14,7 +14,10 @@ internal import FabricSync
 /// The conversation is resolved through the grant's one resolver (4.10), in the memberships `read_messages` reads, so
 /// a link into a conversation the program may not see answers `conversation_not_found` exactly as a link into no
 /// conversation at all, before anything else is read or asked: nothing tells a program whether a message exists in a
-/// conversation it may not read. A message this Mac holds is read from the store; one it does not hold is asked of the
+/// conversation it may not read. A link that names its conversation by address (`#name:server`) resolves only against
+/// the addresses of conversations the store holds, never on a server, and anything else answers as no conversation.
+/// What the conversation does not show the person (an ignored sender, an edit folded into its message) answers
+/// `event_not_found`, fetched or held. A message this Mac holds is read from the store; one it does not hold is asked of the
 /// user's own server, only in a conversation the grant shows, under a lookup's deadline (`held` is then false, and an
 /// encrypted one has no text). Nothing moves the window or opens anything on screen.
 enum GetMessage: QueryTool {
@@ -77,12 +80,26 @@ enum GetMessage: QueryTool {
             throw .domain(GetMessageFailure.notAMessageLink, filling: FailureValues())
         }
         let account = try context.account()
-        let reference: ConversationRef =
-            switch target {
-            case .id(let room): .room(room)
-            case .alias(let alias): .alias(alias)
+        let facts = try await account.read(LinkedMessageFacts.self)
+        let roomID: RoomId
+        switch target {
+        case .id(let room):
+            roomID = room
+        case .alias(let alias):
+            // A link's address resolves only against the addresses of conversations the store holds: nothing is
+            // looked up anywhere, so a server a link names never hears of it (review of 2026-11-17, finding 2).
+            let known: RoomId?
+            do throws(StoreFailure) {
+                known = try await facts.room(publishing: alias)
+            } catch {
+                throw ToolError(store: error)
             }
-        let room = try await account.visibleRoom(reference, in: [.joined, .left])
+            guard let known else {
+                throw .conversationNotFound
+            }
+            roomID = known
+        }
+        let room = try await account.visibleRoom(.room(roomID), in: [.joined, .left])
         let tokens = try await context.tokens()
         let media = MediaIssue(grant: account.grant, tokens: tokens, clock: context.media)
         let messages = try await account.room(ConversationMessages.self, in: room)
@@ -100,12 +117,31 @@ enum GetMessage: QueryTool {
         let label = ConversationLabel(id: room.id, name: name)
         let via = try await ReadMessages.linkServers(of: room.id, account: account)
         let link = MessageLink.of(event, in: room.id, via: via)
+        let stored: (held: Bool, encrypted: Bool)
+        do throws(StoreFailure) {
+            stored = try await facts.event(event, in: room.id)
+        } catch {
+            throw ToolError(store: error)
+        }
         let output: Output
         if let held = window?.messages.first(where: { $0.id == event }) {
             output = Output(conversation: label, message: try ReadMessages.item(held, media: media, link: link), held: true)
+        } else if stored.held {
+            // The store holds the event but the conversation does not show it (an ignored sender, a kind the
+            // conversation leaves out): the program is told what the person is shown, and nothing is asked.
+            throw .eventNotFound
         } else {
             let fetched = try await account.directory().event(event, in: room)
-            output = Output(conversation: label, message: Self.item(fetched, link: link), held: false)
+            let ignored: Bool
+            do throws(StoreFailure) {
+                ignored = try await facts.ignores(fetched.sender)
+            } catch {
+                throw ToolError(store: error)
+            }
+            guard !ignored, Self.shown(fetched) else {
+                throw .eventNotFound
+            }
+            output = Output(conversation: label, message: Self.item(fetched, link: link, encryptedRoom: stored.encrypted), held: false)
         }
         guard String(decoding: Output.shape.encode(output).encoded(), as: UTF8.self).count <= ResultBudget.maximumCharacters else {
             throw .resultTooLarge
@@ -116,7 +152,9 @@ enum GetMessage: QueryTool {
     /// A message the user's server gave for this call, as far as its envelope tells without this Mac's store: its
     /// kind, sender, time and thread, the text of a clear message cut as `read_messages` cuts it, and `pending` for an
     /// encrypted one, whose key and decryption belong to the account's owner.
-    static func item(_ event: TimelineEvent, link: PermalinkText) -> MessageItem {
+    ///
+    /// In an encrypted conversation a clear event says `not_encrypted`, as `read_messages` says it of a held one.
+    static func item(_ event: TimelineEvent, link: PermalinkText, encryptedRoom: Bool) -> MessageItem {
         let content = event.content.view
         let kind: MessageKindValueWire
         var decryption: DecryptionValue?
@@ -142,7 +180,20 @@ enum GetMessage: QueryTool {
         return MessageItem(
             id: event.eventId, sender: event.sender, at: event.originServerTimestamp.milliseconds, kind: kind, text: text?.text,
             textTruncated: text?.cut == true ? true : nil, media: nil, replyTo: nil, threadRoot: thread, threadReplyCount: nil, edited: false, reactions: [],
-            mentionsYou: false, decryption: decryption, notEncrypted: nil, link: link)
+            mentionsYou: false, decryption: decryption, notEncrypted: encryptedRoom && event.type.rawValue != "m.room.encrypted" ? true : nil, link: link)
+    }
+
+    /// Whether the conversation would show `event` as a row of its own: a message, a poll, a sticker, an encrypted
+    /// event or a state change, never an edit (`m.replace`), a reaction or a redaction, which the window folds into the
+    /// message they act on.
+    static func shown(_ event: TimelineEvent) -> Bool {
+        if case .present(let relatesTo) = RelatesTo.read(from: event.content), case .replace(_)? = relatesTo.relation {
+            return false
+        }
+        switch event.category {
+        case .state: return true
+        case .message: return ArrivedMessage.types.contains(event.type.rawValue)
+        }
     }
 }
 

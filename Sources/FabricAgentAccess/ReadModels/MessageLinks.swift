@@ -63,3 +63,48 @@ enum MessageLink {
         return of(event, in: room, via: servers[room] ?? [])
     }
 }
+
+/// What `get_message` reads of the store before it reads or asks for a linked message (agent access 15.18): the room an
+/// address names, from the addresses the account's own rooms publish and never from a server; whether the store holds
+/// the event in that room; whether the room is encrypted; and whether the account ignores a sender.
+package struct LinkedMessageFacts: AgentReadable {
+    /// The account's readers, migrations and the grant's room filter.
+    private let scope: AccountReadScope
+
+    /// The facts over `scope`.
+    package init(scope: AccountReadScope) {
+        self.scope = scope
+    }
+
+    /// The one room the store holds whose `m.room.canonical_alias` publishes `alias` (`KnownRoomAddresses`), `nil` for
+    /// none or for several: a link's address is never looked up on a server, so a program's link cannot make one hear
+    /// of it.
+    package func room(publishing alias: RoomAlias) async throws(StoreFailure) -> RoomId? {
+        let rooms = try await scope.readers.read { snapshot throws(StoreFailure) in try KnownRoomAddresses.rooms(publishing: alias, in: snapshot) }.value
+        return rooms.count == 1 ? rooms.first : nil
+    }
+
+    /// Whether the store holds `event` as an event of `room` (shown or not), and whether `room` is encrypted.
+    package func event(_ event: EventId, in room: RoomId) async throws(StoreFailure) -> (held: Bool, encrypted: Bool) {
+        try await scope.readers.read { snapshot throws(StoreFailure) -> (held: Bool, encrypted: Bool) in
+            var held = false
+            if case .interned(let reference) = try snapshot.lookup(event), case .interned(let container) = try snapshot.identifier(of: reference.container) {
+                held = container == room
+            }
+            guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot) else {
+                return (held, false)
+            }
+            let encrypted: Bool =
+                switch try RoomFacts(account: user).encryption(of: room, in: snapshot) {
+                case .encrypted: true
+                case .unencrypted, .unknown: false
+                }
+            return (held, encrypted)
+        }.value
+    }
+
+    /// Whether the account ignores `user` (`m.ignored_user_list`).
+    package func ignores(_ user: UserId) async throws(StoreFailure) -> Bool {
+        try await scope.readers.read { snapshot throws(StoreFailure) in try IgnoredUsersReading.contains(user, in: snapshot) }.value
+    }
+}
