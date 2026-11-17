@@ -3,6 +3,7 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
@@ -10,6 +11,7 @@ import Testing
 /// that chat or nowhere, and no chat is ever created for it, so a chat that went between Verify's look and the request
 /// never leads to a chat and an invitation nobody agreed to. A plain `user` target, which the person agreed may start a
 /// chat, still creates one.
+@Suite(.scratchDirectory)
 struct VerificationChatOnlyTests {
     /// A room that is not the account's direct chat with Alice.
     static let elsewhere = try! RoomId("!elsewhere:example.org")
