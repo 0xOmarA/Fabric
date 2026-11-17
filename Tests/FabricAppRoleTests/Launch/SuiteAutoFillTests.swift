@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricCore
 import Foundation
 import Testing
 
@@ -121,12 +122,12 @@ struct SuiteAutoFillTests {
         // Act
         var opened: [String: [String]] = [:]
         for name in declared.sorted() {
-            guard let type = Self.contentTypes[name] else {
+            guard let contentType = Self.contentTypes[name] else {
                 continue
             }
             let field = ["password", "newPassword"].contains(name) ? NSSecureTextField(frame: .zero) : NSTextField(frame: .zero)
             field.frame = CGRect(x: 20, y: 40, width: 300, height: 24)
-            field.contentType = type
+            field.contentType = contentType
             window.contentView?.addSubview(field)
             let focused = window.makeFirstResponder(field)
             for _ in 0..<50 {
