@@ -158,7 +158,8 @@ package final class StorageSettingsModel: StateModel<StorageState> {
         move(to: StorageState(files: state.files, activity: .idle, notice: nil))
     }
 
-    /// The user confirmed: removes the file, then lists again.
+    /// The user confirmed: removes the file, then lists again. Once the file is gone the pane says it was removed and no
+    /// longer lists it, also when the folder cannot be listed again (third audit ST3): the other files stay as last read.
     package func confirmRemoval() {
         guard case .confirmingRemoval(let file) = state.activity else {
             return
@@ -169,9 +170,19 @@ package final class StorageSettingsModel: StateModel<StorageState> {
         tasks.spawn { [weak self] in
             do throws(DamagedStateFailure) {
                 try await access.remove(file, consent: consent)
-                self?.listed(try await access.damagedFiles(), notice: .removed(file: file.name))
             } catch {
                 self?.finished(.failed(error))
+                return
+            }
+            let removed = StorageNotice.removed(file: file.name)
+            do throws(DamagedStateFailure) {
+                self?.listed(try await access.damagedFiles(), notice: removed)
+            } catch {
+                guard let self else {
+                    return
+                }
+                Log.ui.error("the damaged interface data could not be listed again after a removal: \(cases: error)")
+                self.listed(self.state.files.filter { $0 != file }, notice: removed)
             }
         }
     }
