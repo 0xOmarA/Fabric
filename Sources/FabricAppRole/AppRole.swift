@@ -52,6 +52,7 @@ package enum AppRole {
         } catch {
             SuiteIsolation.refuse(error)
         }
+        options.autoFill.apply(to: .standard)
         let application = FabricApplication.shared
         _ = application.setActivationPolicy(.accessory)
         let recording = recording(of: options)

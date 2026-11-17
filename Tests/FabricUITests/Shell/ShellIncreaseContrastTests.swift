@@ -103,7 +103,7 @@ struct ShellIncreaseContrastTests {
         header.show(
             ConversationHeaderContent(
                 name: "design-review", kind: .privateRoom, star: .off, notEncrypted: true, topic: "Weekly critique of the shell",
-                members: HeaderMembers(faces: ["@ava:example.org", "@ben:example.org"].map { .defaultAvatar(userID: $0) }, count: 12),
+                members: HeaderMembers(faces: ["@ava:example.org", "@ben:example.org"].map { AvatarContent.person($0) }, count: 12),
                 alerts: .alerting, tabs: .all, conversation: "!room"))
         header.layoutSubtreeIfNeeded()
         return header
