@@ -21,19 +21,24 @@ devices nobody verified shows above the message box, and the same holds with the
 above the strip and the message box. The owner's report was the newest message cut off at the bottom of an encrypted
 conversation; the strip is one of the things that takes that space.
 
-C7. bob sends a picture in a plain room and matrix-nio sends one in an encrypted room; a third, in the plain room,
-whose thumbnail the server does not have (the row's proxy answers its thumbnail requests 404). From the moment each
-message's row is in the transcript, sampled every 0.3 s: the row never changes height (its place has its final size
-from the start), it always either lists the drawn picture (an AXImage) or reads as loading, and it lists the picture
-within LOAD_BOUND seconds; the drawn picture keeps the image's proportions. What the row cannot see, which the window
-tests can: the pixels (a drawn but blank picture reads like a picture), anything between two samples, and how the
-placeholder looks.
+C7. Small pictures (about 100 KB, under the automatic download limit) load by themselves: bob sends one in a plain
+room, then one whose thumbnail the server does not have (the row's proxy answers its thumbnail requests 404), and
+matrix-nio sends one in an encrypted room. From the moment each row is in the transcript, sampled every 0.3 s: the row
+never changes height (its place has its final size from the start), it always either lists the drawn picture (an
+AXImage) or reads as loading ("not loaded" fails here, with what the row read), and it lists the picture within
+LOAD_BOUND seconds, at the image's proportions. Then matrix-nio sends a large one (over 5 MB, the standard limit,
+encrypted, no thumbnail): its row must read "not loaded" with a Load button and draw nothing for three seconds; the
+row presses Load (through Accessibility) and the picture must be drawn within LOAD_BOUND of the press, the row's height
+unchanged. Every picture's row prints the states it read in turn. What the row cannot see, which the window tests can:
+the pixels (a drawn but blank picture reads like a picture), anything between two samples, and how the placeholder
+looks.
 """
 
 from __future__ import annotations
 
 import itertools
 import json
+import os
 import re
 import secrets
 import threading
@@ -560,35 +565,82 @@ def newest_photo(app: kit.App, sender: str) -> Optional[Dict[str, Any]]:
     return rows[-1] if rows else None
 
 
-def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: str, ratio: float) -> List[str]:
-    """Samples the new picture row of `sender` (one not in `before`) every 0.3 s from its first appearance until it
-    lists its drawn picture or LOAD_BOUND passes; returns the problems."""
+def random_png(width: int, height: int) -> bytes:
+    """An RGB PNG of `width` by `height` whose pixels are random bytes, so it does not compress: about 3 bytes a pixel
+    (a picture of a known size on the wire)."""
+    import struct
+    import zlib
+    rows = b"".join(b"\x00" + os.urandom(width * 3) for _ in range(height))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b"")
+
+
+def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: str, ratio: float,
+                  offers_load: bool = False) -> List[str]:
+    """Samples the new picture row of `sender` (one not in `before`) every 0.3 s from its first appearance and returns
+    the problems. A picture that loads by itself (`offers_load` false) must list its drawn picture within LOAD_BOUND,
+    the row reading only "loading" before it; "not loaded" is then an empty place and fails, with what the row read.
+    A picture the app leaves to the person (`offers_load`: larger than the automatic limit, no thumbnail) must read "not
+    loaded" with a Load button and draw nothing until Load is pressed, then draw within LOAD_BOUND of the press. Either
+    way the row keeps one height and the drawn picture the image's proportions."""
     row_node = wait_seen(t, app, f"the row of {what} in the transcript", lambda: next(
         (n for n in photo_rows(app, sender) if n["path"] not in before), None), 60, sender=sender)
     appeared = time.monotonic()
-    heights, empty, drawn_at, image = [], [], None, None
+    heights: List[int] = []
+    empty: List[str] = []
     states: List[str] = []
-    while time.monotonic() - appeared < LOAD_BOUND + 5:
+    drawn_at: Optional[float] = None
+    image = None
+    pressed_at: Optional[float] = None
+    load_button = None
+    while time.monotonic() - (pressed_at or appeared) < LOAD_BOUND + 5:
         tree = app.tree()
         now = next((n for n in tree if n["path"] == row_node["path"]), None)
+        elapsed = time.monotonic() - appeared
         if now is None:
-            empty.append(f"{time.monotonic() - appeared:.1f} s: the row is gone")
-        else:
-            box = frame(now)
-            heights.append(round(box[3]) if box else 0)
-            image = next((n for n in tree if n["role"] == "AXImage" and n["path"].startswith(now["path"] + "/") and frame(n)), None)
-            words = c2.plain(now.get("description") or "")
-            if image is None and not any(w in words.lower() for w in ("loading", "not loaded")):
-                empty.append(f"{time.monotonic() - appeared:.1f} s: no picture and no placeholder (“{words[-60:]}”)")
-            states.append(words.split(", Photo", 1)[-1] or "(drawn)")
-            if image is not None:
-                drawn_at = time.monotonic() - appeared
+            empty.append(f"{elapsed:.1f} s: the row is gone")
+            time.sleep(0.3)
+            continue
+        box = frame(now)
+        heights.append(round(box[3]) if box else 0)
+        image = next((n for n in tree if n["role"] == "AXImage" and n["path"].startswith(now["path"] + "/") and frame(n)), None)
+        words = c2.plain(now.get("description") or "")
+        state = words.split(", Photo", 1)[-1] or "(drawn)"
+        states.append(state)
+        if image is not None:
+            drawn_at = time.monotonic() - (pressed_at or appeared)
+            break
+        if "not loaded" in words.lower():
+            if not offers_load:
+                empty.append(f"{elapsed:.1f} s: “not loaded” where the picture should load by itself (the row read "
+                             f"“{words[-80:]}”)")
                 break
+            load_button = next((n for n in tree if n["role"] == "AXButton" and n["path"].startswith(now["path"] + "/")
+                                and "Load" in (n.get("title"), n.get("description"))), None)
+            if pressed_at is None and load_button is not None and elapsed > 3:
+                # Three seconds of "not loaded" first: the picture must not load before the person asks.
+                app.press(f"path={load_button['path']}")
+                pressed_at = time.monotonic()
+                t.note(f"{what}: Load pressed {elapsed:.1f} s after the row appeared")
+        elif "loading" not in words.lower():
+            empty.append(f"{elapsed:.1f} s: no picture and no placeholder (“{words[-80:]}”)")
         time.sleep(0.3)
     problems = []
+    if offers_load:
+        if not any("not loaded" in s.lower() for s in states):
+            problems.append(f"{what}: larger than the automatic limit and without a thumbnail, it never read “not "
+                            f"loaded” (it read {list(dict.fromkeys(states))})")
+        elif pressed_at is None:
+            problems.append(f"{what}: it read “not loaded” but offered no Load button (it read {list(dict.fromkeys(states))})")
+        if pressed_at is None and drawn_at is not None:
+            problems.append(f"{what}: it drew the picture before anyone pressed Load")
     if drawn_at is None or drawn_at > LOAD_BOUND:
-        problems.append(f"{what}: no drawn picture within {LOAD_BOUND:.0f} s of its row appearing"
-                        + (f" (drawn after {drawn_at:.1f} s)" if drawn_at else ""))
+        since = "Load was pressed" if pressed_at else "its row appeared"
+        problems.append(f"{what}: no drawn picture within {LOAD_BOUND:.0f} s of when {since}"
+                        + (f" (drawn after {drawn_at:.1f} s)" if drawn_at else "") + f"; it read {list(dict.fromkeys(states))}")
     if len(set(heights)) > 1:
         problems.append(f"{what}: its row's height changed while it loaded ({sorted(set(heights))} pt), so its place "
                         f"did not have its final size from the start")
@@ -600,8 +652,9 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
         if abs(drawn_ratio - ratio) / ratio > 0.02:
             problems.append(f"{what}: drawn at proportions {drawn_ratio:.2f}, the image's are {ratio:.2f}")
     t.note(f"{what}: the row read, in turn: {list(dict.fromkeys(states))}")
-    t.note(f"{what}: row heights {sorted(set(heights))}, " + (f"picture drawn after {drawn_at:.1f} s" if drawn_at is not None else
-                                                                 "no picture drawn") + f", {len(heights)} samples")
+    t.note(f"{what}: row heights {sorted(set(heights))}, " + (f"picture drawn {drawn_at:.1f} s after "
+                                                              f"{'Load' if pressed_at else 'it appeared'}" if drawn_at is not None else
+                                                              "no picture drawn") + f", {len(heights)} samples")
     return problems
 
 
@@ -619,7 +672,7 @@ def c7(t: Row) -> None:
 
     def send_plain(width: int, height: int, missing: bool, what: str) -> None:
         name = f"picture-{secrets.token_hex(2)}.png"
-        data = c2.png(width, height)
+        data = random_png(width, height)
         mxc = c2.upload(bob, data, "image/png", name)
         if missing:
             proxy.missing.add(mxc.rsplit("/", 1)[-1])
@@ -630,8 +683,9 @@ def c7(t: Row) -> None:
             asked = [(p, s) for _, p, s in proxy.seen if mxc.rsplit("/", 1)[-1] in p]
             t.note(f"{what}: the app asked {asked}")
 
-    send_plain(1200, 900, False, "the plain room's picture")
-    send_plain(900, 1200, True, "the plain room's picture without a server thumbnail")
+    # Small pictures (about 100 KB) load by themselves, with a server thumbnail and without one.
+    send_plain(220, 165, False, "the plain room's small picture")
+    send_plain(165, 220, True, "the plain room's small picture without a server thumbnail")
 
     host = nio_peers.NioHost(t, (nio_peers.EI, nio_peers.SYNC, nio_peers.MEDIA))
     try:
@@ -644,14 +698,20 @@ def c7(t: Row) -> None:
         steps.wait_open(t, app, name, 30)
         wait_seen(t, app, "bob's nio to know the Mac's device",
                lambda: device in nio.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
-        picture = t.folder / f"sealed-{secrets.token_hex(2)}.png"
-        picture.write_bytes(c2.png(1000, 750))
-        uploaded = nio.call("ext_media_upload", path=str(picture), encrypt=True)["file"]
-        before = [n["path"] for n in photo_rows(app, bob.localpart)]
-        nio.call("send_event", room=sealed, type="m.room.message", content={
-            "msgtype": "m.image", "body": picture.name, "file": uploaded,
-            "info": {"mimetype": "image/png", "size": picture.stat().st_size, "w": 1000, "h": 750}})
-        problems.extend(watch_picture(t, app, bob.localpart, before, "the encrypted room's picture", 1000 / 750))
+        def send_sealed(width: int, height: int, what: str, offers_load: bool) -> None:
+            picture = t.folder / f"sealed-{secrets.token_hex(2)}.png"
+            picture.write_bytes(random_png(width, height))
+            uploaded = nio.call("ext_media_upload", path=str(picture), encrypt=True)["file"]
+            before = [n["path"] for n in photo_rows(app, bob.localpart)]
+            nio.call("send_event", room=sealed, type="m.room.message", content={
+                "msgtype": "m.image", "body": picture.name, "file": uploaded,
+                "info": {"mimetype": "image/png", "size": picture.stat().st_size, "w": width, "h": height}})
+            t.note(f"{what}: {picture.stat().st_size} bytes, encrypted, no thumbnail")
+            problems.extend(watch_picture(t, app, bob.localpart, before, what, width / height, offers_load=offers_load))
+
+        # A small one loads by itself; one over the automatic limit (5 MB) with no thumbnail offers Load.
+        send_sealed(220, 165, "the encrypted room's small picture", False)
+        send_sealed(1500, 1300, "the encrypted room's large picture", True)
     finally:
         host.stop()
     if problems:
