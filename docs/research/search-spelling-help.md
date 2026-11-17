@@ -1,6 +1,6 @@
 # Spelling help: what finds the suggestion
 
-Written 2026-11-17 for the lead (part A). The spec says what the person is shown when a word is misspelt (T1 to T7:
+Written 2026-11-17 for the lead (part A). The spec says what the person is shown when a word is misspelt (T1 to T9:
 "Showing results for **search** instead of seach.", "Did you mean **search**?"); this designs what finds the suggestion,
 for the analyser (`Sources/FabricSearch/Analysis`) and the search file as they are (`search-store-v3`: FTS5
 `search_text` with column `t` of tokens and column `f` of field tokens, sealed pages). Statements are numbered SP1 to
@@ -12,7 +12,7 @@ SP12 so tests can cite them; each says where it comes from. Nothing here touches
 Slack documents nothing about spelling help. Its web client sends `spell_correction: FUZZY_MATCH` and
 `query_refinement_suggestions_version: 1` with each message search (inferred, `search-slack.md` §2, the web-client
 trace); what the person sees is not documented. Slack's keyword search does not do synonyms (documented, API: RTS guide).
-So the rules below are the spec's own (the bar's rule 8, T1 to T7), and nothing in them contradicts what Slack
+So the rules below are the spec's own (the bar's rule 8, T1 to T9), and nothing in them contradicts what Slack
 documents.
 
 ## Where the candidate words come from
@@ -35,7 +35,8 @@ documents.
 
 - **SP4. Which words are looked at** (T1). A query word is a correction candidate only when it is 5 to 32 letters, holds
   no digit, is not a compound, a phrase, an excluded word (`-x`), a beginning (`x*`), a modifier value, Chinese, Japanese
-  or Korean. Every other word is never corrected.
+  or Korean. Every other word is never corrected. A query that holds a quoted phrase or a filter anywhere is not
+  corrected at all, in none of its words (T8, the lead 2026-11-17).
 - **SP5. When** (T3 to T5). Correction runs only when the query as typed finds fewer than three messages; for a query
   that finds three or more, nothing is looked up.
 - **SP6. Distance** (T1). The distance is the optimal-string-alignment edit distance over Unicode scalars of the folded
@@ -44,11 +45,14 @@ documents.
 - **SP7. Which candidate.** Among the lexicon's words within that distance, the one in the most messages wins; then the
   smaller distance; then the earlier in code-point order, so the choice is the same every time. A word the lexicon
   holds itself, in at least as many messages as the best candidate, is never corrected.
-- **SP8. Strong enough** (T4, T5). When the query as typed finds nothing, the corrected query's results are shown under
-  "Showing results for …" if the corrected word is in at least one message. When it finds one or two, "Did you mean …?"
-  is offered only if the corrected word is in at least three times as many messages as the word as typed.
+- **SP8. Strong enough** (T4, T5, T9). When the query as typed finds nothing, the corrected query's results are shown
+  under "Showing results for …" if the corrected query finds at least one message. When it finds one or two, "Did you
+  mean …?" is offered only if the corrected query finds at least three times as many messages. (Corrected 2026-11-17:
+  the first version weighed each word's message count; T4 and T5 weigh what the queries find, which is what the person
+  sees, and the two agree for a query of one word.) A query the person chose to search as typed, through T4's link, is
+  never corrected again (T9).
 - **SP9. Several words.** Each word of the query is corrected on its own (SP4 to SP7); the corrected query is the query
-  with every corrected word replaced, and SP8 judges it as a whole.
+  with every corrected word replaced and every other character kept, and SP8 judges it as a whole by what it finds.
 
 ## What it costs, and why it stays bounded
 
@@ -70,11 +74,11 @@ Pure, over a lexicon given in the test (`FabricSearchTests`, `SpellingCorrection
 - `transpositionIsOneEdit` (SP6): "throguh" → "through" at distance 1; fails if a swap counts as two.
 - `distanceOneFromFiveToEightLetters`, `distanceTwoFromNineLetters` (SP6, T1): "seach" → "search"; "excepshions" →
   "exceptions"; "sech" (four letters) gets nothing; fails on a wrong bound.
-- `neverCorrectsNumbersCompoundsDigitsPhrasesExclusionsBeginningsOrCJK` (SP4).
+- `neverCorrectsNumbersCompoundsDigitsPhrasesExclusionsBeginningsOrCJK` (SP4, T8).
 - `mostFrequentWinsThenNearerThenCodePointOrder` (SP7): "conent" → "content" over "consent" when "content" is in more
   messages, and the reverse when it is not; fails if the order of the lexicon decides.
 - `aWordTheIndexHoldsIsNotCorrectedAway` (SP7).
-- `didYouMeanNeedsThreeTimesTheMessages` (SP8, T5) and `showingResultsForNeedsOneMessage` (SP8, T4).
+- `didYouMeanNeedsThreeTimesTheMessages` (SP8, T5) and `showingResultsForNeedsOneMessage` (SP8, SP9, T4, T9).
 - `onlyUnmarkedWordsOfTheIndexAreCandidates` (SP1): forms, accented spellings, parts and pairs are left out.
 - `comparisonsStopAtTheCapOnAHostileLexicon` (SP10, SP11): a lexicon of 1,000,000 words of one length; the work counter
   stops at 200,000 comparisons and no suggestion is made.
