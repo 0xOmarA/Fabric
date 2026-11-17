@@ -1,6 +1,7 @@
 import FabricTestScratchTesting
 import FabricTestSearchQuality
 import Foundation
+import Synchronization
 import Testing
 
 /// The new engine's reader on the yardstick's everyday corpus (10,000 messages), with the analyser's stand-in
