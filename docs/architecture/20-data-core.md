@@ -594,6 +594,17 @@ instant each file on disk is wholly under one key. The test world gives the rena
 I/O ordinals of their own, and the power-loss model loses a rename that no folder sync covered, so the cut test
 reaches every one of them.
 
+The store's side of both moves is `SearchFileGenerations` (FabricSearch), one store transaction each:
+- **Throwing a file away** (`startNew`), the one way for a damaged file (code 8202), a file no candidate key opens and
+  a mismatch of `appliedCommit` at open: a generation one past every recorded one and a new salt; the pending and
+  previous files, `moved`, `buildCursor` and `appliedCommit` cleared, so the new file is moved again. Then the files go
+  (`SearchFileKeyChange.discard`: the file and any `.next`, with their WAL, `-shm` and journal, registrations
+  forgotten), and the next attach creates the new file. A crash between the two leaves files no recorded key opens,
+  which the next open throws away the same way.
+- **A key change** (`beginKeyChange` at step 2, `promote` once `settle` renamed `.next` into place): the old file
+  becomes the previous one; `moved`, which names the moved file by its salt, follows the copy when it named the old
+  file; `buildCursor` and the move's rows inside the file stay true, since the copy holds every page.
+
 #### 2.8.10 The search file's commits and the store's (finding 9)
 
 The search file is attached to the store's connections and written in the same SQLite transaction; in WAL mode each
@@ -627,7 +638,10 @@ extension SQLiteFileSystem { case sealedPages }                            // th
 package enum DerivedKeyPurpose { case searchPages(generation: UInt32, salt: SearchFileSalt) /* … */ }
 extension PageKey { package init?(_ key: DerivedKey) }                     // nil unless derived for searchPages
 package struct SearchFileAttachment   // registers, opens with NOFOLLOW on the layer, attaches as `search`, creates (2.8.1)
-package enum SearchFileKeyChange      // build, swap, key(of:among:), settle (2.8.9)
+                                      //   with SearchFileModule.creationSettings, attachedCreation and user_version
+package enum SearchFileKeyChange      // build, swap, key(of:among:), settle, discard (2.8.9)
+// FabricSearch
+package enum SearchFileGenerations    // current, pending, previous, startNew, beginKeyChange, promote (2.8.9)
 ```
 
 `ConnectionOpener` takes an optional `SearchFileAttachment`; with one, the connection opens on `sealedPages`, and its

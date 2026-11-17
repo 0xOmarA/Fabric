@@ -51,7 +51,8 @@ package struct SearchFileAttachment: Sendable {
     /// file is created for `.write(.createIfMissing)` in the order of DC 2.8.1 (`create(on:)`). Refuses a connection
     /// whose temporary files would not stay in memory and a file whose layout is not the sealed one; then applies
     /// `SearchFileModule.attachedSettings` and registers the tokenizer `fabric`, so every connection that touches the
-    /// file has it. The schema's tables are search-store-v3's, created after this.
+    /// file has it. A new file gets its tables too (`SearchFileModule.attachedCreation`, every statement naming the
+    /// `search` schema) and its version (`user_version`), so nothing of it can land in the account store.
     package func attach(to connection: SQLiteConnection, access: SearchFileAccess) throws(StoreFailure) {
         let manager = FileManager.default
         guard try StatementRunner.scalar("PRAGMA temp_store", on: connection) == .integer(2) else {
@@ -75,6 +76,7 @@ package struct SearchFileAttachment: Sendable {
         let quoted = path.replacing("'", with: "''")
         do {
             try connection.execute("ATTACH '\(quoted)' AS \(Self.schema)")
+            try connection.registerFabricText()
         } catch {
             throw StoreFailure(error)
         }
@@ -102,9 +104,10 @@ package struct SearchFileAttachment: Sendable {
         }
     }
 
-    /// Creates the empty attached file's settings in the order of DC 2.8.1 and `SearchFileModule.creationSettings`:
-    /// the page size, then the 28 reserved bytes (a file control, not SQL), then the journal in memory,
-    /// `auto_vacuum = INCREMENTAL` and WAL, each checked, so no journal file is ever opened.
+    /// Creates the empty attached file in the order of DC 2.8.1 and `SearchFileModule.creationSettings`: the page
+    /// size, then the 28 reserved bytes (a file control, not SQL), then the journal in memory, `auto_vacuum =
+    /// INCREMENTAL` and WAL, each checked, so no journal file is ever opened; then the module's tables
+    /// (`attachedCreation`) and its version as the file's `user_version`, in one transaction.
     private static func create(on connection: SQLiteConnection) throws(StoreFailure) {
         let settings = SearchFileModule.creationSettings
         guard let pageSize = settings.first else {
@@ -126,6 +129,14 @@ package struct SearchFileAttachment: Sendable {
             guard try StatementRunner.scalar(setting, on: connection) == .text(mode) else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file refused journal_mode=\(mode)"))
             }
+        }
+        let tables = SearchFileModule.attachedCreation.map { $0 + ";" }.joined(separator: "\n")
+        do {
+            try connection.execute(
+                "BEGIN;\n" + tables + "\nPRAGMA \(schema).user_version = \(SearchFileModule.currentVersion.value);\nCOMMIT;")
+        } catch {
+            try? connection.execute("ROLLBACK")
+            throw StoreFailure(error)
         }
     }
 }
@@ -278,6 +289,17 @@ package enum SearchFileKeyChange {
         }
         try removeFiles(of: next)
         return currentKey.map { .file($0) } ?? .undecided
+    }
+
+    /// The file side of throwing a search file away (the store side, `SearchFileGenerations.startNew` in FabricSearch,
+    /// is recorded first): deletes `current` and a key change's `next`, each with its WAL, shared memory and journal,
+    /// through the layer's base VFS, and forgets both files' registrations, so the new file is registered under its
+    /// own key. Every connection must have detached the file first.
+    package static func discard(current: URL, next: URL) throws(StoreFailure) {
+        SealedPageVFS.forget(file: next)
+        SealedPageVFS.forget(file: current)
+        try removeFiles(of: next)
+        try removeFiles(of: current)
     }
 
     /// The search file's `user_version`, written back unchanged to take its write lock.
