@@ -131,19 +131,6 @@ package struct SharedDocumentEditKind<Documents: SharedDocumentClass>: IntentKin
         }
     }
 
-    /// A refused activity line choice (DESIGN 3.8.8) is handed to the window, which follows every such edit and says so
-    /// at the choice, so the document's lane moves on and the next choice is sent; every other document's failed edit
-    /// keeps its lane until the user retries or cancels it (C54). Its echo row stays, so the follower reads the end as a
-    /// withdrawal, and the next edit of the document forgets it.
-    package func failing(_ payload: SharedDocumentEditPayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
-        -> FailureHandling
-    {
-        switch payload.edit.edit {
-        case .activityLines, .roomActivityLines: .handledByOwner(discarding: [])
-        default: .awaitsUser
-        }
-    }
-
     /// Every definitive rejection (forbidden, unknown room, a rule that no longer exists) is a failure the user
     /// sees.
     package func interpret(_ rejection: ErrorCode, at step: SharedDocumentStep) -> RejectionMeaning {

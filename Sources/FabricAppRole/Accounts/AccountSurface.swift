@@ -91,7 +91,7 @@ nonisolated package struct AccountSurface: Sendable {
     package let ignoredUsers: IgnoredUsersBackend
     /// Which activity lines show: Settings' choices and each conversation's (`app.fabric.activity_lines`, DESIGN 3.8.8).
     package var activityLines: ActivityLinesBackend {
-        ActivityLinesBackend(readers: readers, commands: commands, follower: IntentFollower(readers: readers, feed: feed))
+        ActivityLinesBackend(readers: readers, commands: commands, follower: IntentFollower(readers: readers, feed: feed), owner: owner)
     }
     /// The image-pack editor of the account's rooms (W14.10).
     package let packEditor: ImagePackEditorBackend

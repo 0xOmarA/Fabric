@@ -1,5 +1,6 @@
 package import FabricAccount
 package import FabricCore
+package import FabricRuntime
 package import FabricStore
 package import FabricSync
 package import FabricWork
@@ -27,12 +28,16 @@ nonisolated package struct ActivityLinesBackend: Sendable {
     private let commands: any CommandSubmitter
     /// Follows a recorded edit to its end.
     private let follower: IntentFollower
+    /// Removes a refused edit from its document's lane once the window said so.
+    private let dismissal: FailedIntentDismissal
 
-    /// The backend of the account whose store `readers` read, whose `commands` record, followed by `follower`.
-    package init(readers: ReaderPool, commands: any CommandSubmitter, follower: IntentFollower) {
+    /// The backend of the account whose store `readers` read, whose `commands` record, followed by `follower`, a refused
+    /// edit removed through `owner`.
+    package init(readers: ReaderPool, commands: any CommandSubmitter, follower: IntentFollower, owner: OwnerAccess) {
         self.readers = readers
         self.commands = commands
         self.follower = follower
+        dismissal = FailedIntentDismissal(owner: owner)
     }
 
     /// Settings' choices.
@@ -99,9 +104,16 @@ nonisolated package struct ActivityLinesBackend: Sendable {
     }
 
     /// How the recorded change ended: accepted once the server took it, failed with its refusal, withdrawn if it was
-    /// cancelled; it waits while the edit waits (offline), and returns when the calling task is cancelled.
+    /// cancelled; it waits while the edit waits (offline), and returns when the calling task is cancelled. A refused edit
+    /// is removed from its document's lane once read (C54, `FailedIntentDismissal`): the window says so at the choice and
+    /// the next choice is a new edit, which would otherwise wait behind the failed one for ever.
     package func follow(_ change: QueuedActivityLines) async -> CommandEnd {
-        await follower.end(of: change.intent, shownBy: AccountDocumentEditLanded(edit: change.edit, intent: change.intent, storedAfter: change.bound))
+        let end = await follower.end(
+            of: change.intent, shownBy: AccountDocumentEditLanded(edit: change.edit, intent: change.intent, storedAfter: change.bound))
+        if case .failed = end {
+            await dismissal.dismiss(change.intent)
+        }
+        return end
     }
 
     /// Records `edit` on its document's lane.

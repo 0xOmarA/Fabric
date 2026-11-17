@@ -91,8 +91,8 @@ package final class ActivityLinesSettingsPane {
         proposed[kind] = Proposal(setting: proposal.setting, number: number, recordedAfter: bound ?? Int64.max)
     }
 
-    /// The change `number` of `kind` ended as `end`: a refusal drops it and says so (a refused activity line edit leaves
-    /// its document's lane and reads as withdrawn, nothing here cancels one); otherwise sync's copy answers it.
+    /// The change `number` of `kind` ended as `end`: a refusal drops it and says so (the backend removed the refused edit
+    /// from its document's lane, so the next choice goes out); otherwise sync's copy answers it.
     private func ended(_ kind: ActivityLineKind, number: Int, _ end: CommandEnd) {
         switch end {
         case .accepted, .stoppedWaiting:
