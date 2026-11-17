@@ -361,6 +361,12 @@ nonisolated package enum TimelineRowLines {
         baseline - font.ascender
     }
 
+    /// The baseline of a removed message's sentence in `font`: its capitals centred on the 36 pt tile beside it, as
+    /// Slack's tombstone centres its sentence on the trash tile (`messages/020`, `states/076`), whatever the font's size.
+    static func tombstoneBaseline(of font: NSFont) -> CGFloat {
+        TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide / 2 + font.capHeight / 2
+    }
+
     /// A continuation's gutter time as Slack shows it (`messages/008`, `013`): the hour and minute without the day
     /// period ("4:43"), in the user's locale, calendar and time zone.
     static func gutterTime(of instant: ServerInstant, locale: Locale) -> String {
@@ -759,7 +765,8 @@ nonisolated package enum TimelineRowLines {
     /// longer than the column wraps at its spaces onto further 20 pt lines, as Slack's quiet rows do, the time after its
     /// last word (`systemLines`), so nothing is cut off in a narrow window. A removed message is Slack's tombstone
     /// (`messages/020`, `states/076`): a 36 pt `tileFill` tile with the trash glyph where the avatar goes and "This message
-    /// was deleted." in the body's size on the name row's line, with no name and no time.
+    /// was deleted." in the body's size beside it, its capitals centred on the tile's height by the font's own measures
+    /// (`tombstoneBaseline`), with no name and no time.
     private static func systemRow(of item: TimelineItem, textWidth: CGFloat, height: CGFloat, context: TimelineRowContext) -> RowDrawing {
         var drawing = RowDrawing()
         let leading = TimelineRowMetrics.textLeading
@@ -768,12 +775,14 @@ nonisolated package enum TimelineRowLines {
             let tile = NSRect(x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.avatarSide)
             drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 6, fill: .tileFill, edge: nil)))
             drawing.marks.append(RowMark(frame: tile, shape: .symbol(.trash, size: 15, weight: .regular, colour: .metaText)))
-            // Slack's tombstone names no one and shows no time: "This message was deleted." alone beside the tile.
+            // Slack's tombstone names no one and shows no time: "This message was deleted." alone beside the tile, centred on it.
             let font = RowLineStyle.tombstone.font
             let summaryWidth = min(ceil(measure(summary, font: font)) + 1, max(textWidth, 0))
             let lineHeight = ceil(font.ascender - font.descender) + 1
             drawing.lines.append(
-                RowLine(text: summary, frame: NSRect(x: leading, y: top(of: font, onBaseline: nameBaseline), width: summaryWidth, height: lineHeight), style: .tombstone))
+                RowLine(
+                    text: summary, frame: NSRect(x: leading, y: top(of: font, onBaseline: tombstoneBaseline(of: font)), width: summaryWidth, height: lineHeight),
+                    style: .tombstone))
             return drawing
         }
         let time = systemTime(of: item)
