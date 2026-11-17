@@ -328,6 +328,21 @@ def picture_row(tree: List[Dict[str, Any]], name: str) -> Optional[Dict[str, Any
     return max(cells, key=lambda n: n["path"].count("/"), default=None)
 
 
+def stops(tree: List[Dict[str, Any]], path: str) -> List[str]:
+    """The elements from the nearest table or list down to the element at `path`, each as role, label, how many
+    actions and children: whether a message is one stop or sits under an empty one."""
+    by_path = {n["path"]: n for n in tree}
+    chain = [n for p, n in by_path.items() if path == p or path.startswith(p + "/")]
+    chain.sort(key=lambda n: n["path"].count("/"))
+    top = max((i for i, n in enumerate(chain) if n["role"] in ("AXTable", "AXOutline", "AXList")), default=0)
+    shown = []
+    for node in chain[top:]:
+        children = sum(1 for p in by_path if p.startswith(node["path"] + "/") and p.count("/") == node["path"].count("/") + 1)
+        label = plain(node.get("description") or node.get("title") or "")
+        shown.append(f"{node['role']} “{label[:40]}” ({len(custom_actions(node))} actions, {children} children)")
+    return shown
+
+
 # A sticker's kind as its row speaks it (TimelineText.summary, "previewSticker").
 STICKER = _WORDS["previewSticker"]
 
@@ -799,6 +814,8 @@ def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, ta
         except Fail as failure:
             findings.check(False, str(failure))
             return False
+        t.note(f"what an assistive application meets from the table to the row of “{name}”: "
+               f"{' > '.join(stops(app.tree(), cell['path']))}")
         opener = next((a for a in cell.get("actions", []) if a.startswith("Name:Open")), None)
         if opener is None:
             findings.check(False, f"the row of “{name}” offers no Open action ({custom_actions(cell) or 'none'})")

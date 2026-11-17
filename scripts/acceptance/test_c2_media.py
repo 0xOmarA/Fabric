@@ -120,6 +120,11 @@ class C2VRowTests(unittest.TestCase):
         self.assertEqual(row and row["path"], "w0/1/6/0/3/0/0")
         self.assertIsNone(rows_c2.picture_row(self.TREE, "c2v-c-1f3480.png"))
 
+    def test_the_stops_from_the_row_to_the_message_are_listed(self) -> None:
+        listed = rows_c2.stops(self.TREE, "w0/1/6/0/3/0/0")
+        self.assertEqual([part.split(" ")[0] for part in listed], ["AXRow", "AXCell", "AXCell"])
+        self.assertIn("“” (0 actions, 1 children)", listed[1])
+
     def test_a_stickers_row_is_found_by_its_kind(self) -> None:
         found = rows_c2.media_rows(Tree(self.TREE), "bob", rows_c2.STICKER)
         self.assertEqual([(n["path"], n["media_state"]) for n in found], [("w0/1/6/0/4/0/0", "drawn")])
