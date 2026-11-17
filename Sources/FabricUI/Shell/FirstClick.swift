@@ -111,6 +111,14 @@ extension FormButton {
     }
 }
 
+extension LinkButton {
+    /// A Room Settings link that changes the room for others at once (Unblock) only brings the window forward on the
+    /// first click; the other links (Edit, Copy, Set…, which open a question or copy) take it.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        !refusesFirstClick
+    }
+}
+
 extension DetailsCheckbox {
     /// A details checkbox saves at once: Room Settings' Allow Guests writes the room's guest access, which every member
     /// sees, and the details' Send Read Receipts changes what others are told. Its first click only brings the window
@@ -154,6 +162,15 @@ extension TimelineRowAction {
         case .learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings: true
         default: false
         }
+    }
+}
+
+/// A picture tile's Load and Try Again (DESIGN C42): each fetches the picture, so a click that only brings Fabric forward
+/// from another app loads nothing; the next click does.
+package final class MediaTileButton: KeyStopButton {
+    /// Refuses the first click.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
     }
 }
 

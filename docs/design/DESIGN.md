@@ -654,7 +654,7 @@ here with their sources; where a section names a feature differently (3.24's
 | Feature | Source | Drawn in |
 |---------|--------|----------|
 | Text, emote, notice messages; Markdown and HTML formatting; spoilers | `instant_messaging.md`, ES 1.8.5, 1.8.6 | [C41 Message text], [C55 Composer], [C56 Composer fill rows], [S11] (formatting row, `/me`, `/spoiler`) |
-| Images, video, audio (playback), files | `content_repo.md`, ES 1.5 | [C42 Media and cards], [C43 Photo group], [S26] |
+| Images, video, audio (playback), files | `content_repo.md`, ES 1.5 | [C42 Media and cards], [C43 Photo group], [C71 Media viewer], [S26] |
 | Media captions (send with one attachment, v1.10) | `instant_messaging.md` "Media captions" | [C55 Composer], [C56 Composer fill rows], [S11], [C42 Media and cards] |
 | Stickers (show, send from image packs) | `stickers.md`, `image_packs.md` | [C42 Media and cards], [C57 Add menu], [S11] (the Add menu) |
 | Custom emotes (`:` results with disambiguation, never auto-resolved; kept in edits: the [C61 Edit in place] field is W14.7's `ComposerTextView`, which loads a message's emotes as [C55 Composer]'s emote attachments) | `image_packs.md` "Sending custom emotes", "Emote picker suggestions"; ES 1.7.6 | [S11], [C55 Composer], [C57 Add menu], [C58 Autocomplete], [C61 Edit in place], [C50 Reaction picker] (the emoji picker's insert mode) |
@@ -2000,6 +2000,10 @@ exemption for code.
 | `menuCardHighlight` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `menuCardFill` | `onPrimary` text on it L 6.22 | C65: the highlighted row, full width (`message-actions/018`, `026`) |
 | `modalScrim` | black 50% | black 60% | black 60% | black 70% | the window | decorative | C68: the dimmed window behind Slack's modal (`message-actions/036`) |
 | `destructiveButton` | #E01E5A | #E01E5A | #B5123F | #B5123F | `menuCardFill` | `onPrimary` text on it 4.5:1 | C68: Slack's red Delete button (`message-actions/036`, `038`) |
+| `viewerBackdrop` | #1D1C1D | #1D1C1D | #1D1C1D | #1D1C1D | the window, edge to edge, opaque: nothing of the window shows through (the lead, 2026-11-17, on the assembled render) | decorative; carries `viewerText` | C71: the media viewer's surround, Slack's near-black, dark in both appearances (`rich-content/066`, sampled) (new role, 2026-11-16) |
+| `viewerText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `viewerBackdrop` | text 17.0 | C71: the file name line, the failure line, the progress bar's fill |
+| `viewerSecondaryText` | white 70% | white 70% | white 85% | white 85% | `viewerBackdrop` | text 8.85, IC 12.5 | C71: sender and time, the failure's reason, the loading indicator and the failure symbol |
+| `viewerProgressTrack` | white 20% | white 20% | white 30% | white 30% | `viewerBackdrop`, the picture's bottom edge | decorative; the fill carries the value | C71: the loading bar's track |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call
@@ -2472,6 +2476,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Header ⋯ menu | `info.circle` (Conversation Details…), `star` and `star.slash` (Add to or Remove from Favourites), `message.badge` and `message` (Mark as Unread, Mark as Read), `arrow.down.to.line` (Move to Low Priority), `tag` (Tags), `link` (Copy Link to Conversation), `magnifyingglass` (Search in Conversation), `calendar` (Jump to Date…), `rectangle.portrait.and.arrow.right` (Leave Conversation…), `trash` (Forget Conversation…, Remove from List…) | the header's ⋯ menu | 13.5 regular | [C35], [C65] |
 | Pinned row | `pin.fill` | the "Pinned by …" line | 11 regular, `pinnedGlyph` | [C40] |
 | Media | `play.fill` (video and animated images, white on `mediaDim`), `square.and.arrow.down` (save an audio file, Save to File…) | media and file cards; security sheets | as the component sizes them | [C42]; 3.14 |
+| Media viewer | `square.and.arrow.down` (Save…), `doc.on.doc` (Copy), `square.and.arrow.up` (Share), `ellipsis` (More), `xmark` (Close), `chevron.left` and `chevron.right` (previous, next), `minus.magnifyingglass` and `plus.magnifyingglass` (Zoom Out, Zoom In), `arrow.up.left.and.arrow.down.right` and `arrow.down.right.and.arrow.up.left` (Actual Size, Zoom to Fit), `exclamationmark.triangle` (failed) | the media viewer's glass controls (15 regular in the 28 pt shapes, 17 semibold in the 36 pt arrows) and its failure state (28 regular, `viewerSecondaryText`) | template, label roles on glass | [C71] |
 | File types | `doc.fill`, `doc.text.fill`, `photo.fill`, `film.fill`, `music.note`, `doc.zipper` | a file card's type icon until its Quick Look thumbnail arrives | 15, white on the tile | [C42] |
 | Location | `location.fill` | the location card's 40 pt tile | 17 regular | [C42] |
 | Poll | `circle`, `checkmark.circle.fill`, `checkmark` | poll options: not chosen, chosen (`accent` with a white check) | 16 regular | [C44] |
@@ -2496,6 +2501,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Store unavailable | `externaldrive.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; revision 2 |
 | Federated server | `globe` | the "On Server" chip of a server-only search hit | 9 regular | [C64] |
 | Search contexts | `number`, `lock`, `text.bubble`, `bubble.left` | a result card's context line: a room, "Thread in #room", a DM; a Mentions row's context | 12 regular, `metaText` | [C34], [C64] |
+| Search filters (3.6.8, being built) | `person.fill` (From, From Me, a person filter row), `person.2` (Includes someone, the People kind), `number` (In), `at` (Mentions someone, Mentions Me), `link` (Has a Link), `text.bubble` (Message is, In a Thread, the Messages kind), `calendar` (dates, Last 7 Days), `doc` (File type, the Files kind), `line.3.horizontal.decrease` (More), `plus` (the panel's More chip), `clock` (recent searches), `xmark` (removing a filter or a recent search), `chevron.down` (menu chips), `magnifyingglass` (the panel's field and query row, Message has), `fabric.face.smiling` (My reaction), `exclamationmark.circle` (an unresolved filter) | the search panel's rows and quick filters, the results page's filter row | 13 regular in chips, 13.5 in panel rows; template | 3.6.8.2, 3.6.8.3 |
 | Picker categories | `clock`, `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
 | Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | system button image | revision 2 [R] |
 | Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | | revision 2 [R] |
@@ -2614,6 +2620,7 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | Audio call window controls | a call with no negotiated video (3.25.4) | the call control 44 pt circles and the 84 x 44 pt End capsule, regular glass, one container, `spacing = 0`, region `call-audio-controls` | as the video window's controls with `NSGlassEffectView.style = .regular` | End: `systemRed`, `tintProminence = .primary` | `huddles/031`, `huddles/032` |
 | Ended call window actions | Close and Call Back after a call ends (3.25.4) | two 36 pt regular glass capsules, 12 pt apart, one container, `spacing = 0`, region `call-ended-actions`; Call Back only where the placing fact holds | `NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`, `controlSize = .large` | Call Back: `primaryGreen`, `tintProminence = .primary` | REC §11.7 |
 | Photo grid: Back, Reply, Save… | a photo group's grid ([C43]), where 2.11 keeps these controls | a 28 pt glass circle (Back) and two 28 pt glass capsules (Reply, Save…) in one container, region `photo-grid-controls`: the circle at the grid's top leading corner, the capsules at its top trailing corner | `NSGlassEffectContainerView` holding `NSButton`s with `bezelStyle = .glass`, `.circle` for Back and `.capsule` for Reply and Save… | none | DESIGN rev 2 C25 |
+| Media viewer controls [C71] | close, save, copy, share, more; previous and next; zoom; Try Again | 28 pt capsule of symbols (Save…, Copy, Share) and two 28 pt circles (More, Close) in one container at the header's trailing end, region `media-viewer-controls`; two 36 pt circles (previous, next) at the sides, one container, region `media-viewer-paging`; a 28 pt capsule of three zoom symbols at the bottom centre, region `media-viewer-zoom`; a 28 pt Try Again capsule, region `media-viewer-retry`; each present only while it can act | `NSGlassEffectContainerView` holding `NSButton`s with `bezelStyle = .glass`, `.capsule` or `.circle`, regular glass, the viewer's dark appearance | none | C71; `rich-content/061`, `066` |
 | Toasts [C70] | a transient confirmation ("Copied"); errors are never toasts (3.31) | capsule, transient, 28 pt; no button and not focusable (C70, [D53]) | `NSGlassEffectView` capsule in the card's floating-controls view | none | GLASS §3 |
 | Menus (the message menu [C65]), popovers (the reaction picker [C50], readers, reactions [C66], profile card, "Why?"), sheets (room details, verification and the rest), alerts [C68], tooltips, Quick Look | | [Sys] | `NSMenu`, `NSPopover` (`.transient`), `beginSheet(_:)`, `NSAlert.beginSheetModal(for:)`, `QLPreviewPanel`. Fabric sets no background, material or tint on them | none | REC §5.1 [Sys] |
 
@@ -2768,7 +2775,8 @@ The list pane is the only frost surface.
    the merge, `GlassScreenCheck` item 5.
 2. Glass shapes that belong together share one `NSGlassEffectContainerView`:
    the composer and Send, each bar, the jump pills, the
-   call window's controls, the audio window's controls, the ended window's actions, the photo grid's controls, an inline editor. Where shapes must read as
+   call window's controls, the audio window's controls, the ended window's actions, the photo grid's controls, the
+   media viewer's controls and its paging arrows [C71], an inline editor. Where shapes must read as
    separate at rest, the container's `spacing` is smaller than their gap (0
    for the jump pills); where they merge (the
    composer and Send), it is 10. Checked by `GlassAudit` (neighbours share a
@@ -2815,9 +2823,10 @@ The list pane is the only frost surface.
     the sidecar).
 12. Modal work dims, and the system draws the dim (sheets, alerts). Parallel
     work does not dim: the thread card, the profile card and the search
-    preview sit beside the conversation undimmed. Fabric's only dim is
-    `mediaDim` under clear glass. Checked by `MaterialAudit` (no other
-    translucent full-area layer).
+    preview sit beside the conversation undimmed. Fabric's own dims are
+    `mediaDim` under clear glass and the delete modal's `modalScrim` (C68);
+    the media viewer's `viewerBackdrop` (C71) is opaque and dims nothing.
+    Checked by `MaterialAudit` (no other translucent full-area layer).
 13. Glass controls are 24, 28 or 36 pt tall; call-window controls are 44 pt. The composer and the bars follow [C55] and [C60]. Density comes from type and row pitch, never from smaller glass.
     Checked by the geometry check.
 14. The macOS 27 glass appearance setting (ultraclear to tinted) needs nothing
@@ -2864,7 +2873,7 @@ Checked by `displayOptionsAndKeyStateRedrawOnce`.
 
 | Condition | What the system does | What Fabric does | Check |
 |-----------|----------------------|------------------|-------|
-| Reduce Transparency | Glass turns frostier and hides more of what is behind it. | The field draws `fieldBase`'s increased-contrast flat form with no lifts (2.6.2). The list wash becomes `listWashOpaque`. The hover bar, the jump pills, the floating date pill, toasts, the "Unread mentions" capsule and the photo grid's controls (C43: the Back circle and the Reply and Save… capsules) become opaque shapes in `floatingPillOpaque` with a 1 pt `hairline` edge, same frame, same button: their labels sit over content that moves. `mediaDim` keeps its 2.6.10 values (35 percent, 50 percent under Increase Contrast) and stays behind clear glass whether or not the video is bright. All other glass is left to the system. The docked call bar and the ring mirror are solid already (3.25). | `reduceTransparencyLeavesNoFabricTranslucency`; set D renders |
+| Reduce Transparency | Glass turns frostier and hides more of what is behind it. | The field draws `fieldBase`'s increased-contrast flat form with no lifts (2.6.2). The list wash becomes `listWashOpaque`. The hover bar, the jump pills, the floating date pill, toasts, the "Unread mentions" capsule, the photo grid's controls (C43: the Back circle and the Reply and Save… capsules) and the media viewer's controls (C71, in `floatingPillOpaque`'s dark value, since the viewer is dark in both appearances) become opaque shapes in `floatingPillOpaque` with a 1 pt `hairline` edge, same frame, same button: their labels sit over content that moves. `mediaDim` keeps its 2.6.10 values (35 percent, 50 percent under Increase Contrast) and stays behind clear glass whether or not the video is bright. All other glass is left to the system. The docked call bar and the ring mirror are solid already (3.25). | `reduceTransparencyLeavesNoFabricTranslucency`; set D renders |
 | Increase Contrast | Glass draws mostly opaque with a contrasting border. | Every custom role takes its increased-contrast value (2.6). The field draws `fieldBase`'s increased-contrast flat form with no lifts (2.6.2). Cards gain `cardEdge`; reaction pills, the inline date pill, code blocks, quote bars and result cards gain their edges (2.6); runs in a conversation are separated by a hairline (3.8); the selected row gains a 1 pt `listSelectedEdge` inside its pill; read and muted list rows take their increased-contrast roles. Nothing is separated by a shadow alone. | `increaseContrastAddsEdges`; set C renders |
 | Both | Both. | Both columns at once. | the a11y renders of S1, S2 and S4 |
 | Window not key, or the app inactive | Glass recedes, flat and grey. The traffic lights turn grey. The caret hides. | `fieldInactiveVeil` covers the field; the wash mixes from the veiled field, so the list pane follows. The selected row takes `listSelectedInactive` with `listSelectedInactiveText`. The tab underline takes `tabUnderlineNotKey`. Send, Save and the bars' forward action drop to `tintProminence = .none`. Rail tiles, badges, counts, unread weight, presence, the mention, thread and flash tints and the New line stay as they are. | `inactiveWindowUsesNotKeyRoles`; inactive renders |
@@ -3021,7 +3030,7 @@ pt), and set B renders at 760 x 480.
 
 | Check | Asserts | Over |
 |-------|---------|------|
-| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the photo grid's `photo-grid-controls` region); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
+| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the photo grid's `photo-grid-controls` region, the media viewer's `media-viewer-controls`, `media-viewer-paging`, `media-viewer-zoom` and `media-viewer-retry` regions); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
 | `GlassTintAudit` | `tintColor` is nil on every `NSGlassEffectView`; tint prominence other than `.none` and `.prominent` toolbar items appear only on 2.9.2's tint column, at most one per area; Send, Save and the bars' forward action are untinted when the window is not key | every render |
 | `MaterialAudit` | every `NSVisualEffectView` in the tree is AppKit's own and fully covered by the wash; no view in the list pane returns `allowsVibrancy = true`; no shadow, border or filter on glass; no translucent full-area layer except `mediaDim` | every render |
 | `ScrollEdgeAudit` | each accessory's live `preferredScrollEdgeEffectStyle` matches 2.9.8 | every render |
@@ -4387,8 +4396,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Keyboard selection (arrows in the transcript, ES 1.8.7): `rowHover` plus
   a 2 pt `accent` bar at the card's leading edge, and the hover bar. Keyboard
   focus draws a 2 pt `focusRing` ring inset 2 pt with radius 6 around the
-  row. Return opens (the thread for a root, Quick Look for media), Space
-  opens Quick Look on media, the Menu key and ⇧F10 open the message menu.
+  row. Return opens (the thread for a root, the media viewer [C71] for an
+  image or a video, Quick Look for a file), Space opens the same on media,
+  the Menu key and ⇧F10 open the message menu.
   Only the arrow keys and assistive applications select a message: a click
   on a message selects and highlights nothing, as in Slack (owner,
   2026-11-13), and clears a selection the arrows made; scrolling with the
@@ -4625,22 +4635,60 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 
 - File name line. Every image, video, audio clip and file shows its
   `filename` (else `body`) above it in 12.5 pt `metaText`, middle-truncated,
-  followed by `chevron.down` at 9 pt. The name is a button that opens Quick
-  Look [S26]; the chevron opens the media menu [C65]: Open in Quick Look,
-  Save…, Copy and Share, each as [S26] offers it.
+  followed by `chevron.down` at 9 pt. The name is a button that opens the
+  media viewer [C71] for an image or a video and Quick Look [S26] for a
+  file; the chevron opens the media menu [C65]: Open in Viewer (images and
+  video) or Open in Quick Look (files), Save…, Copy and Share, each as [S26]
+  offers it.
 - Images and video: fitted inside a 360 x 360 pt box (never wider than the
   text column), at least 60 pt on the short side, radius 8, a 1 pt
   `hairline` edge, aspect kept. The size is reserved from `info.w` and
-  `info.h` before the image arrives (ES-B8); without them, a 240 x 160 pt
-  rect in `skeleton` after 150 ms, re-measured when the image arrives (ES
-  C93). Video adds a 44 pt circle of `mediaDim` with `play.fill` in white
+  `info.h` before the image arrives (ES-B8); without them, the 320 x 240 pt
+  box of `MediaReservation`, the picture fitted inside it when it arrives, so
+  the row never changes height. Video adds a 44 pt circle of `mediaDim` with `play.fill` in white
   and a duration capsule (11 pt Semibold white on `mediaDim`, 18 pt tall) 6
   pt inside the bottom trailing corner. Upload progress: a 3 pt determinate
   bar along the media's bottom edge inside its radius (`NSProgressIndicator`
   `.bar` restyled, or a layer). In dark mode, link thumbnails and file
   previews draw at 88 percent so white backgrounds do not glare; people's
-  photos and sent images draw as they are. Click or Space opens Quick Look
-  with the conversation's media as its items.
+  photos and sent images draw as they are. Click or Space opens the media
+  viewer [C71] at this item, paging through the conversation's pictures.
+- What an image's box shows (owner's report of 2026-11-16: pictures came
+  late, never, or as an empty box). Never nothing, and never a change of the
+  row's height:
+  - While the picture is on its way: the blurred preview the message carries
+    (a BlurHash in `info["xyz.amorgan.blurhash"]` or `info["blurhash"]`, the
+    fields other clients write; decoded at 32 px on the long side, no
+    request), else the tile: `tileFill`, the `hairline` edge, `photo.fill`
+    20 pt in `metaText` over the file's name in 13 pt `metaText` (the file name line's face), centred.
+  - An encrypted picture with no thumbnail, larger than the automatic
+    download limit (Settings, 3.24.7): the tile with the file's name, its
+    size ("4.5 MB") and a small Load button (`arrow.down.to.line`).
+  - A picture that could not be had: the tile with `exclamationmark.triangle`
+    and why, in one plain sentence ("Couldn't load the picture. Check your
+    connection.", "The picture isn't available on the server.", "The picture
+    is damaged: it doesn't match what was sent.", "The picture couldn't be
+    decrypted.", "This picture can't be shown here. Open it to view it in
+    another app.", "Couldn't store the picture. Check the free space on this
+    Mac.", "The server refused the picture because it is too large."), with a
+    small Try Again button (`arrow.clockwise`) except for damaged, undecryptable
+    or undrawable bytes, which asking again cannot mend.
+  - A box narrower than 120 pt or lower than 80 pt keeps the button alone (its
+    glyph only), else the glyph; the row's VoiceOver label ends with the words
+    ("…, Photo, loading", "…, not loaded, 4.5 MB", or the failure's sentence)
+    and Load or Try Again is a custom action of the row.
+  Load and Try Again fetch the picture, so they refuse the click that only
+  brings Fabric forward from another app (`MediaTileButton`, the first-click
+  rule of `FirstClick.swift`): that click loads nothing, the next one does.
+  Where the pixels come from, smallest enough first: the
+  sender's thumbnail (`info.thumbnail_file` in an encrypted room, whose
+  ciphertext hash is checked before it is decrypted or drawn, as an
+  original's is); in an unencrypted room the server's thumbnail at the box's
+  size on this screen, then the sender's `info.thumbnail_url`; the original
+  only when no thumbnail can be had, automatically up to the one automatic
+  download limit (3.24.7) in either kind of room. A source
+  that answers 404, refuses, or gives bytes that fail their hash or cannot be
+  drawn hands over to the next at once (`TimelineImageSources`).
 - Captions (`instant_messaging.md` 355 to 388: a media event whose
   `filename` is present and differs from `body` carries a caption, which
   clients MUST render): the caption is the row's body, drawn above the file
@@ -4664,7 +4712,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
     bottom trailing corner, a 24 pt circle of `mediaDim` with `play.fill` in
     white. Clicking the circle plays the animation once; so does Return while the transcript
     has keyboard focus and that image or sticker is the selected message
-    (Space keeps Quick Look for images). While the circle shows, the message
+    (Space opens the viewer [C71] for images). While the circle shows, the message
     has a "Play" VoiceOver custom action that does the same. The circle is
     not a separate VoiceOver stop.
   Autoplay has no app setting: `AutoplaySetting` is System Settings >
@@ -4685,19 +4733,21 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   - Unencrypted media on a server below v1.11: a thumbnail is always still,
     so for an image whose `info.mimetype` is `image/gif`, `image/webp`,
     `image/apng` or `image/png` the interest asks for the original instead
-    when its `info.size` is within the automatic-download limit (1 MiB,
+    when its `info.size` is within the automatic-download limit (5 MB by default,
     MEDIA-05, ES 1.5.6); otherwise, or without `info.size`, the still
-    thumbnail with no play circle. Quick Look opens the original, which
-    animates there; a sticker never opens Quick Look, so a large sticker
+    thumbnail with no play circle. The viewer [C71] opens the original, which
+    animates there; a sticker never opens the viewer, so a large sticker
     below v1.11 stays still.
-  - Encrypted media (the server never thumbnails it): the original under the
-    same limit, decrypted as ES 1.5.6 says; above it the sender's
-    `thumbnail_file`, which animates only if the sender made it so.
+  - Encrypted media (the server never thumbnails it): the sender's
+    `thumbnail_file` when the message has one, which animates only if the
+    sender made it so; without one, the original under the same limit,
+    decrypted as ES 1.5.6 says.
   The interest hands the cell the animated image, not its first frame.
 - Stickers (`m.sticker`): up to 160 pt on the long side, no edge, no frame,
   no file name line. Hovering shows its `body` as a tooltip after the
   standard delay (`stickers.md` 11 to 13); the VoiceOver label is "Sticker:
-  <body>". A sticker never opens Quick Look: a click selects the row.
+  <body>". A sticker never opens the viewer [C71] or Quick Look: a click
+  selects the row.
   Animated stickers follow the animated-image rule; its play circle opens
   nothing and plays the sticker once in place, so it is not one of the
   controls `stickers.md` rules out.
@@ -4742,8 +4792,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   title in 14/19 Bold `link` (two lines), the description in 13/18
   `metaText` (three lines), and the image: under the text at the card's
   width (aspect 1.91:1, at most 220 pt tall) when the image is at least 400
-  pt wide, else an 80 pt square thumbnail on the trailing side. The whole
-  card opens the link, and the pointer over it is the pointing hand where a
+  pt wide, else an 80 pt square thumbnail on the trailing side. A click on
+  the image opens it in the media viewer [C71] (the click that only brings
+  Fabric forward does not); the rest of the card opens the link, and the pointer over it is the pointing hand where a
   click would reach it, the arrow over Hide Preview [C41]. In an encrypted
   room no preview is fetched or drawn.
 - Polls: [C44]. Photo groups: [C43].
@@ -4788,8 +4839,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   the quote scrolls to the group, flashes its row [C40] and rings that tile
   for 1 s with a 2 pt `jumpFlashBar` outline (Reduce Motion: the ring
   without the scroll animation).
-- A click on a tile, or Space on the selected row, opens Quick Look with the
-  group's items in order, starting at that tile. A click on "+N" or on the
+- A click on a tile, or Return or Space on the selected row, opens the media
+  viewer [C71] at that tile, paging through the group's items in order and
+  then the conversation's pictures. A click on "+N" or on the
   "N Photos" line opens the photo grid.
 - Photo grid: replaces the message list inside the conversation card, below
   the channel header, as the Pins and Files tabs do: squares, as many
@@ -4808,7 +4860,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   (an image reply between two images gives three items);
   `captionedMediaEndsAPhotoStack`; render of 2, 3, 4, 5 and 10 items; render
   of a reply to the second photo of a group (quote with that photo's
-  thumbnail); grid open and back; Quick Look order.
+  thumbnail); grid open and back; the viewer's order [C71].
 
 #### C44 Poll and poll editor (owner W14.6; replaces C24)
 
@@ -4900,9 +4952,31 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   leaves the editor as written and says so. While it is sent the row's echo
   shows the start's text fallback (the question and the numbered answers).
   Escape cancels like the `xmark`.
-- VoiceOver: one element for the poll ("Poll, Which day works for the
-  crit?, 3 options, you voted Wednesday") with a vote action per option
-  while voting is offered, and none otherwise.
+- Controls inside the message (the lead's decision of 2026-11-16, after
+  Slack's message buttons): each answer, then End Poll… at the footer's
+  trailing end in the link colour where the message menu offers it (the
+  poll's sender, or a member who may remove other people's messages, in a
+  room that takes the end; never otherwise). End Poll… asks "End this
+  poll?" as the menu item does.
+- Keyboard: with the message chosen by the arrow keys, Tab enters its
+  controls in reading order (each answer, then End Poll…) and Shift-Tab
+  enters at the last; Tab and Shift-Tab move among them and past either end
+  back to the message, and Escape returns to the message, which stays
+  chosen. Space or Return on an answer votes for it, and on the person's own
+  choice takes the vote back; on End Poll… it asks. Moving the focus onto an
+  answer never votes. The controls take the focus only from the keyboard: a
+  click presses one and leaves the focus where it was. The focus ring is the
+  system's, drawn round the answer's 32 pt row (radius 6) or End Poll…'s
+  words. They are never stops of the window's key-view loop.
+- VoiceOver: the message's element reads "Poll, Which day works for the
+  crit?, 3 options", each answer with its count when results show, "you
+  voted Wednesday", the footer, and for an ended poll "ended, winner
+  Wednesday"; it keeps a vote action per answer while voting is offered.
+  The answers are its children: radio buttons for a one-choice poll and
+  checkboxes for a several-choice poll, each named by its text, its value
+  whether it is the person's choice, and its votes and share ("2 votes,
+  67%") said only while the card shows results. An ended poll's answers,
+  and answers where voting is denied, are not controls.
 - Checks: render of open, voted, ended and undisclosed polls, and of an open
   poll where voting is denied; `pollHasNoAddChoice`; editor states;
   `pollDetailsListsVotersAndNoVotes`;
@@ -7561,9 +7635,14 @@ Additions of CR-W14-22:
   never a red one; Escape, the close × and Cancel cancel; a message has one
   green OK and no close ×, as Slack's (`states/058`), and Escape closes it as
   OK does. The title states the situation.
-  Alerts other packages still raise with `NSAlert` (the composer's, a room
-  setting's, a call's screen access) keep the cancelling button leading and
-  the action trailing, destructive actions named and marked.
+  Alerts other packages still raise with `NSAlert` (a call's screen access,
+  and `ComposerAlerts`, which no window of the app uses) keep the cancelling
+  button leading and the action trailing, destructive actions named and
+  marked. A question whose answer others see or that cannot be undone is
+  never an `NSAlert`, whose buttons act on the first click from another app:
+  Room Settings' Turn On Encryption and Stop Allowing Guests are prompts of
+  this anatomy, and their confirming button refuses that click
+  (`FirstClick.swift`).
 - Message preview accessory (Slack's quoted card, `states/046`): when an
   alert concerns one message (Undo Send…, Remove…, Report…), its accessory
   view is a card with radius 8, a 1 pt `hairline` edge and 12 pt padding: the
@@ -7710,6 +7789,172 @@ Additions of CR-W14-22:
   `errorsAreInlineNeverToasts` (03a's audit: every failure path in the
   corpus shows inline);
   `toastReplacesThePreviousOne`; `toastIsAnnounced`; render.
+
+#### C71 Media viewer (owner, 2026-11-16; replaces Quick Look for images and video)
+
+The owner, 2026-11-16: "An image should open in a simple image viewer in the app and not through this weird
+window. Slack opens images in some kind of image view that the app has and not through this weird thing." Until
+then a click or Space on an image or a video opened a window of its own (Quick Look's view titled with the file name,
+or a player window). C71 replaces that for images, animated images and video: they open in Fabric's own viewer,
+drawn inside the main window over its content, never a separate window, a sheet or a panel. Other files (PDFs,
+documents, archives) and audio keep what 3.26 and [C42] say (Quick Look; audio plays inline), and Open in Quick Look
+stays in the media menu of those files only. It replaces, for images and video: C42's "Click or Space opens Quick Look"
+and its file name line's "opens Quick Look"; C43's tile click; the Return and Space rules of the row's keyboard
+selection, 3.8.5 and the shortcut list; 3.13.8's Files tab and 3.6's file results for media; and 3.26.1 and 3.26.2
+for every row that is not a file.
+
+References: `rich-content/061` (legacy: the item under its file name, a close ✕ at the trailing end),
+`rich-content/066` and `067` (documented, October 2026: the current viewer's surround is solid #1D1C1D, Slack's
+near-black, in light mode, whatever the item). Documented in Slack's help: the viewer zooms and pans (Slack updates,
+May 2018), has a share button and custom toolbar items (Accessibility changelog, 2025 and 2026), and closes with the
+close button at its top trailing corner. Inferred, not captured: the header with the sender's picture, name and time,
+the side arrows that page through the conversation's files, and the actions at the trailing end of the header. Sizes
+are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does (1.5).
+
+```
+ ┌ window content (the field, the cards, everything under the toolbar) ───────────────────────────┐
+ │ ●●●  ‹ ›           [ Search ]                              toolbar: stays, glass, usable        │ 40 pt band
+ │┌──────────────────────────────────────────────────────────────────────────────────────────────┐│
+ ││ ▢  screenshot 2026-11-16.png                                     ( ⤓  ⧉  ⇪ ) ( ⋯ )   ( ✕ ) ││ 56 pt header
+ ││    Ava Chen · Today at 18:45                                                                 ││
+ ││                                                                                              ││
+ ││ (‹)                  ┌──────────────────────────────────────┐                            (›) ││ 36 pt circles,
+ ││                      │                                      │                                ││ 16 pt from the edge
+ ││                      │     the picture, fitted, radius 0    │                                ││
+ ││                      │                                      │                                ││
+ ││                      └──────────────────────────────────────┘                                ││
+ ││                      ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ 3 pt progress while the original loads                   ││
+ ││                                     ( −  ⤢  + )                                              ││ 28 pt, 16 pt up
+ │└──────────────────────────────────────────────────────────────────────────────────────────────┘│
+ └──────────────────────────────────────────────────────────────────────────────────────────────────┘
+   backdrop: `viewerBackdrop`, opaque, over the whole content view, the toolbar band included
+```
+
+- Where it opens from, and with what. A click on the media, Return or Space on the selected row, and Open in Viewer
+  in the media menu [C65], wherever an image (`m.image`, animated or still) or a video (`m.video`) is drawn:
+
+  | From | Gesture | Starts at | Pages through |
+  |------|---------|-----------|---------------|
+  | A message row of the conversation card or the thread card [C42] | click on the media; Return or Space on the selected row | it | the conversation's pictures (below) |
+  | A photo group's tile [C43] | click on a tile; Return or Space on the selected row (the first tile) | that tile | the same |
+  | The photo grid [C43] | click on a tile; Return or Space on the selected tile | that tile | the same |
+  | The Files tab (3.13.8), Photos and Videos | double-click on a tile (a click selects it, as the tab's own rule says); Return or Space on the selected tile | that item | the same |
+  | Search's Files tab and the All tab's Files group (3.6), an image or video result | double-click on its tile or result; Space on the chosen result (a click chooses it and shows its message beside the results, 3.6) | that item | the same, in the result's own conversation |
+  | A link preview's image [C42] | click on the image (the rest of the card still opens the link; the image refuses the click that only brings Fabric forward, which the rest of the card takes, as a link) | it: the page's image the server stored, fetched as any picture's original | nothing: a link's picture is alone, no arrows |
+
+  The order is the conversation's: the item's own message first (a photo group's items in the group's order), then
+  every image and video of the conversation in time order, from the gallery query (ES 5.1), so the previous picture
+  is the older one. Stickers, custom emoji, files and audio are never in it. More of the history is fetched as the
+  ends come near, as the Files tab fetches it; the arrow of an end shows only once there is something past it.
+- Never opens: a sticker or a custom emoji (a click selects its row, as now); a file that is not an image or a video
+  (Quick Look, 3.26); audio (inline). A click that only brings Fabric forward from another app opens nothing: the
+  media and the tiles do not take the first click (the first-click rule, `FirstClick.swift`), so the click activates the
+  window and is spent, and the next click opens. The viewer's backdrop does not take it either, so the click that
+  brings Fabric forward never closes the viewer; its buttons are AppKit's and take it, as the header's do.
+- Backdrop: the viewer covers the main window's content view edge to edge, the 40 pt toolbar band, the rail, the list
+  pane and the cards included, with `viewerBackdrop`, Slack's #1D1C1D, opaque in every appearance and setting, so
+  nothing of the window shows through it, as nothing of Slack's does (`rich-content/066`; the lead, 2026-11-17: at 94
+  percent the conversation showed through as ghost text). The viewer is dark in both appearances, as Slack's is and as the call windows are (3.25):
+  its view takes the dark appearance, so its glass and symbols take their dark look in light mode too. The window's
+  toolbar stays over it and works: the sidebar button, Back, Forward and the search field each close the viewer first
+  and then do what they do. The traffic lights are the window's.
+- Header: 56 pt tall, starting under the 40 pt band, 16 pt side insets. At the leading end the sender's picture at 36
+  pt (C28, radius 8), then 10 pt, then two lines: the file name line's text [C42] (`MediaMessage.fileName(body:)`,
+  never the caption) in 15 pt Bold `viewerText`, middle-truncated, and "Ava Chen · Today at 18:45" in 13 pt
+  `viewerSecondaryText` (the sender's display name as the row shows it, then the row's day and time in the forms of
+  3.8). For a link's picture the first line is the preview's title, else the site's name (else the link's host).
+- Actions, at the trailing end of the header, centred on its middle: one 28 pt glass capsule of symbols, Save…
+  (`square.and.arrow.down`), Copy (`doc.on.doc`, images only) and Share (`square.and.arrow.up`, the
+  system share menu, opening from the button), then 8 pt, a 28 pt glass circle More (`ellipsis`), then 16 pt, a 28 pt
+  glass circle Close (`xmark`). More opens a menu [C65] that holds every action: Show in Conversation, then Save…, Copy, and the window's Share
+  submenu (3.26.3, the system's services over the marked copy, written only when a service asks for it). Open in
+  Preview is not offered until the window hands a received file to another app through its opener. Quick
+  Look appears nowhere for an image or a video (the lead, 2026-11-16: the owner called it "this weird window"): not in
+  the viewer and not in their media menu. Each follows 3.26.3: Save… and Copy are disabled while the original is still loading,
+  with "Available when the download finishes" (Share fetches the file itself when a service asks), and Show in Conversation closes the viewer and scrolls the
+  conversation to the row (the jump of [C40], its row flashing). A link's picture has the same actions; its Show in Conversation shows the message the link is in. Each
+  action that hands a file to the system hands the marked copy of 3.26.3; showing the picture hands nothing.
+- Picture: centred in the area below the header and above the zoom capsule's band (60 pt), with 72 pt at each side
+  for the arrows. Fitted: the picture at its actual size (one image pixel per point, as Slack and the browser show it)
+  or smaller to fit the area, never enlarged past its actual size. Not rounded and no edge. Animated images play
+  whatever the autoplay setting, since the user opened them (3.26.2); with Reduce Motion they still play, once,
+  and stop on the last frame with the 24 pt play circle of [C42].
+- Zoom (images only): pinch; ⌘+ and ⌘− step through 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600 and 800
+  percent of actual size, taking the next step past the current scale; ⌘0 Actual Size; ⌘9 Zoom to Fit; a double
+  click switches between fitted and actual size about the clicked point, and where those are the same (a picture
+  smaller than the area) between fitted and 200 percent. Limits: no smaller than the fitted size or actual size,
+  whichever is smaller, and no larger than 800 percent; a pinch stops at either. While the picture is larger than
+  the area it pans with a drag (the open hand, the closed hand while dragging), with scrolling, and with the arrow
+  keys moving 40 pt; it never leaves a gap on a side it overfills. The zoom capsule at the bottom centre, 16 pt
+  above the window's foot: Zoom Out (`minus.magnifyingglass`), Fit or Actual Size (`arrow.up.left.and.arrow.down.right`
+  when fitted, `arrow.down.right.and.arrow.up.left` when not), Zoom In (`plus.magnifyingglass`), each disabled at its
+  limit. Video has no zoom capsule and no zoom items.
+- Previous and next: 36 pt glass circles with `chevron.left` and `chevron.right`, each centred on the picture area's
+  height, 16 pt from the window's edge, each present only while there is a picture that way. ← and → page while the
+  picture is not larger than the area (when it is, they pan and ⌥← ⌥→ page). A page starts the next item fitted.
+  With one item there are no arrows.
+- Loading. The viewer opens at once with the picture the row already shows (its thumbnail, scaled to the fitted size
+  of the original's `info.w` and `info.h`, else of the thumbnail) and replaces it with the original when that arrives,
+  in one crossfade over `quick`. While the original loads, a 3 pt bar along the picture's bottom edge shows the
+  progress in `viewerText` over `viewerProgressTrack` (determinate when the size is known, indeterminate otherwise).
+  With nothing to show yet, a 32 pt spinning indicator in `viewerSecondaryText` at the area's centre. Zooming works on
+  the preview and keeps its scale when the original arrives. A video shows its thumbnail with the indicator until it
+  can play.
+- Failed. When the original cannot be had, the preview stays (dimmed by `mediaDim`) or, without one, the area is
+  empty, and at its centre: `exclamationmark.triangle` at 28 pt in `viewerSecondaryText`, "Couldn't load this
+  picture" ("Couldn't load this video") in 15 pt Semibold `viewerText`, the reason under it in 13 pt
+  `viewerSecondaryText` (the plain-words explanation of `MediaOpenFailure`, one per cause: no connection, too large,
+  damaged, cannot be decrypted, the disk), and a 28 pt glass capsule button "Try Again", which asks again at once and
+  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again.
+- Video: plays in place in the picture's frame, fitted the same way, with the system's own player view
+  (`AVPlayerView`, `controlsStyle = .floating`), starting when the original can play, with its sound as the file has
+  it, since the user opened it. While a call is connected the video opens paused, so a call is never talked over; the
+  person starts it. Space plays and pauses; paging or closing stops it and releases the player and the file. Checks:
+  `mediaViewerVideoStartsWithSoundAndStopsOnClose`, `mediaViewerVideoOpensPausedDuringACall`.
+- Close: Escape, the Close button, ⌘W (File > Close becomes Close Viewer while it shows), and a click on the
+  backdrop outside the picture and the controls. A click on the picture does nothing. Closing gives the keyboard back
+  to the view that had it (the transcript, the Files tab, the results), a row the arrows selected stays selected and a
+  click selects none (C40), and VoiceOver's focus moves there.
+- Menus, while the viewer shows and only then: View's text-size items Bigger (⌘+), Smaller (⌘−) and Actual Size read
+  Zoom In, Zoom Out and Actual Size and act on the picture (they would change nothing visible under the viewer), each
+  disabled at its limit; for a video they are absent. ⌘0, ⌘9 and the arrow keys are the viewer's own keys, with no
+  item of their own. File > Close Window reads Close Viewer and closes the viewer, not the window. Nothing else
+  changes. Check: `viewerMenusOnlyWhileOpen`.
+- Glass. Region `media-viewer-controls`: the actions capsule, More and Close in one container (`spacing` 0, so they
+  read as three shapes); region `media-viewer-paging`: the two arrows, one container; region `media-viewer-zoom`: the
+  zoom capsule; region `media-viewer-retry`: Try Again. All regular glass on the dark backdrop, no tint, symbols in the
+  label roles (2.9.7 rule 7). The header's text, the picture, the progress bar and the failure text are content, never
+  glass. Reduce Transparency: each takes `floatingPillOpaque`'s dark value (#2A2D31) with a 1 pt `hairline`, as 2.9.9
+  says for floating controls. Increase Contrast: the system's.
+- Motion: the viewer fades in over `quick` (no zoom from the thumbnail) and out over `quick`; paging crossfades over
+  `quick`; Reduce Motion keeps the fades. Zooming with the keys and the double click animates over `quick`, none
+  under Reduce Motion.
+- Removed and gone: an item whose event is redacted leaves at once; when it was shown, the viewer moves to the next
+  item, or the previous when it was the last, and closes when none is left (3.26.2's rule). Leaving the conversation,
+  switching account, signing out and closing the window close it. Switching conversation from the list or the
+  toolbar closes it first.
+- VoiceOver: the viewer is a group whose label is the file name ("screenshot 2026-11-16.png, image viewer"); behind
+  it the field lists only the viewer, as for the delete modal (C68), so nothing behind can be reached. Its children:
+  the header's text, the picture (an image whose label is the file name, then the caption or alt text when the event
+  has one, then "fitted" or "zoomed to 200 percent"; its custom actions are Zoom In, Zoom Out, Actual Size, Zoom to
+  Fit, Previous Picture and Next Picture, each present only while it can act), the arrows, the actions, More and
+  Close. Opening moves VoiceOver to the picture and announces "3 of 12" when there are several; a new page announces
+  its file name and place. The loading and failure states are read as their text; the progress bar is a progress
+  indicator with its value.
+- Every string is in the catalogue. Received content is never gated; nothing anyone else can see happens because the
+  viewer opened or paged (no read receipt is sent for the shown item's message beyond what the conversation sends).
+- Checks: `mediaViewerOpensFromEachPlace` (a message row, the thread card, the Files tab, a search result and a link's
+  picture each open it with the right item and order: `MediaViewerWindowTests`, `FilesTabCompositionTests`,
+  `SearchNavigationTests`, `LinkPictureViewerTests`); `mediaViewerShowsThePreviewBeforeTheOriginal`
+  (held original: the row's thumbnail shows at once, the original replaces it when released);
+  `mediaViewerPagesInConversationOrder` (the group's items first, then time order; arrows absent at the ends);
+  `mediaViewerZoomStaysWithinItsLimits` (steps, pinch clamped at fitted and 800 percent, the double click's two cases);
+  `mediaViewerCloseReturnsFocusToTheRow` (Escape, Close, ⌘W and a backdrop click each give the row the keyboard);
+  `firstClickOnMediaOpensNothing`; `stickerNeverOpensTheViewer` (replaces `stickerNeverOpensQuickLook`);
+  `filesStillOpenInQuickLook` (a PDF opens Quick Look, an image never does);
+  `mediaViewerFailureSaysWhyAndTriesAgain`; `viewerMenusOnlyWhileOpen` (Zoom In, Zoom Out and Actual Size read so and act on the
+  picture only while the viewer shows an image; Close Viewer closes the viewer); `GlassAudit` over its four regions; renders in light and dark
+  inside the assembled window: fitted, zoomed, loading (preview and bar), failed, a video, and Reduce Transparency.
 
 #### Carried to part 1
 
@@ -7964,7 +8209,7 @@ only what is specific to it.
 | Reduce Motion | Section 2.10. The field never animates, in any setting. | 2.10's checks; `fieldIsStatic` (2.9.13) |
 | Differentiate Without Color | Every state has a shape or a word besides its colour. Unread rows are Bold and gain a 6 pt dot. Mention counts carry "@". Unread with alerts hidden is a hollow dot. Your reactions keep their outline. Away presence is a ring. Failures carry a glyph and text. The New line has its label. The three message tints (a mention of you, the open thread root, a jump flash) each have a 3 pt bar and their own VoiceOver wording. Verified people carry a seal. An unencrypted room is named by the "Not encrypted" badge, the history line "Messages here are not encrypted." and the "(not encrypted)" placeholder suffix (product owner, 2026-10-28). An active list filter changes the Filter symbol's shape [S4]. | `differentiateWithoutColorHasShapes` (render with the setting injected: each listed mark present) |
 | Inactive window | Glass recedes by itself, the traffic lights go grey and the caret hides. `fieldInactiveVeil` covers the field, and the list wash follows because it mixes from the veiled field. The selected row takes `listSelectionNotKey` with `listSelectionNotKeyText`. The header's tab underline takes `tabUnderlineNotKey`. Send, Save and the bars' forward action lose their tint. Rail tiles, badges, counts, unread weight and presence stay (2.9.9). | `inactiveWindowUsesNotKeyRoles` (2.9.13; also: badges, counts and unread marks identical to the key render) |
-| Keyboard | Every control is in the key-view loop and works with Full Keyboard Access. Arrows move in lists, Return opens, Space opens Quick Look on media, and Escape closes the innermost transient surface (ES 1.8.7). F6 and ⇧F6 move focus between the rail, the list, the conversation card, the right card and the composer. Controls that appear on hover (the hover bar) also appear on keyboard focus. No keyDown handler takes a key a menu owns (ES 1.8.8). Slack's single-key message shortcuts are not added. | `keyViewLoopReachesEveryControl`; `f6CyclesTheFiveRegions`; ES 1.8.8's menu-key audit; `hoverControlsAppearOnFocus` |
+| Keyboard | Every control is in the key-view loop and works with Full Keyboard Access. Arrows move in lists, Return opens, Space opens the media viewer [C71] on an image or a video and Quick Look on a file, and Escape closes the innermost transient surface (ES 1.8.7). F6 and ⇧F6 move focus between the rail, the list, the conversation card, the right card and the composer. Controls that appear on hover (the hover bar) also appear on keyboard focus. No keyDown handler takes a key a menu owns (ES 1.8.8). Slack's single-key message shortcuts are not added. | `keyViewLoopReachesEveryControl`; `f6CyclesTheFiveRegions`; ES 1.8.8's menu-key audit; `hoverControlsAppearOnFocus` |
 | VoiceOver | One element per row or message. Every control is labelled, and every symbol-only control also has a tooltip. Decorative avatars are hidden. States are in labels, never only visual. Announcements are capped (ES 1.8.9). The field, the gutters and the list pane's background are not exposed. | `everyControlHasALabelAndTooltip` (accessibility audit of the production window); `fieldAndGuttersAreNotExposed` |
 | Text scale | Message rows, the composer and the right card follow `TranscriptScale` (Fabric's seven text-size steps; View > Bigger, Smaller, Actual Size). The list follows the system's sidebar size (System Settings > Appearance > Sidebar icon size, the global default `NSTableViewDefaultSizeMode`: 1, 2 or 3; probe in W14.4): small is 13 pt text on a 24 pt pitch, medium 14 on 28 (the default), large 16 on 32. The outline is `.plain` (2.9.5), so it reads the setting itself and re-reads it when the global defaults change. Glass controls keep their 28 and 36 pt heights. At the largest step nothing clips: the name row wraps its reply context, reactions wrap, media shrink to the card's width, and the avatar column stays 36 pt. | `largestTextStepNeverClips` (render at the largest step: no text frame is clipped); `listFollowsTheSidebarSize` (renders at the three row size styles) |
 | Right to left | Layouts use leading and trailing. In a right-to-left language the rail, the list pane, the cards and the band's items mirror; messages have no own side, so each row mirrors as a whole. Symbols with direction use the system's mirrored variants. Every part Fabric places by hand mirrors with them: the search field's magnifier, text and clear button; the list header, the section headers (a collapsed caret points left, toward the name) and the rows; the conversation header's star, title, tabs (each tab's symbol to the right of its label) and buttons, and the close circle of the card beside the search results, at the header's left end with More to its right; each message row (avatar, name row, text column, media, reactions, the jump bar and the hover bar) and the date divider's pill and the New line; the composer's bars, tools, chips and strip. Each paragraph of a message keeps the direction its own text gives it (ES 1.7.5). Text a view measures to place itself is measured aligned left, so the right-to-left natural alignment never moves it. | `rightToLeftMirrorsTheShell` (the production window with the right-to-left layout direction: the rail, the list pane, the cards and the band's search field mirrored, the field starting where the conversation starts); `bandMirrorsForRightToLeft`, `searchFieldMirrorsForRightToLeft`, `sidebarMirrorsForRightToLeft`, `headerMirrorsForRightToLeft`, `tabLabelStaysInItsTabInARightToLeftParagraph`, `besideCardsCloseCircleMirrorsForRightToLeft`, `rightToLeftMirrorsTheRow`, `dividersMirrorForRightToLeft` and `boxMirrorsForRightToLeft`; the render `shellRendersRightToLeft` and `ringMirrorSitsOverTheListPaneInAWindowLaunchedRightToLeft`, both in a window launched right to left |
@@ -9348,7 +9593,15 @@ pane, in Slack's Activity slot.
   the user returns to Home, which shows the whole account (3.5.1). [S28]'s check follows
   this: "Mentions chosen with Unread, People and Tags off" becomes "the
   Mentions view, account-wide".
-- Older mentions: the records start when this Mac signed in, so the list
+- Older mentions: the records start when this Mac signed in, plus the
+  mentions this Mac finds in older messages as it reads them (history loaded
+  by scrolling back or by a gap's fill, a jump to an older message, and
+  messages decrypted late by a key from the backup, a keys file or another
+  device), decided by the push rules as a new message is (nothing from before
+  the person joined the conversation counts), listed by time and
+  opening as any row does, never notifying, counting or sending a receipt. A
+  server cannot see inside an encrypted message, so this is the only way a
+  mention in older encrypted history is listed. The list
   ends in a line that says what the server may still hold, in 12 pt
   `listMeta`, centred in a 52 pt row. When it comes into view the list asks
   the server's notifications list (`GET /notifications?only=highlight`) for
@@ -9359,12 +9612,16 @@ pane, in Slack's Activity slot.
   loads, "Older mentions on the server aren't loaded yet." while more wait,
   and "No older mentions." once the server has none; a failed page says
   "Older mentions couldn't be loaded from the server." with Try Again under
-  it. Listing sends nothing another person sees and marks nothing read.
+  it. Once the server has none, or keeps no list, while a joined encrypted
+  conversation has older messages not loaded here or a message not decrypted
+  here, the line says "Older encrypted messages are checked for mentions once
+  this Mac can read them." instead, and "No Mentions" does not show. Listing sends nothing another person sees and marks nothing read.
 - Gating fact: none from the server or the room; the records are made on
   this Mac, so every account has the view, guests and servers of every
   version included. A server without the notifications list (404 or
-  `M_UNRECOGNIZED`) gets no end line: the list ends at its last row, or at
-  the empty state, and shows no error.
+  `M_UNRECOGNIZED`) gets no end line, unless encrypted history is still to be
+  read here (above): the list ends at its last row, or at the empty state,
+  and shows no error.
 - Empty, once the server has nothing older either: [C38 Empty, loading and locked states]'s list empty state at the top of the pane: `at`, "No
   Mentions" and "Messages that mention you appear here." Loading: no
   placeholder, because the records are on this Mac and the first page is a
@@ -9580,7 +9837,7 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   - "Recent Photos" with "Show More" (12 pt Semibold `link`) trailing: one row of up to six 72 pt square thumbnails
     (radius 8, 6 pt apart) from the gallery query (ES 5.1), each with the sender's 20 pt [C28 Avatar and monogram] avatar
     at its top trailing corner. Show More grows the section in place to four rows (24 photos); the panel scrolls past
-    480 pt. A click or Space on a photo opens Quick Look over the section's photos.
+    480 pt. A click or Space on a photo opens the media viewer [C71] at that photo, paging through its conversation's pictures.
   - No Links section (Fabric has no link collection, 1.4), no recent searches and no People section (Slack's,
     excluded). With no photos there is no Photos section; with neither section there is no panel.
 - With text, top to bottom:
@@ -9781,7 +10038,8 @@ of results with a server page.
   - A conversation: the conversation where [S8] opens a conversation.
   - An invitation: its invite preview [S15].
   - A space: closes search and chooses the space's rail tile ([S5]).
-  - A file: its message, as a message result. Space or a double-click opens Quick Look over the tab's files.
+  - A file: its message, as a message result. Space or a double-click opens an image or a video in the media viewer
+    [C71] (paging through its conversation's pictures) and any other file in Quick Look over the tab's files.
 - The card beside the results is the real conversation: its header (3.7) with a 28 pt glass close circle after the
   header's buttons, its messages and its composer, which sends as usual. The close circle closes that card, and the
   results card widens to the content area. In a right-to-left language the circle mirrors with the header: at its left
@@ -9916,9 +10174,16 @@ is searched automatically for unencrypted history this Mac lacks (C2, O3); resul
 
 ##### 3.6.8.2 The suggestions panel
 
-The panel ([C63]) drops from the field: a borderless child panel of the window, its leading edge on the field's, 6 pt
-below the field, as wide as the field but at least 560 pt, kept 8 pt inside the window, as tall as its rows up to 480
-pt, corner radius 12, in 2.9.9's opaque form (`floatingPillOpaque`, a 1 pt `hairline` edge; R12 in 4.2). Rows are 32 pt
+The field and the panel are one surface, as in Slack (`search/005`, `search/007`, documented; `search/008`, inferred;
+decided by the lead 2026-11-16): while the field has focus, the panel opens at the field's place and the focused field
+grows into it as its first row. The panel ([C63]) is a borderless child panel of the window, about 720 pt wide (Slack's,
+read at 1x from `search/008`), at most the window's width less 16 pt; its first row's leading edge on the field's
+leading edge, moved toward the window's middle as far as needed to stay 8 pt inside the window; its top on the field's
+top; as tall as its rows up to 480 pt below the first row; corner radius 12, in 2.9.9's opaque form
+(`floatingPillOpaque`, a 1 pt `hairline` edge; R12 in 4.2). Its first row is the field: 44 pt tall (Slack's input row
+is 44 to 48 pt), the 13.5 pt `magnifyingglass` 12 pt from the leading edge, the typed text in 15 pt (Slack's 16 to 17
+pt at Fabric's 0.9) with its modifier clauses token-drawn (3.6.8.1), and the clear control trailing; a 1 pt `hairline`
+spans the panel under it. When the panel closes, the field is the toolbar's capsule again, holding the same text. Rows are 32 pt
 with 12 pt horizontal insets unless a row below says otherwise; section headers are 12 pt Semibold `metaText`, 24 pt
 tall; the selected row is a full-bleed `prefsNavSelected` bar with `prefsNavSelectedText` words, Slack's #1163A2 with
 white (`search/006`, documented; `search/007`). There is no scrim and no arrow. The panel never becomes key: the field
@@ -9936,7 +10201,7 @@ The panel's states, top to bottom:
   1. The quick-filter row (Q17): 30 pt chips in one row, 12 pt from the leading edge, 6 pt apart, 8 pt above and below:
      "In This Conversation" (only while a conversation is open), "From Me", "Mentions Me", "Has a Link", "In a Thread",
      then a 30 pt square "More" chip (`plus`). Each chip is DESIGN C64's filter chip (3.6.8.3) at 30 pt: a 13 pt symbol
-     (`number`, `person`, `at`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
+     (`number`, `person.fill`, `at`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
      (`in:#design-review`, `from:me`, `mentions:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
      "More" shows the filter list (below) in the panel. Slack: chips 30 pt, radius 6, 1 pt outline, glyph and words
      "In this channel", "From me", "Includes me", "Has a link", "Threads only", "+" (`search/008`, inferred). Fabric
@@ -9964,7 +10229,7 @@ The panel's states, top to bottom:
      query with the `in:` clause token-drawn after it) runs it in that conversation (`search/013`, documented;
      `search/009`, inferred).
   3. "Filters": up to two rows that turn a term into a filter when it names a person or a conversation by M26:
-     `person.crop.circle` "From Ava Chen", `number` "In #design-review", each with the clause it writes
+     `person.fill` "From Ava Chen", `number` "In #design-review", each with the clause it writes
      (`from:@ava:example.org`) trailing in 12 pt `metaText`. Choosing one replaces that term with the clause (M8).
      Slack offers its filters the same way (`search/008`, inferred); the exact rows Slack shows here are not seen.
   4. "Conversations": up to five matches (M25, M26, R12), the matched letters on `searchMatchFill`.
@@ -9987,13 +10252,28 @@ The panel's states, top to bottom:
   "Poll", "Location", "Pinned", "Reaction"); the `type:` kinds. Return, Tab or a click completes the clause and a space,
   and the caret follows it. Slack lists people with a 20 pt avatar, bold name and grey second name after `from:`
   (`search/011`, inferred).
-- **Starting a modifier name (S6, Q16).** Two or more letters that begin a modifier name (`fr`, `has`, `ment`) put that
-  modifier first, as a row "from: Messages from a person" with the name in 13.5 pt Semibold and the meaning in
-  `metaText`; Tab completes it.
-- **The filter list ("More", S6).** Every modifier as a row, Slack's "More options" (`search/008`, inferred): the
-  symbol, the meaning in 13.5 pt ("From someone", "Mentions someone", "With someone", "In a conversation", "Message
-  has", "Message is", "Before a date", "After a date", "On a date", "During a month", "File type", "My reaction"), and
-  its syntax trailing in 12 pt `metaText` (`from:` …). Choosing one writes the name and colon and shows its values.
+- **Starting a modifier name (S6, Q16).** Two or more letters that begin a modifier name (`fr`, `has`, `ment`, `be`)
+  put the rows of every modifier they begin first, in the filter list's order, each worded exactly as the filter list
+  words it (below); Tab or Return on one completes its name and colon and shows its values.
+- **The filter list ("More", S6).** Every modifier as a row, in this order: its symbol, its words in 13.5 pt, and its
+  syntax trailing in 12 pt `metaText`. Choosing one writes the name and colon and shows its values. The words are
+  Slack's "More options" where Slack has the filter (`search/008`, inferred), with "channel" written "conversation" as
+  everywhere in Fabric, and Fabric's own, in Slack's form, where Slack has none:
+
+  | Modifier | Row words | Symbol | Slack's row (`search/008`) |
+  |---|---|---|---|
+  | `from:` | From someone | `person.fill` | "From someone" |
+  | `with:` | Includes someone | `person.2` | "Includes someone" |
+  | `mentions:` | Mentions someone | `at` | none |
+  | `in:` | In a conversation | `number` | "In channel" |
+  | `has:` | Message has | `magnifyingglass` | "Message has" |
+  | `is:` | Message is | `text.bubble` | "Message is" |
+  | `during:` | Date | `calendar` | "Date" |
+  | `before:` | Before a date | `calendar` | none |
+  | `after:` | After a date | `calendar` | none |
+  | `on:` | On a date | `calendar` | none |
+  | `type:` | File type | `doc` | "File type" |
+  | `hasmy:` | My reaction | `fabric.face.smiling` | "My reaction" |
 - **Unresolved filter (S7, Q6).** One row in `metaText` with `exclamationmark.circle`: "No person named “Avva”", "No
   conversation named “desgn”", "Can't read the date “someday”", "“Ava” could be several people"; under it up to five
   closest matches to choose, which rewrite the clause.
@@ -10002,7 +10282,8 @@ The panel's states, top to bottom:
   canvases."
 - **Too few letters before `*` (S9, M15).** One row: "Type at least 3 letters before *".
 - ↑ and ↓ move the selection; Return acts on it; Tab completes a modifier or its value; a click outside closes the
-  panel and keeps the text; Escape clears the field and closes the panel (3.6.8.6). In the quick-filter row ← and → move
+  panel and keeps the text; the first Escape closes the panel and keeps the text and its filters, and a second Escape,
+  with the panel closed, clears the field and its filters (3.6.8.6). In the quick-filter row ← and → move
   between chips. Where Recent Photos offers Show More, ↓ from the last conversation stops on it (a 2 pt `focusRing`
   edge) before the photos.
 - Pointer: the row under the pointer becomes the selected row; rows rebuilt under a resting pointer keep the keyboard's
@@ -10069,7 +10350,7 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      shows "…" until it is. Messages is chosen when the results open; the choice lasts while the results are open.
      There is no "All" kind (no current capture shows one). Slack: the chooser is the row's first chip, "Messages ⌄"
      with its product mark (`search/022`, inferred); Fabric draws the kind's own symbol.
-  2. **From ⌄** (`person`) and **In ⌄** (`number`): popovers under the chip, 260 pt wide: a search field at the top
+  2. **From ⌄** (`person.fill`) and **In ⌄** (`number`): popovers under the chip, 260 pt wide: a search field at the top
      ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and "Suggestions" sections of 26 pt rows with a checkbox,
      an 18 pt avatar or glyph and the name; checking a row applies at once and the popover stays open; several checked
      are ORed (Q5). Chosen, the chip reads "From Ava Chen", "From 2 People", "In #design-review" and its chevron stays.
@@ -10124,6 +10405,7 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   | Offline, unencrypted gaps | "Older messages on example.org will be searched when you're back online." |
   | The server does not search | "example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched." |
   | Ranking bounded (R11, O9) | "Ranked among the newest 5,000 matches." |
+  | Messages the analyser cut (C11) | "1 message is too long to search to its end." ("3 messages are too long to search to their end.") |
 
   Several states join in this order, one sentence each. "Show Conversations" opens a popover listing every incomplete
   conversation of the scope with its limit ("Searched back to 12 March 2024", "History not downloaded", "12 messages
@@ -10220,8 +10502,10 @@ This is the window's summary of the spec; the statements are the requirement.
   a part, another form, a beginning, a corrected word), then words close together and in order (R5), then newer (R6),
   then conversations this person uses (R7) and people they talk to (R8); R10's weights and worked pairs are the
   starting point the yardstick tunes. The target is to rank every match (O9).
-- **Typing mistakes (T1 to T7):** nothing found as typed and a correction finds something: the correction's results
+- **Typing mistakes (T1 to T9):** nothing found as typed and a correction finds something: the correction's results
   under "Showing results for …"; fewer than three found and a correction finds three times as many: "Did you mean …?".
+  Never for a query with a quoted phrase or a filter (T8). The link "Search for “…” instead" runs the query as typed,
+  and that search is not corrected again (T9).
 - **Freshness (P5):** a message is findable when it is shown, an edit by its new text when it is shown, and a deleted
   message is gone when it is deleted.
 
@@ -10235,7 +10519,8 @@ This is the window's summary of the spec; the statements are the requirement.
   - "4 replies" under a card: the thread card beside the results, scrolled to that reply.
   - A conversation: the conversation where [S8] opens one. An invitation: its preview [S15]. A space: closes search and
     chooses the space's rail tile ([S5]). A person: the profile panel (3.13). A file: its message; Space or a double
-    click opens Quick Look over the listed files.
+    click opens a photo or a video in the media viewer [C71] and any other file in Quick Look over the listed files that
+    are not photos or videos.
 - The card beside the results is the real conversation: its header (3.7) with a 28 pt glass close circle after the
   header's buttons, its messages and its composer, which sends as usual. The close circle closes that card and the
   results card widens to the content area; in a right-to-left language the circle mirrors with the header
@@ -10263,13 +10548,16 @@ This is the window's summary of the spec; the statements are the requirement.
 | Error | Where the local index cannot answer: "Search isn't available right now." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again, in place of the results. Never red, never a toast. |
 | Reduce Transparency, Increase Contrast | The system draws the field and the panel opaque; under Increase Contrast cards take `resultCard`'s and `resultCardEdge`'s IC values, chips their `controlEdge` IC value, match and selection roles their IC values. |
 
-- Escape in the field, the panel or the results list clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened: the same cards, tab, scroll position and focus (SEARCH-05); the rail
-  tab and the list pane do not change (`searchFromMentionsReturnsToMentionsOnEscape`). With focus inside the card
+- Escape (decided by the lead 2026-11-16; Slack keeps the text on the first Escape): while the panel is open, the first
+  Escape closes it and keeps the field's text and filters, and the results if they are open. A second Escape, with the
+  panel closed, in the field or the results list, clears the field and its filters, closes the results, and restores the
+  content area as it was before search opened: the same cards, tab, scroll position and focus (SEARCH-05); the rail tab
+  and the list pane do not change (`searchFromMentionsReturnsToMentionsOnEscape`). Check:
+  `firstEscapeClosesThePanelSecondClearsTheField`. With focus inside the card
   beside the results, Escape follows 3.0's innermost-surface rule there; once that card has nothing left to close,
   Escape moves focus to the results list.
 - Keyboard (S20, O11): ⌘F focuses the field; ⌥⌘F focuses it scoped to the open conversation. In the field: ↑ ↓ move in
-  the panel, Return acts, Tab completes, Escape clears and closes. The results list is in the key-view loop; ↑ ↓ move
+  the panel, Return acts, Tab completes, Escape closes the panel and a second Escape clears the field. The results list is in the key-view loop; ↑ ↓ move
   through cards and rows and choose them; Return opens; ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous) choose the
   next and previous result from anywhere in the window while results are open; Tab moves among field, the filter row's
   chips, the sort, the list and the card beside it; Space on a menu chip or the sort opens its menu or popover, and on
@@ -10343,10 +10631,12 @@ These replace C63 and C64 when the two branches land.
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
 - Suggestions panel: 2.9.1 layer 4's menu-style panel, a borderless child
-  panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge
-  on the field's, 6 pt below it, as wide as the field but at least 560 pt,
-  kept 8 pt inside the window, as tall as its rows up to 480 pt, radius 12,
-  no scrim and no arrow. Rows are 32 pt with 12 pt horizontal insets (message
+  panel in 2.9.9's opaque form (R12) that never becomes key, about 720 pt
+  wide (at most the window less 16 pt), the field and it one surface: its
+  first row is the focused field (44 pt, the magnifier, the text in 15 pt,
+  the clear control, a hairline under it), at the field's place and kept 8 pt
+  inside the window; as tall as its rows up to 480 pt below that row, radius
+  12, no scrim and no arrow. Rows are 32 pt with 12 pt horizontal insets (message
   rows 52 pt); section headers 12 pt Semibold `metaText`, 24 pt tall; the
   selected row is a full-bleed `prefsNavSelected` bar with
   `prefsNavSelectedText` words (Slack's #1163A2 with white), never the system
@@ -10366,12 +10656,15 @@ These replace C63 and C64 when the two branches land.
     context and time in `metaText`, one line of body with matches on
     `searchMatchFill`).
   - At a modifier (S5): that modifier's values only. Starting a modifier name
-    (S6): the modifier first. The filter list ("More"): every modifier with
-    its meaning and its syntax trailing in `metaText`. Unresolved (S7),
+    (S6): those modifiers' rows first, worded as the filter list. The filter
+    list ("More"): every modifier as a row, its symbol, its words and its
+    syntax trailing in `metaText` (3.6.8.2's table). Unresolved (S7),
     missing (S8) and too-short prefix (S9) rows: one `metaText` row with its
     sentence (3.6.8.2 gives every word).
-- Escape clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened (3.6.8.6).
+- The first Escape closes the panel and keeps the text and filters; a
+  second, with the panel closed, clears the field and its filters, closes the
+  results and restores the content area as it was before search opened
+  (3.6.8.6).
 - VoiceOver: the panel is a list with section headings and a group of quick
   filter buttons; its result count is announced after typing stops for 1 s.
 - Checks (3.6 names them): `searchFieldIsTheToolbarsCentredItem`;
@@ -11195,11 +11488,12 @@ it (CR-W14-26's request to W14.6).
 
 Selection and keyboard:
 
-- A click on a row's empty area selects the message ([C40]'s selection: `rowHover` and the 2 pt `accent` bar); with
-  the transcript focused, Up and Down move the selection between messages (3.0) and the hover bar shows on the
+- A click on a message selects nothing and clears a selection the arrows made, as in Slack ([C40]; the owner,
+  2026-11-13). With the transcript focused, Up and Down select and move the selection between messages ([C40]'s
+  selection: `rowHover` and the 2 pt `accent` bar; 3.0) and the hover bar shows on the
   selected row. Full Keyboard Access focus draws [C40]'s focus ring. Return on a selected thread root opens its thread
-  card, on a paused animated image or sticker plays it once [C42], and on other media opens Quick Look; Space opens
-  selected media in Quick Look [S26]; the Menu key and ⇧F10 open the message menu; the Delete key on a selected own
+  card, on a paused animated image or sticker plays it once [C42], on an image or a video opens the media viewer [C71]
+  and on a file opens Quick Look; Space opens selected media the same way [S26]; the Menu key and ⇧F10 open the message menu; the Delete key on a selected own
   message is Undo Send…, under its gate; Escape clears the selection.
 - Keys: ⌘R Reply, ⇧⌘R Reply in Thread, ⌘T Add Reaction…, ⌘E Edit Last Message (D16), Up in an empty composer edits too
   (ES), ⌘↓ Jump to Latest, ⇧PageUp the first unread. ⌘R, ⇧⌘R, ⌘T and ⌘E are the keys of the Conversation menu's Reply,
@@ -11419,7 +11713,7 @@ shows, whatever the server, the room or the account's power, and only the action
 | Emoji, custom emotes and inline images (`image_packs.md`, `img`) | [C41] | only `mxc` sources are ever fetched; a broken emote reads as its `alt` or `:shortcode:` |
 | Maths (`data-mx-maths`) | [C41] | typeset after W12.6, the sender's HTML before; the LaTeX source on hover and in VoiceOver, the fallback in VoiceOver where it is drawn |
 | Spoilers (`data-mx-spoiler`) | [C41] | hidden until clicked; revealed for as long as the conversation stays open. A click on a covered spoiler reveals it and opens nothing, even over a link inside it; only a click on the revealed link opens it. While covered, a link inside has no underline, no Open Link in the message's menu and no VoiceOver element; VoiceOver hears "spoiler, hidden", never the words, and the message offers Reveal Spoiler, as Space does on the message the arrows chose; once every spoiler of the message is revealed its words are read |
-| Images and video (`m.image`, `m.video`) | [C42] | a click or Space opens Quick Look with the conversation's media [S26]; the caption (`filename` differing from `body`) is the row's body, above the file name |
+| Images and video (`m.image`, `m.video`) | [C42] | a click or Space opens the media viewer at it, paging through the conversation's pictures [C71]; the caption (`filename` differing from `body`) is the row's body, above the file name |
 | Animated images and stickers | [C42] | `AnimationPolicy`: plays only while visible, key and active, autoplay on and Reduce Motion off; the play circle, Return and Play once otherwise |
 | Several photos from one sender | [C43] | grouped within `TranscriptRules.photoStackWindow` (60 s); a rich reply or a captioned item stands alone; the photo grid replaces the list until Back |
 | Audio (`m.audio`) | [C42] | plays inline; Fabric does not record |
@@ -13167,8 +13461,12 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
 - In the conversation tagged `m.server_notice`, pinned `m.server_notice` messages are left out of the list and the
   count: they are active notices, which the server-notice card of [S20] shows, and `server_notices.md` keeps them out
   of the normal pinned events interface. Every other pin in that room is listed as in any conversation.
+- A card draws at most three lines of its message's text (its prepared lines cut after the third,
+  `PreparedText.limited(toLines:)`); the rest is read by going to the message, and VoiceOver reads the whole message.
 - Clicking a card, or Return on it, shows the Messages tab at the event, which flashes `jumpFlashTint` with its
-  `jumpFlashBar` for 1 s, as a search result does ([S8.6]).
+  `jumpFlashBar` for 1 s, as a search result does ([S8.6]). Each shown card is one stop of the window's key-view loop
+  (3.32.5), in the list's order, none of its row's own buttons a stop (`KeyViewLeaf`); it draws the system focus ring
+  around its rounded edge while it has the focus; a pin still being fetched is passed over.
 - A card's context menu and VoiceOver actions: Unpin, present only when the user's power allows sending
   `m.room.pinned_events` (the message menu's rule, [S8.5]; for a guest also 3.13.6), and Copy Link. Over a held
   conversation Unpin is absent.
@@ -13181,7 +13479,9 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
   gains it with the first displayable pin; in a room whose every pin answers 404 the tab stays, without a count,
   showing "No Pinned Messages" after the last answer); `noticesRoomPinnedListLeavesOutServerNotices` (kept: only the
   `m.text` is listed, count 1; with only the notice pinned the tab shows the empty state); `pinnedRowJumpsToTheEvent`
-  (kept); `unpinInThePinnedListNeedsThePowerToPin` (kept); renders resolving and complete.
+  (kept); `unpinInThePinnedListNeedsThePowerToPin` (kept); `pinnedCardsAreKeyViewStopsAndReturnGoesToTheMessage`;
+  `pinnedCardShowsAtMostThreeLinesOfText`; renders complete (`pinsTabRendersInLightAndDark`) and with a pin being
+  fetched (`pinsTabRendersWhileAPinLoads`), each cloned from a template the suite builds first.
 
 #### 3.13.8 Files tab (photos, videos and documents)
 
@@ -13198,7 +13498,9 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   own (`thumbnail_url` or `thumbnail_file` in its `info`, decrypted as every thumbnail is) where it carries one, and
   otherwise the document glyph (`doc.fill`, `metaText`) on a `tileFill` tile; the file itself is never downloaded to
   draw its row.
-- Double-click, Space or Return opens Quick Look over the tab's items.
+- A double-click, Space or Return on a photo or a video tile opens it in the media viewer [C71], paging
+  through the conversation's pictures; on a document a double-click, Space or Return opens Quick Look over the tab's
+  documents.
 - Hover and selection (`channel-header/034`): the grid has one hover (`HoverTracker`), so at most one item shows it
   and it is the item under the pointer, after moves and after scrolls under a resting pointer; the pointing hand shows
   over an item. A hovered document row fills with `rowHover`. The selected tile's edge is 1.5 pt `accent` while the
@@ -13209,7 +13511,8 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   row's trailing end 12 pt in, the row's two lines ending 8 pt before it. It holds Save… (`square.and.arrow.down`),
   Forward… (`arrowshape.turn.up.right`, only while a conversation qualifies, 3.8.5), Show in Conversation
   (`info.circle`) and More (`ellipsis`).
-- The item's menu, which More, a secondary click on the item and its VoiceOver actions all offer: Open in Quick Look,
+- The item's menu, which More, a secondary click on the item and its VoiceOver actions all offer: Open in Quick Look
+  (documents only; a photo or a video opens in the viewer [C71] with a double-click, Return, Space or VoiceOver's press),
   Save…, Copy Image (images only), Copy Link, Forward… (as on the bar) and Show in Conversation. Save… and Copy Image
   are 3.26.3's (the save panel as a sheet, the decrypted original; nothing decrypted stays on disk after); Copy Link
   copies the message's permalink as the message menu's Copy Link does; Show in Conversation shows the Messages tab at
@@ -13448,7 +13751,9 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   "Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such
   a device.", "Devices their owners haven't verified can't read your new messages here.",
   "People who haven't set up verification can read your new messages on any of their devices." or "Only people you've
-  verified can read your new messages here." Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
+  verified can read your new messages here." A second line of the same style follows under every choice: "If you let more devices in, devices that
+  were left out will also be able to read your messages from the last 7 days." (EI 1.18: a widened choice catches the
+  devices it lets in up on the last week's messages, never older ones). Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
   repair) for messages sent from then on; Use Default clears the override. The policy lives on this Mac, so no server
   fact gates it and it stays enabled offline.
 - Fabric's documents define no per-person device list, so details draw none: a person's devices are verified through
@@ -13468,21 +13773,23 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   default to false, so an absent capability or the `specMinimum` face shows nothing); the person is a user of the
   account's own server (the endpoints take only server-local users); and the person is not the account's own user. The
   capability alone is not enough: a server that reports it while advertising a version before v1.18 shows nothing. A
-  guest's server never grants it. Then the Person kind and the person page have the disclosure row "Server
-  Administration" in a card of its own after Verify and Shared conversations, and the member menu has "Server
-  Administration" after Block and Report…, above the destructive group; both push a page titled "Server
-  Administration", so neither carries an ellipsis. Slack has no counterpart; the page is built from Slack's card and
-  switch parts (`people/029`).
+  guest's server never grants it. Then the member menu and the person page's ⋯ menu have "Server Administration" after
+  Block and Report…, above the destructive group; it opens a sheet titled "Server Administration" over the details
+  (one of the account's sheets, which ends when the account leaves), so it carries no ellipsis. There is no
+  disclosure row on the person page (decided 2026-11-16: the ⋯ menu reaches it). Slack has no counterpart; the sheet
+  is built from Slack's card and switch parts (`people/029`), with Done.
 - First card: Suspend Account (a switch subtitle row, only when `suspend` is true), with the subtitle "A suspended
   account can read but not send.", and Lock Account (the same, only when `lock` is true), with "A locked account can't
-  be used until it's unlocked." Each shows the state read when the page opens (`GET
+  be used until it's unlocked." Each shows the state read when the sheet opens (`GET
   /_matrix/client/v1/admin/suspend/{userId}` and `…/lock/{userId}`); until the answers arrive the rows are disabled
   skeletons.
 - Turning a switch on asks first [S30]: "Suspend Bob's account?", "Bob will be able to read but not send messages
   until you lift the suspension.", Cancel and Suspend; "Lock Bob's account?", "Bob won't be able to use the account
   until you unlock it.", Cancel and Lock, in the switch subtitle's terms. Confirming sends `PUT …/suspend/{userId}`
   with `{"suspended": true}` or `PUT …/lock/{userId}` with `{"locked": true}` through `edge.adminModeration` (the W5.3
-  repair); Cancel sends nothing. Turning a switch off sends at once. The switch moves on the server's answer.
+  repair); Cancel sends nothing. Turning a switch off (Unlock, lifting a suspension) asks nothing and sends at once, as
+  lifting a ban or a block does. The switch moves on the server's answer, so a refusal, said in the sheet, puts it
+  back.
 - Sessions: a 13 pt Semibold `metaText` caption "Sessions", then one card per device from `GET
   /_matrix/client/v3/admin/whois/{userId}`, captioned with the device ID ("Not linked to a device" for the empty key
   some servers use). Each connection is a subtitle row with nothing trailing, so every line has the card's full width:
@@ -15386,11 +15693,13 @@ Layout, as Slack's details Settings tab:
   subtitle row (one or two `metaText` lines under the title; this section calls them the row's line) and the action
   row. A row in this section may carry a 15 pt leading symbol, as 3.13.2's disclosure row does. Check:
   `detailsCardRowFormsFollowTheGeometry` (3.13).
-- Lists inside a card (Roles, Banned People, Blocked Servers, Allowed Servers, Alternative Addresses, packs): 44 pt
+- Lists inside a card (Roles, Banned People, Alternative Addresses, packs): 44 pt
   rows, selectable, with an edit bar under the list when the user may change it: a 32 pt strip holding `plus` and
   `minus` as 15 pt plain symbols in 24 pt cells with `rowHover` on hover, 4 pt apart, leading; − is enabled while a
   row is selected (nothing selected, 3.0). This is the macOS list idiom; Slack has no editable server or address lists
-  to follow (map inventions).
+  to follow (map inventions). Blocked Servers and Allowed Servers (3.18.8) are not such lists (decided 2026-11-16):
+  each server is a label row with its action as the link at the row's end (Unblock, Remove), and the card's action
+  rows Block a Server… and Allow a Server… add one.
 
 How edits save:
 
@@ -15503,7 +15812,9 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   "People using guest accounts can join this conversation.", and a switch, on for `can_join`. A guest turning it off
   is asked first with [C68] "Stop Allowing Guests?", "Everyone using a guest account, including you, will leave this
   room. You'll need a full account to join it again.", Stop Allowing Guests (destructive) and Cancel (default); Cancel
-  queues nothing and leaves the switch on. A full account's switch changes at once.
+  queues nothing and leaves the switch on. A full account's switch changes at once. The question is the app's own
+  prompt in Slack's confirm anatomy ([C68], `PromptSheet`), not an `NSAlert`: Stop Allowing Guests refuses a click from
+  another app.
 - Visible in the Room Directory row: a switch over `GET` and `PUT /directory/list/room/{roomId}`.
 
 #### 3.18.5 History
@@ -15535,7 +15846,8 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   asks first with [C68] 'Turn On Encryption for "Design Review"?', "Once it's on, encryption can't be turned off. Link
   previews stop for new messages.", Cancel and Turn On (the default, not destructive: nothing is lost), then writes
   `m.room.encryption` with `algorithm` `m.megolm.v1.aes-sha2`. Without that power the row shows its value only, with
-  the card's read-only line.
+  the card's read-only line. The question is the app's own prompt, not an `NSAlert`: Turn On changes the room for
+  everyone and cannot be undone, so it refuses a click from another app, which only brings the window forward.
 - Shields only: this card never shows a padlock (2.8).
 
 #### 3.18.7 Permissions
@@ -15585,16 +15897,23 @@ Three cards: Banned People, Blocked Servers and Policy Server.
   every version): the user's power must be at or above the ban level and at or above the kick level, and the banned
   person's power must be below the user's (in version 12, a creator outranks everyone and no one outranks a creator).
   `RoomCapabilities` answers the three facts together for each row; when any fails the row has no Unban. Unban asks no
-  confirmation (it can be undone) and queues `sync.membership` unban (`RoomAdminBackends.unbanner`, which reads the
-  three facts from the store again and queues nothing when they deny it; CR-W12-73). The card pages
+  confirmation (it can be undone) and goes through the window's one moderation path, the member menu's and `/unban`'s
+  (`MainWindowController.moderate`, `RoomModeration`), which reads the three facts from the store again, queues
+  `sync.membership` unban and nothing when they deny it, and says the server's refusal once it answers (CR-W12-73).
+  The row's right-click menu and its VoiceOver action Unban press the same button, and the card follows bans and
+  unbans as they arrive (`RoomSettingsWatch`). The card pages
   `RoomFacts.bannedMembers` (DC 9.3), newest ban first, each with the name from before the ban, the reason, who banned
   and when. The composer's slash suggestions list /unban
   next to /ban under the same gate (3.11 lists it, W14.3's `RoomSlashCommands` runs it; CR-W14-19). With no bans the
   card reads "No one is banned." in 14 pt `metaText`.
-- Blocked Servers lists the `deny` patterns of `m.room.server_acl`, with the edit bar. + takes a server name or
+- Blocked Servers lists the `deny` patterns of `m.room.server_acl`, one label row each ("Blocked server" over the
+  pattern) with Unblock at the row's end (3.18.1's rows, not the edit bar). Block a Server… takes a server name or
   pattern (`*.example.org`) and confirms with [C68] "Block example.org?" ("People on example.org can no longer take
-  part in this conversation.", Cancel, Block). In the same card, an "Allowed Servers" disclosure shows the `allow`
-  list ("All servers" for `*`) with its own edit bar, and an "Allow Servers Named by IP Address" switch row
+  part in this conversation.", Cancel, Block). Unblock lifts a block and asks nothing, as Unban does: the row leaves
+  at once, the change queues, and a refusal brings the row back and is said with `RoomAdminCopy`'s sentence; its
+  link refuses a click that only brings Fabric forward. In the same card, "Allowed Server" rows show the `allow`
+  list ("All servers" for `*`), each with Remove, which asks first ([C68] "Stop Allowing example.org?") because it can
+  cut people off, and Allow a Server… adds one; then an "Allow Servers Named by IP Address" switch row
   (`allow_ip_literals`, on when the field is missing, as the spec's default is true). With no ACL the card reads "No
   servers are blocked." and the first edit writes a whole new ACL: `allow` `["*"]` and `deny` holding the blocked
   server, because `allow` "defaults to an empty list when not provided, effectively disallowing every server", and an
@@ -15608,7 +15927,10 @@ Three cards: Banned People, Blocked Servers and Policy Server.
 - Policy Server (owner decision 16, answer 2, `policy_servers.md`): a row "Policy server" whose value is the server
   named by `m.room.policy` `via`, or None, a label row with the links Set… and Remove on the label's baseline. A
   received `m.room.policy` always shows here as read-only text, on any server and for anyone (owner decision 15:
-  display of received content never depends on the gates); Set… and Remove are the gated part. A policy event missing
+  display of received content never depends on the gates); Set… and Remove are the gated part. On a server that
+  advertises less than v1.18, a policy server the room names shows read-only with the line "Your server doesn't work
+  with policy servers, so this one checks nothing for you." in `metaText` (decided 2026-11-16: hiding a fact of the
+  room is not hiding a control); with none named there the row is absent. A policy event missing
   `via` or `public_keys.ed25519` shows "None", since the spec says the room then uses no policy server. When the `via`
   server has no joined member in the room, the spec says the room does not use it either: the value reads the server's
   name followed by "Not in use" in `metaText`, with the help text "No one from policy.example.org has joined this
@@ -15723,7 +16045,7 @@ For a guest, "explains" is ES 1.4.7's sheet on a control that stays and "absent"
 | Permissions Edit, its pop-ups and Roles | power for `m.room.power_levels`, capped at the user's level; version 12 creators fixed | read-only card |
 | Unban, per banned person | power at or above both `ban` and `kick`, and the person's power below the user's (auth rules 4.5.3 and 4.5.4, through `RoomCapabilities`) | the button is absent on that row |
 | Blocked Servers + and −, Allowed Servers + and −, IP switch | power for `m.room.server_acl` | read-only |
-| Policy Server Set… and Remove | the server advertises v1.18 or later (`policy_servers.md`, `getWellknownPolicy`) and power for `m.room.policy`; no room version restricts it. Use Server in the Set… sheet also needs a user of the typed server joined to the conversation (`m.room.policy.yaml`: `via` "MUST have a joined user in the room") | Set… and Remove absent; a received `m.room.policy` still shows read-only, and with none the row is absent on an older server. Without a joined user of the typed server, the sheet shows "Someone from policy.example.org needs to join this conversation first." in place of Use Server and writes nothing; a received value whose server has no joined user reads "Not in use" |
+| Policy Server Set… and Remove | the server advertises v1.18 or later (`policy_servers.md`, `getWellknownPolicy`) and power for `m.room.policy`; no room version restricts it. Use Server in the Set… sheet also needs a user of the typed server joined to the conversation (`m.room.policy.yaml`: `via` "MUST have a joined user in the room") | Set… and Remove absent; a received `m.room.policy` still shows read-only, on an older server with the line that the account's server does not work with policy servers, and with none the row is absent on an older server. Without a joined user of the typed server, the sheet shows "Someone from policy.example.org needs to join this conversation first." in place of Use Server and writes nothing; a received value whose server has no joined user reads "Not in use" |
 | Stickers and Emoji +, −, Edit… | power for `m.room.image_pack`. `image_packs.md` was added in v1.19, but no advertised version gates it, on purpose: the write is a plain state event that every server stores and serves (`room_state.yaml`), only clients read it, and so it works on a server that advertises less (owner decision 15 gates on what works, not on the module's added-in) | read-only list |
 | A pack's image + and its pack photo's Choose Photo… | the editor is open | a guest: explains (both upload) |
 | "Use as:" checkboxes | always; the only checked box is disabled, so `usage` is never written empty | none |
@@ -16903,8 +17225,10 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
   `controlEdge` in dark), made by the CoreImage generator; 16 pt under it the code in 28 pt Semibold monospaced digits
-  (`deviceGrantCode`, a role this section asks 2.2 to add), `labelColor`; then the status line "Waiting…" with the
-  spinner. The footer's leading button is Cancel. An expired grant shows `SignInNotice.codeExpired`'s sentence as a
+  (`deviceGrantCode`, a role this section asks 2.2 to add), `labelColor`; under the code the 13 pt `metaText` line "Or
+  enter the code at https://auth.example.org/device" (the `verification_uri`, as RFC 8628 3.3 asks, for a signed-in
+  device without a camera), centred, and the picture's VoiceOver label "Sign-in QR code. Or enter the code at …" names
+  the same address; then the status line "Waiting…" with the spinner. The footer's leading button is Cancel. An expired grant shows `SignInNotice.codeExpired`'s sentence as a
   weather line with Try Again.
 - "Setting up your account…": once the account exists the window shows the server's tile, the title "Setting up your
   account…" and a 16 pt spinner 16 pt under it, with an empty footer, then continues into first run [S23].
@@ -16987,7 +17311,10 @@ Guests (`guest_access.md`, owner decision 13, ES 1.4.7).
   Slack's red Remove, which Return never presses. For a guest whose upgrade is unresolved (interrupted, or ended with its result unknown) the
   sentence is "If example.org already created your account, you can still sign in as @p77w6be7nt:example.org with the
   password you chose. Otherwise this guest account can't be signed into again." and there is no checkbox. While Create
-  an Account is still working, Remove Guest Account… is disabled with the help text "Creating your account…".
+  an Account is still working, Remove Guest Account… is disabled with the help text "Creating your account…". With
+  "Leave conversations" ticked, the guest's rooms are read first; when they cannot be read at that moment nothing is
+  removed or left (a guest removed without leaving would stay a member of every room, and nothing can sign it in again),
+  and the alert "Fabric couldn't remove this guest account. Try again." says so.
 - Old guest session (a guest a full account on this Mac replaced, ES 1.4.7): listed under that account's "Old session
   data" in Settings > Accounts as "Old guest session", with Remove… only; its alert reads "This removes the old guest
   session's data from this Mac. Your account @p77w6be7nt:example.org is not affected.", lists the keys at risk like
@@ -18345,7 +18672,8 @@ sections with full-width hairlines and never box a section's contents.
   Verification" needed about 242 pt; W14.8's override took the shorter one too (4.4). Help text under the row, which may wrap: "Devices that don't get keys can't read your new messages in
   encrypted conversations. People who don't verify haven't set up verification at all."; with the first choice, the
   line that says its risk instead: "Devices their owners haven't verified can read what you send. Anyone who gets into
-  a person's account can add such a device." The pop-up shows the stored
+  a person's account can add such a device." Either line is followed by "If you let more devices in, devices that were
+  left out will also be able to read your messages from the last 7 days." The pop-up shows the stored
   policy; choosing issues `setSharingPolicy(.account, …)`. Check: `sharingPolicyPopUpWritesSetSharingPolicy`.
 
 Renders: the pane with and without blocked people, the empty well, the encryption section's five groups (stand-ins in
@@ -18371,9 +18699,9 @@ media pane (`preferences/040`, `preferences/045`).
       Your server fetches a preview of the first link in a message. Encrypted conversations never show previews.
   ─────────────────────────────────────────────────────────────────────────────────
   Media
-  Download encrypted pictures automatically
-  [ Up to 1 MB                ⌄ ]
-  Larger pictures, videos and files download when you open them.
+  Download pictures automatically
+  [ Up to 5 MB                ⌄ ]
+  Thumbnails always show. Larger pictures, videos and files download when you open them.
   Downloaded media uses 1.2 GB on this Mac.                               [ Clear Media Cache… ]
 ```
 
@@ -18397,9 +18725,12 @@ media pane (`preferences/040`, `preferences/045`).
   request for the first link; an encrypted room never requests).
 - The guest line of 3.24 replaces Read receipts and Link previews when every signed-in account is a guest; their
   sections go and the line sits where the Read receipts section would be.
-- Media. "Download encrypted pictures automatically": a pop-up row with "Never", "Up to 1 MB" (the default), "Up to
-  5 MB" and "Up to 20 MB" (FabricUI's `AutomaticDownloadLimit`, ES 1.5.6, kept in the app's user defaults beside the
-  text size), help text "Larger pictures, videos and files download when you open them." Rows and gallery cells asked
+- Media. "Download pictures automatically": a pop-up row with "Never", "Up to 1 MB", "Up to 5 MB" (the default; it was
+  1 MB until the lead's decision of 2026-11-17) and "Up to 20 MB" (FabricUI's `AutomaticDownloadLimit`, ES 1.5.6, kept
+  in the app's user defaults beside the text size), help text "Thumbnails always show. Larger pictures, videos and
+  files download when you open them." The one limit governs every original picture fetched without the person
+  asking, in an encrypted conversation or not, so "Never" means never on every path; thumbnails and blurred previews
+  are not originals and always show. Rows and gallery cells asked
   for after a change fetch under the new limit. Then a status line with the media cache's use, "Downloaded media uses
   1.2 GB on this Mac." ("Measuring the media cache…" while it is measured; "Fabric couldn't read the media cache's
   size." when it cannot be), with "Clear Media Cache…" trailing. Clear Media Cache… asks first with a [C68] alert
@@ -19818,30 +20149,33 @@ W14.5's to check, and the notification's Call Back and the posting of the ring n
 
 ### 3.26 Media and the gallery viewer
 
-References: `rich-content/043`, `rich-content/046`, `rich-content/061`. The viewer is the system's Quick Look panel,
-which no offscreen render can draw; its checks read what Fabric hands it.
+References: `rich-content/043`, `rich-content/046`, `rich-content/061`, `rich-content/066`, `rich-content/067`.
 
-Slack opens media in its own dark viewer with the file name as its title (`rich-content/061`). Fabric keeps the
-system's Quick Look panel (`QLPreviewPanel`, ES's Quick Look window, CR-W11-2), which already is a media viewer with
-share, full screen and an open-with button, and takes Slack's idea of naming the file in the title. There is no
-Fabric-drawn viewer and no separate gallery window.
+Slack opens media in its own dark viewer with the file name as its title (`rich-content/061`, `066`). Since
+2026-11-16 (the owner: "An image should open in a simple image viewer in the app and not through this weird
+window") images, animated images and video open in Fabric's own media viewer, drawn inside the main window [C71].
+Files that are not images or video keep the system's Quick Look (`QLPreviewPanel`, ES's Quick Look window, CR-W11-2),
+which no offscreen render can draw and whose checks read what Fabric hands it; audio plays inline [C42]. Open in
+Quick Look stays in the menu of a file that is not an image or a video, and nowhere else. There is no separate gallery
+window.
 
 #### 3.26.1 Where media opens from
 
 | From | Gesture | Quick Look's items, in order | Starts at |
 |------|---------|------------------------------|-----------|
-| A message's image, video or file card [C42] | click on the media, the card or the file name line; Space or Return on the selected row; Open in Quick Look in the media menu | that message's item alone | it |
-| A photo group's tile [C43] | click on a tile, or Space on the selected row | the group's items, in the group's order | the clicked tile, or the first |
-| The photo grid [C43] | click on a tile, Space on the selected tile | every tile of the grid, in its order | that tile |
-| The Files tab (3.13.8) | double-click, Space or Return | the tab's items in the shown segment and filter, newest first | that item |
-| Search's Files tab and the All tab's Files group (3.6) | Space or double-click | the tab's files, in result order | that file |
+| A message's file card [C42] | click on the card or the file name line; Space or Return on the selected row; Open in Quick Look in the media menu | that message's item alone | it |
+| The Files tab (3.13.8), Documents | double-click, Space or Return | the tab's documents in the shown filter, newest first | that item |
+| Search's Files tab and the All tab's Files group (3.6), a file that is not an image or a video | Space or double-click | the tab's files that are not images or video, in result order | that file |
 
-- A sticker never opens Quick Look; an audio clip plays inline [C42]; a location card opens Maps [C42].
+- Images, animated images and video open in the media viewer [C71], which says where each opens from and in what
+  order it pages. A sticker and a custom emoji never open Quick Look or the viewer; an audio clip plays inline [C42];
+  a location card opens Maps [C42].
 - With one item the panel has no arrows. With several it has previous and next and the index-sheet button, and the
   arrow keys move through the items.
 - Checks: `quickLookOrderFollowsStackAndTab` (kept, extended to every row of the table: the item list and the start
   index read back from the panel's data source; a single message gives one item);
-  `stickerNeverOpensQuickLook` (new: a click and Space on a sticker select its row and open nothing).
+  `stickerNeverOpensTheViewer` (replaces `stickerNeverOpensQuickLook`: a click and Space on a sticker select its row
+  and open neither the viewer nor Quick Look); `filesStillOpenInQuickLook` (C71).
 
 #### 3.26.2 The panel
 
@@ -19856,7 +20190,8 @@ Fabric-drawn viewer and no separate gallery window.
   fails shows Quick Look's own no-preview state for that item; the reason shows in the row [C42], not in the panel.
 - Open with: Quick Look's button opens the decrypted temporary copy in the file's default application.
 - Escape and Space close the panel. Focus returns to the row, tile or file it opened from.
-- Animated images animate in Quick Look whatever the transcript's autoplay setting, since the user opened them.
+- Animated images animate in Quick Look (from the media menu) and in the viewer [C71] whatever the transcript's
+  autoplay setting, since the user opened them.
 - Redaction: an item whose event is removed leaves the panel at once. When it was the shown item, the panel moves to
   the next item, or the previous when it was the last, and closes when none is left. The Files tab and the photo
   grid lose it at the same moment. Check: `galleryShowsExactlyUnredactedFilesAndEvictsRedacted` (kept, extended to an
@@ -19866,7 +20201,8 @@ Fabric-drawn viewer and no separate gallery window.
 
 [C42]'s chevron after the file name line opens the media menu [C65]. This section decides what each item does.
 
-- Open in Quick Look: images, video and files (3.26.1). Not for stickers, which have no file name line.
+- Open in Viewer: images and video [C71]. Open in Quick Look: files that are not images or video (3.26.1). Neither
+  for stickers, which have no file name line.
 - Save…: `NSSavePanel` as a sheet on the window (ES 1.5.9), the Downloads folder chosen at first, the name from
   `SafeFileName`; Fabric writes the decrypted file to the chosen place. A photo group's menu holds Save All…, which
   asks for a folder and writes every item under its own safe name, numbering duplicates as Finder does ("Photo
@@ -19911,6 +20247,8 @@ Fabric-drawn viewer and no separate gallery window.
 #### 3.26.5 Changes from revision 2
 
 - The Quick Look title is the file name, as in Slack's viewer, instead of the kind.
+- Revised 2026-11-16 (owner): images and video open in Fabric's media viewer [C71] instead of Quick Look; Quick Look
+  stays for files that are not images or video, and only there.
 - The gallery moves from the Details panel's Photos and Documents tabs to the header's Files tab.
 - The media menu's items and their behaviour are specified here for [C42]: Save… (through the save panel, as ES
   1.5.9 has always said) and Copy Image.
@@ -20589,7 +20927,7 @@ Keys that are not menu items:
 | F6, ⇧F6 | anywhere in the main window | move focus to the next or previous region: rail, list, conversation card, right card, composer, landing on its first stop (with Keyboard Navigation off, on its content, 3.32.5) | 3.0, 3.32.5 |
 | Tab, ⇧Tab | anywhere | the next or previous control in the key-view loop; Full Keyboard Access reaches every control | 3.0, 3.32.5 |
 | ↑ ↓, Return, type-select, ← → | the list | move; open and keep focus in the list (ES 1.8.7); select by name; collapse and expand a section | 3.4.10 |
-| ↑ ↓, Space, Return, Delete, Escape | the transcript with a message selected | move the selection; Quick Look on media; open a thread root or play a paused image; Undo Send… on an own message under its gate; clear the selection | 3.8.5 |
+| ↑ ↓, Space, Return, Delete, Escape | the transcript with a message selected | move the selection; the media viewer [C71] on an image or a video, Quick Look on a file; open a thread root or play a paused image; Undo Send… on an own message under its gate; clear the selection | 3.8.5 |
 | the Menu key, ⇧F10 | a selected message or list row | open its context menu | [C65], 3.4.5 |
 | Return, ⇧Return, ⌥Return, ↑, Escape, ⌥Tab | the composer | send; line break (the setting swaps Return and ⇧Return); edit the last own message from an empty field; close the autocomplete panel, then the reply row, then the poll editor, then the thread card; insert a tab | 3.11.12 |
 | any character | the transcript focused | goes to the conversation's composer, first character included (ES 1.8.7) | 3.8 |
@@ -22344,7 +22682,7 @@ corner radius for the radii.
 
 | Kind | Regions |
 |------|---------|
-| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-controls` (the call window's controls and title capsule), `call-audio-controls`, `call-ended-actions`, `photo-grid-controls` |
+| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-controls` (the call window's controls and title capsule), `call-audio-controls`, `call-ended-actions`, `photo-grid-controls`, `media-viewer-controls`, `media-viewer-paging`, `media-viewer-zoom`, `media-viewer-retry` (C71) |
 | Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window`, `settings-example` (each Appearance example of 3.24.9, the one place Settings may draw theme colours), `call-capsule` (the docked call bar) and `ring-mirror`, both solid as Slack's (3.25) |
 | Retired with the Messages look | `composer-container`, `edit-field-group`, `floating-button-host`, `details-top-bar`, `details-tabs`, `photos-bottom-bar`, `tapback-picker-panel`, `invite-bar`, `new-message-capsule`, `transcript-document` |
 
@@ -22408,7 +22746,7 @@ not.
 | [S22], [S23] | `states/001`, `states/003`, `states/004`, `states/005`, `states/006`, `states/009`, `states/011`, `states/012`, `states/017`, `states/019`, `states/061`, `states/062`, `preferences/072` | | the magic-code and "find your team" parts are never imitated (1.4) |
 | [S24] | `preferences/003`, `preferences/026`, `preferences/040`, `preferences/056`, `preferences/057`, `preferences/059` | `preferences/004`, `preferences/027` | |
 | [S25] calls | `huddles/013`, `huddles/018`, `huddles/020`, `huddles/028`, `huddles/029`, `huddles/053`, `glass/077`, `glass/078` | `huddles/025`, `huddles/026`, `huddles/032`, `huddles/033` | huddle notes, captions and group tiles are never imitated (1.4) |
-| [S26] media | `rich-content/043`, `rich-content/061` | | Quick Look is the system's |
+| [S26] media | `rich-content/043`, `rich-content/061`, `rich-content/066`, `rich-content/067` | | Fabric's viewer [C71] for images and video; Quick Look, the system's, for files |
 | [S29] menus | `message-actions/015`, `message-actions/016`, `channel-header/017` | `message-actions/026` | |
 | [S30]; [C68] | `states/046` to `states/050`, `states/052`, `states/055`, `states/057` | | |
 | [S31]; [C38] | `states/063`, `states/066`, `states/070` to `states/072`, `states/077` | `states/069`, `states/078` | `dark-extra/006` and `dark-extra/012` show Slack-only views: the empty state's look only |
@@ -22539,7 +22877,7 @@ Sections that had named no items of their own when this part was written use the
 | 3.9.a | Does Reply in Thread open the thread card as its own opaque card on 8 pt of field, with a 78 pt header lined up with the conversation's, the root, the "N replies" divider, the replies and its own composer, and is nothing dimmed? |
 | 3.9.b | Is a rich reply's context in the name row ("replied to Ava Chen") with a one-line quote on a 4 pt bar, never a connector or a bubble; and is the open root tinted blue with its bar? |
 | 3.10.a | Is the receipt line only under Noor's newest message and newest thread reply, in `metaText`, never link-coloured; and is the typing line in the strip under the composer, never a row in the list? |
-| 3.26.a | Does media open in Quick Look's own panel, and does the Files tab show photos and documents inside the conversation card? |
+| 3.26.a | Do images and video open in Fabric's own viewer inside the window [C71], files in Quick Look, and does the Files tab show photos and documents inside the conversation card? |
 
 [S27] notifications and [S28] the Dock are system UI and have no rubric items; their tests decide them (5.8).
 
@@ -22628,7 +22966,7 @@ every set the surface's states belong to.
 | [S22], [S23] sign-in and first run | W14.11a | A, C, G | 3.22.14's and 3.23's lists |
 | [S24] settings | W14.9 | A, C, D, G, I, J, R | 3.24's window checks and 3.24.14's renders, `noThemeChoiceExists` |
 | [S25] calls | W14.12 | A, C, D | controls hiding, clear glass over `mediaDim`, the docked call bar, the header's Join pill and green call button |
-| [S26] media | W14.12 | A, C, R | Quick Look's order, the Files tab |
+| [S26] media | W14.12 | A, C, R | the media viewer [C71] (fitted, zoomed, loading, failed, a video), Quick Look's order for files, the Files tab |
 | [S27] notifications | W14.14 | none (system UI) | the content and action tables, the Q2 platform check |
 | [S28] Dock | W14.14 | none | the Dock menu test |
 | [S29] menus | W14.3, W14.15 | none (read from `NSMenu`) | the menu test; [D54]; reachability in W14.15 |
@@ -22946,8 +23284,8 @@ owns the section brings its text in line in its change record (4.5).
 4. The call roles (`callStage`, `callControlOn`, `callControlOnGlyph`, `callTileEdge`, `callActive`, the last
    `systemGreen`) are 2.6's, the same in light and dark; `callSelfView` (200 x 125) and `selfViewRadius` (10) are
    2.4's and 2.5's.
-5. Saving media is "Save…" and "Save All…" through `NSSavePanel` (ES 1.5.9). A single image opens Quick Look alone
-   (3.26.1); C42 and C43 follow.
+5. Saving media is "Save…" and "Save All…" through `NSSavePanel` (ES 1.5.9). An image or a video opens Fabric's
+   media viewer [C71] (owner, 2026-11-16), a file Quick Look alone (3.26.1); C42 and C43 follow.
 6. Focus over the set of visible timelines needs PN's `AttentionFacts.timeline` widened: 4.4's H1.
 7. No call quality indicator is drawn. ES 1.6.4 samples statistics, but no document says what to draw or at what
    thresholds.

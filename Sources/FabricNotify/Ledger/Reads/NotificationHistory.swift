@@ -85,6 +85,38 @@ package enum NotificationHistory {
         }
         return conversations
     }
+
+    /// Whether `rooms` hold encrypted history this Mac cannot read yet, so their mentions may be missing from the highlight
+    /// records (DESIGN.md 3.5.6 "Older mentions"): a joined, listed, encrypted conversation whose main timeline still has a
+    /// gap (messages not loaded here) or holds a message not decrypted here. A server never lists a mention inside an
+    /// encrypted message, so only reading the message on this Mac finds it (`recordHistoryMentions`).
+    package static func encryptedHistory(_ rooms: HistoryRooms, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EncryptedHistory {
+        let found: [Int64]
+        switch rooms {
+        case .every:
+            found = try snapshot.query(UnreadEncryptedHistoryQuery.every, NoBindings())
+        case .only(let chosen):
+            var nids: [Int64] = []
+            for room in chosen.sorted(by: { $0.rawValue < $1.rawValue }) {
+                if case .interned(let nid) = try snapshot.lookup(room) {
+                    nids.append(nid.value)
+                }
+            }
+            guard !nids.isEmpty else {
+                return .readable
+            }
+            found = try snapshot.query(UnreadEncryptedHistoryOfRoomsQuery.rooms, RoomNidSet(nids))
+        }
+        return found.isEmpty ? .readable : .notReadableYet
+    }
+}
+
+/// Whether a set of conversations holds encrypted history this Mac cannot read yet.
+package enum EncryptedHistory: Sendable, Equatable {
+    /// Every encrypted conversation's history is stored and decrypted here, back to its start.
+    case readable
+    /// An encrypted conversation has messages not loaded here, or not decrypted here.
+    case notReadableYet
 }
 
 /// Which conversations a history read covers.
@@ -290,5 +322,69 @@ enum HistoryConversationsQuery: StoreQuery {
         """
     }
     /// `notify`, reading DC's `event_ref` and `event`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Reads whether a joined, listed, encrypted conversation has a gap in its main timeline or an undecryptable message.
+enum UnreadEncryptedHistoryQuery: StoreQuery {
+    /// Over every conversation.
+    case every
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// A conversation that has some, when one does.
+    typealias Row = Int64
+
+    /// The SQL; a gap by `timeline_sequence_main` and `timeline_gap_sequence` per encrypted listed room, stopping at the
+    /// first; otherwise the undecryptable index walked until one row lies in a joined listed room.
+    var sql: StaticString {
+        """
+        SELECT l.room_nid FROM room_list_entry AS l
+        JOIN room_meta AS m ON m.room_nid = l.room_nid AND m.own_membership = 1
+        JOIN room_encryption AS c ON c.room_nid = l.room_nid AND c.state = 2
+        WHERE EXISTS (
+          SELECT 1 FROM timeline_sequence AS s JOIN timeline_gap AS g ON g.sequence_id = s.sequence_id
+          WHERE s.room_nid = l.room_nid AND s.role = 1)
+        UNION ALL
+        SELECT u.room_nid FROM undecryptable AS u
+        JOIN room_list_entry AS l ON l.room_nid = u.room_nid
+        JOIN room_meta AS m ON m.room_nid = u.room_nid AND m.own_membership = 1
+        LIMIT 1
+        """
+    }
+    /// `notify`, reading DC's room, list and timeline tables and EI's `undecryptable`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Reads whether one of a set of joined, listed, encrypted conversations has a gap in its main timeline or an
+/// undecryptable message.
+enum UnreadEncryptedHistoryOfRoomsQuery: StoreQuery {
+    /// Over the set.
+    case rooms
+
+    /// The conversations as a JSON array of integers.
+    typealias Bindings = RoomNidSet
+    /// A conversation that has some, when one does.
+    typealias Row = Int64
+
+    /// The SQL; as `UnreadEncryptedHistoryQuery`'s, narrowed to the chosen rooms.
+    var sql: StaticString {
+        """
+        SELECT l.room_nid FROM room_list_entry AS l
+        JOIN room_meta AS m ON m.room_nid = l.room_nid AND m.own_membership = 1
+        JOIN room_encryption AS c ON c.room_nid = l.room_nid AND c.state = 2
+        WHERE l.room_nid IN (SELECT value FROM json_each(?1))
+          AND EXISTS (
+            SELECT 1 FROM timeline_sequence AS s JOIN timeline_gap AS g ON g.sequence_id = s.sequence_id
+            WHERE s.room_nid = l.room_nid AND s.role = 1)
+        UNION ALL
+        SELECT u.room_nid FROM undecryptable AS u
+        JOIN room_list_entry AS l ON l.room_nid = u.room_nid
+        JOIN room_meta AS m ON m.room_nid = u.room_nid AND m.own_membership = 1
+        WHERE u.room_nid IN (SELECT value FROM json_each(?1))
+        LIMIT 1
+        """
+    }
+    /// `notify`, reading DC's room, list and timeline tables and EI's `undecryptable`.
     var module: SchemaModuleID { .notify }
 }

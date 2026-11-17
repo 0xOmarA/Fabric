@@ -579,6 +579,19 @@ struct TestEvent: Sendable {
             content: #"{"msgtype":"m.text","body":"\#(body)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root)"}}"#, timestamp: timestamp)
     }
 
+    /// An edit by Alice of `target` (`m.replace`) whose new text is `body`.
+    static func edit(_ id: String, of target: String, body: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(
+            id: id, sender: CompactionStore.alice, type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"* \#(body)","m.new_content":{"msgtype":"m.text","body":"\#(body)"},"m.relates_to":{"rel_type":"m.replace","event_id":"\#(target)"}}"#,
+            timestamp: timestamp)
+    }
+
+    /// A redaction by Alice of `target` (`redacts` in the content, room version 11).
+    static func redaction(_ id: String, of target: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(id: id, sender: CompactionStore.alice, type: "m.room.redaction", content: #"{"redacts":"\#(target)"}"#, timestamp: timestamp)
+    }
+
     /// A reaction from Alice to `target`.
     static func reaction(_ id: String, to target: String, at timestamp: Int64) -> TestEvent {
         TestEvent(
@@ -741,6 +754,8 @@ enum CountProbe: StoreQuery {
     case fetchRecords
     /// Interning-residue marks (`compaction.interning`): integers kept because a kept row named them.
     case residueMarks
+    /// `search_kept` rows: the store's word on searchable messages whose event row is gone (DC 3.6).
+    case keptRows
     /// Search rows whose event row is gone.
     case orphanSearchRows
     /// Derived rows whose event row is gone (relations, effective content, thread assignments, decrypted payloads).
@@ -767,6 +782,7 @@ enum CountProbe: StoreQuery {
         case .maxEventNid: "SELECT max(event_nid) FROM event_ref"
         case .fetchRecords: "SELECT count(*) FROM event_fetch"
         case .residueMarks: "SELECT count(*) FROM job_mark WHERE job = 'compaction.interning'"
+        case .keptRows: "SELECT count(*) FROM search_kept"
         case .orphanSearchRows:
             """
             SELECT (SELECT count(*) FROM search_pending AS p WHERE NOT EXISTS (SELECT 1 FROM event AS e WHERE e.event_nid = p.event_nid))

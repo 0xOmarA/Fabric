@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricJSON
 package import FabricPresentation
 package import FabricStore
 package import FabricSync
@@ -35,8 +36,10 @@ nonisolated package struct RoomModeration: Sendable {
         self.readers = readers
     }
 
-    /// Queues `moderation` of `member` in `room` with `reason`, unless the room's rules already refuse it.
-    package func moderate(_ member: UserId, _ moderation: Moderation, reason: StatedReason, in room: RoomId) async throws(ModerationFailure) {
+    /// Queues `moderation` of `member` in `room` with `reason`, unless the room's rules already refuse it; the receipt
+    /// names the queued command, which `IntentFollower` follows to the server's answer (`MemberMembershipLanded`).
+    @discardableResult
+    package func moderate(_ member: UserId, _ moderation: Moderation, reason: StatedReason, in room: RoomId) async throws(ModerationFailure) -> CommandReceipt {
         if case .denied(let denial) = await verdict(of: moderation, of: member, in: room) {
             throw .notPermitted(moderation, denial)
         }
@@ -47,7 +50,7 @@ nonisolated package struct RoomModeration: Sendable {
             case .unban: .unban(member)
             }
         do {
-            _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: action, reason: reason), lane: .serial(.room(room))))
+            return try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: action, reason: reason), lane: .serial(.room(room))))
         } catch {
             throw .notRecorded(error)
         }
@@ -122,5 +125,40 @@ nonisolated package struct RoomUnbanner: RoomUnbanning {
                 return .failed(.storage)
             }
         }
+    }
+}
+
+/// A Remove, Ban or Unban the server took: the person's member event in the store states the membership it leaves them
+/// in (`leave` after a removal or an unban, `ban` after a ban). The window checks the rules before it submits, so the
+/// membership it waits for is not the one the person had (a banned person is never removed, a joined one never unbanned).
+nonisolated package struct MemberMembershipLanded: CommandEffect {
+    /// The room.
+    let room: RoomId
+    /// The person moderated.
+    let member: UserId
+    /// The account's user, whose store is read.
+    let account: UserId
+    /// The membership the moderation leaves.
+    let membership: String
+
+    /// The landing of `moderation` of `member` in `room` by the account of `account`.
+    package init(_ moderation: Moderation, of member: UserId, in room: RoomId, account: UserId) {
+        self.room = room
+        self.member = member
+        self.account = account
+        membership =
+            switch moderation {
+            case .ban: "ban"
+            case .kick, .unban: "leave"
+            }
+    }
+
+    /// Whether the store shows the person in the membership the moderation leaves.
+    package func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .content(let content) = try RoomFacts(account: account).state("m.room.member", stateKey: member.rawValue, of: room, in: snapshot)
+        else {
+            return false
+        }
+        return (try? content.decode(String.self, at: "membership")) == membership
     }
 }

@@ -120,9 +120,7 @@ struct FoldedNewestStretchTests {
 
     /// Scrolling up from the newest messages through a folded stretch in the middle of history (400 messages, 450 joins,
     /// 400 messages) reaches the oldest message: at every step the list settles, never shows a set of rows twice and
-    /// never hands the list back and forth. Only swaps are checked: on develop too, a window growing while the list sits
-    /// at its top moves the rows on screen by a day line's height (the day line above the first message takes a new
-    /// identity as older rows of its day arrive), a fault of the update's anchoring, not of the window's size.
+    /// never hands the list back and forth, and keeps the rows on screen where they were.
     @Test func scrollingUpThroughAFoldedStretchInHistoryReachesTheOldestMessage() async throws {
         // Arrange
         let store = try await Self.store(messages: 400, joins: 450, after: 400)
@@ -130,7 +128,7 @@ struct FoldedNewestStretchTests {
         let model = window.model(of: Self.room)
         window.timeline.show(model, history: window.pagination)
         let opened = await window.settle(model)
-        var problems = opened.swaps
+        var problems = opened.problems
         var sawFoldedLine = false
         let oldest = TimelineRowID.item(.event(try EventId("$m0")))
 
@@ -141,7 +139,7 @@ struct FoldedNewestStretchTests {
             window.timeline.scrollView.reflectScrolledClipView(clip)
             window.layout()
             let step = await window.settle(model)
-            problems += step.swaps
+            problems += step.problems
             sawFoldedLine = sawFoldedLine || window.timeline.displayed.contains { Self.isFoldedLine($0) }
         }
 
@@ -154,7 +152,7 @@ struct FoldedNewestStretchTests {
     }
 
     /// A jump to a join inside the folded stretch (a link, a search result) opens the window around it: the list shows
-    /// the folded line with messages on both sides and settles without swapping (swaps only, as in the test above). The
+    /// the folded line with messages on both sides and settles without swapping or moving a row on screen. The
     /// window grows from its own rows and drops none while it draws too few: the folded line's first join (which names
     /// it) never becomes a newer one from one update to the next.
     @Test func aJumpIntoAFoldedStretchSettlesAroundIt() async throws {
@@ -169,7 +167,7 @@ struct FoldedNewestStretchTests {
         let rows = window.timeline.displayed
 
         // Assert
-        #expect(run.swaps.isEmpty, "\(run.swaps)")
+        #expect(run.problems.isEmpty, "\(run.problems)")
         let firstJoins = run.updates.compactMap { update in update.rows.lazy.compactMap(Self.firstJoin).first }
         #expect(firstJoins.count >= 2)
         #expect(zip(firstJoins, firstJoins.dropFirst()).allSatisfy { $0 >= $1 }, "\(firstJoins)")

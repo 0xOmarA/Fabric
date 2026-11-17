@@ -5,6 +5,9 @@ On 2026-11-16 J1 failed with "no log entry from Fabric's code in either process 
 once, while J3 of the same run found the copy's entries: logd writes its store on its own schedule, later on a loaded Mac.
 A stand-in row answers the log read with no entry of Fabric's code first and with them on a later read.
 
+On 2026-11-17 J1 failed again with 126 entries of the copy in the log: logd named their executable by the build
+product's path (it names an image by the first path it saw its UUID at), so the sender is matched by image UUID.
+
 Run: /usr/bin/python3 -B -m unittest discover -s scripts/acceptance -p test_rows_j1.py
 """
 
@@ -20,11 +23,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kit  # noqa: E402
 import rows_j  # noqa: E402
 
+APP_UUID = "DEA84C21-CD71-398F-BF66-FB1046866C85"
 SYSTEM = {"eventMessage": "activating connection", "eventType": "logEvent", "messageType": "Default",
-          "subsystem": "com.apple.xpc", "senderImagePath": "/usr/lib/system/libxpc.dylib", "processID": 7}
+          "subsystem": "com.apple.xpc", "senderImagePath": "/usr/lib/system/libxpc.dylib", "processID": 7,
+          "senderImageUUID": "CBBC8712-32E8-3581-B565-D4B11037C680", "processImageUUID": APP_UUID}
 FABRIC = {"eventMessage": "sync: batch applied", "eventType": "logEvent", "messageType": "Default",
           "subsystem": kit.SUBSYSTEM, "category": "sync",
-          "senderImagePath": "/private/tmp/fabric-acceptance/1/apps/x/Fabric.app/Contents/MacOS/Fabric", "processID": 7}
+          "senderImagePath": "/private/tmp/fabric-acceptance/1/apps/x/Fabric.app/Contents/MacOS/Fabric", "processID": 7,
+          "senderImageUUID": APP_UUID, "processImageUUID": APP_UUID}
+# An entry of the copy as row J1 read it on 2026-11-17: logd names the executable by the first path it saw its UUID at,
+# the build product a test had run, not the bundle copy's.
+PRODUCT_PATH = "/Users/x/.t3/worktrees/matrix/lead-check/.build/b/out/Products/Debug/Fabric"
+FABRIC_AS_PRODUCT = dict(FABRIC, senderImagePath=PRODUCT_PATH, processImagePath=PRODUCT_PATH)
 
 
 class StoreRow:
@@ -70,6 +80,21 @@ class FabricEntriesTests(unittest.TestCase):
     def test_signposts_and_other_images_are_not_fabrics_entries(self) -> None:
         signpost = dict(FABRIC, messageType="Signpost")
         self.assertEqual(rows_j.own_entries([SYSTEM, signpost, FABRIC]), [FABRIC])
+
+    def test_the_copys_entries_count_whatever_path_logd_names_its_executable_by(self) -> None:
+        self.assertEqual(rows_j.own_entries([SYSTEM, FABRIC_AS_PRODUCT]), [FABRIC_AS_PRODUCT])
+
+    def test_an_image_named_fabric_that_is_not_the_processs_executable_is_not_its_code(self) -> None:
+        plugin = dict(FABRIC, senderImageUUID="0A3ABCD4-21BB-3C5F-A5D1-F9E3AEB91F50")
+        unnamed = dict(FABRIC, senderImageUUID="", processImageUUID="")
+        self.assertEqual(rows_j.own_entries([plugin, unnamed]), [])
+
+    def test_a_failure_says_how_the_subsystems_entries_were_sent(self) -> None:
+        stranger = dict(FABRIC, senderImageUUID="0A3ABCD4-21BB-3C5F-A5D1-F9E3AEB91F50")
+        row = StoreRow([[SYSTEM, stranger]], reads=2)
+        with self.assertRaises(kit.Fail) as raised:
+            rows_j.fabric_entries(row, [7])
+        self.assertIn("logEvent/Default/other", str(raised.exception))
 
 
 if __name__ == "__main__":

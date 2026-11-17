@@ -22,6 +22,7 @@ FabricHostTests.OwnFootprintReportTests/processMarkKeepsTheMaximumAReadingAnswer
 FabricIntegrationTests.MediaTransferReportTests/encryptedFourGigabyteTransferFootprintReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricIntegrationTests.ProcessFootprintReportTests/lifetimeMaximumReportOfAFreedPeak()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricIntegrationTests.RealKillParityChild/childRunsItsWorkloadUntilItsParentKillsIt()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
+FabricIntegrationTests.SearchHistoryCostReportTests/historyFetchCostReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricInteropTests.BackupRestoreReportTests/restoreOfTenThousandSessions(creators:)	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricPlatformTests.PlatformChildProcess/childEchoesTheSignalsItReceives()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
 FabricRuntimeTests.EISchemaFixtureTests/missingEIFixturesAreGeneratedOnRequest()	a tool: writes missing fixtures only when its variable asks for it (`generateVariable`), never in a check
@@ -34,6 +35,8 @@ FabricSyncTests.MergeSweepTool/mergeSweepNamesFailingSeedsAndPrintsACoveringCorp
 FabricSystemTests.AgentAccessGuiReportTests/bundledAgentIdleWithAndWithoutAccessReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessGuiReportTests/bundledBridgeFootprintRoundTripAndExitReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessGuiTests/quittingTheAppKeepsAgentAccessServing()	not run yet: under the machine queue the launched copy, asked to quit through its own quit path, answers AppKit "terminate later" and never ends (2026-11-16, under investigation); row F1 checks agent access with the app quit and open
+FabricSystemTests.AgentAccessLoadReportTests/footprintUnderLoadReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
+FabricSystemTests.AgentAccessLoadReportTests/pendingWaitsReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessReportTests/connectedIdleClientsReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessReportTests/idleAgentWithAndWithoutAccessReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessReportTests/residentAgentWithoutAccountsReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
@@ -67,6 +70,7 @@ FabricSystemTests.EchoUnderDiskLoadReportTests/echoStaysFastUnderParallelDiskLoa
 FabricSystemTests.FirstSyncLargeAccountReportTests/firstSyncLargeAccountReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.LargeCatchUpReportTests/largeCatchUpFootprintAndHandoverReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.PosterUnderDiskLoadReportTests/posterAddsStayFastUnderParallelDiskLoad()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
+FabricSystemTests.SearchCoverageReportTests/searchCoverageAfterFirstSignInReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.SecretsLogShowReportTests/secretsAndUserTextInTheUnifiedLogReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.WakeToLiveReportTests/wakeToLiveLargeAccountReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricUITests.ComponentGalleryTests/galleryRendersIntoTheRenderFolder()	a tool: renders the component gallery only into the folder `FABRIC_DESIGN_RENDERS` names, never in a check

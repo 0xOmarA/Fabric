@@ -344,9 +344,12 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
         await withCheckedContinuation { askWaiter = (count, $0) }
     }
 
-    /// No images.
+    /// The image every page's `og:image` decodes to; none unless a test gives one.
+    var picture: CGImage?
+
+    /// The test's picture, or none.
     func image(of image: PreviewImage) async -> CGImage? {
-        nil
+        picture
     }
 
     /// Lets every held answer go.

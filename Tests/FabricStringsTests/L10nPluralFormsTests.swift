@@ -19,6 +19,8 @@ struct L10nPluralFormsTests {
         .a11yMentionCountAtLeast,  // "2+ mentions": at least, never singular
         .a11yReaction,  // "Party Popper, 2": the reaction and its count
         .pollChooseUpTo,  // "Choose up to 3": a limit of at least two, never singular
+        .mediaViewerPosition,  // "3 of 12": a picture's place among the pictures
+        .mediaViewerZoomed,  // "zoomed to 200 percent": percent reads the same for every number
         .pollEditorChoice,  // "Choice 1": a field's position, never a count
         .actionsMenuSeenBy,  // "Seen by 2"
         .actionsMenuSeenByMore,  // "and 2 more"

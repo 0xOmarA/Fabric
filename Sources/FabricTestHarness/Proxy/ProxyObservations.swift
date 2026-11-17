@@ -152,6 +152,13 @@ package struct ProxyPending: Sendable, Equatable {
     package let received: Int
 }
 
+/// Where a listener's changes stood at one reading (`FaultProxy.pendingMarked()`): every arrival, park, end, abandon,
+/// release or clock step moves it, so `FaultProxy.awaitChange(since:)` waits for the next one after that reading.
+package struct ProxyChangeMark: Sendable, Equatable {
+    /// The listener's change count.
+    package let version: Int
+}
+
 /// Whether a listener is frozen (`FaultProxy.freeze()`).
 package enum ListenerFreeze: Sendable, Equatable {
     /// Requests go through.

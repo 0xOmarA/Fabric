@@ -1,5 +1,5 @@
 package import FabricCore
-package import FabricStrings
+package import FabricStringsBase
 internal import FabricSync
 internal import FabricVoIP
 

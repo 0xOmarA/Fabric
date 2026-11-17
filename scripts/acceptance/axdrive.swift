@@ -1565,12 +1565,26 @@ case "quit-event":
         fail(64, "usage: axdrive quit-event <pid> [logout] (one process, above 1)")
     }
     let target = NSAppleEventDescriptor(processIdentifier: pid)
-    guard let identifier = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else {
+    guard NSRunningApplication(processIdentifier: pid) != nil else {
         fail(3, "no application with pid \(pid)")
     }
-    // Consent is kept per bundle identifier, so the check names the identifier; the event goes to the pid.
-    let consent = NSAppleEventDescriptor(bundleIdentifier: identifier)
-    let permission = AEDeterminePermissionToAutomateTarget(consent.aeDesc, AEEventClass(kCoreEventClass), AEEventID(kAEQuitApplication), false)
+    // The consent check is addressed to the process the event goes to, by its pid, never by its bundle identifier: the
+    // Apple event service may resolve an identifier to another process, as it did on 2026-11-17 for a test copy (a
+    // stale record of an ended copy, whose port nobody read, so the check never answered). Consent is the target's
+    // code identity's either way; the pid names the one process the event is sent to. The check never asks
+    // (askUserIfNeeded false) and is bounded: no answer in 5 s is "would ask", nothing is sent, and the runner takes
+    // the in-app path, which needs no consent.
+    let answered = DispatchSemaphore(value: 0)
+    var permission: OSStatus = noErr
+    let check = Thread {
+        permission = AEDeterminePermissionToAutomateTarget(target.aeDesc, AEEventClass(kCoreEventClass), AEEventID(kAEQuitApplication), false)
+        answered.signal()
+    }
+    check.start()
+    guard answered.wait(timeout: .now() + 5) == .success else {
+        print("would ask (no answer in 5 s)")
+        exit(5)
+    }
     guard permission == noErr else {
         print("would ask \(permission)")
         exit(5)

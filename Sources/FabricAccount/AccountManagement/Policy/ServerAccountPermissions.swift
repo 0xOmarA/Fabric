@@ -39,6 +39,12 @@ package struct ServerAccountPermissions: Sendable {
         self.scope = scope
     }
 
+    /// The policy the stored facts alone decide, asking the server nothing: a fact the store has no answer for stays
+    /// unknown. For a control's gate that is drawn as a menu opens, which must never wait on the server.
+    package func storedPolicy() async -> AccountManagementPolicy {
+        await stored.storedPolicy()
+    }
+
     /// The policy now: the stored facts, with every fact the store has no answer for read from the server; a fact whose
     /// read fails stays unknown, so its answers are `unknown`, while the facts read before or after it still count.
     package func policy(trace: TraceID) async -> AccountManagementPolicy {

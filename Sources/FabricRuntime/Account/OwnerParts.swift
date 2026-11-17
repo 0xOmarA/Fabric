@@ -46,6 +46,8 @@ struct OwnerParts: Sendable {
     let verificationDeadlines: VerificationDeadlines
     /// The owner-only token refresher, when the store holds credentials.
     let refresher: RefresherStanding
+    /// The cleanup pass of the account's staged media (DC 12.5).
+    let stagedSweep: StagedMediaSweep
     /// The account's inbox submitter.
     let submitter: InboxCommandSubmitter
     /// The importer.
@@ -179,6 +181,7 @@ struct OwnerParts: Sendable {
             verificationDeadlines: VerificationDeadlines(
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, time: environment.time),
             refresher: refresher,
+            stagedSweep: StagedMediaSweep(readers: readers, staging: context.store.paths.staging, inbox: inbox),
             submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
             importer: CommandImporter(
                 inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
@@ -380,6 +383,15 @@ struct OwnerParts: Sendable {
                     BackupFetchRetriesLoop(
                         retries: BackupFetchRetries(creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time))
                 })
+            let keyRequests = context.access.keyRequests
+            let homeserver = context.homeserverClock
+            loops.append(
+                Self.supervised(supervisor) {
+                    KeyRequestRetriesLoop(
+                        retries: KeyRequestRetries(
+                            device: own, creator: IntentCreator(kinds: kinds), policy: keyRequests, homeserver: homeserver, writer: writer,
+                            readers: readers, feed: feed, time: time))
+                })
         case .guest:
             break
         }
@@ -412,10 +424,14 @@ struct OwnerParts: Sendable {
         let importWakeups = importWakeups
         let ledgerDeadlines = ledgerDeadlines
         let verificationDeadlines = verificationDeadlines
+        let stagedSweep = stagedSweep
+        let feed = feed
+        let time = environment.time
         return [
             Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups) },
             Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
             Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
+            Self.supervised(supervisor) { StagedMediaSweepLoop(sweep: stagedSweep, feed: feed, imports: importer.passEnds, time: time) },
         ]
     }
 

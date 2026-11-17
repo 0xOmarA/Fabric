@@ -2,7 +2,7 @@ package import Foundation
 package import FabricMedia
 package import FabricPresentation
 internal import FabricCore
-internal import FabricProtocol
+package import FabricProtocol
 
 /// The part of the media repository the viewers use: one subscription per open, the user's download request and
 /// the file other frameworks may read.
@@ -18,6 +18,8 @@ nonisolated package protocol MediaFiles: Sendable {
     func requestDownload(_ key: MediaResourceKey) async
     /// A readable local file of cached bytes, for AVFoundation or Quick Look.
     func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext
+    /// That file under `name` with the extension of the type its bytes are, alone in a folder of its own.
+    func open(_ media: CachedMedia, named name: SafeFileName) async throws(MediaFailure) -> Plaintext
 }
 
 /// The account's media repository serves the viewers.
@@ -127,8 +129,8 @@ package struct MediaOpener: Sendable {
 
     /// The local file of `entry`'s original for a viewer (Quick Look, the player): `open(_:)`, refusing web content
     /// (SVG, HTML and the like sent as an image or a file), which a viewer would render with a web engine.
-    package func openToView(_ entry: GalleryEntry) async throws(MediaOpenFailure) -> OpenedFile {
-        let file = try await open(entry)
+    package func openToView(_ entry: GalleryEntry, progress: @escaping @MainActor (MediaViewerProgress) -> Void = { _ in }) async throws(MediaOpenFailure) -> OpenedFile {
+        let file = try await open(entry, progress: progress)
         guard let url = file.url, !WebContentCheck.isWebContent(url, name: entry.fileName, declared: entry.media.info?.mimeType ?? .absent) else {
             file.close()
             throw .webContent
@@ -136,8 +138,9 @@ package struct MediaOpener: Sendable {
         return file
     }
 
-    /// The local file of `entry`'s original, marked as received; the caller closes it when done.
-    package func open(_ entry: GalleryEntry) async throws(MediaOpenFailure) -> OpenedFile {
+    /// The local file of `entry`'s original, marked as received; the caller closes it when done. `progress` hears how far
+    /// the fetch has come (the media viewer's bar, DESIGN.md C71).
+    package func open(_ entry: GalleryEntry, progress: @escaping @MainActor (MediaViewerProgress) -> Void = { _ in }) async throws(MediaOpenFailure) -> OpenedFile {
         let request: MediaRequest
         switch GalleryMediaRequests.original(of: entry) {
         case .request(let planned): request = planned
@@ -145,7 +148,7 @@ package struct MediaOpener: Sendable {
         case .undecryptable(let failure): throw .undecryptable(failure)
         }
         let subscription = await files.subscribe(request, for: MediaConsumer())
-        let cached = await settle(subscription, key: request.key)
+        let cached = await settle(subscription, key: request.key, progress: progress)
         await files.release(subscription)
         let media: CachedMedia
         switch cached {
@@ -154,11 +157,17 @@ package struct MediaOpener: Sendable {
         }
         let plaintext: Plaintext
         do {
-            plaintext = try await files.open(media)
+            plaintext = try await files.open(media, named: entry.fileName)
         } catch {
             throw .unavailable(error)
         }
-        let file = OpenedFile(kind: entry.kind, title: entry.saveName, plaintext: plaintext)
+        // The title is the name of the file the system was handed, with the extension of what its bytes are.
+        let handed: String? =
+            switch plaintext {
+            case .temporary(let file): file.url.lastPathComponent
+            case .cacheFile, .memory: nil
+            }
+        let file = OpenedFile(kind: entry.kind, title: handed ?? entry.saveName, plaintext: plaintext)
         guard let url = file.url else {
             file.close()
             throw .notAFile
@@ -175,7 +184,9 @@ package struct MediaOpener: Sendable {
     /// The first state of the subscription that settles it: the cached file or a failure. A resource that waits
     /// for the user is the user's request already, so the opener asks for its bytes the first time it reports
     /// waiting, which is the order the repository's state machine expects: the request follows the waiting state.
-    private func settle(_ subscription: MediaSubscription, key: MediaResourceKey) async -> Result<CachedMedia, MediaOpenFailure> {
+    private func settle(
+        _ subscription: MediaSubscription, key: MediaResourceKey, progress: @escaping @MainActor (MediaViewerProgress) -> Void
+    ) async -> Result<CachedMedia, MediaOpenFailure> {
         var asked = false
         for await state in subscription.states {
             switch state {
@@ -189,7 +200,14 @@ package struct MediaOpener: Sendable {
                 await files.requestDownload(key)
             case .failed(let failure, _):
                 return .failure(.unavailable(failure))
-            case .ready(.still), .ready(.animated), .idle, .queued, .downloading, .verifying, .decoding:
+            case .idle, .queued:
+                progress(.waiting)
+            case .downloading:
+                // The bytes' count is on the transfer coordinator's board, which the repository does not hand out yet.
+                progress(.downloading(nil))
+            case .verifying, .decoding:
+                progress(.finishing)
+            case .ready(.still), .ready(.animated):
                 continue
             }
         }
