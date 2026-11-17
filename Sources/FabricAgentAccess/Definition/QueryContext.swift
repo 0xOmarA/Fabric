@@ -473,6 +473,11 @@ package struct CallProgress: Sendable {
         self.reporter = reporter
     }
 
+    /// Whether the client asked for progress (its request carried a progress token).
+    package var isRequested: Bool {
+        reporter != nil
+    }
+
     /// Reports progress with Fabric's own message, when the client asked for progress.
     package func report(progress: Int64, total: Int64?, message: StaticString?) async {
         await reporter?.report(progress: progress, total: total, message: message?.description)
