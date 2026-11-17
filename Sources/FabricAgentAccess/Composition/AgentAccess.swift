@@ -133,7 +133,7 @@ package enum AgentAccess {
             time: time,
             sink: NoticedRequests(requests: requests, notices: parts.notices, time: time, recorded: { await signal.changed() }) {
                 [registry = parts.accessRegistry] in
-                (try? await registry.accessPreference()) == .on
+                NoticedRequests.notices(under: try? await registry.accessPreference())
             })
         let records = AccessRecords(
             unapproved: unapproved,

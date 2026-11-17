@@ -25,6 +25,19 @@ struct RequestNoticeTests {
             code: RequestCode("K7Q-42F")!, activationHash: Array(repeating: 9, count: 32))
     }
 
+    /// Agent access off holds a request's notice back; on, or a preference that could not be read, notices it. Before,
+    /// an unreadable preference counted as off and the request was never noticed, without a word.
+    @Test func anUnreadablePreferenceStillNoticesARequest() {
+        // Arrange
+        let readings: [AgentAccessPreference?] = [.on, .off, nil]
+
+        // Act
+        let noticed = readings.map { NoticedRequests.notices(under: $0) }
+
+        // Assert
+        #expect(noticed == [true, false, true])
+    }
+
     /// A sink over a fresh `agent.sqlite`, its notices recorded, on `time`, with agent access `on` or not.
     private static func sink(_ name: String, time: ManualTimeSource, on: Bool = true) async throws -> NoticeWorld {
         let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: name)), profile: .host)
