@@ -137,6 +137,8 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     case exclusion
     /// Several modifiers together.
     case combinedFilters
+    /// `has:image`, `has:reaction`, `has:pin`, `is:dm`.
+    case kindFilter
     /// German.
     case german
     /// French.
@@ -159,12 +161,19 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     case orderPair
     /// The best answer is older than hundreds of weaker matches (R11): judged by whether it is on the first page.
     case deepAnswer
+    /// A word in about one message in ten, every one older than a year: the first page's bound is weakest on it
+    /// (search-engine-options section 4). Judged by the hard rules and the first page's work.
+    case oldFrequentWord
+    /// A word in more than two messages in five ("the", about 62%). Judged by the hard rules and the first page's work.
+    case commonWord
+    /// A common word's beginning with `*` (M15). Judged by the hard rules and the first page's work.
+    case prefixStar
 
     /// Whether the question carries modifiers, so its result is a set that is right or wrong.
     package var isFiltered: Bool {
         switch self {
         case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread,
-            .exclusion, .combinedFilters:
+            .exclusion, .combinedFilters, .kindFilter:
             true
         default:
             false
@@ -174,17 +183,18 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     /// Whether the question is graded at all (a one-letter question is judged by the hard rules only).
     package var isGraded: Bool {
         switch self {
-        case .singleLetter, .orderPair: false
+        case .singleLetter, .orderPair, .oldFrequentWord, .commonWord, .prefixStar: false
         default: true
         }
     }
 
     /// Whether "inside a word" means something for its words: Latin-script words outside identifiers and German
     /// compounds. Arabic attaches articles, Chinese and Japanese have no spaces, an identifier's parts are joined by
-    /// punctuation; there the word rules are not applied.
+    /// punctuation, a number is also itself without group separators (M3: "18,400" is "18400"); there the word rules
+    /// are not applied, and their traps are judged by their grades (`HardRule.forbiddenNeverReturned`).
     package var hasWordBoundaries: Bool {
         switch self {
-        case .identifier, .german, .french, .spanish, .arabic, .chinese, .japanese, .misspelling, .orderPair: false
+        case .identifier, .number, .german, .french, .spanish, .arabic, .chinese, .japanese, .misspelling, .orderPair: false
         default: !isFiltered
         }
     }
@@ -228,6 +238,14 @@ package struct QueryFilter: Sendable, Hashable {
     package var hasFile = false
     /// `is:thread`: a reply in a thread, or a root that has replies (Q table).
     package var isThread = false
+    /// `has:image`.
+    package var hasImage = false
+    /// `has:reaction`.
+    package var hasReaction = false
+    /// `has:pin`: pinned now.
+    package var hasPin = false
+    /// `is:dm`: in a direct conversation.
+    package var isDirect = false
 
     /// No modifiers.
     package init() {}
@@ -246,8 +264,12 @@ package struct QueryFilter: Sendable, Hashable {
         if let on, day != on { return false }
         if let during, !during.contains(day) { return false }
         if hasLink, !message.hasLink { return false }
-        if hasFile, message.files.isEmpty { return false }
-        if isThread, message.threadRoot == nil, !threads.hasReplies(message.id) { return false }
+        if hasFile, message.attachments.isEmpty { return false }
+        if hasImage, !message.attachments.contains(where: { $0.kind == .image }) { return false }
+        if hasReaction, message.reactions.isEmpty { return false }
+        if hasPin, !message.isPinned { return false }
+        if isThread, !message.isInThread { return false }
+        if isDirect, !corpus.isDirect(message) { return false }
         return true
     }
 }

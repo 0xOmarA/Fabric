@@ -136,8 +136,23 @@ package final class SettingsModel: Observable {
         open(.account(account, tab: tab(of: account)), focus: focus)
     }
 
-    /// Shows `pane` in the open window. An account row chooses its account and keeps its tab for the next opening.
+    /// Asked before the shown pane gives way to another: true when it holds the change, which it makes later by calling
+    /// `proceed` once the person agreed (Settings asks before a recovery key shown only once leaves the screen); false to
+    /// let it go at once.
+    package var beforeLeaving: ((_ proceed: @escaping @MainActor () -> Void) -> Bool)?
+
+    /// Shows `pane` in the open window, once `beforeLeaving` lets the shown one go; meanwhile the pane list stays on the
+    /// shown pane. An account row chooses its account and keeps its tab for the next opening.
     package func select(_ pane: SettingsPane) {
+        if pane != storedPane, let hold = beforeLeaving, hold({ [weak self] in self?.show(pane) }) {
+            registrar.withMutation(of: self, keyPath: \.pane) {}
+            return
+        }
+        show(pane)
+    }
+
+    /// Shows `pane`.
+    private func show(_ pane: SettingsPane) {
         if case .account(let account, let tab) = pane {
             memory.remember(tab, of: account)
             choose(account)

@@ -33,6 +33,9 @@
 /* @args owner:user */
 "notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";
 
+/* First line of a notification body for a message that arrived without encryption in an encrypted conversation. */
+"notificationNotEncrypted" = "Not encrypted";
+
 /* Body of a notification for a message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
 "notificationFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
@@ -2619,6 +2622,15 @@
 /* VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed. */
 "a11yAuthenticityUnconfirmedKey" = "Fabric can't confirm who sent this message: its key came from a backup or another device.";
 
+/* The red mark on the name row of a message that arrived without encryption in an encrypted conversation. */
+"timelineNotEncryptedMark" = "Not encrypted";
+
+/* The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation. */
+"timelineNotEncryptedMessage" = "This message was sent without encryption.";
+
+/* The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied. */
+"timelineNotEncryptedEdit" = "This edit was sent without encryption and was ignored.";
+
 /* VoiceOver's warning on a message sent from a device that has since been removed. */
 "a11yAuthenticityDeletedDevice" = "Sent from a device that has since been removed.";
 
@@ -3139,7 +3151,7 @@
 
 /* Timeline row of encryption being turned on. */
 /* @args sender:user */
-"stateEncryptionEnabled" = "%1$@ turned on encryption";
+"stateEncryptionEnabled" = "%1$@ turned on encryption. Earlier messages are not encrypted.";
 
 /* Timeline row of the room's creation. */
 /* @args sender:user */
@@ -3287,7 +3299,7 @@
 "eventAvatarChanged" = "changed the room picture";
 
 /* A room change's sentence under the name of the person who made it: encryption was turned on. */
-"eventEncryptionEnabled" = "turned on encryption";
+"eventEncryptionEnabled" = "turned on encryption. Earlier messages are not encrypted.";
 
 /* A room change's sentence under the name of the person who made it: the room was created. */
 "eventRoomCreated" = "created the room";
@@ -3822,6 +3834,10 @@
 
 /* Room preview of a latest message that is an attachment without text. */
 "roomPreviewAttachment" = "Attachment";
+
+/* The room list's preview of a latest message that arrived without encryption in an encrypted conversation. */
+/* @args preview:user */
+"roomPreviewNotEncrypted" = "Not encrypted: %1$@";
 
 /* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
@@ -4419,6 +4435,9 @@
 /* @args policy:text */
 "detailsKeysUseDefault" = "Use default (%1$@)";
 
+/* The key sharing item that sends keys to every device of every member, verified or not: the most open choice. */
+"detailsKeysEveryone" = "Everyone in the conversation, on all their devices";
+
 /* The key sharing item that sends keys to devices their owners verified. */
 "detailsKeysVerifiedDevices" = "Devices their owners verified";
 
@@ -4428,6 +4447,9 @@
 /* The key sharing item that sends keys only to people the user verified. */
 "detailsKeysVerifiedPeople" = "Only people I've verified";
 
+/* What sending keys to every device of every member means: the risk the choice takes. */
+"detailsKeysEveryoneEffect" = "Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such a device.";
+
 /* What sending keys to devices their owners verified means. */
 "detailsKeysVerifiedDevicesEffect" = "Devices their owners haven't verified can't read your new messages here.";
 
@@ -4436,6 +4458,9 @@
 
 /* What sending keys only to verified people means. */
 "detailsKeysVerifiedPeopleEffect" = "Only people you've verified can read your new messages here.";
+
+/* Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first. */
+"privacyKeysEveryone" = "Everyone in the Conversation, on All Their Devices";
 
 /* Caption of Shared Conversations while the list holds only what this Mac knows. */
 "detailsSharedOnThisMac" = "Showing conversations on this Mac.";
