@@ -22,6 +22,8 @@ nonisolated package enum NotificationCopy {
     package static let background = "Receive messages while Fabric is closed"
     /// Explanation of the background switch.
     package static let backgroundExplanation = "Fabric keeps a small helper running so messages reach you after you quit."
+    /// Said under the background switch when its setting could not be read: the switch shows the default.
+    package static let backgroundUnread = "Fabric couldn't read this setting on this Mac, so the switch shows the default."
     /// Label of the preview choice.
     package static let privacy = "Notification previews"
     /// Label of the group conversations choice.
