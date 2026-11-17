@@ -246,6 +246,36 @@ struct RankedWalkTests {
         #expect(shown == keys.filter { $0 != keys[15] } + [try #require(older)])
     }
 
+    /// Every page of a query reads the index as of its first page's moment: under Oldest a message that arrives
+    /// after the first page is not added to the last one, and under Most Relevant a strong newer one is not added
+    /// either (a new search finds both). Mistake caught: later pages reading the index as it is now.
+    @Test func laterPagesLeaveOutWhatArrivedAfterTheFirst() throws {
+        // Arrange
+        let fixture = try ReaderFixture()
+        for index in 0..<12 {
+            try fixture.add("budget \(index)", daysAgo: 1 + Double(index))
+        }
+        let firstMoment = ReaderFixture.now - ReaderFixture.day / 2
+        let oldestFirst = try fixture.page(Q.words("budget"), sort: .oldest, pageSize: 5, now: firstMoment)
+        let relevantFirst = try fixture.page(Q.words("budget"), pageSize: 5, now: firstMoment)
+        let arrived = try fixture.add("budget arrived later", daysAgo: 0)
+
+        // Act
+        var oldest = oldestFirst.keys
+        var cursor = oldestFirst.next
+        while let next = cursor {
+            let page = try fixture.page(Q.words("budget"), sort: .oldest, cursor: next, pageSize: 5)
+            oldest += page.keys
+            cursor = page.next
+        }
+        let relevantSecond = try fixture.page(Q.words("budget"), cursor: relevantFirst.next, pageSize: 5)
+
+        // Assert
+        #expect(oldest.count == 12)
+        #expect(!oldest.contains(arrived))
+        #expect(!relevantSecond.keys.contains(arrived))
+    }
+
     /// `record` with new text, as an edit re-indexes it under its key.
     private static func edited(_ record: SearchRecord, to text: String) -> SearchRecord {
         SearchRecord(

@@ -119,9 +119,23 @@ package struct EngineQuery: Sendable, Hashable {
 /// Where the next page starts.
 package enum EngineCursor: Sendable, Hashable {
     /// After this key in key order (Newest, Oldest).
-    case afterKey(SearchDocKey)
+    case afterKey(KeyCursor)
     /// The next best matches not yet shown (Most Relevant).
     case ranked(RankedCursor)
+}
+
+/// Where a Newest or Oldest page after the first starts, and the first page's moment.
+package struct KeyCursor: Sendable, Hashable {
+    /// The last key shown.
+    package let after: SearchDocKey
+    /// The first page's moment, milliseconds on the homeserver's clock: keys after it are left out.
+    package let asOf: Int64
+
+    /// A cursor from its parts.
+    package init(after: SearchDocKey, asOf: Int64) {
+        self.after = after
+        self.asOf = asOf
+    }
 }
 
 /// What a "Most Relevant" page after the first needs so that no hit is shown twice or skipped, whatever arrives,
