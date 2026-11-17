@@ -174,6 +174,8 @@ package struct TimelineRowDescription {
     package static func authenticityWarning(of header: EventHeader) -> String? {
         let name = SenderText.text(of: header.senderLabel)
         switch header.authenticity {
+        case .sentInClear(.message): return L10n.timelineNotEncryptedMessage()
+        case .sentInClear(.ignoredEdit): return L10n.timelineNotEncryptedEdit()
         case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
         case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
         case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)

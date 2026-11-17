@@ -318,7 +318,13 @@ struct SettingsPointerTests {
 
     /// With the pointer resting over a button in a scrolled pane, scrolling the pane under it lights the button now under
     /// the pointer, once AppKit sends the move it sends after a scroll, and puts out the one that scrolled away.
-    @Test func scrollingUnderARestingPointerLightsTheButtonNowUnderIt() throws {
+    /// The column fills the clip whatever its width, so the buttons keep their places whether the Mac shows overlay or
+    /// legacy scroll bars; both clips run here, the whole 300 pt and the 285 pt a legacy scroller leaves (macOS shows
+    /// legacy scroll bars while a mouse is connected, the default "Automatically" setting, and SwiftUI follows the Mac's
+    /// style, which a test cannot set): a column wider than the clip (300 pt in a clip narrowed by a legacy scroller, as with a mouse
+    /// attached) was shifted 8 pt, and the fixed points read the label's text (2026-11-17).
+    @Test(arguments: [CGFloat(300), 285])
+    func scrollingUnderARestingPointerLightsTheButtonNowUnderIt(clip: CGFloat) throws {
         // Arrange
         let pane = ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -326,9 +332,10 @@ struct SettingsPointerTests {
                     Button("Button \(index)") {}.buttonStyle(PrefsButtonStyle()).fixedSize()
                 }
             }
-            .padding(20).frame(width: 300, alignment: .topLeading)
+            .padding(20).frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .frame(width: 300, height: 200)
+        .frame(width: clip, height: 200)
+        .frame(width: 300, height: 200, alignment: .topLeading)
         let bench = SettingsBench(pane, size: CGSize(width: 300, height: 200))
         let scroll = try #require(bench.descendants.compactMap { $0 as? NSScrollView }.first)
         let resting = ButtonColumn.pointerPoint(of: 1)

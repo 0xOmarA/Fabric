@@ -60,6 +60,36 @@ extension CapabilityServer {
         }
     }
 
+    /// Returns once `reader`, a member of `room`, is served `user`'s `m.room.member` state with `avatar` as its photo. A
+    /// server may write a new profile photo into the member events after it answered the profile write (Synapse does it
+    /// in the background), and an app hears of it only from a `/sync` that asks after the server wrote it: a test that
+    /// changed the photo waits here, on the server's own word, before it lets the app's parked long poll ask again (the
+    /// next `CapabilityApp.settle`). Each step reads the member state, then waits on the reader's own event stream (a
+    /// `/sync` from the last position, which the server answers as soon as anything new reaches the reader, or after
+    /// 5 s with nothing); after `steps` steps without the photo it fails, so a server that never writes it ends the test.
+    package func untilMember(
+        _ user: UserId, in room: RoomId, as reader: TestAccount, hasAvatar avatar: String, steps: Int = 30
+    ) async throws(HarnessFailure) {
+        let path = "/_matrix/client/v3/sync"
+        var since: String?
+        for _ in 0..<steps {
+            if try await member(user, in: room, as: reader).avatar == avatar {
+                return
+            }
+            var query = ["timeout": since == nil ? "0" : "5000"]
+            if let since {
+                query["since"] = since
+            }
+            let root = try await tenant.request(RawAdminRequest(method: .get, path: path, query: query), as: reader)
+                .requiring(status: 200..<300, path: path).document().root
+            since = try Self.decoded("the sync answer") { () throws(JSONDecodingError) in try root.decode(String.self, at: "next_batch") }
+        }
+        if try await member(user, in: room, as: reader).avatar == avatar {
+            return
+        }
+        throw .timedOut(what: "\(user.rawValue)'s member event in \(room.rawValue) with the photo \(avatar)")
+    }
+
     /// The events tuwunel's own `POST /search` finds for `term` in the rooms of `reader`: what a user of another client
     /// finds on the server.
     package func searchMessages(for term: String, as reader: TestAccount) async throws(HarnessFailure) -> Set<EventId> {

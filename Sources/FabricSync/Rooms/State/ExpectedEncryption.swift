@@ -45,10 +45,10 @@ package enum ExpectedEncryption {
         (try txn.query(ExpectationQuery.byRoom, Parameters(nid))).first == ExpectedEncryptionSource.turnedOnHere.rawValue
     }
 
-    /// Releases the hold of a room the account turned encryption on in, when the person chose to keep it unencrypted after
-    /// the change failed (DC 9.4, Keep Unencrypted): the row goes, so the room's encryption is asked again and a confirmed
-    /// absence lets later sends out in clear. A room expected encrypted for another reason (created or invited
-    /// encrypted) keeps its row.
+    /// Ends the hold of a room the account turned encryption on in, when the change will not be made: the server refused
+    /// the person the right, or the person chose to keep the room unencrypted after the change failed (DC 9.4, Keep
+    /// Unencrypted). The row goes, so the room's encryption is asked again and a confirmed absence lets later sends out
+    /// in clear. A room expected encrypted for another reason (created or invited encrypted) keeps its row.
     package static func releaseTurnedOnHere(_ room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard try isTurnedOnHere(nid, in: txn) else {
             return
@@ -99,7 +99,7 @@ private enum ExpectationInsert: StoreStatement {
     var module: SchemaModuleID { .sync }
 }
 
-/// Forgets a room's expectation (Keep Unencrypted after a failed change of its encryption).
+/// Forgets a room's expectation (a change of its encryption refused or kept off).
 private enum ExpectationDelete: StoreStatement {
     /// The room's row.
     case byRoom

@@ -2362,9 +2362,14 @@ post-orientation `w` and `h` for image and thumbnail.
   ciphertext (1.5.7), so neither direction leaves an encrypted room's media at
   rest in plaintext in Fabric's storage (attack R2-NOTIFICATIONS-17).
 - Memory for any transfer or decryption is O(chunk) (MEM-05).
-- Automatic download (MEDIA-05): encrypted images show `thumbnail_file` when
-  present; the original is fetched when the user opens it, or automatically
-  when it is at most 1 MiB (setting); videos and files never auto-download.
+- Automatic download (MEDIA-05): a picture row shows the smallest source that
+  is enough, the sender's `thumbnail_file` in an encrypted room and the
+  server's thumbnail in an unencrypted one, and these always show. An
+  original, in either kind of room, is fetched when the person opens it or
+  presses Load, or automatically when it is at most the one automatic
+  download limit (Settings › Media: Never, 1, 5 or 20 MB; 5 MB by default,
+  the lead's decision of 2026-11-17, so that "Never" means never for both
+  kinds); videos and files never auto-download.
 
 #### 1.5.7 Sending media
 
@@ -2532,8 +2537,8 @@ file are staged by the account's `MediaPreparer` (bytes that exist only in
 memory go through a `0600` file of the process's temporary area first) and sent
 as one `sync.sendRoomEvent` each with the plan's content and the staged files
 (`SendAttachment.media`); a file that cannot be staged or recorded tells the
-user why. The automatic download limit of encrypted images and gallery pictures
-(1 MiB by default, 1.5.6) is FabricUI's `AutomaticDownloadLimit`, one instance
+user why. The automatic download limit of original pictures in either kind of
+room, the timeline's and the galleries' (5 MB by default, 1.5.6), is FabricUI's `AutomaticDownloadLimit`, one instance
 per window shared by the timeline's interest and the galleries, set in Settings
 › Media and kept in the app's user defaults beside the text size. The room
 list's avatars (1.8.4) come from the same repository: each row of a room with
@@ -2906,6 +2911,14 @@ at launch, while the agent still yields, the fetch can wait for the hand-over;
 without the bound an answer to a call ringing at launch waited for it until the
 invite ran out.
 
+A call outlives the credentials it started with, and WebRTC asks the relay again only when it gathers again, at an
+ICE restart. So every restart first hands the peer connection the servers the cache holds then
+(`CallSessionEffect.refreshIceServers`, `CallMediaEngine.setIceServers`, WebRTC's `setConfiguration` with the rest of
+the configuration kept), fetched first when they are past half their `ttl` (the same 3 s bound). While a call holds a
+media session the registry also wakes when the held credentials reach half their `ttl`
+(`IceServerSource.untilRefresh`) and starts a fetch without waiting for it (`prefetch`), so a restart rarely waits;
+while that fetch has not landed it looks again 30 s later, doubling to 10 minutes.
+
 #### 1.6.5 The media engine protocol
 
 ```swift
@@ -2915,6 +2928,8 @@ package protocol CallMediaEngine: Sendable {
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID
     /// Creates and applies a local offer (also for ICE restarts).
     func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SessionDescription
+    /// Replaces the peer connection's STUN and TURN servers; the next gathering (an ICE restart) uses them.
+    func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async
     /// Applies a remote offer and returns the applied local answer.
     func answer(_ session: MediaSessionID, _ offer: SessionDescription) async throws(CallMediaFailure) -> SessionDescription
     /// Applies a remote answer.
@@ -3813,7 +3828,11 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 #### 1.8.5 Timeline
 
 - Window: DC's `TimelineWindow` (at most 400 materialised items, pages of 100
-  from the store, gap items explicit). The scroll anchor (item ID plus offset)
+  from the store, gap items explicit). Its size is counted in the rows the list
+  draws: a window drawing more than 300 rows moves and keeps 300, one drawing
+  fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
+  handed a window that sits at its other end (the list that swapped between
+  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is
@@ -3850,6 +3869,55 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   whether the push rules highlighted the event, from DC's one unread
   classification (`EventHighlights`, DC 11.2); the window re-reads on a
   `pushRules` change.
+- Activity lines (being built on `activity-lines-settings` and `activity-lines-filter`; DESIGN 3.8.8). Today a
+  window carries `TimelineChurn` (`folded`, or `hidden` from this Mac's per-room `ConversationSwitch.joinsAndLeaves`),
+  and `TimelineBuilder` drops folding membership changes when it is `hidden`. When built:
+  - `TimelineParameters` carries `ActivityLineVisibility`, the set of `ActivityLineKind`s hidden in the room, resolved
+    by the session from the account's choices (DC 13.3's `app.fabric.activity_lines`, global and the room's, read
+    through `ActivityLineChoices` with the pending edits' echo overlaid) at every rebuild; it replaces `churn`. The
+    window's live query adds the account's `accountData` changes for the account scope and for the room, so a choice
+    saved here or arriving from another device rebuilds the window from the rows it holds (an anchored update, no
+    request).
+  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLineKind.of(_:account:)`, which
+    answers a kind or `nil` (never hidden), and turns an entry of a hidden kind into `.hidden` before the run, the day
+    separators and the read marker are placed: a run then counts only shown changes and is not broken by a hidden
+    standalone line, a day with no shown item gets no separator, and the read marker's "someone else's item follows"
+    reads shown items only. The creation setup's folding runs first and is unchanged.
+  - The model's row target counts shown rows: a window whose stored rows yield none (or too few) asks for older
+    history until it has a screen of rows, reaches the boundary, or meets a gap, within the pagination's bounds
+    (`PageVisibility`, PERF-08). This lands only after the fix of the list that swaps between two row sets (branch
+    `list-flips-between-row-sets`), which the same shape of window triggers today.
+  - What the list reports as read is computed over the window's rows as if every kind were shown (the newest event the
+    user did not send, DC 11.5), so receipts and the fully-read marker never depend on the choice.
+  - The inventory, every row the list can draw that no person wrote, with its kind:
+
+    | Line (`TimelineItemContent`, `StateChange`, `MembershipChangeKind`) | Kind | Why |
+    |---|---|---|
+    | membership whose `subject` is the account's user (any kind, also inside a run) | never hidden | it happened to the person (invited, removed, banned, own join, leave, profile); the held room's last row |
+    | membership `.joined`, `.left`, `.invited`, `.declinedInvite`, `.inviteWithdrawn`, `.thirdPartyInviteBound`, `.other` | `joinsAndLeaves` | people arriving and going |
+    | membership `.knocked`, `.knockedAgain`, `.knockAccepted`, `.knockWithdrawn`, `.knockDeclined` | `joinsAndLeaves` | a request to join; the row has no button, and waiting requests stay in the header's count and the Members tab |
+    | `stateChange(.thirdPartyInvite)`, `.thirdPartyInviteRevoked` | `joinsAndLeaves` | an invitation sent or cancelled |
+    | membership `.profileChanged` | `profileChanges` | a name or picture |
+    | membership `.kicked`, `.banned`, `.kickedAndBanned`, `.unbanned` (with or without a reason) | `removalsAndBans` | moderation of another person |
+    | `stateChange(.policyRule)` (added or removed) | `removalsAndBans` | a moderation list's rule to ban or take down |
+    | `stateChange(.roomName)`, `.topic`, `.avatar`, `.canonicalAlias`, `.joinRules`, `.historyVisibility`, `.powerLevels`, `.serverACL`, `.policyServer` | `conversationChanges` | the conversation's settings |
+    | `stateChange(.pinnedEvents)` | `pins` | pinned messages changed |
+    | `redacted` | `deletedMessages` | "This message was deleted." |
+    | `redacted` of a thread root with replies (`header.thread` is `.root`) | never hidden | it carries the replies bar, the way into the thread |
+    | `unsupported` (`.unknownType`, `.malformed`) | `unsupported` | an event Fabric cannot show |
+    | `stateChange(.encryptionEnabled)` | never hidden | encryption |
+    | `stateChange(.created)` | never hidden | the top of history; carries Go to Earlier Room when the room has a predecessor |
+    | `stateChange(.tombstone)` | never hidden | the conversation was replaced |
+    | `call` | never hidden | calls |
+    | `verificationRequest` | never hidden | trust |
+    | `awaitingDecryption`, `undecryptable`, `fromUnverifiedDevice`, the shared-history line | never hidden | a message and its encryption state |
+    | `collapsedRun` | each change by its own kind | the run is rebuilt from the shown changes |
+    | `message`, `media`, `location`, `poll`, `outgoing` | not an activity line | written by a person |
+    | `gap`, `boundary`, `daySeparator`, `readMarker`, the intro | not an activity line | the list's structure |
+
+    Events the classifier already shows nothing for (edits, reactions, verification steps, unknown state, an
+    `m.server_notice` outside its room, the creation setup of a new room and a direct conversation's opening) are not
+    in the table: they draw no line whatever is chosen.
 - Heights are measured off-main before a row is inserted; `heightOfRow` is a
   cache lookup; media rows use the reservation of 1.5.5. Cells are reused by
   kind, layer-backed (`wantsUpdateLayer`), manually framed (no Auto Layout in
@@ -3887,7 +3955,9 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   view stays pinned; otherwise a "new messages" pill appears.
 - Pagination: when the visible top comes within 1.5 screens of the window top
   or of a gap, the model asks DC to paginate (one request per direction in
-  flight, DC). A gap row names its kind (`HistoryGap`: a room gap or a thread
+  flight, DC). The list asks again after each update of its rows and after each
+  new read of the window, which may draw the same rows (a window that grew
+  through rows that draw nothing), and asks while it draws no row at all. A gap row names its kind (`HistoryGap`: a room gap or a thread
   gap, whose rowids are separate), and the kind picks the demand: `visibleGap`
   for a room gap, `threadGap` for a thread view's gap, filled through
   `/relations` (DC 7.4, 8.5). Gap rows show "Load missing messages" with progress; offline they

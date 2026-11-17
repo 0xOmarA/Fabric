@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricSearch
 internal import Foundation
 
 /// One row of the suggestions panel while the field holds text (DESIGN.md 3.6.2).
@@ -109,19 +110,15 @@ nonisolated package enum SearchSuggestionRules {
         return nil
     }
 
-    /// The character ranges of `name` that match a term of `query`, case- and diacritic-insensitively, for the
-    /// `searchMatchFill` behind matched characters.
-    package static func matchedRanges(in name: String, query: String) -> [Range<String.Index>] {
-        var ranges: [Range<String.Index>] = []
-        for term in query.split(whereSeparator: \.isWhitespace) where !term.isEmpty {
-            var start = name.startIndex
-            while start < name.endIndex,
-                let found = name.range(of: String(term), options: [.caseInsensitive, .diacriticInsensitive], range: start..<name.endIndex)
-            {
-                ranges.append(found)
-                start = found.upperBound
-            }
-        }
-        return ranges.sorted { $0.lowerBound < $1.lowerBound }
+    /// The character ranges of a message's `text` that match a term of `query` where the message search matched it
+    /// (`SearchMarkRule.message`): a word's beginning, never a fragment inside another word.
+    package static func matchedRanges(in text: String, query: String) -> [Range<String.Index>] {
+        SearchMarks.ranges(in: text, query: query, rule: .message)
+    }
+
+    /// The character ranges of a conversation's or a person's `name` that match a term of `query` as the directories
+    /// match it (`SearchMarkRule.name`): every term at a word's beginning.
+    package static func matchedNameRanges(in name: String, query: String) -> [Range<String.Index>] {
+        SearchMarks.ranges(in: name, query: query, rule: .name)
     }
 }

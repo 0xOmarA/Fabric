@@ -102,7 +102,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                         room = try reader.conversation(hit.room, in: snapshot)
                         rooms[hit.room] = room
                     }
-                    let read = try SourceEventReader(room: hit.room, own: own, names: SenderNames()).referenced(hit.event, in: snapshot)
+                    let read = try SourceEventReader(room: hit.room, own: own, clear: try ClearArrival.room(hit.room, in: snapshot), names: SenderNames()).referenced(hit.event, in: snapshot)
                     let time = style.resultTime(of: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000), now: now)
                     guard case .stored(let event) = read.source else {
                         let sender = SearchSender(user: nil, name: "")

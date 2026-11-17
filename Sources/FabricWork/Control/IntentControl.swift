@@ -110,8 +110,8 @@ package struct IntentControl: Sendable {
         try txn.execute(IntentStateStatement.reopen, id.bytes, effect: IntentWrites.visibleEffect(header.lane))
         if case .known(let registered, _) = kinds.compatibility(of: header), registered.behaviour.connectivityBound(on: header.laneKind) != nil {
             // Send Now gives the person's send a new bound from now; without the import's clock the engine starts it.
-            if let now = IntentWallTime.now {
-                try IntentBound.set(now, for: id, in: &txn)
+            if let now = IntentWallTime.reading {
+                try IntentBound.set(.act(at: now), for: id, in: &txn)
             } else {
                 try IntentBound.forget(id, in: &txn)
             }
