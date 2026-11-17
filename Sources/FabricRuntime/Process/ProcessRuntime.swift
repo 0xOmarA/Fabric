@@ -82,7 +82,7 @@ package actor ProcessRuntime {
     /// for it. Run in front, a sign-in during it left the new account unowned and its window waiting until it ended.
     package func run() async {
         let subscriptions = SignalSubscriptions(environment.signals)
-        await recoverCreations()
+        let recovered = await recoverCreations()
         let helpers = await helpers(subscriptions)
         await prefixSweep()
         _ = await environment.authorization.read(.processStart)
@@ -90,6 +90,12 @@ package actor ProcessRuntime {
             for helper in helpers {
                 group.addTask("process.\(helper.label)") {
                     await helper.run()
+                    return .helper
+                }
+            }
+            if !recovered {
+                group.addTask("process.creationRecovery") {
+                    await self.recoverCreationsAgain()
                     return .helper
                 }
             }
@@ -149,16 +155,39 @@ package actor ProcessRuntime {
 
     /// The app's creation recovery at launch (EI 1.9): local only, no request; a row whose store cannot be read stays for
     /// the next launch, and a creation this process started before its runtime (a sign-in through a held runtime) is
-    /// skipped. The agent never creates accounts and never runs it.
-    private func recoverCreations() async {
+    /// skipped. The agent never creates accounts and never runs it. False when the registry could not be read, which
+    /// `recoverCreationsAgain()` then retries.
+    private func recoverCreations() async -> Bool {
         guard case .app = environment.role.behaviour else {
-            return
+            return true
         }
-        let resolutions = await environment.creationRecovery.recoverInterrupted()
+        guard let resolutions = await environment.creationRecovery.recoverInterruptedIfReadable() else {
+            return false
+        }
         if !resolutions.isEmpty {
             Log.ownership.notice("creation recovery resolved \(resolutions.count, privacy: .public) interrupted creations")
         }
         await environment.creationRecoveries.recovered(resolutions)
+        return true
+    }
+
+    /// The launch's creation recovery found the registry unreadable: it is tried again after 2 s, 4 s, 8 s and so on,
+    /// capped at 600 s, on the process's clock, until the registry reads, so an interrupted creation is resolved in this
+    /// run rather than at the next launch.
+    private func recoverCreationsAgain() async {
+        var failures = 1
+        while !Task.isCancelled {
+            let delay = RetryPolicy.backoff(profile: .bestEffort, attempt: (try? RetryAttempt(min(failures, 30))) ?? .first, jitter: .none)
+            do {
+                try await environment.time.continuous.sleep(for: delay)
+            } catch {
+                return
+            }
+            if await recoverCreations() {
+                return
+            }
+            failures += 1
+        }
     }
 
     /// Applies the standing's ownership plan (agent access 2.3, 2.4): the accounts the coordinator may acquire and how
