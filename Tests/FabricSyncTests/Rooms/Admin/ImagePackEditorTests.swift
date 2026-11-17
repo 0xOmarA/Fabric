@@ -110,6 +110,69 @@ struct ImagePackEditorTests {
             ])
     }
 
+    /// Describing an image sets or clears its `body` in place: the image keeps its place among the others and its own
+    /// unknown keys, the pack keeps everything else; a description already there is applied without a write, and one of
+    /// an image another editor removed meanwhile fails its precondition instead of bringing the image back.
+    @Test func describingAnImageKeepsItsPlace() throws {
+        // Arrange
+        let latest = try Self.object(#"{"images":{"a":{"url":"mxc:@x/a","body":"old","org.x":1},"b":{"url":"mxc:@x/b"},"c":{"url":"mxc:@x/c"}},"org.z":3}"#)
+        let described = try Self.object(#"{"images":{"a":{"url":"mxc:@x/a","body":"old","org.x":1},"b":{"url":"mxc:@x/b","body":"Bee"},"c":{"url":"mxc:@x/c"}},"org.z":3}"#)
+        let set = try Self.keyed(.describeImage("b", body: "Bee"))
+        let clear = try Self.keyed(.describeImage("a", body: nil))
+        let missing = try Self.keyed(.describeImage("z", body: "Zed"))
+
+        // Act
+        let setOutcome = SharedDocumentMerge.merge(set, onto: .present(latest), policy: .waitForUser)
+        let clearOutcome = SharedDocumentMerge.merge(clear, onto: .present(latest), policy: .waitForUser)
+        let again = SharedDocumentMerge.merge(set, onto: .present(described), policy: .waitForUser)
+        let gone = SharedDocumentMerge.merge(missing, onto: .present(latest), policy: .waitForUser)
+
+        // Assert
+        #expect(setOutcome == .write(.content(described)))
+        #expect(clearOutcome == .write(.content(try Self.object(#"{"images":{"a":{"url":"mxc:@x/a","org.x":1},"b":{"url":"mxc:@x/b"},"c":{"url":"mxc:@x/c"}},"org.z":3}"#))))
+        #expect(again == .alreadyApplied)
+        #expect(gone == .preconditionFailed(.present(latest)))
+    }
+
+    /// The description edit is stored as `["describeImage", shortcode, body]`, or without the body when it clears it, and
+    /// reads back as the same edit inside its keyed document edit.
+    @Test func describeImageRoundTripsItsStoredForm() throws {
+        // Arrange
+        let patches: [ImagePackPatch] = [.describeImage("b", body: "Bee"), .describeImage("b", body: nil)]
+
+        // Act
+        let stored = patches.map { $0.jsonValue() }
+        let keyed = try patches.map(Self.keyed)
+        let read = try keyed.map { try KeyedDocumentEdit(json: JSONDocument.parse($0.jsonValue().encoded()).root) }
+
+        // Assert
+        #expect(stored == [["describeImage", "b", "Bee"], ["describeImage", "b"]])
+        #expect(read == keyed)
+    }
+
+    /// The editor describes only an image the pack holds, refusing another shortcode before anything is recorded, and
+    /// writes blank text as a cleared description.
+    @Test func describeImageNeedsTheImageAndClearsBlankText() async throws {
+        // Arrange
+        let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"}}}"#)])
+
+        // Act
+        let refused = try await Self.refusal(in: harness) { snapshot throws(ImagePackEditRefusal) in
+            try Self.editor.describeImage("dog", body: "A dog", in: Self.cats, in: snapshot)
+        }
+        let blank = try await harness.read { snapshot throws(StoreFailure) in
+            try? Self.editor.describeImage("cat", body: " \n ", in: Self.cats, in: snapshot)
+        }
+        let named = try await harness.read { snapshot throws(StoreFailure) in
+            try? Self.editor.describeImage("cat", body: "A cat", in: Self.cats, in: snapshot)
+        }
+
+        // Assert
+        #expect(refused == .imageNotFound("dog"))
+        #expect(blank?.edit == (try Self.keyed(.describeImage("cat", body: nil))))
+        #expect(named?.edit == (try Self.keyed(.describeImage("cat", body: "A cat"))))
+    }
+
     /// A new pack's state key is the slug of its name, made unique among the room's image-pack keys (a deleted pack's
     /// key included); without a name it is `pack`. Its creation writes an empty pack with the given description, and
     /// fails its precondition when another editor created a pack under that key meanwhile.
