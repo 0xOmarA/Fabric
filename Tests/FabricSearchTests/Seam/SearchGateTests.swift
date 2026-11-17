@@ -167,6 +167,35 @@ struct SearchGateTests {
         #expect(answer.answeredBy == .blindIndex)
     }
 
+    /// What the window and the tool may offer follows the engine that answers: nothing beyond newest first from today's
+    /// engine, every sort, filter, count and correction once the file covers the scope; counts come from the engine a
+    /// first page would come from, and corrections only once the file covers the whole account the asker may see.
+    @Test func abilitiesCountsAndCorrectionsFollowTheAnsweringEngine() async throws {
+        // Arrange
+        let store = try await SearchSeamTests.storeOfSeventyHits()
+        let maker = StandInFileEngine(covering: false)
+        let search = MessageSearchEngines(choice: .searchFile, searchFile: maker).account(SearchSeamTests.parts(of: store))
+        let request = SeamRequests.first("pricing")
+
+        // Act
+        let todaysAbilities = await search.abilities(.account, visible: .everything)
+        let todaysCounts = try await search.pager().counts(request)
+        let todaysCorrections = try await search.corrections(of: UserText("pricng"), visible: .everything)
+        maker.search.turn(covering: true)
+        let fileAbilities = await search.abilities(.account, visible: .everything)
+        let fileCounts = try await search.pager().counts(request)
+        let fileCorrections = try await search.corrections(of: UserText("pricng"), visible: .everything)
+        await store.close()
+
+        // Assert
+        #expect(todaysAbilities == [])
+        #expect(todaysCounts == nil)
+        #expect(todaysCorrections == [])
+        #expect(fileAbilities == [.relevance, .oldest, .filters, .counts, .corrections])
+        #expect(fileCounts == StandInFileSearch.counts)
+        #expect(fileCorrections == [StandInFileSearch.correction])
+    }
+
     /// Today's engine through the seam keeps a program's visibility inside its query: a page lists only the
     /// conversations the asker may see, a scope with none of them lists nothing, and a cursor of the search file is
     /// refused rather than continued by today's engine, even one whose token today's engine could read.
@@ -216,6 +245,11 @@ struct SeamPager: MessageSearchPaging {
     init(_ base: any MessageSearchPaging, visible: SearchVisibility) {
         self.base = base
         self.visible = visible
+    }
+
+    /// The base's counts.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? {
+        try await base.counts(request)
     }
 
     /// The request with this visibility.
@@ -275,6 +309,12 @@ final class HeldFileSearch: SearchFileSearch, MessageSearchPaging {
 
     /// Itself.
     func pager() -> any MessageSearchPaging { self }
+
+    /// None.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText] { [] }
+
+    /// None.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }
 
     /// Says it started, waits for the release, then answers.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome {

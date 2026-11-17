@@ -42,6 +42,23 @@ struct GatedMessageSearch: AccountMessageSearch {
     func pager() -> any MessageSearchPaging {
         GatedPager(gate: self, today: today.pager(), file: file.pager(), newest: NewestSequence())
     }
+
+    /// Everything the search file honours where it covers the scope; today's engine's nothing elsewhere.
+    func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities {
+        switch await answering(scope, visible: visible) {
+        case .searchFile: [.relevance, .oldest, .filters, .counts, .corrections]
+        case .blindIndex: await today.abilities(scope, visible: visible)
+        }
+    }
+
+    /// The search file's words once it covers the whole account the asker may see; none before, since a word the file
+    /// does not hold yet would be offered from half the history.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText] {
+        switch await answering(.account, visible: visible) {
+        case .searchFile: try await file.corrections(of: typed, visible: visible)
+        case .blindIndex: []
+        }
+    }
 }
 
 /// One view's pages through the gate: both engines' pagers of the view, and the view's newest sequence across both,
@@ -73,6 +90,14 @@ struct GatedPager: MessageSearchPaging {
             case .searchFile: try await file.page(request)
             }
         return newest.isNewest(request.sequence) ? outcome : .superseded
+    }
+
+    /// The counts from the engine a first page of `request` would be answered by.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? {
+        switch await gate.answering(request.scope, visible: request.visible) {
+        case .blindIndex: try await today.counts(request)
+        case .searchFile: try await file.counts(request)
+        }
     }
 }
 

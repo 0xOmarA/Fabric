@@ -120,6 +120,17 @@ final class StandInFileSearch: SearchFileSearch {
         StandInFilePager(search: self)
     }
 
+    /// The word the file offers for any typed word.
+    static let correction = UserText("pricing")
+
+    /// One correction, whatever was typed.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText] {
+        [Self.correction]
+    }
+
+    /// The counts every query of the file has.
+    static let counts = MessagePageCounts(conversations: [TestIDs.room("file-room"): 3], senders: [SearchStore.alice: 3], total: 3, exact: true)
+
     /// Counts one answered page.
     func countPage() {
         answered.withLock { $0 += 1 }
@@ -130,6 +141,11 @@ final class StandInFileSearch: SearchFileSearch {
 struct StandInFilePager: MessageSearchPaging {
     /// The stand-in.
     let search: StandInFileSearch
+
+    /// The file's counts.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? {
+        StandInFileSearch.counts
+    }
 
     /// A page of fixed events.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome {

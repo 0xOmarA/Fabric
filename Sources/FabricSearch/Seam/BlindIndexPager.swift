@@ -38,6 +38,9 @@ struct BlindIndexPager: MessageSearchPaging {
         return .page(Self.answer(hits: page.hits.map(Self.hit), next: next, coverage: Self.report(page.coverage), work: page.work))
     }
 
+    /// Today's engine cannot count.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }
+
     /// Today's engine has no snapshot of its own.
     static let snapshot = MessagePageMoment(file: [], mark: 0)
 

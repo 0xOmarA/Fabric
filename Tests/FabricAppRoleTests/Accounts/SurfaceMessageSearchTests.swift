@@ -69,4 +69,10 @@ struct SupersedingSearch: SearchFileSearch, MessageSearchPaging {
 
     /// Superseded.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome { .superseded }
+
+    /// None.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }
+
+    /// None.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText] { [] }
 }
