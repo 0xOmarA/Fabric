@@ -78,6 +78,44 @@ struct ContactFindMeCompositionTests {
         #expect(terms.asked == 0)
     }
 
+    /// Resend on the add sheet, which the person closes before the server answers, and Add Email Address… opened again:
+    /// the late answer changes nothing on the new sheet, which still asks for an address. Before, it replaced the new
+    /// sheet with the closed one's "Check Your Email" for the old address.
+    @Test func aResendAnsweredAfterItsSheetClosedChangesNothingOnTheNextSheet() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let requestToken = "/_matrix/client/v3/account/3pid/email/requestToken"
+        transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 200, body: #"{"threepids":[]}"#)
+        transport.answer(.post, requestToken, status: 200, body: #"{"sid":"hs-sid-1"}"#)
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let form = try #require(panes.accountModels(key)?.form)
+        await open.scene.settle { form.facts.contacts == .listed([]) && form.facts.addsContacts }
+        form.perform(.addContact(.email))
+        form.perform(.submitContact(.email("ava@example.org")))
+        await open.scene.settle { form.contactSheet == .confirming(.email, address: "ava@example.org", problem: nil) }
+        transport.hold(.post, requestToken)
+        form.perform(.resendContact)
+        await open.scene.settle { transport.count(.post, requestToken) == 2 }
+        form.perform(.closeContactSheet)
+        form.perform(.addContact(.email))
+        let reopened = form.contactSheet
+
+        // Act
+        transport.answerOnce(.post, requestToken, status: 200, body: #"{"sid":"hs-sid-2"}"#)
+        _ = await open.scene.rest()
+        let shown = form.contactSheet
+        await open.close()
+
+        // Assert
+        #expect(reopened == .entering(.email, problem: nil))
+        #expect(shown == .entering(.email, problem: nil))
+    }
+
     /// The email and phone card's Add Email Address… through the window's form (3.24.2's
     /// `emailAndPhoneAddByLinkAndCodeThroughTheWindow`): the pull-down is drawn under the empty card and enabled; Continue asks the homeserver to
     /// validate the typed address (`send_attempt` 1), a server that confirms it by its own link shows "Check Your Email",

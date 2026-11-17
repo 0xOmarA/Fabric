@@ -346,6 +346,39 @@ struct AccountSecurityCompositionTests {
         #expect(bodies.first?["erase"] == nil)
     }
 
+    /// Cancel Request on a departure's outcome whose answer comes after the person closed the sheet: the sheet stays
+    /// closed. Before, the answer opened the closed sheet again, or replaced another departure's sheet opened meanwhile.
+    @Test func aCancelRequestAnsweredAfterItsSheetClosedOpensNothing() async throws {
+        // Arrange
+        let open = try await Self.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let key = open.account.key
+        open.window.openSettings(.account(key, tab: .accountInformation))
+        let panes = try #require(open.window.settings?.panes)
+        _ = panes.view(for: .account(key, tab: .accountInformation))
+        let models = try #require(panes.accountModels(key))
+        let form = models.form
+        let held = HeldFirstPass()
+        models.departureCancelRead = { await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        form.showDepartureSheet(.outcome(.deactivate, ["The request stays."], cancelRequest: true))
+        form.perform(.cancelDepartureRequest)
+        await open.scene.settle { held.gate.waiting == 1 }
+        form.perform(.closeDepartureSheet)
+        let closed = form.departureSheet
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let shown = form.departureSheet
+        await open.close()
+
+        // Assert
+        #expect(closed == nil)
+        #expect(shown == nil)
+    }
+
     /// A window over one account whose scripted homeserver answers its server facts as `facts` from before the window
     /// opens, so the owner's facts job and every policy read see the same answers. With `identityServer`, the store holds
     /// that `m.identity_server` content (a JSON object) as an earlier sync delivered it: the account's identity server

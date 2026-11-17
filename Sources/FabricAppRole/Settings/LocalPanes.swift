@@ -36,6 +36,12 @@ package final class SettingsAccountModels {
     private var formFailures = 0
     /// The validation of the address the add sheet is adding, once the server opened one.
     private var pendingContact: ContactValidation?
+    /// The add sheets opened, a close counting as the end of one: the answer to a request of an earlier sheet (a Resend
+    /// or Verify on a sheet the person closed) changes nothing on a later sheet and opens nothing once it is closed.
+    private var contactSheets = 0
+    /// Runs once a departure's Cancel Request answered and before its sheet says so; nothing in the app. Tests hold the
+    /// answer here, as a slow store would, while the person closes the sheet or opens another.
+    package var departureCancelRead: @MainActor () async -> Void = {}
     /// Whether a guest's upgrade attempt runs now, as last read, which disables Remove Guest Account….
     private var upgradeRunning = false
     /// The form, once built.
@@ -626,9 +632,15 @@ package final class SettingsAccountModels {
                 return
             }
             let user = session.surface.account.userId.rawValue
+            let pressed = form.departureSheet
             tasks.spawn { [weak self] in
                 let cancellation = await settings.accountSecurity.cancelDeparture()
-                self?.form.showDepartureSheet(AccountSheetCopy.sheet(afterCancelling: cancellation, of: action, user: user, server: server, shown: shown))
+                await self?.departureCancelRead()
+                // Only on the sheet it was pressed on: one closed meanwhile stays closed, another departure's is kept.
+                guard let self, form.departureSheet == pressed else {
+                    return
+                }
+                form.showDepartureSheet(AccountSheetCopy.sheet(afterCancelling: cancellation, of: action, user: user, server: server, shown: shown))
             }
         case .closeDepartureSheet:
             switch form.departureSheet {
@@ -660,6 +672,7 @@ package final class SettingsAccountModels {
             askToRemoveContact(shown, server: server)
         case .addContact(let kind):
             pendingContact = nil
+            contactSheets += 1
             form.showContactSheet(.entering(kind, problem: nil))
         case .submitContact(let entry):
             submitContact(entry, server: server)
@@ -668,18 +681,20 @@ package final class SettingsAccountModels {
                 return
             }
             let shown = Self.shown(pending.address)
+            let number = contactSheets
             form.showContactSheet(.finishing(sheet.kind, address: shown))
             tasks.spawn { [weak self] in
                 let outcome = await settings.contacts.enterCode(typed, for: pending)
-                self?.codeEntered(outcome, kind: sheet.kind, shown: shown, server: server)
+                self?.codeEntered(outcome, kind: sheet.kind, shown: shown, server: server, sheet: number)
             }
         case .resendContact:
             guard let pending = pendingContact, let sheet = form.contactSheet else {
                 return
             }
+            let number = contactSheets
             tasks.spawn { [weak self] in
                 let start = await settings.contacts.resend(pending)
-                self?.started(start, kind: sheet.kind, shown: Self.shown(pending.address), server: server)
+                self?.started(start, kind: sheet.kind, shown: Self.shown(pending.address), server: server, sheet: number)
             }
         case .finishContact:
             guard let pending = pendingContact, let sheet = form.contactSheet else {
@@ -688,6 +703,7 @@ package final class SettingsAccountModels {
             finishContact(pending, kind: sheet.kind, server: server)
         case .closeContactSheet:
             pendingContact = nil
+            contactSheets += 1
             form.showContactSheet(nil)
         }
     }
@@ -834,16 +850,18 @@ package final class SettingsAccountModels {
             }
         }
         form.showContactSheet(.sending(kind))
+        let number = contactSheets
         tasks.spawn { [weak self] in
             let start = await settings.contacts.add(address)
-            self?.started(start, kind: kind, shown: Self.shown(address), server: server)
+            self?.started(start, kind: kind, shown: Self.shown(address), server: server, sheet: number)
         }
     }
 
-    /// The page after a validation request: the code page, the confirmation page, or the first page with why it was
-    /// refused; an account page opened instead closes the sheet.
-    private func started(_ start: ContactStart, kind: ContactKind, shown: String, server: String) {
-        guard form.contactSheet != nil else {
+    /// The page after a validation request of the add sheet numbered `sheet`: the code page, the confirmation page, or
+    /// the first page with why it was refused; an account page opened instead closes the sheet. An answer for a sheet
+    /// that was closed since changes nothing.
+    private func started(_ start: ContactStart, kind: ContactKind, shown: String, server: String, sheet: Int) {
+        guard contactSheets == sheet, form.contactSheet != nil else {
             return
         }
         switch start {
@@ -863,9 +881,10 @@ package final class SettingsAccountModels {
         }
     }
 
-    /// The code page's Verify answered: a validated code adds the address; otherwise the code page says why.
-    private func codeEntered(_ outcome: ContactCodeOutcome, kind: ContactKind, shown: String, server: String) {
-        guard let pending = pendingContact, form.contactSheet != nil else {
+    /// The code page's Verify of the add sheet numbered `sheet` answered: a validated code adds the address; otherwise
+    /// the code page says why. An answer for a sheet that was closed since changes nothing.
+    private func codeEntered(_ outcome: ContactCodeOutcome, kind: ContactKind, shown: String, server: String, sheet: Int) {
+        guard contactSheets == sheet, let pending = pendingContact, form.contactSheet != nil else {
             return
         }
         let problem: String
@@ -893,10 +912,11 @@ package final class SettingsAccountModels {
         let settings = session.settings
         let shown = Self.shown(pending.address)
         let codePage = if case .enterCode = form.contactSheet { true } else { false }
+        let number = contactSheets
         form.showContactSheet(.finishing(kind, address: shown))
         tasks.spawn { [weak self] in
             let outcome = await settings.contacts.finishAdding(pending)
-            guard let self, form.contactSheet != nil else {
+            guard let self, contactSheets == number, form.contactSheet != nil else {
                 return
             }
             let problem: String?
