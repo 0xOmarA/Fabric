@@ -71,6 +71,12 @@ struct OperationLocalSteps {
                 if kind == .replacedKeysHeld {
                     entered = try OperationChecks.enteringReplacedKeysHeld(payload, in: txn)
                 }
+                if OperationChecks.reads(of: kind).contains(.ownKeys) {
+                    // The own list's generation before the read leaves: an answer applied later by the device-list
+                    // query is newer than this read's, which then is not stored over it (`OwnKeysRecording`).
+                    let generation = try OwnKeysRecording.generation(of: context.device.user, in: txn)
+                    entered = entered.updatingFacts { $0.ownListGeneration = generation }
+                }
                 return .next(first.step, entered.at(.reading(CheckProgress(results: []))))
             case .patches(let group, _, _):
                 let material = try IdentityJournal.material(of: payload.operation, in: txn)
