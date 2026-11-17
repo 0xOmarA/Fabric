@@ -99,6 +99,9 @@ package final class MediaViewerView: NSView {
     package let fitButton = MediaViewerView.plainButton(.arrowUpLeftAndArrowDownRight, MediaStrings.viewerActualSize)
     /// Zoom In.
     package let zoomInButton = MediaViewerView.plainButton(.plusMagnifyingglass, MediaStrings.viewerZoomIn)
+    /// Play over an animated picture that Reduce Motion keeps still: a 24 pt `mediaDim` circle with `play.fill` in
+    /// white, 6 pt inside the picture's bottom trailing corner, as C42 draws it inline; it plays the picture once.
+    package let playButton = MediaViewerPlayButton()
     /// The loading bar along the picture's bottom edge.
     package let progressBar = MediaViewerProgressBar()
     /// The indicator while there is nothing to show yet.
@@ -189,6 +192,8 @@ package final class MediaViewerView: NSView {
         nextButton.isHidden = !hasNext
         copyButton.isHidden = item.kind != .image
         showsOriginal = false
+        playButton.isHidden = true
+        picture.imageView.animates = true
         let size = Self.pictureSize(item: item, preview: preview)
         if let preview, let size {
             picture.show(NSImage(cgImage: preview, size: size), size: size, keepingScale: false)
@@ -212,13 +217,18 @@ package final class MediaViewerView: NSView {
     }
 
     /// Shows the original `image` of the shown picture in place of its preview, in one crossfade, keeping the zoom.
-    package func showOriginal(_ image: NSImage) {
+    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
         guard let item else {
             return
         }
         let size = item.declaredSize?.cgSize ?? image.size
         let wasShowing = showsPicture
         picture.show(image, size: size, keepingScale: wasShowing)
+        // An animated picture plays whatever the autoplay setting, since the person opened it; with Reduce Motion it shows
+        // its first frame and Play, which plays it once (C71, C42).
+        let still = reducesMotion && Self.isAnimated(image)
+        picture.imageView.animates = !still
+        playButton.isHidden = !still
         if wasShowing, let layer = picture.imageView.layer {
             let fade = CATransition()
             fade.type = .fade
@@ -276,6 +286,22 @@ package final class MediaViewerView: NSView {
         retry.isHidden = hidden
     }
 
+    /// Whether `image` has more than one frame.
+    static func isAnimated(_ image: NSImage) -> Bool {
+        image.representations.contains { rep in
+            ((rep as? NSBitmapImageRep)?.value(forProperty: .frameCount) as? Int ?? 1) > 1
+        }
+    }
+
+    /// Play: the still animated picture plays once and Play goes.
+    package func playOnce() {
+        for rep in picture.imageView.image?.representations ?? [] {
+            (rep as? NSBitmapImageRep)?.setProperty(.loopCount, withValue: 1)
+        }
+        picture.imageView.animates = true
+        playButton.isHidden = true
+    }
+
     /// The size the picture is laid out at: the original's declared size, else the preview's own.
     static func pictureSize(item: MediaViewerItem, preview: CGImage?) -> CGSize? {
         if let declared = item.declaredSize {
@@ -329,6 +355,8 @@ package final class MediaViewerView: NSView {
 
         let shown = shownPictureFrame()
         failureDim.frame = shown
+        playButton.frame = CGRect(x: shown.maxX - 6 - MediaViewerPlayButton.side, y: shown.maxY - 6 - MediaViewerPlayButton.side,
+                                  width: MediaViewerPlayButton.side, height: MediaViewerPlayButton.side)
         progressBar.frame = CGRect(x: shown.minX, y: shown.maxY - Self.barHeight, width: shown.width, height: Self.barHeight)
         spinner.frame = CGRect(x: area.midX - 16, y: area.midY - 16, width: 32, height: 32)
         let failureWidth = min(420, area.width)
@@ -464,6 +492,10 @@ package final class MediaViewerView: NSView {
         spinner.setAccessibilityLabel(MediaStrings.viewerLoading)
         progressBar.setAccessibilityLabel(MediaStrings.viewerLoading)
         addSubview(picture)
+        playButton.isHidden = true
+        playButton.target = self
+        playButton.action = #selector(playClicked(_:))
+        addSubview(playButton)
         addSubview(progressBar)
         addSubview(spinner)
         addSubview(paging)
@@ -496,6 +528,11 @@ package final class MediaViewerView: NSView {
             addSubview(view)
         }
         setFailureHidden(true)
+    }
+
+    /// Play was clicked.
+    @objc private func playClicked(_ sender: NSButton) {
+        playOnce()
     }
 
     /// A control was clicked.
@@ -611,6 +648,45 @@ package final class MediaViewerProgressBar: NSView {
         switch progress {
         case .waiting, .downloading(.none): true
         case .downloading(.some), .finishing: false
+        }
+    }
+}
+
+/// The viewer's Play (C71): a 24 pt `mediaDim` circle with `play.fill` in white, as C42's inline Play.
+@MainActor
+package final class MediaViewerPlayButton: KeyStopButton {
+    /// The circle's side.
+    static let side: CGFloat = 24
+
+    /// A Play circle.
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = Self.side / 2
+        image = FabricSymbol.image(SymbolUse(.playFill, 11))
+        imagePosition = .imageOnly
+        title = ""
+        contentTintColor = .white
+        toolTip = MediaStrings.viewerPlay
+        setVoiceOverLabel(MediaStrings.viewerPlay)
+    }
+
+    /// Built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The circle's fill.
+    override package var wantsUpdateLayer: Bool {
+        true
+    }
+
+    /// Fills the circle with `mediaDim`.
+    override package func updateLayer() {
+        super.updateLayer()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = FabricColor.color(.mediaDim).cgColor
         }
     }
 }

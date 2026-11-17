@@ -30,6 +30,8 @@ package protocol MediaViewerSource: AnyObject {
     /// Whether this process may play through the Mac's speakers at all: only the shipping app (`SystemDeviceGate`); a test
     /// process or a suite bundle never does, so its videos stay paused.
     var speakersAllowed: Bool { get }
+    /// Whether Reduce Motion is on, so an animated picture shows its first frame with Play (C71, as C42 inline).
+    var reducesMotion: Bool { get }
 }
 
 extension MediaViewerSource {
@@ -46,6 +48,11 @@ extension MediaViewerSource {
     /// The process's standing: the shipping app only.
     package var speakersAllowed: Bool {
         SystemDeviceGate.standing(of: .main) == .allowed
+    }
+
+    /// The system's Reduce Motion setting now.
+    package var reducesMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 }
 
@@ -365,7 +372,7 @@ package final class MediaViewer {
                     view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
                     return
                 }
-                view.showOriginal(image)
+                view.showOriginal(image, reducesMotion: source?.reducesMotion ?? false)
             case .video:
                 guard let url = file.url else {
                     file.close()

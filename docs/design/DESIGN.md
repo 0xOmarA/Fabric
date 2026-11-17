@@ -7851,8 +7851,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
 - Picture: centred in the area below the header and above the zoom capsule's band (60 pt), with 72 pt at each side
   for the arrows. Fitted: the picture at its actual size (one image pixel per point, as Slack and the browser show it)
   or smaller to fit the area, never enlarged past its actual size. Not rounded and no edge. Animated images play
-  whatever the autoplay setting, since the user opened them (3.26.2); with Reduce Motion they still play, once,
-  and stop on the last frame with the 24 pt play circle of [C42].
+  whatever the autoplay setting, since the user opened them (3.26.2); with Reduce Motion they show their first frame with the 24 pt play circle of [C42] 6 pt inside the picture's
+  bottom trailing corner (VoiceOver: "Play"), and the circle plays the picture once.
 - Zoom (images only): pinch; ⌘+ and ⌘− step through 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600 and 800
   percent of actual size, taking the next step past the current scale; ⌘0 Actual Size; ⌘9 Zoom to Fit; a double
   click switches between fitted and actual size about the clicked point, and where those are the same (a picture

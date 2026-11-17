@@ -10,7 +10,9 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricAPI
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 
 @testable import FabricPresentation
 
@@ -291,7 +293,57 @@ struct InWindowMediaViewerTests {
         #expect(picture.hasPrefix("picture-1.png") && picture.contains(L10n.mediaViewerPosition(position: 2, count: 2)))
     }
 
+    // MARK: Animated pictures
+
+    /// An animated picture plays when its original arrives; with Reduce Motion it shows its first frame and Play, and
+    /// Play plays it once; a still picture never shows Play.
+    @Test func reduceMotionKeepsAnAnimatedPictureStillUntilPlay() async throws {
+        // Arrange
+        let stage = try Stage()
+        var results: [String: (animates: Bool, play: Bool)] = [:]
+
+        // Act
+        for (name, reduced, animated) in [("full", false, true), ("reduced", true, true), ("still", true, false)] {
+            let source = ScriptedViewerSource(preview: nil)
+            source.reducesMotion = reduced
+            let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+            let arrivals = Self.arrivals(of: viewer)
+            await source.asked.until(1)
+            source.answer(.success(animated ? try Self.gif() : try Self.file(png: 40)))
+            await arrivals.until(1)
+            results[name] = (viewer.view.picture.imageView.animates, !viewer.view.playButton.isHidden)
+            if name == "reduced" {
+                viewer.view.playButton.performClick(nil)
+                let rep = viewer.view.picture.imageView.image?.representations.first as? NSBitmapImageRep
+                results["played"] = (viewer.view.picture.imageView.animates && rep?.value(forProperty: .loopCount) as? Int == 1,
+                                     !viewer.view.playButton.isHidden)
+            }
+            viewer.close()
+        }
+
+        // Assert
+        #expect(results["full"].map { $0.animates && !$0.play } == true)
+        #expect(results["reduced"].map { !$0.animates && $0.play } == true)
+        #expect(results["played"].map { $0.animates && !$0.play } == true)
+        #expect(results["still"].map { !$0.play } == true)
+    }
+
     // MARK: Fixtures
+
+    /// A cache file holding a two-frame GIF.
+    static func gif() throws -> OpenedFile {
+        let url = try TestScratch.newFolder(named: "animated").appending(path: "wave.gif")
+        let frames = try [0.3, 0.7].map { grey in
+            let rect = CGRect(x: 0, y: 0, width: 40, height: 40)
+            return try #require(CIContext().createCGImage(CIImage(color: CIColor(red: grey, green: grey, blue: grey)).cropped(to: rect), from: rect))
+        }
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, frames.count, nil))
+        for frame in frames {
+            CGImageDestinationAddImage(destination, frame, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.1]] as CFDictionary)
+        }
+        #expect(CGImageDestinationFinalize(destination))
+        return OpenedFile(kind: .image, title: "wave.gif", plaintext: .cacheFile(url))
+    }
 
     /// A window with a text field that has the keyboard.
     @MainActor
@@ -452,6 +504,9 @@ final class ScriptedViewerSource: MediaViewerSource {
         players.append(player)
         return player
     }
+
+    /// Whether the test's Reduce Motion is on.
+    var reducesMotion = false
 
     /// The test plays as the shipping app would; its players record and play nothing, so nothing reaches the speakers.
     var speakersAllowed: Bool {
