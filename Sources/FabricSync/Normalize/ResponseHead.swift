@@ -71,7 +71,7 @@ package struct ResponseHead: Sendable {
             nextBatch: nextBatch, toDevice: ToDeviceEvents(sources: collector.toDevice, count: collector.toDevice.reduce(0) { $0 + $1.count }),
             keyMetadata: KeyMetadata(
                 deviceLists: collector.deviceLists, oneTimeKeyCounts: collector.oneTimeKeyCounts,
-                unusedFallbackKeyTypes: collector.fallbackKeyTypes),
+                unusedFallbackKeyTypes: collector.fallbackKeyTypes, membershipEventUsers: collector.membershipEventUsers),
             accountData: Self.pushRulesFirst(collector.accountData), presence: collector.presence, defects: collector.defects)
     }
 
@@ -135,6 +135,8 @@ private struct HeadCollector {
     var fallbackKeyTypes: Knowledge<[String]> = .unknown(.notReportedByServer)
     /// Unreadable sections.
     var defects: [HeadDefect] = []
+    /// The users the joined rooms' timeline membership events are about.
+    var membershipEventUsers: Set<UserId> = []
 
     /// Takes one section.
     mutating func take(_ section: SyncSectionView) {
@@ -147,7 +149,11 @@ private struct HeadCollector {
         case .oneTimeKeyCounts(let counts): oneTimeKeyCounts = .known(counts)
         case .unusedFallbackKeyTypes(let types): fallbackKeyTypes = .known(types)
         case .malformed(let path, _, let error): defects.append(HeadDefect(path: path, error: error))
-        case .room, .unknown: break
+        case .room(let room):
+            if case .joined(let joined) = room.body {
+                membershipEventUsers.formUnion(KeyMetadata.membershipEventUsers(of: joined.timeline.events))
+            }
+        case .unknown: break
         }
     }
 }

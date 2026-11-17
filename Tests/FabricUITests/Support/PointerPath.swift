@@ -104,6 +104,26 @@ final class PointerPath {
         }
     }
 
+    /// The events of a scroll under a still pointer as the owner saw AppKit send them (report of 2026-11-16): each area
+    /// that comes under the pointer gets `mouseEntered`, and an area the rows carried away gets no `mouseExited`, since
+    /// AppKit drops the inside state of an area a view replaces in `updateTrackingAreas` while the visible rect changes.
+    /// A look that waits for its exit keeps it; only a look that follows the pointer itself goes.
+    func scrolled() {
+        guard let point = location else {
+            return
+        }
+        let areas = trackedAreas()
+        let now = Set(areas.filter { $0.enterExit && $0.rect.contains(point) }.map(\.key))
+        let entered = areas.filter { $0.enterExit && !inside.contains($0.key) && now.contains($0.key) }
+        inside = now
+        for area in entered {
+            if let event = event(at: point) {
+                area.owner.mouseEntered(with: event)
+            }
+        }
+        window.layoutIfNeeded()
+    }
+
     /// The deepest view the window hits at `point` (window coordinates), as a click there reaches it.
     func view(at point: CGPoint) -> NSView? {
         guard let content = window.contentView else {

@@ -529,6 +529,7 @@ says the same).
 | `Sources/FabricSQLite/SQLiteConnection.swift` | SQLite's C API takes and returns raw pointers and opaque handles: the connection's `sqlite3*` handle, its open, scripts, prepares, hooks and result-code mapping. | The `sqlite3*` handle belongs to this connection alone, which is not `Sendable` and runs on its store actor's serial queue, so no two threads use it; `lifecycle` closes it once, after `close()` has finalized every statement prepared on it, and every call after that fails as `misuse` instead of touching the freed handle. |
 | `Sources/FabricSQLite/SQLiteStatement.swift` | SQLite's C API: a prepared `sqlite3_stmt*`, its typed binding, steps and column reads through pointers. | The `sqlite3_stmt*` lives from its prepare until `finalize()`, which runs once and before its connection closes; text and blob columns are copied into Swift values before the next step, and bound text and blobs are passed as `SQLITE_TRANSIENT`, so SQLite copies them before the bind returns. |
 | `Sources/FabricSQLite/SQLiteTestVFS.swift` | The test VFS implements `sqlite3_vfs` and `sqlite3_io_methods` as C callbacks over the unix VFS, lays its context and the wrapped unix file out in the memory SQLite allocates for each file, and reads the loaded image list (`_dyld_get_image_name`) to tell a test process (CR-W13-31). | Each open file's shim context and wrapped unix file lie in the `szOsFile` bytes SQLite allocates for that file, which registration sizes as the shim's header plus the unix VFS's own `szOsFile`, and every callback reaches them only through the `sqlite3_file` SQLite passes for that file. |
+| `Sources/FabricSQLite/FTS5Bridge.swift` | FTS5's extension API is C only: the search file's tokenizer `fabric` (`fts5_tokenizer` callbacks over the column text's bytes) and auxiliary function `fabric_instances` (`Fts5ExtensionApi.xInstCount`/`xInst`), registered per connection through the `fts5_api` pointer `SELECT fts5(?1)` hands back via `sqlite3_bind_pointer` (search engine options 4.5). | Every pointer FTS5 hands a callback is used only inside that callback; the tokenizer reads at most `nText` bytes of `pText` and gives `xToken` sub-ranges of that same buffer; the function's result is built in a Swift array and handed to SQLite as `SQLITE_TRANSIENT`; the `fts5_api` pointer is used only during registration, whose tokenizer table and names FTS5 copies; the tokenizer instance FTS5 hands back is a constant never dereferenced. |
 | `Sources/FabricStore/Isolation/StoreExecutors.swift` | Custom serial executors for the writer and reader actors (`asUnownedSerialExecutor()`, F13), so blocking SQLite calls never occupy the cooperative pool. | An `UnownedSerialExecutor` does not keep its queue alive, so each store actor holds its `StoreQueue` in a stored constant for its whole life, and the queue holds its dispatch queue. |
 | `Sources/FabricCrypto/Primitives/CommonCryptoShim.swift` | AES-CBC, AES-CTR and PBKDF2 take raw pointers. | Every pointer comes from `withUnsafeBytes` of a Swift array and goes to CommonCrypto with that array's own count, every output array is allocated at the full size the call may write before it runs, and no pointer outlives its closure. |
 | `Sources/FabricCrypto/Primitives/SharedSecretBytes.swift` | CryptoKit `SharedSecret` exposes bytes only through `withUnsafeBytes` (Olm's triple Diffie-Hellman). | The bytes are copied out inside the closure, so the buffer CryptoKit lends never outlives it. |
@@ -1920,7 +1921,13 @@ reading the delivered list (PN 1.8.3, 1.9).
 | Display and diagnostics | `Date`, only in FabricPresentation, FabricUI and log export (lint L4). |
 
 Persisted state never contains a local clock instant: only `ServerInstant`
-values (homeserver clock) and counts. Retry state persists attempt counts and
+values (homeserver clock) and counts. One exception, decided by the lead on
+2026-11-16 for search's frecency (spec R7, R12): the local times this Mac's own
+clock gives when the person opens a conversation or a person, at most the last
+ten per conversation and per person, stored only inside the sealed search file
+(`use_conversation.openings`, `use_person.openings`, DC 3.6), never sent
+anywhere, deleted at sign-out and when the person clears recent searches; they
+only rank results, never decide a deadline or a retry. Retry state persists attempt counts and
 the last failure class; a restarted engine recomputes delays from its own
 clock. Every clock is injected through `TimeSource` from the composition
 root that chose it, and no component has a default clock (lint L18: no
@@ -2626,7 +2633,14 @@ package enum ParkReason: Sendable, Hashable {
     /// user chooses Send Now (a reopen, which starts a new hour) or Delete (a cancel, under the transmission marker's
     /// rule). The engine gates every remote step of a bounded intent that comes out of a wait (its first look, the path
     /// returning, a retry's backoff ending), never a step that follows its own progress, and holds an intent that waits
-    /// for the path with a timer when the rest of its bound has run.
+    /// for the path with a timer when the rest of its bound has run. Kinds bounded so: room sends and redactions,
+    /// membership, room creation, room state and picture, room administration, and edits of a room's state documents (by lane key,
+    /// `IntentKind.connectivityBound(onKey:)`); not profile edits or the profile picture yet, whose lane
+    /// (`accountSecurity`) a held head would block for every later security operation with no line to show it. An
+    /// intent whose hour passed while the engine knew the connection to work (it waited behind a held one, a slow
+    /// server) is not held. A typing notice has a `drop` bound instead (`ConnectivityBound.drop`, 5 s): dropped, never
+    /// held, once its newest state is older or was made before the engine started, unless its kind keeps it
+    /// (`IntentKind.staleDisposal`: a stop is kept).
     case noConnection
 }
 

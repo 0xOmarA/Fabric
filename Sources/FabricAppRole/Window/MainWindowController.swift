@@ -545,6 +545,12 @@ package final class MainWindowController: NSWindowController {
         pane.sendUnencrypted = { [weak self] transaction, timeline in
             self?.sendUnencrypted(transaction, in: timeline)
         }
+        pane.retryHeldAct = { [weak self] intent, timeline in
+            self?.heldAct(intent, in: timeline, .tryAgain)
+        }
+        pane.dropHeldAct = { [weak self] intent, timeline in
+            self?.heldAct(intent, in: timeline, .drop)
+        }
         pane.discardOutgoing = { [weak self] transaction, timeline in
             self?.discardOutgoing(transaction, in: timeline)
         }
@@ -689,6 +695,12 @@ package final class MainWindowController: NSWindowController {
             toolbar.apply(.shown)
         }
         followCallCapability(of: session)
+        session.list.heldStrip.onOpen = { [weak self, weak session] index in
+            guard let self, let session, self.session === session, session.heldConversations.indices.contains(index) else {
+                return
+            }
+            self.openHeldConversation(session.heldConversations[index], in: session)
+        }
         session.callPeerChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
