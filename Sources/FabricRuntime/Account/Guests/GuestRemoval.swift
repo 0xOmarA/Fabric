@@ -64,6 +64,9 @@ package struct GuestRemoval: Sendable {
             switch await resolveReplacingCreation(of: guest) {
             case .finished(let replacing): return .upgradeFinished(replacing)
             case .goOn: leaves = []
+            case .unread(let failure):
+                Log.identity.error("a guest's removal could not read the registry for a creation replacing it: \(cases: failure)")
+                return .failed(.registry(failure))
             }
         case .active:
             leaves = leaveConversations ? await rooms(of: guest) : []
@@ -102,16 +105,22 @@ package struct GuestRemoval: Sendable {
         }
     }
 
-    /// Resolves a `creating` row that replaces `guest` (EI 1.9's rule; never an `active` one).
+    /// Resolves a `creating` row that replaces `guest` (EI 1.9's rule; never an `active` one); a registry that cannot
+    /// be read resolves nothing and stops the removal, since a creation replacing the guest may be there unseen.
     private func resolveReplacingCreation(of guest: AccountKey) async -> ReplacingResolution {
-        guard let rows = try? await environment.registry.accounts(),
-            let replacing = rows.first(where: { row in
-                guard case .creating = row.stage else {
-                    return false
-                }
-                return row.replaces == .replacing(guest)
-            })
-        else {
+        let rows: [RegisteredAccount]
+        do throws(RegistryFailure) {
+            rows = try await environment.registry.accounts()
+        } catch {
+            return .unread(error)
+        }
+        let creating = rows.first { row in
+            guard case .creating = row.stage else {
+                return false
+            }
+            return row.replaces == .replacing(guest)
+        }
+        guard let replacing = creating else {
             return .goOn
         }
         switch await environment.creationRecovery.resolve(replacing.key) {
@@ -185,4 +194,6 @@ private enum ReplacingResolution {
     case finished(AccountKey)
     /// The removal goes on.
     case goOn
+    /// The registry could not be read: the removal stops, saying so.
+    case unread(RegistryFailure)
 }

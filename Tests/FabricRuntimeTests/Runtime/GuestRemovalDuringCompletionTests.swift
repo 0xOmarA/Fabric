@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricRuntime
+import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
 import Testing
@@ -47,6 +48,33 @@ struct GuestRemovalDuringCompletionTests {
         #expect(rows.first { $0.key == created }?.stage == .active)
         #expect(rows.first { $0.key == created }?.replaces == .replacing(guest))
         #expect(rows.first { $0.key == guest }?.stage == .retired(.replacedAtUpgrade))
+    }
+
+    /// A guest whose upgrade was interrupted is removed while the registry cannot be read for a creation replacing it:
+    /// the removal stops and says the registry failed, and the guest stays as it was. Before, the failed read counted as
+    /// "no replacing creation" and the guest's logout began, though a creation replacing it might have been there.
+    @Test
+    func aGuestRemovalThatCannotReadTheRegistryForAReplacingCreationStops() async throws {
+        // Arrange
+        let unit = try await RuntimeUnit.make(time: ManualTimeSource().timeSource)
+        let creation = AccountCreation(stores: AppStoreCreation(environment: unit.environment), recovery: unit.environment.creationRecovery)
+        let guest = try await creation.create(for: .guest(try Self.guestSession(), .serverDefault))
+        guard case .found(let row) = try await unit.registry.account(guest) else {
+            Issue.record("the guest's row is missing")
+            return
+        }
+        _ = try await unit.registry.transition(guest, from: row.sequence, to: .softLoggedOut(.upgradeInterrupted))
+        let removal = try unit.processRuntime().guestRemoval()
+        let failure = RegistryFailure.store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the registry could not be read")))
+
+        // Act
+        await unit.registry.failReads([nil, failure])
+        let removed = await removal.remove(guest, consent: DestructiveConsent(confirming: .account(guest)), leaveConversations: false)
+        let stage = try await unit.registry.accounts().first { $0.key == guest }?.stage
+
+        // Assert
+        #expect(removed == .failed(.registry(failure)))
+        #expect(stage == .softLoggedOut(.upgradeInterrupted))
     }
 
     /// The homeserver both sessions name.
