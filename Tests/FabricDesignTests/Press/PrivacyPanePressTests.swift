@@ -16,12 +16,12 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PrivacyPanePressTests {
-    /// A recovery key "shown only now" in the encryption card's strip stays until Done (third audit SE2): pressing Back
-    /// up message keys right under it starts nothing and leaves the key on screen; after Done the same press asks to
-    /// turn backup off. Each window is built over the models as they stand, so what it shows is their state (hosted
+    /// A recovery key "shown only now" in the encryption card's strip stays until the person leaves it (third audit SE2):
+    /// pressing Back up message keys right under it starts nothing and leaves the key on screen; after Later (the strip's
+    /// way out short of confirming the key, which this Mac keeps) the same press asks to turn backup off. Each window is built over the models as they stand, so what it shows is their state (hosted
     /// SwiftUI updates on a run-loop turn the test never takes); a checkbox row's press reports false though its action
     /// ran, so the model's state is the oracle of that press.
-    @Test func aShownRecoveryKeySurvivesAPressOfTheCardUntilDone() async throws {
+    @Test func aShownRecoveryKeySurvivesAPressOfTheCardUntilLater() async throws {
         // Arrange
         DrawnTextReader.enable()
         let gateway = KeyMakingGateway()
@@ -42,14 +42,14 @@ struct PrivacyPanePressTests {
         let stateAfterPress = actions.state
         let afterPress = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)
         let keyAfterPress = afterPress.shows(KeyMakingGateway.key)
-        let pressedDone = afterPress.press(SecurityCopy.done)
+        let pressedLater = afterPress.press(SecurityCopy.later)
         afterPress.close()
-        let afterDone = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)
-        let keyAfterDone = afterDone.shows(KeyMakingGateway.key)
-        _ = afterDone.press(PrivacyCopy.backUpKeys)
+        let afterLater = SettingsPressWindow(account: Self.account, pane: .privacyAndSecurity, rows: rows)
+        let keyAfterLater = afterLater.shows(KeyMakingGateway.key)
+        _ = afterLater.press(PrivacyCopy.backUpKeys)
         await actions.settled()
-        let stateAfterDone = actions.state
-        afterDone.close()
+        let stateAfterLater = actions.state
+        afterLater.close()
 
         // Assert
         #expect(keyBefore, "the window shows \(shown.labels())")
@@ -59,9 +59,9 @@ struct PrivacyPanePressTests {
             return
         }
         #expect(gateway.actions == [.setUpRecovery(.randomKey)])
-        #expect(pressedDone)
-        #expect(!keyAfterDone)
-        #expect(stateAfterDone == .confirming(.disableBackup))
+        #expect(pressedLater, "the window shows \(afterPress.labels())")
+        #expect(!keyAfterLater)
+        #expect(stateAfterLater == .confirming(.disableBackup))
     }
 
     /// The account.
