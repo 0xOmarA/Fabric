@@ -369,7 +369,12 @@ def interim_approve(t: Row, app: kit.App, client: Recorded, scope: str) -> None:
     if scope != "Read Only":
         app.in_app_menu("role=AXPopUpButton;exact=Access", scope, "Access menu")
     press_text(t, app, "Allow")
-    t.wait("the client's next call to be answered", lambda: not client.call("list_accounts").get("is_error"), 60, interval=1.0)
+    # Approved means list_accounts succeeds and lists accounts, asked at the pace its answers allow (`ApprovalProbe`).
+    probe = mcp_client.ApprovalProbe(client)
+    try:
+        t.wait("the client's next list_accounts to succeed after Allow", probe.approved, 60, interval=0.5)
+    except Fail as failure:
+        raise Fail(f"{failure}; its answers: {probe.answers[-4:]}") from None
 
 
 def approve(t: Row, app: kit.App, client: Recorded, scope: str) -> None:

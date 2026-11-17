@@ -337,14 +337,23 @@ def k11(t: Row) -> None:
             (n for n in s["nodes"] if n["role"] == "AXButton" and mcp_client._label(n) == "Allow" and n.get("enabled")),
             None) if s else None)(mcp_client._sheet(app)), 15)
 
+        # Approved means the client's list_accounts SUCCEEDS and lists alice; a refusal, a rate_limited answer or any
+        # other error is not approved (a rate_limited answer once passed here for an approval). The probe asks no faster
+        # than every 1.5 s and never before the answer's retry_after_seconds, so it is never limited itself.
+        probe = mcp_client.ApprovalProbe(client, alice.user_id)
+
         def approved() -> Optional[str]:
-            answer = client.call("list_accounts", {})
-            return None if mcp_client.request_code(answer) else "the client's list_accounts was answered"
+            accounts = probe.approved()
+            return f"list_accounts succeeded: {probe.answers[-1]}" if accounts else None
 
         refused(t, app, f"path={allow_node['path']}", "Allow on the program's request", approved)
+        t.note(f"while the click was judged the client's list_accounts answered: {sorted(set(probe.answers))}")
         app.press(f"path={allow_node['path']}")
-        t.wait("the client's call to be answered after Allow was pressed", approved, 60)
-        t.note("Allow pressed through Accessibility: the program's next call was answered")
+        try:
+            t.wait("the client's list_accounts to succeed after Allow was pressed", approved, 60)
+        except Fail as failure:
+            raise Fail(f"{failure}; its answers: {probe.answers[-4:]}") from None
+        t.note(f"Allow pressed through Accessibility: the program's next call succeeded ({probe.answers[-1]})")
 
     parts.run("Send Report", report)
     parts.run("the Photo sheet's Save", photo_save)
