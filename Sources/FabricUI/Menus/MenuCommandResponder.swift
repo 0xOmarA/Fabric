@@ -134,6 +134,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func createSpace(_ sender: Any?) { run(.createSpace, sender) }
     /// File › Browse Public Rooms….
     @objc package func browsePublicRooms(_ sender: Any?) { run(.browsePublicRooms, sender) }
+    /// File › Open Link….
     @objc package func openLink(_ sender: Any?) { run(.openLink, sender) }
     /// Edit › Find › Search.
     @objc package func searchConversations(_ sender: Any?) { run(.searchConversations, sender) }

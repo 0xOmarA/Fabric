@@ -6,7 +6,6 @@ internal import FabricStrings
 /// The words the search surfaces show (DESIGN.md 3.6), from the strings, so the card, the panel and their checks read
 /// the same text.
 nonisolated package enum SearchWords {
-    /// The tab's label.
     /// The words of the row that opens a pasted link: "Go to message", "Go to conversation", "Go to profile".
     package static func goTo(_ link: PastedLink) -> String {
         switch link {
@@ -16,6 +15,7 @@ nonisolated package enum SearchWords {
         }
     }
 
+    /// The tab's label.
     package static func tab(_ tab: SearchTab) -> String {
         switch tab {
         case .all: L10n.searchTabAll()
