@@ -313,6 +313,8 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            // A recovery key copied in the last minute and a half goes with Fabric (`SecretCopies`).
+            window?.secretCopies.clearAll()
             signIn?.authenticator.closeSession()
             sessionParts?.reauthentication.authenticator.closeSession()
             await window?.session?.composing.stopAll()
