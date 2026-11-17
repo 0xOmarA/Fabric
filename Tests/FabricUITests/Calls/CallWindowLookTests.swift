@@ -175,7 +175,7 @@ struct CallWindowLookTests {
         // Arrange
         let video = CallFacts.test(.incoming, session: nil)
         let voice = CallFacts.test(.incoming, media: .voice, session: nil)
-        let face = AvatarContent.defaultAvatar(userID: "@alice:example.org")
+        let face = AvatarContent.person("@alice:example.org")
 
         // Act
         let mirrors = [
@@ -212,7 +212,7 @@ struct CallWindowLookTests {
     @Test func ringMirrorSentenceHangsPastTheAvatar() throws {
         // Arrange
         let voice = CallFacts.test(.incoming, media: .voice, session: nil)
-        let face = AvatarContent.defaultAvatar(userID: "@ben:example.org")
+        let face = AvatarContent.person("@ben:example.org")
         let mirror = RingMirrorPanel(content: RingMirrorContent(voice), name: UserText("Ben Ortiz"), face: face) { _ in }.row
         mirror.layoutSubtreeIfNeeded()
         let storage = NSTextStorage(attributedString: mirror.sentence.attributedStringValue)
@@ -239,7 +239,7 @@ struct CallWindowLookTests {
     @Test func dockedBarDrawsSlacksPopOut() {
         // Arrange
         let bar = CallCapsuleView(
-            name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), duration: "1:02") { _ in }
+            name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
 
         // Act
         let ink = GlyphInk.size(of: bar.showWindowButton.image)
