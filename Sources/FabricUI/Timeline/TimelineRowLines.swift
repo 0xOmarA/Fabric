@@ -450,10 +450,21 @@ nonisolated package enum TimelineRowLines {
             }
             if let history = context.historyKeys, history.row == item.id {
                 // Once per conversation, under the newest message from before this Mac: what may bring their keys.
+                // Its words wrap at the text column, never cut, and its fix follows the last line, or takes a line of its
+                // own when it does not fit there.
                 let below = top + TimelineRowMetrics.noticeHeight + TimelineRowMetrics.historyKeysAbove
-                linkedLine(
-                    history.words, link: .openEncryptionSettings, title: history.fix.title, style: .secondary, leading: leading, top: below, height: height,
-                    width: textWidth, into: &drawing)
+                let layout = historyKeysLayout(history, width: textWidth)
+                for (index, words) in layout.lines.enumerated() {
+                    drawing.lines.append(
+                        RowLine(
+                            text: words, frame: NSRect(x: leading, y: below + CGFloat(index) * TimelineRowMetrics.noticeHeight, width: textWidth, height: height),
+                            style: .secondary))
+                }
+                drawing.inlineAction = InlineFix(
+                    action: .openEncryptionSettings, title: history.fix.title,
+                    frame: NSRect(
+                        x: leading + layout.linkX, y: below + CGFloat(layout.linkLine) * TimelineRowMetrics.noticeHeight - 1.5, width: layout.linkWidth,
+                        height: height + 2))
             }
         case .unsupported:
             drawing.marks.append(
@@ -506,6 +517,21 @@ nonisolated package enum TimelineRowLines {
     /// A notice's sentence in the placeholder's grey italic, as Slack sets a hidden or unreadable message, then `link` in
     /// the link colour: Show Message on a collapsed message, Encryption Settings… on one this Mac cannot decrypt. The
     /// sentence gives way first in a narrow column; the link stays whole, and VoiceOver offers it as the row's action.
+    /// The line under the newest message from before this Mac in a text column `width` wide: its words broken at their
+    /// spaces into lines, the fix after the last of them 8 pt on when it fits there, else at the start of a line of its
+    /// own; `lineCount` is the lines the two take, which the row's height counts.
+    package static func historyKeysLayout(_ history: HistoryKeysLine, width: CGFloat) -> HistoryKeysLayout {
+        let font = RowLineStyle.secondary.font
+        let title = history.fix.title
+        let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, width)
+        let lines = wrapped(history.words, font: font, width: width)
+        let last = lines.last.map { ceil(measure($0, font: font)) + 1 } ?? 0
+        if !lines.isEmpty, last + 8 + linkWidth <= width {
+            return HistoryKeysLayout(lines: lines, linkLine: lines.count - 1, linkX: last + 8, linkWidth: linkWidth)
+        }
+        return HistoryKeysLayout(lines: lines, linkLine: lines.count, linkX: 0, linkWidth: linkWidth)
+    }
+
     private static func linkedLine(
         _ text: String, link: TimelineRowAction, title: String? = nil, style: RowLineStyle = .placeholder, leading: CGFloat, top: CGFloat, height: CGFloat,
         width: CGFloat, into drawing: inout RowDrawing
@@ -1263,5 +1289,22 @@ nonisolated package enum TimelineRowLines {
     /// The width `text` takes in `font` on one line.
     package static func measure(_ text: String, font: NSFont) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font]).width
+    }
+}
+
+/// Where the line under the newest message from before this Mac draws in its column (`TimelineRowLines.historyKeysLayout`).
+nonisolated package struct HistoryKeysLayout: Sendable, Equatable {
+    /// The words, line by line.
+    package let lines: [String]
+    /// The line the fix stands on, counted from 0: the last words' line, or the one after it.
+    package let linkLine: Int
+    /// The fix's distance from the column's leading edge.
+    package let linkX: CGFloat
+    /// The fix's width.
+    package let linkWidth: CGFloat
+
+    /// The lines the words and the fix take together.
+    package var lineCount: Int {
+        max(lines.count, linkLine + 1)
     }
 }
