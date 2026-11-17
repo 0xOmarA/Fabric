@@ -30,6 +30,8 @@ package actor AccountRegistry {
     #if DEBUG
         /// The test's observer of every committed write (`observeCommits(_:)`); none unless a test installs one.
         private var commitObserver: RegistryCommitObserver?
+        /// The test's answers for the next reads (`failReads(_:)`), in order; none unless a test installs some.
+        private var readFaults: [RegistryFailure?] = []
     #endif
 
     /// Opens (creating if missing) `registry.sqlite` under `paths` with this target's registry module; its connections
@@ -84,6 +86,18 @@ package actor AccountRegistry {
         package func observeCommits(_ observer: @escaping @Sendable (RegistryCommit) -> Void) {
             commitObserver = RegistryCommitObserver(observe: observer)
         }
+
+        /// Answers the next reads of this registry (`accounts()`, `account(_:)`) with `faults` in order: a failure fails
+        /// that read without touching the database, nil lets it through. Debug builds only: a test fails exactly the read
+        /// it means (the second of two, a read during a retry's backoff), as a busy or damaged registry would.
+        package func failReads(_ faults: [RegistryFailure?]) {
+            readFaults = faults
+        }
+
+        /// The installed answer of this read, if a test installed one.
+        private func readFault() -> RegistryFailure? {
+            readFaults.isEmpty ? nil : readFaults.removeFirst()
+        }
     #endif
 
     /// Runs `body` in one write transaction of the database; in debug builds with an observer installed, the transaction
@@ -106,6 +120,11 @@ package actor AccountRegistry {
 
     /// Every account in display order.
     package func accounts() async throws(RegistryFailure) -> [RegisteredAccount] {
+        #if DEBUG
+            if let fault = readFault() {
+                throw fault
+            }
+        #endif
         do throws(StoreFailure) {
             return try await database.read { txn throws(StoreFailure) in
                 try txn.query(RegistryAllQuery.all, NoBindings()).map(\.account)
@@ -117,6 +136,11 @@ package actor AccountRegistry {
 
     /// One account's row.
     package func account(_ key: AccountKey) async throws(RegistryFailure) -> RegistryLookup {
+        #if DEBUG
+            if let fault = readFault() {
+                throw fault
+            }
+        #endif
         do throws(StoreFailure) {
             return try await database.read { txn throws(StoreFailure) in
                 try Self.row(key, in: txn).map(RegistryLookup.found) ?? .confirmedAbsent

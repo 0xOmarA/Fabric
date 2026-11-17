@@ -133,11 +133,18 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
     }
 
     /// `grant`'s account's standing (15.1): `signed_out` for a row the server signed out, `needs_attention` for a stage
-    /// this build does not know, `unavailable` while its store, facts or sealing key cannot be read, `ready` otherwise;
-    /// `nil` for a row being created, retired or logging out, or one the registry no longer holds, which is never
-    /// listed.
+    /// this build does not know, `unavailable` while its store, facts or sealing key cannot be read, or while the
+    /// registry itself cannot be read (its kind then reads as a full account's, which nothing on it can be told from),
+    /// `ready` otherwise; `nil` for a row being created, retired or logging out, or one the registry no longer holds,
+    /// which is never listed.
     package func standing(under grant: AccessGrant) async -> AccountStanding? {
-        guard let registered = try? await registration(of: grant.account) else {
+        let found: RegisteredAccount?
+        do throws(ToolError) {
+            found = try await registration(of: grant.account)
+        } catch {
+            return AccountStanding(state: .unavailable, kind: .member, device: nil, capabilities: nil)
+        }
+        guard let registered = found else {
             return nil
         }
         let kind: AccountKindValue
