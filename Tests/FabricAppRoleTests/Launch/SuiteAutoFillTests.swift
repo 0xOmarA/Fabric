@@ -62,34 +62,76 @@ struct SuiteAutoFillTests {
         }
     }
 
-    /// In a process a test copy's choice applies to, a secure field focused in a key window has no child window and no
-    /// "Auto-Complete" element in its window's tree, and AppKit reads both defaults false. The window lies far from every
-    /// display, so nothing of it, or of a list, can show.
-    @Test func aFocusedSecureFieldOpensNoAutoFillList() throws {
+    /// The content types Fabric's fields declare, read from the sources, so a field of a new type cannot be missed: the
+    /// right-hand sides of `contentType` and of a `content:` argument, and the cases of `SetupField.contentType`.
+    static func declaredContentTypes() throws -> Set<String> {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "Sources/FabricUI", directoryHint: .isDirectory)
+        let pattern = try Regex(#"(?:contentType\s*=|content:)\s*\.([a-zA-Z]+)|:\s*\.(username|password|newPassword|oneTimeCode|emailAddress|telephoneNumber)\s*$"#)
+            .anchorsMatchLineEndings()
+        var found: Set<String> = []
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+        for file in files where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            guard text.contains("contentType") || text.contains("NSTextContentType") || text.contains("content: .") else {
+                continue
+            }
+            for match in text.matches(of: pattern) {
+                if let name = (match.output[1].substring ?? match.output[2].substring).map(String.init) {
+                    found.insert(name)
+                }
+            }
+        }
+        return found
+    }
+
+    /// The text content types a field of Fabric can declare, by the name its source uses.
+    static let contentTypes: [String: NSTextContentType] = [
+        "username": .username, "password": .password, "newPassword": .newPassword, "oneTimeCode": .oneTimeCode,
+        "emailAddress": .emailAddress, "telephoneNumber": .telephoneNumber,
+    ]
+
+    /// In a process a test copy's choice applies to, a field of every content type Fabric's fields declare (secure for
+    /// the password types), focused in a key window, has no child window and no "Auto-Complete", "1Password" or
+    /// "Passwords" element in its window's tree, and AppKit reads every AutoFill default false. The content types are
+    /// read from the sources: one this test does not know fails it. The window lies far from every display, so nothing
+    /// of it, or of a list, can show.
+    @Test func aFocusedFieldOfEveryDeclaredContentTypeOpensNoAutoFillList() throws {
         // Arrange
         _ = NSApplication.shared
         SuiteAutoFillChoice.off.apply(to: .standard)
+        let declared = try Self.declaredContentTypes()
+        let unknown = declared.subtracting(Self.contentTypes.keys)
         let window = NSWindow(
             contentRect: CGRect(x: -20000, y: -20000, width: 400, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        let field = NSSecureTextField(frame: CGRect(x: 20, y: 40, width: 300, height: 24))
-        window.contentView?.addSubview(field)
+        window.makeKeyAndOrderFront(nil)
 
         // Act
-        window.makeKeyAndOrderFront(nil)
-        let focused = window.makeFirstResponder(field)
-        for _ in 0..<50 {
-            _ = RunLoop.main.run(mode: .default, before: .distantPast)
+        var opened: [String: [String]] = [:]
+        for name in declared.sorted() {
+            guard let type = Self.contentTypes[name] else {
+                continue
+            }
+            let field = ["password", "newPassword"].contains(name) ? NSSecureTextField(frame: .zero) : NSTextField(frame: .zero)
+            field.frame = CGRect(x: 20, y: 40, width: 300, height: 24)
+            field.contentType = type
+            window.contentView?.addSubview(field)
+            let focused = window.makeFirstResponder(field)
+            for _ in 0..<50 {
+                _ = RunLoop.main.run(mode: .default, before: .distantPast)
+            }
+            let listed = Self.names(in: window).filter { $0.contains("Auto-Complete") || $0.contains("1Password") || $0.contains("Passwords") }
+            opened[name] = (focused ? [] : ["not focused"]) + (window.childWindows ?? []).map { "\(type(of: $0))" } + listed
+            field.removeFromSuperview()
         }
-        let children = window.childWindows ?? []
-        let names = Self.names(in: window)
         window.orderOut(nil)
         window.close()
 
         // Assert
-        #expect(focused)
-        #expect(children.isEmpty, "\(children)")
-        #expect(!names.contains { $0.contains("Auto-Complete") }, "\(names)")
+        #expect(declared.isSuperset(of: ["username", "password", "newPassword", "oneTimeCode"]), "\(declared)")
+        #expect(unknown.isEmpty, "a field declares a content type this test does not cover: \(unknown)")
+        #expect(opened.values.allSatisfy(\.isEmpty), "\(opened)")
         for key in SuiteAutoFillChoice.defaults {
             #expect(UserDefaults.standard.object(forKey: key) as? Bool == false, "\(key)")
         }

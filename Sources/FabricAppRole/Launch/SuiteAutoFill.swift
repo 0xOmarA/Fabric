@@ -9,12 +9,15 @@ package import Foundation
 /// else. A test copy (a bundle `scripts/bundle.sh --suite` assembled, whose launch reads `AppLaunchOptions.suite`) turns
 /// it off (`off`), for every field it has, AppKit's and SwiftUI's alike: the list would stand on the owner's screen
 /// beside the copy's window, offer his own password manager to a check that finds controls by name, and sit in front of
-/// the sheet a row answers. It is turned off through the two defaults the controller reads
-/// (`NSAutoFillHeuristicsEnabled`, which picks the fields, and `NSAutoFillPanelEnabled`, the list), set to false in the
-/// process's volatile argument domain, the one a `-NSAutoFillPanelEnabled NO` launch argument fills: it outranks every
+/// the sheet a row answers. It is turned off through the defaults AppKit's AutoFill reads (`NSAutoFillHeuristicsEnabled`,
+/// which picks the fields, `NSAutoFillPanelEnabled`, the list, and `NSAutoFillSystemInsertMenuEnabled`, the AutoFill
+/// items of a field's context menu, whose "Passwords…" a check that finds items by name could choose), set to false in
+/// the process's volatile argument domain, the one a `-NSAutoFillPanelEnabled NO` launch argument fills: it outranks every
 /// persistent domain, lives only as long as the process and is never written, so the person's own settings, the other
 /// apps and the keychain see nothing. One switch covers every field the process has, so no field needs a setting of its
-/// own.
+/// own: the content types Fabric's fields declare (`SetupField.contentType`, `PrefsSecureInput`'s `content`: user names,
+/// passwords, new passwords, one-time codes, email addresses, telephone numbers) only tell that controller which list
+/// to offer.
 ///
 /// ```swift
 /// options.autoFill.apply(to: .standard)   // as the app role starts, before any window
@@ -25,8 +28,8 @@ nonisolated package enum SuiteAutoFillChoice: Sendable, Equatable {
     /// No AutoFill list beside any field: a test copy.
     case off
 
-    /// The defaults AppKit's AutoFill controller reads before it offers the list.
-    package static let defaults = ["NSAutoFillHeuristicsEnabled", "NSAutoFillPanelEnabled"]
+    /// The defaults AppKit's AutoFill reads before it offers the list or its context-menu items.
+    package static let defaults = ["NSAutoFillHeuristicsEnabled", "NSAutoFillPanelEnabled", "NSAutoFillSystemInsertMenuEnabled"]
 
     /// Sets the choice in `defaults`: for `off`, both defaults false in the volatile argument domain, keeping the
     /// arguments the process was started with; for `system`, nothing.
