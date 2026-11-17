@@ -25,8 +25,9 @@ struct EncryptionTurnedOnHereTests {
     /// How long the echo is held.
     static let held = Duration.seconds(60)
 
-    /// One kind sent between the press and the echo: never in clear, planned encrypted once the echo arrives.
-    @Test(arguments: TurnedOnKind.allCases, ServerHolds.allCases)
+    /// One kind sent between the press and the echo: never in clear, planned encrypted once the echo arrives. Every kind
+    /// but the reaction, which is sent in clear in every room (DC 9.4's first named exception; the owner's report R19).
+    @Test(arguments: TurnedOnKind.allCases.filter { $0 != .reaction }, ServerHolds.allCases)
     func aSendBetweenTurnOnAndItsEchoIsNeverInClear(_ kind: TurnedOnKind, _ server: ServerHolds) async throws {
         // Arrange
         let harness = try await SendHarness.make(binding: .bound)

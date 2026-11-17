@@ -2954,12 +2954,21 @@ deprecated `sender_key` and `device_id`) and these named exceptions, which the
 Matrix specification requires (the lead's decisions D1 and D2, 2026-11-15,
 and of 2026-11-16):
 
-1. A reaction's relation with its emoji. `m.relates_to` stays outside the
-   ciphertext of every encrypted event ("Relationships and encryption" in
-   `event_relationships.md`): the server groups reactions, edits and threads
-   by it, and other clients read reactions from it. For a reaction it holds
-   the annotation's `key`, so the server and its operator see who reacted to
-   which message with which emoji.
+1. A reaction, whole: `m.reaction` is sent in clear in every room
+   (`EncryptionDecision.serverReadableTypes`, beside `m.room.redaction`).
+   Its relation, with the emoji as the annotation's `key`, stays outside the
+   ciphertext of any encrypted event ("Forming relationships between
+   events": the server groups reactions, edits and threads by it), so the
+   server and its operator see who reacted to which message with which
+   emoji however it is sent; encrypting it hid only its type. And encrypting
+   it cost what other people see (the owner's report R19, 2026-11-17): the
+   default push rule `.m.rule.encrypted` notifies every member for an
+   encrypted event, where `.m.rule.reaction` silences `m.reaction`; and a
+   reaction taken back left a redacted `m.room.encrypted`, which other
+   clients draw as a deleted message. Other clients send reactions in clear
+   for these reasons. Until 2026-11-17 Fabric encrypted them; an encrypted
+   reaction is still read (`ReactionInTheClearCapabilityTests`,
+   `NothingInClearWireTests`).
 2. The target of an edit, a reply or a thread message, for the same reason:
    its relation shows only its kind and the event it points at (`rel_type`,
    `event_id`, `is_falling_back`, `m.in_reply_to.event_id`), never its words.

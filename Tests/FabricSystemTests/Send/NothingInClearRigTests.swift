@@ -118,9 +118,9 @@ struct NothingInClearRigTests {
             // Assert
             let leaks = stored.flatMap { event in ClearEnvelope.leaks(type: event.type, content: event.content).map { "\(event.eventId): \($0)" } }
             #expect(leaks.isEmpty, "readable beyond the envelope: \(leaks)")
-            #expect(stored.filter { $0.type == "m.room.encrypted" }.count == RigKind.allCases.count)
+            #expect(stored.filter { $0.type == "m.room.encrypted" }.count == RigKind.allCases.count - 1, "every kind but the reaction")
             #expect(stored.filter { $0.type == "m.room.redaction" }.count == 1)
-            #expect(stored.compactMap { ClearEnvelope.reactionKey(of: $0.content) } == ["👍"], "the reaction's emoji, the first exception")
+            #expect(stored.filter { $0.type == "m.reaction" }.map { ClearEnvelope.reactionKey(of: $0.content) } == ["👍"], "the reaction in clear, the first exception")
             #expect(stored.compactMap { ClearEnvelope.redactionReason(of: $0.content) } == [reason], "the removal's reason, the second exception")
         }
     }

@@ -61,9 +61,12 @@ struct EncryptionTurnedOnCapabilityTests {
             // Assert
             #expect(syncsHeld >= 1, "the echo was held")
             #expect(whileHeld.count >= 3, "her sends reached the server while the echo was held")
-            #expect(whileHeld.allSatisfy { $0.type == "m.room.encrypted" }, "in clear while the echo was held: \(whileHeld.map(\.type))")
-            #expect(all.allSatisfy { $0.type == "m.room.encrypted" }, "in clear: \(all.map(\.type))")
-            #expect(all.allSatisfy { $0.content["body"] == nil && $0.content["algorithm"] == "m.megolm.v1.aes-sha2" })
+            // The reaction is the one kind sent in clear in every room (DC 9.4's first named exception; the owner's R19).
+            let sealed = whileHeld.filter { $0.type != "m.reaction" }
+            #expect(sealed.allSatisfy { $0.type == "m.room.encrypted" }, "in clear while the echo was held: \(whileHeld.map(\.type))")
+            #expect(all.filter { $0.type == "m.reaction" }.count == 1)
+            #expect(all.filter { $0.type != "m.reaction" }.allSatisfy { $0.type == "m.room.encrypted" }, "in clear: \(all.map(\.type))")
+            #expect(all.filter { $0.type != "m.reaction" }.allSatisfy { $0.content["body"] == nil && $0.content["algorithm"] == "m.megolm.v1.aes-sha2" })
         }
     }
 

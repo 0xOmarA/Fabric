@@ -11,8 +11,14 @@ internal import FabricProtocol
 /// | `unencrypted(confirmedBy:)` | `plaintext` |
 /// | `unknown` | `awaitState(.encryptionState)` |
 ///
-/// `m.room.redaction` is `serverReadable` in every room: servers must read it to redact. State events never
-/// reach the decision (DC sends them through the state endpoints, which carry no `m.room.encrypted`).
+/// Two types are `serverReadable` in every room, and no other (`serverReadableTypes`): `m.room.redaction`, which servers
+/// must read to redact; and `m.reaction` (the owner's report R19, 2026-11-17), whose target and key are in its clear
+/// `m.relates_to` in any case (the specification requires the relation outside the ciphertext), so encrypting it hides
+/// only its type and costs what other people see: the default push rule `.m.rule.encrypted` notifies every member for
+/// it, where `.m.rule.reaction` silences `m.reaction`, and a reaction taken back leaves a redacted `m.room.encrypted`
+/// that other clients cannot tell from a deleted message. Other clients send it in clear for the same reasons. An
+/// encrypted reaction someone else sent is still read. State events never reach the decision (DC sends them through
+/// the state endpoints, which carry no `m.room.encrypted`).
 ///
 /// ```swift
 /// switch EncryptionDecision.of(fact, eventType: type) {
@@ -25,7 +31,7 @@ internal import FabricProtocol
 package enum EncryptionDecision: Sendable, Equatable {
     /// The room is confirmed unencrypted by a complete state snapshot.
     case plaintext(confirmedBy: PlaintextConfirmation)
-    /// The event type is one servers must read (`m.room.redaction`); it is sent in clear in any room.
+    /// The event type is one of `serverReadableTypes` (`m.room.redaction`, `m.reaction`); it is sent in clear in any room.
     case serverReadable(EventType)
     /// The room is encrypted with Megolm, under these limits.
     case encrypt(MegolmSettings)
@@ -36,7 +42,7 @@ package enum EncryptionDecision: Sendable, Equatable {
 
     /// The decision for an event of `eventType` in a room whose encryption is `fact`.
     package static func of(_ fact: RoomEncryptionFact, eventType: EventType) -> EncryptionDecision {
-        guard eventType.rawValue != redactionType else {
+        guard !serverReadableTypes.contains(eventType.rawValue) else {
             return .serverReadable(eventType)
         }
         return forMessages(fact)
@@ -62,8 +68,8 @@ package enum EncryptionDecision: Sendable, Equatable {
         }
     }
 
-    /// The event type servers must be able to read.
-    private static let redactionType = "m.room.redaction"
+    /// The event types sent in clear in every room, each with its reason in the type's description; nothing else is.
+    package static let serverReadableTypes: Set<String> = ["m.room.redaction", "m.reaction"]
 }
 
 /// How an encrypted room's Megolm sessions are used (EI 1.19).

@@ -100,12 +100,12 @@ struct EncryptionServiceInteropTests {
         }
     }
 
-    /// One decision for every content type (Law 18, C94 part): text, image, reaction, edit, reply, call invite,
-    /// verification request, sticker and poll get the same decision in a room whose encryption is unknown
-    /// (await the state), confirmed absent (plaintext), Megolm (encrypt) or an unknown algorithm (refuse), and a
-    /// redaction is server-readable in each. In the Megolm room every type encrypts to `m.room.encrypted`, the
-    /// relations of the reaction, edit and reply are copied to the cleartext, and vodozemac opens each to the
-    /// exact payload.
+    /// One decision for every content type (Law 18, C94 part): text, image, edit, reply, call invite, verification
+    /// request, sticker and poll get the same decision in a room whose encryption is unknown (await the state), confirmed
+    /// absent (plaintext), Megolm (encrypt) or an unknown algorithm (refuse), and a redaction and a reaction are
+    /// server-readable in each (DC 9.4's named exceptions; the reaction since the owner's report R19). In the Megolm room
+    /// every other type encrypts to `m.room.encrypted`, the relations of the edit and reply are copied to the cleartext,
+    /// and vodozemac opens each to the exact payload.
     @Test
     func everyContentTypeUsesTheSameDecision() async throws {
         try await Vodozemac.with { oracle in
@@ -118,13 +118,14 @@ struct EncryptionServiceInteropTests {
             }
             let contents = try OutgoingContent.everyType()
             let redaction = try EventType("m.room.redaction")
+            let reaction = try EventType("m.reaction")
             let service = unit.service
             let session = try await unit.preparedSession(megolmRoom, send: IntentID.random())
 
             // Act
             let decisions = try await unit.core.read { txn throws(StoreFailure) in
                 try rooms.map { entry throws(StoreFailure) in
-                    try (contents.map(\.eventType) + [redaction]).map { type throws(StoreFailure) in
+                    try (contents.map(\.eventType) + [redaction, reaction]).map { type throws(StoreFailure) in
                         try service.decide(room: entry.room, eventType: type, in: txn)
                     }
                 }
@@ -138,7 +139,7 @@ struct EncryptionServiceInteropTests {
             let typeCount = contents.count
             for (index, entry) in rooms.enumerated() {
                 #expect(Array(decisions[index].prefix(typeCount)) == Array(repeating: entry.state.expected, count: typeCount))
-                #expect(decisions[index].last == .serverReadable(redaction))
+                #expect(Array(decisions[index].suffix(2)) == [.serverReadable(redaction), .serverReadable(reaction)])
             }
             let opening = try await MegolmOpening.importing(try await unit.exportedOwnCopy(of: session), into: oracle)
             for (index, attempt) in encrypted.enumerated() {

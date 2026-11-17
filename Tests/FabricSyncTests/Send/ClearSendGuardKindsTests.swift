@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricRichText
@@ -44,9 +45,28 @@ struct ClearSendGuardKindsTests {
         #expect(listedTwice.isEmpty, "cases not listed under exactly one kind: \(listedTwice)")
     }
 
+    /// A reaction is the one kind sent in clear in every room (DC 9.4's first named exception; the owner's report R19):
+    /// frozen while the room was unencrypted, it still goes as `m.reaction` once the room is encrypted, and the last
+    /// check lets it pass; and the decision lists no other type but the redaction (`serverReadableTypes`).
+    @Test func aReactionIsTheOneKindSentInClearInAnEncryptedRoom() async throws {
+        // Arrange
+        let point = try await Self.stepped(.reaction, to: .transmit, .encryptionSeen)
+
+        // Act
+        let attempt = try await point.attempt(.encryptionSeen)
+
+        // Assert
+        #expect(EncryptionDecision.serverReadableTypes == ["m.room.redaction", "m.reaction"])
+        #expect(point.harness.server.puts.dropFirst(point.puts).map(\.eventType) == ["m.reaction"])
+        guard case .sent = attempt.response else {
+            Issue.record("the reaction was not sent: \(attempt.response)")
+            return
+        }
+    }
+
     /// The event's bytes, frozen in clear while the room was unencrypted, never reach the server once the room is or is
     /// expected encrypted, or while its store cannot be read; the send is planned again.
-    @Test(arguments: Carried.allCases, Refusal.allCases)
+    @Test(arguments: Carried.refusedInClear, Refusal.allCases)
     func frozenBytesInClearNeverLeave(_ carried: Carried, _ refusal: Refusal) async throws {
         // Arrange
         let point = try await Self.stepped(carried, to: .transmit, refusal)
@@ -109,7 +129,7 @@ struct ClearSendGuardKindsTests {
 
     /// A send held for want of a connection (an hour offline, DESIGN 3.12.3) whose room turned encrypted while it was held:
     /// Send Now never sends what it froze in clear, and no file goes up in plaintext; it is planned encrypted.
-    @Test(arguments: [Carried.text, .reaction, .reply, .file])
+    @Test(arguments: [Carried.text, .reply, .file])
     func aHeldSendIsNeverSentInClearAfterItsRoomTurnsEncrypted(_ carried: Carried) async throws {
         // Arrange
         let harness = try await SendHarness.make(binding: .bound)
@@ -228,6 +248,10 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
 
     /// The event the relations point at.
     static let target = try! EventId("$target:example.org")
+
+    /// The cases whose bytes the last check refuses in clear: every one but the reaction, which is sent in clear in every
+    /// room (`aReactionIsTheOneKindSentInClearInAnEncryptedRoom`).
+    static let refusedInClear = allCases.filter { $0 != .reaction }
 
     /// Where the send path carries each outgoing kind: a new kind does not compile until it is listed.
     static func listed(_ kind: OutgoingKind) -> Listing {
