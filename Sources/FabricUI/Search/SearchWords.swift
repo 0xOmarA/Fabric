@@ -68,7 +68,7 @@ nonisolated package enum SearchWords {
     package static func conversationName(_ name: String, mark: SearchRoomMark) -> String {
         switch mark {
         case .publicRoom: name.hasPrefix("#") ? name : "#\(name)"
-        case .privateRoom, .person, .space: name
+        case .privateRoom, .person, .group, .personNotKnown, .space: name
         }
     }
 

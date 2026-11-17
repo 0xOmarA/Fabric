@@ -317,6 +317,9 @@ final class SendRig {
             try await storeSentMessage()
             queue.clear()
             try await queueMoment("queue read, window held", held: true, expect: { true }, "")
+            // Another read of the queue before the window's read lands (any change to the queue, a trust change): the
+            // placed send is still listed once.
+            try await queueMoment("queue read again, window held", held: true, expect: { true }, "")
             gate.open()
             await eventMoment("window read")
         }
@@ -400,6 +403,16 @@ final class SendRig {
         let modelRows = model.rows.filter { $0.id == .item(.outgoing(transaction)) || $0.shownEvent == event }.count
         if modelRows > 1 {
             return ["the model gives the message as \(modelRows) rows"]
+        }
+        // The model's messages on their way name each send once, and its rows name each row once: the list's guard
+        // against repeated rows must never have anything to leave out.
+        let echoes = model.echoes.map(\.id)
+        if Set(echoes).count != echoes.count {
+            return ["the model lists a message on its way \(echoes.count - Set(echoes).count) more time(s) than once"]
+        }
+        let rowNames = model.rows.map(\.id)
+        if Set(rowNames).count != rowNames.count {
+            return ["the model's rows name a row twice"]
         }
         let rows = sendRows
         guard rows > 0 || sendView != nil else {

@@ -2829,8 +2829,10 @@ Merge rules, applied by the single upsert used by every path:
   a sent request, or a pending one whose `e2ee.requestKey` intent is still
   live, stands; any other row reopens with a new request ID)
   when no trusted backup exists or the backup fetch answered "not found". The
-  `e2ee.requestKey` intent waits 10 s for the key to arrive by observation,
-  then sends `m.room_key_request` only to the own devices this Mac trusts
+  `e2ee.requestKey` intent waits 10 s for the key to arrive by observation
+  (none for a session with a message of a conversation on screen, recorded
+  with the focused priority: it is asked at once, the owner's report of
+  2026-11-17), then sends `m.room_key_request` only to the own devices this Mac trusts
   (`OwnTrustedDevices`, 1.23; spec note, lines 1345 to 1350). The arrival
   of the key from any source cancels with `request_cancellation`. Requests
   are never sent to other users (matrix-js-sdk#2982).
