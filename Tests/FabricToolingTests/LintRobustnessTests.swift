@@ -456,6 +456,38 @@ struct LintRobustnessTests {
         #expect(calls.first?.hasSuffix(" --scratch-path \(scratchPath)") == true)
     }
 
+    /// With no `FABRIC_SCRATCH_PATH` (the hand-in script's lint runs in a test-class job, which the limiter gives none),
+    /// lint on its own repository builds in the repository's one build folder, `.build/b`, never in SwiftPM's default
+    /// `.build`: 47 folders held such a second build of 2.2 GB each on 2026-11-17.
+    @Test func lintBuildsInTheRepositorysBuildFolderWhenNoneIsNamed() async throws {
+        // Arrange
+        let repository = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "L6/bad", directoryHint: .isDirectory))
+        _ = try LintFixture.inputArguments(root: repository)
+        let scripts = repository.appending(path: "scripts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Tooling.script("lint.sh"), to: scripts.appending(path: "lint.sh"))
+        try FileManager.default.copyItem(at: Tooling.script("lint"), to: scripts.appending(path: "lint"))
+        try FileManager.default.copyItem(
+            at: Tooling.script("lib/swift-flags.sh"), to: scripts.appending(path: "lib/swift-flags.sh"))
+        let log = try Tooling.makeScratchDirectory().appending(path: "swift.log").path(percentEncoded: false)
+        let path = try swiftStandIn("""
+            echo "$*" >> '\(log)'
+            mkdir -p "$3/.build/symbolgraphs" && cp "$3/symbolgraphs/Lib.symbols.json" "$3/.build/symbolgraphs/"
+            """)
+        let cache = try Tooling.makeScratchDirectory().path(percentEncoded: false)
+
+        // Act
+        let result = try await Tooling.run(
+            scripts.appending(path: "lint.sh"), arguments: ["--rules", "L6"],
+            environment: ["PATH": path, "FABRIC_SWIFTPM_CACHE": cache, "FABRIC_SCRATCH_PATH": ""])
+        let calls = try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").map(String.init)
+
+        // Assert
+        #expect(result.status == 1, "\(result.standardError)")
+        #expect(calls.count == 1)
+        #expect(calls.first?.hasSuffix(" --scratch-path \(resolvedPath(repository))/.build/b") == true, "\(calls)")
+    }
+
     /// L6 shares the targets out among at most eight jq calls, every eighth target to one call, so with nine targets
     /// the first call reads the first and the ninth. Its findings follow the graph files' byte order whichever call
     /// read them: neither the calls' order (`Alpha`, `India`, `Bravo`, ...) nor any other shows through.
