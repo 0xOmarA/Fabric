@@ -1,0 +1,120 @@
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricStore
+import FabricSync
+import FabricTestHarness
+import FabricTestScratchTesting
+import Foundation
+import Synchronization
+import Testing
+
+/// What a server says about a person whose profile changes, and how often the app as it ships reads their devices for
+/// it, against tuwunel and Synapse with a nio peer (EI 1.14; the owner's report of 2026-11-17 06:01, his server most
+/// likely Synapse). Bob shares four encrypted rooms with Alice and changes his display name, which his server writes as
+/// a membership event in every room. How often the server named him in `device_lists.changed` is the rise of his
+/// tracked row's dirty generation; how often the app read his devices is the number of distinct answers applied to his
+/// row (`fresh_seq`), each in its own commit, seen from the change feed. Both are printed: the measurement the owner's
+/// report needed.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct DeviceListNamingCapabilityTests {
+    /// The rooms Bob shares with Alice.
+    static let rooms = 4
+
+    /// Bob renames himself once and the app shows the new name in all four rooms: his devices, which never changed, are
+    /// read at most once, however often the server named him for it.
+    @Test(arguments: HomeserverKind.allCases)
+    func aProfileChangeAcrossFourRoomsReadsTheDevicesAtMostOnce(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let bob = try await peers.person(prefix: "bob")
+            var rooms: [RoomId] = []
+            for number in 0..<Self.rooms {
+                rooms.append(try await bob.createRoom(named: "Room \(number)", encryption: .encrypted, members: [alice]))
+            }
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.settle("Bob's device listed by the app", untilAsync: { await app.lists(bob.device, of: bob.user) })
+            let readers = try app.session.surface.readers
+            let user = bob.user
+            let read = { () async throws -> (generation: Int64, freshSeq: Int64?) in
+                try await readers.read { snapshot throws(StoreFailure) -> (generation: Int64, freshSeq: Int64?) in
+                    guard case .interned(let nid) = try snapshot.lookup(user), let row = try snapshot.query(TrackedRowQuery.ofUser, nid).first else {
+                        return (0, nil)
+                    }
+                    return (row.generation, row.freshSeq)
+                }.value
+            }
+            let named = { (name: String) async -> Bool in
+                let names = try? await readers.read { snapshot throws(StoreFailure) -> [UserText] in
+                    var names: [UserText] = []
+                    for room in rooms {
+                        if case .named(let text) = try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
+                            names.append(text)
+                        }
+                    }
+                    return names
+                }.value
+                return names == Array(repeating: UserText(name), count: rooms.count)
+            }
+            let before = try await read()
+            let subscription = try app.session.surface.feed.subscribe([.trust])
+            let answers = Mutex<Set<Int64>>([])
+            let watcher = Task {
+                for await _ in subscription.wakeups {
+                    _ = subscription.drain()
+                    if let row = try? await read(), let seq = row.freshSeq {
+                        answers.withLock { _ = $0.insert(seq) }
+                    }
+                }
+            }
+
+            // Act
+            let path = "/_matrix/client/v3/profile/\(user.rawValue)/displayname"
+            _ = try await scenario.server.tenant.request(RawAdminRequest(method: .put, path: path, body: ["displayname": "Bob B"]), as: bob.account)
+                .requiring(status: 200..<300, path: path)
+            try await app.settle("the new name in every room", untilAsync: { await named("Bob B") })
+            _ = await app.rest()
+            let after = try await read()
+            watcher.cancel()
+            let reads = answers.withLock { $0.subtracting([before.freshSeq].compactMap { $0 }) }.count
+
+            // Assert
+            print("device lists on \(server): one profile change in \(Self.rooms) rooms named bob \(after.generation - before.generation) times; the app read his devices \(reads) times")
+            #expect(reads <= 1, "Bob's devices read \(reads) times for one profile change")
+        }
+    }
+}
+
+/// A tracked row as the test reads it.
+private struct TrackedRow: Sendable, SQLRowDecodable {
+    /// `dirty_gen`.
+    let generation: Int64
+    /// `fresh_seq`.
+    let freshSeq: Int64?
+
+    /// Decodes `dirty_gen, fresh_seq`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        generation = try row.int64(0)
+        freshSeq = try row.optionalInt64(1)
+    }
+}
+
+/// One user's tracked row.
+private enum TrackedRowQuery: StoreQuery {
+    /// By user.
+    case ofUser
+
+    /// The user.
+    typealias Bindings = UserNid
+    /// The row.
+    typealias Row = TrackedRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT dirty_gen, fresh_seq FROM tracked_user WHERE user_nid = ?1" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
