@@ -44,12 +44,12 @@ struct ReactionInTheClearCapabilityTests {
             try await app.settle("Alice's reaction placed on Bob's message") {
                 ReactCapabilityTests.reactions(on: message, in: app).contains { $0.key == key && ReactCapabilityTests.isPlaced($0.own) }
             }
-            let added = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.event != message }
+            let added = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.event != message && $0.type != "m.room.member" }
             let afterAdding = try await scenario.server.served(room, as: bob.account).notifications
             try await app.perform(.react, on: message)
             try await app.settle("Alice's reaction taken back") { ReactCapabilityTests.reactions(on: message, in: app).isEmpty }
-            let atServer = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.event != message }
-            let atNio = try await bob.messageEvents(in: room).filter { $0.sender == alice.userID && $0.event != message }
+            let atServer = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.event != message && $0.type != "m.room.member" }
+            let atNio = try await bob.messageEvents(in: room).filter { $0.sender == alice.userID && $0.event != message && $0.type != "m.room.member" }
             let afterRemoving = try await scenario.server.served(room, as: bob.account).notifications
 
             // Assert
