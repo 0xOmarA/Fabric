@@ -205,6 +205,12 @@ package class PollKeyButton: NSButton {
         false
     }
 
+    /// The focus comes only from the keyboard: a window asked to make the control first responder otherwise (a click's
+    /// focus, a test, an assistive tool's focus request goes through `takeKeyboardFocus`) is refused.
+    override package func becomeFirstResponder() -> Bool {
+        focusFromKeyboard && isEnabled && !isHidden && super.becomeFirstResponder()
+    }
+
     /// Losing the focus ends the keyboard's claim on it.
     override package func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()

@@ -180,7 +180,11 @@ struct PollKeyboardTests {
         [single, multiple, hidden].forEach { $0.window.close() }
 
         // Assert
-        #expect(singleRead == ["AXRadioButton|Tuesday|0|1 vote, 33%", "AXRadioButton|Wednesday|1|2 votes, 67%", "AXRadioButton|Thursday|0|0 votes, 0%"])
+        #expect(
+            singleRead == [
+                "AXRadioButton|Tuesday|0|1 vote, \u{2068}33%\u{2069}", "AXRadioButton|Wednesday|1|2 votes, \u{2068}67%\u{2069}",
+                "AXRadioButton|Thursday|0|0 votes, \u{2068}0%\u{2069}",
+            ])
         #expect(multipleRead.map { $0.split(separator: "|").prefix(3).joined(separator: "|") } == ["AXCheckBox|Tuesday|1", "AXCheckBox|Wednesday|1", "AXCheckBox|Thursday|0"])
         #expect(hiddenRead == ["AXRadioButton|Tuesday|0|-", "AXRadioButton|Wednesday|1|-", "AXRadioButton|Thursday|0|-"])
         #expect(children >= 3)
