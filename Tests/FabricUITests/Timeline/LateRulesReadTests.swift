@@ -80,14 +80,18 @@ struct LateRulesReadTests {
         await model.roomCapabilities.untilRunning(atMost: waiting - 1)
         for _ in 0..<10 where !window.timeline.roomRulesRead {
             await window.frames.untilRunning()
-            // Drawn and laid out before the frame (the test window lays out but never displays by itself), so a mark
-            // after it is the frame's.
+            // Laid out, and every row's mark for drawing cleared, before the frame (the test window is never shown, so
+            // nothing draws it and clears the marks): a mark after it is the frame's.
             window.layout()
-            window.window.displayIfNeeded()
+            let markedBefore = window.rowViews().values.filter(\.needsDisplay).count
+            for view in window.rowViews().values {
+                view.needsDisplay = false
+            }
             window.frames.refresh()
             frames += 1
             for (index, view) in window.rowViews() where !withReactions.contains(index) && (view.needsLayout || view.needsDisplay) {
-                findings.append("frame \(frames): row \(index) was marked for \(view.needsLayout ? "layout" : "") \(view.needsDisplay ? "drawing" : "")")
+                findings.append(
+                    "frame \(frames): row \(index) was marked for \(view.needsLayout ? "layout" : "drawing") (\(markedBefore) rows were marked before the frame)")
             }
             window.layout()
             let after = probe.shot()
