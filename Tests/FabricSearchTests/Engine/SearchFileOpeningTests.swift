@@ -121,6 +121,32 @@ struct SearchFileOpeningTests {
         await store.close()
     }
 
+    /// The search side's readers attach the opened file read-only as `search`, so one snapshot reads the search file and
+    /// the store together, and its page requests count the reads of both files from the snapshot's start. Fails if the
+    /// pool did not attach the file (its table would not exist) or the count missed the snapshot's reads.
+    @Test func theSearchReadersReadBothFilesInOneSnapshot() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let opened = try await Self.open(store)
+        let readers = try ReaderPool(
+            store: store.location, connections: try ReaderCount(1), profile: .host, sealing: FixedKeys(), searchFile: opened.attachment)
+
+        // Act
+        let read = try await readers.read { snapshot throws(StoreFailure) in
+            let before = snapshot.pageRequests
+            let records = try snapshot.query(BothFilesProbe.searchRecords, NoBindings()).first ?? -1
+            let state = try snapshot.query(BothFilesProbe.searchState, NoBindings()).first ?? -1
+            return [before, records, state, snapshot.pageRequests]
+        }.value
+
+        // Assert
+        #expect(read[0] == 0)
+        #expect(read[1] == 0)
+        #expect(read[2] >= 2)
+        #expect(read[3] > 0)
+        await store.close()
+    }
+
     /// A file whose pages fail to authenticate past its first page is thrown away and created again. Fails if the open
     /// used a damaged file or failed instead of replacing it.
     @Test func aDamagedFileIsReplaced() async throws {
@@ -164,4 +190,32 @@ private enum OpeningStateWrite: StoreStatement {
     var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
     /// `search`.
     var module: SchemaModuleID { .search }
+}
+
+/// Counts in each of the two files a search reader's snapshot reads.
+private enum BothFilesProbe: StoreQuery {
+    /// The search file's records.
+    case searchRecords
+    /// The store's search state rows.
+    case searchState
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .searchRecords: "SELECT count(*) FROM search.search_record"
+        case .searchState: "SELECT count(*) FROM search_state"
+        }
+    }
+    /// The module of each table.
+    var module: SchemaModuleID {
+        switch self {
+        case .searchRecords: .searchFile
+        case .searchState: .search
+        }
+    }
 }
