@@ -247,7 +247,7 @@ extension MainWindowController: MenuCommandHandling {
             guard let self, let session = await self.session(of: entry.account) else {
                 return
             }
-            let anchor = await Self.returnAnchor(of: place, readers: session.surface.readers)
+            let anchor = await Self.returnAnchor(of: place, in: session)
             guard self.isLatestNavigation(ticket) else {
                 return
             }
@@ -265,10 +265,11 @@ extension MainWindowController: MenuCommandHandling {
 
     /// The anchor a return to `place` opens at: the newest message for a place that followed it, else the first row of
     /// the place whose event the store still holds, else the newest message.
-    nonisolated package static func returnAnchor(of place: ReadingPlace, readers: ReaderPool) async -> TimelineAnchor {
+    package static func returnAnchor(of place: ReadingPlace, in session: AccountSession) async -> TimelineAnchor {
         guard !place.pinned else {
             return .liveEnd
         }
+        let readers = session.surface.readers
         for event in place.events {
             if case .notStored = await placement(of: event, readers: readers) {
                 continue

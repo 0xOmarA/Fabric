@@ -170,7 +170,7 @@ struct LinkLandingCompositionTests {
             ])
 
         // Act
-        let anchor = await MainWindowController.returnAnchor(of: place, readers: open.session.surface.readers)
+        let anchor = await MainWindowController.returnAnchor(of: place, in: open.session)
         await open.close()
 
         // Assert
