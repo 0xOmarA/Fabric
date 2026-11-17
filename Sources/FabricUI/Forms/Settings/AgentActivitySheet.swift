@@ -34,6 +34,8 @@ nonisolated package enum AgentActivityCopy {
     package static var historyReset: String { L10n.agentsHistoryReset() }
     /// The app of a row whose app is gone.
     package static var removedApp: String { L10n.agentsRemovedApp() }
+    /// The app or conversation of a row whose name could not be read: not a removed app, not no conversation.
+    package static var couldNotRead: String { L10n.agentsCouldNotRead() }
     /// The account of a row whose account is gone.
     package static var removedAccount: String { L10n.agentsRemovedAccount() }
     /// The time of a row recorded without one.

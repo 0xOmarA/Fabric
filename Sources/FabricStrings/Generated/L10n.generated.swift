@@ -272,6 +272,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Agents: the activity sheet's app of a row whose app was removed since.
     case agentsRemovedApp
 
+    /// Settings › Agents: the activity sheet's app or conversation of a row whose name Fabric could not read (the registry or the account's key was unavailable), never a removed app or no conversation.
+    case agentsCouldNotRead
+
     /// Settings › Agents: the activity sheet's account of a row whose account is no longer signed in.
     case agentsRemovedAccount
 
@@ -5221,6 +5224,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsRemovedApp:
             L10nTemplate(segments: [
                 .literal("Removed app"),
+            ])
+        case .agentsCouldNotRead:
+            L10nTemplate(segments: [
+                .literal("Couldn't read"),
             ])
         case .agentsRemovedAccount:
             L10nTemplate(segments: [
@@ -12990,6 +12997,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsRemovedApp(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsRemovedApp, arguments: [])
+    }
+
+    /// Settings › Agents: the activity sheet's app or conversation of a row whose name Fabric could not read (the registry or the account's key was unavailable), never a removed app or no conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsCouldNotRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsCouldNotRead, arguments: [])
     }
 
     /// Settings › Agents: the activity sheet's account of a row whose account is no longer signed in.

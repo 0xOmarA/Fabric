@@ -318,6 +318,9 @@
 /* Settings › Agents: the activity sheet's app of a row whose app was removed since. */
 "agentsRemovedApp" = "Removed app";
 
+/* Settings › Agents: the activity sheet's app or conversation of a row whose name Fabric could not read (the registry or the account's key was unavailable), never a removed app or no conversation. */
+"agentsCouldNotRead" = "Couldn't read";
+
 /* Settings › Agents: the activity sheet's account of a row whose account is no longer signed in. */
 "agentsRemovedAccount" = "Removed account";
 
