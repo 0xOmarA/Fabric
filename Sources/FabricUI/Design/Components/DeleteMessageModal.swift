@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import FabricStrings
 
 /// What a delete confirmation shows of the message it deletes: Slack's bordered preview card (`message-actions/036`).
@@ -210,7 +211,7 @@ package final class DeleteMessageCardView: NSView {
         closeButton.action = #selector(cancel(_:))
         closeButton.setVoiceOverLabel(L10n.deleteModalClose())
         closeButton.toolTip = L10n.deleteModalClose()
-        avatar.show(.defaultAvatar(userID: preview.senderID))
+        avatar.show((try? UserId(preview.senderID)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
         for view in [deleteButton, cancelButton, closeButton, avatar] as [NSView] {
             addSubview(view)
         }
