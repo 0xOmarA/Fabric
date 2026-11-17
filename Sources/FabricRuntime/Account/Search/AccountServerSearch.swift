@@ -83,13 +83,13 @@ package struct AccountServerSearch: ServerSearchSource {
         let sender = self.sender
         let scope = self.scope
         let options = ReadOptions(base: SendOptions(priority: .userInitiated, trace: trace))
-        return await withTaskGroup(of: ServerSearchSenderAnswer?.self) { group in
+        return await withTrackedTaskGroup(in: islands.activity, of: ServerSearchSenderAnswer?.self) { group in
             var answers: [ServerSearchSenderAnswer] = []
             var next = 0
             func start() {
                 let one = asked[next]
                 next += 1
-                group.addTask {
+                group.addTask("serverSearch.sender") {
                     let endpoint = GetRoomStateWithKey(roomId: one.room, eventType: type, stateKey: StateKey(one.user.rawValue), format: .event)
                     guard let value = try? await sender.read(endpoint, scope: scope, options: options).value else {
                         return nil
@@ -100,7 +100,7 @@ package struct AccountServerSearch: ServerSearchSource {
             while next < min(Self.inFlight, asked.count) {
                 start()
             }
-            for await answer in group {
+            while let answer = await group.next() {
                 if let answer {
                     answers.append(answer)
                 }

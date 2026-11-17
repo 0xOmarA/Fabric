@@ -34,6 +34,11 @@ package struct ServerSearchIslands: Sendable {
         self.time = time
     }
 
+    /// The activity the work of a page runs under (the requests for its senders' member events).
+    package var activity: Activity {
+        time.activity
+    }
+
     /// Merges every result of `results` whose room is in `rooms`, with its context, in one commit; returns the stored
     /// results in the server's order.
     package func store(

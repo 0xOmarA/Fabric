@@ -51,11 +51,15 @@ enum SearchSenderProfiles {
             effect: .changes([.membership: [.room(answer.sender.room), .user(answer.sender.user)]]))
     }
 
-    /// Whether this Mac names `sender` in their room: the room's members name them, or a member event stored for display
-    /// does.
+    /// Whether this Mac knows how to show `sender` in their room: the room's members hold them (their member event now,
+    /// with or without a name: asking the server would tell nothing more), or a member event stored for display names
+    /// them.
     static func names(_ sender: ServerSearchSender, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         guard case .interned(let roomNid) = try txn.lookup(sender.room), case .interned(let userNid) = try txn.lookup(sender.user) else {
             return false
+        }
+        if try !txn.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty {
+            return true
         }
         switch try RoomSummaryRead.memberName(of: sender.user, nid: userNid, in: roomNid, store: txn) {
         case .named(let name): return name != UserText(sender.user.rawValue)
