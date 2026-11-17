@@ -232,8 +232,8 @@ def plain(words: str) -> str:
 
 
 # A picture row's label (TimelineRowDescription, then TimelineRowView.accessibilityLabel) is "<sender>, <time>, <kind>"
-# and then, each only when it applies: the shield's sentence ("⁨bob⁩ doesn't use verification, so Fabric can't confirm
-# this message came from them."), "edited", who reacted, the thread's replies, and last, while the picture is not drawn,
+# and then, each only when it applies: the shield in a word or two ("no verification"; its sentence is the row's help,
+# not its label), "edited", who reacted, the thread's replies, and last, while the picture is not drawn,
 # its state: "loading", "not loaded, <size>" with Load (images-load-or-say-why), or the failure's sentence the tile shows.
 # A drawn picture is listed as the row's AXImage child. So a row is found by its text up to the kind and its state is
 # read from its child or from its last words, never from what the label ends with. The words are the app's English

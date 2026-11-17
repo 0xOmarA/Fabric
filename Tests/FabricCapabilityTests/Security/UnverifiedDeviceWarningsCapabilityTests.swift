@@ -94,6 +94,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             let phoneView = try app.rowView(of: fromPhone, in: .conversation)
             phoneView.layoutSubtreeIfNeeded()
             let phoneLabel = phoneView.accessibilityLabel() ?? ""
+            let phoneHelp = phoneView.accessibilityHelp() ?? ""
             let tablet = try await peers.anotherDevice(of: laptop.account)
             try await app.settle("the composer counts Bob's two unsigned devices") {
                 let trust = (try? Self.trust(of: app)) ?? .quiet
@@ -139,7 +140,8 @@ struct UnverifiedDeviceWarningsCapabilityTests {
                 return
             }
             #expect(header.sender == laptop.user)
-            #expect(phoneLabel.contains("hasn't verified"))
+            #expect(phoneLabel.contains(", hidden, unverified device"), "\(phoneLabel)")
+            #expect(phoneHelp.contains("hasn't verified the device that sent this message"), "\(phoneHelp)")
             #expect(!phoneLabel.contains("From the unsigned phone"))
             #expect(twoDevices.unsigned.map(\.devices) == [2])
             #expect(cannotReadAfterTablet.map(\.reason) == [.unsignedDevices(2)])
