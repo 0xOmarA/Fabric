@@ -70,7 +70,7 @@ struct SettingsSheetRenders {
             ("enter-recovery", { NSHostingController(rootView: SecurityInputSheetView(sheet: .enterRecovery, actions: actions, chooser: PanelFileChooser()) {}) },
              ["Enter recovery key", "Recovery key", "Cancel", "Continue"]),
             ("export-keys", { NSHostingController(rootView: SecurityInputSheetView(sheet: .exportKeys, actions: actions, chooser: PanelFileChooser()) {}) },
-             ["Export message keys", "File", "Choose File", "Passphrase"]),
+             ["Export message keys", "File", "Choose File", "Passphrase", "Repeat passphrase"]),
             ("report", { FormHosting.report(report) {} }, ["Report", "administrators of your server", "Cancel", "Send Report"]),
         ]
         var outputs: [(RenderOutput, [String], String)] = []
@@ -328,6 +328,169 @@ private struct QuietReporter: Reporting {
     /// Takes it back.
     func withdraw(_ ticket: ReportTicket) async -> ReportWithdrawal {
         .withdrawn
+    }
+}
+
+extension SettingsSheetRenders {
+    /// A passphrase being made is typed twice (A10): Export message keys draws Repeat passphrase under Passphrase; while
+    /// the two differ the sheet says so under the second and Continue starts nothing; once they match it starts the export
+    /// with that passphrase. Both fields are filled through Accessibility, as a password manager or Voice Control fills
+    /// them. Import message keys, which enters a passphrase rather than making one, has one field.
+    @Test func aPassphraseBeingMadeIsTypedTwiceAndBothFieldsTakeAnAssistantsFill() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let calls = PassphraseSheetCalls()
+        let destination = URL(filePath: "/exported/keys.txt")
+        let actions = SecurityActionModel(
+            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(),
+            time: ManualTimeSource().timeSource)
+        let export = Self.hosted(SecurityInputSheetView(sheet: .exportKeys, actions: actions, chooser: AnsweringChooser(destination: destination)) {})
+        let importing = Self.hosted(SecurityInputSheetView(sheet: .importKeys, actions: actions, chooser: AnsweringChooser(destination: destination)) {})
+        let chose = SwiftUIElements.press(SecurityPaneCopy.chooseFile, in: export.host)
+        await SwiftUIElements.mainQueueTurn()
+        let fields = Self.secureFields(under: export.host)
+        let importFields = Self.secureFields(under: importing.host)
+        try #require(fields.count == 2, "the export sheet draws \(fields.count) passphrase fields")
+
+        // Act
+        fields[0].setAccessibilityValue("correct horse battery")
+        fields[1].setAccessibilityValue("correct horse batery")
+        await SwiftUIElements.mainQueueTurn()
+        export.host.layoutSubtreeIfNeeded()
+        let differing = SwiftUIElements.labels(in: export.host)
+        let differingPress = SwiftUIElements.press(SecurityCopy.confirm, in: export.host)
+        await SwiftUIElements.mainQueueTurn()
+        let afterDiffering = calls.actions
+        fields[1].setAccessibilityValue("correct horse battery")
+        await SwiftUIElements.mainQueueTurn()
+        export.host.layoutSubtreeIfNeeded()
+        let matching = SwiftUIElements.labels(in: export.host)
+        let matchingPress = SwiftUIElements.press(SecurityCopy.confirm, in: export.host)
+        await SwiftUIElements.mainQueueTurn()
+        await actions.settled()
+        export.window.close()
+        importing.window.close()
+
+        // Assert
+        #expect(chose)
+        #expect(importFields.count == 1)
+        #expect(differing.contains(SecurityCopy.repeatPassphraseField), "\(differing)")
+        #expect(differing.contains(SecurityCopy.passphrasesDiffer), "\(differing)")
+        #expect(!differingPress)
+        #expect(afterDiffering.isEmpty)
+        #expect(!matching.contains(SecurityCopy.passphrasesDiffer), "\(matching)")
+        #expect(matchingPress)
+        #expect(calls.actions == [.exportKeys(destination: destination, passphrase: Passphrase("correct horse battery"))])
+    }
+
+    /// Set Up Recovery with a passphrase asks for it twice too: choosing Use a passphrase draws both fields; differing,
+    /// Continue starts nothing; matching, it sets recovery up with that passphrase. A random key asks for no passphrase.
+    @Test func aRecoveryPassphraseIsTypedTwice() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let calls = PassphraseSheetCalls()
+        let actions = SecurityActionModel(
+            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(),
+            time: ManualTimeSource().timeSource)
+        let sheet = Self.hosted(SecurityInputSheetView(sheet: .setUpRecovery, actions: actions, chooser: AnsweringChooser(destination: URL(filePath: "/x"))) {})
+        let randomFields = Self.secureFields(under: sheet.host).count
+        let passphraseChoice = try #require(
+            Self.buttons(under: sheet.host).first { $0.accessibilityLabel() == SecurityCopy.passphraseChoice }, "no Use a passphrase radio")
+
+        // Act
+        passphraseChoice.performClick(nil)
+        await SwiftUIElements.mainQueueTurn()
+        sheet.host.setFrameSize(sheet.host.fittingSize)
+        sheet.host.layoutSubtreeIfNeeded()
+        let fields = Self.secureFields(under: sheet.host)
+        try #require(fields.count == 2, "Use a passphrase draws \(fields.count) fields")
+        fields[0].setAccessibilityValue("tall trees whisper")
+        fields[1].setAccessibilityValue("tall trees whispr")
+        await SwiftUIElements.mainQueueTurn()
+        let differingPress = SwiftUIElements.press(SecurityCopy.confirm, in: sheet.host)
+        await SwiftUIElements.mainQueueTurn()
+        fields[1].setAccessibilityValue("tall trees whisper")
+        await SwiftUIElements.mainQueueTurn()
+        let matchingPress = SwiftUIElements.press(SecurityCopy.confirm, in: sheet.host)
+        await SwiftUIElements.mainQueueTurn()
+        await actions.settled()
+        sheet.window.close()
+
+        // Assert
+        #expect(randomFields == 0)
+        #expect(!differingPress)
+        #expect(matchingPress)
+        #expect(calls.actions == [.setUpRecovery(.passphrase(Passphrase("tall trees whisper")))])
+    }
+
+    /// The buttons under `view`, depth first.
+    static func buttons(under view: NSView) -> [NSButton] {
+        view.subviews.flatMap { subview in [subview as? NSButton].compactMap(\.self) + buttons(under: subview) }
+    }
+
+    /// The secure fields under `view`, depth first.
+    static func secureFields(under view: NSView) -> [AccessibleSecureField] {
+        view.subviews.flatMap { subview in [subview as? AccessibleSecureField].compactMap(\.self) + secureFields(under: subview) }
+    }
+
+    /// `view` in a borderless window at its fitting size, laid out.
+    static func hosted(_ view: some View) -> (host: NSView, window: NSWindow) {
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 700), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        return (host, window)
+    }
+}
+
+/// The actions a security gateway was asked for, in order.
+private final class PassphraseSheetCalls: Sendable {
+    /// The log.
+    private let log = Mutex<[SecurityAction]>([])
+
+    /// The actions so far.
+    var actions: [SecurityAction] {
+        log.withLock { $0 }
+    }
+
+    /// Records `action`.
+    func record(_ action: SecurityAction) {
+        log.withLock { $0.append(action) }
+    }
+}
+
+/// A gateway that records each action and answers an export as written.
+private struct RecordingExport: SecurityOperating {
+    /// Where the calls go.
+    let calls: PassphraseSheetCalls
+
+    /// Records and answers.
+    func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
+        calls.record(action)
+        return .completed(.exported(sessions: 1))
+    }
+}
+
+/// A chooser whose save panel answers `destination` at once and whose open panel is cancelled.
+private struct AnsweringChooser: FileChoosing {
+    /// The place the save panel answers.
+    let destination: URL
+
+    /// Answers `destination`.
+    func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(destination)
+    }
+
+    /// Cancelled.
+    func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
+    }
+
+    /// Cancelled.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
     }
 }
 

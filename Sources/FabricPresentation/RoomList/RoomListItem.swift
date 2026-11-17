@@ -145,14 +145,18 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     /// The latest message is from a device its owner has not cross-signed: "Alice sent a message from an unverified
     /// device", with the sender's name and never its content (owner decision 16, answer 5; CR-W7-22).
     case fromUnverifiedDevice(UserText)
+    /// The latest message arrived in clear in a room this Mac knows to be encrypted: "Not encrypted: " before its text
+    /// or "Attachment" (`LatestMessageSource.notEncrypted`).
+    case notEncrypted(ClearPreview)
     /// The latest message was redacted.
     case redacted
     /// The latest message is media without text.
     case media
     /// The user's own message that is still on its way or failed.
     case outgoing(TransactionId)
-    /// A pending invitation: "Sam Taylor invited you", with the inviter's name (DESIGN.md C34).
-    case invitation(from: UserText)
+    /// A pending invitation: "Sam Taylor (@sam:example.org) invited you", with the inviter's name and always their user
+    /// ID, since the name is theirs to choose (DESIGN.md C34; hostile-input A6).
+    case invitation(from: InviterName)
     /// A room the account asked to join ("Request sent", DESIGN.md C34).
     case requestSent
     /// The latest event is a membership change or a call, which DC's summary leaves to presentation to describe by its
@@ -161,6 +165,14 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case event(LatestEventLine)
     /// Nothing to preview.
     case none
+}
+
+/// What a latest message that arrived in clear in an encrypted room previews after "Not encrypted".
+nonisolated package enum ClearPreview: Sendable, Hashable {
+    /// Its plain projection.
+    case text(UserText)
+    /// It is media without text.
+    case media
 }
 
 /// What a room's latest event says when it is a membership change or a call (`RoomPreview.event`).
@@ -224,5 +236,25 @@ nonisolated package enum RoomBadge: Sendable, Hashable {
         } else {
             self = .none
         }
+    }
+}
+
+/// Who sent a pending invitation, as a row or the invitation's bar names them: the display name the invitation gives
+/// them, which they chose and which proves nothing, and their user ID, which every such surface shows beside it.
+nonisolated package struct InviterName: Sendable, Hashable {
+    /// The inviter's user ID.
+    package let user: UserId
+    /// The display name the invitation gives them; nil when it gives none, or only their ID.
+    package let name: UserText?
+
+    /// A name from its parts; a name that is the user ID itself is no name.
+    package init(user: UserId, name: UserText?) {
+        self.user = user
+        self.name = name.flatMap { $0.revealForDisplay() == user.rawValue ? nil : $0 }
+    }
+
+    /// The inviter of `person`.
+    package init(_ person: InvitingPerson) {
+        self.init(user: person.user, name: person.name.map(UserText.init))
     }
 }

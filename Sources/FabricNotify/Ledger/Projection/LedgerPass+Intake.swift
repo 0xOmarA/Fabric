@@ -194,7 +194,9 @@ extension LedgerPass {
             switch basis {
             case .fresh:
                 let original =
-                    evaluation.form == .decrypted ? try notificationAuthenticity(of: eventNid, sender: sender, room: row.room, in: txn) : .standard
+                    evaluation.form == .decrypted
+                    ? try notificationAuthenticity(of: eventNid, sender: sender, room: row.room, in: txn)
+                    : try clearAuthenticity(of: eventNid, room: row.room, in: txn)
                 authenticity = original.combined(with: edit)
             case .posted(let posted):
                 authenticity = posted.combined(with: edit)
@@ -223,6 +225,27 @@ extension LedgerPass {
             .senderIdentityChanged?, nil:
             return .standard
         }
+    }
+
+    /// The authenticity of the clear `event` of `room`: `sentInClear` when it arrived in clear where this Mac knows the
+    /// room to be encrypted (`ClearArrival`), as its row and the room list's preview say.
+    private func clearAuthenticity(of event: EventNid, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> NotificationAuthenticity
+    {
+        guard let stored = try EventReads.event(event, in: txn) else {
+            return .standard
+        }
+        let relation = (try? JSONDocument.parse(stored.raw))?.root["content"]?["m.relates_to"]
+        let target: EventId?
+        if (try? relation?.decode(String.self, at: "rel_type")) == "m.replace" {
+            target = try? relation?.decode(EventId.self, at: "event_id")
+        } else {
+            target = try? relation?["m.in_reply_to"]?.decode(EventId.self, at: "event_id")
+        }
+        let related = try ClearArrival.relation(to: target, in: txn)
+        let stateKey: ClearArrivalStateKey = stored.stateKey == nil ? .absent : .present
+        let marked = try ClearArrival.room(room, in: txn).marks(event, type: stored.type, stateKey: stateKey, relation: related, in: txn)
+        return marked ? .sentInClear : .standard
     }
 
     /// The authenticity of `event`'s latest edit when that edit is encrypted and decrypted: its content is what the

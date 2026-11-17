@@ -17,7 +17,8 @@ internal import os
 /// Devices it claims one-time keys for get `m.no_olm` and another completion that runs once those claims recorded
 /// their answer, as a send queues one after its own claims; a deferred recipient's list that arrives later wakes one
 /// too (`DeferredShareWake`).
-/// Devices still without a session stay at `m.no_olm` and are claimed again by a later send after the hour
+/// Devices still without a session stay at `m.no_olm`: their claim asks again at its own pace while a key owes them a
+/// share, and a channel it opens wakes a completion (`OwedShareWake`); a later send also claims them after the hour
 /// (EI 1.15). The step never creates or rotates a session; a recipient that no longer qualifies marks the session
 /// retiring, as any trigger does (EI 1.19).
 ///

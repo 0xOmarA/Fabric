@@ -1,0 +1,277 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The foot of a conversation's transcript through the production window (owner's report 2026-11-16, "I keep trying
+/// to scroll down and I can't"): a conversation opened after another one, its gap above filled by a history page, its
+/// newest message a thread root with reactions, and the composer's notice strip about unverified devices above the
+/// message box. At the end of the transcript every part of the newest message lies above the box, and scrolling to the
+/// end rests there.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct TranscriptFootCompositionTests {
+    /// The conversation of the report's shape.
+    static let room = try! RoomId("!room0:fabric.test")
+    /// Its newest message, a thread root with reactions.
+    static let root = "$root:fabric.test"
+    /// The root's text: two lines in the window's transcript.
+    static let rootBody =
+        "Sharing a few field notes from our launch research before the review, the strongest signal is keeping the first week simple, visible and fun for everyone who joins the team this month."
+    /// The room's `/messages`.
+    static let messagesPath = "/_matrix/client/v3/rooms/!room0:fabric.test/messages"
+
+    /// The live part of the conversation: a day of messages, a folded run of joins and profile changes, the next day's
+    /// messages, and the root with its reactions and replies on the day after.
+    static func live() throws -> [SceneMessage] {
+        let day1: Int64 = 1_699_700_000_000
+        let day2 = day1 + 86_400_000
+        let day3 = day2 + 86_400_000
+        var events = (0..<3).map { SceneMessage.text("$d1m\($0):fabric.test", in: room, body: "first day message \($0)", at: day1 + Int64($0) * 60_000) }
+        for index in 0..<10 {
+            var join = SceneMessage(
+                room: room, id: "$join\(index):fabric.test", type: "m.room.member",
+                content: #"{"membership":"join","displayname":"Joiner \#(index)"}"#, timestamp: day1 + 3_600_000 + Int64(index) * 1_000)
+            join.sender = try UserId("@joiner\(index):fabric.test")
+            join.stateKey = "@joiner\(index):fabric.test"
+            events.append(join)
+        }
+        for index in 0..<2 {
+            var renamed = SceneMessage(
+                room: room, id: "$renamed\(index):fabric.test", type: "m.room.member",
+                content: #"{"membership":"join","displayname":"Renamed \#(index)"}"#, timestamp: day1 + 3_700_000 + Int64(index) * 1_000)
+            renamed.sender = try UserId("@joiner\(index):fabric.test")
+            renamed.stateKey = "@joiner\(index):fabric.test"
+            events.append(renamed)
+        }
+        events += (0..<2).map { SceneMessage.text("$d2m\($0):fabric.test", in: room, body: "second day message \($0)", at: day2 + Int64($0) * 60_000) }
+        events.append(SceneMessage.text(root, in: room, body: rootBody, at: day3))
+        let reactors = try [AppScene.alice] + (2..<6).map { try UserId("@joiner\($0):fabric.test") }
+        for (index, person) in reactors.enumerated() {
+            var reaction = SceneMessage(
+                room: room, id: "$reaction\(index):fabric.test", type: "m.reaction",
+                content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"\#(root)","key":"\#(index == 0 ? "👀" : "➕")"}}"#,
+                timestamp: day3 + 1_000 + Int64(index))
+            reaction.sender = person
+            events.append(reaction)
+        }
+        events += (0..<2).map { index in
+            SceneMessage(
+                room: room, id: "$reply\(index):fabric.test", type: "m.room.message",
+                content: #"{"msgtype":"m.text","body":"reply \#(index)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root)"}}}"#,
+                timestamp: day3 + 2_000 + Int64(index))
+        }
+        return events
+    }
+
+    /// The history page above the live part: forty older messages, reaching the room's start.
+    static func page() -> String {
+        let chunk = (0..<40).reversed().map { index in
+            #"{"event_id":"$old\#(index):fabric.test","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":\#(1_699_600_000_000 + Int64(index) * 60_000),"content":{"msgtype":"m.text","body":"older message \#(index)"}}"#
+        }
+        return #"{"start":"p0","chunk":[\#(chunk.joined(separator: ","))]}"#
+    }
+
+    /// The trust statement the report's conversation showed: five people with devices they have not verified.
+    static func fivePeople() throws -> ConversationTrust {
+        try ConversationTrust(
+            changed: [],
+            unsigned: (0..<5).map { UnsignedDevicesOwner(user: try UserId("@joiner\($0):fabric.test"), name: UserText("Joiner \($0)"), devices: 1) })
+    }
+
+    /// The window launched over two rooms, the second shown first, then the report's conversation.
+    static func launch() async throws -> OpenWindow {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 30) { scene, account in
+            try await scene.sync(try Self.live(), in: account.key, history: .gapAbove("p0"))
+            scene.transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: #"{"next_batch":"s-foot"}"#)
+            scene.transport.answer(.get, Self.messagesPath, status: 200, body: Self.page())
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[1])
+        try await open.showRoomWithRows(open.rooms[0])
+        return open
+    }
+
+    /// A history page of `count` events ending just before `before` (milliseconds), newest first as `/messages` answers
+    /// backwards: its newest `joins` events are people joining, minutes apart, the rest messages an hour apart; it
+    /// continues at `next` when given.
+    static func page(_ index: Int, count: Int, joins: Int, before: Int64, next: String?) -> String {
+        let events = (0..<count).map { offset -> String in
+            if offset < joins {
+                let user = "@pager\(index)x\(offset):fabric.test"
+                return #"{"event_id":"$p\#(index)j\#(offset):fabric.test","room_id":"\#(room.rawValue)","type":"m.room.member","state_key":"\#(user)","sender":"\#(user)","origin_server_ts":\#(before - Int64(offset + 1) * 60_000),"content":{"membership":"join","displayname":"Pager \#(index) \#(offset)"}}"#
+            }
+            return #"{"event_id":"$p\#(index)m\#(offset):fabric.test","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":\#(before - Int64(joins) * 60_000 - Int64(offset - joins + 1) * 3_600_000),"content":{"msgtype":"m.text","body":"paged message \#(index) \#(offset)"}}"#
+        }
+        let end = next.map { #","end":"\#($0)""# } ?? ""
+        return #"{"start":"p\#(index)","chunk":[\#(events.joined(separator: ","))]\#(end)}"#
+    }
+
+    /// The window over the report's conversation whose gap above is filled by four pages of 81, 50, 50 and 50 events,
+    /// as the owner's opening placed them (16:35:56 to 16:35:57): mostly people joining, which fold into a line or two,
+    /// so each page leaves the gap near what shows and the next is asked for at once; the newest page's joins come just
+    /// before the folded joins the live part starts with.
+    static func launchWithFourPages() async throws -> OpenWindow {
+        let firstLive: Int64 = 1_699_700_000_000
+        let open = try await OpenWindow.launch(rooms: 2, messages: 30) { scene, account in
+            try await scene.sync(try Self.live(), in: account.key, history: .gapAbove("p0"))
+            scene.transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: #"{"next_batch":"s-foot"}"#)
+            var before = firstLive
+            for (index, count) in [81, 50, 50, 50].enumerated() {
+                let joins = index == 0 ? 75 : 46
+                scene.transport.answerOnce(.get, Self.messagesPath, status: 200, body: Self.page(index, count: count, joins: joins, before: before, next: index < 3 ? "p\(index + 1)" : nil))
+                before -= Int64(joins) * 60_000 + Int64(count - joins) * 3_600_000
+            }
+            scene.transport.answer(.get, Self.messagesPath, status: 200, body: #"{"start":"p4","chunk":[]}"#)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[1])
+        try await open.showRoomWithRows(open.rooms[0])
+        return open
+    }
+
+    /// The loaded row views of the conversation's transcript that are not on their row.
+    static func misplaced(in timeline: TimelineViewController) -> [String] {
+        let table = timeline.table
+        var found: [String] = []
+        table.enumerateAvailableRowViews { view, row in
+            let rect = table.rect(ofRow: row)
+            if abs(view.frame.minY - rect.minY) > 0.5 || abs(view.frame.height - rect.height) > 0.5 {
+                found.append("\(row): \(view.frame) on \(rect)")
+            }
+        }
+        return found
+    }
+
+    /// The owner's opening: the conversation shows at its end while four history pages land above what shows. Every
+    /// row view stays on its row, and the newest message's view ends where the transcript ends, so nothing of it lies
+    /// below the end a scroll can reach.
+    @Test func fourHistoryPagesLandingAboveKeepEveryRowInPlace() async throws {
+        // Arrange
+        let open = try await Self.launchWithFourPages()
+        let timeline = open.window.timeline
+
+        // Act
+        let pages = { (0..<4).map { page in timeline.displayed.contains { "\($0.id)".contains("$p\(page)m") } } }
+        await open.scene.settle { timeline.gapRequestsInFlight == 0 && pages().allSatisfy(\.self) }
+        open.window.window?.contentView?.layoutSubtreeIfNeeded()
+        let placed = pages()
+        let misplaced = Self.misplaced(in: timeline)
+        let last = timeline.table.numberOfRows - 1
+        let newest = timeline.table.rowView(atRow: last, makeIfNecessary: false)?.frame
+        let tableEnd = timeline.table.bounds.height
+        let viewportEnd = timeline.scrollView.contentView.bounds.maxY
+        await open.close()
+
+        // Assert
+        #expect(placed == [true, true, true, true], "every page was placed: \(placed)")
+        #expect(misplaced.isEmpty, "row views off their rows: \(misplaced.prefix(4))")
+        #expect(newest?.maxY == tableEnd)
+        #expect(viewportEnd == tableEnd)
+    }
+
+    /// The geometry of the transcript's foot, in the window: the newest row's frame and what its view draws, the
+    /// table's end and the viewport's, and the top of the composer's box.
+    struct Foot: CustomStringConvertible {
+        let row: CGRect
+        let drawn: CGRect
+        let tableEnd: CGFloat
+        let viewportEnd: CGFloat
+        let listBottom: CGFloat
+        let boxTop: CGFloat
+        let lastIsRoot: Bool
+
+        var description: String {
+            "row=\(row) drawn=\(drawn) tableEnd=\(tableEnd) viewportEnd=\(viewportEnd) listBottom=\(listBottom) boxTop=\(boxTop) lastIsRoot=\(lastIsRoot)"
+        }
+    }
+
+    /// Reads the foot after laying the window out.
+    static func foot(of open: OpenWindow) -> Foot {
+        let window = open.window
+        window.window?.contentView?.layoutSubtreeIfNeeded()
+        let timeline = window.timeline
+        let table = timeline.table
+        let last = table.numberOfRows - 1
+        let rowView = table.rowView(atRow: last, makeIfNecessary: true)
+        rowView?.layoutSubtreeIfNeeded()
+        var drawn = table.rect(ofRow: last)
+        func walk(_ view: NSView) {
+            for sub in view.subviews where !sub.isHidden && sub.alphaValue > 0 && sub.frame.height > 0 {
+                drawn = drawn.union(sub.convert(sub.bounds, to: table))
+                walk(sub)
+            }
+        }
+        if let rowView {
+            walk(rowView)
+        }
+        let toWindow = { (rect: CGRect) in table.convert(rect, to: nil) }
+        let clip = timeline.scrollView.contentView
+        let surface = window.pane.composerSurface
+        let box = surface.trustRow.isHidden ? surface.convert(surface.bounds, to: nil) : surface.trustRow.convert(surface.trustRow.bounds, to: nil)
+        return Foot(
+            row: toWindow(table.rect(ofRow: last)), drawn: toWindow(drawn), tableEnd: table.bounds.height, viewportEnd: clip.bounds.maxY,
+            listBottom: timeline.scrollView.convert(timeline.scrollView.bounds, to: nil).minY, boxTop: box.maxY,
+            lastIsRoot: timeline.displayed.last?.id == .item(.event(try! EventId(root))))
+    }
+
+    /// The report's conversation with the strip: at the end of the transcript the newest message's whole frame, with
+    /// its reactions and replies bar, lies above the strip, and its row ends where the table ends.
+    @Test func newestMessageLiesWhollyAboveTheNoticeStrip() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        await open.scene.settle { open.window.timeline.gapRequestsInFlight == 0 }
+
+        // Act
+        open.window.pane.composerSurface.showTrust(try Self.fivePeople())
+        open.window.window?.contentView?.layoutSubtreeIfNeeded()
+        let timeline = open.window.timeline
+        let clip = timeline.scrollView.contentView
+        clip.scroll(to: NSPoint(x: 0, y: max(timeline.table.bounds.height - clip.bounds.height, 0)))
+        timeline.scrollView.reflectScrolledClipView(clip)
+        let foot = Self.foot(of: open)
+        await open.close()
+
+        // Assert
+        #expect(foot.lastIsRoot)
+        #expect(foot.drawn.minY >= foot.row.minY - 0.5, "the newest message draws nothing below its row: \(foot)")
+        #expect(foot.row.minY >= foot.boxTop, "the newest row lies above the strip: \(foot)")
+        #expect(foot.viewportEnd >= foot.tableEnd - 0.5)
+    }
+
+    /// The owner's hint (2026-11-16 19:05): the strip is not there when the conversation opens at its end; it appears once
+    /// the members' devices are read, so the message box grows upward under a list already at its end, and goes again
+    /// when they are verified. Each time the newest message stays whole above the box and the list rests at its end.
+    @Test func stripAppearingAndGoingAtTheEndKeepsTheNewestMessageWhole() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        await open.scene.settle { open.window.timeline.gapRequestsInFlight == 0 }
+        open.window.pane.composerSurface.showTrust(.quiet)
+        open.window.window?.contentView?.layoutSubtreeIfNeeded()
+        let quietFoot = Self.foot(of: open)
+
+        // Act
+        open.window.pane.composerSurface.showTrust(try Self.fivePeople())
+        open.window.window?.contentView?.layoutSubtreeIfNeeded()
+        let stripFoot = Self.foot(of: open)
+        open.window.pane.composerSurface.showTrust(.quiet)
+        open.window.window?.contentView?.layoutSubtreeIfNeeded()
+        let goneFoot = Self.foot(of: open)
+        await open.close()
+
+        // Assert
+        for (name, foot) in [("before", quietFoot), ("with the strip", stripFoot), ("after", goneFoot)] {
+            #expect(foot.lastIsRoot, "\(name)")
+            #expect(foot.row.minY >= foot.boxTop, "\(name): the newest row lies above the box: \(foot)")
+            #expect(foot.drawn.minY >= foot.row.minY - 0.5, "\(name): nothing drawn below the newest row: \(foot)")
+            #expect(foot.viewportEnd >= foot.tableEnd - 0.5, "\(name): the list rests at its end: \(foot)")
+        }
+        #expect(stripFoot.boxTop > quietFoot.boxTop, "the strip made the box taller")
+    }
+}
