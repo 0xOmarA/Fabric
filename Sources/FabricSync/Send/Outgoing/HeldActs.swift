@@ -178,7 +178,6 @@ package enum HeldActKind: Sendable, Hashable {
     case administration
 }
 
-/// Whether a held act can still be done.
 /// Why a room act shows in its conversation.
 package enum HeldActWait: Sendable, Hashable {
     /// It waited an hour without a connection and is held until the person answers.
@@ -189,6 +188,7 @@ package enum HeldActWait: Sendable, Hashable {
     case behind(HeldAhead)
 }
 
+/// Whether a held act can still be done.
 package enum HeldActStanding: Sendable, Hashable {
     /// It can: Try Again sends it.
     case stillPossible
