@@ -437,9 +437,8 @@ def hidden_screen_reading(t: Row, app: kit.App, launched: float, after: float) -
     try:
         nodes = app.tree()
     except Exception as error:  # noqa: BLE001 - a tree that cannot be read is said, never the reading's end
-        nodes = []
-        return count, [f"the app's tree could not be read ({error})"] + kit.onscreen_window_report(app.pid, nodes)
-    return count, kit.onscreen_window_report(app.pid, nodes)
+        return count, [f"the app's tree could not be read ({error})"] + kit.onscreen_window_report(app.pid, [], count)
+    return count, kit.onscreen_window_report(app.pid, nodes, count)
 
 
 @row("A9", "The engine starts although no display shows the window", unlocked=True, frames="display")

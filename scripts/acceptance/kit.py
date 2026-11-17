@@ -1802,27 +1802,60 @@ def find_named(nodes: List[Dict[str, Any]], role: str, name: str, within: Option
 # usually absent; the row's own tree gives it.
 WINDOW_SERVER_LIST = ("ObjC.import('CoreGraphics'); ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo("
                       "$.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)))"
-                      ".filter(w => w.kCGWindowOwnerPID == PID).map(w => JSON.stringify({number: w.kCGWindowNumber, "
-                      "layer: w.kCGWindowLayer, name: w.kCGWindowName, bounds: w.kCGWindowBounds, alpha: w.kCGWindowAlpha}))"
+                      ".filter(w => w.kCGWindowOwnerPID == __FABRIC_PID__).map(w => JSON.stringify({number: w.kCGWindowNumber, "
+                      "layer: w.kCGWindowLayer, name: w.kCGWindowName, bounds: w.kCGWindowBounds, alpha: w.kCGWindowAlpha, "
+                      "onscreen: w.kCGWindowIsOnscreen}))"
                       ".join('\\n')")
+# Where a process id goes in the scripts above: a placeholder no key of the window server's or AppKit's can hold (OWNER
+# A9: "PID" rewrote `kCGWindowOwnerPID` itself, so the filter kept nothing).
+PID_PLACEHOLDER = "__FABRIC_PID__"
+
+# The application's state as the system has it, read from outside (nothing asked, no capture): whether it is hidden and
+# active, its activation policy (0 regular, 1 accessory, 2 prohibited), and the frontmost application's bundle
+# identifier (never another app's window or title).
+APPLICATION_STATE = ("ObjC.import('AppKit'); const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier("
+                     "__FABRIC_PID__); const front = $.NSWorkspace.sharedWorkspace.frontmostApplication; "
+                     "JSON.stringify(app.isNil() ? {gone: true} : {hidden: app.hidden, active: app.active, "
+                     "policy: Number(app.activationPolicy), front: front.isNil() ? null : ObjC.unwrap(front.bundleIdentifier)})")
+
+
+def with_pid(script: str, pid: int) -> str:
+    """`script` with the process id `pid` in place of its placeholder."""
+    return script.replace(PID_PLACEHOLDER, str(int(pid)))
+
+
+def application_state(pid: int) -> Dict[str, Any]:
+    """`pid`'s state as the system has it (`APPLICATION_STATE`), or {"unread": why}."""
+    answer = run(["/usr/bin/osascript", "-l", "JavaScript", "-e", with_pid(APPLICATION_STATE, pid)], check=False, timeout=30)
+    try:
+        return json.loads(answer.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        return {"unread": (answer.stderr or answer.stdout).strip()[-200:] or f"exit {answer.returncode}"}
 
 
 def window_server_windows(pid: int) -> List[Dict[str, Any]]:
     """`pid`'s on-screen windows in the window server's list, every layer: number, layer, name (usually absent), bounds
     {X, Y, Width, Height} (top-left origin, as the tree's frames) and alpha."""
-    script = WINDOW_SERVER_LIST.replace("PID", str(int(pid)))
+    script = with_pid(WINDOW_SERVER_LIST, pid)
     answer = run(["/usr/bin/osascript", "-l", "JavaScript", "-e", script], check=False, timeout=30)
     return [json.loads(line) for line in answer.stdout.splitlines() if line.strip().startswith("{")]
 
 
-def onscreen_window_report(pid: int, nodes: List[Dict[str, Any]]) -> List[str]:
-    """One line for each of `pid`'s on-screen windows at the normal layer (what `Row.onscreen_windows` counts): the window
-    server's number, layer, bounds and alpha, and the window of the app's own tree (`nodes`, `App.tree`) at the same
-    frame with its title, role and subrole; then each window of the tree no on-screen window matched."""
-    lines: List[str] = []
+def onscreen_window_report(pid: int, nodes: List[Dict[str, Any]], counted: int = 0) -> List[str]:
+    """What shows of `pid` when `Row.onscreen_windows` counted `counted`: the application's state as the system has it
+    (`application_state`); one line for each of its on-screen windows at the normal layer, the window server's number,
+    layer, bounds, alpha and on-screen flag, with the window of the app's own tree (`nodes`, `App.tree`) at the same frame,
+    its title, role and subrole; a line when the window server lists none for `pid` although the count read some; then
+    each window of the tree no on-screen window matched."""
+    state = application_state(pid)
+    lines: List[str] = [f"the application as the system has it: {json.dumps(state, sort_keys=True)}"]
     matched = set()
     windows = [node for node in nodes if node.get("role") == "AXWindow"]
-    for shown in window_server_windows(pid):
+    listed = window_server_windows(pid)
+    if counted > 0 and not [shown for shown in listed if shown.get("layer") == 0]:
+        lines.append(f"the window server's list holds no window of pid {pid} at the normal layer although the count read "
+                     f"{counted}: the two reads disagree (or the window went between them)")
+    for shown in listed:
         if shown.get("layer") != 0:
             continue
         bounds = shown.get("bounds") or {}
@@ -1831,7 +1864,7 @@ def onscreen_window_report(pid: int, nodes: List[Dict[str, Any]]) -> List[str]:
         if twin is not None:
             matched.add(twin.get("path"))
         lines.append(f"window server: number {shown.get('number')}, layer {shown.get('layer')}, frame {frame}, alpha "
-                     f"{shown.get('alpha')}" + (f", name “{shown['name']}”" if shown.get("name") else "")
+                     f"{shown.get('alpha')}, on screen {shown.get('onscreen')}" + (f", name “{shown['name']}”" if shown.get("name") else "")
                      + (f"; the app's window {twin.get('path')}: title “{twin.get('title') or ''}”, role {twin.get('role')}, "
                         f"subrole {twin.get('subrole') or 'none'}" if twin is not None else "; no window of the app's tree has that frame"))
     for node in windows:

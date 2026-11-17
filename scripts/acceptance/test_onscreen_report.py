@@ -30,16 +30,34 @@ TREE = [
 
 class OnscreenReportTests(unittest.TestCase):
     def test_each_window_on_screen_is_named_from_the_tree_by_its_frame(self) -> None:
-        with mock.patch.object(kit, "window_server_windows", return_value=SHOWN):
-            lines = kit.onscreen_window_report(777, TREE)
-        self.assertEqual(len(lines), 3, lines)
-        self.assertIn("number 4242", lines[0])
-        self.assertIn("title “Fabric”", lines[0])
-        self.assertIn("subrole AXStandardWindow", lines[0])
-        self.assertIn("number 4243", lines[1])
-        self.assertIn("no window of the app's tree has that frame", lines[1])
-        self.assertIn("w1 title “Settings”", lines[2])
+        state = {"hidden": True, "active": False, "policy": 0, "front": "com.example.other"}
+        with mock.patch.object(kit, "window_server_windows", return_value=SHOWN), mock.patch.object(kit, "application_state", return_value=state):
+            lines = kit.onscreen_window_report(777, TREE, 2)
+        self.assertEqual(len(lines), 4, lines)
+        self.assertIn('"hidden": true', lines[0])
+        self.assertIn('"front": "com.example.other"', lines[0])
+        self.assertIn("number 4242", lines[1])
+        self.assertIn("title “Fabric”", lines[1])
+        self.assertIn("subrole AXStandardWindow", lines[1])
+        self.assertIn("number 4243", lines[2])
+        self.assertIn("no window of the app's tree has that frame", lines[2])
+        self.assertIn("w1 title “Settings”", lines[3])
         self.assertFalse(any("4244" in line for line in lines), "only the normal layer, as the count")
+
+    def test_a_count_the_window_servers_list_does_not_hold_is_said(self) -> None:
+        with mock.patch.object(kit, "window_server_windows", return_value=[]), mock.patch.object(kit, "application_state", return_value={}):
+            lines = kit.onscreen_window_report(777, TREE[:1], 1)
+        self.assertTrue(any("holds no window of pid 777" in line and "count read 1" in line for line in lines), lines)
+        self.assertTrue(any("w0 title “Fabric”" in line for line in lines), lines)
+
+    def test_the_real_scripts_keep_their_keys_and_take_the_pid_once(self) -> None:
+        for script in (kit.WINDOW_SERVER_LIST, kit.APPLICATION_STATE):
+            text = kit.with_pid(script, 31337)
+            self.assertEqual(text.count("31337"), 1, text)
+            self.assertNotIn(kit.PID_PLACEHOLDER, text)
+        self.assertIn("w.kCGWindowOwnerPID == 31337", kit.with_pid(kit.WINDOW_SERVER_LIST, 31337))
+        self.assertIn("kCGWindowIsOnscreen", kit.WINDOW_SERVER_LIST)
+        self.assertIn("runningApplicationWithProcessIdentifier(31337)", kit.with_pid(kit.APPLICATION_STATE, 31337))
 
     def test_the_window_server_list_is_read_for_the_one_process(self) -> None:
         caught = []
