@@ -1,0 +1,1 @@
+L50 Tests/OldTests/Rooms/Late/LateTests.swift:1: Tests/OldTests/Rooms moved to Tests/NewTests/Rooms (scripts/moved-test-folders.txt): move this file to Tests/NewTests/Rooms/Late/LateTests.swift

@@ -62,6 +62,30 @@ struct TypecheckToolTests {
         #expect(lines.contains { $0.hasPrefix("typecheck-tests: FabricJSONTests: ") && $0.hasSuffix(", ok") }, "\(output.text)")
     }
 
+    /// A target the caller compiled in full in the same round, named with `--except`, is left out with that reason
+    /// though its copy holds both planted breaks; the other target is checked and passes, so the run passes.
+    @Test func aTargetTheCallerCompiledIsLeftOutAndNamed() async throws {
+        // Arrange
+        let scratchPath = try Self.buildFolder()
+        let broken = try Self.copy(target: "FabricCoreTests")
+        let clean = try Self.copy(target: "FabricJSONTests")
+        _ = try Self.plant(in: broken)
+
+        // Act
+        let output = try await Self.typecheck(
+            scratchPath,
+            ["--sources", "FabricCoreTests=\(broken.path(percentEncoded: false))", "--sources", "FabricJSONTests=\(clean.path(percentEncoded: false))",
+             "--except", "FabricCoreTests"])
+
+        // Assert
+        let lines = output.text.split(separator: "\n")
+        #expect(output.status == 0, "\(output.text)")
+        #expect(lines.contains("typecheck-tests: FabricCoreTests: not checked here: the caller compiled it in full in this round (--except)"), "\(output.text)")
+        #expect(lines.contains { $0.hasPrefix("typecheck-tests: FabricJSONTests: ") && $0.hasSuffix(", ok") }, "\(output.text)")
+        #expect(Self.errors(in: output.text).isEmpty, "\(output.text)")
+        #expect(lines.contains { $0.hasSuffix("1 compiled in full by the caller (--except): FabricCoreTests") }, "\(output.text)")
+    }
+
     /// With a library's compile flags taken on purpose, a broken copy of FabricJSONTests names both breaks and nothing
     /// else, so the rest of the real target type-checks clean with them.
     @Test func aLibrarysFlagsNameBothBreaksAndNothingElse() async throws {
