@@ -670,6 +670,7 @@ package final class MainWindowController: NSWindowController {
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, screenReader: parts.screenReader, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry, leaving in self?.visit(entry, leaving: leaving) },
+            readingPlaces: { [weak self] in self?.readingPlaces() ?? LeftPlaces(main: nil) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
             typing: typingAnnouncer, attention: parts.attention)
     }

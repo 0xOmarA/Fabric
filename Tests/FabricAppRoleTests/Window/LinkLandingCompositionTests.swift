@@ -22,6 +22,10 @@ struct LinkLandingCompositionTests {
     static let farBack = "https://matrix.to/#/!room0:fabric.test/$m0-3:fabric.test"
     /// That message.
     static let target = try! EventId("$m0-3:fabric.test")
+    /// A second link, to message 25 of the same conversation.
+    static let second = "https://matrix.to/#/!room0:fabric.test/$m0-25:fabric.test"
+    /// That message.
+    static let secondTarget = try! EventId("$m0-25:fabric.test")
 
     @Test func aLinkLandsAndFlashesForOneSecondThenShowsNothingAndFlashesAgainOnTheNextPress() async throws {
         // Arrange
@@ -85,6 +89,125 @@ struct LinkLandingCompositionTests {
         #expect(abs(after.offset - before.offset) < 1, "\(after.offset) against \(before.offset)")
         #expect(flashAfterBack == nil, "Back flashes nothing")
         #expect(forward == .flashing)
+    }
+
+    @Test func backAfterTwoJumpsReturnsToEachPlaceInTurnLandingOnceEach() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time)
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        Self.scroll(controller, upBy: 260)
+        let start = try #require(controller.timeline.readingPlace()?.anchors.first)
+        controller.pane.navigate(DestinationParser.resolve(Self.farBack, in: open.account.key))
+        await open.scene.settle { Self.row(of: Self.target, in: controller)?.jumpFlash == .flashing }
+        Self.scroll(controller, upBy: -120)
+        let afterFirst = try #require(controller.timeline.readingPlace()?.anchors.first)
+        controller.pane.navigate(DestinationParser.resolve(Self.second, in: open.account.key))
+        await open.scene.settle { Self.row(of: Self.secondTarget, in: controller)?.jumpFlash == .flashing }
+
+        // Act
+        var firstBack: [TimelineRowID] = []
+        controller.perform(.back)
+        await open.scene.settle {
+            if let top = controller.timeline.readingPlace()?.anchors.first?.row {
+                firstBack.append(top)
+            }
+            return controller.timeline.readingPlace()?.anchors.first?.row == afterFirst.row
+        }
+        let back1 = try #require(controller.timeline.readingPlace()?.anchors.first)
+        let flashAfterBack = controller.timeline.searchJump
+        controller.perform(.back)
+        await open.scene.settle { controller.timeline.readingPlace()?.anchors.first?.row == start.row }
+        let back2 = try #require(controller.timeline.readingPlace()?.anchors.first)
+        await open.close()
+
+        // Assert
+        #expect(Set(firstBack).count == 1, "the list landed once, on the place; it showed \(firstBack)")
+        #expect(back1.row == afterFirst.row && abs(back1.offset - afterFirst.offset) < 1)
+        #expect(flashAfterBack == nil, "Back to a place flashes nothing and lands on no message")
+        #expect(back2.row == start.row && abs(back2.offset - start.offset) < 1)
+    }
+
+    @Test func newMessagesArrivingWhileAwayDoNotMoveThePlaceBackReturnsTo() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time)
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        Self.scroll(controller, upBy: 260)
+        let before = try #require(controller.timeline.readingPlace()?.anchors.first)
+        controller.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!room1:fabric.test/$m1-3:fabric.test", in: open.account.key))
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+
+        // Act
+        let arrivals = (0..<6).map { index in
+            SceneMessage.text("$arrived\(index):fabric.test", in: open.rooms[0], body: "arrived \(index)", at: 1_700_009_000_000 + Int64(index))
+        }
+        try await open.scene.sync(arrivals, in: open.account.key)
+        controller.perform(.back)
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] && controller.timeline.readingPlace()?.anchors.first?.row == before.row }
+        let after = try #require(controller.timeline.readingPlace()?.anchors.first)
+        await open.close()
+
+        // Assert
+        #expect(after.row == before.row)
+        #expect(abs(after.offset - before.offset) < 1, "\(after.offset) against \(before.offset)")
+    }
+
+    @Test func aPlaceWhoseMessageIsGoneReturnsToTheNearestRowStillThere() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 40)
+        let timeline = TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main)
+        let gone = try EventId("$gone:fabric.test")
+        let kept = try EventId("$m0-12:fabric.test")
+        let place = ReadingPlace(
+            timeline: timeline, pinned: false,
+            anchors: [
+                ReadingPlace.Anchor(row: .item(.event(gone)), offset: 0, isGap: false),
+                ReadingPlace.Anchor(row: .item(.event(kept)), offset: 40, isGap: false),
+            ])
+
+        // Act
+        let anchor = await MainWindowController.returnAnchor(of: place, readers: open.session.surface.readers)
+        await open.close()
+
+        // Assert
+        #expect(anchor == .around(kept))
+    }
+
+    @Test func backReturnsToTheThreadCardAndItsPlace() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 30)
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let controller = open.window
+        await open.scene.settle { controller.threadCard.timeline.readingPlace() != nil }
+        let card = controller.threadCard.timeline
+        let clip = card.scrollView.contentView
+        clip.scroll(to: NSPoint(x: 0, y: max(0, clip.bounds.minY - 200)))
+        card.scrollView.reflectScrolledClipView(clip)
+        controller.window?.layoutIfNeeded()
+        let before = try #require(card.readingPlace()?.anchors.first)
+        let root = ThreadCardCompositionTests.root
+
+        // Act
+        controller.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!room1:fabric.test", in: open.account.key))
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        controller.perform(.back)
+        await open.scene.settle {
+            if case .thread(_, let shown) = controller.inspector.content, shown == root {
+                return controller.threadCard.timeline.readingPlace()?.anchors.first?.row == before.row
+            }
+            return false
+        }
+        let reopened: EventId? = if case .thread(_, let shown) = controller.inspector.content { shown } else { nil }
+        let after = try #require(controller.threadCard.timeline.readingPlace()?.anchors.first)
+        await open.close()
+
+        // Assert
+        #expect(reopened == root)
+        #expect(after.row == before.row)
+        #expect(abs(after.offset - before.offset) < 1, "\(after.offset) against \(before.offset)")
     }
 
     /// The row view the timeline shows for `event`, if the table made one.

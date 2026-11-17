@@ -270,7 +270,6 @@ struct SearchNavigationTests {
         await open.scene.settle { controller.timeline.searchJump?.phase == .ended }
         let rested = (view.jumpFlash, view.textView.matches, view.jumpTintColour, view.showsJumpBar)
         let endedPixels = try Self.pixels(of: view)
-        // The same row with its matched words marked and no flash yet: a row never flashed.
         view.showJump(.waiting, marks: ["message", "20"], options: DisplayOptions())
         let unflashedPixels = try Self.pixels(of: view)
         view.showJump(.ended, marks: ["message", "20"], options: DisplayOptions())

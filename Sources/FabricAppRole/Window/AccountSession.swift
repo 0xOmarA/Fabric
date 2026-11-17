@@ -879,7 +879,7 @@ package final class AccountSession {
             }
             return (id: item.id, alias: nil, name: name)
         })
-        let leaving = services.timeline.readingPlace()
+        let leaving = services.readingPlaces()
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
         let bar = standingBar(for: room)
@@ -1302,7 +1302,9 @@ package struct SessionServices {
     /// Where navigation milestones go.
     package let recording: any LaunchRecording
     /// Hears every room the window shows, for Go › Back and Forward, with where the person was reading what it left.
-    package let visited: (HistoryEntry, ReadingPlace?) -> Void
+    package let visited: (HistoryEntry, LeftPlaces) -> Void
+    /// Where the person reads the window now: the conversation and the thread card beside it.
+    package let readingPlaces: () -> LeftPlaces
     /// The window's account scopes: the session's own is its account's (`AccountUIScope`).
     package let scopes: AccountScopes
     /// The session the window shows now, if any: only that one draws into the window's timeline and pane.
@@ -1324,7 +1326,8 @@ package struct SessionServices {
         poster: any AccessibilityPosting, screenReader: any ScreenReaderStatus, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard,
         warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry, ReadingPlace?) -> Void, scopes: AccountScopes,
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry, LeftPlaces) -> Void,
+        readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) }, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed
     ) {
@@ -1345,6 +1348,7 @@ package struct SessionServices {
         self.downloadLimit = downloadLimit
         self.presentation = presentation
         self.visited = visited
+        self.readingPlaces = readingPlaces
         self.scopes = scopes
         self.shownSession = shownSession
         self.conversations = conversations

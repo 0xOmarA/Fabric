@@ -50,14 +50,16 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
         position = .at(entries.count - 1)
     }
 
-    /// Keeps `place` as where the person was reading the current entry, which Back returns to.
-    package mutating func keepPlace(_ place: ReadingPlace?) {
-        guard let place, case .at(let index) = position, entries.indices.contains(index), entries[index].room == place.timeline.room,
-            entries[index].account == place.timeline.account
+    /// Keeps `places` as where the person was reading the current entry, in the conversation and in the thread card
+    /// beside it, which Back returns to.
+    package mutating func keepPlace(_ places: LeftPlaces) {
+        guard let main = places.main, case .at(let index) = position, entries.indices.contains(index), entries[index].room == main.timeline.room,
+            entries[index].account == main.timeline.account
         else {
             return
         }
-        entries[index].place = place
+        entries[index].place = main
+        entries[index].threadPlace = places.thread.flatMap { $0.timeline.room == main.timeline.room ? $0 : nil }
     }
 
     /// Whether a step in `direction` exists.
@@ -98,6 +100,8 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
     package let target: HistoryTarget
     /// Where the person was reading when the window moved on, once it did.
     package var place: ReadingPlace?
+    /// Where the person was reading the thread card open beside it then, if one was.
+    package var threadPlace: ReadingPlace?
 
     /// An entry of `target` in `room` of `account`.
     package init(account: AccountKey, room: RoomId, target: HistoryTarget = .conversation) {
@@ -109,6 +113,20 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
     /// Whether this entry shows what `other` shows, whatever reading place either keeps.
     package func shows(_ other: HistoryEntry) -> Bool {
         account == other.account && room == other.room && target == other.target
+    }
+}
+
+/// Where the person was reading when the window moved on: the conversation, and the thread card beside it if one was open.
+nonisolated package struct LeftPlaces: Sendable, Hashable {
+    /// The conversation's place.
+    package let main: ReadingPlace?
+    /// The thread card's place.
+    package let thread: ReadingPlace?
+
+    /// Places of their parts.
+    package init(main: ReadingPlace?, thread: ReadingPlace? = nil) {
+        self.main = main
+        self.thread = thread
     }
 }
 

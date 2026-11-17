@@ -204,7 +204,7 @@ extension MainWindowController {
 
     /// Where the store places `event`: in the main timeline, in a thread, or nowhere yet. An event waiting for what it
     /// relates to, and a store that cannot be read, count as the main timeline, which the conversation's focus then shows.
-    nonisolated private static func placement(of event: EventId, readers: ReaderPool) async -> EventPlacement {
+    nonisolated static func placement(of event: EventId, readers: ReaderPool) async -> EventPlacement {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> EventPlacement in
                 switch try RelationsRead.threadAssignment(of: event, in: snapshot) {
@@ -370,7 +370,7 @@ extension MainWindowController {
 }
 
 /// Where the store places an event (`RelationsRead.threadAssignment`).
-private enum EventPlacement {
+enum EventPlacement {
     /// The main timeline.
     case main
     /// The thread of this root.

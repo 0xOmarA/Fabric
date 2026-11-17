@@ -583,6 +583,13 @@ nonisolated package struct ReadingPlace: Sendable, Hashable {
         package let offset: CGFloat
         /// Whether it is a gap row, which anchors only when no other row is visible.
         package let isGap: Bool
+
+        /// An anchor of its parts.
+        package init(row: TimelineRowID, offset: CGFloat, isGap: Bool) {
+            self.row = row
+            self.offset = offset
+            self.isGap = isGap
+        }
     }
 
     /// The conversation's timeline it was read in.
@@ -592,14 +599,26 @@ nonisolated package struct ReadingPlace: Sendable, Hashable {
     /// The rows on screen.
     package let anchors: [Anchor]
 
+    /// A place of its parts.
+    package init(timeline: TimelineKey, pinned: Bool, anchors: [Anchor]) {
+        self.timeline = timeline
+        self.pinned = pinned
+        self.anchors = anchors
+    }
+
     /// The first event on screen, which the conversation is opened around to put the place back.
     package var event: EventId? {
-        anchors.lazy.compactMap { anchor -> EventId? in
+        events.first
+    }
+
+    /// The events on screen, fully visible ones first: the first the store still holds opens the conversation again.
+    package var events: [EventId] {
+        anchors.compactMap { anchor -> EventId? in
             if case .item(.event(let event)) = anchor.row {
                 return event
             }
             return nil
-        }.first
+        }
     }
 }
 

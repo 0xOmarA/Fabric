@@ -598,7 +598,7 @@ extension MainWindowController {
 
     /// Records that the window shows `entry`, unless it shows beside the results as a chosen result's preview; the entry
     /// it leaves keeps `leaving`, where the person was reading it, which Back returns to.
-    func visit(_ entry: HistoryEntry, leaving: ReadingPlace? = nil) {
+    func visit(_ entry: HistoryEntry, leaving: LeftPlaces = LeftPlaces(main: nil)) {
         guard search?.previewing != true else {
             return
         }

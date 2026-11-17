@@ -210,28 +210,79 @@ extension MainWindowController: MenuCommandHandling {
     /// reading it; a conversation opens where the person was reading it, the same row at the same offset, and a message
     /// the window had landed on is landed on again, with its flash.
     func step(_ direction: HistoryDirection) {
-        history.keepPlace(timeline.readingPlace())
+        history.keepPlace(readingPlaces())
         guard case .moved(let entry) = history.step(direction) else {
             return
         }
         // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).
         stepping = entry
-        if let place = entry.place, case .conversation = entry.target {
-            timeline.expectReadingPlace(place)
-            let anchor: TimelineAnchor = place.pinned ? .liveEnd : place.event.map(TimelineAnchor.around) ?? .liveEnd
-            show(entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room))
-            return
-        }
-        if case .message(let event) = entry.target {
-            if let place = entry.place, direction == .back {
-                timeline.expectReadingPlace(place)
-            }
+        // One landing at a time: Forward to a message lands on it with its flash; anything else that kept a place
+        // returns to that place alone, never to the message as well; a newer step replaces one still landing.
+        if direction == .forward, case .message(let event) = entry.target {
             tasks.spawn { [weak self] in
-                await self?.showStoredEvent(event, in: entry.room, of: entry.account, flash: direction == .forward || entry.place == nil)
+                await self?.showStoredEvent(event, in: entry.room, of: entry.account, flash: true)
             }
             return
         }
-        show(entry.room, of: entry.account, anchor: .liveEnd, thread: .main, record: .room(entry.account, entry.room))
+        guard let place = entry.place else {
+            if case .message(let event) = entry.target {
+                tasks.spawn { [weak self] in
+                    await self?.showStoredEvent(event, in: entry.room, of: entry.account, flash: true)
+                }
+                return
+            }
+            show(entry.room, of: entry.account, anchor: .liveEnd, thread: .main, record: .room(entry.account, entry.room))
+            return
+        }
+        returnTo(place, thread: entry.threadPlace, of: entry)
+    }
+
+    /// Returns to where the person was reading `entry`: the conversation opened around the first row of `place` the store
+    /// still holds, put back at its offset (a message gone since, deleted or no longer readable, gives way to the nearest
+    /// row still there, and nothing is said), new messages that arrived meanwhile below it; the newest message when the
+    /// view followed it. The thread card open then opens again at its own place.
+    private func returnTo(_ place: ReadingPlace, thread: ReadingPlace?, of entry: HistoryEntry) {
+        let ticket = startNavigation()
+        tasks.spawn { [weak self] in
+            guard let self, let session = await self.session(of: entry.account) else {
+                return
+            }
+            let anchor = await Self.returnAnchor(of: place, readers: session.surface.readers)
+            guard self.isLatestNavigation(ticket) else {
+                return
+            }
+            self.timeline.expectReadingPlace(place)
+            self.show(entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room), navigation: ticket) {
+                [weak self] _ in
+                guard let self, let thread, case .thread(let root) = thread.timeline.thread else {
+                    return
+                }
+                self.threadCard.timeline.expectReadingPlace(thread)
+                self.openThread(root, in: TimelineKey(account: entry.account, room: entry.room, thread: .main))
+            }
+        }
+    }
+
+    /// The anchor a return to `place` opens at: the newest message for a place that followed it, else the first row of
+    /// the place whose event the store still holds, else the newest message.
+    nonisolated package static func returnAnchor(of place: ReadingPlace, readers: ReaderPool) async -> TimelineAnchor {
+        guard !place.pinned else {
+            return .liveEnd
+        }
+        for event in place.events {
+            if case .notStored = await placement(of: event, readers: readers) {
+                continue
+            }
+            return .around(event)
+        }
+        return .liveEnd
+    }
+
+    /// Where the person reads the window now: the conversation, and the thread card beside it while one is open.
+    func readingPlaces() -> LeftPlaces {
+        let thread: ReadingPlace? =
+            if case .thread = inspector.content, split.isRightCardShown { threadCard.timeline.readingPlace() } else { nil }
+        return LeftPlaces(main: timeline.readingPlace(), thread: thread)
     }
 
     /// Go › Jump to First Unread: the shown room at its first event after the read position, work of the account's
