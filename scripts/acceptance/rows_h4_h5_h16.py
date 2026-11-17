@@ -339,9 +339,22 @@ def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
     def in_conversation() -> None:
         # Back from the search page to the conversation, so "shows" means its transcript, never the sidebar's preview
         # line (on 2026-11-17 the row waited for the text with the search page over the conversation).
-        # The search field is emptied first (its suggestions close), then the room's cell is found by its name at the
-        # start of its description ("<name>, <last activity>"), as B9 finds it, and selected by its path.
-        app.set(h.SEARCH_FIELD, "")
+        # The results page replaces the whole split (list pane and conversation; the tree of 2026-11-17 10:50 holds
+        # only the rail, the toolbar and "Search results"), so the toolbar's Back leaves it, returning to the
+        # conversation the row opened before searching. Then the room's cell is found by its name at the start of its
+        # description ("<name>, <last activity>"), as B9 finds it, and selected by its path unless it is open already.
+        for _ in range(4):  # each search may be a page of its own in the window's history
+            if h.results(app) is None:
+                break
+            app.press("role=AXButton;id=fabric.toolbar.back")
+            try:
+                t.wait("the search results to give way after Back", lambda: h.results(app) is None, 5)
+            except Fail:
+                continue
+        if h.results(app) is not None:
+            raise Fail("four presses of the toolbar's Back left the search results open")
+        if steps.conversation(app).is_of(name):
+            return
 
         def room_cell() -> Optional[Dict[str, Any]]:
             # Never a search result's cell, which also starts with the room's name ("room, sender, time, text").
@@ -361,6 +374,8 @@ def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
                                  settle=SETTLE if wanted else 2 * SETTLE)
         return any(text in l for l in labels), labels
 
+    # The conversation is opened first, so the toolbar's Back returns to it from the results page.
+    in_conversation()
     # The results for the first word are open before the message exists.
     h.open_results(t, app, first)
     before = settled_results(t, app, f"the results for `{first}` before it is sent", lambda current: True, timeout=15,
