@@ -230,6 +230,11 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         skipped = str(reason)
     except kit.WindowsUnreachable:
         blind = True
+    except kit.AutofillUp as up:
+        # Nothing in the list was pressed or closed; the row ends here and its clean-up ends the copy as usual.
+        message = f"FAILED: {up}"
+        t.note(message) if t else print("  " + message)
+        print(f"  !! {up}", flush=True)
     except kit.LaunchRefused as refusal:
         refused = str(refusal) or "refused"
     except kit.Fail as failure:

@@ -67,7 +67,9 @@ def screenshare_negotiated(user: Any, room: str, sender: str) -> List[str]:
 def g2(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    peer = callpeer.start(t, server, bob, auto_answer=True, send_video=True)
+    # describe_streams: the peer names its streams (sdp_stream_metadata), without which Fabric offers no Share My Screen
+    # during a call (FabricVoIP CallSessionPhase.controls: sharing needs a peer that describes its streams).
+    peer = callpeer.start(t, server, bob, auto_answer=True, send_video=True, describe_streams=True)
     app = t.launch()
     grows.sign_in(t, app, server, alice)
     room = grows.call_room(t, app, alice, bob)

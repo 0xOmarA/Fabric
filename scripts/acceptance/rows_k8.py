@@ -100,9 +100,20 @@ class Judge:
 
 
 def judge(t: Row, app: kit.App, name: str, size: str, gutter: float, profile: bool) -> List[str]:
-    found = t.wait(f"the window's parts at {size}", lambda: (lambda p: p if p["window"] and p["rail"] and p["header"]
-                                                             and (p["profile"] or not profile) else None)(parts(app, name)),
-                   30)
+    seen: Dict[str, Any] = {}
+
+    def complete() -> Optional[Dict[str, Optional[Frame]]]:
+        now = parts(app, name)
+        seen.update(now)
+        return now if now["window"] and now["rail"] and now["header"] and (now["profile"] or not profile) else None
+
+    try:
+        found = t.wait(f"the window's parts at {size}", complete, 30)
+    except Fail as failure:
+        keep_tree(t, app, size)
+        missing = [k for k in ("window", "rail", "header") + (("profile",) if profile else ()) if not seen.get(k)]
+        raise Fail(f"{failure}: missing {missing}; present {[k for k, v in seen.items() if v]} (the tree is kept as "
+                   f"tree-{size.replace(' ', '-').replace('x', 'by')}.jsonl)") from None
     w, rail, listed, header, field, card = (found[k] for k in ("window", "rail", "list", "header", "box", "profile"))
     keep_tree(t, app, size)
     j = Judge(t, size)

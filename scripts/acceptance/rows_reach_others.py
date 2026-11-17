@@ -157,6 +157,9 @@ class Refuser:
         self.refused: List[str] = []
         # Every request forwarded: (monotonic time, method, path, the body's bytes, the server's status).
         self.forwarded: List[tuple] = []
+        # Every request as it arrived, before anything is read or forwarded, and every one that ended in an error:
+        # (monotonic time, method, path, "Content-Length / Transfer-Encoding / Expect", the error or '').
+        self.arrived: List[tuple] = []
         self.lock = threading.Lock()
         proxy = self
 
@@ -190,6 +193,19 @@ class Refuser:
                 return self.rfile.read(length) if length else b""
 
             def _forward(self) -> None:
+                framing = " / ".join(f"{k} {self.headers.get(k)}" for k in ("Content-Length", "Transfer-Encoding", "Expect")
+                                     if self.headers.get(k))
+                with proxy.lock:
+                    proxy.arrived.append((time.monotonic(), self.command, self.path.split("?")[0], framing, ""))
+                try:
+                    self._handle()
+                except Exception as error:  # noqa: BLE001 - recorded as the evidence, then the connection ends
+                    with proxy.lock:
+                        proxy.arrived.append((time.monotonic(), self.command, self.path.split("?")[0], framing,
+                                              f"{type(error).__name__}: {error}"))
+                    raise
+
+            def _handle(self) -> None:
                 body = self._body()
                 with proxy.lock:
                     refuse = proxy.held and any(p in self.path for p in proxy.paths)
@@ -210,7 +226,10 @@ class Refuser:
                     data = answer.read()
                     kept = [(k, v) for k, v in answer.getheaders()
                             if k.lower() not in ("transfer-encoding", "connection", "content-length")]
-                except OSError:
+                except OSError as error:
+                    with proxy.lock:
+                        proxy.arrived.append((time.monotonic(), self.command, self.path.split("?")[0], "",
+                                              f"upstream {type(error).__name__}: {error}"))
                     self.send_error(502)
                     return
                 finally:
@@ -232,10 +251,19 @@ class Refuser:
         t.watches.append(self)
 
     def uploads(self, since: float) -> List[str]:
-        """The media uploads forwarded since `since`, as "METHOD path (bytes) -> status"."""
+        """The media requests since `since`: each as it arrived (its framing headers, and its error if it ended in
+        one), and each forwarded with the server's status."""
         with self.lock:
-            return [f"{m} {p} ({n} bytes) -> {st}" for at, m, p, n, st in self.forwarded if at >= since and "upload" in p
-                    and "/media/" in p]
+            came = [f"arrived {m} {p} [{f}]" + (f" ERROR {e}" if e else "") for at, m, p, f, e in self.arrived
+                    if at >= since and "/media/" in p]
+            went = [f"forwarded {m} {p} ({n} bytes) -> {st}" for at, m, p, n, st in self.forwarded
+                    if at >= since and "/media/" in p]
+        return came + went
+
+    def since(self, at: float) -> List[str]:
+        """Every request that arrived since `at`, as "METHOD path", for the evidence."""
+        with self.lock:
+            return [f"{m} {p}" for t0, m, p, f, e in self.arrived if t0 >= at and not e]
 
     def release(self) -> None:
         with self.lock:
@@ -388,9 +416,13 @@ def k11(t: Row) -> None:
             url = t.wait("the server's profile to hold the picture after Save", saved, 45)
         except Fail as failure:
             open_sheet = sheet_save() is not None
-            raise Fail(f"{failure}; the uploads that went through the row's proxy since Choose Photo: "
-                       f"{held.uploads(chose_at) or 'none'}; the Photo sheet is {'still open' if open_sheet else 'closed'}"
-                       ) from None
+            logged = [e.get("eventMessage", "")[:140] for e in t.log(
+                f'processID == {app.pid} AND (eventMessage BEGINSWITH "profile photo:" OR eventMessage CONTAINS "upload")')]
+            asked = [r for r in held.since(chose_at) if "/sync" not in r][:12]
+            raise Fail(f"{failure}; the media requests at the row's proxy since Choose Photo: "
+                       f"{held.uploads(chose_at) or 'none'}; every other request then: {asked or 'none'}; the app "
+                       f"logged {logged[-6:] or 'nothing of a profile photo or an upload'}; the Photo sheet is "
+                       f"{'still open' if open_sheet else 'closed'}") from None
         t.note(f"Save {'clicked again with the copy in front' if clicked else 'pressed through Accessibility'}: the "
                f"server's profile holds {url}")
 
@@ -445,11 +477,15 @@ def k11(t: Row) -> None:
                 leave = nearest_button(app, field, ("Cancel", "Close"))
                 if leave is not None:
                     app.press(f"path={leave['path']};role=AXButton")
-                t.wait("the password sheet to close after Cancel", lambda: secure_field(app) is None, 15)
+                try:
+                    t.wait("the password sheet to close after Cancel", lambda: secure_field(app) is None, 15)
+                    closed = "cancelled the sheet"
+                except Fail:
+                    closed = (f"pressed {'its Cancel' if leave else 'nothing (no Cancel found in it)'} and the sheet "
+                              f"stayed up")
                 after = list(((master_key(alice) or {}).get("keys") or {}).values())[:1]
                 raise Fail(f"APP: Create Identity asked for the password although an identity already existed; "
-                           f"answering would have replaced it. The row cancelled the sheet"
-                           f"{'' if leave else ' (no Cancel found in it)'}; the server's master key "
+                           f"answering would have replaced it. The row {closed}; the server's master key "
                            f"{'is still' if after == first else 'CHANGED from'} {first}"
                            + ("" if after == first else f" to {after}"))
             if field is not None:

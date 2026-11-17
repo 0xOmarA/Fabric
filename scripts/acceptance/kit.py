@@ -143,6 +143,39 @@ class Skip(Exception):
     says why in one line."""
 
 
+class AutofillUp(BaseException):
+    """The system's password AutoFill list is up beside the test copy (an element named "Auto-Complete…",
+    "1Password…" or "Passwords…" in a read of the copy's windows): it offers the owner's own password manager, so
+    the row stops at once, presses and closes nothing in it, and ends the copy the usual way (run.py). A BaseException,
+    so no row's `except Exception` or part runner can swallow it and go on beside the list."""
+
+
+# The names the AutoFill list's elements read (2026-11-17, row K11), until the helper switching AutoFill off in test
+# copies gives the exact check: any element whose title or description starts with one of them.
+AUTOFILL_NAMES = ("Auto-Complete", "1Password", "Passwords…")
+AUTOFILL_STOP = "A SYSTEM AUTOFILL LIST IS UP BESIDE THE COPY: nothing was pressed"
+
+
+def autofill_seen(output: str) -> Optional[str]:
+    """The first AutoFill name in a read's output (JSON lines with "title" and "description", or the lines of
+    `texts`), or None."""
+    for line in output.splitlines():
+        texts: List[str] = []
+        if line.startswith("{"):
+            try:
+                node = json.loads(line)
+            except ValueError:
+                continue
+            texts = [str(node.get("title") or ""), str(node.get("description") or "")]
+        else:
+            texts = [line]
+        for text in texts:
+            plain = text.strip().lstrip("\u2068").strip()
+            if plain.startswith(AUTOFILL_NAMES):
+                return plain[:80]
+    return None
+
+
 class MayNotComeForward(Skip):
     """A step that needs the test copy in front (the frontmost application, its window key), refused: the copy never
     takes the front from the person at this Mac unless the runner was started with --may-come-forward, which only the
@@ -1825,6 +1858,10 @@ class App:
             while result.returncode == 2 and time.monotonic() < deadline and not windows_unreachable():
                 time.sleep(0.5)
                 result = call()
+        if arguments[0] in AUTOFILL_READS:
+            seen = autofill_seen(result.stdout or "")
+            if seen:
+                raise AutofillUp(f"{AUTOFILL_STOP} (axdrive {arguments[0]} read “{seen}” in pid {self.pid})")
         if check and result.returncode != 0:
             state = "still running" if alive(self.pid) else "no longer running"
             raise Fail(f"axdrive {' '.join(arguments)}{' (in-app)' if inside else ''}: {result.stderr.strip()} "
@@ -2232,6 +2269,8 @@ CRASH_HANDLER_FRAMES = ("handleCrash", "_sigtramp")
 CRASH_REPORT_WAIT = 10.0
 # The crash point every launch of this run traps at (`run.py --plant-crash`), or None.
 PLANTED_CRASH: Optional[str] = None
+# Every driver command that reads the copy's windows; each read is searched for the AutoFill list (`autofill_seen`).
+AUTOFILL_READS = ("tree", "find", "texts", "audit", "frames", "focused")
 # Whether a step may bring the test copy to the front (`notify.raise_app`): set only by run.py's --may-come-forward,
 # and even then only after FORWARD_IDLE seconds without input at the Mac.
 MAY_COME_FORWARD = False
