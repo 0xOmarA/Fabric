@@ -4,7 +4,7 @@ import FabricNotify
 import FabricPlatform
 import FabricRuntime
 import FabricStore
-import FabricStrings
+import FabricStringsBase
 import Testing
 
 /// Agent access's notices as the presenter adds them (agent access 2.7, 4.4 step 3, 4.7; PN 1.7.10; CR-W14-29): each
