@@ -44,6 +44,7 @@ struct LateSenderNameTests {
         let onScreen = Set(window.visibleOffsets().keys)
 
         // Act
+        let readsBefore = model.statistics.readsStarted
         try await store.seeMember(
             #"{"membership":"join","displayname":"Bob Builder","avatar_url":"\#(Self.photo)"}"#, of: bob, in: Self.room, at: start - 30_000)
         var findings: [String] = []
@@ -53,7 +54,9 @@ struct LateSenderNameTests {
         for _ in 0..<80 {
             await model.untilQueryRunning(atMost: 1)
             await window.timeline.tasks.untilRunning(atMost: 0)
-            if window.scheduler.state == .paused, Self.headers(of: bob, in: window).allSatisfy({ $0.label == .named(UserText("Bob Builder")) }) {
+            // Settled once the window has read the commit with nothing left to apply (whatever it shows: a list that
+            // never shows the name ends here too, and fails below).
+            if window.scheduler.state == .paused, model.statistics.readsStarted > readsBefore {
                 break
             }
             await window.frames.untilRunning()
@@ -80,7 +83,7 @@ struct LateSenderNameTests {
         await store.release()
 
         // Assert
-        #expect(before.map(\.label) == [.named(UserText(bob.rawValue)), .named(UserText(bob.rawValue))])
+        #expect(before.map(\.label) == [.userId(bob), .userId(bob)])
         #expect(before.map(\.picture) == [nil, nil])
         #expect(bobs.isSubset(of: onScreen), "Bob's rows are on screen")
         #expect(after.map(\.label) == [.named(UserText("Bob Builder")), .named(UserText("Bob Builder"))])
