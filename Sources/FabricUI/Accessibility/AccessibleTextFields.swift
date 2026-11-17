@@ -44,6 +44,38 @@ package class AccessibleTextField: NSTextField {
             super.setAccessibilitySelectedText(accessibilitySelectedText)
         }
     }
+
+    /// Whether a confirm has something to do: the field's action, which every owner here makes what Return does
+    /// (`PrefsTextField`, `FormTextBox`); a subclass with a confirm of its own says so too.
+    package var confirms: Bool {
+        action != nil
+    }
+
+    /// An Accessibility confirm (VoiceOver, Voice Control, the in-app driver, a client out of process through the field
+    /// or its cell) does what Return does: the field's action. AppKit's own confirm of a field being edited does
+    /// neither, so a person whose tool confirms the field instead of typing Return saved nothing (rows B19, B20, K12).
+    override package func accessibilityPerformConfirm() -> Bool {
+        if let action, sendAction(action, to: target) {
+            return true
+        }
+        return super.accessibilityPerformConfirm()
+    }
+
+    /// A request from an assistive application out of process as AppKit hands it to the field: Confirm does what Return
+    /// does (`accessibilityPerformConfirm`); every other request goes on as AppKit's. Deprecated with AppKit's method,
+    /// which it overrides.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
+    nonisolated override package func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        let confirmed = action == .confirm && MainActor.assumeIsolated { confirms && accessibilityPerformConfirm() }
+        if !confirmed {
+            super.accessibilityPerformAction(action)
+        }
+    }
+
+    /// Confirm is offered while the field has a Return of its own.
+    override package func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        selector == #selector(accessibilityPerformConfirm) ? confirms || super.isAccessibilitySelectorAllowed(selector) : super.isAccessibilitySelectorAllowed(selector)
+    }
 }
 
 /// A password field that takes a value set through Accessibility as an edit. AppKit's secure field stores such a value
@@ -241,6 +273,29 @@ package class AccessibleTextFieldCell: NSTextFieldCell {
         if !ClientTyping.take(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, into: field) {
             super.setAccessibilitySelectedText(accessibilitySelectedText)
         }
+    }
+
+    /// A client's Confirm, which an assistive application out of process sends the cell: what Return does in the field,
+    /// where it has one (`AccessibleTextField.accessibilityPerformConfirm`); anything else as AppKit does.
+    @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
+    nonisolated override package func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        let confirmed = action == .confirm && MainActor.assumeIsolated { () -> Bool in
+            guard let field = field as? AccessibleTextField, field.confirms else {
+                return false
+            }
+            return field.accessibilityPerformConfirm()
+        }
+        if !confirmed {
+            super.accessibilityPerformAction(action)
+        }
+    }
+
+    /// The cell's actions, Confirm among them while the field has a Return of its own.
+    @available(macOS, deprecated: 10.10, message: "AppKit asks an AppKit cell for a client through this method")
+    nonisolated override package func accessibilityActionNames() -> [NSAccessibility.Action] {
+        let names = super.accessibilityActionNames()
+        let offers = MainActor.assumeIsolated { (field as? AccessibleTextField)?.confirms == true }
+        return offers && !names.contains(.confirm) ? names + [.confirm] : names
     }
 }
 
