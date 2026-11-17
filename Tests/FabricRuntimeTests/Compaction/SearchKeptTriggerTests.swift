@@ -154,12 +154,14 @@ struct SearchKeptTriggerTests {
 
     /// With a search file whose move has not finished, no message is evicted; once it has, a message whose outbox row
     /// is newer than the file's applied commit stays in place (with its page, which only leaves whole); once that is
-    /// applied, eviction takes it too. Fails if a message the file may not hold yet were evicted (its text would be lost to
+    /// applied, the trigger holds it no longer (whether the walk can then take it is the walk's own rule: a page whose
+    /// later part went ends at a gap, not at a boundary). Fails if a message the file may not hold yet were evicted (its text would be lost to
     /// search for good).
     @Test func messagesTheSearchFileMayNotHoldYetStayInPlace() async throws {
         // Arrange
         let store = try await Self.stored()
         let salt: [UInt8] = Array(repeating: 7, count: 16)
+        let waiting = try EventId("$t3")
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(SearchStateBlobWrite.value, Parameters(SearchStateKey.salt.rawValue, salt), effect: .bookkeeping)
             try txn.execute(SearchStateIntegerWrite.value, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(1)), effect: .bookkeeping)
@@ -177,14 +179,18 @@ struct SearchKeptTriggerTests {
         try await store.write { txn throws(StoreFailure) in
             try txn.execute(SearchStateIntegerWrite.value, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(1_000)), effect: .bookkeeping)
         }
-        try await Self.evict(store)
-        let applied = try await Self.isStored(store, "$t3")
+        let waited = try await store.write { txn throws(StoreFailure) in
+            guard case .interned(let reference) = try txn.lookup(waiting) else {
+                return Set<EventNid>()
+            }
+            return try SearchKeptTrigger.held(among: [reference.nid], in: txn)
+        }
 
         // Assert
         #expect(whileMoving.0 == 0)
         #expect(whileMoving.1)
         #expect(whilePending)
-        #expect(!applied)
+        #expect(waited.isEmpty)
         await store.release()
     }
 
