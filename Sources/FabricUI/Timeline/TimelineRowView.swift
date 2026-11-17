@@ -500,6 +500,18 @@ package final class TimelineRowView: NSTableRowView {
         lines.shownMarks
     }
 
+    /// The lines and marks drawn now, each with its frame in the window: a mark named by its shape as Swift describes it
+    /// (the in-app driver's `rows` read, `SuiteRows`).
+    package var drawnInWindow: (lines: [(text: String, frame: NSRect)], marks: [(shape: String, frame: NSRect)]) {
+        /// The view that draws them.
+        let view = lines
+        /// Its lines in the window.
+        let shown = view.shownLines.map { (text: $0.text, frame: view.convert($0.frame, to: nil)) }
+        /// Its marks in the window.
+        let marks = view.shownMarks.map { (shape: String(describing: $0.shape), frame: view.convert($0.frame, to: nil)) }
+        return (shown, marks)
+    }
+
     /// Whether the row shows an avatar (tests read it).
     package var showsAvatar: Bool {
         !avatar.isHidden

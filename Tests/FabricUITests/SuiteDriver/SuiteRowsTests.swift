@@ -122,6 +122,43 @@ struct SuiteRowsTests {
         #expect(stopped.status == 0 && stopped.out.split(separator: "\n").count == 3)
     }
 
+    /// A removed message's row reads, with frames in the window, the sentence it draws ("This message was deleted.") and
+    /// the tile it draws it beside, so a real-app row can judge where one sits against the other (the owner's R16); a
+    /// message's row reads its sender's name among its lines.
+    @Test func rowsReadTheLinesAndMarksARowDrawsInTheWindow() async throws {
+        // Arrange
+        let pid = "\(ProcessInfo.processInfo.processIdentifier)"
+        let store = try await ListsStore.make()
+        let window = try await Self.window(store)
+        let deleted = TimelineRowID.item(.event(try EventId("$m7")))
+        try await store.sync([ListsMessage("$delete", in: Self.room, from: ListsStore.alice, type: "m.room.redaction", content: #"{"redacts":"$m7"}"#, at: 1_700_000_200_000)])
+        await window.run {
+            guard let row = window.timeline.displayed.first(where: { $0.id == deleted }), case .redacted = row.content else {
+                return false
+            }
+            return window.scheduler.state == .paused
+        }
+        window.layout()
+
+        // Act
+        let lines = Self.answer(["rows", pid]).out.split(separator: "\n")
+            .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            .filter { $0["view"] != nil }
+
+        // Assert
+        let tombstone = lines.first { (($0["lines"] as? [[String: Any]]) ?? []).contains { ($0["text"] as? String) == "This message was deleted." } }
+        let sentence = ((tombstone?["lines"] as? [[String: Any]]) ?? []).first { ($0["text"] as? String) == "This message was deleted." }
+        let tile = ((tombstone?["marks"] as? [[String: Any]]) ?? []).first { ($0["shape"] as? String)?.hasPrefix("rounded") == true }
+        let sentenceFrame = sentence?["frame"] as? [Double] ?? []
+        let tileFrame = tile?["frame"] as? [Double] ?? []
+        let rowFrame = tombstone?["frame"] as? [Double] ?? []
+        #expect(sentenceFrame.count == 4 && tileFrame.count == 4, "the removed row's lines \(String(describing: tombstone?["lines"])) and marks \(String(describing: tombstone?["marks"]))")
+        #expect(tileFrame.count == 4 && rowFrame.count == 4 && tileFrame[1] >= rowFrame[1] && tileFrame[1] + tileFrame[3] <= rowFrame[1] + rowFrame[3] + 0.5, "the tile \(tileFrame) lies in its row \(rowFrame), in the window")
+        #expect(sentenceFrame.count == 4 && tileFrame.count == 4 && sentenceFrame[0] > tileFrame[0] + tileFrame[2], "the sentence \(sentenceFrame) is beside the tile \(tileFrame)")
+        let named = lines.filter { ($0["label"] as? String)?.contains("\(Self.tag) short 0") == true }
+        #expect(named.count == 1 && ((named.first?["lines"] as? [[String: Any]]) ?? []).isEmpty == false, "a message's row reads its lines: \(String(describing: named.first?["lines"]))")
+    }
+
     /// `rows` ends with one placement line a table, which carries no label, so no reader takes one for a row; in the
     /// test's own window none of the transcript's loaded row views is off its row, and one moved 13 pt off its row reads
     /// as one off, by 13 pt.
