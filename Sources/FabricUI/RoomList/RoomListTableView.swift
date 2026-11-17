@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricStrings
 
 /// The room list's table (ES 1.8.4): fixed row heights, one column of row views, and `refusesFirstResponder`, so a
 /// click selects a room without taking keyboard focus from the composer while Tab and the key-view loop still reach
@@ -17,6 +18,9 @@ package final class RoomListTableView: NSTableView {
     /// Told of Return (3.4.10): opens the conversation under the cursor, keeping focus in the list, or collapses or
     /// expands the section whose header has it; answers whether the key did something.
     package var onOpenKey: () -> Bool = { false }
+    /// Update, the list's action that puts it in its current order; nil offers none. Answered through the getter, which
+    /// is what an outside client (VoiceOver) asks: a list set on the table never reached one (lint L44).
+    package var onUpdateOrder: (() -> Void)?
     /// The context menu of the row at an index (DESIGN.md 3.4.5): a secondary click, a Control-click or a two-finger
     /// click on a row opens it; nil where the row has none.
     package var rowMenu: (Int) -> NSMenu? = { _ in nil }
@@ -82,6 +86,19 @@ package final class RoomListTableView: NSTableView {
             return true
         }
         return super.validateProposedFirstResponder(responder, for: event)
+    }
+
+    /// Update, when the list offers it.
+    package override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard let onUpdateOrder else {
+            return nil
+        }
+        return [
+            NSAccessibilityCustomAction(name: L10n.roomListUpdate()) {
+                onUpdateOrder()
+                return true
+            }
+        ]
     }
 
     // No `accessibilityChildren` override: AppKit serves a table's rows to VoiceOver as rows of its own, each holding
