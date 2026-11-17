@@ -19,7 +19,7 @@ struct SearchFileOpeningTests {
 
     /// Opens the search file of `store`.
     private static func open(_ store: SearchStore) async throws -> SearchFileOpening.Opened {
-        try await SearchFileOpening.open(paths: store.location.paths, state: store, connect: Self.connect(store))
+        try await SearchFileOpening.open(paths: store.location.paths, state: SearchStoreState(store), connect: Self.connect(store))
     }
 
     /// Writes `value` as the file's `appliedCommit` through an opened attachment.
@@ -171,10 +171,19 @@ struct SearchFileOpeningTests {
     }
 }
 
-extension SearchStore: SearchFileStateWriting {
-    /// The store's writer, for the opening.
+/// The store's writer as the opening writes `search_state` through it.
+struct SearchStoreState: SearchFileStateWriting {
+    /// The store's writer.
+    let writer: FencedWriter
+
+    /// The state of `store`.
+    init(_ store: SearchStore) {
+        writer = store.writer
+    }
+
+    /// One write transaction of the store's writer.
     func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        try await write(body)
+        try await writer.write(.commandImport(TraceID.random()), context: SearchStore.context, body).value
     }
 }
 
