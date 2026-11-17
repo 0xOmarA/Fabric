@@ -197,6 +197,43 @@ struct HeldSendCompositionTests {
         #expect(!stuckAfter)
     }
 
+    /// Delete on a rename waiting behind a message the server refused (its row's Delete, as the window answers it): the
+    /// rename is taken back while it waits, nothing stays stuck, and once the failed message is deleted too the server
+    /// never gets the rename.
+    @Test func deleteOfARenameWaitingBehindAFailedMessageTakesItBack() async throws {
+        // Arrange
+        let open = try await SendQueueCompositionTests.launch()
+        let room = SendQueueCompositionTests.room
+        let transport = open.scene.transport
+        let readers = open.session.surface.readers
+        let namePath = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.name/"
+        transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+        transport.answer(.put, pathPrefix: namePath, status: 200, body: #"{"event_id":"$renamed"}"#)
+        let send = SendQueueCompositionTests.message("refused")
+        _ = try await open.session.surface.sends.submit(send, origin: .ui)
+        await open.scene.settle(untilAsync: { (try? await SendQueueCompositionTests.sendQueue(open)) == .failed })
+        let receipt = try await open.session.surface.commands.submit(
+            try Command(
+                SetStateCommand(room: room, eventType: try EventType("m.room.name"), stateKey: StateKey(""), content: ["name": "Renamed"]),
+                lane: .serial(.room(room)), origin: .ui))
+        await open.scene.settle(untilAsync: { await RoomSettingsWatch.settingsStuck(in: room, readers: readers) })
+
+        // Act
+        await open.session.actions.answerHeldAct(IntentID(receipt.id), .drop)
+        await open.scene.settle(untilAsync: { await !RoomSettingsWatch.settingsStuck(in: room, readers: readers) })
+        let stuckAfterDelete = await RoomSettingsWatch.settingsStuck(in: room, readers: readers)
+        _ = try await open.session.actions.discardOutgoing(send.transaction, in: room)
+        await open.commandsSettled()
+        await open.scene.time.advance(by: .seconds(61))
+        await open.commandsSettled()
+        let renames = transport.requests(.put, under: namePath).count
+        await open.close()
+
+        // Assert
+        #expect(!stuckAfterDelete)
+        #expect(renames == 0)
+    }
+
     /// Delete on a message whose request is on the wire: the queue refuses it (a request of it may already have reached
     /// the server), `discardOutgoing` answers `refused`, which the window says on the row, and the message stays queued.
     @Test func aDeleteOfAMessageOnTheWireIsRefused() async throws {
