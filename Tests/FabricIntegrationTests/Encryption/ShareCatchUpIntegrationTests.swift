@@ -176,6 +176,64 @@ struct ShareCatchUpIntegrationTests {
         }
     }
 
+    /// Bob's phone first sends a message, so alice's device already has an encrypted channel to it and nothing about a
+    /// channel opening wakes a late share later. Two messages go under the default, refusing bob's phone and carol's
+    /// identityless laptop; carol then leaves, which
+    /// marks the room's key for replacement without replacing it; alice chooses every device while the key is only
+    /// marked, and the next send replaces it. The phone then reads both messages from the replaced key and the third from
+    /// the new one, while carol, who left, is never shared a key (her refused shares stay withheld): a device's catch-up is done only once every session that
+    /// refused it was shared to it or owes it nothing, a session marked for replacement once it is a kept replaced one.
+    @Test
+    func aDeviceThatQualifiesWhileTheKeyIsMarkedForReplacementIsCaughtUpOnceItIsReplaced() async throws {
+        try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
+            // Arrange
+            let people = try await Self.people(in: scenario)
+            let carol = try await scenario.register("carol")
+            let carolsNio = try await scenario.nio(carol)
+            try await people.laptop.invite(carol.userID, to: people.room)
+            try await carolsNio.syncOnce()
+            try await carolsNio.join(people.room)
+            try await carolsNio.syncOnce()
+            try await people.phone.syncOnce()
+            _ = try await people.phone.sendText("from the phone", to: people.room)
+            let device = scenario.device
+            try await device.sync()
+            try await device.settle()
+
+            let outcome = try await device.withEngine { engine in
+                let driver = SendDriver(device: device, engine: engine)
+                let before = [
+                    try await driver.send(try .text("one"), to: people.room).sent(), try await driver.send(try .text("two"), to: people.room).sent(),
+                ]
+                try await carolsNio.leave(people.room)
+                try await device.sync()
+                try await scenario.settle()
+
+                // Act
+                try await Self.choose(.allDevices, in: scenario)
+                try await Self.catchUp(scenario)
+                let after = try await driver.send(try .text("three"), to: people.room).sent()
+                try await Self.catchUp(scenario)
+                var carolsShares: [String] = []
+                for session in Set((before + [after]).map(\.encrypted.session.sessionId)) {
+                    let states = try await EncryptionInspection.shares(of: OutboundSessionRef(sessionId: session), in: device.store)
+                    carolsShares += states.filter { $0.key == carol.deviceID.rawValue }.map { "\($0.value)" }
+                }
+                return CatchUpOutcome(
+                    sent: before + [after], before: [], after: try await Self.read(before + [after], at: people.phone, in: people.room),
+                    keys: carolsShares)
+            }
+
+            // Assert
+            await people.stop()
+            await carolsNio.stop()
+            #expect(outcome.sent[1].encrypted.session == outcome.sent[0].encrypted.session)
+            #expect(outcome.sent[2].encrypted.session != outcome.sent[0].encrypted.session)
+            #expect(outcome.after == Self.three.map { Read(decrypted: true, body: $0) })
+            #expect(outcome.keys.allSatisfy { $0 == "4" })
+        }
+    }
+
     /// The three messages' words.
     static let three = ["one", "two", "three"]
 
