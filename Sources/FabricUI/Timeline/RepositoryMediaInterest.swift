@@ -8,8 +8,9 @@ internal import FabricProtocol
 /// The media repository as the timeline's interest source (ES 1.5.2, 1.8.5): one subscription per image row, decoded
 /// at the row's display size, released when the timeline lets go.
 ///
-/// Plain images ask for the server thumbnail of the bucket that fits the reserved box; encrypted images ask for the
-/// original under the automatic-download limit (ES 1.5.6), so a large encrypted file waits for the user. The states
+/// Each row follows its picture's sources in `TimelineImageSources`' order (the sender's or the server's thumbnail,
+/// then the original under the automatic limit), and its tile is told every change: waiting, the picture, Load, or why
+/// not with Try Again. The states
 /// are read in a task the source owns; releasing the token releases the repository's subscription, which ends that
 /// task and lets a running download linger for 2 s before it is cancelled.
 ///
@@ -46,31 +47,52 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         tasks.count
     }
 
-    /// Subscribes to `media`'s image and delivers each decoded still image.
-    package func subscribe(_ media: MediaItem, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+    /// Follows `media`'s picture through its sources (`TimelineImageSources`) and delivers each change of what its tile
+    /// shows: a source that cannot give the picture hands over to the next in the same read, so a thumbnail answered 404
+    /// is followed at once by the next source, and the last source's end (the picture, Load, or why not) is delivered.
+    package func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
-        guard let request = request(for: media) else {
+        let box = MediaReservation.box(for: media.media.info?.size ?? .absent)
+        guard let target = try? TargetPixels(Int((CGFloat(max(box.width, box.height)) * scale).rounded())) else {
+            return token
+        }
+        let sources = TimelineImageSources.sources(of: media, pixels: target, automaticLimit: limit.bytes)
+        guard !sources.isEmpty else {
+            deliver(.failed(.unavailable))
             return token
         }
         subscriptions[token] = .pending
         let repository = repository
         let consumer = consumer
         tasks.spawn { [weak self] in
-            let subscription = await repository.subscribe(request, for: consumer)
-            if self?.activate(subscription, for: token) == true {
-                for await state in subscription.states {
-                    if case .ready(.still(let decoded)) = state {
-                        deliver(decoded.image)
-                    }
-                    if case .ready(.animated(let animated)) = state {
-                        deliver(animated.first.image)
+            var shown: MediaTileState?
+            for (index, request) in sources.enumerated() {
+                let subscription = await repository.subscribe(request, for: consumer)
+                guard self?.activate(subscription, for: token) == true else {
+                    await repository.release(subscription)
+                    return
+                }
+                var handOver = false
+                following: for await state in subscription.states {
+                    switch TimelineImageSources.step(state, last: index == sources.count - 1) {
+                    case .next:
+                        handOver = true
+                        break following
+                    case .show(let tile):
+                        if tile != shown {
+                            shown = tile
+                            deliver(tile)
+                        }
                     }
                 }
+                // The read ended: the source handed over, the token was released (this second release does nothing), or
+                // the source went and cancelled the task, and nothing else gives the subscription back.
+                await repository.release(subscription)
+                guard handOver, self?.handOver(token) == true else {
+                    return
+                }
             }
-            // The read ended: the token was released (this second release does nothing), or the source went and
-            // cancelled the task, and nothing else gives the subscription back.
-            await repository.release(subscription)
         }
         return token
     }
@@ -85,6 +107,15 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         return true
     }
 
+    /// The token's source handed over to the next: its subscription is pending again, unless the token was released.
+    private func handOver(_ token: MediaInterestToken) -> Bool {
+        guard case .active = subscriptions[token] else {
+            return false
+        }
+        subscriptions[token] = .pending
+        return true
+    }
+
     /// Releases the subscription of `token`.
     package func release(_ token: MediaInterestToken) {
         guard let slot = subscriptions.removeValue(forKey: token), case .active(let subscription) = slot else {
@@ -96,28 +127,15 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         }
     }
 
-    /// The request of an image row: the thumbnail bucket of its box for plain media, the original under the automatic
-    /// limit for encrypted media; nil when the event names no usable source.
-    private func request(for media: MediaItem) -> MediaRequest? {
-        let box = MediaReservation.box(for: media.media.info?.size ?? .absent)
-        guard let source = media.media.source, let target = try? TargetPixels(Int((CGFloat(max(box.width, box.height)) * scale).rounded())) else {
-            return nil
+    /// The person pressed Try Again or Load on `token`'s tile: the source it follows is asked for now, past the automatic
+    /// limit and any failure's pause.
+    package func retry(_ token: MediaInterestToken) {
+        guard case .active(let subscription)? = subscriptions[token] else {
+            return
         }
-        switch source {
-        case .plain(let uri):
-            let bucket = ThumbnailBucket.fitting(target, role: .content)
-            guard let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(bucket, .still)) else {
-                return nil
-            }
-            return MediaRequest(key: key, role: .content, target: .image(target), priority: .visible, demand: .automatic)
-        case .encrypted(let file):
-            guard let reference = try? EncryptedFileRef(file), let key = try? MediaResourceKey(source: .encrypted(reference), variant: .original),
-                let limit = try? ByteCount(limit.bytes)
-            else {
-                return nil
-            }
-            let declared = media.media.info?.byteCount ?? .absent
-            return MediaRequest(key: key, role: .content, target: .image(target), priority: .visible, demand: .automaticUpTo(limit, declared: declared))
+        let repository = repository
+        tasks.spawn {
+            await repository.requestDownload(subscription.request.key)
         }
     }
 }

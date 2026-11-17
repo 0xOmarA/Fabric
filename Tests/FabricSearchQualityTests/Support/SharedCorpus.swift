@@ -29,6 +29,8 @@ actor ProcessOnce<Value: Sendable> {
 enum SharedCorpus {
     /// The 10,000-message corpus of the default seed.
     static let small = ProcessOnce { try CorpusGenerator.make(size: .small) }
+    /// The planted messages alone, without filler: every trap of every question, for the checks that need no filler.
+    static let planted = ProcessOnce { try CorpusGenerator.make(messageCount: 0) }
     /// The 100,000-message corpus.
     static let medium = ProcessOnce { try CorpusGenerator.make(size: .medium) }
     /// The 1,000,000-message corpus.
