@@ -18675,7 +18675,11 @@ sections with full-width hairlines and never box a section's contents.
   button 12 pt under the line at the leading edge, Message keys' two buttons side by side 8 pt apart under its title,
   top to bottom:
   "This Mac" (W14.11's verification row: whether this Mac is verified, with Verify This Mac…, whose sheet holds Reset
-  Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11), "Recovery"
+  Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11; with no identity
+  yet, "Your account has no cross-signing identity yet." and Create Identity; while this Mac publishes an identity it has
+  not confirmed, the silent bootstrap after sign-in, "Setting up your cross-signing identity…" with the progress mark and
+  no control, for at most the minute Create Identity itself waits, then the identity's state as it reads, row K11),
+  "Recovery"
   (W14.11's key storage line and its repair button, 3.14.12), "Key backup" (W14.11's "Back up message keys" checkbox and
   help line, 3.14.12) and "Message keys" (W14.11's Export Keys… and Import Keys…, each with its passphrase sheet,
   `end_to_end_encryption.md` "Key exports"; a passphrase being made, Export Keys… and Set Up Recovery… or Change
