@@ -17,6 +17,24 @@ package protocol AccountOperationRunner: Sendable {
     func run<Operation: AccountOperation>(_ operation: Operation, responder: any UIAResponder) async -> OwnerOperationEnd
 }
 
+/// A runner that can record an operation before following it, so a confirmed act is kept even when the work following it
+/// is cancelled (the quit cancels the window's work in flight): `record` writes the intent and nothing else, `follow`
+/// follows a recorded intent to its end as `run` does. `OwnerOperations` is the production one.
+package protocol RecordingOperationRunner: AccountOperationRunner {
+    /// Writes `operation`'s intent under `ticket`, asking the server nothing.
+    func record<Operation: AccountOperation>(_ operation: Operation, ticket: OperationTicket) async -> OperationIntentRecord
+    /// Follows the intent `ticket` names, of `Operation`, to its end, answering its authentication through `responder`.
+    func follow<Operation: AccountOperation>(_ kind: Operation.Type, ticket: OperationTicket, responder: any UIAResponder) async -> OwnerOperationEnd
+}
+
+/// Whether an operation's intent was written.
+package enum OperationIntentRecord: Sendable, Equatable {
+    /// It is in the owner, to be followed.
+    case recorded
+    /// It was not written, and the operation ended this way.
+    case notRecorded(OwnerOperationEnd)
+}
+
 /// A runner whose runs a departure can follow and withdraw (EI 1.34 "Account departure", CR-W14-25): the intent is
 /// written under the ID and trace of a ticket the departure chose, so the departure can report how far its request got
 /// and cancel the intent in the owner whether or not the run is still going. `OwnerOperations` is the production one.

@@ -18,6 +18,11 @@ nonisolated package enum AppCopy {
     package static let quitWithSheetTitle = "Quit Fabric?"
     /// The button of that question that quits.
     package static let quitWithSheetQuit = "Quit"
+    /// What quitting while an act the person confirmed is still being saved risks (`QuitPreparing.confirmedActsBeingSaved`).
+    package static let quitLosesConfirmedAct =
+        "Something you just confirmed is still being saved on this Mac. If you quit now, it may be lost and not sent. To keep it, cancel and quit again in a moment."
+    /// The button of that question that quits all the same.
+    package static let quitAnyway = "Quit Anyway"
 
     /// What that question says about New Room's sheet.
     package static let quitLosesNewRoom = "The room you were setting up has not been created. If you quit, it is lost."
