@@ -79,10 +79,10 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     /// Called after every update the table applied, before any text is prepared again (tests read every update's frame).
     package var didApply: () -> Void = {}
 
-    /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, opening threads through `open`.
     /// Copies a thread root's permalink (the card menu's Copy Link), as the message menu's Copy Link does.
     package var copyLink: (EventId) -> Void = { _ in }
 
+    /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, opening threads through `open`.
     package init(scheduler: any FrameScheduling, locale: Locale, rows: ThreadsTabRowServices, open: @escaping (EventId) -> Void) {
         self.scheduler = scheduler
         self.locale = locale
