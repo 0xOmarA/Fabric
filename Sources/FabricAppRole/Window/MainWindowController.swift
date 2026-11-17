@@ -114,6 +114,8 @@ package final class MainWindowController: NSWindowController {
     package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
     var searchNamings = 0
+    /// Each account's recent searches for the new suggestions panel, in memory until their store step (O6, V4).
+    var panelRecentSearches: [AccountKey: InMemoryRecentSearches] = [:]
     /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
     private var fullScreenObservation: NotificationObservation?
     /// Follows every menu's tracking, so each menu the window opens is registered with the scope of the accounts it may
@@ -447,6 +449,7 @@ package final class MainWindowController: NSWindowController {
             self?.fillShownTags(menu)
         }
         focus.register(toolbar.searchField, as: .searchField, in: window)
+        searchField.band = toolbar.band
         searchField.attach(to: window, host: shell.field)
         shell.contentLeadingChanged = { [weak self] leading, width in
             self?.toolbar.band.contentLeading = leading
@@ -541,6 +544,12 @@ package final class MainWindowController: NSWindowController {
         }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
+        }
+        pane.retryHeldAct = { [weak self] intent, timeline in
+            self?.heldAct(intent, in: timeline, .tryAgain)
+        }
+        pane.dropHeldAct = { [weak self] intent, timeline in
+            self?.heldAct(intent, in: timeline, .drop)
         }
         pane.discardOutgoing = { [weak self] transaction, timeline in
             self?.discardOutgoing(transaction, in: timeline)
@@ -686,6 +695,12 @@ package final class MainWindowController: NSWindowController {
             toolbar.apply(.shown)
         }
         followCallCapability(of: session)
+        session.list.heldStrip.onOpen = { [weak self, weak session] index in
+            guard let self, let session, self.session === session, session.heldConversations.indices.contains(index) else {
+                return
+            }
+            self.openHeldConversation(session.heldConversations[index], in: session)
+        }
         session.callPeerChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
@@ -1012,19 +1027,30 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
-    /// default browser, a test copy's recorder, an in-process window's presentation recorder).
-    func open(_ resolution: LinkResolution) {
+    /// default browser, a test copy's recorder, an in-process window's presentation recorder). A link Fabric cannot open
+    /// says so on `sheetWindow`, the window it was pressed in (the details sheet's, else this window), never ending
+    /// without a word.
+    func open(_ resolution: LinkResolution, on sheetWindow: NSWindow? = nil) {
         switch resolution {
         case .destination(let destination):
             navigate(to: destination)
         case .external(let url):
             guard let target = URL(string: url.rawValue) else {
+                Log.ui.info("a web link the system cannot read was activated")
+                sayRefused(.unreadable, on: sheetWindow ?? window)
                 return
             }
             openExternal(target)
         case .unsupported:
             Log.ui.info("a link to something Fabric cannot open was activated")
+            sayRefused(.unreadable, on: sheetWindow ?? window)
         }
+    }
+
+    /// Says on `window` why a link opened nothing.
+    private func sayRefused(_ refusal: LinkRefusal, on window: NSWindow?) {
+        statistics.refusedLinks += 1
+        parts.prompts.inform(AppCopy.linkRefused(refusal), on: window)
     }
 }
 
@@ -1062,6 +1088,12 @@ extension MainWindowController: DestinationNavigating {
         case .chat(let account, let user):
             openChat(with: user, of: account)
         }
+    }
+
+    /// Brings the window forward and says on it why a link opened from outside Fabric opened nothing.
+    package func refuse(_ refusal: LinkRefusal) {
+        bringForward()
+        sayRefused(refusal, on: window)
     }
 
     /// Brings the main window forward for `destination` (`bringForward()`, placed first on the display the run asks
@@ -1408,6 +1440,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var joinLinkSheets = 0
     /// Links whose text shows another address, asked about before opening.
     package var mismatchedLinksAsked = 0
+    /// Pressed links that opened nothing and said why.
+    package var refusedLinks = 0
     /// Authentication sheets shown.
     package var authenticationSheets = 0
     /// Re-authentication sheets shown.

@@ -82,6 +82,20 @@ package actor SelectionStore {
         }
     }
 
+    /// Forgets the selection when it is a room of an account not in `accounts` (the accounts signed in or signing in on
+    /// this Mac), so the room ID of an account that left does not stay in `ui.sqlite`; whether it went.
+    @discardableResult
+    package func keepOnly(_ accounts: Set<AccountKey>) async throws(StoreFailure) -> Bool {
+        let kept = Set(accounts.map { Array($0.rawValue.utf8) })
+        return try await database.write { txn throws(StoreFailure) in
+            guard let row = try txn.query(SelectionQuery.current, NoBindings()).first, !kept.contains(row.account) else {
+                return false
+            }
+            try txn.execute(SelectionStatement.clear, SelectionBindings.none)
+            return true
+        }
+    }
+
     /// Forgets the selection.
     package func clear() async throws(StoreFailure) {
         try await database.write { txn throws(StoreFailure) in

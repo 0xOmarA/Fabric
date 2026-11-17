@@ -113,7 +113,7 @@ def answer(t: Row, app: App, button: str, question: str) -> float:
     """Waits for the question sheet's `button` and presses it; returns the seconds the question took to show."""
     started = time.monotonic()
     node = t.wait(f"the question “{question}” with its {button} button",
-                  lambda: next((n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == button), None), 30)
+                  lambda: kit.find_named(app.tree(), "AXButton", button), 30)
     took = time.monotonic() - started
     app.press(f"path={node['path']}")
     return took
@@ -187,7 +187,7 @@ def b13(t: Row) -> None:
     app.select(f"role=AXCell;label={own_name}")
     app.wait_for(f"the composer of “{own_name}”", 15, role="AXTextArea", label="Message")
     sheet = details(t, app, own_name)
-    tabs = [n.get("title") for n in app.tree() if n["path"].startswith(sheet + "/") and n["role"] == "AXRadioButton"]
+    tabs = [kit.name_of(n) for n in app.tree() if n["path"].startswith(sheet + "/") and n["role"] == "AXRadioButton"]
     if "Settings" in tabs:
         press_inside(t, app, sheet, "AXRadioButton", "Settings")
         t.wait("the Settings tab to show", lambda: (inside(app, sheet, "AXRadioButton", "Settings") or {}).get("value") == "1", 15)

@@ -1,6 +1,6 @@
 package import FabricAccount
 package import FabricCore
-internal import FabricStore
+package import FabricStore
 internal import os
 
 /// Removing a guest account (EI 1.36 "Removal during an upgrade", "Old session data"; ES 1.4.7), app only: the entry the
@@ -28,11 +28,15 @@ package struct GuestRemoval: Sendable {
     private let environment: RuntimeEnvironment
     /// The app's logout journal.
     private let journal: RegistryJournalRunner
+    /// The read of the rooms "Leave conversations" leaves.
+    private let roomReads: GuestRoomReads
 
-    /// A removal over `environment`'s registry entering `journal`.
-    package init(environment: RuntimeEnvironment, journal: RegistryJournalRunner) {
+    /// A removal over `environment`'s registry entering `journal`, reading a guest's rooms with `roomReads` (its store's
+    /// own read when none is given).
+    package init(environment: RuntimeEnvironment, journal: RegistryJournalRunner, roomReads: GuestRoomReads? = nil) {
         self.environment = environment
         self.journal = journal
+        self.roomReads = roomReads ?? .store(of: environment)
     }
 
     /// What the confirmation of `guest`'s removal says and offers.
@@ -66,7 +70,18 @@ package struct GuestRemoval: Sendable {
             case .goOn: leaves = []
             }
         case .active:
-            leaves = leaveConversations ? await rooms(of: guest) : []
+            guard leaveConversations else {
+                leaves = []
+                break
+            }
+            do throws(StoreFailure) {
+                leaves = try await roomReads.rooms(of: guest)
+            } catch {
+                // Leaving nothing would leave the guest a member of every room for good, since nothing can sign it in
+                // again (audit once-and-order-4, B-9): the removal does not start, and the person can try again.
+                Log.identity.error("a guest's conversations could not be read; its removal does not start: \(cases: error)")
+                return .conversationsUnreadable(error)
+            }
         }
         do throws(LogoutStartFailure) {
             let row = try await journal.beginGuestLogout(guest, consent: consent, leaves: leaves)
@@ -123,10 +138,7 @@ package struct GuestRemoval: Sendable {
         }
     }
 
-    /// The rooms the guest's store holds as joined or invited.
-    private func rooms(of guest: AccountKey) async -> [RoomId] {
-        (try? await GuestStoreReads(paths: environment.paths, profile: environment.role.connectionProfile).joinedOrInvitedRooms(of: guest)) ?? []
-    }
+
 }
 
 /// What a guest's removal confirmation says and offers (ES 1.4.7).
@@ -163,6 +175,32 @@ package enum GuestRemovalOutcome: Sendable, Equatable {
     case notAGuest
     /// The journal could not be entered.
     case failed(LogoutStartFailure)
+    /// "Leave conversations" was asked for and the guest's rooms could not be read: nothing was removed or left, so the
+    /// person can try again.
+    case conversationsUnreadable(StoreFailure)
+}
+
+/// Reads the rooms a guest's store holds as joined or invited, which "Leave conversations" leaves.
+package struct GuestRoomReads: Sendable {
+    /// The read.
+    private let read: @Sendable (AccountKey) async throws(StoreFailure) -> [RoomId]
+
+    /// A reader over `read`.
+    package init(_ read: @escaping @Sendable (AccountKey) async throws(StoreFailure) -> [RoomId]) {
+        self.read = read
+    }
+
+    /// The guest store's own read in `environment`.
+    package static func store(of environment: RuntimeEnvironment) -> GuestRoomReads {
+        GuestRoomReads { guest throws(StoreFailure) in
+            try await GuestStoreReads(paths: environment.paths, profile: environment.role.connectionProfile).joinedOrInvitedRooms(of: guest)
+        }
+    }
+
+    /// The rooms of `guest`.
+    func rooms(of guest: AccountKey) async throws(StoreFailure) -> [RoomId] {
+        try await read(guest)
+    }
 }
 
 /// Where a guest stands for its removal.

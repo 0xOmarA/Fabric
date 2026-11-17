@@ -268,6 +268,9 @@ def verify_by_emoji(t: Row, app: kit.App, bob: NioPeer, identity: Dict[str, Any]
                                                     f"{ready.get('methods')}")
     press_in_sheet(t, app, "Compare Emoji")
     start = take(t, bob, unread, alice.user_id, txn, "m.key.verification.start")
+    # Bob's side speaks this flow itself (vodozemac through the EI driver); nio made a SAS of its own from the start it
+    # received and would assert on the Mac's MAC for a flow it never accepted (sas.py, receive_mac_event), so it drops it.
+    bob.call("ext_ei_nio_forget", txn=txn)
     own_key = bob.call("ext_ei_sas_create", txn=txn)["key"]
     commitment = bob.call("ext_ei_sas_commitment", txn=txn, start=start)["commitment"]
     send_event("m.key.verification.accept", {

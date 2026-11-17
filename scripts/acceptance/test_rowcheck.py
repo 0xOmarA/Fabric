@@ -109,6 +109,46 @@ class RowsFiles(unittest.TestCase):
 
 
 
+class ControlNames(unittest.TestCase):
+    """A control is found by its title or its description (`kit.named`), never by one of the two alone."""
+
+    def test_a_button_found_by_its_title_alone_is_found(self) -> None:
+        self.assertEqual(len(found('x = [n for n in tree if n["role"] == "AXButton" and n.get("title") == "Save"]\n')), 1)
+        self.assertEqual(len(found('x = [n for n in tree if n["role"] == "AXCheckBox" and n["title"] == "Share"]\n')), 1)
+
+    def test_a_control_found_by_its_description_alone_or_its_start_is_found(self) -> None:
+        self.assertEqual(len(found('x = [n for n in t if n["role"] == "AXPopUpButton" and n.get("description") == "A"]\n')), 1)
+        self.assertEqual(len(found('x = [n for n in t if n["role"] == "AXLink" and (n.get("title") or "").startswith("V")]\n')),
+                         1)
+
+    def test_either_field_a_window_a_sheet_or_a_menu_item_is_allowed(self) -> None:
+        self.assertEqual(found('x = [n for n in t if n["role"] == "AXButton" and kit.named(n, "Save")]\n'), [])
+        self.assertEqual(found('x = [n for n in t if n["role"] == "AXButton" and "S" in (n.get("title"), n.get("description"))]\n'),
+                         [])
+        self.assertEqual(found('x = [n for n in t if n["role"] == "AXButton" and (n.get("title") or n.get("description")) == "M"]\n'),
+                         [])
+        self.assertEqual(found('x = [n for n in t if n["role"] == "AXWindow" and n.get("title") == "Settings"]\n'), [])
+        self.assertEqual(found('x = [n for n in t if n["role"] == "AXMenuItem" and n.get("title", "").startswith("Add")]\n'),
+                         [])
+
+    def test_a_listed_exception_is_not_reported_and_says_why(self) -> None:
+        source = 'x = [n for n in tree if n["role"] == "AXButton" and n.get("title") == "Continue"]\n'
+        self.assertEqual(rowcheck.violations(source, "rows_a7.py"), [])
+        self.assertTrue(all(reason for reason in rowcheck.SINGLE_FIELD_EXCEPTIONS.values()))
+
+
+class ComingForward(unittest.TestCase):
+    """A rows file never brings a process to the front itself; only notify.raise_app may, behind its gate."""
+
+    def test_the_drivers_raise_in_a_rows_file_is_found(self) -> None:
+        self.assertEqual(len(found('kit.run([str(kit.AXDRIVE), "raise", str(pid)])\n')), 1)
+        self.assertEqual(len(found('app.ax("raise", "")\n')), 1)
+
+    def test_notify_raise_app_and_words_about_raising_are_allowed(self) -> None:
+        self.assertEqual(found('before = notify.raise_app(app.pid)\n'), [])
+        self.assertEqual(found('t.note("the window was raised")\nraise Fail("x")\n'), [])
+
+
 class DebugOnlyRows(unittest.TestCase):
     """A row that needs fault injection says so, and a release-configuration copy counts it as not applicable."""
 

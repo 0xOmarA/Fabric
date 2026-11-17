@@ -12,7 +12,10 @@ internal import FabricUI
 /// let source = SourceWindowController(event: event, text: json)
 /// source.showWindow(nil)
 /// ```
-package final class SourceWindowController: NSWindowController {
+package final class SourceWindowController: NSWindowController, NSWindowDelegate {
+    /// Runs once when the window closes (the person closed it, or its account left), so whoever keeps the controller
+    /// lets it go with the event's text.
+    package var closed: @MainActor () -> Void = {}
     /// The event shown.
     package let event: String
     /// The text shown.
@@ -43,6 +46,14 @@ package final class SourceWindowController: NSWindowController {
         scroll.documentView = view
         window.contentView = scroll
         super.init(window: window)
+        window.delegate = self
+    }
+
+    /// The window closes: `closed` runs once.
+    package func windowWillClose(_ notification: Notification) {
+        let closing = closed
+        closed = {}
+        closing()
     }
 
     /// Controllers are built in code only.

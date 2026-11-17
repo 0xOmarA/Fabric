@@ -46,7 +46,12 @@ nonisolated package enum DockReads {
     /// (only a reaction or an edit failed, which has no row of its own, or nothing is left to deliver).
     package static func oldestUndelivered(in room: RoomId, readers: ReaderPool) async throws(StoreFailure) -> DockUndeliveredMessage? {
         try await readers.read { snapshot throws(StoreFailure) -> DockUndeliveredMessage? in
-            try snapshot.query(DockOldestUndeliveredQuery.oldest, DockOldestUndeliveredQuery.bindings(room)).first?.message
+            if let message = try snapshot.query(DockOldestUndeliveredQuery.oldest, DockOldestUndeliveredQuery.bindings(room)).first?.message {
+                return message
+            }
+            // No message of its own: a held reaction, edit or deletion shows on the message it belongs to.
+            return try OutgoingHeld.relations(in: room, in: snapshot).keys.sorted { $0.rawValue < $1.rawValue }.first
+                .map { DockUndeliveredMessage(target: .event($0), thread: .main) }
         }.value
     }
 
@@ -186,7 +191,8 @@ nonisolated enum DockUndeliveredQuery: StoreQuery {
         """
         SELECT r.room_id, max(o.created_commit) AS newest
         FROM room_summary AS s
-        JOIN outgoing AS o ON o.room_nid = s.room_nid AND o.phase IN (?1, ?2) AND o.kind <> 11 AND NOT (o.kind = 5 AND o.phase = ?2)
+        JOIN outgoing AS o ON o.room_nid = s.room_nid AND o.kind <> 11
+             AND ((o.phase IN (?1, ?2) AND NOT (o.kind = 5 AND o.phase = ?2)) OR EXISTS (SELECT 1 FROM intent AS i WHERE i.intent_id = o.intent_id AND i.state = 3 AND i.park_reason = '["noConnection"]'))
         JOIN room_ref AS r ON r.room_nid = s.room_nid
         WHERE s.send_queue = 3
         GROUP BY s.room_nid
@@ -224,14 +230,20 @@ nonisolated struct DockUndeliveredRow: Sendable, SQLRowDecodable {
 
 /// A message the Dock's Not Delivered item scrolls to.
 nonisolated package struct DockUndeliveredMessage: Sendable, Equatable {
-    /// The outgoing item, whose echo row shows the red state.
-    package let transaction: TransactionId
+    /// The row that shows the red state.
+    package let target: DockUndeliveredTarget
     /// The timeline the row shows in: the main timeline, or the thread the message was sent into.
     package let thread: ThreadSelection
+
+    /// A message from its parts.
+    package init(target: DockUndeliveredTarget, thread: ThreadSelection) {
+        self.target = target
+        self.thread = thread
+    }
 }
 
-/// A room's oldest blocked or failed message, in queue order (`lane_seq`): the kinds that show an echo row (messages,
-/// media, stickers, polls and locations), with the thread root's event ID when it was sent into a thread.
+/// A room's oldest blocked, failed or held message, in queue order (`lane_seq`): the kinds that show an echo row
+/// (messages, media, stickers, polls and locations), with the thread root's event ID when it was sent into a thread.
 nonisolated enum DockOldestUndeliveredQuery: StoreQuery {
     /// The oldest.
     case oldest
@@ -246,7 +258,7 @@ nonisolated enum DockOldestUndeliveredQuery: StoreQuery {
         """
         SELECT o.txn_id, t.event_id
         FROM room_ref AS r
-        JOIN outgoing AS o ON o.room_nid = r.room_nid AND o.phase IN (?2, ?3) AND o.kind IN (1, 2, 6, 7, 10)
+        JOIN outgoing AS o ON o.room_nid = r.room_nid AND o.kind IN (1, 2, 6, 7, 10) AND (o.phase IN (?2, ?3) OR EXISTS (SELECT 1 FROM intent AS i WHERE i.intent_id = o.intent_id AND i.state = 3 AND i.park_reason = '["noConnection"]'))
         LEFT JOIN event_ref AS t ON t.event_nid = o.thread_root_nid
         WHERE r.room_id = ?1
         ORDER BY o.lane_seq
@@ -287,6 +299,14 @@ nonisolated struct DockOldestUndeliveredRow: Sendable, SQLRowDecodable {
         } else {
             thread = .main
         }
-        message = DockUndeliveredMessage(transaction: transaction, thread: thread)
+        message = DockUndeliveredMessage(target: .item(transaction), thread: thread)
     }
+}
+
+/// The row the Dock's Not Delivered item scrolls to.
+nonisolated package enum DockUndeliveredTarget: Sendable, Equatable {
+    /// An unsent message's own row, by its transaction.
+    case item(TransactionId)
+    /// The message whose held reaction, edit or deletion its row shows.
+    case event(EventId)
 }
