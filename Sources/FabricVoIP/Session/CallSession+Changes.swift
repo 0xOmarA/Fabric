@@ -9,12 +9,20 @@ internal import FabricProtocol
 /// when it is chosen (a hold replaces every track by none at once), is sent as an offer, and is kept when the answer is
 /// applied. A failed or expired negotiation undoes it: a failed hold restores the tracks, a failed resume leaves the
 /// call held, a failed camera or share stops the added track, and a failed removal leaves the stream muted and is no
-/// error, since sharing stopped. Each outcome reaches the change's waiter once, also when the call ends first.
+/// error, since sharing stopped. Each outcome reaches the change's waiter once, also when the call ends first. Stop
+/// Sharing while another negotiation runs mutes the screen at once (the engine stops the track and its capture, and
+/// `video_muted` true is sent) and leaves the muted stream in the call: no screen frame waits for the other
+/// negotiation's answer.
 extension CallSession {
     /// Starts `change` when the call offers it now, or tells its waiter it is unavailable.
     mutating func change(_ change: CallMediaChange, _ ticket: ChangeTicket, at now: ClockReading, _ out: inout EffectList) {
         if case .stopSharing = change, phase.screenStream != nil {
             user(.setMute(.screen, .muted), at: now, &out)
+            out.append(.report(ticket, .changed))
+            return
+        }
+        if case .stopSharing = change, case .renegotiating(let party, _) = phase, party.sharesDuringCall, party.hold == .none {
+            mute(party, .screen, .muted, &out)
             out.append(.report(ticket, .changed))
             return
         }

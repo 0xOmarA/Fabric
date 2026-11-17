@@ -410,8 +410,11 @@ package struct ConnectedParty: Sendable, Equatable {
             case .settling: .disabled
             }
         let unheld: ControlAvailability = hold == .none ? negotiable : .disabled
+        // Stop Sharing needs no negotiation before it acts (the screen is muted at once, its removal follows), so it is
+        // offered while another negotiation runs.
+        let stoppable: ControlAvailability = sharesDuringCall && hold == .none ? .enabled : unheld
         return NegotiatedControls(
-            hold: negotiable, camera: camera ? unheld : .absent, sharing: sharing ? unheld : .absent)
+            hold: negotiable, camera: camera ? unheld : .absent, sharing: sharing ? stoppable : .absent)
     }
 }
 

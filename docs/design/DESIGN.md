@@ -19726,7 +19726,9 @@ also share before the call. The two kinds of call lay out their streams differen
     the share on this Mac at once: the screen track stops sending, capture ends, and `video_muted` turns true through
     `m.call.sdp_stream_metadata_changed`, as in a call placed by sharing. No frame of the screen leaves the Mac after
     that moment. Only then is the stream removed through `m.call.negotiate`. Meanwhile the control shows its off
-    state, disabled with "Stopping screen sharing…".
+    state, disabled with "Stopping screen sharing…". While another negotiation runs (a restart after a network
+    change, a camera turning on) Stop Sharing stays enabled and stops the share on this Mac at once the same way; the
+    stream then stays in the call, muted, as after a removal that fails.
   - A removal that fails leaves the share stopped: the stream stays in the call, muted, and no error is shown, because
     nothing the user asked for failed. The control reads "Share My Screen" again; choosing content then feeds that
     muted stream and sets `video_muted` false, without a renegotiation, as in a call placed by sharing.
