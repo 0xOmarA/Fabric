@@ -98,6 +98,35 @@ struct MediaViewerWindowTests {
         #expect(!keptAfterQuit, "the copy goes when the account's media close")
     }
 
+    /// While the viewer shows a message's picture, the conversation keeps the row's picture however far the transcript
+    /// moves (here a viewport with no row in range, which gives every other picture back); once the viewer closes, the
+    /// row's picture is given back as any row out of range is.
+    @Test func theViewerKeepsTheRowsPictureWhileItShowsIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
+        open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/beach", status: 200, bytes: Self.png)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let index = try #require(Self.row("$beach:fabric.test", in: open.window))
+        await open.scene.settle { Self.drawsPicture(at: index, in: open.window) }
+        let media = try #require(open.window.timeline.environment.media)
+        let row = TimelineRowID.item(.event(try EventId("$beach:fabric.test")))
+        let farAway = NSRect(x: 0, y: 1_000_000, width: 600, height: 400)
+
+        // Act
+        try Self.click(at: index, in: open.window)
+        await open.scene.settle { MediaViewer.showing(in: window) != nil }
+        media.viewportChanged(frames: [], viewport: farAway)
+        let keptWhileShown = media.image(for: row) != nil
+        MediaViewer.showing(in: window)?.close()
+        let afterClose = media.image(for: row) != nil
+        await open.close()
+
+        // Assert
+        #expect(keptWhileShown, "the row's picture is kept while the viewer shows it")
+        #expect(!afterClose, "closing lets it go: the row is out of range")
+    }
+
     /// Return and Space on a selected picture open the viewer; closing it with Escape gives the keyboard back to the
     /// transcript, the arrows' selection kept.
     @Test func returnAndSpaceOpenTheViewerAndEscapeGivesTheTranscriptBack() async throws {

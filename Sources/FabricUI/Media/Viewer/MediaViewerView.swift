@@ -242,6 +242,18 @@ package final class MediaViewerView: NSView {
         updatePictureAccessibility()
     }
 
+    /// Shows `preview`, a viewer-size picture that arrived after the viewer opened on a picture no row draws, in place of
+    /// the indicator; nothing once the original or a preview shows.
+    package func showLatePreview(_ preview: CGImage) {
+        guard let item, !showsPicture, let size = Self.pictureSize(item: item, preview: preview) else {
+            return
+        }
+        picture.show(NSImage(cgImage: preview, size: size), size: size, keepingScale: false)
+        showsPicture = true
+        update(phase)
+        needsLayout = true
+    }
+
     /// Shows the original `image` of the shown picture in place of its preview, in one crossfade (none under Reduce
     /// Motion), keeping the zoom.
     package func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
