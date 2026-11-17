@@ -1111,8 +1111,8 @@ a message the store holds; `search_kept` vouches for a searchable message whose 
 | When | Who | What happens to the message's `search_kept` row | In which transaction |
 |---|---|---|---|
 | Eviction deletes an event that has a search record | the compaction job's eviction phase (`SearchEviction.eventsDeleted`, cause `evicted`) | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current` | the chunk that deletes the event |
-| History is stored as search records without its events (part D's history fetch) | the writer's batch path | inserted per record, with the record's version, `current` | the batch chunk's store transaction, with its outbox rows |
-| A redaction of the message arrives | `RedactionCascade.apply`, target not stored | deleted (by event ID, through `keptKey`) | the transaction that records the redaction |
+| History is stored as search records without its events (no path does this today; part D's history fetch places pages with their events) | the writer's batch path, once such a path exists | inserted per record, with the record's version, `current` | one store transaction per chunk holding its `search_kept` rows and its outbox rows (about 1,000 small inserts), committed before the search file's chunk, so a lost search commit is redone |
+| A redaction of the message arrives | `RedactionCascade.apply`, target not stored | deleted (by event ID, through `keptKey`), whether or not sync marks `redactions` at the evicted event; the writer's removal by `event_id` in the outbox takes the record out of the search file | the transaction that records the redaction |
 | The person forgets the conversation | the compaction job's forgotten-rooms phase (`EvictionParticipant.forgottenRoomRowsDeleted`) | every row of the conversation deleted (`search_kept_room`), at most a chunk's rows at a time; a forgotten room's own events write none | bounded chunks after the forget; its results are hidden from the forget on, by the reader's conversation check |
 | An edit of the evicted original arrives | the relations index (`RelationsIncrementalRun`) | version set to the edit's (`SearchKeptRows.editVersion`), state `replaced` until the writer indexes the edit's text, then `current` | the transaction that stores the edit |
 | The event is stored again (a back-fill brings it back) | the search projection, as it writes the event's new document | deleted: the event row vouches again | the transaction that stores the event |
@@ -1131,6 +1131,27 @@ reads a page); `SearchVouch.check` is the message half of the check:
 | any of the above, in a conversation the person forgot or may no longer read (room state) | not shown |
 
 Size: about 45 bytes a row, about 45 MB per million messages whose events are gone; nothing for messages the store holds.
+
+Why not permanent outbox rows instead (decision 2b of 2026-11-17, on the writer's numbers): keeping a
+versioned outbox row per message forever costs about 100 bytes a message, with the event and room IDs in clear, about
+100 MB per million messages, for every message and not only evicted ones. It would buy no rebuild either: outbox rows
+carry identifiers, not text. A rebuild of the search file reads the store's events. A record whose event is gone lives
+only in the search file, so a lost search file loses it; the writer's rebuild must then delete the `search_kept` rows
+it cannot match to a record (not built yet: until it is, such rows only cost their 45 bytes, as no record cites them).
+
+Upgrading `search` from an older version, one step per transaction, the catalog's version written with each step (a
+store stopped between steps resumes at the next one):
+
+| From | Steps | What each does |
+|---|---|---|
+| 1 | 1 → 2, then 2 → 3, in the same upgrade | 1 → 2: `search_doc.kind` added, every document `message`, and `rebuild(messageIndex)` queued for `searchVerification`, which classifies every stored event again so server notices get their kind (listed as messages until it runs); 2 → 3 as below |
+| 2 | 2 → 3 | `search_outbox` and its three indexes, `search_state`, `search_kept` and its room index, all empty (constant time); messages evicted before the upgrade never had a search record, so nothing is owed to them |
+| 3 | none | |
+
+The search file is not a step of the account store: when the account opens at `search` 3 and `search.sqlite` is
+missing, the file layer creates it (`creationSettings`, then `creation`) and records `searchFile` 1. A test that fakes
+an older store drops every table the older version never had (`SearchModule.versionThreeTables` below 3) before it
+lowers the recorded version, or the next step runs into tables that already exist.
 
 The search file, `search.sqlite` beside the store, sealed page by page (2.8) and attached to the store's connections
 as `search`, has its own module `searchFile` (version 1, `SearchFileModule`): `search_record` (one row per indexed
