@@ -70,6 +70,9 @@ nonisolated package enum SecurityFailure: Sendable, Equatable {
     case accountRestricted(AccountRestriction?)
     /// A fault inside Fabric.
     case internalFault
+    /// An import stopped part-way, after merging `importedBefore` (second audit F9): said with what it imported, never as
+    /// a fault inside Fabric.
+    case importStopped(KeyImportStop, importedBefore: KeyImportCounts)
 }
 
 /// How a security action ended: every action ends in exactly one of these, each typed (EI E7).
@@ -115,4 +118,12 @@ nonisolated package enum SecurityResult: Sendable, Equatable {
         }
         return false
     }
+}
+
+/// Why a key import stopped part-way.
+nonisolated package enum KeyImportStop: Sendable, Equatable {
+    /// The file could no longer be read.
+    case fileUnreadable
+    /// The file changed between the verifying pass and the importing pass.
+    case fileChanged
 }

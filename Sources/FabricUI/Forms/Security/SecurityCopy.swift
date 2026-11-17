@@ -215,7 +215,23 @@ nonisolated package enum SecurityCopy {
         case .file: "The file could not be read or written."
         case .accountRestricted(let restriction): AuthCopy.restricted(restriction)
         case .internalFault: "Something went wrong inside Fabric."
+        case .importStopped(let stop, let counts): importStopped(stop, counts)
         }
+    }
+
+    /// What an import that stopped part-way says: why it stopped and how many keys it imported before, so the person
+    /// knows the file can be imported again to finish (second audit F9).
+    static func importStopped(_ stop: KeyImportStop, _ counts: KeyImportCounts) -> String {
+        let why =
+            switch stop {
+            case .fileUnreadable: "the file could no longer be read"
+            case .fileChanged: "the file changed while Fabric read it"
+            }
+        guard counts.imported + counts.held > 0 else {
+            return "The import stopped because \(why). No key was imported; import the file again."
+        }
+        let merged = counts.imported + counts.held
+        return "The import stopped because \(why). \(keys(merged)) \(merged == 1 ? "was" : "were") imported before it stopped; import the file again to finish."
     }
 }
 
