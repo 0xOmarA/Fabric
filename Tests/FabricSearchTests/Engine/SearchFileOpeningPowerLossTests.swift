@@ -115,7 +115,7 @@ private struct OpeningCutScenario: PowerCutScenario {
 
     /// Opens the search file of the store in `root`.
     static func open(_ store: SearchStore) async throws -> SearchFileOpening.Opened {
-        try await SearchFileOpening.open(paths: store.location.paths, state: store, connect: connect(store.location.paths))
+        try await SearchFileOpening.open(paths: store.location.paths, state: SearchStoreState(store), connect: connect(store.location.paths))
     }
 
     /// The store in `root`, created; for a throw-away its file opened and the store's mark set past the file's; for a
