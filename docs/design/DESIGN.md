@@ -7843,7 +7843,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   system share menu, opening from the button), then 8 pt, a 28 pt glass circle More (`ellipsis`), then 16 pt, a 28 pt
   glass circle Close (`xmark`). More opens a menu [C65] that holds every action: Show in Conversation, then Save…, Copy, and the window's Share
   submenu (3.26.3, the system's services over the marked copy, written only when a service asks for it). Open in
-  Preview is not offered until the window hands a received file to another app through its opener. Quick
+  Preview (Open in QuickTime Player for a video), after Show in Conversation and enabled once the original is in,
+  hands that app the marked copy, named as Save… names it, in the account's private temporary area; the copy stays
+  while Fabric runs, since the app reads it while it shows it, and goes with the area's other files when the account's
+  media close (`openInPreviewHandsPreviewAMarkedCopyThatGoesAtQuit`); it is offered only while both apps are on the
+  Mac. Quick
   Look appears nowhere for an image or a video (the lead, 2026-11-16: the owner called it "this weird window"): not in
   the viewer and not in their media menu. Each follows 3.26.3: Save… and Copy are disabled while the original is still loading,
   with "Available when the download finishes" (Share fetches the file itself when a service asks), and Show in Conversation closes the viewer and scrolls the
