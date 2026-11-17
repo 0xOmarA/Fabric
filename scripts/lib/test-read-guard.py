@@ -201,7 +201,10 @@ def ceiling_fell(root: Path, head: Optional[str]) -> bool:
         count, ceiling = len(scan(root)[1]), read_ceiling(root)
     else:
         with tempfile.TemporaryDirectory() as folder:
-            archive = subprocess.run(["/usr/bin/git", "-C", str(root), "archive", head, "Tests", "scripts"], check=True,
+            present = [name for name in git(root, "ls-tree", "--name-only", head).split("\n") if name in ("Tests", "scripts")]
+            if not present:
+                return False
+            archive = subprocess.run(["/usr/bin/git", "-C", str(root), "archive", head, *present], check=True,
                                      capture_output=True).stdout
             subprocess.run(["/usr/bin/tar", "-x", "-C", folder], input=archive, check=True)
             count, ceiling = len(scan(Path(folder))[1]), read_ceiling(Path(folder))
