@@ -42,6 +42,7 @@ struct RunnerStopTests {
 
     /// Starts the run, stops it as the limiter does, and prints `key=value` lines: `helper` (the stand-in started),
     /// `stopped` (it got the SIGTERM), `runnerWaited` (the script was still running while its test process stopped),
+    /// `whenStopped` (at that moment: the script's status, whether the stopper and the helper ran, the term file's age),
     /// `folder` (what the helper saw of its TMPDIR as it ended), `status` (the script's exit), `helperLeft` (the helper
     /// still running after the script ended), `runFoldersLeft`. Anything it started that is left is killed at the end.
     static let driver = #"""
@@ -69,7 +70,13 @@ struct RunnerStopTests {
         os.killpg(run.pid, signal.SIGTERM)
         stopped = until(lambda: os.path.exists(os.path.join(probe, "term")), 30)
         print(f"stopped={'yes' if stopped else 'no'}")
-        print(f"runnerWaited={'yes' if run.poll() is None else 'no'}")
+        early = run.poll()
+        stopper = subprocess.run(["/usr/bin/pgrep", "-f", os.path.join(root, "scripts", "lib", "stall-stop.py")],
+                                 capture_output=True, text=True).stdout.split()
+        term_age = time.time() - os.path.getmtime(os.path.join(probe, "term")) if stopped else -1
+        print(f"runnerWaited={'yes' if early is None else 'no'}")
+        print(f"whenStopped=script status {early}, stopper {'running' if stopper else 'ended'}, "
+              f"helper {'running' if helper and alive(helper) else 'ended'}, term written {term_age:.2f} s before")
         if stopped:
             def release():
                 try:
@@ -144,7 +151,7 @@ struct RunnerStopTests {
         #expect(result.status == 0, "driver: \(result.standardError)")
         #expect(seen["helper"] == "yes", "the stand-in test helper never started: \(log)")
         #expect(seen["stopped"] == "yes", "the SIGTERM to the run's group never reached the test process: \(log)")
-        #expect(seen["runnerWaited"] == "yes", "the script ended while its test process was still stopping")
+        #expect(seen["runnerWaited"] == "yes", "the script ended while its test process was still stopping: \(seen["whenStopped"] ?? "")")
         #expect(seen["folder"] == "present", "the test process's TMPDIR as it ended: \(seen["folder"] ?? "unrecorded")")
         #expect(seen["status"] == "143", "the script's exit: \(seen["status"] ?? "unrecorded"): \(log)")
         #expect(seen["helperLeft"] == "no", "the test process outlived its run")
