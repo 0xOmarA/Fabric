@@ -34,7 +34,7 @@
 # `path[:symbol]  # reason` per line; an entry without a reason or that lifts no finding is itself a finding.
 #
 # Environment: FABRIC_SWIFTPM_CACHE (SwiftPM cache folder), FABRIC_SCRATCH_PATH (SwiftPM build folder, also of the
-# standalone L6 build), FABRIC_LINT_TMP_ROOT (the folder of the run folders instead of .build/lint-tmp; lint's own tests).
+# standalone L6 build; for the script's own repository `.build/b` when unset), FABRIC_LINT_TMP_ROOT (the folder of the run folders instead of .build/lint-tmp; lint's own tests).
 #
 # Exit status: 0 clean, 1 findings, 64 bad arguments, 70 internal error. A tool that fails (swift, jq, git, a
 # worker of the engine, an unreadable file) is an internal error and never reads as "nothing found". The engine
@@ -84,6 +84,14 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "${FABRIC_SCRATCH_PATH:-}" && "$ROOT" == "$OWN_ROOT" ]] && SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
+# Checking its own repository with no folder named, the build is the repository's one build folder, `.build/b`
+# (docs/WORKING.md), never SwiftPM's default `.build`: a lint run from a job that does not set FABRIC_SCRATCH_PATH
+# (the hand-in script's, which runs in the test class) otherwise built the whole package a second time from nothing
+# beside the tests' build, 2.2 GB in each of 47 folders on 2026-11-17. Exported, so check-unloggable.sh builds there too.
+if [[ ${#SCRATCH_ARGS[@]} -eq 0 && "$ROOT" == "$OWN_ROOT" ]]; then
+    export FABRIC_SCRATCH_PATH="$OWN_ROOT/.build/b"
+    SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
+fi
 
 # L6 or L49 selected without --symbol-graphs: the engine runs the debug build of scripts/test.sh (same options, same
 # build folder, so neither invalidates the other) and reads the graphs it writes. Only the root's own build folder is
