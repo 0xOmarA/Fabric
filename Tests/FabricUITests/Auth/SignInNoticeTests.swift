@@ -71,6 +71,39 @@ struct SignInNoticeTests {
             ])
     }
 
+    /// Each kind of OAuth refusal says what it is (audit test-strength-3, B19): declined by the person (`access_denied`),
+    /// refused by the server for a reason of its own (with its code), the server having trouble (`server_error`,
+    /// `temporarily_unavailable`), and only answers meant for another sign-in (another `state`); no two read the same,
+    /// none reads "not allowed", and only the ones trying again can fix offer Try Again.
+    @Test func eachOAuthRefusalSaysWhatItIs() {
+        // Arrange
+        let failures: [OAuthFailure] = [
+            .denied(.accessDenied), .denied(.serverError), .denied(.temporarilyUnavailable), .denied(.invalidScope), .denied(.unauthorizedClient),
+            .denied(.unknown("consent_required")), .callbackOfAnotherAttempt,
+        ]
+        let context = SetupContext(serverName: "example.org", values: [:])
+        var retrying = context
+        retrying.retry = .continueWithOAuth
+
+        // Act
+        let notices = failures.map { SignInNotice($0) }
+        let sentences = notices.compactMap { $0.map(AuthCopy.notice) }
+        let offersTryAgain = notices.compactMap { $0 }.map { notice in
+            if case .weather(_, let links) = SetupPages.weather(notice, context: retrying) { !links.isEmpty } else { false }
+        }
+
+        // Assert
+        #expect(
+            notices == [
+                .declined, .authorizationServerTrouble, .authorizationServerTrouble, .refusedByServer(.invalidScope), .refusedByServer(.unauthorizedClient),
+                .refusedByServer(.unknown("consent_required")), .answerNotForThisSignIn,
+            ])
+        #expect(Set([sentences[0], sentences[1], sentences[3], sentences[6]]).count == 4)
+        #expect(sentences[3].contains("invalid_scope"))
+        #expect(sentences.allSatisfy { !$0.contains("not allowed") })
+        #expect(offersTryAgain == [false, true, true, false, false, false, true])
+    }
+
     /// Connection notices keep the server's definitive answer and tell sessions that need attention apart.
     @Test func connectionNoticesKeepDefinitiveAnswersAndSessionProblems() {
         // Arrange

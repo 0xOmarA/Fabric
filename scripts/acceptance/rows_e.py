@@ -601,14 +601,13 @@ def background_unlisted(t: Row, interface, agent: int) -> None:
             f" (job stopped {stopped:.0f} s after the quit); expected: no application listed and no item")
 
 
-@row("E4", "A click opens the room, also when only the agent runs: the click starts a new interface and the agent "
-           "stays no application (fails today's app on that last point)", notifications=True, unlocked=True)
+@row("E4", "A click opens the room, also when only the agent runs: the click starts a new interface, which opens the "
+           "room, and the agent stays no application", notifications=True, unlocked=True)
 def e4(t: Row) -> None:
     """App open: a click on the banner opens the room. Agent only, three points: (1) the click starts the interface, a
     new process, not the background part coming forward; (2) the interface opens the conversation the notification
     was for; (3) the background part is still no application afterwards, for LaunchServices and in the Dock's tree
-    (`background_unlisted`). Point 3 fails on the app as of 2026-11-13 by design of this row: it measures the change
-    that stops the background part registering with LaunchServices, and passes only once that change is in."""
+    (`background_unlisted`): point 3 holds only while the background part never registers with LaunchServices."""
     owner_away(t)
     server, alice, bob, app, log = setup(t)
     front = notify.int_frontmost()

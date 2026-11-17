@@ -108,8 +108,8 @@ package final class PinsTabViewController: NSViewController, FrameClient {
         list.setAccessibilityLabel(L10n.pinsTabList())
         root.addSubview(scroll)
         view = root
-        rows.media.onImage = { [weak self] row, image in
-            self?.imageArrived(image, for: row)
+        rows.media.onTile = { [weak self] row, tile in
+            self?.tileArrived(tile, for: row)
         }
         rows.people?.onPhoto = { [weak self] _ in
             self?.reconfigureCards()
@@ -303,12 +303,14 @@ package final class PinsTabViewController: NSViewController, FrameClient {
         startTextLayout()
     }
 
-    /// A picture arrived: the card of its row shows it.
-    private func imageArrived(_ image: CGImage, for row: TimelineRowID) {
+    /// A picture row's tile changed (its picture arrived, Load, or why not): the card of its row shows it.
+    private func tileArrived(_ tile: MediaTileState, for row: TimelineRowID) {
         guard case .item(.event(let event)) = row, let card = cards[event] else {
             return
         }
-        card.row.showImage(image)
+        let preview: CGImage? =
+            if let item = card.row.item, case .media(let message) = item.content { rows.media.preview(for: row, of: message) } else { nil }
+        card.row.showTile(MediaTileShown(tile, preview: preview))
     }
 
     /// What the tab shows in place of the list.
@@ -451,6 +453,11 @@ package struct PinsTabRows {
 /// The rows hand nothing on: a pinned message's card takes every click and menu itself, so no row action, hover or
 /// focus change of the transcript happens from here.
 extension PinsTabViewController: TimelineRowHandling {
+    /// Load or Try Again on a pinned picture's tile.
+    package func retryMedia(of item: TimelineItem) {
+        rows.media.retry(item.id)
+    }
+
     /// A row action never reaches the tab: its card takes the clicks.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem) {}
     /// Links inside a pinned message are not followed from the tab: a click goes to the message.

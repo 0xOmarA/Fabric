@@ -56,16 +56,20 @@ struct ConversationMenuRulesTests {
     /// [D26] in each of 3.29's call states: the `video` item with no call (disabled offline), the enabled Join that
     /// answers a call ringing for the user (disabled offline), the enabled Join that shows a call under way even offline
     /// and even where a placing fact has since failed, the disabled `video` item while another conversation's call is
-    /// under way or where the user may not answer, and nothing over an invite or where the placing fact fails.
+    /// under way, where the user may not answer or where the account cannot send, and nothing over an invite or where the
+    /// placing fact fails.
     @Test func callItemFollowsTheCallStates() {
         // Arrange
-        let ringing = AccountCallActivity.inThisConversation(.ringingForUser(.mayAnswer))
+        let ring = { (answering: Bool, sending: AccountSending, connection: RingConnection) in
+            AccountCallActivity.inThisConversation(.ringingForUser(RingResponse(answering: answering, standing: RingStanding(sending: sending, connection: connection))))
+        }
         let cases: [ConversationMenuRules] = [
-            Self.rules(), Self.rules(connection: .offline), Self.rules(calls: ringing), Self.rules(calls: ringing, connection: .offline),
+            Self.rules(), Self.rules(connection: .offline), Self.rules(calls: ring(true, .maySend, .online)),
+            Self.rules(calls: ring(true, .maySend, .offline), connection: .offline),
             Self.rules(calls: .inThisConversation(.underWay), connection: .offline),
             Self.rules(conversation: .joined(Self.joined(placing: .refused(.notTwoMembers))), calls: .inThisConversation(.underWay)),
-            Self.rules(calls: .elsewhere), Self.rules(calls: .inThisConversation(.ringingForUser(.mayNotAnswer))), Self.rules(conversation: .invited),
-            Self.rules(conversation: .joined(Self.joined(placing: .refused(.belowSendLevel)))),
+            Self.rules(calls: .elsewhere), Self.rules(calls: ring(false, .maySend, .online)), Self.rules(conversation: .invited),
+            Self.rules(conversation: .joined(Self.joined(placing: .refused(.belowSendLevel)))), Self.rules(calls: ring(true, .cannotSend, .online)),
         ]
 
         // Act
@@ -77,6 +81,7 @@ struct ConversationMenuRulesTests {
                 .menu(.enabled), .menu(.disabled), .join(JoinItem(purpose: .answer, enablement: .enabled)),
                 .join(JoinItem(purpose: .answer, enablement: .disabled)), .join(JoinItem(purpose: .showCall, enablement: .enabled)),
                 .join(JoinItem(purpose: .showCall, enablement: .enabled)), .menu(.disabled), .menu(.disabled), .hidden, .hidden,
+                .menu(.disabled),
             ])
     }
 

@@ -11,9 +11,15 @@ internal import os
 /// One remote step, `claim`, issues `POST /keys/claim` (`timeout: 10000`) for the payload's devices; its
 /// recording transaction creates an outbound session for every device that returned a validly signed key
 /// (a fallback key included), which also advances the custody watermark, and logs the devices that had none.
-/// Devices whose servers failed are claimed again: when the response made progress the remaining devices are
+/// Devices whose servers failed are claimed again: when the response opened a channel the remaining devices are
 /// asked once more at once, and a response in which every device failed is a transient failure retried under
-/// the central backoff, so a dead server costs a bounded number of requests.
+/// the central backoff (at once when the network returns), so a dead server costs a bounded number of requests.
+/// A device that got no usable key and is still owed a room key (`OwedDevices`: listed, without a channel, a current
+/// or kept key owing it a share after the `m.no_olm` notice that said the key follows) is claimed again by the same
+/// intent after a pause of 2 s, doubling to at most 600 s (`pause(afterRound:)`), until a key comes or it no longer
+/// qualifies (the audit's B-3); one intent carries it, so it has one claim in flight. Every channel the recording opens
+/// is told to `opened`, which queues the late shares owed to that device (`OwedShareWake`): a claim that succeeds only
+/// after retries still delivers the keys its first attempt could not.
 ///
 /// ```swift
 /// try kinds.register(ClaimKeysKind(device: own, sender: coordinator, custody: mirror))
@@ -33,6 +39,11 @@ package struct ClaimKeysKind: IntentKind {
     /// One payload encoding so far.
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
+    /// The first pause before claiming again for devices that got no key.
+    package static let firstOwedPause = Duration.seconds(2)
+    /// The longest pause before claiming again for devices that got no key.
+    package static let longestOwedPause = Duration.seconds(600)
+
     /// The claiming device.
     private let device: OwnDevice
     /// The request coordinator.
@@ -40,11 +51,15 @@ package struct ClaimKeysKind: IntentKind {
     /// The identity gate session creation waits for.
     private let custody: any OutboundCustody
 
+    /// What learns of the channels a claim opened: the late shares owed to those devices (`OwedShareWake`).
+    private let opened: any OpenedChannels
+
     /// A kind claiming for `device` through `sender`, gated by `custody`.
-    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody) {
+    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody, opened: any OpenedChannels = NoOpenedChannels()) {
         self.device = device
         self.sender = sender
         self.custody = custody
+        self.opened = opened
     }
 
     /// A claim is safe to repeat: a second claim only uses another key.
@@ -97,13 +112,35 @@ package struct ClaimKeysKind: IntentKind {
             return .failed(.localFault)
         }
         let summary = try OlmChannels.establish(response, account: account, in: &txn)
+        if !summary.opened.isEmpty {
+            try opened.channelsOpened(summary.opened, in: &txn)
+        }
+        var owed: [ToDeviceRecipient] = []
+        for device in summary.withoutKey where try OwedDevices.awaitsChannel(device, in: txn) {
+            owed.append(device)
+        }
         Log.crypto.info(
-            "keys claimed: \(summary.established, privacy: .public) sessions created, \(summary.noKeys, privacy: .public) devices without keys, \(summary.pending.count, privacy: .public) pending"
+            "keys claimed: \(summary.established, privacy: .public) sessions created, \(summary.withoutKey.count, privacy: .public) devices without keys (\(owed.count, privacy: .public) still owed one), \(summary.pending.count, privacy: .public) pending"
         )
-        guard !summary.pending.isEmpty else {
+        let again = summary.pending + owed
+        guard !again.isEmpty else {
             return .succeeded
         }
-        return .next(.claim, ClaimKeysPayload(devices: summary.pending))
+        if !summary.pending.isEmpty, summary.established > 0 {
+            return .next(.claim, ClaimKeysPayload(devices: again, round: payload.round))
+        }
+        let round = payload.round + 1
+        let pause = Self.pause(afterRound: round)
+        Log.crypto.notice(
+            "\(again.count, privacy: .public) devices still owed a key are claimed again in \(pause.components.seconds, privacy: .public) s (round \(round, privacy: .public))"
+        )
+        return .nextAfter(.claim, ClaimKeysPayload(devices: again, round: round), pause: pause)
+    }
+
+    /// The pause before claiming again after `round` rounds that opened no channel: 2 s, doubling, at most 600 s.
+    package static func pause(afterRound round: Int) -> Duration {
+        let doublings = min(max(round - 1, 0), 10)
+        return min(firstOwedPause * (1 << doublings), longestOwedPause)
     }
 
     /// A rejected claim fails the intent; its dependents decide.
@@ -133,24 +170,39 @@ package struct ClaimKeysKind: IntentKind {
 }
 
 /// The persisted state of one `e2ee.claimKeys` intent: the devices to claim for. JSON form
-/// `{"devices": [recipient...]}`.
+/// `{"devices": [recipient...], "round": n?}`, `round` absent for 0.
 package struct ClaimKeysPayload: IntentPayload {
     /// The devices, one key each.
     package let devices: [ToDeviceRecipient]
+    /// The rounds in a row that opened no channel; 0 for a first claim.
+    package let round: Int
 
-    /// A claim for `devices`.
-    package init(devices: [ToDeviceRecipient]) {
+    /// A claim for `devices` after `round` rounds that opened no channel.
+    package init(devices: [ToDeviceRecipient], round: Int = 0) {
         self.devices = devices
+        self.round = round
     }
 
     /// Decodes the JSON form.
     package init(json: JSONView) throws(JSONDecodingError) {
         devices = try json.member("devices").elements().map { view throws(JSONDecodingError) in try ToDeviceRecipient(json: view) }
+        round =
+            switch json["round"] {
+            case .some: try json.decode(Int.self, at: "round")
+            case .none: 0
+            }
+        guard round >= 0 else {
+            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "e2ee.claimKeys.round")))
+        }
     }
 
     /// Encodes the JSON form.
     package func jsonValue() -> JSONValue {
-        ["devices": .array(devices.map { $0.jsonValue() })]
+        var object = JSONObject(members: [JSONObject.Member(key: "devices", value: .array(devices.map { $0.jsonValue() }))])
+        if round > 0 {
+            object["round"] = .number(JSONNumber(Int64(round)))
+        }
+        return .object(object)
     }
 }
 

@@ -52,6 +52,49 @@ struct WaitForEventsToolTests {
             #expect(try again.member("events").elements().isEmpty)
         }
     }
+
+    /// A limited sync in the muted room (the gap trigger, 17.6; 8.2's gap rows and the journal's own gap work): a wait
+    /// after a cursor taken before it returns one `messages_missing` naming the muted room, ahead of the message the
+    /// limited sync left behind its gap, and, once the gap work filled it, each of bob's 22 messages exactly once as a
+    /// `message` of that room. No other conversation is named. The waits answer at once (`timeout_seconds: 0`) and are
+    /// repeated at most five times, a settle apart, so a gap that is never filled fails instead of hanging.
+    @Test func mutedRoomGapReturnsMessagesMissingThenTheMessages() async throws {
+        try await MCPScenario.with(world: [.mutedRoom]) { kit in
+            // Arrange
+            let client = try await kit.client(.read)
+            var cursor = try await kit.eventCursor(through: client)
+
+            // Act
+            let gap = try await kit.fireGap()
+            var events: [JSONView] = []
+            for _ in 0..<5 {
+                let answer = try await client.callTool("wait_for_events", arguments: ["after": .string(cursor), "timeout_seconds": 0]).member("structured")
+                events += try answer.member("events").elements()
+                cursor = try answer.decode(String.self, at: "cursor")
+                let placed = Set(events.compactMap { try? $0.decode(EventId.self, at: "event_id") })
+                if gap.sent.allSatisfy(placed.contains) {
+                    break
+                }
+                try await kit.counterpartActed()
+            }
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            let kinds = try events.map { try $0.decode(String.self, at: "kind") }
+            let rooms = try events.map { try $0.member("conversation").decode(RoomId.self, at: "id") }
+            let missing = kinds.indices.filter { kinds[$0] == GapTrigger.kind }
+            let messages = try events.filter { try $0.decode(String.self, at: "kind") == "message" }.map { try $0.decode(EventId.self, at: "event_id") }
+            let behind = try #require(gap.behindTheGap.first)
+            #expect(gap.behindTheGap.count == 1)
+            #expect(missing.count == 1)
+            #expect(missing.map { rooms[$0] } == [gap.room])
+            #expect(messages.sorted { $0.rawValue < $1.rawValue } == gap.sent.sorted { $0.rawValue < $1.rawValue })
+            #expect(Set(rooms) == [gap.room])
+            let behindAt = events.firstIndex { (try? $0.decode(String.self, at: "event_id")) == behind.rawValue }
+            #expect(missing.first.map { first in behindAt.map { first < $0 } ?? false } == true)
+        }
+    }
 }
 
 /// What the generic tests need to call `wait_for_events` (agent access 17.4): a wait that answers at once, so no case
