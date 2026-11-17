@@ -322,3 +322,14 @@ package enum HeldAhead: Sendable, Hashable {
     /// A room act held before it (an invitation, a setting).
     case act
 }
+
+extension OutgoingRepository {
+    /// The events the store placed `transactions` as, read at one store version (`SentTransactions.events(sentAs:in:)`):
+    /// a send the store reconciled with its event left the outgoing rows in that commit, and a timeline keeps its row
+    /// until its own read of that version shows the event.
+    package func placedEvents(of transactions: Set<TransactionId>) async throws(StoreFailure) -> Versioned<[TransactionId: EventId]> {
+        try await readers.read { snapshot throws(StoreFailure) in
+            try SentTransactions.events(sentAs: transactions, in: snapshot)
+        }
+    }
+}

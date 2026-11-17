@@ -41,7 +41,7 @@ struct RingResponseTests {
     @Test func mirrorDrawsTheRulesButtons() {
         // Arrange
         let video = CallFacts.test(.incoming, media: .video, session: nil)
-        let face = AvatarContent.defaultAvatar(userID: "@ava:example.org")
+        let face = AvatarContent.person("@ava:example.org")
         let offline = RingStanding(sending: .maySend, connection: .offline)
         let responses = [
             RingResponse(answering: true, standing: .ready), RingResponse(answering: true, standing: offline),

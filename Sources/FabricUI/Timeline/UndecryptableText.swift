@@ -1,20 +1,55 @@
 package import FabricE2EE
+package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStrings
 
-/// What a message this Mac cannot decrypt says, by the reason EI gives (EI 1.20; `end_to_end_encryption.md`
-/// `m.room_key.withheld` codes): why it cannot be read in plain words, and the one place the user can do something about
-/// it when there is one. Key requests to the account's other devices and restores from a trusted backup run by
-/// themselves (EI 1.22), so a row never asks the user to request a key; it names the remedy that can bring the key, at
-/// once, by what the account has (`UndecryptableRemedies`): verifying this Mac only while it is not verified, the recovery
-/// key only where the account has key storage for it to unlock, and nothing where neither would help.
+/// What a message this Mac cannot decrypt shows (EI 1.20; DESIGN 3.8.3): while a key may still come (a request to the
+/// account's other devices awaits its answer, the key backup is being read, the channel to the sender's device is being
+/// repaired: what is under way for it has not run out), DESIGN's waiting row, "Waiting for this message…", and nothing else; otherwise "Unable to decrypt · " and a
+/// short reason, then Why?, which opens a popover with the full sentence and the one fix where there is one. A message
+/// from before this Mac signed in says only its short reason: the one line per conversation under the newest of them
+/// (`TimelineRowContext.historyKeys`) carries the fix. Key requests and restores from a trusted backup run by themselves
+/// (EI 1.22), so nothing asks the person to request a key, and nothing says a request is under way: the owner read
+/// "Asking your other devices for this message's key…" on every screenful of history as something wrong (2026-11-17).
 ///
 /// ```swift
-/// UndecryptableText.sentence(of: .sentBeforeThisDevice, remedies: facts)   // "Sent before you signed in on this Mac. …"
-/// UndecryptableText.remedy(of: .sentBeforeThisDevice, remedies: facts)     // .openEncryptionSettings, or nil
+/// UndecryptableText.showing(.askingOtherDevices(.sentBeforeThisDevice))   // .waiting
+/// UndecryptableText.line(of: .keyNotYetReceived)                          // "Unable to decrypt · Key not received"
+/// UndecryptableText.fix(of: .sentBeforeThisDevice, remedies: facts)       // .restoreFromRecoveryKey, or nil
 /// ```
 nonisolated package enum UndecryptableText {
-    /// The row's sentence for `reason`, naming the remedies `remedies` offers.
+    /// How a row shows `reason`.
+    package static func showing(_ reason: UndecryptableReason) -> UnreadableShowing {
+        switch reason {
+        // Only while something under way can still bring the key: the session's first request and its answer window (EI
+        // reads the asking over the stored reason only then), a backup restore or fetch outstanding, a channel repair.
+        // Once those ran out the row says why; the later asks go on silently and a key that comes still decrypts it.
+        case .askingOtherDevices, .awaitingBackup, .olmChannelBroken: .waiting
+        case .keyNotYetReceived: .unable(short: L10n.timelineUnreadableKeyNotReceived(), explained: true)
+        case .sentBeforeThisDevice: .unable(short: L10n.timelineUnreadableBeforeThisMac(), explained: false)
+        case .sentBeforeJoin, .withheld(.historyNotShared): .unable(short: L10n.timelineUnreadableBeforeJoin(), explained: true)
+        case .withheld(.unverified): .unable(short: L10n.timelineUnreadableThisMacUnverified(), explained: true)
+        case .withheld: .unable(short: L10n.timelineUnreadableNotShared(), explained: true)
+        case .backupCopyUnusable: .unable(short: L10n.timelineUnreadableBackupUnusable(), explained: true)
+        case .ratchetedPastIndex: .unable(short: L10n.timelineUnreadableLaterOnly(), explained: true)
+        case .duplicateIndex, .invalid: .unable(short: L10n.timelineUnreadableDamaged(), explained: true)
+        case .unsupportedAlgorithm: .unable(short: L10n.timelineUnreadableUnsupported(), explained: true)
+        case .unknown: .unable(short: nil, explained: false)
+        }
+    }
+
+    /// The row's one line for `reason`: "Waiting for this message" (the row adds the ellipsis, as the waiting row does),
+    /// or "Unable to decrypt · " and the short reason.
+    package static func line(of reason: UndecryptableReason) -> String {
+        switch showing(reason) {
+        case .waiting: L10n.timelineAwaitingDecryption()
+        case .unable(let short?, _): short
+        case .unable(nil, _): L10n.timelineUnableToDecrypt()
+        }
+    }
+
+    /// The full sentence for `reason`, which Why? shows, naming the remedies `remedies` offers; a reason whose key may
+    /// still come has the waiting row's words.
     package static func sentence(of reason: UndecryptableReason, remedies: UndecryptableRemedies = .unknown) -> String {
         switch reason {
         case .keyNotYetReceived: L10n.timelineUndecryptableKeyNotReceived()
@@ -27,11 +62,9 @@ nonisolated package enum UndecryptableText {
             }
         case .sentBeforeJoin: L10n.timelineUndecryptableBeforeJoin()
         case .withheld(let code): withheld(code)
-        case .awaitingBackup: L10n.timelineUndecryptableRestoring()
-        case .askingOtherDevices: remedies.keyStorage ? L10n.timelineUndecryptableAskingOrRecovery() : L10n.timelineUndecryptableAsking()
+        case .askingOtherDevices, .awaitingBackup, .olmChannelBroken: L10n.timelineAwaitingDecryption()
         case .backupCopyUnusable: L10n.timelineUndecryptableBackupUnusable()
         case .ratchetedPastIndex: remedies.keyStorage ? L10n.timelineUndecryptableLaterKeyOnly() : L10n.timelineUndecryptableLaterKeyOnlyBare()
-        case .olmChannelBroken: L10n.timelineUndecryptableRepairing()
         case .duplicateIndex: L10n.timelineUndecryptableReplayed()
         case .invalid: L10n.timelineUndecryptableDamaged()
         case .unsupportedAlgorithm: L10n.timelineUndecryptableUnsupported()
@@ -39,28 +72,33 @@ nonisolated package enum UndecryptableText {
         }
     }
 
-    /// What the user can do about `reason` from the row with what the account has (`remedies`), or nil where nothing
-    /// they do would bring the key (it is on its way, the sender decided, the message itself is at fault, or neither
-    /// verifying this Mac nor a recovery key is there to help): the link of the remedy the sentence names.
-    package static func remedy(of reason: UndecryptableReason, remedies: UndecryptableRemedies) -> TimelineRowAction? {
+    /// The one fix for `reason` with what the account has (`remedies`), or nil where nothing the person does would bring
+    /// the key (it may still come, the sender decided, the message itself is at fault, or neither verifying this Mac nor a
+    /// recovery key is there to help). The recovery key comes first: with key storage it restores from the backup and
+    /// verifies this Mac in one step.
+    package static func fix(of reason: UndecryptableReason, remedies: UndecryptableRemedies) -> UnreadableFix? {
         switch reason {
-        case .sentBeforeThisDevice:
-            remedies.thisMac == .unverified || remedies.keyStorage ? .openEncryptionSettings : nil
-        case .ratchetedPastIndex, .askingOtherDevices:
-            remedies.keyStorage ? .openEncryptionSettings : nil
+        case .sentBeforeThisDevice, .keyNotYetReceived:
+            remedies.keyStorage ? .restoreFromRecoveryKey : remedies.thisMac == .unverified ? .verifyThisMac : nil
+        case .ratchetedPastIndex:
+            remedies.keyStorage ? .restoreFromRecoveryKey : nil
         case .withheld(.unverified):
-            remedies.thisMac == .verified ? nil : .openEncryptionSettings
+            remedies.thisMac == .verified ? nil : .verifyThisMac
         case .backupCopyUnusable:
-            .openEncryptionSettings
-        case .keyNotYetReceived, .sentBeforeJoin, .withheld, .awaitingBackup, .olmChannelBroken, .duplicateIndex, .invalid, .unsupportedAlgorithm, .unknown:
+            .restoreFromRecoveryKey
+        case .sentBeforeJoin, .withheld, .awaitingBackup, .askingOtherDevices, .olmChannelBroken, .duplicateIndex, .invalid, .unsupportedAlgorithm,
+            .unknown:
             nil
         }
     }
 
-    /// The most `reason` can offer from the row, whatever the account has: the link the row's actions start from, which
-    /// `remedy(of:remedies:)` narrows to what the account's remedies allow.
-    package static func remedy(of reason: UndecryptableReason) -> TimelineRowAction? {
-        remedy(of: reason, remedies: UndecryptableRemedies(thisMac: .unverified, keyStorage: true))
+    /// The link the row draws after its line: Why? where the popover says more than the line, else none. A message from
+    /// before this Mac draws none: the line under the newest of them names the fix once for the conversation.
+    package static func link(of reason: UndecryptableReason) -> TimelineRowAction? {
+        guard case .unable(_, explained: true) = showing(reason) else {
+            return nil
+        }
+        return .explainUnreadable
     }
 
     /// The sentence of a key the sender's device withheld with `code`.
@@ -73,6 +111,32 @@ nonisolated package enum UndecryptableText {
         case .noOlm: L10n.timelineUndecryptableWithheldNoSecureConnection()
         case .historyNotShared: L10n.timelineUndecryptableHistoryNotShared()
         case .unknown: L10n.timelineUndecryptableWithheld()
+        }
+    }
+}
+
+/// How an unreadable message's row shows (DESIGN 3.8.3).
+nonisolated package enum UnreadableShowing: Sendable, Hashable {
+    /// Its key may still come: "Waiting for this message…".
+    case waiting
+    /// It cannot be read now: its line, "Unable to decrypt · " and the short reason (nil for the bare "Unable to
+    /// decrypt"), and whether Why? says more.
+    case unable(short: String?, explained: Bool)
+}
+
+/// The one thing the person can do that may bring an unreadable message's key; both open Settings › Privacy & security,
+/// where the recovery key is entered and this Mac verified.
+nonisolated package enum UnreadableFix: Sendable, Hashable {
+    /// The account has key storage: the recovery key restores keys from the key backup.
+    case restoreFromRecoveryKey
+    /// This Mac is not verified and another device of the account can verify it.
+    case verifyThisMac
+
+    /// The fix's button title.
+    package var title: String {
+        switch self {
+        case .restoreFromRecoveryKey: L10n.timelineRestoreFromRecoveryKey()
+        case .verifyThisMac: L10n.timelineVerifyThisMac()
         }
     }
 }
@@ -92,7 +156,8 @@ nonisolated package struct UndecryptableRemedies: Sendable, Hashable {
 
     /// Where this Mac stands.
     package let thisMac: ThisMac
-    /// Whether the account has key storage (recovery) the recovery key unlocks.
+    /// Whether the account has key storage (recovery) the recovery key unlocks and this Mac does not hold all of its keys
+    /// yet: entering the recovery key may bring the backup's keys here.
     package let keyStorage: Bool
 
     /// Remedies from their parts.
@@ -103,4 +168,60 @@ nonisolated package struct UndecryptableRemedies: Sendable, Hashable {
 
     /// Nothing known: a row names no remedy it cannot vouch for.
     package static let unknown = UndecryptableRemedies(thisMac: .unknown, keyStorage: false)
+}
+
+/// The line a conversation shows once under the newest unreadable message from before this Mac signed in (DESIGN 3.8.3;
+/// the lead's decision of 2026-11-17 on the owner's report): what may bring those messages' keys, with its one fix. It
+/// sits under the newest of them, not above the oldest, so loading older history never moves it; each of those messages
+/// says only "Unable to decrypt · Sent before this Mac", or waits while its key is asked for.
+///
+/// ```swift
+/// let line = HistoryKeysLine.of(rows, remedies: remedies)   // nil without such a message or without a fix
+/// ```
+nonisolated package struct HistoryKeysLine: Sendable, Hashable {
+    /// The row that draws the line under its own.
+    package let row: TimelineRowID
+    /// The fix it names.
+    package let fix: UnreadableFix
+
+    /// A line from its parts.
+    package init(row: TimelineRowID, fix: UnreadableFix) {
+        self.row = row
+        self.fix = fix
+    }
+
+    /// The line among `rows` (in the list's order, oldest first) for an account with `remedies`: under the newest message
+    /// from before this Mac whose key is not here (asked for or not), with the fix those messages share; nil without one.
+    package static func of(_ rows: [TimelineItem], remedies: UndecryptableRemedies) -> HistoryKeysLine? {
+        guard let fix = UndecryptableText.fix(of: .sentBeforeThisDevice, remedies: remedies),
+            let newest = rows.last(where: { item in
+                guard case .undecryptable(_, let reason) = item.content else {
+                    return false
+                }
+                return reason.withoutAsking == .sentBeforeThisDevice
+            })
+        else {
+            return nil
+        }
+        return HistoryKeysLine(row: newest.id, fix: fix)
+    }
+
+    /// The words of the line.
+    package var words: String {
+        switch fix {
+        case .restoreFromRecoveryKey: L10n.timelineHistoryKeysInBackup()
+        case .verifyThisMac: L10n.timelineHistoryKeysVerify()
+        }
+    }
+}
+
+/// The reason a row reads under the asking overlay.
+extension UndecryptableReason {
+    /// The reason under the asking: the stored one while this device asks its other devices for the key.
+    nonisolated package var withoutAsking: UndecryptableReason {
+        if case .askingOtherDevices(let stored) = self {
+            return stored.withoutAsking
+        }
+        return self
+    }
 }
