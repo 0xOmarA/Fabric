@@ -4669,9 +4669,12 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
     is damaged: it doesn't match what was sent.", "The picture couldn't be
     decrypted.", "This picture can't be shown here. Open it to view it in
     another app.", "Couldn't store the picture. Check the free space on this
-    Mac.", "The server refused the picture because it is too large."), with a
-    small Try Again button (`arrow.clockwise`) except for damaged, undecryptable
-    or undrawable bytes, which asking again cannot mend.
+    Mac.", "The server refused the picture because it is too large.", "This
+    picture is larger than its message said, so Fabric stopped downloading it.",
+    "This picture is larger than Fabric downloads on its own. Open it to view
+    it."), with a small Try Again button (`arrow.clockwise`) except for damaged,
+    undecryptable or undrawable bytes and a picture past its download bound
+    (hostile-input audit B4), which asking again cannot mend.
   - A box narrower than 120 pt or lower than 80 pt keeps the button alone (its
     glyph only), else the glyph; the row's VoiceOver label ends with the words
     ("…, Photo, loading", "…, not loaded, 4.5 MB", or the failure's sentence)

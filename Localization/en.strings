@@ -938,6 +938,12 @@
 /* A picture row's tile when the media cache could not be written. */
 "mediaTileFailedStorage" = "Couldn’t store the picture. Check the free space on this Mac.";
 
+/* A picture row's tile when the server sent far more than the message said the picture holds, so the download was stopped (hostile-input audit B4). */
+"mediaTileFailedLargerThanDeclared" = "This picture is larger than its message said, so Fabric stopped downloading it.";
+
+/* A picture row's tile when no size was given and the picture passed what Fabric downloads without asking (hostile-input audit B4). */
+"mediaTileFailedLargerThanFetched" = "This picture is larger than Fabric downloads on its own. Open it to view it.";
+
 /* The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB". */
 /* @args size:text */
 "a11yPictureNotLoaded" = "not loaded, %1$@";

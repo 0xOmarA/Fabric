@@ -186,6 +186,28 @@ struct ImageLoadingCauseTests {
         try await rig.end()
     }
 
+    /// An encrypted picture whose message declares 1,000 bytes while its server serves 200,000 says in its tile that it is
+    /// larger than its message said, without Try Again (hostile-input audit B4): the download is cut, nothing is drawn.
+    @Test func aPictureFarOverItsDeclaredSizeSaysSoWithoutTryAgain() async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "larger-than-declared")
+        let original = try ImageLoadingRig.encrypted(Data(count: 200_000), at: ImageLoadingRig.uri("original"))
+        rig.transfers.answer(ImageLoadingRig.downloadPath("original"), .bytes(original.ciphertext))
+        let media = try Self.encryptedPhoto(original, declared: 1_000)
+        let source = await rig.timelineSource()
+
+        // Act
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+
+        // Assert
+        #expect(shown.last == .failed(.largerThanDeclared), "the tile ended as \(String(describing: shown.last))")
+        #expect(!MediaTileFailure.largerThanDeclared.canRetry)
+        #expect(MediaTileFailure.largerThanDeclared.words == "This picture is larger than its message said, so Fabric stopped downloading it.")
+        #expect(shown.images.isEmpty)
+        try await rig.end()
+    }
+
     /// A file handed to the system (the viewer, Quick Look, Open With, a save, a share) is the whole decrypted file under
     /// the message's name with the extension of the type its bytes are: a picture sent as "IMG_0042" opens as
     /// "IMG_0042.png", one named "harbour.png" keeps its name, and a text file keeps "notes.txt". Closing it deletes it and

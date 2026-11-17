@@ -679,7 +679,7 @@ extension MediaOpenFailure {
         case .unavailable(let failure):
             switch failure {
             case .network, .notYetUploaded, .awaitingUserAction, .storage: true
-            case .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels: false
+            case .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels, .largerThanAllowed: false
             }
         case .interrupted: true
         case .noSource, .undecryptable, .notAFile, .unmarked, .webContent: false
