@@ -14036,6 +14036,7 @@ above, and no shield-family symbol appears at those positions. It fails on any r
 | History shared on invite (`sharedByInviter`, CR-W14-26) | a [C46] row above the first such message; each message's tooltip and VoiceOver label | "Ava Chen shared earlier messages with you"; "Shared with you by Ava Chen" |
 | History visible to new members (`shared`, `world_readable`) in an encrypted room | the details sheet's encryption row and page only [S13] | 3.14.4 |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step [S23], then a badge on Settings' Privacy & Security and one dismissible health line [C36 Health line] | "This Mac isn't verified" with Verify… (3.14.15) |
+| This Mac verified without the key backup's key (`CryptoConfigurationVerdict.backupKeyNotHeld` with recovery set up; the owner's report and the lead's decision of 2026-11-17) | one dismissible health line [C36 Health line], the account's one notice for messages this Mac cannot read yet, never a line per conversation | "Your key backup may have the keys to messages this Mac can't read yet." with Restore from Recovery Key…, which opens Enter Recovery Key… in Privacy & Security. A closed line, and a closed "This Mac isn't verified", stay closed across launches until their state changes (the key came here, the Mac was verified), then show again if it returns |
 | An open request from another of the user's own devices | a tier-2 health line of that account [S20]; the notification [S27] | 3.14.8 |
 | A notified bridged message (`otherUsersDevice`) | the notification body [S27] | "Unconfirmed sender, via Telegram Bridge" on its own line above the preview, as 3.27 words it; the row's shield popover keeps its own text |
 | Own identity changed | the account status card (tier 3) [S20] | never a notice band |
@@ -17218,10 +17219,19 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
   weather line). The OAuth flow is unchanged (ES-S1 in W13.2). Once the browser hands back, the status line reads
   "Finishing sign-in…" while the last requests run (the login token's exchange; OAuth's code exchange and `whoami`).
-  When one of them fails for a reason that can pass (no connection, a timeout, a 5xx, the server's limit) it goes again
-  on the app's growing pause, a few times and only while the token or code lives (60 s), and the line reads "Couldn't
-  reach example.org. Trying again…" until a request answers; Cancel works throughout. A final answer, or the last try,
-  ends it with the failure's sentence.
+  The two exchanges spend a token the server accepts once: one goes again only when it certainly never reached the
+  server (no path, the name not found, the connection refused or not made), on the app's growing pause, a few times and
+  only while the token or code lives (60 s); `whoami` goes again on any failure that can pass (no connection, a
+  timeout, a 5xx, the server's limit). While one goes again the line reads "Couldn't reach example.org. Trying
+  again…"; Cancel works throughout. An exchange that left and got no readable answer (lost, timed out, a 5xx) is never
+  sent again: the page says "Fabric couldn't tell whether the sign-in finished. Sign in again." as a weather line with
+  Try Again. The device grant polls on after a lost answer (the server answers "pending" for minutes); a refusal of its
+  code after such a loss (`invalid_grant`, `expired_token`, or the code's life ending first) says the same sentence,
+  never that the code expired. Every attempt on a server names the device an earlier attempt there
+  chose until a sign-in there finished with it (kept in `sign-in-devices.json` in the app's folder, across quits), so
+  signing in again takes the place of a session the server did make, and no unused session stays in the person's
+  list. A session left for another user than the one who signs in next stays at the server: nothing can know the user
+  before a sign-in finishes. A final answer, or the last try, ends it with the failure's sentence.
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt

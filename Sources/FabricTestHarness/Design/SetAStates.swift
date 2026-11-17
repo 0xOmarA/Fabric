@@ -89,7 +89,7 @@ package enum SetAStates {
             "encrypted-conversation", "conversation-without-end-to-end-encryption", "verified-person", "pinned-or-unverified-person",
             "identity-changed", "message-authenticity-warning", "message-from-a-device-its-owner-has-not-cross",
             "verified-crosssignedunverifieduser-messages", "history-shared-on-invite", "history-visible-to-new-members-in-an-encrypted",
-            "this-mac-unverified", "an-open-request-from-another-of-the-user-s-own", "a-notified-bridged-message", "own-identity-changed",
+            "this-mac-unverified", "this-mac-verified-without-the-key-backup-s-key", "an-open-request-from-another-of-the-user-s-own", "a-notified-bridged-message", "own-identity-changed",
         ]),
         StateTableKeys(section: "3.14.9", states: [
             "incomingrequest", "waitingforpeer", "choosingmethod", "choosingmethod-with-no-row", "negotiating", "comparing-emoji",
