@@ -317,12 +317,15 @@ nonisolated package enum ComposedEventKind: Sendable, Equatable {
     case message
     /// `m.sticker`.
     case sticker
+    /// A poll's start, in the spelling Fabric sends (`SendRoomEventCommand.pollStartType`).
+    case pollStart
 
     /// The event's plaintext type.
     var plaintextType: String {
         switch self {
         case .message: "m.room.message"
         case .sticker: "m.sticker"
+        case .pollStart: SendRoomEventCommand.pollStartType
         }
     }
 }

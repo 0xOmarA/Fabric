@@ -23,8 +23,8 @@ package struct CreateRoomKind: IntentKind {
     /// first message to someone new) that waited an hour is held, never made by itself (DESIGN 3.12.3).
     package static let userParking = UserParking.mayPark
     /// Held after an hour without a connection, as the person's messages are.
-    package static func connectivityBound(on lane: LaneKind) -> Duration? {
-        ConnectivityBounds.roomWork
+    package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
+        ConnectivityBounds.personsAct
     }
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
@@ -112,8 +112,8 @@ package struct OpenDMKind: IntentKind {
     /// first message to someone new) that waited an hour is held, never made by itself (DESIGN 3.12.3).
     package static let userParking = UserParking.mayPark
     /// Held after an hour without a connection, as the person's messages are.
-    package static func connectivityBound(on lane: LaneKind) -> Duration? {
-        ConnectivityBounds.roomWork
+    package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
+        ConnectivityBounds.personsAct
     }
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]

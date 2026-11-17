@@ -34,6 +34,35 @@ import WebRTC
         #expect(offer.offeredMedia == .voice)
     }
 
+    /// New relay servers replace the ones the session was prepared with in its peer connection's configuration, with the
+    /// new username and password, for the next gathering (an ICE restart); the rest of the configuration is kept.
+    @MainActor @Test func newRelayServersReplaceThePreparedOnes() async throws {
+        // Arrange
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
+        let first = IceServer(
+            uris: [try IceServerURI(validating: "turn:192.0.2.1:3478?transport=udp")],
+            credential: .turn(IceCredential(username: "1000:@alice:fabric.test", password: Passphrase("first"))))
+        let renewed = IceServer(
+            uris: [try IceServerURI(validating: "turn:192.0.2.2:3478?transport=udp")],
+            credential: .turn(IceCredential(username: "2000:@alice:fabric.test", password: Passphrase("renewed"))))
+        let session = try await engine.prepare(MediaSessionRequest(iceServers: [first], capture: Self.listenOnly))
+
+        // Act
+        await engine.setIceServers(session, [renewed])
+        let configuration = engine.sessions[session]?.peerConnection.configuration
+        let urls = configuration?.iceServers.map(\.urlStrings)
+        let usernames = configuration?.iceServers.map(\.username)
+        let credentials = configuration?.iceServers.map(\.credential)
+        let gathersOnce = configuration?.continualGatheringPolicy == .gatherOnce
+        await engine.end(session)
+
+        // Assert
+        #expect(urls == [["turn:192.0.2.2:3478?transport=udp"]])
+        #expect(usernames == ["2000:@alice:fabric.test"])
+        #expect(credentials == ["renewed"])
+        #expect(gathersOnce)
+    }
+
     /// Synthetic video is offered sending and receiving, after the receive-only audio section.
     @Test func syntheticVideoOfferListsReceiveOnlyAudioThenSendingVideo() async throws {
         // Arrange

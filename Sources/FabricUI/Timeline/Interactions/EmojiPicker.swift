@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricPresentation
 internal import FabricStrings
 
 /// Slack's emoji picker for a reaction (DESIGN.md C50, `message-actions/053`, `056`, `059`), anchored to the control it
@@ -131,7 +132,11 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
     /// The grid.
     package let grid = EmojiGridView()
     /// The grid's scroll view.
-    private let scroll = NSScrollView()
+    package let scroll = NSScrollView()
+    /// The observation of the grid scrolling, which re-decides the hovered emoji under a still pointer.
+    private var scrollObservation: NotificationObservation?
+    /// Where the pointer is, in window coordinates; a test sets it, else the window's pointer.
+    package var pointerSource: (() -> CGPoint?)?
     /// The Frequently used emoji.
     private let frequentlyUsed: [String]
     /// Hears an emoji chosen.
@@ -170,6 +175,14 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
         grid.onChoose = { [weak self] key in self?.onChoose(key) }
         grid.onHover = { [weak self] _ in self?.needsDisplay = true }
         grid.show(sections(for: ""))
+        // A scroll (wheel, momentum, a section chosen in the strip, a search) moves the emoji under a pointer that may
+        // not have: the hovered emoji is the one under it now, or none (`ListPointerLight`'s rule for the lists).
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.gridScrolled()
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(L10n.reactionPickerLabel())
@@ -188,6 +201,19 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
     /// The card's size.
     package override var fittingSize: NSSize {
         NSSize(width: Self.width, height: Self.height)
+    }
+
+    /// The grid scrolled: the hovered emoji follows where the pointer is now.
+    private func gridScrolled() {
+        let point: CGPoint?
+        if let pointerSource {
+            point = pointerSource()
+        } else if let window = FormKit.window(of: self) {
+            point = window.mouseLocationOutsideOfEventStream
+        } else {
+            point = nil
+        }
+        grid.pointerIsAt(point)
     }
 
     /// The sections shown for `query`: the found emoji under "Search results" while searching; otherwise Frequently used
@@ -516,20 +542,31 @@ package final class EmojiGridView: NSView {
 
     /// The pointer moved over the grid.
     package override func mouseMoved(with event: NSEvent) {
-        let under = emoji(at: convert(event.locationInWindow, from: nil))
+        pointerIsAt(event.locationInWindow)
+    }
+
+    /// The pointer left the grid.
+    package override func mouseExited(with event: NSEvent) {
+        pointerIsAt(nil)
+    }
+
+    /// The pointer is at `point` (window coordinates), or off the grid: the emoji under it where it shows (inside the
+    /// grid's visible part) is the hovered one, else none. Its own moves and the picker's scroll both decide through
+    /// here, so an emoji the grid scrolled away from a still pointer loses its fill.
+    package func pointerIsAt(_ point: CGPoint?) {
+        let under = point.flatMap { point -> EmojiCatalog.Emoji? in
+            let local = convert(point, from: nil)
+            guard visibleRect.contains(local) else {
+                return nil
+            }
+            return emoji(at: local)
+        }
         guard under != hovered else {
             return
         }
         hovered = under
         needsDisplay = true
         onHover(under)
-    }
-
-    /// The pointer left the grid.
-    package override func mouseExited(with event: NSEvent) {
-        hovered = nil
-        needsDisplay = true
-        onHover(nil)
     }
 
     /// A press on an emoji chooses it on release.

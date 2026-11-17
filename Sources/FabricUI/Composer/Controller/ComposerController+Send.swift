@@ -25,6 +25,10 @@ extension ComposerController {
         guard !textView.hasMarkedText() else {
             return
         }
+        if pollDraft != nil {
+            sendPoll()
+            return
+        }
         guard model.room != nil else {
             if startingConversation {
                 // The conversation is being started: this press waits for it, as a press waits for a send in progress.
@@ -416,6 +420,20 @@ extension ComposerController {
         }
         clearForSend()
         submit(document) { model in await model.sendAsText(document) }
+    }
+
+    /// Gives back the text of a message that was never sent (a new conversation held for want of a connection, DESIGN
+    /// 3.12.3): the saved draft comes in first when the composer is empty, and `document` goes after what the composer
+    /// then holds, so neither is lost. Its draft save is scheduled and the surface hears of it, as for a failed send.
+    package func giveBack(_ document: RichDocument) async {
+        await restoreDraft()
+        guard !textView.hasMarkedText() else {
+            pendingRestore = .document(document)
+            return
+        }
+        textView.setDocument(RichDocument(blocks: textView.document.blocks + document.blocks))
+        scheduleDraftSave()
+        stateChanged()
     }
 
     /// Puts `document` back: into an empty composer as it was, before anything typed since, and after a composition

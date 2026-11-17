@@ -27,8 +27,27 @@ internal import os
 extension MainWindowController: MenuBarFacts {
     /// How `item` appears, by the rules of 3.29 over the window's facts and the registered responders' answers.
     package func appearance(of item: MenuBarItem) -> MenuItemAppearance {
+        if let viewer = MediaViewer.showing(in: window), let zoom = Self.viewerZoomAppearance(of: item, imageShown: viewer.zoomsAnImage) {
+            return zoom
+        }
         let router = router
         return menuRules.appearance(of: item) { action in router.presence(of: action) }
+    }
+
+    /// View's text size items while the media viewer shows (DESIGN.md C71): Zoom In, Zoom Out and Actual Size of the
+    /// picture, which they act on; absent for a video, which has no zoom; nil for any other item.
+    static func viewerZoomAppearance(of item: MenuBarItem, imageShown: Bool) -> MenuItemAppearance? {
+        guard case .action(let action) = item else {
+            return nil
+        }
+        let title: String
+        switch action {
+        case .makeTextBigger: title = L10n.mediaViewerZoomIn()
+        case .makeTextSmaller: title = L10n.mediaViewerZoomOut()
+        case .makeTextActualSize: title = L10n.mediaViewerActualSize()
+        default: return nil
+        }
+        return imageShown ? .titled(title) : .absent
     }
 
     /// The rules over the window's facts now.
@@ -215,6 +234,7 @@ extension MainWindowController: MenuBarFacts {
         showMessagesTab()
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
+        closeViewerOutsideShownRoom()
         // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts
         // it was read with while they are read again: clearing them refused View › Show Details and every other
         // conversation item without a word until the read ended, so the first ⌥⌘I after a draft closed did nothing.

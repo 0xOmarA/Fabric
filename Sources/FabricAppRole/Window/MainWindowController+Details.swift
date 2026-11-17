@@ -1389,6 +1389,7 @@ package enum DetailsPlan {
         cards.append(
             DetailsCard(rows: [
                 .choice(DetailsChoiceRow(title: L10n.detailsSendKeysTo(), items: items, chosen: chosen, separatorAfter: 0)), .note(keySharingEffect(sharing.effective)),
+                .note(L10n.detailsKeysWidening()),
             ]))
         return cards
     }

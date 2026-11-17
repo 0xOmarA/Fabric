@@ -7,7 +7,10 @@ package import Foundation
 
 /// Turns cached bytes into something a decoder or another framework may read (ES 1.5.6).
 ///
-/// Plain media is read from its cache file. Encrypted media is decrypted with EI's streaming
+/// Plain media is decoded from its cache file; a plain file another framework opens (a viewer, Quick Look, a save) gets
+/// a hard link of the cache file in the temporary area (a copy when the two are on different volumes), so the cache's
+/// size eviction can delete its own name while the viewer or the save still reads the bytes. Encrypted media is
+/// decrypted with EI's streaming
 /// `AttachmentDecryptor` (EI 1.29), which hashes the ciphertext as it goes; the plaintext is used only after
 /// `finish()` reports `.hashMatches`, and a mismatch discards whatever was written. Images up to 16 MiB are
 /// decrypted into memory for decoding; everything else goes to a `0600` file in the temporary area, deleted
@@ -27,7 +30,16 @@ package enum AttachmentReader {
         of media: CachedMedia, use: PlaintextUse, area: TemporaryPlaintextArea, census: ResourceCensus = .standalone()
     ) async throws(MediaFailure) -> Plaintext {
         guard case .encrypted(let file) = media.key.source else {
-            return .cacheFile(media.file.url)
+            switch use {
+            case .decodeImage:
+                return .cacheFile(media.file.url)
+            case .openFile:
+                do {
+                    return .temporary(try area.link(media.file.url))
+                } catch {
+                    throw .storage(error)
+                }
+            }
         }
         let source: FileByteSource
         do {
@@ -145,7 +157,7 @@ package enum PlaintextUse: Sendable, Hashable {
 package enum Plaintext: Sendable, Hashable {
     /// Decrypted bytes in memory.
     case memory(Data)
-    /// The cache file of plain media.
+    /// The cache file of plain media, read by a decode.
     case cacheFile(URL)
     /// A decrypted file in the temporary area; `close()` deletes it.
     case temporary(TemporaryPlaintext)
