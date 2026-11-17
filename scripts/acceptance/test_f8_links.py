@@ -8,8 +8,10 @@ Run: /usr/bin/python3 -B -m unittest discover -s scripts/acceptance -p test_f8_l
 
 from __future__ import annotations
 
+import json
 import sys
 import unittest
+import urllib.parse
 from pathlib import Path
 from typing import Any, Dict
 
@@ -70,6 +72,41 @@ class HiddenTests(unittest.TestCase):
         other = refused("event_not_found", "No message $x:localhost.")
         self.assertIn("not both conversation_not_found", f8.judge_hidden("the hidden one", other, self.NOWHERE)[0])
         self.assertIn("answered a message", f8.judge_hidden("the hidden one", found(), self.NOWHERE)[0])
+
+
+class HostileIdTests(unittest.TestCase):
+    WORDS = "a message from a hostile server ab12"
+
+    def read(self, **message: Any) -> Dict[str, Any]:
+        return {"is_error": False, "structured": {"messages": [dict({"text": self.WORDS}, **message)]}}
+
+    def test_the_message_under_the_hostile_id_with_no_link_passes(self) -> None:
+        self.assertEqual(f8.judge_no_link(self.read(id=f8.HOSTILE_ID), self.WORDS, f8.HOSTILE_ID)[0], [])
+
+    def test_a_link_from_an_id_that_is_not_well_formed_fails(self) -> None:
+        problems = f8.judge_no_link(self.read(id=f8.HOSTILE_ID, link="https://matrix.to/#/!p:l/$not well formed"),
+                                    self.WORDS, f8.HOSTILE_ID)[0]
+        self.assertIn("gives the message whose event ID is not well formed", problems[0])
+
+    def test_a_rewrite_that_did_not_reach_the_app_fails(self) -> None:
+        self.assertIn("did not reach the app", f8.judge_no_link(self.read(id="$real:l"), self.WORDS, f8.HOSTILE_ID)[0][0])
+
+    def test_a_refusal_that_names_the_hostile_id_is_compared_without_it(self) -> None:
+        hostile = refused("conversation_not_found", f"No conversation for the link to {f8.HOSTILE_ID}.")
+        nowhere = refused("conversation_not_found", "No conversation for the link to $nothing:localhost.")
+        self.assertEqual(f8.judge_hidden("hostile", hostile, nowhere, (f8.HOSTILE_ID,)), [])
+
+
+class ForwarderTests(unittest.TestCase):
+    def test_answers_carry_the_fake_and_requests_the_real(self) -> None:
+        forwarder = f8.RewritingForwarder.__new__(f8.RewritingForwarder)
+        forwarder.fake, forwarder.real, forwarder.rewritten = f8.HOSTILE_ID, "$real:localhost", 0
+        answer = forwarder.out(b'{"event_id": "$real:localhost"}')
+        self.assertEqual(json.loads(answer)["event_id"], f8.HOSTILE_ID)
+        self.assertEqual(forwarder.rewritten, 1)
+        quoted = urllib.parse.quote(f8.HOSTILE_ID, safe="")
+        self.assertEqual(forwarder.back(f"/_matrix/client/v3/rooms/!p/event/{quoted}"),
+                         f"/_matrix/client/v3/rooms/!p/event/{urllib.parse.quote('$real:localhost', safe='')}")
 
 
 if __name__ == "__main__":
