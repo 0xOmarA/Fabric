@@ -1,3 +1,5 @@
+internal import CryptoKit
+package import FabricCore
 /// FabricSearch's schema module `search` (DC 3.6): the blind message index, its pending and coverage rows,
 /// the plaintext room and people directories, and from version 3 the account store's side of the search file
 /// (`SearchFileModule`): the outbox that redoes a search-file commit lost in a crash, and the state of the move from
@@ -90,6 +92,8 @@ package enum SearchModule: SchemaModule {
         searchOutboxRoom,
         searchOutboxCommit,
         searchState,
+        searchKept,
+        searchKeptRoom,
     ]
 
     /// One row per search-file change this store's transaction committed and the search file's database file is not
@@ -122,6 +126,23 @@ package enum SearchModule: SchemaModule {
     /// The outbox rows up to a checkpointed commit, for their deletion.
     static let searchOutboxCommit: StaticString = "CREATE INDEX search_outbox_commit ON search_outbox (written_commit)"
 
+    /// The store's own word on a searchable message whose event row is gone (evicted, or history stored without its
+    /// event), so the store stays the authority for every search result (the lead's decision C, 2026-11-17; DC 3.6
+    /// "search_kept"). A message whose event row the store holds is vouched for by that row and has no row here. Keyed
+    /// by the first 16 bytes of SHA-256 of the event ID (`SearchModule.keptKey(of:)`), so no row pins an interned
+    /// number that eviction would otherwise free.
+    static let searchKept: StaticString = """
+        CREATE TABLE search_kept (
+          event_key       BLOB    PRIMARY KEY,   -- keptKey(of: event ID): SHA-256, first 16 bytes
+          room_nid        INTEGER NOT NULL,      -- the message's conversation (rooms are never evicted)
+          content_version BLOB    NOT NULL,      -- the version search may show: content_version's first 16 bytes
+          state           INTEGER NOT NULL       -- SearchKeptState: 1 current, 2 replaced (an edit of the evicted original)
+        ) STRICT, WITHOUT ROWID
+        """
+
+    /// The kept rows of one conversation, deleted together when it is forgotten or can no longer be read.
+    static let searchKeptRoom: StaticString = "CREATE INDEX search_kept_room ON search_kept (room_nid)"
+
     /// The search file as the account store sees it, one row per key (`SearchStateKey`; a missing key takes its
     /// default): which index answers during the move (search engine options 4.6), the search file's key generation and
     /// salt with the pending and the previous ones (DC 2.8.3, 2.8.9), and the search file's last applied commit as this
@@ -145,11 +166,36 @@ package enum SearchModule: SchemaModule {
                 "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES ('searchVerification', x'02', 0)",
             ],
             followUp: .schemaOnly),
-        // Version 2 to 3: the outbox and the move's state, both empty, so the step is constant time (backbone 3.8).
+        // Version 2 to 3: the outbox, the move's state and the kept facts, all empty, so the step is constant time
+        // (backbone 3.8); messages evicted before it have no record in a search file yet, so nothing is owed to them.
         // The search file itself is created when the account store opens at version 3 and the file is missing.
         MigrationStep(
             from: .second,
-            statements: [searchOutbox, searchOutboxEvent, searchOutboxRoom, searchOutboxCommit, searchState],
+            statements: [
+                searchOutbox, searchOutboxEvent, searchOutboxRoom, searchOutboxCommit, searchState, searchKept, searchKeptRoom,
+            ],
             followUp: .schemaOnly),
     ]
+}
+
+extension SearchModule {
+    /// The key of an event's `search_kept` row: the first 16 bytes of SHA-256 of its event ID's UTF-8 bytes. The ID
+    /// itself would cost about 44 bytes a row; 128 bits leave a collision out of reach at any number of messages.
+    package static func keptKey(of event: EventId) -> [UInt8] {
+        Array(SHA256.hash(data: Array(event.rawValue.utf8)).prefix(16))
+    }
+
+    /// A content version as `search_kept` stores it: its first 16 bytes.
+    package static func keptVersion(_ contentVersion: [UInt8]) -> [UInt8] {
+        Array(contentVersion.prefix(16))
+    }
+}
+
+/// What a `search_kept` row says (`search_kept.state`).
+package enum SearchKeptState: Int64, Sendable, Hashable {
+    /// The message may be shown at `content_version`.
+    case current = 1
+    /// An edit of the evicted original arrived: `content_version` is the edit's, and a record at another version is
+    /// not shown until the writer indexes the edit's text.
+    case replaced = 2
 }

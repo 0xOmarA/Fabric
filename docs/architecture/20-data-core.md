@@ -1085,6 +1085,13 @@ CREATE TABLE search_outbox (              -- search-file changes this store comm
 CREATE UNIQUE INDEX search_outbox_event ON search_outbox (event_id) WHERE event_id IS NOT NULL;
 CREATE UNIQUE INDEX search_outbox_room ON search_outbox (room_id) WHERE change = 3;
 CREATE INDEX search_outbox_commit ON search_outbox (written_commit);
+CREATE TABLE search_kept (                -- the store's word on a searchable message whose event row is gone
+  event_key       BLOB    PRIMARY KEY,    -- first 16 bytes of SHA-256 of the event ID (SearchModule.keptKey)
+  room_nid        INTEGER NOT NULL,
+  content_version BLOB    NOT NULL,       -- the version search may show, first 16 bytes
+  state           INTEGER NOT NULL        -- SearchKeptState: 1 current, 2 replaced
+) STRICT, WITHOUT ROWID;
+CREATE INDEX search_kept_room ON search_kept (room_nid);
 CREATE TABLE search_state (               -- SearchStateKey -> value; a missing key takes its default:
   key   TEXT PRIMARY KEY,                 --   answering (SearchIndexGeneration, default blind), buildCursor;
   value ANY  NOT NULL                     --   the page key's generation (default 1) and salt (16 bytes, drawn for each
@@ -1092,6 +1099,35 @@ CREATE TABLE search_state (               -- SearchStateKey -> value; a missing 
                                           --   appliedCommit, the search file's last applied commit as this store saw
                                           --   it, compared at every open: a mismatch rebuilds the search file
 ```
+
+**The store is the authority for every search result** (the lead's decision of 2026-11-17). A result never shows text the
+store knows was deleted or replaced, nor a message the person may no longer read, also for a message evicted from the
+store, when the writer missed an update, and when the search file is older than the store. The event row vouches for
+a message the store holds; `search_kept` vouches for a searchable message whose event row is gone. Its rows:
+
+| When | Who | What happens to the message's `search_kept` row | In which transaction |
+|---|---|---|---|
+| Eviction deletes an event that has a search record | the compaction job's eviction phase | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current` | the chunk that deletes the event |
+| History is stored as search records without its events (part D's history fetch) | the writer's batch path | inserted per record, with the record's version, `current` | the batch chunk's store transaction, with its outbox rows |
+| A redaction of the message arrives | the redaction's path (by event ID, through `keptKey`) | deleted | the transaction that records the redaction |
+| The person forgets the conversation or may no longer read it | the forget or access path | every row of the conversation deleted (`search_kept_room`) | the transaction that records it, with the outbox's conversation removal |
+| An edit of the evicted original arrives | the relations path | version set to the edit's, state `replaced` until the writer indexes the edit's text, then `current` | the transaction that stores the edit |
+| The event is stored again (a back-fill brings it back) | the timeline writer | deleted: the event row vouches again | the transaction that stores the event |
+| Sign-out | the store is deleted | gone with the store | |
+
+The reader checks every hit before it is shown or returned to a program, in the page's read transaction (about 30 point
+reads a page):
+
+| The store holds | The hit is |
+|---|---|
+| the event row, not redacted, its effective version equal to the record's | shown |
+| the event row, redacted or at another version | not shown; reported to the damage sink, the writer re-indexes or removes it |
+| no event row; a `search_kept` row, `current`, version equal to the record's | shown |
+| no event row; a `search_kept` row at another version or `replaced` | not shown; reported to the damage sink |
+| neither | not shown; reported to the damage sink, the writer removes the record |
+| any of the above, in a conversation the person forgot or may no longer read (room state) | not shown |
+
+Size: about 45 bytes a row, about 45 MB per million messages whose events are gone; nothing for messages the store holds.
 
 The search file, `search.sqlite` beside the store, sealed page by page (2.8) and attached to the store's connections
 as `search`, has its own module `searchFile` (version 1, `SearchFileModule`): `search_record` (one row per indexed
