@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricStore
+internal import FabricE2EE
 
 /// The people the user shares a conversation with that the grant shows (agent access 4.10, 15.7): what Fabric's own
 /// store may say about a person under a grant. A person whose only shared conversations the grant hides is not a

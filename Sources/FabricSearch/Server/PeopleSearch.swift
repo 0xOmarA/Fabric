@@ -83,7 +83,7 @@ package struct PeopleSearch: Sendable {
 /// (`SharedPeople`).
 package struct PeopleContacts: Sendable {
     /// Those of the people given who may be listed.
-    let among: @Sendable ([UserId]) async throws(StoreFailure) -> Set<UserId>
+    package let among: @Sendable ([UserId]) async throws(StoreFailure) -> Set<UserId>
 
     /// The contacts `among` keeps.
     package init(among: @escaping @Sendable ([UserId]) async throws(StoreFailure) -> Set<UserId>) {
