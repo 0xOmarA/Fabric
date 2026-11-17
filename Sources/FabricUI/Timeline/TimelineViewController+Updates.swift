@@ -21,6 +21,13 @@ extension TimelineViewController {
     }
 
     /// Applies `target` to the table in one update, keeping the reading position and the focused item.
+    ///
+    /// The rule every update keeps (owner 2026-11-17: on each send the app seemed to clear what it drew and draw it
+    /// again): an update changes only the rows whose content changed, in place, with their typeset lines ready
+    /// (`arrivingShownRows`); a row keeps its name, and so its view, across a send (the model names an own message by
+    /// its transaction for life, `SourceEvent.rowName`, and an echo shares the message's cell); nothing is cleared and
+    /// drawn again. A row is made anew only when it is new or its cell kind changes. `RowRedrawProbe` in the interface
+    /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
         environment.textLayout.names.learn(people: Self.senderNames(in: target))
@@ -89,7 +96,8 @@ extension TimelineViewController {
             showJumpPill(adding: arrivals.count)
         }
         if loopAlarm.applied(rows: target.map(\.id), arrived: !arrivals.isEmpty) {
-            Log.ui.notice("the timeline's list swapped between two sets of rows with nothing arriving; it asks for no history until the person acts")
+            raise(.listSwapping)
+            Log.ui.notice("the timeline's list swapped between two sets of rows with nothing arriving; it asks for no history until the person acts or something arrives")
         }
         announce(arrivals)
         for notice in notices {
@@ -257,7 +265,7 @@ extension TimelineViewController {
     /// Whether the viewport's bottom is within 2 pt of the last row.
     var isPinnedToLiveEdge: Bool {
         let visible = scrollView.contentView.documentVisibleRect
-        return visible.maxY >= table.bounds.height - Self.liveEdgeSlack
+        return visible.maxY >= table.rowsHeight - Self.liveEdgeSlack
     }
 
     /// Scrolls to the last row.
@@ -318,7 +326,7 @@ extension TimelineViewController {
                 return nil
             }
             return ReadingAnchor(
-                row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]),
+                row: displayed[index].id, offset: table.rect(ofRow: index).minY - scrollView.contentView.bounds.minY, isGap: Self.isGap(displayed[index]),
                 height: table.rect(ofRow: index).height,
                 successor: displayed.indices.contains(index + 1) ? .row(displayed[index + 1].id) : .last)
         }
@@ -343,7 +351,7 @@ extension TimelineViewController {
             guard displayed.indices.contains(index) else {
                 return nil
             }
-            return KeptReading.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]))
+            return KeptReading.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - scrollView.contentView.bounds.minY, isGap: Self.isGap(displayed[index]))
         }
         let read = anchors.filter { !$0.isGap }
         keptReading = KeptReading(
@@ -467,7 +475,7 @@ extension TimelineViewController {
 
     /// The position of `row` among the shown rows.
     func index(of row: TimelineRowID) -> Int? {
-        displayed.firstIndex { $0.id == row }
+        displayed.firstIndex(ofRow: row)
     }
 
     /// Messages from other people that the update appends after every row shown before (for announcements and the

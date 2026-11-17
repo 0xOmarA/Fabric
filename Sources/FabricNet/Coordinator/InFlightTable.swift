@@ -16,6 +16,9 @@ final class InFlightTable: Sendable {
     private let exchanges: LiveCounter
     /// Shareable exchanges listed by key (`net.singleFlight`, backbone 6.4).
     private let shared: LiveCounter
+    /// Moves each time an exchange is added or removed, for a test's settle that waits for the table to change
+    /// (`RequestCoordinator.exchangeChange(since:)`) instead of reading it again in a loop.
+    let changes = WakeSignal()
 
     /// An empty table counting its entries in `census`.
     init(census: ResourceCensus = .standalone()) {
@@ -45,6 +48,7 @@ final class InFlightTable: Sendable {
             }
             follow(from: counts, to: state.counts)
         }
+        changes.notify()
     }
 
     /// Removes a completed exchange.
@@ -57,6 +61,7 @@ final class InFlightTable: Sendable {
             }
             follow(from: counts, to: state.counts)
         }
+        changes.notify()
     }
 
     /// Moves the census counters with the table's sizes.

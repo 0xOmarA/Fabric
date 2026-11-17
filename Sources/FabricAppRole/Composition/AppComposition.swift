@@ -313,6 +313,8 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            // A recovery key copied in the last minute and a half goes with Fabric (`SecretCopies`).
+            window?.secretCopies.clearAll()
             signIn?.authenticator.closeSession()
             sessionParts?.reauthentication.authenticator.closeSession()
             await window?.session?.composing.stopAll()
@@ -321,6 +323,26 @@ package final class AppComposition {
             // a read in flight must not hold the quit.
             for session in sessions.values {
                 session.settings.stopFollowing()
+            }
+            // So do the window's reads for each account (a Settings card's listing, a person's sessions, a policy
+            // server's key: every read `AccountUIScope.spawn` started), which the server may never answer. An act the
+            // person confirmed is recorded first, so the next owner sends it (`AccountUIScope.record(_:then:)`): its
+            // record is a write into the account's own store, never a wait for the server.
+            // The wait for those records is bounded (`quitRecordBound`), so Quit ends even when a record cannot be
+            // made; the person was asked before quitting over a record still being made (`FabricApplication`).
+            let scopes = sessions.values.map(\.ui)
+            let recorded = await BoundedWait.first(
+                of: {
+                    for scope in scopes {
+                        await scope.recordsSettled()
+                    }
+                    return true
+                }, within: Self.quitRecordBound, on: parts.time, orElse: false)
+            if !recorded {
+                Log.platform.fault("a confirmed act was still being recorded at the quit's bound; it may be lost")
+            }
+            for scope in scopes {
+                scope.cancelWorkForQuit()
             }
             // A verification sheet the quit closed cancelled its flow (`MainWindowController.clearForQuit`): the cancel is
             // recorded before the accounts yield, so the next owner sends it and the other device stops waiting.
@@ -521,7 +543,8 @@ package final class AppComposition {
         let authenticator = SystemWebAuthenticator(starter: parts.webSessions)
         let flows = SignInFlows(
             sender: environment.network.sender, authenticator: authenticator, channel: BuildIdentity.channel,
-            estimate: ServerClockEstimate(time: environment.time), time: environment.time)
+            estimate: ServerClockEstimate(time: environment.time), time: environment.time,
+            devices: FileSignInDevices(file: environment.paths.signInDevices))
         let reauthentication = ReauthenticationParts(flows: flows, authenticator: authenticator, registry: process.registry)
         sessionParts = SessionParts(
             settings: SettingsContext(
@@ -1288,6 +1311,15 @@ nonisolated private enum EarlyActivation: Sendable, Equatable {
     case none
     /// The app became active during the launch; the runtime hears it when it starts.
     case heard
+}
+
+
+extension AppComposition {
+    /// The acts the person confirmed that every account's window scope is still recording (`AccountUIScope.record`),
+    /// which Quit asks about first (`QuitPreparing`).
+    package func confirmedActsBeingSaved() -> Int {
+        sessions.values.map { $0.ui.recordsInProgress }.reduce(0, +)
+    }
 }
 
 /// What a quit request found.

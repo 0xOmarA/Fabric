@@ -469,7 +469,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// What Reply in Thread does on `item` in the timeline `thread` (`ThreadReplyRule`); withheld on a row that shows no
     /// stored event.
     package static func threadReply(on item: TimelineItem, in thread: ThreadSelection) -> ThreadReplyTarget {
-        guard case .item(.event(let event)) = item.id, let header = TimelineRowHeader.header(of: item.content) else {
+        guard let event = item.shownEvent, let header = TimelineRowHeader.header(of: item.content) else {
             return .withheld
         }
         return ThreadReplyRule.target(of: event, rooting: header.rooting, in: thread)

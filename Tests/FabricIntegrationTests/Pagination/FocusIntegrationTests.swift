@@ -162,10 +162,10 @@ private enum FocusTimeline {
         await frames.run { timeline.statistics.applications >= 2 }
         await untilObservedFocus { timeline.focus != .placing(link) }
         if timeline.focus == .placed(expected) {
-            await frames.run { timeline.rows.contains { $0.id == .item(.event(expected)) } }
+            await frames.run { timeline.rows.contains(row: .item(.event(expected))) }
         }
         let text: RichDocument? =
-            if case .message(let message)? = timeline.rows.first(where: { $0.id == .item(.event(expected)) })?.content { message.document } else { nil }
+            if case .message(let message)? = timeline.rows.row(.item(.event(expected)))?.content { message.document } else { nil }
         return ShownFocus(focus: timeline.focus, anchor: timeline.anchor, text: text)
     }
 
@@ -187,7 +187,7 @@ private enum FocusTimeline {
     /// The message rows of `timeline`.
     static func replies(of timeline: TimelineModel) -> [ShownReply] {
         timeline.rows.compactMap { row -> ShownReply? in
-            guard case .item(.event(let event)) = row.id, case .message(let message) = row.content else {
+            guard let event = row.shownEvent, case .message(let message) = row.content else {
                 return nil
             }
             return ShownReply(event: event, reactions: message.header.reactions.map { ShownReaction(key: $0.key, count: $0.count) })

@@ -71,6 +71,12 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
         media.fileName(body: name.revealForDisplay())
     }
 
+    /// The name Save offers for the entry's original before any byte is fetched: `fileName` with the extension of the
+    /// message's declared type when the name has none or names no particular type (`OpenedFileName.suggested`).
+    package var suggestedSaveName: String {
+        OpenedFileName.suggested(fileName, declared: media.info?.mimeType ?? .absent).value
+    }
+
     /// The name a save panel offers for the entry's original: `fileName`.
     package var saveName: String {
         fileName.value

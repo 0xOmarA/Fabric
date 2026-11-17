@@ -35,6 +35,14 @@ package final class ToolbarBandView: NSView {
     package static let searchShare: CGFloat = 1 / 2
     /// The field's narrowest and widest.
     package static let searchWidths = MetricToken.searchFieldWidth.numbers[0]...MetricToken.searchFieldWidth.numbers[1]
+    /// The search field's width while the suggestions panel of the owner's order holds it as its first row (DESIGN.md
+    /// 3.6.8.2, Slack's field growing into its panel, `search/005` to `search/008`); nil for the band's own width. The field
+    /// keeps its leading edge and never reaches past Help.
+    package var expandedSearchWidth: CGFloat? {
+        didSet {
+            needsLayout = true
+        }
+    }
     /// The least room between the field's end and Help.
     package static let searchBeforeHelp: CGFloat = 8
     /// Help's glyph: Slack's question mark in a circle, 18 pt of ink as Slack's (owner/02).
@@ -162,7 +170,7 @@ package final class ToolbarBandView: NSView {
         let end = helpLeading - Self.searchBeforeHelp
         let floor = local(Self.searchLeading(contentLeading: 0))
         var start = local(leading)
-        var width = min(Self.searchWidth(leading: leading, windowWidth: windowWidth), end - start)
+        var width = min(expandedSearchWidth ?? Self.searchWidth(leading: leading, windowWidth: windowWidth), end - start)
         let least = max(min(Self.searchWidths.lowerBound, end - floor), 0)
         if width < least {
             start = max(floor, end - least)
@@ -297,6 +305,16 @@ package final class BandSearchField: NSSearchField {
     /// The placeholder, kept to draw in the field's colours.
     private var placeholder = ""
 
+    /// Whether the field draws as the first row of the suggestions panel (DESIGN.md 3.6.8.2): no fill and no focus ring,
+    /// the panel's surface behind it, the query in `bodyText`, the placeholder, magnifier and cross in `metaText`, as
+    /// Slack's field reads once it has grown into its panel (`search/005`, `search/008`).
+    package var drawsAsPanelRow = false {
+        didSet {
+            focusRingType = drawsAsPanelRow ? .none : .exterior
+            applyColours()
+        }
+    }
+
     /// An empty field.
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 28))
@@ -385,12 +403,14 @@ package final class BandSearchField: NSSearchField {
         alignment = textAlignment
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = textAlignment
+        let row = drawsAsPanelRow
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            textColor = FabricColor.color(.railGlyph)
-            placeholderAttributedString = NSAttributedString(
-                string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.railLabel), .paragraphStyle: paragraph])
+            let query = row ? FabricColor.color(.bodyText) : FabricColor.color(.railGlyph)
+            let hint = row ? FabricColor.color(.metaText) : FabricColor.color(.railLabel)
+            textColor = query
+            placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: Self.font, .foregroundColor: hint, .paragraphStyle: paragraph])
         }
-        clearInk = Self.secondaryInk(in: DesignAppearance(effectiveAppearance))
+        clearInk = row ? FabricColor.resolved(.metaText, in: DesignAppearance(effectiveAppearance)).color : Self.secondaryInk(in: DesignAppearance(effectiveAppearance))
         if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = FabricSymbol.image(Self.clearGlyph) {
             clear.image = Self.translucentTinted(symbol, clearInk)
             clear.alternateImage = Self.translucentTinted(symbol, clearInk.withAlphaComponent(0.7))
@@ -403,10 +423,13 @@ package final class BandSearchField: NSSearchField {
     override package func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            FabricColor.color(.bandSearchFill).setFill()
-            shape.fill()
+            if !drawsAsPanelRow {
+                FabricColor.color(.bandSearchFill).setFill()
+                shape.fill()
+            }
             if let symbol = FabricSymbol.image(Self.glyph) {
-                let glyph = Self.tinted(symbol, FabricColor.color(.railLabel))
+                let ink = drawsAsPanelRow ? FabricColor.color(.metaText) : FabricColor.color(.railLabel)
+                let glyph = Self.tinted(symbol, ink)
                 glyph.draw(in: glyphRect(of: glyph.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             }
         }

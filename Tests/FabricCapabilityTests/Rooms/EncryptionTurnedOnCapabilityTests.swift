@@ -22,9 +22,10 @@ struct EncryptionTurnedOnCapabilityTests {
     /// The name of the held syncs.
     static let echo = "the echo of turning encryption on"
 
-    /// A reaction, a call and a message right after Turn On, the echo held a minute. The listener's long polls are
-    /// virtual: the one in flight when the hold begins ends when the time line passes its 30 s timeout, never on the wall
-    /// clock (waiting for it on the wall clock cost 90 s on tuwunel and 35 s on Synapse).
+    /// A reaction, a call and a message right after Turn On, the echo held a minute: the call and the message encrypted,
+    /// the reaction a clear `m.reaction` (DC 9.4's first named exception; the owner's report R19). The listener's
+    /// long polls are virtual: the one in flight when the hold begins ends when the time line passes its 30 s timeout,
+    /// never on the wall clock (waiting for it on the wall clock cost 90 s on tuwunel and 35 s on Synapse).
     @Test(arguments: HomeserverKind.allCases) func whatIsSentRightAfterTurnOnIsNeverInClear(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -64,9 +65,11 @@ struct EncryptionTurnedOnCapabilityTests {
             // Assert
             #expect(syncsHeld >= 1, "the echo was held")
             #expect(whileHeld.count >= 3, "her sends reached the server while the echo was held")
-            #expect(whileHeld.allSatisfy { $0.type == "m.room.encrypted" }, "in clear while the echo was held: \(whileHeld.map(\.type))")
-            #expect(all.allSatisfy { $0.type == "m.room.encrypted" }, "in clear: \(all.map(\.type))")
-            #expect(all.allSatisfy { $0.content["body"] == nil && $0.content["algorithm"] == "m.megolm.v1.aes-sha2" })
+            let sealed = whileHeld.filter { $0.type != "m.reaction" }
+            #expect(sealed.allSatisfy { $0.type == "m.room.encrypted" }, "in clear while the echo was held: \(whileHeld.map(\.type))")
+            #expect(all.filter { $0.type == "m.reaction" }.count == 1)
+            #expect(all.filter { $0.type != "m.reaction" }.allSatisfy { $0.type == "m.room.encrypted" }, "in clear: \(all.map(\.type))")
+            #expect(all.filter { $0.type != "m.reaction" }.allSatisfy { $0.content["body"] == nil && $0.content["algorithm"] == "m.megolm.v1.aes-sha2" })
         }
     }
 

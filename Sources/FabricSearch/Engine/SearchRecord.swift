@@ -27,12 +27,16 @@ package enum SearchMessageKind: Int64, Sendable, Hashable, CaseIterable {
     /// It has an edit, decrypted or not: the conversation marks it edited, and search holds what the conversation
     /// shows (the original's text until the edit decrypts).
     case edited = 10
+    /// The analyser stopped before the end of its text or shortened a token (too long, too many words, too many
+    /// tokens): the coverage note counts these ("1 message is too long to search to its end.") through the field
+    /// token, inside the index; which limit cut it is not kept. A rebuild writes it again from the text.
+    case cut = 11
 
     /// Whether the kind can change after the message is indexed, which rewrites its field tokens (`setKinds`).
     package var changesAfterIndexing: Bool {
         switch self {
         case .reaction, .pin, .saved: true
-        case .link, .file, .image, .thread, .direct, .own, .serverNotice, .edited: false
+        case .link, .file, .image, .thread, .direct, .own, .serverNotice, .edited, .cut: false
         }
     }
 }
@@ -157,8 +161,13 @@ package enum SearchMetaKey: String, Sendable, CaseIterable {
 package enum SearchStateKey: String, Sendable, CaseIterable {
     /// Which index answers queries: `SearchIndexGeneration`, default `blind`.
     case answering
-    /// How far the move has filled the search file: the smallest document key copied, default none.
+    /// How far the move has filled the search file: the smallest document key copied, default none. A mirror: the
+    /// move's own cursor is written in the search file's transaction with the batch it covers (search-switch.md 2).
     case buildCursor
+    /// The salt of the search file whose move finished, written only after that file's commit is checkpointed; a
+    /// file with another salt (a new file after damage, or after a key change's new file) or none is moved again,
+    /// so no separate flag can outlive the file it was set for (search-switch.md 2). Default none.
+    case moved
     /// The key generation the search file's pages are sealed under (DC 2.8.3), default 1.
     case generation
     /// The search file's salt: 16 random bytes drawn whenever a search file is created, so every file has its own
