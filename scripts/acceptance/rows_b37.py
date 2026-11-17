@@ -7,15 +7,16 @@ conversation can hold two such lines. Until 2026-11-17 both had one row identity
 and the message list dropped the second as a repeated row (the transcript's guard, found by `PinsTabCompositionTests`).
 
 tuwunel always sends `prev_batch`, so the row puts an answering proxy between the app and the server
-(`HistoryProxy`, the instance's port base + 8): it forwards everything, and, when armed, answers the app's next `/sync`
-that names a position with `M_UNKNOWN_POS` and then cuts the app's next initial `/sync` for the room down to the
-messages bob sent since the arming, without `prev_batch` and not limited, as a server that has no earlier events
-would answer. Done twice:
+(`HistoryProxy`, the instance's port base + 8): it forwards everything, and, when armed, answers the app's next three
+`/sync` requests that name a position with `M_UNKNOWN_POS` (the app gives its position up after three refusals in a
+row, `FailurePolicy.positionRejectionLimit`), then cuts the skeleton the app asks for next (its only initial request,
+one newest event per room) down to the message bob sent since the arming, without `prev_batch` and not limited, as a
+server that has no earlier events would answer. Done twice:
 - bob sends three messages, which the app shows;
-- armed, bob sends A1 and A2: the app starts over and stores them after a first line;
-- armed again, bob sends B1 and B2: a second line after A2.
-The transcript must then read, in this order: the three messages, a line, A1, A2, a line, B1, B2; the two lines are two
-rows of the table (Accessibility lists both), and no message is drawn twice. What the proxy refused and cut is noted.
+- armed, bob sends A: the app gives its position up and stores A after a first line;
+- armed again, bob sends B: a second line after A.
+The transcript must then read, in this order: the three messages, a line, A, a line, B; the two lines are two rows of
+the table (Accessibility lists both), and no message is drawn twice. What the proxy refused and cut is noted.
 """
 
 from __future__ import annotations
@@ -42,6 +43,9 @@ class HistoryProxy:
     """A reverse proxy in front of the row's server that can make one sync break without `prev_batch` (see the module's
     note). Every request's method and path is kept; what it refused and cut is in `refused` and `cut`."""
 
+    # The app takes its position as lost only after this many refusals in a row (`FailurePolicy.positionRejectionLimit`).
+    REFUSALS = 3
+
     def __init__(self, t: Row, upstream_port: int):
         self.port = t.instance.port_base + 8
         self.url = f"http://127.0.0.1:{self.port}"
@@ -49,8 +53,9 @@ class HistoryProxy:
         self.seen: List[str] = []
         self.refused: List[str] = []
         self.cut: List[Dict[str, Any]] = []
-        # Armed: refuse the next `/sync` with a position, then cut the next initial one for `room` to `keep`.
-        self.refuse_next = False
+        # Armed: refuse the next REFUSALS `/sync` requests that name a position, then cut the next initial one (the
+        # skeleton the app asks for once it has given its position up) for `cut_room` down to `keep`.
+        self.refusals_left = 0
         self.cut_room: Optional[str] = None
         self.keep: Set[str] = set()
         proxy = self
@@ -73,13 +78,25 @@ class HistoryProxy:
                 except (BrokenPipeError, ConnectionResetError):
                     pass  # the app gave up on this request (a long poll it replaced)
 
+            def _refuse(self, since: str) -> None:
+                proxy.refusals_left -= 1
+                proxy.refused.append(since)
+                refusal = json.dumps({"errcode": "M_UNKNOWN_POS", "error": "Unknown position"}).encode()
+                self._answer(400, refusal, [("Content-Type", "application/json")])
+
             def _forward(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else b""
                 path, _, query = self.path.partition("?")
                 params = urllib.parse.parse_qs(query)
+                since = params.get("since", [None])[0]
+                is_sync = path.endswith("/sync")
                 with proxy.lock:
                     proxy.seen.append(f"{self.command} {path}")
+                    # A retry while the proxy refuses is refused at once, without waiting out a long poll upstream.
+                    if is_sync and since is not None and proxy.refusals_left > 0:
+                        self._refuse(since)
+                        return
                 upstream = http.client.HTTPConnection("127.0.0.1", upstream_port, timeout=120)
                 headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection")}
                 try:
@@ -89,15 +106,13 @@ class HistoryProxy:
                     status, answer_headers = answer.status, answer.getheaders()
                 finally:
                     upstream.close()
-                if path.endswith("/sync") and status == 200:
+                if is_sync and status == 200:
                     with proxy.lock:
-                        if "since" in params and proxy.refuse_next:
-                            proxy.refuse_next = False
-                            proxy.refused.append(params["since"][0])
-                            refusal = json.dumps({"errcode": "M_UNKNOWN_POS", "error": "Unknown position"}).encode()
-                            self._answer(400, refusal, [("Content-Type", "application/json")])
+                        # The long poll in flight when the proxy was armed comes back with bob's message: refused too.
+                        if since is not None and proxy.refusals_left > 0:
+                            self._refuse(since)
                             return
-                        if "since" not in params and proxy.cut_room and not proxy.refuse_next:
+                        if since is None and proxy.cut_room and proxy.refusals_left == 0:
                             data = proxy._cut(data)
                 self._answer(status, data, answer_headers)
 
@@ -113,10 +128,10 @@ class HistoryProxy:
         t.watches.append(self)
 
     def arm(self, room: str) -> None:
-        """Refuses the app's next `/sync` with a position, then cuts its next initial `/sync` for `room` to the messages
-        named with `keep()` before that answer comes."""
+        """Refuses the app's next REFUSALS `/sync` requests with a position, then cuts its next initial `/sync` for
+        `room` to the messages named with `keep_event()` before that answer comes."""
         with self.lock:
-            self.refuse_next = True
+            self.refusals_left = self.REFUSALS
             self.cut_room = room
             self.keep = set()
 
@@ -134,7 +149,7 @@ class HistoryProxy:
         timeline["events"] = [e for e in timeline.get("events", []) if e.get("event_id") in self.keep]
         timeline.pop("prev_batch", None)
         timeline["limited"] = False
-        self.cut.append({"room": self.cut_room, "from": len(before), "kept": [e["event_id"] for e in timeline["events"]]})
+        self.cut.append({"room": self.cut_room, "from": before, "kept": [e["event_id"] for e in timeline["events"]]})
         self.cut_room = None
         return json.dumps(answer).encode()
 
@@ -153,14 +168,16 @@ def order_of(texts: List[str], wanted: List[str]) -> List[int]:
     return [next((i for i, text in enumerate(texts) if word in text), -1) for word in wanted]
 
 
-def break_once(t: Row, app: kit.App, proxy: HistoryProxy, bob: matrix.User, room: str, words: List[str]) -> None:
-    """Arms the proxy, bob sends `words`, and waits until the app has started over and shows the last of them."""
+def break_once(t: Row, app: kit.App, proxy: HistoryProxy, bob: matrix.User, room: str, text: str) -> None:
+    """Arms the proxy, bob sends `text`, and waits until the app has given its position up, read the cut skeleton and
+    shows `text`. One message a break: after the loss the app asks for a skeleton, which carries one newest event per
+    room, then continues from it."""
     cuts = len(proxy.cut)
     proxy.arm(room)
-    for text in words:
-        proxy.keep_event(bob.send_text(room, text))
-    t.wait(f"the app refused and started over for “{words[0]}”", lambda: len(proxy.cut) > cuts and proxy.cut[-1]["kept"], 60)
-    t.wait(f"the transcript shows “{words[-1]}”", lambda: any(words[-1] in text for text in transcript_lines(app)), 30)
+    proxy.keep_event(bob.send_text(room, text))
+    t.wait(f"the app gave its position up and read the cut skeleton for “{text}”",
+           lambda: len(proxy.cut) > cuts and proxy.cut[-1]["kept"], 90)
+    t.wait(f"the transcript shows “{text}”", lambda: any(text in line for line in transcript_lines(app)), 30)
 
 
 @row("B37", "Two history-hidden lines of one conversation are both drawn", unlocked=True)
@@ -176,24 +193,24 @@ def b37(t: Row) -> None:
     for text in first:
         bob.send_text(room, text)
     t.wait("the three first messages shown", lambda: any(first[-1] in text for text in transcript_lines(app)), 30)
-    a = [f"A1 {tag}", f"A2 {tag}"]
-    b = [f"B1 {tag}", f"B2 {tag}"]
+    a, b = f"A {tag}", f"B {tag}"
     break_once(t, app, proxy, bob, room, a)
     break_once(t, app, proxy, bob, room, b)
-    t.note(f"the proxy refused the positions {proxy.refused} and cut the initial syncs: {proxy.cut}")
+    t.note(f"the proxy refused the positions {proxy.refused} and cut the skeletons: {proxy.cut}")
     texts = transcript_lines(app)
     t.note("transcript rows: " + " / ".join(f"“{x}”" for x in texts))
     lines = [i for i, text in enumerate(texts) if HIDDEN in text]
-    places = order_of(texts, first + a + b)
-    t.check(len(proxy.refused) == 2 and len(proxy.cut) == 2,
+    words = first + [a, b]
+    places = order_of(texts, words)
+    t.check(len(proxy.refused) == 2 * HistoryProxy.REFUSALS and len(proxy.cut) == 2,
             f"the proxy broke the sync twice: refused {proxy.refused}, cut {proxy.cut}")
-    t.check(all(p >= 0 for p in places), f"every message is shown: {dict(zip(first + a + b, places))}")
+    t.check(all(p >= 0 for p in places), f"every message is shown: {dict(zip(words, places))}")
     t.check(len(lines) == 2, f"the transcript draws two “{HIDDEN}” rows (it drew {len(lines)}, at {lines})")
     if len(lines) == 2:
-        t.check(places[2] < lines[0] < places[3] and places[4] < lines[1] < places[5],
-                f"each line sits where the server's history broke: before A1 and before B1 (rows {lines}, messages at "
+        t.check(places[2] < lines[0] < places[3] < lines[1] < places[4],
+                f"each line sits where the server's history broke: before A and before B (rows {lines}, messages at "
                 f"{places})")
-    for word in first + a + b:
+    for word in words:
         count = sum(1 for text in texts if word in text)
         if count != 1:
             raise Fail(f"“{word}” is drawn {count} times")
