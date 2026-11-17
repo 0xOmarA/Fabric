@@ -14,6 +14,7 @@ enum QueryBook {
     static func drafts() -> [QueryDraft] {
         WordQuestions.all() + FilterQuestions.all() + OtherQuestions.all() + OrderQuestions.all() + FilterQuestions.kindFilters()
             + SpeedQuestions.all() + TypoQuestions.all() + MentionQuestions.all() + BooleanQuestions.all() + TimeZoneQuestions.all() + CoverageQuestions.all()
+            + MoreScriptQuestions.all()
     }
 
     /// Conversations the viewer opens most.
