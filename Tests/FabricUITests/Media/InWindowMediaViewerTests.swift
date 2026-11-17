@@ -328,6 +328,70 @@ struct InWindowMediaViewerTests {
         #expect(results["still"].map { !$0.play } == true)
     }
 
+    // MARK: Reduce Transparency
+
+    /// With Reduce Transparency every glass control of the viewer is an opaque `floatingPillOpaque` shape (its dark
+    /// value) with a 1 pt `hairline` edge, at the frame its glass had; with it off, each is glass again and nothing is
+    /// filled. Every glass button and glass capsule under the viewer is read, so a control added later is held too.
+    @Test func reduceTransparencyMakesEveryGlassControlOpaque() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: nil)
+        var forms: [Bool: [(name: String, glass: Bool, fill: CGColor?, edge: Bool, frame: CGRect)]] = [:]
+        var frames: [Bool: [CGRect]] = [:]
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 1), in: stage.window, source: source))
+        for reduced in [true, false] {
+            source.reducesTransparency = reduced
+            viewer.perform(reduced ? .next : .previous)
+            viewer.view.layoutSubtreeIfNeeded()
+            forms[reduced] = Self.glassForms(in: viewer.view)
+            frames[reduced] = forms[reduced]?.map(\.frame)
+        }
+        viewer.close()
+
+        // Assert
+        let opaque = FabricColor.resolved(.floatingPillOpaque, in: DesignAppearance(NSAppearance(named: .darkAqua) ?? .currentDrawing())).color.cgColor
+        let reducedForms = try #require(forms[true])
+        #expect(reducedForms.count == 7, "five glass buttons and two glass capsules: \(reducedForms.map(\.name))")
+        for form in reducedForms {
+            #expect(!form.glass, "\(form.name) still draws glass under Reduce Transparency")
+            #expect(form.fill.map { $0 == opaque && $0.alpha == 1 } == true, "\(form.name) is filled \(String(describing: form.fill)), not opaque floatingPillOpaque")
+            #expect(form.edge, "\(form.name) has no 1 pt hairline edge")
+        }
+        for form in try #require(forms[false]) {
+            #expect(form.glass, "\(form.name) is not glass with Reduce Transparency off")
+            #expect(form.fill == nil && !form.edge, "\(form.name) keeps an opaque shape with Reduce Transparency off")
+        }
+        #expect(frames[true] == frames[false], "the opaque shapes take the glass's frames")
+    }
+
+    /// Each glass control under `view`: a button with a glass bezel (glass while bordered) or a glass capsule (glass
+    /// while its content is unfilled), its fill, whether its edge shows, and its frame in `view`.
+    static func glassForms(in view: NSView) -> [(name: String, glass: Bool, fill: CGColor?, edge: Bool, frame: CGRect)] {
+        var found: [(name: String, glass: Bool, fill: CGColor?, edge: Bool, frame: CGRect)] = []
+        var pending: [NSView] = [view]
+        while let next = pending.popLast() {
+            pending += next.subviews
+            let shape: NSView
+            let glass: Bool
+            if let button = next as? NSButton, button.bezelStyle == .glass {
+                shape = button
+                glass = button.isBordered
+            } else if let capsule = next as? NSGlassEffectView, let content = capsule.contentView {
+                shape = content
+                glass = content.layer?.backgroundColor == nil
+            } else {
+                continue
+            }
+            let edge = shape.layer?.sublayers?.contains { $0 is InsideEdgeLayer && !$0.isHidden && ($0 as? CAShapeLayer)?.lineWidth == 1 } == true
+            let name = (next as? NSButton)?.toolTip ?? (next as? NSButton)?.title ?? String(describing: type(of: next))
+            found.append((name, glass, shape.layer?.backgroundColor, edge, next.convert(next.bounds, to: view)))
+        }
+        return found
+    }
+
     // MARK: Fixtures
 
     /// A cache file holding a two-frame GIF.
@@ -507,6 +571,9 @@ final class ScriptedViewerSource: MediaViewerSource {
 
     /// Whether the test's Reduce Motion is on.
     var reducesMotion = false
+
+    /// Whether the test's Reduce Transparency is on.
+    var reducesTransparency = false
 
     /// The test plays as the shipping app would; its players record and play nothing, so nothing reaches the speakers.
     var speakersAllowed: Bool {

@@ -133,6 +133,16 @@ package final class MediaViewerView: NSView {
     package var onCommand: (MediaViewerCommand) -> Void = { _ in }
     /// The place among the pictures, for VoiceOver: position and count.
     private var place: (Int, Int) = (1, 1)
+    /// Reduce Transparency, read on each picture shown: under `.reduced` every glass control is an opaque shape in
+    /// `floatingPillOpaque`'s dark value with a 1 pt `hairline` edge, the same frame and the same button (DESIGN.md
+    /// 2.9.9), since the controls sit over a picture or a video that moves.
+    package var transparency: TransparencySetting = .standard {
+        didSet {
+            if transparency != oldValue {
+                applyTransparency()
+            }
+        }
+    }
 
     /// A viewer with nothing shown.
     package init() {
@@ -367,6 +377,58 @@ package final class MediaViewerView: NSView {
         let retryWidth = max(96, retryButton.fittingSize.width + 24)
         retry.frame = CGRect(x: area.midX - retryWidth / 2, y: failureReason.frame.maxY + 14, width: retryWidth, height: Self.controlSide)
         retryButton.frame = retry.bounds
+        placeOpaqueShapes()
+    }
+
+    // MARK: Reduce Transparency (DESIGN.md 2.9.9)
+
+    /// The views that draw the controls' glass: the five glass buttons draw their own bezel; the two capsules' contents
+    /// cover their glass in the opaque form.
+    private var glassShapes: [NSView] {
+        [moreButton, closeButton, previousButton, nextButton, retryButton, actionsCapsule.contentView, zoomCapsule.contentView].compactMap { $0 }
+    }
+
+    /// The buttons whose bezel is glass, with the shape it takes.
+    private var glassButtons: [(KeyStopButton, NSControl.BorderShape)] {
+        [(moreButton, .circle), (closeButton, .circle), (previousButton, .circle), (nextButton, .circle), (retryButton, .capsule)]
+    }
+
+    /// Gives every glass control the form `transparency` asks for: the glass bezel, or none over an opaque shape.
+    private func applyTransparency() {
+        let reduced = transparency == .reduced
+        for (button, shape) in glassButtons {
+            button.isBordered = !reduced
+            if !reduced {
+                button.bezelStyle = .glass
+                button.borderShape = shape
+            }
+        }
+        for view in glassShapes {
+            view.wantsLayer = true
+            if reduced, view.layer?.sublayers?.contains(where: { $0 is InsideEdgeLayer }) != true {
+                view.layer?.addSublayer(InsideEdgeLayer())
+            }
+        }
+        needsLayout = true
+    }
+
+    /// The opaque shapes' fill and edge at their laid-out frames, in the viewer's own (dark) appearance; nothing on
+    /// glass.
+    private func placeOpaqueShapes() {
+        let appearance = DesignAppearance(effectiveAppearance)
+        let reduced = transparency == .reduced
+        let fill = FabricColor.resolved(.floatingPillOpaque, in: appearance).color.cgColor
+        let hairline = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+        for view in glassShapes {
+            guard let layer = view.layer else {
+                continue
+            }
+            let radius = min(view.bounds.width, view.bounds.height) / 2
+            layer.backgroundColor = reduced ? fill : nil
+            layer.cornerRadius = reduced ? radius : 0
+            let edge = layer.sublayers?.lazy.compactMap { $0 as? InsideEdgeLayer }.first
+            edge?.place(in: view.bounds, radius: radius, width: reduced ? 1 : 0, colour: hairline)
+        }
     }
 
     /// Where the picture shows in the viewer: its scaled size, centred in its area, clipped to it.

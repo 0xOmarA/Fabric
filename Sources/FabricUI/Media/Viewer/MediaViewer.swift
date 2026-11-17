@@ -32,6 +32,8 @@ package protocol MediaViewerSource: AnyObject {
     var speakersAllowed: Bool { get }
     /// Whether Reduce Motion is on, so an animated picture shows its first frame with Play (C71, as C42 inline).
     var reducesMotion: Bool { get }
+    /// Whether Reduce Transparency is on, so the glass controls take their opaque form (C71, DESIGN.md 2.9.9).
+    var reducesTransparency: Bool { get }
 }
 
 extension MediaViewerSource {
@@ -53,6 +55,11 @@ extension MediaViewerSource {
     /// The system's Reduce Motion setting now.
     package var reducesMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// The system's Reduce Transparency setting now.
+    package var reducesTransparency: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
     }
 }
 
@@ -311,6 +318,7 @@ package final class MediaViewer {
     private func showCurrent() {
         releasePlayer()
         let item = sequence.current
+        view.transparency = source?.reducesTransparency == true ? .reduced : .standard
         view.shareButton.isHidden = source?.shareItem(for: item) == nil
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,

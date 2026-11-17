@@ -7900,7 +7900,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   zoom capsule; region `media-viewer-retry`: Try Again. All regular glass on the dark backdrop, no tint, symbols in the
   label roles (2.9.7 rule 7). The header's text, the picture, the progress bar and the failure text are content, never
   glass. Reduce Transparency: each takes `floatingPillOpaque`'s dark value (#2A2D31) with a 1 pt `hairline`, as 2.9.9
-  says for floating controls. Increase Contrast: the system's.
+  says for floating controls, at the frame its glass had (`reduceTransparencyMakesEveryGlassControlOpaque`). Increase
+  Contrast: the system's.
 - Motion: the viewer fades in over `quick` (no zoom from the thumbnail) and out over `quick`; paging crossfades over
   `quick`; Reduce Motion keeps the fades. Zooming with the keys and the double click animates over `quick`, none
   under Reduce Motion.
