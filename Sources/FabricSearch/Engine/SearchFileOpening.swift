@@ -197,7 +197,12 @@ struct SearchFileKeys: Sendable {
 
     /// The recorded files and their keys; a first file is recorded when there is none.
     static func read(in txn: inout WriteTransaction) throws(StoreFailure) -> SearchFileKeys {
-        let current = try SearchFileGenerations.current(in: txn) ?? SearchFileGenerations.startNew(in: &txn)
+        let current: SearchFileIdentity
+        if let recorded = try SearchFileGenerations.current(in: txn) {
+            current = recorded
+        } else {
+            current = try SearchFileGenerations.startNew(in: &txn)
+        }
         var pending: SearchFileKey?
         if let identity = try SearchFileGenerations.pending(in: txn) {
             pending = SearchFileKey(identity: identity, key: try key(of: identity, in: txn))
