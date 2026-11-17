@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricCore
 import FabricPresentation
 import FabricProtocol
@@ -24,6 +25,8 @@ struct TimelineMediaInterestTests {
         private(set) var tokens: [TimelineRowID: MediaInterestToken] = [:]
         /// Where each interest's tile states go, by token.
         private(set) var deliveriesByToken: [MediaInterestToken: (MediaTileState) -> Void] = [:]
+        /// The priority of every subscription, in order.
+        private(set) var priorities: [RequestPriority] = []
         /// The URL of every plain picture subscribed, in order.
         private(set) var urls: [String] = []
         /// The number of the last token.
@@ -33,7 +36,7 @@ struct TimelineMediaInterestTests {
         init() {}
 
         /// Records a subscription.
-        func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
+        func subscribe(_ media: MediaItem, priority: RequestPriority, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
             last += 1
             let token = MediaInterestToken(value: last)
             let row = TimelineRowID.item(.event(media.header.event))
@@ -42,6 +45,7 @@ struct TimelineMediaInterestTests {
             deliveries[row] = deliver
             tokens[row] = token
             deliveriesByToken[token] = deliver
+            priorities.append(priority)
             if let url = media.media.url {
                 urls.append(url.rawValue)
             }
