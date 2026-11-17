@@ -198,9 +198,12 @@ package struct BackupRestoreJob: DeferredJob {
             switch error {
             case .rejected(.notFound, _): return .sessions([])
             case .rejected(.wrongRoomKeysVersion, _): return .wrongVersion
-            case .rejected: return .refused
-            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
+            case .rejected(.forbidden, _): return .refused
+            case .rejected, .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
                 .protocolViolation, .cancelled, .localFault:
+                // Only `M_FORBIDDEN` is final for the room (the audit's C-7: before, any refusal marked the room's
+                // restore failed for good); anything else fails the chunk, and the drain fetches the room again after
+                // its growing pause.
                 throw .classified(error.failureClass ?? .outcomeUnknown)
             }
         }
@@ -289,7 +292,7 @@ package struct RestoredSession: Sendable {
 private enum RoomFetch {
     /// The room's decrypted sessions.
     case sessions([RestoredSession])
-    /// The server refused for good.
+    /// The server refused for good (`M_FORBIDDEN`).
     case refused
     /// The version is no longer current.
     case wrongVersion
