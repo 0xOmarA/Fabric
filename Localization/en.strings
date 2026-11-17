@@ -4176,13 +4176,38 @@
 /* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
 "actionsMenuNotSeenYet" = "Not seen yet";
 
-/* The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08). */
-/* @args count:int */
-"actionsMenuSeenByMore" = "and %1$d more";
-
 /* VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08). */
 /* @args person:user, time:text */
 "actionsMenuSeenByPerson" = "%1$@, %2$@";
+
+/* The Seen by list's last row when more people read the message than the list names: it opens the Seen by sheet with everyone (owner R4, 2026-11-17). */
+/* @args count:int */
+"actionsMenuSeenByShowAll" = "Show All %1$d";
+
+/* The Seen by sheet's line under its title: a server keeps one read position per person, so the list says only that each read up to the message or later (owner R4, 2026-11-17). */
+"seenByReadUpToHereOrLater" = "Read up to this message or later.";
+
+/* A Seen by time when the person's read position is on this very message (owner R4, 2026-11-17). */
+/* @args time:text */
+"seenByAtTime" = "at %1$@";
+
+/* A Seen by time when the person's read position is on a later message: they had read this one by then (owner R4, 2026-11-17). */
+/* @args time:text */
+"seenByByTime" = "by %1$@";
+
+/* The Seen by sheet's count while it holds some of the readers, the numbers written with their separators (owner R4, 2026-11-17). */
+/* @args shown:text, total:text */
+"seenByShowing" = "Showing %1$@ of %2$@";
+
+/* The Seen by sheet's line when the store could not be read: the list may not be whole (owner R4 review, 2026-11-17). */
+"seenByCouldNotRead" = "This list couldn't be read.";
+
+/* The Seen by sheet's line when more people have read the message since it opened (owner R4 review, 2026-11-17). */
+/* @args count:int */
+"seenByNewSince" = "%1$d more since you opened this";
+
+/* The Seen by sheet's button that reads the list again with everyone who has read the message now (owner R4 review, 2026-11-17). */
+"seenByReload" = "Reload";
 
 /* Message action: reply. */
 "actionReply" = "Reply";
