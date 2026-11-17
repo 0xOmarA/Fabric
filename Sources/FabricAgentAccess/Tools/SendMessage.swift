@@ -50,12 +50,12 @@ enum SendMessage: CommandTool {
         /// The event the message became.
         let eventId: EventId
         /// A link to the message, the window's Copy Link's.
-        let link: PermalinkText
+        let link: PermalinkText?
 
         /// The shape.
         static let shape = ObjectShape(
             Outcome.init(conversation:eventId:link:), Field("conversation", \.conversation, doc: "The conversation."),
-            Field("event_id", \.eventId, doc: "The event the server accepted."), Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back."))
+            Field("event_id", \.eventId, doc: "The event the server accepted."), Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back. Absent when the message's or the conversation's ID is not well formed."))
     }
 
     /// The wire name.

@@ -22,7 +22,7 @@ struct FoundMessage: PageItem, ToolOutput, Hashable {
     /// The thread it belongs to.
     let threadRoot: EventId?
     /// Its permalink.
-    let link: PermalinkText
+    let link: PermalinkText?
     /// The words in it that matched.
     let matchedWords: [UntrustedText]
     /// The messages around it, when asked.
@@ -454,10 +454,18 @@ package struct PermalinkText: SchemaValue, Hashable {
         self.text = text
     }
 
-    /// `string`, `format: uri`.
+    /// `string`, `format: matrix-permalink`, with the labelled identifier's sentence (agent access 4.9): a link is made
+    /// only of identifiers a server or a person chose, so it is marked as they are, a data field a program passes on as
+    /// it is; it holds no text a person wrote, so it is not `UntrustedText`.
     package static var schema: JSONSchema {
-        JSONSchema(["type": "string", "format": "uri", "description": "A matrix.to link to the message."])
+        JSONSchema(["type": "string", "format": .string(format), "description": .string(description)])
     }
+
+    /// The format: a matrix.to link, by its own name so a program and the catalog's oracle read it as an identifier.
+    package static let format = "matrix-permalink"
+
+    /// The description: what it is, then the labelled identifier's sentence.
+    package static let description = "A matrix.to link built from Matrix identifiers. " + LabelledIdentifier.fixedDescription
 
     /// Decodes a string (the kit reads outputs back).
     package init(schemaJSON: JSONView) throws(SchemaFault) {
@@ -531,7 +539,7 @@ struct SearchMessagesPosition: TokenState, Hashable {
 enum SearchMessageItems {
     /// `message` with its text cut to `limit` grapheme clusters around the first place `word` occurs.
     static func item(
-        _ message: ConversationMessage, around word: UserText?, limit: Int, media issue: MediaIssue, link: PermalinkText
+        _ message: ConversationMessage, around word: UserText?, limit: Int, media issue: MediaIssue, link: PermalinkText?
     ) throws(ToolError) -> MessageItem {
         let cut = message.text.map { UntrustedText.excerpt($0, around: word, limit: limit) }
         let media = try message.media.map { attachment throws(ToolError) in try MediaFacts(attachment, of: message.id, issue: issue) }

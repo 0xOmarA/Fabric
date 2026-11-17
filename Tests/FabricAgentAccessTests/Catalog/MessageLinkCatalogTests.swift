@@ -6,9 +6,11 @@ import Testing
 /// Every message a program is given comes with its link (agent access 15; the owner's request of 2026-11-17: "give me a
 /// link to this message"): read from the production catalog itself, so a new tool, outcome or event kind is checked
 /// with no edit here. In every output schema, every command outcome and every event kind's payload, an object that
-/// names an event by `id` or `event_id` (format `matrix-event-id`) also holds `link`, a URI. The breach: only
-/// `search_messages` gave a link; `read_messages`, `list_conversations`, `wait_for_events` and the sends gave the bare
-/// event ID, which a person cannot open.
+/// names an event by `id` or `event_id` (format `matrix-event-id`) also holds `link`, of format `matrix-permalink` with
+/// the labelled identifier's sentence, since a link is built from identifiers a server chose (agent access 4.9). The
+/// breaches: only `search_messages` gave a link, and `read_messages`, `list_conversations`, `wait_for_events` and the
+/// sends gave the bare event ID, which a person cannot open; then the links were not marked as data, so a program could
+/// not tell a server's text in them from Fabric's.
 @Suite
 struct MessageLinkCatalogTests {
     /// The walk over the whole catalog finds no object that names an event without its link, and finds objects that
@@ -32,14 +34,14 @@ struct MessageLinkCatalogTests {
         }
 
         // Assert
-        #expect(missing.isEmpty, "objects that name an event without a link: \(missing)")
+        #expect(missing.isEmpty, "objects that name an event without a link marked as data: \(missing)")
         for place in ["read_messages", "list_conversations", "get_message", "send_message outcome", "message_person outcome", "event message", "event mention"] {
             #expect(linked.contains(place), "\(place) carries no link")
         }
     }
 
     /// Records each object under `schema` that holds an event ID as `id` or `event_id` without a `link` member of format
-    /// `uri`, and each place where one does.
+    /// `matrix-permalink` whose description carries the labelled identifier's sentence, and each place where one does.
     static func walk(_ schema: JSONValue, at place: String, missing: inout [String], linked: inout Set<String>) {
         switch schema {
         case .object(let object):
@@ -53,7 +55,9 @@ struct MessageLinkCatalogTests {
                     return member.key.rawValue
                 }
                 if !names.isEmpty {
-                    if case .object(let link)? = properties["link"].map(Self.leaf), link["format"] == .string("uri") {
+                    if case .object(let link)? = properties["link"].map(Self.leaf), link["format"] == .string("matrix-permalink"),
+                        case .string(let description)? = link["description"], description.contains(LabelledIdentifier.fixedDescription)
+                    {
                         linked.insert(place)
                     } else {
                         missing.append("\(place): \(names)")

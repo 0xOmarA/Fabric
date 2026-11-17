@@ -256,7 +256,7 @@ enum ReadMessages: QueryTool {
     }
 
     /// One message as the result shows it, with its `link`.
-    static func item(_ message: ConversationMessage, media issue: MediaIssue, link: PermalinkText) throws(ToolError) -> MessageItem {
+    static func item(_ message: ConversationMessage, media issue: MediaIssue, link: PermalinkText?) throws(ToolError) -> MessageItem {
         let cut = message.text.map { UntrustedText.cut($0, to: textCharacters) }
         let media = try message.media.map { attachment throws(ToolError) in try MediaFacts(attachment, of: message.id, issue: issue) }
         return MessageItem(
@@ -364,7 +364,7 @@ struct MessageItem: ToolOutput, Hashable {
     /// True when it arrived in clear in an encrypted conversation (`ClearArrival`); absent otherwise.
     let notEncrypted: Bool?
     /// A matrix.to link to the message, the window's Copy Link's.
-    let link: PermalinkText
+    let link: PermalinkText?
 
     /// The shape.
     static let shape = ObjectShape(
@@ -384,7 +384,7 @@ struct MessageItem: ToolOutput, Hashable {
             "decryption", \.decryption,
             doc: "pending or failed when the message cannot be read, unverified_device when it was sent from a device its owner has not verified; it then has no text."),
         Field("not_encrypted", \.notEncrypted, doc: "true when it arrived without encryption in a conversation that is encrypted: This message was sent without encryption."),
-        Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back."))
+        Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back. Absent when the message's or the conversation's ID is not well formed."))
 }
 
 /// A message's kind on the wire.

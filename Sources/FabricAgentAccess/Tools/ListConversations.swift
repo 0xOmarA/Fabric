@@ -85,7 +85,7 @@ enum ListConversations: PagedTool {
         let kind: ConversationKindValue = facts.isSpace ? .space : facts.direct ? .direct : .group
         var last: LastMessage?
         if preview, !facts.isSpace {
-            let link = facts.latestEvent.map { MessageLink.of($0, in: facts.room, via: via) }
+            let link = facts.latestEvent.flatMap { MessageLink.of($0, in: facts.room, via: via) }
             let sender = facts.latestSent?.sender
             let at = facts.latestSent?.at.milliseconds
             let unverified = facts.latestSent?.unverifiedDevice == true

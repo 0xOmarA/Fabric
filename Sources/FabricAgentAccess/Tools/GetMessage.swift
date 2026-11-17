@@ -159,7 +159,7 @@ enum GetMessage: QueryTool {
     /// encrypted one, whose key and decryption belong to the account's owner.
     ///
     /// In an encrypted conversation a clear event says `not_encrypted`, as `read_messages` says it of a held one.
-    static func item(_ event: TimelineEvent, link: PermalinkText, encryptedRoom: Bool) -> MessageItem {
+    static func item(_ event: TimelineEvent, link: PermalinkText?, encryptedRoom: Bool) -> MessageItem {
         let content = event.content.view
         let kind: MessageKindValueWire
         var decryption: DecryptionValue?

@@ -44,15 +44,20 @@ package struct MessageLinkServers: AgentReadable {
 }
 
 /// The link a tool gives beside a message's event ID (agent access 15): `Permalink.event`, the one writer of the links
-/// the window's Copy Link puts on the pasteboard, so `get_message` and the window both read it back.
+/// the window's Copy Link puts on the pasteboard, so `get_message` and the window both read it back. None for an event or
+/// room whose ID a server chose outside the identifier grammar (`LinkableIdentifier`): the field is then absent, as the
+/// window then offers no Copy Link.
 enum MessageLink {
-    /// The link to `event` in `room`, routed through `via`.
-    static func of(_ event: EventId, in room: RoomId, via: [ServerName]) -> PermalinkText {
-        PermalinkText(Permalink.event(event, in: room, via: via))
+    /// The link to `event` in `room`, routed through `via`; `nil` when either ID is not one a link may carry.
+    static func of(_ event: EventId, in room: RoomId, via: [ServerName]) -> PermalinkText? {
+        Permalink.event(event, in: room, via: via).map(PermalinkText.init)
     }
 
-    /// The link to `event` in `room`, its servers read through `account` (one store read).
-    static func of(_ event: EventId, in room: RoomId, account: AccountReads) async throws(ToolError) -> PermalinkText {
+    /// The link to `event` in `room`, its servers read through `account` (one store read); `nil` as above, with no read.
+    static func of(_ event: EventId, in room: RoomId, account: AccountReads) async throws(ToolError) -> PermalinkText? {
+        guard Permalink.linkable(event, in: room) else {
+            return nil
+        }
         let model = try await account.read(MessageLinkServers.self)
         let servers: [RoomId: [ServerName]]
         do throws(StoreFailure) {

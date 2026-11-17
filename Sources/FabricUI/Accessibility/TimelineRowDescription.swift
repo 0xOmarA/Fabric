@@ -245,6 +245,10 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let introPresence: PresenceMark?
     /// What the account has that could bring an unreadable message's key, which its row names (`UndecryptableText`).
     package let remedies: UndecryptableRemedies
+    /// The room the rows are in, whose ID a message's link carries: Copy Link is offered only when it and the row's event
+    /// ID are ones a link may carry (`Permalink.linkable`); nil where the rows' room is not known (lists that copy no
+    /// links), where the event ID alone decides.
+    package let linkedRoom: RoomId?
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
     /// not read unless `room` gives them, Forward…'s destinations not read unless `forwarding` gives them, in the main timeline unless `thread` says otherwise, with the day not known
@@ -254,8 +258,9 @@ nonisolated package struct TimelineRowContext: Equatable {
         locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, forwarding: ForwardReach = .unknown,
         thread: ThreadSelection = .main,
         today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
-        introPresence: PresenceMark? = nil, remedies: UndecryptableRemedies = .unknown
+        introPresence: PresenceMark? = nil, remedies: UndecryptableRemedies = .unknown, linkedRoom: RoomId? = nil
     ) {
+        self.linkedRoom = linkedRoom
         self.remedies = remedies
         self.intro = intro
         self.liveCall = liveCall
@@ -276,6 +281,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// destinations and timeline.
     package func offersSameActions(as other: TimelineRowContext) -> Bool {
         capabilities == other.capabilities && room == other.room && forwarding == other.forwarding && thread == other.thread
+            && linkedRoom == other.linkedRoom
     }
 
     /// The history request that concerns `gap`: the timeline's own for a gap inside the window, else the model's.
@@ -291,6 +297,7 @@ nonisolated package struct TimelineRowContext: Equatable {
             lhs.liveCall == rhs.liveCall,
             lhs.introPresence == rhs.introPresence,
             lhs.remedies == rhs.remedies,
+            lhs.linkedRoom == rhs.linkedRoom,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {
@@ -415,7 +422,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
 
     /// `available(for:capabilities:room:forwarding:thread:)` with the parts of `context`.
     package static func available(for item: TimelineItem, in context: TimelineRowContext) -> [TimelineRowAction] {
-        let actions = available(for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread)
+        let actions = available(
+            for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread,
+            linkedRoom: context.linkedRoom)
         guard case .undecryptable(_, let reason) = item.content, UndecryptableText.remedy(of: reason, remedies: context.remedies) == nil else {
             return actions
         }
@@ -431,12 +440,17 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// known, the items that open the composer stay, as the composer does (DESIGN 3.8.5). Reply in Thread follows
     /// `ThreadReplyRule` in the main timeline, withheld on an event that relates to another, and is absent from every row
     /// of a thread's view, where every message already belongs to the thread and Reply answers within it (3.8.5). Forward…
-    /// is left out once `forwarding` says no conversation qualifies (3.8.5), and offered while that is not known.
+    /// is left out once `forwarding` says no conversation qualifies (3.8.5), and offered while that is not known. Copy Link
+    /// is left out for an event, or a room (`linkedRoom`), whose ID a server chose outside the identifier grammar, which
+    /// has no link (`Permalink.linkable`; the owner's rule of 2026-11-17).
     package static func available(
         for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, forwarding: ForwardReach = .unknown,
-        thread: ThreadSelection = .main
+        thread: ThreadSelection = .main, linkedRoom: RoomId? = nil
     ) -> [TimelineRowAction] {
         everyAction(for: item).filter { action in
+            guard action != .copyLink || hasLink(item, in: linkedRoom) else {
+                return false
+            }
             guard action != .replyInThread || (thread == .main && threadReply(on: item, in: thread) != .withheld) else {
                 return false
             }
@@ -487,6 +501,14 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .forward, .pin, .unpin:
             .local
         }
+    }
+
+    /// Whether the row's event has a link: its event ID, and the room's when known, are ones a link may carry.
+    private static func hasLink(_ item: TimelineItem, in room: RoomId?) -> Bool {
+        guard case .item(.event(let event)) = item.id else {
+            return true
+        }
+        return LinkableIdentifier.accepts(event) && (room.map(LinkableIdentifier.accepts) ?? true)
     }
 
     /// The actions a row offers a full account: reply, react and threads on content one can answer; edit on own text

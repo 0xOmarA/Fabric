@@ -517,7 +517,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
-            introPresence: introPresence, remedies: undecryptableRemedies)
+            introPresence: introPresence, remedies: undecryptableRemedies, linkedRoom: model.key.room)
         guard let width = layoutWidth else {
             return
         }

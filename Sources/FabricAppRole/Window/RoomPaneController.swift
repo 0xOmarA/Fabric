@@ -620,8 +620,13 @@ extension RoomPaneController: TimelineActionHandling {
             guard let self else {
                 return
             }
+            // An event or room whose ID is outside the identifier grammar has no link: the row offers no Copy Link
+            // for it, and a stray action copies nothing rather than a link made of the server's bytes.
+            guard let link = Permalink.event(event, in: room, via: via) else {
+                return
+            }
             self.pasteboard.clearContents()
-            self.pasteboard.setString(Permalink.event(event, in: room, via: via), forType: .string)
+            self.pasteboard.setString(link, forType: .string)
         }
     }
 

@@ -5072,7 +5072,14 @@ link to it", and the link opens that message in Fabric.
   `send_message`, `message_person` and `rename_conversation` (the name event's link). The servers are read from the
   store (`MessageLinkServers`) only for conversations the call already shows. `MessageLinkCatalogTests` walks every
   output schema, command outcome and event payload of the catalog: an object that names an event by `id` or
-  `event_id` without a `link` fails it, so a new tool cannot return a bare event ID.
+  `event_id` without a `link` fails it, so a new tool cannot return a bare event ID. A link is built from identifiers
+  a server chose, so it is marked as they are (4.9): format `matrix-permalink` and the labelled identifier's sentence,
+  a data field a program passes on as it is; it holds no text a person wrote, so it is not `UntrustedText`, whose
+  generic case would require a person's marker to reach it. The walk requires the marking. An event or room
+  whose ID is outside the identifier grammar (a control character, a newline, whitespace, a non-ASCII scalar in an ID,
+  more than 255 bytes: `LinkableIdentifier` in FabricRichText) has no link: the field is absent, the window offers no
+  Copy Link for it, and the parser `get_message` uses reads no target from a link that names one
+  (`not_a_message_link`); `Permalink.event` and `MatrixLink.parse` hold the rule in one place for both.
 - **`get_message {link}`** (Read Only) reads the message a link names, with its conversation. The link is parsed by
   the window's parser (`MentionTarget.fromLink`, `MatrixLink`): a matrix.to link or a `matrix:` URI naming an event;
   anything else, a room alone included, is `not_a_message_link`. The conversation goes through the grant's resolver

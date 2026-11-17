@@ -185,6 +185,36 @@ struct GetMessageCompositionTests {
         #expect(held[member: "structuredContent"][member: "held"] == true, "\(held)")
     }
 
+    /// A message whose event ID a server chose outside the identifier grammar has no link (the owner's rule of
+    /// 2026-11-17; `LinkableIdentifier`): the server sends three messages, whose IDs hold a newline, a NUL and 300 bytes.
+    /// The one with the newline is held and read, with no `link`; the other two are refused as identifiers and never
+    /// held, so no link is made from them either; `$held` keeps its link. The breach: the event ID with a newline became
+    /// a link in every program's result, server-chosen bytes in a field a program follows.
+    @Test func malformedEventIDsGiveNoLink() async throws {
+        // Arrange
+        let world = try await Self.world(named: "get-message-malformed")
+        let ids = ["$line\nbreak", "$nul\u{0}byte", "$" + String(repeating: "a", count: 300)]
+        let timeline: [JSONValue] = ids.enumerated().map { Self.message($0.element, body: "malformed \($0.offset)", room: nil) }
+        try await world.world.syncs.answerNext(with: ["next_batch": "s3", "rooms": ["join": [JSONKey(Self.plain): ["timeline": ["events": .array(timeline), "limited": false]]]]])
+        try await world.world.settle()
+
+        // Act
+        let page = await world.connection.call(10, "read_messages", ##"{"conversation":"!plain:fabric.test","limit":10}"##)[member: "result"][member: "structuredContent"]
+        let fetched = await world.connection.call(11, "get_message", Self.arguments("https://matrix.to/#/%21plain%3Afabric.test/%24line%0Abreak"))[member: "result"]
+        await world.world.stop(world.serving)
+
+        // Assert
+        guard case .array(let messages) = page[member: "messages"] else {
+            Issue.record("no messages: \(page)")
+            return
+        }
+        let malformed = messages.filter { if case .string(let text) = $0[member: "text"] { text.hasPrefix("malformed") } else { false } }
+        #expect(malformed.map { $0[member: "text"] } == ["malformed 0"], "\(messages)")
+        #expect(malformed.allSatisfy { $0[member: "link"] == .null }, "\(malformed)")
+        #expect(messages.first { $0[member: "id"] == "$held" }?[member: "link"] != .null, "\(messages)")
+        #expect(Self.code(fetched) == "not_a_message_link", "\(fetched)")
+    }
+
     /// A composed world: Alice's plain room with `$held` and her encrypted room with `$hidden`, and a client approved
     /// Read Only with encrypted conversations left out.
     static func world(named name: String, encrypted: JSONValue = "excluded") async throws -> (world: CompositionWorld, serving: AccessServing, connection: InProcessClient) {
