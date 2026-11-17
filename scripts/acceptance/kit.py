@@ -312,6 +312,9 @@ class Instance:
         os.ftruncate(fd, 0)
         os.write(fd, f"pid {os.getpid()} in {REPO} since {stamp()}\n".encode())
         self._lock = fd
+        swept = sweep_orphan_agents(self.number)
+        if swept:
+            print(f"booted out the agent job(s) of instances no live runner holds: {', '.join(swept)}", flush=True)
         self.sweep()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.launchd = LaunchdRunner(self).start()
@@ -335,6 +338,9 @@ class Instance:
         if self.launchd is not None:
             self.launchd.stop()
             self.launchd = None
+        # The agent job never outlives the run, also when its folder is kept for a failed row (`--keep`): a kept job is
+        # keep-alive and runs on for days (instance 394's, from 2026-11-16 01:17 to 2026-11-17 10:29).
+        bootout(self.label)
         if not keep:
             self.sweep()
         if self._lock is not None:
@@ -653,6 +659,41 @@ def domain() -> str:
 
 def bootout(label: str) -> None:
     run(["/bin/launchctl", "bootout", f"{domain()}/{label}"], check=False)
+
+
+def loaded_labels() -> List[str]:
+    """The labels of every job launchd runs in the user's domain (`launchctl list`)."""
+    lines = run(["/bin/launchctl", "list"], check=False).stdout.splitlines()
+    return [line.split("\t")[-1].strip() for line in lines[1:] if line.strip()]
+
+
+def sweep_orphan_agents(own: int) -> List[str]:
+    """Boots out, by its launchd label only, the agent job of every other instance whose lock no live runner holds (a
+    runner that ended without its clean-up, or an older runner's `--keep`), and returns the labels it booted out. Only a
+    label that is exactly an instance's agent label (`INSTANCE_LABEL`, `app.fabric.acceptance.<n>.agent`) is ever
+    touched, never another job and never the owner's `app.fabric.mac` ones; no process is signalled by this runner
+    (launchd ends the job's process); an instance whose lock is held is left alone."""
+    booted: List[str] = []
+    for label in loaded_labels():
+        if not INSTANCE_LABEL.fullmatch(label):
+            continue
+        number = int(label.split(".")[3])
+        if number == own or not 1 <= number <= MAX_INSTANCE:
+            continue
+        fd = os.open(SCRATCH / f"{number}.lock", os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+            try:
+                bootout(label)
+                booted.append(label)
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+    return booted
 
 
 def job(label: str) -> Optional[Dict[str, str]]:
