@@ -26,6 +26,8 @@ package import FabricStore
 package enum E2EEModule: SchemaModule {
     /// `e2ee`.
     package static let id = SchemaModuleID.e2ee
+    /// Version 13: version 12 with `key_request.asks` and `key_request.asked_at` (how many times a request was asked again
+    /// and when it was last asked or first seen settled, homeserver time, so the ask-again pace survives a relaunch, EI 1.22).
     /// Version 12: version 11 with the sharing policy `allDevices` (code 4), `key_share_by_user` and `share_catch_up` (a
     /// refused device that qualifies later gets the sessions it was refused from the first index refused, EI 1.18).
     /// Version 11: version 10 with `withheld_notice.sender_nid` and `withheld_notice.via` (the to-device sender of a
@@ -42,11 +44,11 @@ package enum E2EEModule: SchemaModule {
     /// known yet, and the sessions an on-demand fetch already asked for); version 3 added
     /// `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added `held_signature_refusal` and
     /// `retired_salvage` (PLAN W12.5).
-    package static let currentVersion = SchemaVersion.twelfth
-    /// Every build that knows version 12 reads it (the account store is fenced: an older build fails `schemaTooNew`,
+    package static let currentVersion = SchemaVersion.thirteenth
+    /// Every build that knows version 13 reads it (the account store is fenced: an older build fails `schemaTooNew`,
     /// opens the store read-only and waits for a newer build, backbone 3.8).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 12 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
+    /// Every build that knows version 13 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
     /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `e2ee`, in section order.
@@ -55,6 +57,7 @@ package enum E2EEModule: SchemaModule {
         + E2EETables.requestsAndVerification + E2EETables.backupAndJournal + E2EETables.salvageAndHeldSignatures
         + E2EETables.sharingPolicy + E2EETables.heldBackupCopies + E2EETables.heldImportCopies + E2EETables.backupKeysMark
         + E2EETables.withheldShares + E2EETables.withheldShareReasons + E2EETables.retiredOutbound + E2EETables.shareCatchUp
+        + E2EETables.keyRequestAsks
     /// FabricAccount's `account`: EI reads and writes `identity_binding` (the custody watermark and gate, and
     /// `device_since` on the first sync batch that carries the server's time), so a store without it would fail there.
     package static let requires = [IdentityBindingStore.accountModule]
@@ -70,7 +73,9 @@ package enum E2EEModule: SchemaModule {
     /// rows deleted). Version 10 to 11: the withheld notices dropped (none recorded its sender) and their table rebuilt
     /// with `sender_nid` and `via`, and the events they labelled sent back to waiting for their key
     /// (`E2EETables.withheldNoticeFromSenderStep`). Version 11 to 12: the share index by user and the catch-up marks, created
-    /// empty (a device refused before the upgrade is caught up once a pass marks its user).
+    /// empty (a device refused before the upgrade is caught up once a pass marks its user). Version 12 to 13: the request's
+    /// two columns, added with 0 asks and no time; the timer stamps such a row at its first pass, so a request from before
+    /// the upgrade counts as asked at the first launch after it.
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: E2EETables.sharingPolicy, followUp: .schemaOnly),
@@ -83,6 +88,7 @@ package enum E2EEModule: SchemaModule {
         MigrationStep(from: .ninth, statements: E2EETables.retiredOutbound, followUp: .schemaOnly),
         MigrationStep(from: .tenth, statements: E2EETables.withheldNoticeFromSenderStep, followUp: .schemaOnly),
         MigrationStep(from: .eleventh, statements: E2EETables.shareCatchUp, followUp: .schemaOnly),
+        MigrationStep(from: .twelfth, statements: E2EETables.keyRequestAsks, followUp: .schemaOnly),
     ]
 }
 

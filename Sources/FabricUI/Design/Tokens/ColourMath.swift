@@ -116,6 +116,26 @@ nonisolated package struct SRGBValue: Sendable, Hashable {
         return OKLCHValue(lightness: lightness, chroma: chroma, hue: hue)
     }
 
+    /// The colour of `oklch` at `alpha`, its components clamped into sRGB: the inverse of `oklch`, for a colour moved
+    /// along OKLab lightness (a theme's nearest passing colour, DESIGN.md 2.7.6).
+    package init(oklch: OKLCHValue, alpha: CGFloat = 1) {
+        let radians = oklch.hue * .pi / 180
+        let a = oklch.chroma * cos(radians), bb = oklch.chroma * sin(radians)
+        let l = pow(oklch.lightness + 0.3963377774 * a + 0.2158037573 * bb, 3)
+        let m = pow(oklch.lightness - 0.1055613458 * a - 0.0638541728 * bb, 3)
+        let s = pow(oklch.lightness - 0.0894841775 * a - 1.2914855480 * bb, 3)
+        let r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
+        let g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
+        let b = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        self.init(red: Self.gamma(r), green: Self.gamma(g), blue: Self.gamma(b), alpha: alpha)
+    }
+
+    /// The sRGB transfer function, clamped to 0 to 1.
+    private static func gamma(_ linear: CGFloat) -> CGFloat {
+        let clamped = min(max(linear, 0), 1)
+        return clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * pow(clamped, 1 / 2.4) - 0.055
+    }
+
     /// The colour in CIELAB, D65.
     fileprivate var lab: LabValue {
         let r = Self.linear(red), g = Self.linear(green), b = Self.linear(blue)

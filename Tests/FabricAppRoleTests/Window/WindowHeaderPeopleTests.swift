@@ -124,7 +124,7 @@ struct WindowHeaderPeopleTests {
         await open.close()
 
         // Assert
-        #expect(before?.kind == .person(.defaultAvatar(userID: AppScene.alice.rawValue)))
+        #expect(before?.kind == .person(.defaultAvatar(userID: AppScene.alice)))
         #expect(before?.topic == nil)
         #expect(before?.kindPresence == nil)
         #expect(before?.members == nil)
@@ -270,7 +270,7 @@ struct WindowHeaderPeopleTests {
         let room2 = content(crowd, .notDirect, images: [picture: image])
 
         // Assert
-        #expect(named.kind == .person(.defaultAvatar(userID: alice.rawValue)))
+        #expect(named.kind == .person(.defaultAvatar(userID: alice)))
         #expect(named.kindPresence == .online)
         #expect(named.topic == nil)
         #expect(named.members == nil)
@@ -283,7 +283,7 @@ struct WindowHeaderPeopleTests {
         #expect(
             room2.members
                 == HeaderMembers(
-                    faces: [.photo(image), .defaultAvatar(userID: others[1].rawValue), .defaultAvatar(userID: others[2].rawValue)],
+                    faces: [.photo(image), .defaultAvatar(userID: others[1]), .defaultAvatar(userID: others[2])],
                     count: 4, asked: 2))
     }
 
@@ -317,7 +317,7 @@ struct WindowHeaderPeopleTests {
         // Assert
         #expect(group.kind == .privateRoom)
         #expect(group.members?.count == 3)
-        #expect(person.kind == .person(.defaultAvatar(userID: dave.rawValue)))
+        #expect(person.kind == .person(.defaultAvatar(userID: dave)))
         #expect(person.members == nil)
     }
 

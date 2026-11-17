@@ -17,8 +17,12 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct LateKeyCapabilityTests {
     /// Alice signs in on a new Mac while her phone and Bob talk; Bob's next message reaches the Mac without its key, and
-    /// the row says the key has not arrived yet, never Bob's words; once Bob's device sends the key, the same row shows
-    /// his words, and the message from before the Mac still says it predates it.
+    /// the row says the key was not received (the unverified Mac can ask no device, so nothing under way could bring it
+    /// and the row does not wait: the lead's decision of 2026-11-17), never Bob's words; once Bob's device sends the key
+    /// after the row turned, the same row shows
+    /// his words, and the message from before the Mac still says it predates it. The key's arrival changes that row only:
+    /// every other loaded row keeps its view and its configuration (owner 2026-11-17, rows drawn again), and the row
+    /// draws its words.
     @Test func aNewMacShowsWaitingForALateKeyThenTheMessage() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
@@ -49,13 +53,18 @@ struct LateKeyCapabilityTests {
             }
             let waitingLabel = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
             let beforeRow = try app.shownItem(before)?.content
+            let lateRow = try app.shownItem(event)?.id
+            let rowsBefore = try app.loadedRowViews()
             let released = try await bob.nio.peer.send(
                 "ext_sync_release_held",
                 ["session_ids": [.string(session)], "user_id": .string(alice.userID.rawValue), "device_id": .string(mac.rawValue)])
             try await app.settle("the late message readable") { (try? app.shownMessages().contains { $0.event == event }) == true }
+            let rowsAfter = try app.loadedRowViews()
+            let touched = rowsBefore.filter { id, was in id != lateRow && rowsAfter[id].map { $0 != was } == true }.map { "\($0.key)" }
+            let drawsWords = try !app.rowView(of: event, in: .conversation).textView.lineFrames.isEmpty
 
             // Assert
-            #expect(waitingLabel.contains("hasn't shared the key to this message yet"))
+            #expect(waitingLabel.contains("Unable to decrypt · Key not received"), "\(waitingLabel)")
             #expect(!waitingLabel.contains("After the Mac joined"))
             if case .undecryptable(_, let reason) = beforeRow {
                 #expect(reason == .sentBeforeThisDevice)
@@ -64,6 +73,9 @@ struct LateKeyCapabilityTests {
             }
             #expect(try released.decode(Int.self, at: "released") == 1)
             #expect(try app.shownMessages().first { $0.event == event }?.text == "After the Mac joined")
+            #expect(rowsBefore.count > 1)
+            #expect(touched.isEmpty, "rows made again or configured again by the key's arrival: \(touched)")
+            #expect(drawsWords)
         }
     }
 }

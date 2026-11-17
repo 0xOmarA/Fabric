@@ -26,6 +26,59 @@ nonisolated package struct TimelineItem: Sendable, Identifiable, Equatable {
     }
 }
 
+nonisolated extension TimelineItem {
+    /// The stored event the row shows, whatever its name: the event it is named by, or, for a row named by the
+    /// transaction this device sent it under (DC 12.6), the event its content shows; nil for a message still on its
+    /// way (an echo, which is no stored event, as before the naming) and for derived rows.
+    package var shownEvent: EventId? {
+        switch id {
+        case .item(.event(let event)): event
+        case .item(.outgoing): TimelineBuilder.header(of: content)?.event
+        case .item, .daySeparator, .readMarker, .collapsed: nil
+        }
+    }
+
+    /// Whether this is the row `row` names: its own name, or, when `row` names an event by its ID, the row that shows
+    /// that event under the transaction this device sent it under. Every search for a row by an event's ID goes
+    /// through here (`[TimelineItem].firstIndex(ofRow:)`), so a jump, a quote, a pin, the thread's root, a reaction, an
+    /// edit or a deletion finds an own message whatever its row is named.
+    package func answers(to row: TimelineRowID) -> Bool {
+        if id == row {
+            return true
+        }
+        guard case .item(.event(let wanted)) = row, case .item(.outgoing) = id else {
+            return false
+        }
+        return shownEvent == wanted
+    }
+}
+
+/// A list of rows found by a row's name, where an event's ID also finds the row that shows that event under its
+/// transaction's name (`TimelineItem.answers(to:)`).
+nonisolated extension Collection where Element == TimelineItem {
+    /// The position of the row `row` names (`TimelineItem.answers(to:)`): by its name first, then, for an event's ID,
+    /// the row that shows that event under its transaction's name.
+    package func firstIndex(ofRow row: TimelineRowID) -> Index? {
+        if let named = firstIndex(where: { $0.id == row }) {
+            return named
+        }
+        guard case .item(.event) = row else {
+            return nil
+        }
+        return firstIndex { $0.answers(to: row) }
+    }
+
+    /// The row `row` names (`firstIndex(ofRow:)`).
+    package func row(_ row: TimelineRowID) -> Element? {
+        firstIndex(ofRow: row).map { self[$0] }
+    }
+
+    /// Whether a row of the list is the one `row` names (`firstIndex(ofRow:)`).
+    package func contains(row: TimelineRowID) -> Bool {
+        firstIndex(ofRow: row) != nil
+    }
+}
+
 /// The identity of a timeline row: DC's item identity, or one of the rows presentation derives.
 nonisolated package enum TimelineRowID: Sendable, Hashable {
     /// A stored event, an outgoing item, a gap or a boundary (DC's identities).
@@ -118,7 +171,8 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
 }
 
 /// An outgoing item as its echo row shows it (DC 7.7, 12.3): it keeps its transaction identity from the user's
-/// action until its placed event replaces it.
+/// action, and the row of its placed event takes that identity too (`SourceEvent.rowName`, DC 12.6), so the message
+/// is one row from the moment it is sent.
 nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// The item's identity for life.
     package let transaction: TransactionId
