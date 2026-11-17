@@ -2916,8 +2916,8 @@
 /* Timeline row of an encrypted message that cannot be decrypted. */
 "timelineUndecryptable" = "Unable to decrypt this message";
 
-/* Why? popover of an encrypted message whose key the sender's device has not shared with this Mac, after the wait for it ended. */
-"timelineUndecryptableKeyNotReceived" = "The sender's device hasn't shared this message's key with this Mac. If one of your devices or the sender's sends it later, the message appears here.";
+/* Why? popover of an encrypted message whose key has not reached this Mac once nothing under way could bring it: worded so it blames nobody, since a Mac with no other device to ask reaches it at once. */
+"timelineUndecryptableKeyNotReceived" = "This Mac hasn't received this message's key. If the sender's device or one of your devices sends it later, the message appears here.";
 
 /* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
 "timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
