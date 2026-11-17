@@ -46,6 +46,7 @@ struct WronglyListedDeviceIntegrationTests {
             let sent = try await device.withEngine { engine in
                 try await SendDriver(device: device, engine: engine).send(try .text("for every device"), to: room).sent()
             }
+            try await laptop.syncOnce()
             let readAtLaptop = try await laptop.waitForMessage(body: "for every device")
             try await phone.syncOnce()
             let toPhone = phone.peer.events(named: "to_device").compactMap { event in
