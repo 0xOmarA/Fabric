@@ -38,6 +38,80 @@ struct SearchFileAttachedTests {
         }
     }
 
+    /// Every object of `schema` on `connection` as "type name", sorted.
+    private static func objects(of schema: String, on connection: SQLiteConnection) throws -> [String] {
+        let select = try connection.prepareUncached("SELECT type, name FROM \(schema).sqlite_schema ORDER BY type, name")
+        var objects: [String] = []
+        while try select.step() == .row {
+            guard case .text(let type) = select.column(at: 0), case .text(let name) = select.column(at: 1) else {
+                continue
+            }
+            objects.append(type + " " + name)
+        }
+        return objects
+    }
+
+    /// One pragma's value on `connection`.
+    private static func pragma(_ name: String, on connection: SQLiteConnection) throws -> SQLiteValue {
+        let select = try connection.prepareUncached("PRAGMA \(name)")
+        _ = try select.step()
+        return select.column(at: 0)
+    }
+
+    /// A copy of a fresh account store under another name, which the scratch grant may write.
+    private static func accountCopy() throws -> URL {
+        let fixture = try StoreFixture.fresh()
+        let original = fixture.store.paths.store
+        let storeFile = original.deletingLastPathComponent().appending(path: "account-copy.sqlite")
+        for suffix in ["", "-wal"] where FileManager.default.fileExists(atPath: original.path(percentEncoded: false) + suffix) {
+            try FileManager.default.copyItem(
+                atPath: original.path(percentEncoded: false) + suffix, toPath: storeFile.path(percentEncoded: false) + suffix)
+        }
+        return storeFile
+    }
+
+    /// The search file created through its attachment to an account store's writer, as the file layer creates it,
+    /// with `attachedCreationSettings` and `attachedCreation`: the account store keeps exactly its own objects, its
+    /// log and its `auto_vacuum`, and the search file gets the same objects and settings as one created as a main
+    /// database. Fails if any creation statement or setting were left unqualified (a search table in the account
+    /// store, or the store's log switched off WAL), or if the qualified lists created another schema.
+    @Test func creationThroughTheAttachmentStaysInTheSearchFile() throws {
+        // Arrange
+        let storeFile = try Self.accountCopy()
+        let folder = storeFile.deletingLastPathComponent()
+        let reference = folder.appending(path: "reference-search.sqlite")
+        try Self.createSearchFile(at: reference)
+        let searchFile = folder.appending(path: "search.sqlite")
+        let writer = try ConnectionOpener(kind: .accountStore, profile: .host).open(storeFile, as: .writer(.scratch))
+        try writer.registerFabricText()
+        let storeObjects = try Self.objects(of: "main", on: writer)
+        let storeVacuum = try Self.pragma("main.auto_vacuum", on: writer)
+        let quoted = searchFile.path(percentEncoded: false).replacing("'", with: "''")
+        try writer.execute("ATTACH DATABASE '\(quoted)' AS search")
+
+        // Act
+        for setting in SearchFileModule.attachedCreationSettings {
+            try writer.execute(setting)
+        }
+        for statement in SearchFileModule.attachedCreation {
+            try writer.execute(statement)
+        }
+        let storeAfter = try Self.objects(of: "main", on: writer)
+        let searchObjects = try Self.objects(of: "search", on: writer)
+        let settings = try ["main.journal_mode", "main.auto_vacuum", "search.journal_mode", "search.auto_vacuum", "search.page_size"]
+            .map { try Self.pragma($0, on: writer) }
+        writer.close()
+        let referenceConnection = try SQLiteConnection(path: reference.path(percentEncoded: false), mode: .existingOnly)
+        let referenceObjects = try Self.objects(of: "main", on: referenceConnection)
+        referenceConnection.close()
+
+        // Assert
+        #expect(storeAfter == storeObjects)
+        #expect(settings == [.text("wal"), storeVacuum, .text("wal"), .integer(2), .integer(4096)])
+        #expect(searchObjects == referenceObjects)
+        #expect(!searchObjects.isEmpty)
+    }
+
     /// The size of the file at `url`, 0 when it does not exist.
     private static func size(_ url: URL) -> Int64 {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))

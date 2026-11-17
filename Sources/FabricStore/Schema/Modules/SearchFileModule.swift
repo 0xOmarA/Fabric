@@ -122,6 +122,30 @@ package enum SearchFileModule: SchemaModule {
 
     /// The schema name the search file is attached under.
     package static let schemaName = "search"
+
+    /// `creationSettings` for a connection that has the new file attached as `schemaName` (a store connection, as the
+    /// file layer's attachment creates it): each pragma names the schema. Unqualified, `journal_mode` would switch
+    /// every database of the connection, the account store's own log included, and `page_size` and `auto_vacuum`
+    /// would go to the store and not to the file.
+    package static var attachedCreationSettings: [String] {
+        creationSettings.map { qualified($0, after: ["PRAGMA "]) }
+    }
+
+    /// `creation` for a connection that has the new file attached as `schemaName`: each table and index names the
+    /// schema, so none can be created in the account store. `SearchFileAttachedTests` fails if a statement is left
+    /// unqualified.
+    package static var attachedCreation: [String] {
+        creation.map { qualified("\($0)", after: ["CREATE VIRTUAL TABLE ", "CREATE TABLE ", "CREATE UNIQUE INDEX ", "CREATE INDEX "]) }
+    }
+
+    /// `statement` with `schemaName.` after the first of `heads` it begins with; unchanged when it begins with none,
+    /// which the creation test refuses.
+    private static func qualified(_ statement: String, after heads: [String]) -> String {
+        guard let head = heads.first(where: statement.hasPrefix) else {
+            return statement
+        }
+        return head + schemaName + "." + statement.dropFirst(head.count)
+    }
 }
 
 extension SchemaModuleID {
