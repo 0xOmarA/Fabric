@@ -1338,6 +1338,8 @@ package struct SessionServices {
     package let typing: TypingAnnouncer?
     /// Whether the window offers the activity line choices (`InterfaceParts.activityLinesOffered`).
     package let activityLinesOffered: Bool
+    /// The window cap of a test copy (`InterfaceParts.storedRowCap`); nil keeps the shipped cap.
+    package let storedRowCap: Int?
 
     /// Parts from their values.
     package init(
@@ -1347,8 +1349,9 @@ package struct SessionServices {
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
-        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false
+        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil
     ) {
+        self.storedRowCap = storedRowCap
         self.activityLinesOffered = activityLinesOffered
         self.scheduler = scheduler
         self.timeline = timeline
@@ -1386,7 +1389,7 @@ package struct SessionServices {
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads,
-            clock: echoClock, forwarding: forwarding)
+            clock: echoClock, forwarding: forwarding, storedRowCap: storedRowCap ?? TimelineRows.storedCap)
     }
 }
 

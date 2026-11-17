@@ -112,7 +112,8 @@ final class TimelineWindow {
     }
 
     /// A timeline model of `room` (its main timeline, or the thread `thread` names) over the store, reading at this
-    /// window's frames, opened at `anchor`, its joins and leaves shown as `churn`.
+    /// window's frames, opened at `anchor`, its joins and leaves shown as `churn`, its window capped at `storedRowCap`
+    /// through the context, as a test copy's `FABRIC_SUITE_WINDOW_CAP` reaches the app's.
     func model(
         of room: RoomId, thread: ThreadSelection = .main, warm: WarmTimelines = WarmTimelines(), anchor: TimelineAnchor = .liveEnd,
         echoes: any EchoSource = ListsNoEchoes(), clock: any EchoClock = SystemEchoClock(), churn: TimelineChurn = .folded,
@@ -124,8 +125,8 @@ final class TimelineWindow {
             account: ListsStore.account, ownUser: ListsStore.me, ownDevice: try! DeviceId("LISTS"), reader: reader, feed: store.feed,
             scheduler: scheduler,
             pagination: pagination, events: ListsNoFetches(), retryClock: time.timeSource.continuous, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
-            formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock)
-        return TimelineModel(context: context, room: room, thread: thread, anchor: anchor, churn: churn, storedRowCap: storedRowCap)
+            formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock, storedRowCap: storedRowCap)
+        return TimelineModel(context: context, room: room, thread: thread, anchor: anchor, churn: churn)
     }
 
     /// Shows `room`'s timeline and runs frames until its rows are on the table.
