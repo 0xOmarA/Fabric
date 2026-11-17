@@ -69,6 +69,20 @@ extension CapabilityApp {
         await act { button.performClick(nil) }
     }
 
+    /// The conversation's loaded row views by their rows' names, each with its view's identity and how many times it was
+    /// configured: what a test compares across an update to tell a row kept from a row made again.
+    func loadedRowViews() throws -> [TimelineRowID: LoadedRowView] {
+        let timeline = try window.timeline
+        var views: [TimelineRowID: LoadedRowView] = [:]
+        timeline.table.enumerateAvailableRowViews { view, _ in
+            guard let row = view as? TimelineRowView, let id = row.item?.id else {
+                return
+            }
+            views[id] = LoadedRowView(view: ObjectIdentifier(row), configurations: row.configurationCount)
+        }
+        return views
+    }
+
     /// The row view the table draws for `event` in `place`.
     func rowView(of event: EventId, in place: ShownTimeline) throws -> TimelineRowView {
         let timeline = try place == .conversation ? window.timeline : window.threadCard.timeline
@@ -149,4 +163,12 @@ enum MessageActionFailure: Error, CustomStringConvertible {
         case .noThreadComposer: "the thread card shows no composer"
         }
     }
+}
+
+/// A loaded row view as `CapabilityApp.loadedRowViews()` reads it.
+struct LoadedRowView: Equatable {
+    /// The view's identity.
+    let view: ObjectIdentifier
+    /// How many times it was configured.
+    let configurations: Int
 }
