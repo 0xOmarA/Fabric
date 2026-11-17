@@ -191,11 +191,16 @@ struct ImageLoadingCauseTests {
     /// "IMG_0042.png", one named "harbour.png" keeps its name, and a text file keeps "notes.txt". Closing it deletes it and
     /// its folder. Before, the file was the cache's or a temporary one named by a digest or at random with no extension,
     /// which the system takes for unknown data: the question-mark document the owner saw.
-    @Test(arguments: RoomKind.allCases, [OpenedName.untyped, .typed, .notAPicture])
+    @Test(arguments: RoomKind.allCases, OpenedName.allCases)
     func anOpenedFileIsTheWholeFileNamedWithItsType(room: RoomKind, name: OpenedName) async throws {
         // Arrange
         let rig = try ImageLoadingRig(named: "opened-\(room)-\(name)")
-        let bytes = name == .notAPicture ? Data("notes of the meeting".utf8) : ImageLoadingRig.png(width: 32, height: 24)
+        let bytes: Data =
+            switch name {
+            case .notAPicture: Data("notes of the meeting".utf8)
+            case .documentWithAMeaninglessExtension: Data("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n".utf8)
+            case .untyped, .typed: ImageLoadingRig.png(width: 32, height: 24)
+            }
         let media: MediaMessage
         switch room {
         case .unencrypted:
@@ -215,10 +220,12 @@ struct ImageLoadingCauseTests {
         let file = try await opening.value
         let url = try #require(file.url)
         let contents = try Data(contentsOf: url)
+        let title = file.title
         file.close()
 
         // Assert
         #expect(url.lastPathComponent == name.opened, "handed a file named \(url.lastPathComponent)")
+        #expect(title == name.opened, "the window showing it is titled \(title)")
         #expect(contents == bytes)
         #expect(!FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path(percentEncoded: false)))
         try await rig.end()
@@ -232,6 +239,8 @@ struct ImageLoadingCauseTests {
         case typed
         /// A text file.
         case notAPicture
+        /// A PDF sent as "report.dat".
+        case documentWithAMeaninglessExtension
 
         /// The name sent.
         var sent: String {
@@ -239,6 +248,7 @@ struct ImageLoadingCauseTests {
             case .untyped: "IMG_0042"
             case .typed: "harbour.png"
             case .notAPicture: "notes.txt"
+            case .documentWithAMeaninglessExtension: "report.dat"
             }
         }
 
@@ -248,6 +258,7 @@ struct ImageLoadingCauseTests {
             case .untyped: "IMG_0042.png"
             case .typed: "harbour.png"
             case .notAPicture: "notes.txt"
+            case .documentWithAMeaninglessExtension: "report.pdf"
             }
         }
 

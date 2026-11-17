@@ -26,7 +26,7 @@ extension MainWindowController {
         }
         let opener = session.mediaOpener
         let ui = session.ui
-        parts.chooser.chooseExportDestination(suggestedName: entry.saveName, on: window) { [weak self, weak ui] destination in
+        parts.chooser.chooseExportDestination(suggestedName: entry.suggestedSaveName, on: window) { [weak self, weak ui] destination in
             guard let destination, let ui else {
                 return
             }
