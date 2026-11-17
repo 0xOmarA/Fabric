@@ -1,0 +1,98 @@
+import AppKit
+@testable import FabricPlatform
+import FabricUI
+import Foundation
+import Testing
+
+/// The in-app driver's read of drawn pictures (`pictures`), which the real-app row K15 reads to judge that one person's
+/// generated picture has one colour in every place: a person's generated picture reads its owner and the colour of its
+/// square at any size; another person's reads another colour; a conversation's monogram reads as one; a photo names no
+/// owner. The tests read their own window (other suites of the target show windows at the same time) and ask the
+/// command once for its wiring.
+@MainActor
+@Suite(.serialized)
+struct SuitePicturesTests {
+    /// A window holding `views` side by side.
+    static func window(_ views: [NSView]) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+        var x: CGFloat = 10
+        for view in views {
+            view.frame.origin = CGPoint(x: x, y: 10)
+            window.contentView?.addSubview(view)
+            x += view.frame.width + 10
+        }
+        window.contentView?.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    /// Two user IDs whose generated pictures have different colours.
+    static func twoPeople() -> (String, String) {
+        let first = "@ava:example.org"
+        let other = (0..<200).lazy.map { "@person\($0):example.org" }.first {
+            DefaultAvatarPalette.pair(for: $0).background != DefaultAvatarPalette.pair(for: first).background
+        }
+        return (first, other ?? "@bo:example.org")
+    }
+
+    /// The sRGB components of `value`, to compare with a read.
+    static func components(_ value: SRGBValue) -> [Double] {
+        [Double(value.red), Double(value.green), Double(value.blue)]
+    }
+
+    /// Whether two colours read alike, within rounding.
+    static func alike(_ a: [Double], _ b: [Double]) -> Bool {
+        a.count >= 3 && b.count >= 3 && zip(a.prefix(3), b.prefix(3)).allSatisfy { abs($0 - $1) < 0.02 }
+    }
+
+    /// One person's generated picture at 20 pt in a list and at 36 pt on a card reads the colour of that person's square
+    /// both times; another person's reads its own square's colour; a conversation's monogram reads as a monogram.
+    @Test func aPersonsGeneratedPictureReadsOneColourAtEverySizeAndAnotherPersonsAnother() throws {
+        // Arrange
+        let (ava, other) = Self.twoPeople()
+        let small = AvatarView(side: 20, surface: .listPane)
+        small.show(.defaultAvatar(userID: ava))
+        let large = AvatarView(side: 36, surface: .card)
+        large.show(.defaultAvatar(userID: ava))
+        let theirs = AvatarView(side: 36, surface: .card)
+        theirs.show(.defaultAvatar(userID: other))
+        let room = AvatarView(side: 36, surface: .card)
+        room.show(.roomMonogram(roomID: "!plans:example.org", name: "Plans"))
+        let window = Self.window([small, large, theirs, room])
+
+        // Act
+        let read = SuitePictures.pictures(in: [window])
+        let answered = SuiteDriverCommands.answer(["pictures", "\(ProcessInfo.processInfo.processIdentifier)"], pid: ProcessInfo.processInfo.processIdentifier) {
+            NSApplication.shared
+        }.answer
+
+        // Assert
+        let avas = read.filter { ($0["owner"] as? String) == ava }
+        let colours = avas.compactMap { $0["colour"] as? [Double] }
+        let expected = Self.components(DefaultAvatarPalette.pair(for: ava).background)
+        #expect(avas.count == 2 && avas.allSatisfy { ($0["kind"] as? String) == "generated" }, "read \(read)")
+        #expect(colours.count == 2 && colours.allSatisfy { Self.alike($0, expected) }, "ava's pictures read \(colours), her square is \(expected)")
+        let otherColour = read.first { ($0["owner"] as? String) == other }?["colour"] as? [Double] ?? []
+        #expect(!Self.alike(otherColour, expected) && Self.alike(otherColour, Self.components(DefaultAvatarPalette.pair(for: other).background)))
+        #expect(read.contains { ($0["owner"] as? String) == "!plans:example.org" && ($0["kind"] as? String) == "monogram" })
+        #expect(answered.status == 0)
+    }
+
+    /// A photo reads as a photo and names nobody.
+    @Test func aPhotoNamesNoOwner() throws {
+        // Arrange
+        let image = try #require(NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            NSColor.systemPink.setFill()
+            rect.fill()
+            return true
+        }.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let photo = AvatarView(side: 36, surface: .card)
+        photo.show(.photo(image))
+        let window = Self.window([photo])
+
+        // Act
+        let read = SuitePictures.pictures(in: [window])
+
+        // Assert
+        #expect(read.count == 1 && (read.first?["kind"] as? String) == "photo" && (read.first?["owner"] as? String) == "", "read \(read)")
+    }
+}

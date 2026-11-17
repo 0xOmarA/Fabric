@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricPlatform
 internal import FabricCore
 internal import FabricStrings
 
@@ -718,5 +719,18 @@ package final class DetailsHeaderIconButton: KeyStopButton, PointerHoverable {
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = ContentButtonLook.fill(of: .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
         CATransaction.commit()
+    }
+}
+
+/// What the in-app driver reads of the profile's photo as drawn (`SuitePictures`): whose picture it is and what it
+/// draws, read from the photo's own layer.
+extension ProfileBodyView: SuiteDrawnPicture {
+    /// The profile's photo as the driver names it.
+    package var suitePicture: SuitePictureState? {
+        switch content.photo {
+        case .photo: SuitePictureState(owner: "", kind: "photo", view: photo)
+        case .defaultAvatar(let userID): SuitePictureState(owner: userID, kind: "generated", view: photo)
+        case .roomMonogram(let roomID, _): SuitePictureState(owner: roomID, kind: "monogram", view: photo)
+        }
     }
 }

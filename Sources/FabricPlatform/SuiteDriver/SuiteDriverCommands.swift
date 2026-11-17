@@ -18,7 +18,8 @@ internal import Foundation
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
 /// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, and each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box |
 /// | `drop <pid> <query> <x,y\|middle> <file>...` | in-app only: a drop of the files (absolute paths of regular files) at a point of the element (its middle, or x,y from its top left), handed to the view AppKit would hand a drag from Finder there, through the same dragging-destination calls with a stand-in dragging info on a pasteboard of the drop's own (`SuiteDrop`): one JSON line with the window, the destination and each call's answer; no drag session, never the general or the drag pasteboard |
-/// | `rows <pid>` | in-app only: every row the windows draw now that a view stands for (`SuiteRows`, the timeline's messages): one JSON line each with its row view's identity and configure count, label, cell kind, whether it draws text, its frame in its window and whether its list shows it; then one line per table with how many of its loaded row views are off their rows' rectangles and by how much at most (no "label" key) |
+/// | `rows <pid>` | in-app only: every row the windows draw now that a view stands for (`SuiteRows`, the timeline's messages): one JSON line each with its row view's identity and configure count, label, cell kind, whether it draws text, its frame in its window, whether its list shows it, and the lines and marks it draws with their frames in the window; then one line per table with how many of its loaded row views are off their rows' rectangles and by how much at most (no "label" key) |
+/// | `pictures <pid>` | in-app only: every person's or conversation's picture the windows draw now (`SuitePictures`): one JSON line each with whose it is (owner), whether it is a photo, a generated picture or a monogram, its frame in its window, the list it is in and its nearest labelled place, and its colour at one point, from a render of its own layers in the app, never from the screen |
 /// | `rows-record <pid> start\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`; `stop` answers one JSON line per tick (number, seconds since the start, rows) and stops; a recording ends by itself after a minute |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
@@ -113,6 +114,10 @@ package enum SuiteDriverCommands {
             let windows = application.windows
             /// The rows' lines, then one placement line a table.
             let lines = SuiteRows.rows(in: windows) + SuiteRows.placements(in: windows)
+            return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
+        case "pictures":
+            /// Every picture the windows draw now, one line each.
+            let lines = SuitePictures.pictures(in: application.windows)
             return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
         case "rows-record":
             return Outcome(answer: SuiteRows.record(rest.first) { NSApplication.shared.windows }, then: nil)
