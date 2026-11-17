@@ -9,10 +9,6 @@ internal import SwiftUI
 nonisolated package enum SessionsCopy {
     /// Title of the section.
     package static let title = "Devices"
-    /// Marks the session this app runs as.
-    package static let thisSession = "This Mac"
-    /// Shown for a session without a name.
-    package static let unnamed = "Unnamed session"
     /// The rename button.
     package static let rename = "Rename…"
     /// The save button of a rename.
@@ -96,9 +92,6 @@ struct SessionsView: View {
     @State private var renaming: DeviceId?
     /// The name being typed.
     @State private var newName = ""
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
-
     /// The tab.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -136,7 +129,7 @@ struct SessionsView: View {
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(chosen, in: ids)
-        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: Self.textInset) { id in
+        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: DeviceListCard.separatorInset) { id in
             if let session = sessions.first(where: { $0.id.rawValue == id }) {
                 row(session, chosen: session.id == current)
             }
@@ -153,32 +146,26 @@ struct SessionsView: View {
         .accessibilityLabel(SessionsCopy.title)
     }
 
-    /// Where a device's name starts in the card: the card's row inset, the 28 pt tile and its 10 pt gap.
-    static let textInset: CGFloat = PrefsListCard<EmptyView>.rowInset + 28 + 10
-
-    /// One device: its tile, its name over "This Mac" or its ID, the chosen row filled, the row under the pointer in
-    /// `rowHover` with the pointing hand (`PrefsCardRow`).
+    /// One device as 3.14.13 draws it (`DeviceRowLabel`): its tile, its name over "This Mac" or when it was last seen,
+    /// and the seal for a device the account cross-signed, in a row of 52 pt; the chosen row filled, the row under the
+    /// pointer in `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(nsImage: FabricSymbol.image(SymbolUse(session.isCurrent ? .laptopcomputer : .laptopcomputerAndIphone, 18)) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).frame(width: 28, height: 28).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                if renaming == session.id {
-                    PrefsTextField(
-                        label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $newName, submit: { commitRename(session.id) },
-                        exit: { renaming = nil }
-                    )
-                    .prefsField(focused: true)
-                } else {
-                    PrefsText(session.name?.revealForDisplay() ?? SessionsCopy.unnamed, role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
-                }
-                PrefsText(caption(of: session), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(minHeight: 44)
+        let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
+        let editor: AnyView? =
+            renaming == session.id
+            ? AnyView(
+                PrefsTextField(
+                    label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $newName, submit: { commitRename(session.id) },
+                    exit: { renaming = nil }
+                )
+                .prefsField(focused: true))
+            : nil
+        return DeviceRowLabel(content, editor: editor)
+        .frame(minHeight: DeviceListCard.rowHeight)
         .prefsCardRow(chosen: isChosen)
         .onTapGesture { chosen = session.id }
+        .accessibilityElement(children: renaming == session.id ? .contain : .combine)
+        .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
         .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
         .accessibilityAction { chosen = session.id }
     }
@@ -215,17 +202,6 @@ struct SessionsView: View {
             Button(SessionsCopy.signOut) {}.buttonStyle(PrefsButtonStyle()).fixedSize().disabled(true).accessibilityLabel(SessionsCopy.signOut)
         case .unavailable:
             EmptyView()
-        }
-    }
-
-    /// "This Mac", the device's ID, or the old session's note.
-    private func caption(of session: DeviceSession) -> String {
-        if session.isCurrent {
-            return SessionsCopy.thisSession
-        }
-        switch session.origin {
-        case .listed: return session.id.rawValue
-        case .oldSessionOfThisMac: return "\(session.id.rawValue) · \(SessionsCopy.oldSession)"
         }
     }
 

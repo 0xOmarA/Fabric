@@ -288,7 +288,7 @@ struct RestrictionSurfaceCompositionTests {
                 facts: StoredPolicyFacts(readers: surface.readers, access: surface.account.access)))
         return DeviceSessions(
             device: device, sender: process.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
-            restrictions: surface.owner, permissions: open.session.settings.serverPermissions, reads: reads)
+            restrictions: surface.owner, permissions: open.session.settings.serverPermissions, reads: reads, readers: surface.readers)
     }
 
     /// The spec's lock with `reason`.

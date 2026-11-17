@@ -430,6 +430,28 @@ struct SessionsAndLogExportTests {
         #expect(unreadModel.state.notice == .renamed)
     }
 
+    /// A rename keeps the device's seal (3.14.13): the row read back shows the new name and is still verified.
+    @Test func renameKeepsTheSeal() async throws {
+        // Arrange
+        let sessions = Self.sessions.map { $0.verified(true) }
+        let manager = ScriptedDeviceManager(listing: .listed(sessions), reading: .read(name: UserText("Ada's Phone"), lastSeen: nil))
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+
+        // Act
+        model.rename(sessions[1].id, to: "Phone")
+        await model.settled()
+
+        // Assert
+        guard case .listed(let shown) = model.state.listing else {
+            Issue.record("the list was not shown")
+            return
+        }
+        #expect(shown[1].name == UserText("Ada's Phone"))
+        #expect(shown[1].isVerified)
+    }
+
     /// The list offers an old session of this Mac the server no longer lists, beside an ordinary one. Signing the old one out
     /// answers the offer `removed` once the sign-out succeeded, and the list loaded right after (whose owner has not
     /// imported the answer yet, so `DeviceManaging` still marks the device) no longer shows it.

@@ -341,7 +341,7 @@ package final class AccountSettings {
         let model = SessionsModel(
             manager: DeviceSessions(
                 device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
-                restrictions: surface.owner, permissions: serverPermissions, reads: reads),
+                restrictions: surface.owner, permissions: serverPermissions, reads: reads, readers: surface.readers),
             stages: stages, capabilities: capabilities, time: context.environment.time, census: surface.feed.census)
         sessionsModel = model
         model.load()
