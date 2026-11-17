@@ -171,20 +171,22 @@ struct AnalyzerDocumentTests {
         ])
     }
 
-    /// M18, M19: case is folded; a word with accents also gets its accented spelling; ß folds to ss, and dotless ı folds
-    /// to i in the word while its own spelling is kept as the accented token. Fails if accents are dropped without the
-    /// accented token, or kept in the word token.
+    /// M18, M19: case is folded; a word with accents also gets its accented token, the folded word, U+001E and its
+    /// accented spelling; ß folds to ss, and dotless ı folds to i in the word while its own spelling is kept in the
+    /// accented token. Fails if accents are dropped without the accented token, kept in the word token, or if the
+    /// accented token does not begin with the folded word and its separator.
     @Test func m18AccentedSpellingIsItsOwnToken() {
         // Arrange
-        let texts = ["Café cafe", "Straße ıi"]
+        let texts = ["Café cafe", "Straße ıi", "École ecole"]
 
         // Act
         let results = texts.map(tokens)
 
         // Assert
         #expect(results == [
-            ["0:word:cafe", "0:accented:café", "1:word:cafe"],
-            ["0:word:strasse", "1:word:ii", "1:accented:ıi"],
+            ["0:word:cafe", "0:accented:cafe\u{1E}café", "1:word:cafe"],
+            ["0:word:strasse", "1:word:ii", "1:accented:ii\u{1E}ıi"],
+            ["0:word:ecole", "0:accented:ecole\u{1E}école", "1:word:ecole"],
         ])
     }
 

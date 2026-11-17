@@ -8,7 +8,8 @@ internal import Foundation
 ///
 /// A document's tokens: positions run 0, 1, 2… with no gap, each word of the system's splitter and each Chinese or
 /// Japanese character taking one; at each position the written word comes first, then:
-/// - its accented spelling where it has accents (`.accented`, M18);
+/// - where it has accents, the folded word, U+001E and its accented spelling (`.accented`, M18), so a term typed
+///   without accents finds the accented spellings of exactly its word by the beginning "folded word, U+001E";
 /// - its system word form where the data knows the word and the form differs (`.form`, M12);
 /// - a number with group separators without them (`.number`, M3);
 /// - for a word inside a compound joined by `_ - . / : @ # + '`, a part mark beside it (`.part`, M2, M11), so the
@@ -16,7 +17,8 @@ internal import Foundation
 /// - the parts of a camelCase word as part marks (`.part`, M2, O7); letters and digits stay together;
 /// - the beginnings of a Korean word of three or more syllables, from two syllables, as part marks (M22);
 /// - for Chinese and Japanese, each character (`.cjkCharacter`) and the pair it starts (`.cjkPair`) (M20).
-/// No token is empty or holds U+001D or U+001F.
+/// No token is empty or holds U+001D or U+001F; U+001E appears only as the accented token's separator (a message's
+/// own control characters are removed before it is cut into words).
 ///
 /// ```swift
 /// let analyzer = SearchAnalyzer(forms: SystemWordForms())
@@ -27,7 +29,10 @@ internal import Foundation
 /// ```
 package struct SearchAnalyzer: SearchAnalyzing {
     /// The revision of these rules: raise it whenever `document(_:)` gives other tokens for some text.
-    static let fabricRevision: Int64 = 1
+    static let fabricRevision: Int64 = 2
+    /// Between the folded word and its accented spelling in an accented token (agreed with the search file's author
+    /// 2026-11-17: the file refuses only U+001F and U+001D, and every query quotes the whole token).
+    static let accentSeparator = "\u{1E}"
     /// The fewest letters a word's beginning matches from (M15, M16, M17).
     static let shortestBeginning = 3
     /// The longest beginning of a Korean word indexed, in syllables (M22).
@@ -95,7 +100,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
                 let word = text[range]
                 let folded = cache.folded(word)
                 emitter.emit(position, .word, folded)
-                emitter.emit(position, .accented, cache.accented(word), unless: folded)
+                emitter.emitAccented(position, folded: folded, accented: cache.accented(word))
                 if let form = formsByRange[range] {
                     emitter.emit(position, .form, cache.folded(form[...]), unless: folded)
                 }
@@ -197,13 +202,17 @@ package struct SearchAnalyzer: SearchAnalyzing {
         var alternatives = [alternative(folded, .word, .folded), alternative(folded, .form, .form)]
         let accented = AnalysisFolding.accented(word)
         if accented != folded, !accented.isEmpty {
-            alternatives.insert(alternative(accented, .accented, .accented), at: 0)
+            if let token = accentedToken(folded: folded, accented: accented) {
+                alternatives.insert(alternative(token, .accented, .accented), at: 0)
+            }
         } else {
             // Typed without accents: a message word written the same way is the same word with the same accents
-            // (R4, 10), and the probe finds an accented spelling at the word's position, which caps it at 9 there,
-            // so "cafe" outranks "café" for a typed "cafe". An accent within the first two letters is not caught.
+            // (R4, 10), and the probe finds an accented spelling of exactly this word at the word's position, which
+            // caps it at 9 there, so "cafe" outranks "café" and "ecole" outranks "école" for what was typed.
             alternatives[0] = alternative(folded, .word, .accented)
-            alternatives.append(alternative(String(folded.prefix(2)), .accented, .folded, beginning: true))
+            if folded.utf8.count < AnalysisLimits.tokenBytes {
+                alternatives.append(alternative(folded + accentSeparator, .accented, .folded, beginning: true))
+            }
         }
         if let form {
             let foldedForm = AnalysisFolding.folded(form[...])
@@ -226,6 +235,17 @@ package struct SearchAnalyzer: SearchAnalyzing {
             alternatives.append(alternative(folded, .part, .beginning, beginning: true))
         }
         return merged(alternatives)
+    }
+
+    /// The accented token of a word (M18): the folded word, U+001E, then the accented spelling, cut so the whole
+    /// stays within `AnalysisLimits.tokenBytes` by cutting the accented half only; nil when the folded word leaves no
+    /// room for the separator.
+    static func accentedToken(folded: String, accented: String) -> String? {
+        let room = AnalysisLimits.tokenBytes - folded.utf8.count - accentSeparator.utf8.count
+        guard room >= 0 else {
+            return nil
+        }
+        return folded + accentSeparator + AnalysisLimits.prefix(of: accented, utf8Bytes: room)
     }
 
     /// A run of Chinese or Japanese characters as phrase elements (M20): each adjacent pair at its first character's
@@ -313,6 +333,22 @@ private struct TokenEmitter {
             return
         }
         tokens.append(IndexToken(position: position, mark: mark, text: text))
+    }
+
+    /// Adds the accented token of a word with accents (M18) unless its accented spelling is its folded one; marks the
+    /// document shortened when the accented half was cut or the word has no room for one.
+    mutating func emitAccented(_ position: Int32, folded: String, accented: String) {
+        guard !accented.isEmpty, accented != folded, !full else {
+            return
+        }
+        guard let token = SearchAnalyzer.accentedToken(folded: folded, accented: accented) else {
+            shortened = true
+            return
+        }
+        if token.utf8.count < folded.utf8.count + SearchAnalyzer.accentSeparator.utf8.count + accented.utf8.count {
+            shortened = true
+        }
+        emit(position, .accented, token)
     }
 
 }

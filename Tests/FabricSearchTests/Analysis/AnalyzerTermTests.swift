@@ -176,7 +176,8 @@ struct AnalyzerTermTests {
     }
 
     /// M18, R4: a term finds the spelling it was typed in with the best grade and the other spelling folded, both ways:
-    /// `café` finds "café" at 10 and "cafe" at 9; `cafe` finds "cafe" at 10 and "café" at 9 (the accent probe). Fails if
+    /// `café` finds "café" at 10 and "cafe" at 9; `cafe` finds "cafe" at 10 and "café" at 9 (the accent probe), and so do
+    /// `ecole` and `école`, whose accent is on the first letter. Fails if
     /// accents decide a match, or the spelling as typed cannot outrank the other. Intent only for `cafe` in "un café":
     /// the search file's match plan grades it 10 until it caps the accent probe's position at 9 (gap reported to the
     /// store's author); `AnalyzerSearchFileTests` holds what the plan does today.
@@ -185,6 +186,9 @@ struct AnalyzerTermTests {
         let cases = [
             Case("café", in: "un café", .accented), Case("café", in: "a cafe", .folded), Case("cafe", in: "un café", .folded),
             Case("cafe", in: "a cafe", .accented), Case("strasse", in: "Straße", .accented),
+            Case("ecole", in: "une école", .folded), Case("ecole", in: "une ecole", .accented),
+            Case("école", in: "une école", .accented), Case("école", in: "une ecole", .folded),
+            Case("cafe", in: "la cafétéria", nil),
         ]
 
         // Act

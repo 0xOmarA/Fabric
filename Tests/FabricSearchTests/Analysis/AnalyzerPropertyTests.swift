@@ -10,8 +10,8 @@ struct AnalyzerPropertyTests {
     private let analyzer = SearchAnalyzer(forms: TableWordForms.standard)
 
     /// Over 800 random texts: positions never decrease, every token's text is non-empty and folded (the accented
-    /// spelling case-folded only, and differing from its folded form). Fails if a token is emitted out of order,
-    /// empty, or unfolded.
+    /// token is the folded word, U+001E, then the spelling case-folded only and differing from its folded form).
+    /// Fails if a token is emitted out of order, empty, or unfolded, or an accented token lacks its folded word.
     @Test func positionsNeverDecreaseAndTokensAreFolded() {
         // Arrange
         var generator = AnalysisSeededGenerator(seed: 0xA11A)
@@ -27,8 +27,12 @@ struct AnalyzerPropertyTests {
                 }
                 switch token.mark {
                 case .accented:
-                    return AnalysisFolding.accented(token.text[...]) == token.text
-                        && AnalysisFolding.folded(token.text[...]) != token.text
+                    let halves = token.text.split(
+                        separator: Character(SearchAnalyzer.accentSeparator), maxSplits: 1,
+                        omittingEmptySubsequences: false)
+                    return halves.count == 2 && AnalysisFolding.accented(halves[1]) == String(halves[1])
+                        && AnalysisFolding.folded(halves[1]) != String(halves[1])
+                        && AnalysisFolding.folded(halves[1]) == String(halves[0])
                 case .word, .part, .form, .number, .cjkPair, .cjkCharacter:
                     return AnalysisFolding.folded(token.text[...]) == token.text
                 }
@@ -160,7 +164,7 @@ struct AnalyzerPropertyTests {
         #expect(Set(words.tokens.map(\.position)).count == AnalysisLimits.positions)
         #expect(long.cut == [.tokensShortened])
         #expect(long.tokens.allSatisfy { $0.text.utf8.count <= AnalysisLimits.tokenBytes })
-        #expect(long.tokens.contains { $0.mark == .accented && $0.text.utf8.count == AnalysisLimits.tokenBytes })
+        #expect(long.tokens.contains { $0.mark == .accented && $0.text.hasPrefix(String(repeating: "e", count: 150) + "\u{1E}") })
         #expect(parts.tokens.filter { $0.mark == .part }.count == AnalysisLimits.camelParts)
         #expect(ordinary.cut.isEmpty)
         #expect(tokens.cut.contains(.tooManyTokens))
