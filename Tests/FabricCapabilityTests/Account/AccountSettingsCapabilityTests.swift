@@ -84,7 +84,7 @@ struct AccountSettingsCapabilityTests {
             #expect(hiddenAtNio.presence == "offline")
             #expect(hiddenInForm == false)
             #expect(form.facts.showOnline == true)
-            #expect(form.facts.failure == nil)
+            #expect(form.facts.failures.isEmpty)
         }
     }
 
@@ -114,7 +114,7 @@ struct AccountSettingsCapabilityTests {
             #expect(shared == TimeZone.gmt.identifier)
             #expect(checked == true)
             #expect(form.facts.shareTimeZone == false)
-            #expect(form.facts.failure == nil)
+            #expect(form.facts.failures.isEmpty)
         }
     }
 
