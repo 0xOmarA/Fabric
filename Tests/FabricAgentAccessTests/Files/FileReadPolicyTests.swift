@@ -29,6 +29,20 @@ struct FileReadPolicyTests {
         #expect(verdict == .refused(FileLocationRule(rawValue: path[1])!))
     }
 
+    /// A path that climbs with `..` is refused, wherever it climbs to: `~/Documents/../Library/x` names `~/Library` and
+    /// must never pass as under `~/Documents`, whether or not the bridge's resolution removed the `..` first.
+    @Test(arguments: ["/Users/alice/Documents/../Library/Messages/chat.db", "/Users/alice/Documents/../Documents/a.txt", "/Users/alice/../bob/a.txt"])
+    func aPathThatClimbsWithDotDotIsRefused(path: String) {
+        // Arrange
+        let resolved = path
+
+        // Act
+        let verdict = Self.policy.verdict(resolvedPath: resolved, device: 1)
+
+        // Assert
+        #expect(verdict == .refused(.hidden))
+    }
+
     /// `~/library`, `~/LIBRARY` and a decomposed or precomposed `Library` all count as under `~/Library`, because APFS
     /// compares names case- and normalisation-insensitively.
     @Test(arguments: ["/Users/alice/library/Messages/chat.db", "/Users/alice/LIBRARY/Keychains/x", "/Users/ALICE/Library/x", "/Users/alice/LiBrArY/x"])

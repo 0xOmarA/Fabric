@@ -7,7 +7,7 @@ internal import Foundation
 /// | Rule | Refused when the resolved path |
 /// |------|--------------------------------|
 /// | `outsideHome` | is outside the home folder and outside `/Volumes/`, or is on the boot volume's devices and outside the home folder (so `/Volumes/Macintosh HD/...` is judged like the path it names) |
-/// | `hidden` | has any component that starts with `.` (`~/.ssh`, `~/.claude`, `.git`, `.env`, `/Volumes/.timemachine`) |
+/// | `hidden` | has any component that starts with `.` (`~/.ssh`, `~/.claude`, `.git`, `.env`, `/Volumes/.timemachine`), `..` included, so a path that climbs out of a folder is never judged by the folder it names first |
 /// | `library` | is under `~/Library`, has a `Library` component directly below a `Users/<name>` pair, or has a `Backups.backupdb` component |
 /// | `fabricData` | is under Fabric's data root |
 ///
