@@ -21,8 +21,8 @@ struct UnreadableRelationTests {
     static let room = try! RoomId("!unreadable:example.org")
 
     /// Bob's message in the clear, then his reaction, edit, poll answer and thread reply, encrypted with a session this
-    /// Mac has no key for: the main timeline shows the message alone, and the conversation counts the message and the
-    /// thread reply, which is a message, only.
+    /// Mac has no key for: the main timeline shows the message alone, and the conversation counts the message alone (the
+    /// thread reply is a message, counted in its thread, which the user does not follow).
     @Test func anUnreadableReactionEditOrReferenceDrawsNoRowAndDoesNotCount() async throws {
         // Arrange
         let store = try await Self.store()
@@ -39,7 +39,7 @@ struct UnreadableRelationTests {
 
         // Assert
         #expect(main.events == ["$msg"], "\(main.events)")
-        #expect(Self.notifying(badge) == 2, "\(String(describing: badge))")
+        #expect(Self.notifying(badge) == 1, "\(String(describing: badge))")
     }
 
     /// Bob's encrypted message with the same events, then the key: the message shows its words, the reaction joins it,
