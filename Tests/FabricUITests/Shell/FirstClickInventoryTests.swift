@@ -86,7 +86,7 @@ struct FirstClickInventoryTests {
         "InlineEditorButton": "decides: an edit's Save refuses, its Cancel takes it",
         "IntroProfileButtonView": "a conversation intro's profile button",
         "KeyStopButton": "a window button that opens, closes, shows or loads something here: the side card's and the search card's close, the search tabs, the unread mentions capsule, a gap row's load, an unsent message's Delete and fix menu, a notice's Show Message and Encryption Settings…, the Files tab's filter",
-        "LinkButton": "a text link",
+        "LinkButton": "decides: a link that changes the room for others at once (Unblock) refuses, the others take it",
         "LinkPreviewCardView": "a link preview card, opening its link",
         "ListHeaderButton": "the list header's Filter and New Message",
         "ListScopeButton": "the list header's scope name, opening its menu",
