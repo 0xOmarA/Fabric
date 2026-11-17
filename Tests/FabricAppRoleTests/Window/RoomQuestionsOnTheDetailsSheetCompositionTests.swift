@@ -43,7 +43,7 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
     /// sheet while it is open.
     @Test func thePermissionsRolesAndAddressesQuestionsAskOnTheDetails() async throws {
         // Arrange
-        let alias = SceneState(type: "m.room.canonical_alias", content: #"{"alias":"#main:fabric.test","alt_aliases":["#other:fabric.test"]}"#)
+        let alias = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#main:fabric.test","alt_aliases":["#other:fabric.test"]}"##)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), alias]])
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminAddressesTitle())
         open.scene.prompts.confirmation = .cancelled
