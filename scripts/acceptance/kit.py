@@ -2588,6 +2588,17 @@ class Row:
             env["FABRIC_CRASH_POINTS"] = f"{PLANTED_CRASH}=trap"
         return env
 
+    def suite_arguments(self) -> List[str]:
+        """The arguments every launch of this row's copy passes (`suite_launch_arguments`), or none when the row turned
+        them off on purpose (`without_suite_arguments`)."""
+        return [] if getattr(self, "suite_arguments_off", False) else suite_launch_arguments()
+
+    def without_suite_arguments(self, why: str) -> None:
+        """From now on this row launches its copies without the shared launch arguments, on purpose: a row mode that shows
+        what the copy does with its own in-process settings alone (K11's `FABRIC_K11_LAUNCH_ARGUMENTS=off`). Noted."""
+        self.suite_arguments_off = True
+        self.note(f"launches WITHOUT scripts/suite-launch-arguments, on purpose: {why}")
+
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
                frames: Optional[str] = None, arguments: Optional[List[str]] = None,
                attention: str = DEFAULT_ATTENTION, own_agent_job: bool = False) -> App:
@@ -2629,7 +2640,7 @@ class Row:
             command += ["--env", f"{key}={value}"]
         if not agent:
             command += ["--arg", "--no-agent-registration"]
-        for argument in suite_launch_arguments() + (arguments or []):
+        for argument in self.suite_arguments() + (arguments or []):
             command += ["--arg", argument]
         launched_at = datetime.now()
         launch = run(command, check=False, timeout=90)
@@ -2703,7 +2714,7 @@ class Row:
                "FABRIC_AGENT_LABEL": self.instance.label, "FABRIC_APP_REPORT": str(report)}
         self.refuse_unless_contained(env)
         command = [str(AXDRIVE), "launch", str(self.bundle), "--hide", "--arg", "--self-test", "--arg", name]
-        for argument in suite_launch_arguments():
+        for argument in self.suite_arguments():
             command += ["--arg", argument]
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]

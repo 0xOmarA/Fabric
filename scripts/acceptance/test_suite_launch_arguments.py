@@ -93,6 +93,23 @@ class SuiteLaunchArgumentsTests(unittest.TestCase):
         values = argument_pairs(self.caught(lambda row: row.self_test("webrtc")))
         self.assertTrue(contains_in_order(values, AUTOFILL_OFF), values)
 
+    def test_a_row_that_turns_them_off_on_purpose_launches_without_them(self) -> None:
+        def launch(row: "kit.Row") -> None:
+            with mock.patch.object(kit.Row, "note", return_value=None):
+                row.without_suite_arguments("a test")
+            row.launch()
+
+        values = argument_pairs(self.caught(launch))
+        self.assertFalse(any(value in AUTOFILL_OFF[::2] for value in values), values)
+
+    def test_k11_reads_its_mode_before_it_sets_anything_up(self) -> None:
+        source = (ROOT / "scripts" / "acceptance" / "rows_reach_others.py").read_text()
+        body = source[source.index("def k11(t: Row) -> None:"):]
+        mode = body.index('os.environ.get("FABRIC_K11_LAUNCH_ARGUMENTS") == "off"')
+        self.assertLess(mode, body.index("t.without_suite_arguments("))
+        self.assertLess(body.index("t.without_suite_arguments("), body.index("t.server()"))
+        self.assertLess(body.index("t.server()"), body.index("t.launch("))
+
     def test_every_launcher_of_a_copy_reads_the_one_file(self) -> None:
         missing = []
         for path in sorted((ROOT / "scripts").rglob("*.py")):
