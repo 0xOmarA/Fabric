@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricPlatform
 
 /// What the in-app driver reads of an avatar as drawn (`SuitePictures`): whose picture it is and what it draws, so a
