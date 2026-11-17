@@ -41,6 +41,8 @@ package actor RequestCoordinator {
     var pauses = RateLimitGate()
     /// Remembered failures of keyed reads.
     var negativeCache: NegativeCache
+    /// The app's own requests per scope, which the history fetch steps aside for (`untilForegroundQuiet(_:)`).
+    let foreground = ForegroundRequests()
     /// Requests parked at an admission gate now (`net.admissionWaiters`, backbone 6.4).
     let admissionWaiters: LiveCounter
     /// Deadline watches running now, one per exchange being waited for (`net.deadlineWatches`, backbone 6.4).

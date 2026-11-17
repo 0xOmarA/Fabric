@@ -78,10 +78,19 @@ extension RequestCoordinator: RequestSender {
     /// One attempt up to a success answer: admission, credentials (with the recovery of rejected tokens),
     /// the exchange (which passes the task's `RequestStartGate`), classification and recording.
     func perform(_ request: PreparedRequest, attempt: Int) async throws(NetworkFailure) -> SuccessAnswer {
+        let counted = ForegroundRequests.counts(request.options.priority, of: request.rateClass)
+        if counted {
+            foreground.enter(request.scope)
+        }
+        defer {
+            if counted {
+                foreground.leave(request.scope)
+            }
+        }
         let origin = try await origin(of: request.scope)
         var credentialAttempt = CredentialAttempt.first
         while true {
-            let breaker = try await admit(request)
+            let breaker = try await admitCounting(request)
             let authorization = try await authorization(for: request)
             let wire = try await exchange(
                 request, on: origin, authorization: authorization, attempt: attempt, breaker: breaker)
@@ -108,6 +117,29 @@ extension RequestCoordinator: RequestSender {
                 throw failure
             }
         }
+    }
+
+    /// Admits `request`; a `/sync` counts as the app's own foreground work while it waits here, so a history fetch
+    /// never sends a page while the live connection waits for a slot or a pause.
+    private func admitCounting(_ request: PreparedRequest) async throws(NetworkFailure) -> BreakerClearance {
+        guard request.rateClass == .sync else {
+            return try await admit(request)
+        }
+        foreground.enter(request.scope)
+        defer { foreground.leave(request.scope) }
+        return try await admit(request)
+    }
+
+    /// Returns `true` once none of the app's own requests of `scope` is waiting or on the wire (every request of
+    /// priority `visible` or `userInitiated`, and a `/sync` waiting at admission), `false` when the calling task is
+    /// cancelled first. The history fetch calls it before each page (`docs/research/search-coverage.md` 2.2).
+    package nonisolated func untilForegroundQuiet(_ scope: RequestScope) async -> Bool {
+        await foreground.untilQuiet(scope)
+    }
+
+    /// The app's own requests of `scope` counted now (tests).
+    package nonisolated func foregroundCount(of scope: RequestScope) -> Int {
+        foreground.count(of: scope)
     }
 
     /// Logs the request and, when this caller holds its exchange's recording duty, applies the verdict to

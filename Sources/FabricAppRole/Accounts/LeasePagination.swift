@@ -92,7 +92,7 @@ package actor LeasePagination: PaginationRequesting {
             .focusedDate(.unavailable(.ownershipLost))
         case .threadStart:
             .threadNotStarted(.ownershipLost)
-        case .unreadGap, .searchBackfill:
+        case .unreadGap, .searchBackfill, .historyFetch:
             .nothingToFill
         }
     }

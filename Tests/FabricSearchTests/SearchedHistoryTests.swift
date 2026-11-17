@@ -19,12 +19,39 @@ struct SearchedHistoryTests {
         let last = TestEvent.text("last", "newest", at: 3_000)
         try await store.store([old, first, last], in: room)
         try await store.setMain([.event(old), .gap, .event(first), .event(last)], of: room)
+        try await store.paged([old])
 
         // Act
         let reach = try await store.read { snapshot throws(StoreFailure) in try SearchedHistoryReading.of([room], in: snapshot) }
 
         // Assert
         #expect(reach == [room: .back(to: ServerInstant(milliseconds: 2_000))])
+        await store.close()
+    }
+
+    /// A room whose oldest stored event came by sync never had older history paged in: "History not downloaded", with
+    /// how far back it is searched. Fails if the arrival were not read (a paged room said "not downloaded", or this one
+    /// a plain date).
+    @Test func aRoomNeverPagedIsNotDownloaded() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let synced = TestIDs.room("only synced")
+        let paged = TestIDs.room("paged once")
+        let s1 = TestEvent.text("s1", "s1", at: 5_000)
+        let s2 = TestEvent.text("s2", "s2", at: 6_000)
+        let p1 = TestEvent.text("p1", "p1", at: 1_000)
+        let p2 = TestEvent.text("p2", "p2", at: 6_000)
+        try await store.store([s1, s2], in: synced)
+        try await store.store([p1, p2], in: paged)
+        try await store.setMain([.gap, .event(s1), .event(s2)], of: synced)
+        try await store.setMain([.gap, .event(p1), .event(p2)], of: paged)
+        try await store.paged([p1])
+
+        // Act
+        let reach = try await store.read { snapshot throws(StoreFailure) in try SearchedHistoryReading.of([synced, paged], in: snapshot) }
+
+        // Assert
+        #expect(reach == [synced: .notDownloaded(back: ServerInstant(milliseconds: 5_000)), paged: .back(to: ServerInstant(milliseconds: 1_000))])
         await store.close()
     }
 
@@ -39,6 +66,7 @@ struct SearchedHistoryTests {
         let c = TestEvent.text("c", "c", at: 3_000)
         try await store.store([a, b, c], in: room)
         try await store.setMain([.roomStart, .event(a), .gap, .event(b), .gap, .event(c)], of: room)
+        try await store.paged([a])
 
         // Act
         let reach = try await store.read { snapshot throws(StoreFailure) in try SearchedHistoryReading.of([room], in: snapshot) }
