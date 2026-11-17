@@ -136,6 +136,41 @@ struct OpenLinkCompositionTests {
     }
 }
 
+extension OpenLinkCompositionTests {
+    /// A link handed over by the Service while the main window is closed brings the window back through its
+    /// presentation (placed before it shows) and lands on what it names; text that is no link brings it back to say so.
+    /// Fails if the link opens nothing, opens behind a closed window, or the text that is no link passes without a word.
+    @Test func aLinkHandedOverWithTheWindowClosedReopensItAndLands() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        guard case .offscreen(let surfaces) = open.scene.parts.presentation else {
+            Issue.record("the scene presents on screen")
+            await open.close()
+            return
+        }
+        open.window.window?.orderOut(nil)
+        let shownBefore = surfaces.events.filter { $0 == .shown(.mainWindow) }.count
+
+        // Act
+        await open.composition.queue.open(linkText: "matrix:u/alice:fabric.test")
+        await open.scene.settle { open.window.inspector.content == .profile(AppScene.alice) }
+        let shownForLink = surfaces.events.filter { $0 == .shown(.mainWindow) }.count - shownBefore
+        let profile = open.window.inspector.content
+        open.window.window?.orderOut(nil)
+        await open.composition.queue.open(linkText: "hello")
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let shownForWords = surfaces.events.filter { $0 == .shown(.mainWindow) }.count - shownBefore - shownForLink
+        let said = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(shownForLink >= 1)
+        #expect(profile == .profile(AppScene.alice))
+        #expect(shownForWords >= 1)
+        #expect(said == [AppCopy.linkRefused(.unreadable)])
+    }
+}
+
 /// A drag carrying text alone, on a pasteboard of its own (never the general pasteboard), with no drag session.
 @MainActor
 private final class TextDrag: NSObject, NSDraggingInfo {

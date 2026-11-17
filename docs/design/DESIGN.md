@@ -20676,8 +20676,18 @@ Changed from revision 2, each for the reason given:
   once, the line under the title saying "This is a link to a message." (or to a conversation, or to a person) or
   "This isn't a link to a message, a conversation or a person."; Open is offered only for a link, and Return in the
   field presses it. Open hands the link to the activation queue's `open(urls:)`, the call `application(_:open:)` makes
-  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Check: 3.3's
-  `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`.
+  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Two
+  more ways in reach the same entry: the Service "Open in Fabric" (a link selected in any app, from its Services menu;
+  text or a link dropped on Fabric's Dock icon arrives through it too), which reads only the pasteboard macOS hands it
+  for that request, and a link dragged onto the main window where no view inside takes the drag (the rail, the list,
+  the transcript, the right card; the message box keeps text it is given and the conversation card keeps files), which
+  shows Copy only for a link and takes nothing under a sheet or an in-window modal. Text from the Service that is no
+  link is said on the window ("Fabric can't open this link. …"), and any text longer than 4096 bytes is no link
+  wherever it enters, refused before it is read. With no account signed in, the window says "Sign in to Fabric to
+  open this link." and opens nothing; with the window closed, the link reopens it and lands; before the window is
+  ready the newest link waits and opens after its first frame. Test copies carry no Service (`app_strip_suite_claims`).
+  Check: 3.3's `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`; `LinkServiceTests`,
+  `LinkDropTests`.
 - Format's items act on the focused composer or edit field and are disabled while neither is first responder. They
   are the composer's formatting row, item for item and key for key (3.11.8). Check: 3.11's
   `formattingRowMatchesFormatMenu`.
