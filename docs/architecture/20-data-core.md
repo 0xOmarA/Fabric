@@ -1522,9 +1522,11 @@ message, kept when eviction deletes the event: text, conversation, sender, threa
 analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless with deletes, over the tokenizer
 `fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
 the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
-`analyzer`, `appliedCommit`, `checkpointedCommit`, `built`, `sealedWrites`; `value ANY`; the background checkpointer
-records `checkpointedCommit`, the `appliedCommit` read just before a pass that copied the whole log, the bound up to
-which the writer deletes outbox rows), `use_conversation` and `use_person` (R7, R8, R12: last send or
+`analyzer`, `appliedCommit`, `checkpointedCommit`, `built`, `sealedWrites`, `moveBatch`, `checkpointedMoveBatch`;
+`value ANY`, the key names in FabricStore's `SearchMetaKey`; the background checkpointer records `checkpointedCommit`,
+the `appliedCommit` read just before a pass that copied the whole log, the bound up to which the writer deletes outbox
+rows, and beside it `checkpointedMoveBatch`, the `moveBatch` read just before that pass, the batch up to which the
+store may mirror a conversation the move finished as moved), `use_conversation` and `use_person` (R7, R8, R12: last send or
 reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
 the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
 search, and when a person's profile or direct conversation opens; read for a list of names by primary key, and for the

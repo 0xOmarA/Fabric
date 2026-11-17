@@ -191,4 +191,10 @@ package enum SearchMetaKey: String, Sendable, CaseIterable {
     /// to after each pass of the file's log (DC 2.8.4), so a kill loses at most one pass's writes; the layer is
     /// registered with it (`sealedBefore`) and changes the key at 2^31.
     case sealedWrites
+    /// The move's batch count: each move batch raises it by one in its own transaction (search-spec-proposal.md#the-search-engine-contract).
+    case moveBatch
+    /// `moveBatch` as read just before a pass of the file's log that copied every frame (the checkpointer records it,
+    /// never lowering it): a conversation whose `move_conversation.done` is at most this is durably moved, and only
+    /// then does the store mirror it as moved.
+    case checkpointedMoveBatch
 }
