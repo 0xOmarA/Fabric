@@ -21,8 +21,12 @@ STORE_WAIT = 120
 
 
 def own_entries(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """The log events among `entries` that Fabric's own code wrote (its executable is the sender), signposts left out."""
-    return [e for e in entries if str(e.get("senderImagePath", "")).endswith("/Contents/MacOS/Fabric")
+    """The log events among `entries` that Fabric's own code wrote, signposts left out: the sender is the process's own
+    executable (the same image UUID), not a framework it loaded. Never by the sender's path: logd names an image by the
+    first path it saw that UUID at, so the bundle copy's entries read as the build product's
+    (`.build/b/out/Products/Debug/Fabric`) when a test ran that binary first (row J1, 2026-11-17: 126 entries of the
+    copy, none under `…/Contents/MacOS/Fabric`)."""
+    return [e for e in entries if e.get("senderImageUUID") and e.get("senderImageUUID") == e.get("processImageUUID")
             and e.get("messageType") != "Signpost" and e.get("eventType") == "logEvent"]
 
 
@@ -43,8 +47,12 @@ def fabric_entries(t: Row, pids: List[int], timeout: float = STORE_WAIT) -> List
         entries = seen[0]
         subsystems = collections.Counter(str(e.get("subsystem") or "-") for e in entries)
         senders = collections.Counter(str(e.get("senderImagePath") or "-").rsplit("/", 1)[-1] for e in entries)
+        kinds = collections.Counter(f"{e.get('eventType')}/{e.get('messageType')}/"
+                                    f"{'own image' if e.get('senderImageUUID') == e.get('processImageUUID') else 'other'}"
+                                    for e in entries if e.get("subsystem") == SUBSYSTEM)
         raise Fail(f"no log entry from Fabric's code in either process within {timeout:g} s ({len(entries)} entries in all; "
-                   f"subsystems {dict(subsystems.most_common(4))}; senders {dict(senders.most_common(4))})") from None
+                   f"subsystems {dict(subsystems.most_common(4))}; senders {dict(senders.most_common(4))}; "
+                   f"{SUBSYSTEM} entries by event, message type and sender {dict(kinds.most_common(4))})") from None
 
 
 @row("J1", "Everything is in the unified log under the app's subsystem with categories", unlocked=True)

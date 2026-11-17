@@ -7,7 +7,7 @@ internal import FabricRichText
 package import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
-internal import FabricStrings
+internal import FabricStringsBase
 internal import FabricSync
 
 /// Builds the agent's runtime for each running episode (backbone 10.3; PN 1.2.5): the same `ProcessRuntime` the app

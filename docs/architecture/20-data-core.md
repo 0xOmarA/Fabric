@@ -4073,7 +4073,7 @@ What a query means is the search spec of 2026-11-16
 (`docs/research/search-spec-proposal.md`, the owner's order on search, the
 lead's decisions on its open choices): M1 to M26 what a term matches, Q1 to
 Q17 the query language, R1 to R12 the order, C1 to C9 coverage, P1 to P5
-speed and freshness, T1 to T7 typing mistakes, V1 to V5 privacy at rest.
+speed and freshness, T1 to T9 typing mistakes, V1 to V5 privacy at rest.
 DESIGN.md 3.6.8 is the window being built over it (3.6.1 to 3.6.7 are the window drawn today). The engine chosen on 2026-11-16 keeps search in its own database sealed page by page (`docs/research/search-engine-options.md` 4.1, 4.3); a copy of that file shows only its size, which makes privacy at rest better than today's blind index (V1 to V5). 14.5 states what changes for the query;
 how the index stores what those statements need (14.3, 14.4) is rewritten by
 the engine work, and until then 14.3 describes the index as built.

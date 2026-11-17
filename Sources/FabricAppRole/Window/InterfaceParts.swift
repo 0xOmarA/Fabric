@@ -99,6 +99,9 @@ package struct InterfaceParts {
     /// which has one window. A test process holds many compositions side by side; each gets a center of its own there,
     /// so a menu one composition opens is never registered, and never ended, by another composition's window.
     package let menuTracking: NotificationCenter
+    /// Where an app-modal session the window starts from a task begins: a run-loop turn of its own (`RunLoopQuitTurn`),
+    /// so the main actor's work goes on while it shows (`QuitModalStart`); a test's recorder.
+    package let modalTurn: any QuitStarting
 
     /// The helper of the bundle the process runs from.
     package static var bundledAgentHelper: String {
@@ -118,8 +121,9 @@ package struct InterfaceParts {
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
         sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default,
         panels: FilePanels = .system, attention: AttentionReading = .observed, links: any ExternalLinkOpening = SystemLinkOpener(), callSurfaces: SurfaceDisplay = .onScreen,
-        sharing: any FileSharing = SystemFileSharing()
+        sharing: any FileSharing = SystemFileSharing(), modalTurn: any QuitStarting = RunLoopQuitTurn()
     ) {
+        self.modalTurn = modalTurn
         self.sharing = sharing
         self.links = links
         self.attention = attention

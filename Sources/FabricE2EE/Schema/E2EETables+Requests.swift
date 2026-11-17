@@ -99,4 +99,13 @@ extension E2EETables {
         ) STRICT, WITHOUT ROWID
         """,
     ]
+
+    /// `key_request.asks` and `asked_at`: how many times the timer asked the session again (`KeyRequestRetries`, at most
+    /// three) and when, on the homeserver's clock, its request was first seen settled or last asked again. Existing rows
+    /// read 0 and `NULL`: the timer stamps them at its first pass, so they count as asked at the first launch after the
+    /// upgrade.
+    static let keyRequestAsks: [StaticString] = [
+        "ALTER TABLE key_request ADD COLUMN asks INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE key_request ADD COLUMN asked_at INTEGER",
+    ]
 }

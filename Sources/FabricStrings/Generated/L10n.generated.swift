@@ -2,6 +2,7 @@
 // and run the script again.
 
 package import FabricCore
+package import FabricStringsBase
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
 ///
@@ -3945,6 +3946,228 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the search suggestions.
     case searchSuggestionsLabel
 
+    /// Accessibility label of the group of quick-filter chips at the top of the search suggestions.
+    case searchQuickFiltersLabel
+
+    /// Quick-filter chip of the search suggestions that searches the open conversation (writes in: and the conversation).
+    case searchQuickInConversation
+
+    /// Quick-filter chip of the search suggestions that searches the account's own messages (writes from:me).
+    case searchQuickFromMe
+
+    /// Quick-filter chip of the search suggestions that searches messages mentioning the account (writes mentions:me).
+    case searchQuickMentionsMe
+
+    /// Quick-filter chip of the search suggestions that searches messages holding a link (writes has:link).
+    case searchQuickHasLink
+
+    /// Quick-filter chip of the search suggestions that searches messages in threads (writes is:thread).
+    case searchQuickInThread
+
+    /// Accessibility label of the plus chip of the search suggestions that lists every filter.
+    case searchQuickMore
+
+    /// Section header of the search suggestions: the account's recent searches.
+    case searchRecentSearches
+
+    /// Link trailing the Recent Searches header that removes every recent search.
+    case searchClearRecentSearches
+
+    /// Accessibility label of the cross on a recent search that removes it.
+    case searchRemoveRecentSearch
+
+    /// Section header of the search suggestions: filters a typed word names.
+    case searchFiltersHeader
+
+    /// Section header of the search suggestions: matching people.
+    case searchPeopleHeader
+
+    /// Section header of the search suggestions: matching messages.
+    case searchMessagesHeader
+
+    /// Query row of the search suggestions; the query follows in bold.
+    case searchForQuery
+
+    /// Row of the search suggestions that runs the query in the open conversation.
+    case searchInConversation
+
+    /// Filter row of the search suggestions turning a typed name into a from: filter.
+    case searchFilterFromPerson
+
+    /// Filter row of the search suggestions turning a typed name into an in: filter.
+    case searchFilterInConversation
+
+    /// Meaning of the from: filter in the search suggestions' list of filters.
+    case searchModifierFrom
+
+    /// Meaning of the mentions: filter in the search suggestions' list of filters.
+    case searchModifierMentions
+
+    /// Meaning of the with: filter in the search suggestions' list of filters.
+    case searchModifierWith
+
+    /// Meaning of the in: filter in the search suggestions' list of filters.
+    case searchModifierIn
+
+    /// Meaning of the has: filter in the search suggestions' list of filters.
+    case searchModifierHas
+
+    /// Meaning of the is: filter in the search suggestions' list of filters.
+    case searchModifierIs
+
+    /// Meaning of the before: filter in the search suggestions' list of filters.
+    case searchModifierBefore
+
+    /// Meaning of the after: filter in the search suggestions' list of filters.
+    case searchModifierAfter
+
+    /// Meaning of the on: filter in the search suggestions' list of filters.
+    case searchModifierOn
+
+    /// Meaning of the during: filter in the search suggestions' list of filters.
+    case searchModifierDuring
+
+    /// Meaning of the type: filter in the search suggestions' list of filters.
+    case searchModifierType
+
+    /// Meaning of the hasmy: filter in the search suggestions' list of filters.
+    case searchModifierHasmy
+
+    /// Person value of a from:, with: or mentions: filter in the search suggestions: the account itself.
+    case searchValueMe
+
+    /// Date value of a date filter in the search suggestions.
+    case searchDateToday
+
+    /// Date value of a date filter in the search suggestions.
+    case searchDateYesterday
+
+    /// Date value of a date filter in the search suggestions: the last seven days.
+    case searchDateLastSevenDays
+
+    /// Date value of a date filter in the search suggestions: the last thirty days.
+    case searchDateLastThirtyDays
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasLink
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasFile
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasImage
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasVideo
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasAudio
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasPoll
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasLocation
+
+    /// Value of the has: filter in the search suggestions: pinned in its conversation.
+    case searchHasPinned
+
+    /// Value of the has: filter in the search suggestions: has any reaction.
+    case searchHasReaction
+
+    /// Value of the is: filter in the search suggestions: in a thread.
+    case searchIsThread
+
+    /// Value of the is: filter in the search suggestions: in a direct conversation.
+    case searchIsDirect
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeImages
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeVideos
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeAudio
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeDocuments
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypePDFs
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeSpreadsheets
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypePresentations
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeArchives
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeCode
+
+    /// One-line notice of the search suggestions: the person named in a from:, with: or mentions: filter does not exist.
+    case searchNoPersonNamed
+
+    /// One-line notice of the search suggestions: the conversation named in an in: filter does not exist.
+    case searchNoConversationNamed
+
+    /// One-line notice of the search suggestions: the date of a date filter cannot be read.
+    case searchUnreadableDate
+
+    /// One-line notice of the search suggestions: the name in a person filter names several people.
+    case searchSeveralPeople
+
+    /// One-line notice of the search suggestions while to: is typed, a filter Fabric does not have.
+    case searchMissingTo
+
+    /// One-line notice of the search suggestions while is:saved or has:star is typed: Fabric has no saved messages.
+    case searchMissingSaved
+
+    /// One-line notice of the search suggestions while creator: is typed: Fabric has no canvases.
+    case searchMissingCreator
+
+    /// One-line notice of the search suggestions: a word ending in * needs three letters before it.
+    case searchPrefixTooShort
+
+    /// Key hint of the search suggestions' footer after the up and down arrow keycaps.
+    case searchHintSelect
+
+    /// Key hint of the search suggestions' footer after the Return keycap.
+    case searchHintOpen
+
+    /// Key hint of the search suggestions' footer after the Tab keycap.
+    case searchHintComplete
+
+    /// Accessibility kind of a search suggestion row: a recent search.
+    case searchKindRecentSearch
+
+    /// Accessibility kind of a search suggestion row: a conversation.
+    case searchKindConversation
+
+    /// Accessibility kind of a search suggestion row: a person.
+    case searchKindPerson
+
+    /// Accessibility kind of a search suggestion row: a message.
+    case searchKindMessage
+
+    /// Accessibility kind of a search suggestion row: a filter or a filter's value.
+    case searchKindFilter
+
+    /// Accessibility kind of a search suggestion row: one that runs the search.
+    case searchKindSearch
+
+    /// Accessibility kind of a search suggestion row: a room address or user ID typed in full.
+    case searchKindAddress
+
+    /// Context beside a message's sender on a card of the search suggestions: the conversation it is in.
+    case searchPreviewInConversation
+
+    /// Context beside a message's sender on a card of the search suggestions: a direct conversation with this person.
+    case searchPreviewDirectWith
+
     /// Accessibility label of the results card's scope control.
     case searchScopeLabel
 
@@ -4959,6 +5182,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message shown when a request to verify a person failed inside Fabric.
     case verifyRequestFailed
 
+    /// The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created.
+    case verifyChatChanged
+
     /// The hint under a poll's question when one answer may be chosen.
     case pollChooseOne
 
@@ -5051,6 +5277,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Said when a poll could not be saved to be sent; the poll editor keeps what was written.
     case pollNotStarted
+
+    /// Part of a poll's VoiceOver label once it has ended: its winning answer or answers.
+    case a11yPollWinner
+
+    /// What VoiceOver says of a poll answer after its text while the poll shows results: its votes and its share.
+    case a11yPollAnswerResult
+
+    /// Tooltip and VoiceOver help of the End Poll… button in a poll.
+    case timelineEndPollHelp
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -10762,6 +10997,316 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Search suggestions"),
             ])
+        case .searchQuickFiltersLabel:
+            L10nTemplate(segments: [
+                .literal("Quick filters"),
+            ])
+        case .searchQuickInConversation:
+            L10nTemplate(segments: [
+                .literal("In This Conversation"),
+            ])
+        case .searchQuickFromMe:
+            L10nTemplate(segments: [
+                .literal("From Me"),
+            ])
+        case .searchQuickMentionsMe:
+            L10nTemplate(segments: [
+                .literal("Mentions Me"),
+            ])
+        case .searchQuickHasLink:
+            L10nTemplate(segments: [
+                .literal("Has a Link"),
+            ])
+        case .searchQuickInThread:
+            L10nTemplate(segments: [
+                .literal("In a Thread"),
+            ])
+        case .searchQuickMore:
+            L10nTemplate(segments: [
+                .literal("More Filters"),
+            ])
+        case .searchRecentSearches:
+            L10nTemplate(segments: [
+                .literal("Recent Searches"),
+            ])
+        case .searchClearRecentSearches:
+            L10nTemplate(segments: [
+                .literal("Clear"),
+            ])
+        case .searchRemoveRecentSearch:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .searchFiltersHeader:
+            L10nTemplate(segments: [
+                .literal("Filters"),
+            ])
+        case .searchPeopleHeader:
+            L10nTemplate(segments: [
+                .literal("People"),
+            ])
+        case .searchMessagesHeader:
+            L10nTemplate(segments: [
+                .literal("Messages"),
+            ])
+        case .searchForQuery:
+            L10nTemplate(segments: [
+                .literal("Search for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchInConversation:
+            L10nTemplate(segments: [
+                .literal("Search in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchFilterFromPerson:
+            L10nTemplate(segments: [
+                .literal("From "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchFilterInConversation:
+            L10nTemplate(segments: [
+                .literal("In "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchModifierFrom:
+            L10nTemplate(segments: [
+                .literal("From someone"),
+            ])
+        case .searchModifierMentions:
+            L10nTemplate(segments: [
+                .literal("Mentions someone"),
+            ])
+        case .searchModifierWith:
+            L10nTemplate(segments: [
+                .literal("With someone"),
+            ])
+        case .searchModifierIn:
+            L10nTemplate(segments: [
+                .literal("In a conversation"),
+            ])
+        case .searchModifierHas:
+            L10nTemplate(segments: [
+                .literal("Message has"),
+            ])
+        case .searchModifierIs:
+            L10nTemplate(segments: [
+                .literal("Message is"),
+            ])
+        case .searchModifierBefore:
+            L10nTemplate(segments: [
+                .literal("Before a date"),
+            ])
+        case .searchModifierAfter:
+            L10nTemplate(segments: [
+                .literal("After a date"),
+            ])
+        case .searchModifierOn:
+            L10nTemplate(segments: [
+                .literal("On a date"),
+            ])
+        case .searchModifierDuring:
+            L10nTemplate(segments: [
+                .literal("During a month"),
+            ])
+        case .searchModifierType:
+            L10nTemplate(segments: [
+                .literal("File type"),
+            ])
+        case .searchModifierHasmy:
+            L10nTemplate(segments: [
+                .literal("My reaction"),
+            ])
+        case .searchValueMe:
+            L10nTemplate(segments: [
+                .literal("Me"),
+            ])
+        case .searchDateToday:
+            L10nTemplate(segments: [
+                .literal("Today"),
+            ])
+        case .searchDateYesterday:
+            L10nTemplate(segments: [
+                .literal("Yesterday"),
+            ])
+        case .searchDateLastSevenDays:
+            L10nTemplate(segments: [
+                .literal("Last 7 Days"),
+            ])
+        case .searchDateLastThirtyDays:
+            L10nTemplate(segments: [
+                .literal("Last 30 Days"),
+            ])
+        case .searchHasLink:
+            L10nTemplate(segments: [
+                .literal("Link"),
+            ])
+        case .searchHasFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .searchHasImage:
+            L10nTemplate(segments: [
+                .literal("Image"),
+            ])
+        case .searchHasVideo:
+            L10nTemplate(segments: [
+                .literal("Video"),
+            ])
+        case .searchHasAudio:
+            L10nTemplate(segments: [
+                .literal("Audio"),
+            ])
+        case .searchHasPoll:
+            L10nTemplate(segments: [
+                .literal("Poll"),
+            ])
+        case .searchHasLocation:
+            L10nTemplate(segments: [
+                .literal("Location"),
+            ])
+        case .searchHasPinned:
+            L10nTemplate(segments: [
+                .literal("Pinned"),
+            ])
+        case .searchHasReaction:
+            L10nTemplate(segments: [
+                .literal("Reaction"),
+            ])
+        case .searchIsThread:
+            L10nTemplate(segments: [
+                .literal("Thread"),
+            ])
+        case .searchIsDirect:
+            L10nTemplate(segments: [
+                .literal("Direct Message"),
+            ])
+        case .searchTypeImages:
+            L10nTemplate(segments: [
+                .literal("Images"),
+            ])
+        case .searchTypeVideos:
+            L10nTemplate(segments: [
+                .literal("Videos"),
+            ])
+        case .searchTypeAudio:
+            L10nTemplate(segments: [
+                .literal("Audio Files"),
+            ])
+        case .searchTypeDocuments:
+            L10nTemplate(segments: [
+                .literal("Documents"),
+            ])
+        case .searchTypePDFs:
+            L10nTemplate(segments: [
+                .literal("PDFs"),
+            ])
+        case .searchTypeSpreadsheets:
+            L10nTemplate(segments: [
+                .literal("Spreadsheets"),
+            ])
+        case .searchTypePresentations:
+            L10nTemplate(segments: [
+                .literal("Presentations"),
+            ])
+        case .searchTypeArchives:
+            L10nTemplate(segments: [
+                .literal("Archives"),
+            ])
+        case .searchTypeCode:
+            L10nTemplate(segments: [
+                .literal("Code"),
+            ])
+        case .searchNoPersonNamed:
+            L10nTemplate(segments: [
+                .literal("No person named “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchNoConversationNamed:
+            L10nTemplate(segments: [
+                .literal("No conversation named “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchUnreadableDate:
+            L10nTemplate(segments: [
+                .literal("Can't read the date “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchSeveralPeople:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” could be several people"),
+            ])
+        case .searchMissingTo:
+            L10nTemplate(segments: [
+                .literal("Fabric has no to:. Use with: or mentions:"),
+            ])
+        case .searchMissingSaved:
+            L10nTemplate(segments: [
+                .literal("Fabric has no saved messages."),
+            ])
+        case .searchMissingCreator:
+            L10nTemplate(segments: [
+                .literal("Fabric has no canvases."),
+            ])
+        case .searchPrefixTooShort:
+            L10nTemplate(segments: [
+                .literal("Type at least 3 letters before *"),
+            ])
+        case .searchHintSelect:
+            L10nTemplate(segments: [
+                .literal("Select"),
+            ])
+        case .searchHintOpen:
+            L10nTemplate(segments: [
+                .literal("Open"),
+            ])
+        case .searchHintComplete:
+            L10nTemplate(segments: [
+                .literal("Complete"),
+            ])
+        case .searchKindRecentSearch:
+            L10nTemplate(segments: [
+                .literal("recent search"),
+            ])
+        case .searchKindConversation:
+            L10nTemplate(segments: [
+                .literal("conversation"),
+            ])
+        case .searchKindPerson:
+            L10nTemplate(segments: [
+                .literal("person"),
+            ])
+        case .searchKindMessage:
+            L10nTemplate(segments: [
+                .literal("message"),
+            ])
+        case .searchKindFilter:
+            L10nTemplate(segments: [
+                .literal("filter"),
+            ])
+        case .searchKindSearch:
+            L10nTemplate(segments: [
+                .literal("search"),
+            ])
+        case .searchKindAddress:
+            L10nTemplate(segments: [
+                .literal("address"),
+            ])
+        case .searchPreviewInConversation:
+            L10nTemplate(segments: [
+                .literal("in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchPreviewDirectWith:
+            L10nTemplate(segments: [
+                .literal("Direct message with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .searchScopeLabel:
             L10nTemplate(segments: [
                 .literal("Search scope"),
@@ -12268,6 +12813,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to verify. Try again."),
             ])
+        case .verifyChatChanged:
+            L10nTemplate(segments: [
+                .literal("Your direct chat with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed before the request was sent, so nothing was sent. Choose Verify again."),
+            ])
         case .pollChooseOne:
             L10nTemplate(segments: [
                 .literal("Choose one"),
@@ -12404,6 +12955,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pollNotStarted:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save your poll to send. Try again."),
+            ])
+        case .a11yPollWinner:
+            L10nTemplate(segments: [
+                .literal("winner "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yPollAnswerResult:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" votes, "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .timelineEndPollHelp:
+            L10nTemplate(segments: [
+                .literal("Ends the poll for everyone, after you confirm."),
             ])
         }
     }
@@ -12795,6 +13361,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .literal(", "),
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" vote"),
+                    ]))
+        case .a11yPollAnswerResult:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" vote, "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                     ]))
         default:
             nil
@@ -23669,6 +24245,608 @@ package enum L10n {
         resolver.render(.searchSuggestionsLabel, arguments: [])
     }
 
+    /// Accessibility label of the group of quick-filter chips at the top of the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickFiltersLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickFiltersLabel, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches the open conversation (writes in: and the conversation).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickInConversation, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches the account's own messages (writes from:me).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickFromMe(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickFromMe, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches messages mentioning the account (writes mentions:me).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickMentionsMe(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickMentionsMe, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches messages holding a link (writes has:link).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickHasLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickHasLink, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches messages in threads (writes is:thread).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickInThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickInThread, arguments: [])
+    }
+
+    /// Accessibility label of the plus chip of the search suggestions that lists every filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickMore, arguments: [])
+    }
+
+    /// Section header of the search suggestions: the account's recent searches.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRecentSearches(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRecentSearches, arguments: [])
+    }
+
+    /// Link trailing the Recent Searches header that removes every recent search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchClearRecentSearches(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchClearRecentSearches, arguments: [])
+    }
+
+    /// Accessibility label of the cross on a recent search that removes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRemoveRecentSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRemoveRecentSearch, arguments: [])
+    }
+
+    /// Section header of the search suggestions: filters a typed word names.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFiltersHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFiltersHeader, arguments: [])
+    }
+
+    /// Section header of the search suggestions: matching people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPeopleHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPeopleHeader, arguments: [])
+    }
+
+    /// Section header of the search suggestions: matching messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMessagesHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMessagesHeader, arguments: [])
+    }
+
+    /// Query row of the search suggestions; the query follows in bold.
+    ///
+    /// - Parameters:
+    ///   - query: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchForQuery(query: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchForQuery, arguments: [.user(query)])
+    }
+
+    /// Row of the search suggestions that runs the query in the open conversation.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchInConversation, arguments: [.user(conversation)])
+    }
+
+    /// Filter row of the search suggestions turning a typed name into a from: filter.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFilterFromPerson(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFilterFromPerson, arguments: [.user(person)])
+    }
+
+    /// Filter row of the search suggestions turning a typed name into an in: filter.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFilterInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFilterInConversation, arguments: [.user(conversation)])
+    }
+
+    /// Meaning of the from: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierFrom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierFrom, arguments: [])
+    }
+
+    /// Meaning of the mentions: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierMentions, arguments: [])
+    }
+
+    /// Meaning of the with: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierWith(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierWith, arguments: [])
+    }
+
+    /// Meaning of the in: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierIn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierIn, arguments: [])
+    }
+
+    /// Meaning of the has: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierHas(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierHas, arguments: [])
+    }
+
+    /// Meaning of the is: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierIs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierIs, arguments: [])
+    }
+
+    /// Meaning of the before: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierBefore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierBefore, arguments: [])
+    }
+
+    /// Meaning of the after: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierAfter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierAfter, arguments: [])
+    }
+
+    /// Meaning of the on: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierOn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierOn, arguments: [])
+    }
+
+    /// Meaning of the during: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierDuring(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierDuring, arguments: [])
+    }
+
+    /// Meaning of the type: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierType(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierType, arguments: [])
+    }
+
+    /// Meaning of the hasmy: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierHasmy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierHasmy, arguments: [])
+    }
+
+    /// Person value of a from:, with: or mentions: filter in the search suggestions: the account itself.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchValueMe(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchValueMe, arguments: [])
+    }
+
+    /// Date value of a date filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchDateToday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchDateToday, arguments: [])
+    }
+
+    /// Date value of a date filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchDateYesterday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchDateYesterday, arguments: [])
+    }
+
+    /// Date value of a date filter in the search suggestions: the last seven days.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchDateLastSevenDays(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchDateLastSevenDays, arguments: [])
+    }
+
+    /// Date value of a date filter in the search suggestions: the last thirty days.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchDateLastThirtyDays(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchDateLastThirtyDays, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasLink, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasFile, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasImage, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasVideo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasVideo, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasAudio, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasPoll, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasLocation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasLocation, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions: pinned in its conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasPinned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasPinned, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions: has any reaction.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasReaction, arguments: [])
+    }
+
+    /// Value of the is: filter in the search suggestions: in a thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchIsThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchIsThread, arguments: [])
+    }
+
+    /// Value of the is: filter in the search suggestions: in a direct conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchIsDirect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchIsDirect, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeImages, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeVideos, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeAudio, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeDocuments, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypePDFs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypePDFs, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeSpreadsheets(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeSpreadsheets, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypePresentations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypePresentations, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeArchives(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeArchives, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeCode, arguments: [])
+    }
+
+    /// One-line notice of the search suggestions: the person named in a from:, with: or mentions: filter does not exist.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoPersonNamed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoPersonNamed, arguments: [.user(name)])
+    }
+
+    /// One-line notice of the search suggestions: the conversation named in an in: filter does not exist.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoConversationNamed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoConversationNamed, arguments: [.user(name)])
+    }
+
+    /// One-line notice of the search suggestions: the date of a date filter cannot be read.
+    ///
+    /// - Parameters:
+    ///   - date: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchUnreadableDate(date: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchUnreadableDate, arguments: [.user(date)])
+    }
+
+    /// One-line notice of the search suggestions: the name in a person filter names several people.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchSeveralPeople(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchSeveralPeople, arguments: [.user(name)])
+    }
+
+    /// One-line notice of the search suggestions while to: is typed, a filter Fabric does not have.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMissingTo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMissingTo, arguments: [])
+    }
+
+    /// One-line notice of the search suggestions while is:saved or has:star is typed: Fabric has no saved messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMissingSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMissingSaved, arguments: [])
+    }
+
+    /// One-line notice of the search suggestions while creator: is typed: Fabric has no canvases.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMissingCreator(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMissingCreator, arguments: [])
+    }
+
+    /// One-line notice of the search suggestions: a word ending in * needs three letters before it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPrefixTooShort(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPrefixTooShort, arguments: [])
+    }
+
+    /// Key hint of the search suggestions' footer after the up and down arrow keycaps.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHintSelect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHintSelect, arguments: [])
+    }
+
+    /// Key hint of the search suggestions' footer after the Return keycap.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHintOpen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHintOpen, arguments: [])
+    }
+
+    /// Key hint of the search suggestions' footer after the Tab keycap.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHintComplete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHintComplete, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a recent search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindRecentSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindRecentSearch, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindConversation, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindPerson, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindMessage, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a filter or a filter's value.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindFilter, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: one that runs the search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindSearch, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a room address or user ID typed in full.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindAddress, arguments: [])
+    }
+
+    /// Context beside a message's sender on a card of the search suggestions: the conversation it is in.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPreviewInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPreviewInConversation, arguments: [.user(conversation)])
+    }
+
+    /// Context beside a message's sender on a card of the search suggestions: a direct conversation with this person.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPreviewDirectWith(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPreviewDirectWith, arguments: [.user(person)])
+    }
+
     /// Accessibility label of the results card's scope control.
     ///
     /// - Parameters:
@@ -26474,6 +27652,15 @@ package enum L10n {
         resolver.render(.verifyRequestFailed, arguments: [.user(person)])
     }
 
+    /// The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyChatChanged(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyChatChanged, arguments: [.user(person)])
+    }
+
     /// The hint under a poll's question when one answer may be chosen.
     ///
     /// - Parameters:
@@ -26731,5 +27918,32 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pollNotStarted(resolver: L10nResolver = .main) -> String {
         resolver.render(.pollNotStarted, arguments: [])
+    }
+
+    /// Part of a poll's VoiceOver label once it has ended: its winning answer or answers.
+    ///
+    /// - Parameters:
+    ///   - answers: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollWinner(answers: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollWinner, arguments: [.user(answers)])
+    }
+
+    /// What VoiceOver says of a poll answer after its text while the poll shows results: its votes and its share.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - share: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollAnswerResult(count: Int, share: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollAnswerResult, arguments: [.integer(count), .plain(share)])
+    }
+
+    /// Tooltip and VoiceOver help of the End Poll… button in a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEndPollHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEndPollHelp, arguments: [])
     }
 }
