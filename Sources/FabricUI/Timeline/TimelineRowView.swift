@@ -50,6 +50,8 @@ package final class TimelineRowView: NSTableRowView {
     private let inlineActionButton = KeyStopButton()
     /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
     var pollButtons: [PollOptionButton] = []
+    /// A poll's End Poll… control, while the card offers it.
+    let pollEndButton = PollEndButton(frame: .zero)
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
     /// The avatar of a run's first row.
@@ -166,7 +168,7 @@ package final class TimelineRowView: NSTableRowView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
             lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            replyQuote, pills, repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
         ] as [NSView] {
             addSubview(view)
         }
@@ -345,7 +347,7 @@ package final class TimelineRowView: NSTableRowView {
     private var parts: [NSView] {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
         ] + previewCards + pollButtons
     }
 
@@ -404,6 +406,15 @@ package final class TimelineRowView: NSTableRowView {
         let short = drawnLines.filter { !$0.text.isEmpty }.map(\.frame)
         let message = messageText.isHidden ? [] : messageText.lineFrames.map { convert($0, from: messageText) }
         return short + message
+    }
+
+    /// The picture of `card` under `item`'s message as the media viewer opens it (C71): the page's image the card draws,
+    /// named by the page's title, else its site; nil for a card that draws no image.
+    static func linkPicture(of card: LinkPreviewCard, on item: TimelineItem) -> MediaItem? {
+        guard let picture = card.picture, let header = TimelineRowHeader.header(of: item.content) else {
+            return nil
+        }
+        return MediaItem.linkPicture(of: header, uri: picture.uri, size: picture.size, title: card.title ?? card.site)
     }
 
     /// The tooltip over a media row's box: a sticker's body, its description, as hovering a sticker shows it (C42); none
@@ -550,6 +561,12 @@ package final class TimelineRowView: NSTableRowView {
         profileButton.isHidden ? nil : profileButton
     }
 
+    /// The row's parts with a hover look of their own (`ListPointerLight`): the one under a still pointer after a scroll
+    /// is found among these, so no other row is looked at.
+    package var pointerParts: [any PointerFollowing] {
+        [senderNameTarget, repliesBar, profileButton] + previewCards
+    }
+
     /// Shows `configuration`, replacing whatever the row showed.
     package func configure(_ configuration: TimelineRowConfiguration) {
         self.configuration = configuration
@@ -601,6 +618,11 @@ package final class TimelineRowView: NSTableRowView {
             let item = configuration.item
             view.onOpen = { [weak self] in
                 self?.configuration?.handler?.openPreview(card.url, on: item)
+            }
+            view.onOpenPicture = Self.linkPicture(of: card, on: item).map { picture in
+                { [weak self, weak view] in
+                    self?.configuration?.handler?.interact(.openLinkPicture(picture), on: item, anchor: view)
+                }
             }
             view.onHide = { [weak self] in
                 self?.configuration?.handler?.hidePreview(card.url, on: item)
@@ -778,6 +800,7 @@ package final class TimelineRowView: NSTableRowView {
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
         layoutPollOptions(drawing.pollOptions)
+        layoutPollEnd(drawing.pollEnd)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
         let bodyBottom =
@@ -876,9 +899,9 @@ package final class TimelineRowView: NSTableRowView {
             }
             button.attributedTitle = NSAttributedString(
                 string: inline.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
-            // Delete on a message's held reaction, edit or deletion removes that, never the message: its plain title.
-            let deletesMessage = inline.action == .deleteUnsent && configuration.map { SendingFixes.heldWords(of: $0.item) == nil } ?? true
-            button.setVoiceOverLabel(deletesMessage ? L10n.timelineFixDeleteMessage() : inline.title)
+            // Delete on a held reaction, edit, deletion or room act removes that, never a message: its plain title.
+            let title = configuration.map { SendingFixes.title(of: inline.action, on: $0.item) } ?? inline.title
+            button.setVoiceOverLabel(inline.action == .deleteUnsent ? title : inline.title)
             button.frame = inline.frame
             button.isHidden = false
         }
@@ -949,6 +972,7 @@ package final class TimelineRowView: NSTableRowView {
         for button in pollButtons {
             button.isHidden = true
         }
+        pollEndButton.isHidden = true
         jumpFlash = nil
         jumpOptions = nil
         messageText.matches = []
@@ -1112,7 +1136,8 @@ package final class TimelineRowView: NSTableRowView {
 
     /// A menu item that performs `action` on the row.
     private func menuItem(for action: TimelineRowAction) -> NSMenuItem {
-        let entry = NSMenuItem(title: action.title, action: #selector(menuAction(_:)), keyEquivalent: "")
+        let title = configuration.map { SendingFixes.title(of: action, on: $0.item) } ?? action.title
+        let entry = NSMenuItem(title: title, action: #selector(menuAction(_:)), keyEquivalent: "")
         entry.target = self
         entry.representedObject = configuration.map { TimelineMenuAction(action: action, item: $0.item, timeline: $0.handler?.shownTimeline) }
         return entry
@@ -1169,7 +1194,7 @@ package final class TimelineRowView: NSTableRowView {
             return nil
         }
         var actions = TimelineRowAction.available(for: configuration.item, in: configuration.context).map { action in
-            NSAccessibilityCustomAction(name: action.title) { [weak self] in
+            NSAccessibilityCustomAction(name: SendingFixes.title(of: action, on: configuration.item)) { [weak self] in
                 self?.perform(action)
                 return true
             }
@@ -1214,7 +1239,8 @@ package final class TimelineRowView: NSTableRowView {
             children.append(picture)
         }
         var views: [NSView] = []
-        for button in [gapButton, profileButton, inlineActionButton] where !button.isHidden {
+        // A poll's answers are controls of the message, in reading order before End Poll… (C44).
+        for button in ([gapButton, profileButton] as [NSView]) + pollButtons + [pollEndButton, inlineActionButton] where !button.isHidden {
             views.append(button)
         }
         if !glyphButton.isHidden {

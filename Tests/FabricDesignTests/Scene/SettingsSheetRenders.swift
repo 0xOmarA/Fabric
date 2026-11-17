@@ -151,7 +151,8 @@ struct SettingsSheetRenders {
     }
 
     /// Send message keys to (3.24.6) with each of the account's choices, light and dark: the pop-up shows the choice, and
-    /// the line under it is the risk of the most open choice, every device, and the general help under the others.
+    /// the line under it is the risk of the most open choice, every device, and the general help under the others, each
+    /// followed by what widening the choice opens: the last week's messages.
     @Test func sendKeysToRendersEachChoiceWithItsLine() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "settings-send-keys")
@@ -179,6 +180,7 @@ struct SettingsSheetRenders {
             #expect(RenderedText.contains(title, in: lines), "\(title) not drawn in \(output.png.lastPathComponent): \(lines)")
             #expect(RenderedText.contains(line, in: lines), "\(line) not drawn in \(output.png.lastPathComponent): \(lines)")
             #expect(!RenderedText.contains(other, in: lines), "\(other) drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(PrivacyCopy.sendKeysWidening, in: lines), "the widening line not drawn in \(output.png.lastPathComponent): \(lines)")
         }
     }
 }

@@ -77,9 +77,9 @@ struct EncryptedFilesCapabilityTests {
 
     /// Bob encrypts a text file with nio's attachment code, uploads the ciphertext and sends it as an `m.file` in the
     /// encrypted room: Alice's timeline shows his file row; her double click opens it in Quick Look from the plaintext
-    /// her app decrypted into a `0600` file of its temporary area (a `0700` folder named for the process), byte for byte
-    /// what Bob encrypted, while no file of the media cache holds the plaintext; closing the Quick Look window deletes
-    /// the file.
+    /// her app decrypted into a `0600` file named as sent, alone in a `0700` folder inside its temporary area's `0700`
+    /// folder named for the process, byte for byte what Bob encrypted, while no file of the media cache holds the
+    /// plaintext; closing the Quick Look window deletes the file and its folder.
     @Test func filesOpenOfNiosEncryptedFileDecryptsItIntoAPrivateFileQuickLookReleases() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -125,8 +125,10 @@ struct EncryptedFilesCapabilityTests {
             #expect(plaintext == notes)
             #expect(fileMode == 0o600)
             #expect(folderMode == 0o700)
-            #expect(folder.lastPathComponent == "\(ProcessInfo.processInfo.processIdentifier)")
-            #expect(folder.deletingLastPathComponent().lastPathComponent == "Fabric")
+            #expect(shown.lastPathComponent == "secret.txt")
+            #expect(folder.deletingLastPathComponent().lastPathComponent == "\(ProcessInfo.processInfo.processIdentifier)")
+            #expect(folder.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == "Fabric")
+            #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
             #expect(cached.isEmpty)
             #expect(!FileManager.default.fileExists(atPath: shown.path(percentEncoded: false)))
         }

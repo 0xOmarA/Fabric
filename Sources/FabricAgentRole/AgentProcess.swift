@@ -4,7 +4,7 @@ package import FabricNotify
 package import FabricPlatform
 package import FabricRuntime
 package import FabricStore
-internal import FabricStrings
+internal import FabricStringsBase
 
 /// The headless role's composition root (backbone 10.3; PN 1.2.4): the parts that live as long as the process, and the
 /// lifecycle built over them. Nothing here creates an account store, logs in or creates a registry row; the registry is

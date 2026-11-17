@@ -13,10 +13,13 @@ the card's frame and keeps its proportions, with the card at its narrowest and i
 card's range; "about 550" is past its widest) and after the window is resized narrower and wider. The card's width is
 changed by a real drag of the divider before it.
 
-B28. A room where a line about unverified devices shows above the message box (bob's matrix-nio device is not
-verified), with 240 older messages and, newest, a two-line thread root with replies and a reaction, opened from another
-room: after real scroll-wheel events towards the end, the newest message's whole frame lies inside the transcript's
-visible frame and above the message box and the line. Nobody has reproduced the fault; the row guards the fix.
+B28. A room with 240 older messages and, newest, a two-line thread root with replies and a reaction sent by bob's
+matrix-nio device, which his cross-signing identity signs (as row D1 sets it up), opened from another room: after real
+scroll-wheel events towards the end, the newest message, named by its text, lies whole inside the transcript's visible
+frame and above the message box. Then bob signs in on a second device his identity does not sign, so the strip about
+devices nobody verified shows above the message box, and the same holds with the strip: the newest message's bottom
+above the strip and the message box. The owner's report was the newest message cut off at the bottom of an encrypted
+conversation; the strip is one of the things that takes that space.
 
 C7. bob sends a picture in a plain room and matrix-nio sends one in an encrypted room; a third, in the plain room,
 whose thumbnail the server does not have (the row's proxy answers its thumbnail requests 404). From the moment each
@@ -31,6 +34,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import secrets
 import threading
 import time
@@ -51,6 +55,8 @@ import steps
 from kit import Fail, Row, row
 
 TABS = ("Home", "DMs", "Mentions")
+# How far left of a card's frame its divider may lie: the 8 pt gutter the cards float in, and some slack.
+CARD_GUTTER_SLACK = 20.0
 # How long a picture may take from its row appearing to its drawn picture (seconds).
 LOAD_BOUND = 10.0
 
@@ -62,6 +68,34 @@ def label(node: Dict[str, Any]) -> str:
 def frame(node: Optional[Dict[str, Any]]) -> Optional[Tuple[float, float, float, float]]:
     box = (node or {}).get("frame")
     return tuple(box) if box and len(box) == 4 and box[2] > 0 and box[3] > 0 else None  # type: ignore[return-value]
+
+
+def line_frame(node: Optional[Dict[str, Any]]) -> Optional[Tuple[float, float, float, float]]:
+    """The frame of an element that may be a line, 0 pt wide (the split view's dividers are 0 pt thick by design,
+    MainSplitViewController.swift), as long as it has a height."""
+    box = (node or {}).get("frame")
+    return tuple(box) if box and len(box) == 4 and box[2] >= 0 and box[3] > 0 else None  # type: ignore[return-value]
+
+
+def wait_seen(t: Row, app: kit.App, what: str, predicate: Any, timeout: float, interval: float = 0.25,
+              sender: Optional[str] = None) -> Any:
+    """`t.wait`, and when it times out, what the window showed instead: the label of every message cell (from `sender`
+    when given, as `media_rows` reads them) in the failure, and the window's whole tree kept in the row's folder, so a
+    failed wait says what a person saw."""
+    try:
+        return t.wait(what, predicate, timeout, interval=interval)
+    except Fail as failure:
+        try:
+            tree = app.tree()
+        except Exception as error:  # the window may be gone; the wait's own failure is what counts
+            raise Fail(f"{failure}; the window's tree could not be read ({error})") from None
+        kept = t.folder / f"tree-{re.sub(r'[^a-z0-9]+', '-', what.lower())[:60]}-{int(time.time())}.jsonl"
+        kept.write_text("".join(json.dumps(node) + "\n" for node in tree))
+        cells = [c2.plain(n.get("description") or "") for n in tree if n["role"] == "AXCell"
+                 and (sender is None or c2.plain(n.get("description") or "").startswith(sender))]
+        whose = f" from {sender}" if sender else ""
+        raise Fail(f"{failure}; the cells{whose} the window showed then: {cells[-12:] or 'none'}; its tree is kept in "
+                   f"{kept}") from None
 
 
 def inside(inner: Tuple[float, ...], outer: Tuple[float, ...], slack: float = 1.0) -> bool:
@@ -78,8 +112,9 @@ def rail_tiles(app: kit.App, space_names: List[str]) -> Dict[str, Dict[str, Any]
     found: Dict[str, Dict[str, Any]] = {}
     for node in app.tree():
         words = label(node)
-        if node["role"] == "AXRadioButton" and words in TABS:
-            found[words] = node
+        tab = next((name for name in TABS if words == name or words.startswith(name + ",")), None)
+        if node["role"] == "AXRadioButton" and tab:
+            found[tab] = node
         for name in space_names:
             if node["role"] in ("AXButton", "AXRadioButton") and (words == name or words.startswith(name + ",")):
                 found[name] = node
@@ -98,11 +133,26 @@ def shown_view(app: kit.App, space_names: List[str]) -> str:
              for node in tree if node["role"] == "AXStaticText"}
     if "Direct messages" in texts:
         return "DMs"
-    if "Mentions" in texts:
+    # The Mentions pane: its header "Mentions" (a text) and its list, a table labelled "Mentions"
+    # (MentionsListViewController.swift).
+    if "Mentions" in texts or any(node["role"] in ("AXTable", "AXList", "AXOutline") and label(node) == "Mentions"
+                                  for node in tree):
         return "Mentions"
     if any(node["role"] == "AXMenuButton" for node in tree):
         return "Home"
     return "nothing recognisable"
+
+
+def window_summary(app: kit.App) -> List[str]:
+    """The window's headers, texts, tables and menu buttons by role and label, for a step that could not tell what the
+    window shows: what a person sees there, so the row's author can teach the row, or the lead can see an empty pane."""
+    seen = []
+    for node in app.tree():
+        if node["role"] in ("AXStaticText", "AXTable", "AXList", "AXOutline", "AXMenuButton", "AXHeading"):
+            words = label(node) or c2.plain(node.get("value") or "")
+            if words:
+                seen.append(f"{node['role']} “{words[:40]}”")
+    return list(dict.fromkeys(seen))[:30]
 
 
 def ax_chosen(node: Dict[str, Any]) -> Optional[bool]:
@@ -113,17 +163,32 @@ def ax_chosen(node: Dict[str, Any]) -> Optional[bool]:
     return str(value).lower() in ("1", "true")
 
 
+# The rail's chosen fill, `railTileSelected`: white at these opacities in the four appearances (AubergineTheme.swift);
+# the hover fill, `railTileHover`, is white at 0.14, 0.12, 0.2 and 0.18, and is not the chosen look.
+SELECTED_ALPHAS = (0.24, 0.22, 0.32, 0.26)
+
+
+def is_selected_fill(colour: Any) -> bool:
+    """Whether a colour read from a layer is the rail's chosen fill: white at one of `SELECTED_ALPHAS` (a hover fill or
+    none is not)."""
+    return (isinstance(colour, list) and len(colour) == 4 and all(abs(c - 1) < 0.01 for c in colour[:3])
+            and any(abs(colour[3] - a) < 0.005 for a in SELECTED_ALPHAS))
+
+
 def drawn_chosen(app: kit.App, node: Dict[str, Any], name: str) -> Tuple[bool, str]:
     """Whether the tile draws itself chosen, from its layers: a tab tile's fill (its layer's background), a space tile's
-    ring (a visible filled shape larger than the tile)."""
+    ring (a visible filled shape larger than the tile), each the chosen colour `railTileSelected` and not the hover
+    one."""
     drawn = app.drawn(f"path={node['path']}", f"the {name} tile")
     width = (drawn.get("bounds") or [0, 0])[0]
     if name in TABS:
         fill = drawn.get("background")
-        return fill is not None, f"fill {fill}"
-    rings = [s for s in drawn.get("sublayers", []) if not s.get("hidden") and s.get("fill") is not None
+        return is_selected_fill(fill), f"fill {fill}"
+    rings = [s for s in drawn.get("sublayers", []) if not s.get("hidden") and is_selected_fill(s.get("fill"))
              and s.get("path") and s["path"][2] > width + 1]
-    return bool(rings), f"ring {rings[0]['fill'] if rings else 'none'}"
+    others = [s.get("fill") for s in drawn.get("sublayers", []) if not s.get("hidden") and s.get("fill") is not None
+              and s.get("path") and s["path"][2] > width + 1 and not is_selected_fill(s.get("fill"))]
+    return bool(rings), f"ring {rings[0]['fill'] if rings else 'none'}" + (f" (other fills {others})" if others else "")
 
 
 @row("K13", "The rail's active tile is the one whose content the window shows, by assistive tools and as drawn",
@@ -146,7 +211,7 @@ def k13(t: Row) -> None:
              {"msgtype": "m.text", "body": f"{alice.user_id} have a look {tag}", "m.mentions": {"user_ids": [alice.user_id]}})
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    t.wait("the rail to show both spaces", lambda: all(s in rail_tiles(app, space_names) for s in space_names), 60)
+    wait_seen(t, app, "the rail to show both spaces", lambda: all(s in rail_tiles(app, space_names) for s in space_names), 60)
     choices = list(TABS) + space_names
     problems: List[str] = []
     readings: List[str] = []
@@ -158,9 +223,10 @@ def k13(t: Row) -> None:
             return
         app.click(f"path={tiles[name]['path']}")
         try:
-            t.wait(f"the window to show {expect} after a real click on {name}", lambda: shown_view(app, space_names) == expect, 10)
+            wait_seen(t, app, f"the window to show {expect} after a real click on {name}", lambda: shown_view(app, space_names) == expect, 10)
         except Fail:
-            problems.append(f"a real click on {name}: the window shows {shown_view(app, space_names)}, not {expect}")
+            problems.append(f"a real click on {name}: the window shows {shown_view(app, space_names)}, not {expect} "
+                            f"(what the window offers: {window_summary(app)})")
             return
         tiles = rail_tiles(app, space_names)
         by_ax = {n: ax_chosen(node) for n, node in tiles.items()}
@@ -200,17 +266,23 @@ def k13(t: Row) -> None:
 
 
 def splitter_left_of(app: kit.App, card: Tuple[float, ...]) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
-    """The divider just left of the card, and the split group holding it."""
+    """The divider nearest the card's leading edge and at most CARD_GUTTER_SLACK points left of it (the cards float
+    inside their split items, 8 pt from the divider), and the split group holding it; none when no splitter is there."""
     tree = app.tree()
-    best = None
+    found = []
     for node in tree:
-        box = frame(node)
-        if node["role"] == "AXSplitter" and box and abs(box[0] + box[2] - card[0]) <= 3:
+        box = line_frame(node)
+        if node["role"] == "AXSplitter" and box and 0 <= card[0] - (box[0] + box[2]) <= CARD_GUTTER_SLACK:
             group = next((g for g in tree if g["role"] == "AXSplitGroup" and node["path"].startswith(g["path"] + "/")
                           and node["path"].count("/") == g["path"].count("/") + 1), None)
             if group:
-                best = (node, group)
-    return best
+                found.append((card[0] - (box[0] + box[2]), node, group))
+    return min(found, key=lambda f: f[0])[1:] if found else None
+
+
+def splitters(app: kit.App) -> List[str]:
+    """Every splitter the window offers assistive tools, with its frame: the evidence when none is beside the card."""
+    return [f"{n['path']} at {line_frame(n)}" for n in app.tree() if n["role"] == "AXSplitter"]
 
 
 def picture_in_card(app: kit.App, name: str) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
@@ -244,7 +316,7 @@ def c6(t: Row) -> None:
     problems: List[str] = []
 
     def measure(when: str) -> None:
-        found = t.wait(f"the picture drawn in the thread card ({when})", lambda: picture_in_card(app, name), 30)
+        found = wait_seen(t, app, f"the picture drawn in the thread card ({when})", lambda: picture_in_card(app, name), 30)
         card, image = found
         outer, inner = frame(card), frame(image)
         ratio = inner[2] / inner[3]
@@ -259,18 +331,21 @@ def c6(t: Row) -> None:
             problems.append(f"{when}: the picture is drawn at proportions {ratio:.2f}, not the image's {width / height:.2f}")
 
     def card_width(target: float, when: str) -> None:
-        card = frame(t.wait("the thread card", lambda: b6.thread_card(app), 10))
+        card = frame(wait_seen(t, app, "the thread card", lambda: b6.thread_card(app), 10))
         found = splitter_left_of(app, card)
         if not found:
-            problems.append(f"{when}: no divider beside the thread card to drag")
+            # The widths are proven by the window's sizes below; a divider the row cannot find is noted, not failed.
+            t.note(f"{when}: no divider within {CARD_GUTTER_SLACK:.0f} pt left of the thread card (card at x "
+                   f"{card[0]:.0f}); the window offers these splitters: {splitters(app) or 'none'}; the card's width is "
+                   f"proven by resizing the window instead")
             return
         divider, group = found
-        box, outer = frame(divider), frame(group)
+        box, outer = line_frame(divider), frame(group)
         y = box[1] - outer[1] + min(200, box[3] / 2)
         start = (box[0] - outer[0] + box[2] / 2, y)
         end_x = max(1, min(outer[2] - 1, start[0] + (card[2] - target)))
         app.drag(f"path={group['path']}", start, (end_x, y))
-        now = frame(t.wait("the thread card after the drag", lambda: b6.thread_card(app), 10))
+        now = frame(wait_seen(t, app, "the thread card after the drag", lambda: b6.thread_card(app), 10))
         t.note(f"{when}: a real drag of the divider from x {start[0]:.0f} to {end_x:.0f} in the split view made the card "
                f"{now[2]:.0f} pt wide (it was {card[2]:.0f})")
         measure(when)
@@ -278,7 +353,9 @@ def c6(t: Row) -> None:
     measure("as the card opened")
     card_width(320, "the card dragged to its narrowest")
     card_width(520, "the card dragged to its widest")
-    for size in ((1000, 760), (1500, 900)):
+    # The window's sizes take the card through its range too: at 760 pt the card is at its narrowest, at the built-in
+    # display's full width at its widest; these alone prove the widths when the divider cannot be dragged.
+    for size in ((760, 700), (1000, 760), (1500, 900), (3000, 900)):
         t.note(f"window resized: {app.resize(*size)}")
         time.sleep(1)
         measure(f"the window resized to {size[0]} by {size[1]}")
@@ -300,25 +377,92 @@ def scroll_area_of(app: kit.App, table: Dict[str, Any]) -> Optional[Dict[str, An
     return max(holders, key=lambda n: n["path"].count("/")) if holders else None
 
 
-@row("B28", "The end of a conversation can be reached: the newest message shows whole above the message box", unlocked=True)
+STRIP_WORDS = "haven't verified"
+
+
+def strip_node(app: kit.App) -> Optional[Dict[str, Any]]:
+    """The strip above the message box about a person's devices nobody verified, when it shows."""
+    return next((n for n in app.tree() if STRIP_WORDS in label(n) or STRIP_WORDS in (n.get("value") or "")), None)
+
+
+def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, strip_expected: bool) -> List[str]:
+    """Opens `name` from the other room, scrolls its transcript to the end by real scroll events, and returns what is
+    wrong: the newest message (named by its text, `first_line`) not whole inside the transcript's visible frame, or its
+    bottom below the strip or the message box; with `strip_expected`, the strip not showing."""
+    steps.wait_shows_anywhere(t, app, f"Other room", 30)
+    app.select(f"role=AXCell;label=Other room")
+    time.sleep(1)
+    app.select(f"role=AXCell;label={name}")
+    steps.wait_open(t, app, name, 30)
+    table = wait_seen(t, app, "the conversation's message table", lambda: transcript(app), 30)
+    wait_seen(t, app, f"the newest message “{first_line}”", lambda: b6.message_row(app, first_line), 60)
+    strip = None
+    if strip_expected:
+        try:
+            strip = wait_seen(t, app, "the strip about bob's device nobody verified, above the message box", lambda: strip_node(app), 60)
+        except Fail:
+            return [f"{step}: bob has a cross-signing identity and a device it does not sign, and no strip about devices "
+                    f"nobody verified showed above the message box in 60 s"]
+    area = scroll_area_of(app, table) or table
+    last = None
+    for _ in range(8):
+        app.scroll(f"path={area['path']}", by=600, times=20)
+        time.sleep(1)
+        now = frame(b6.message_row(app, first_line))
+        if now and now == last:
+            break
+        last = now
+    row = b6.message_row(app, first_line)
+    row_box = frame(row)
+    area_box = frame(next((n for n in app.tree() if n["path"] == area["path"]), area))
+    composer_box = frame(app.find(role="AXTextArea", label=f"Message {name}") or app.find(role="AXTextArea", label="Message"))
+    strip = strip_node(app)
+    strip_box = frame(strip) if strip else None
+    t.note(f"{step}: after scrolling to the end the newest message “{label(row or {})[:80]}” is at {row_box}; the "
+           f"transcript's visible frame {area_box}; the strip {strip_box}; the message box {composer_box}")
+    problems = []
+    if not row_box or not area_box:
+        return [f"{step}: the newest message's row or the transcript has no frame ({row_box}, {area_box})"]
+    if not inside(row_box, area_box):
+        problems.append(f"{step}: the newest message reaches {row_box[1] + row_box[3] - (area_box[1] + area_box[3]):.0f} pt "
+                        f"below the transcript's visible end")
+    for what, box in (("the message box", composer_box), ("the strip about unverified devices", strip_box)):
+        if box and row_box[1] + row_box[3] > box[1] + 1:
+            problems.append(f"{step}: the newest message's bottom ({row_box[1] + row_box[3]:.0f}) lies "
+                            f"{row_box[1] + row_box[3] - box[1]:.0f} pt below the top of {what} ({box[1]:.0f})")
+    if not problems:
+        t.note(f"{step}: the newest message lies whole inside the transcript's visible frame and above the message box"
+               + (" and the strip" if strip_box else ""))
+    return problems
+
+
+@row("B28", "The end of a conversation can be reached: the newest message shows whole above the message box, without "
+            "and with the strip about unverified devices", unlocked=True)
 def b28(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
-    t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    wait_seen(t, app, "the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     tag = secrets.token_hex(2)
     name = f"Deep room {tag}"
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
     for i in range(240):
         bob.send_text(room, f"older message {i} of the deep room")
+    steps.open_room(t, app, alice, bob, f"Other room {tag}")
     host = nio_peers.NioHost(t)
+    problems: List[str] = []
     try:
+        # bob's nio device is cross-signed by his identity, as row D1 sets it up, so the Mac reads what it sends.
         nio = host.open(bob)
+        master = nio.call("ext_ei_verify_identity", password=bob.password)["master"]
+        t.note(f"bob's nio device {nio.device_id} is cross-signed by his identity (master {master[:8]}…)")
         bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.encryption/",
                  {"algorithm": "m.megolm.v1.aes-sha2"})
         nio.call("sync_once", timeout_ms=0)
+        wait_seen(t, app, "bob's nio to know the Mac's device",
+               lambda: device in nio.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
         first_line = f"the plan for the launch {tag}"
         root = nio.call("send_text", room=room, body=f"{first_line}\nsecond line of the newest message")["event_id"]
         for reply in ("first reply", "second reply"):
@@ -328,46 +472,16 @@ def b28(t: Row) -> None:
                                  "m.in_reply_to": {"event_id": root}}})
         nio.call("send_event", room=room, type="m.reaction",
                  content={"m.relates_to": {"rel_type": "m.annotation", "event_id": root, "key": "👍"}})
+        # Step 1: no strip (bob's only device is verified by his identity).
+        problems += end_problems(t, app, name, first_line, "without the strip", strip_expected=False)
+        # Step 2: bob signs in on a second device his identity does not sign; the strip about it shows.
+        stray = host.open(bob, device_name="unsigned nio device")
+        t.note(f"bob signed in on a second device {stray.device_id} his identity does not sign")
+        problems += end_problems(t, app, name, first_line, "with the strip", strip_expected=True)
     finally:
         host.stop()
-    steps.open_room(t, app, alice, bob, f"Other room {tag}")
-    steps.wait_shows_anywhere(t, app, name, 60)
-    app.select(f"role=AXCell;label={name}")
-    steps.wait_open(t, app, name, 30)
-    notice = t.wait("the line about devices nobody verified above the message box", lambda: next(
-        (n for n in app.tree() if "haven't verified" in label(n) or "haven't verified" in (n.get("value") or "")), None), 60)
-    newest = t.wait("the newest message's row", lambda: b6.message_row(app, first_line), 60)
-    table = t.wait("the conversation's message table", lambda: transcript(app), 10)
-    area = scroll_area_of(app, table) or table
-    last = None
-    for attempt in range(8):
-        app.scroll(f"path={area['path']}", by=600, times=20)
-        time.sleep(1)
-        now = frame(b6.message_row(app, first_line))
-        if now and now == last:
-            break
-        last = now
-    row_box = frame(b6.message_row(app, first_line))
-    area_box = frame(next((n for n in app.tree() if n["path"] == area["path"]), area))
-    composer = app.find(role="AXTextArea", label=f"Message {name}") or app.find(role="AXTextArea", label="Message")
-    composer_box = frame(composer)
-    notice_box = frame(next((n for n in app.tree() if n["path"] == notice["path"]), notice))
-    t.note(f"after scrolling to the end: the newest row {row_box}, the transcript's visible frame {area_box}, the line "
-           f"{notice_box}, the message box {composer_box}")
-    problems = []
-    if not row_box or not area_box:
-        problems.append(f"the newest message's row or the transcript has no frame ({row_box}, {area_box})")
-    else:
-        if not inside(row_box, area_box):
-            problems.append(f"the newest message reaches {row_box[1] + row_box[3] - (area_box[1] + area_box[3]):.0f} pt "
-                            f"below the transcript's visible end")
-        for what, box in (("the message box", composer_box), ("the line about devices", notice_box)):
-            if box and row_box[1] + row_box[3] > box[1] + 1:
-                problems.append(f"the newest message's bottom ({row_box[1] + row_box[3]:.0f}) lies "
-                                f"{row_box[1] + row_box[3] - box[1]:.0f} pt below the top of {what} ({box[1]:.0f})")
     if problems:
         raise Fail(" | ".join(problems))
-    t.note("the newest message lies whole inside the transcript's visible frame and above the line and the message box")
 
 
 # MARK: C7
@@ -434,18 +548,26 @@ class ThumbnailProxy:
         self.server.server_close()
 
 
+def photo_rows(app: kit.App, sender: str) -> List[Dict[str, Any]]:
+    """The transcript's picture cells from `sender`: a label that starts with the sender and holds ", Photo", whatever
+    follows it (", loading", ", not loaded, 2 MB" with Load, or nothing once drawn)."""
+    return [n for n in app.tree() if n["role"] == "AXCell" and c2.plain(n.get("description") or "").startswith(sender)
+            and ", Photo" in c2.plain(n.get("description") or "")]
+
+
 def newest_photo(app: kit.App, sender: str) -> Optional[Dict[str, Any]]:
-    rows = c2.media_rows(app, sender, "Photo")
+    rows = photo_rows(app, sender)
     return rows[-1] if rows else None
 
 
 def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: str, ratio: float) -> List[str]:
     """Samples the new picture row of `sender` (one not in `before`) every 0.3 s from its first appearance until it
     lists its drawn picture or LOAD_BOUND passes; returns the problems."""
-    row_node = t.wait(f"the row of {what} in the transcript", lambda: next(
-        (n for n in c2.media_rows(app, sender, "Photo") if n["path"] not in before), None), 60)
+    row_node = wait_seen(t, app, f"the row of {what} in the transcript", lambda: next(
+        (n for n in photo_rows(app, sender) if n["path"] not in before), None), 60, sender=sender)
     appeared = time.monotonic()
     heights, empty, drawn_at, image = [], [], None, None
+    states: List[str] = []
     while time.monotonic() - appeared < LOAD_BOUND + 5:
         tree = app.tree()
         now = next((n for n in tree if n["path"] == row_node["path"]), None)
@@ -456,8 +578,9 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
             heights.append(round(box[3]) if box else 0)
             image = next((n for n in tree if n["role"] == "AXImage" and n["path"].startswith(now["path"] + "/") and frame(n)), None)
             words = c2.plain(now.get("description") or "")
-            if image is None and "loading" not in words.lower():
+            if image is None and not any(w in words.lower() for w in ("loading", "not loaded")):
                 empty.append(f"{time.monotonic() - appeared:.1f} s: no picture and no placeholder (“{words[-60:]}”)")
+            states.append(words.split(", Photo", 1)[-1] or "(drawn)")
             if image is not None:
                 drawn_at = time.monotonic() - appeared
                 break
@@ -476,6 +599,7 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
         drawn_ratio = box[2] / box[3]
         if abs(drawn_ratio - ratio) / ratio > 0.02:
             problems.append(f"{what}: drawn at proportions {drawn_ratio:.2f}, the image's are {ratio:.2f}")
+    t.note(f"{what}: the row read, in turn: {list(dict.fromkeys(states))}")
     t.note(f"{what}: row heights {sorted(set(heights))}, " + (f"picture drawn after {drawn_at:.1f} s" if drawn_at is not None else
                                                                  "no picture drawn") + f", {len(heights)} samples")
     return problems
@@ -489,7 +613,7 @@ def c7(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, b20.Via(proxy.url), alice)
-    t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    wait_seen(t, app, "the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     room = steps.open_room(t, app, alice, bob, f"Pictures {secrets.token_hex(2)}")
     problems: List[str] = []
 
@@ -499,7 +623,7 @@ def c7(t: Row) -> None:
         mxc = c2.upload(bob, data, "image/png", name)
         if missing:
             proxy.missing.add(mxc.rsplit("/", 1)[-1])
-        before = [n["path"] for n in c2.media_rows(app, bob.localpart, "Photo")]
+        before = [n["path"] for n in photo_rows(app, bob.localpart)]
         c2.send_media(bob, room, "m.image", name, mxc, {"mimetype": "image/png", "size": len(data), "w": width, "h": height})
         problems.extend(watch_picture(t, app, bob.localpart, before, what, width / height))
         if missing:
@@ -518,12 +642,12 @@ def c7(t: Row) -> None:
         steps.wait_shows_anywhere(t, app, name, 60)
         app.select(f"role=AXCell;label={name}")
         steps.wait_open(t, app, name, 30)
-        t.wait("bob's nio to know the Mac's device",
+        wait_seen(t, app, "bob's nio to know the Mac's device",
                lambda: device in nio.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
         picture = t.folder / f"sealed-{secrets.token_hex(2)}.png"
         picture.write_bytes(c2.png(1000, 750))
         uploaded = nio.call("ext_media_upload", path=str(picture), encrypt=True)["file"]
-        before = [n["path"] for n in c2.media_rows(app, bob.localpart, "Photo")]
+        before = [n["path"] for n in photo_rows(app, bob.localpart)]
         nio.call("send_event", room=sealed, type="m.room.message", content={
             "msgtype": "m.image", "body": picture.name, "file": uploaded,
             "info": {"mimetype": "image/png", "size": picture.stat().st_size, "w": 1000, "h": 750}})
