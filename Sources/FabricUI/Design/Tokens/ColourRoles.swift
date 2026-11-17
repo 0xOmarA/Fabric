@@ -150,6 +150,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case ownReactionEdge
     /// 2.6.9; used by C49, C50
     case reactionCountOwn
+    /// 2.6.9; used by C49: the edge a reaction pill of others' gains while the pointer is on it (Slack's hover look)
+    case reactionHoverEdge
+    /// 2.6.9; used by C49: the Add Reaction pill's fill while the pointer is on it
+    case addReactionHoverFill
     /// 2.6.9; used by C41; 2.2 `codeBlock`
     case codeBlockFill
     /// 2.6.9; used by C41; 2.2 `codeBlock`
@@ -303,6 +307,16 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case modalScrim
     /// 2.6.10; used by C68: Slack's red Delete button in a delete confirmation (`message-actions/036`, `038`)
     case destructiveButton
+    /// 2.6.10; used by C49: Slack's dark hover card over a reaction pill and the Add Reaction pill (`message-actions/062`)
+    case hoverCardFill
+    /// 2.6.10; used by C49: the hover card's edge, in dark only
+    case hoverCardEdge
+    /// 2.6.10; used by C49: the hover card's names and its tip's words
+    case hoverCardText
+    /// 2.6.10; used by C49: the rest of the hover card's sentence
+    case hoverCardSecondaryText
+    /// 2.6.10; used by C49: the white tile the hover card shows the emoji on
+    case hoverCardTile
     /// 2.6.10; used by C71: the media viewer's surround over the whole window, Slack's near-black (`rich-content/066`),
     /// opaque and dark in both appearances
     case viewerBackdrop
@@ -434,6 +448,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .ownReactionFill: ColourDefinition(.hex(0xE3F0FB), .hex(0x0B6A96), .hex(0xE3F0FB), .hex(0x0B5C83))
         case .ownReactionEdge: ColourDefinition(.hex(0x1D6FB3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .reactionCountOwn: ColourDefinition(.hex(0x135C98), .hex(0xDDF4FF), .hex(0x0B4F84), .hex(0xFFFFFF))
+        case .reactionHoverEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.3), .white(0.3), .hex(0x3A343F), .white(0.7))
+        case .addReactionHoverFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .white(0.15), .hex(0x1D1C1D, alpha: 0.13), .white(0.15))
         case .codeBlockFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .white(0.04), .hex(0x1D1C1D, alpha: 0.04), .white(0.04))
         case .codeBlockEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .white(0.13), .hex(0x8E8794), .white(0.42))
         case .codeText: ColourDefinition(.hex(0x2A2330), .hex(0xE2E3E4), .hex(0x1D1A20), .hex(0xF0F1F2))
@@ -507,6 +523,11 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .menuCardHighlight: ColourDefinition(.hex(0x1264A3), .hex(0x1164A3), .hex(0x0B4F84), .hex(0x0B4F84))
         case .modalScrim: ColourDefinition(.hex(0x000000, alpha: 0.5), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.7))
         case .destructiveButton: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xB5123F), .hex(0xB5123F))
+        case .hoverCardFill: ColourDefinition(.hex(0x1D1C1D), .hex(0x222529), .hex(0x000000), .hex(0x1A1D21))
+        case .hoverCardEdge: ColourDefinition(nil, .white(0.13), nil, .white(0.42))
+        case .hoverCardText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .hoverCardSecondaryText: ColourDefinition(.hex(0xD1D2D3), .hex(0xD1D2D3), .hex(0xE3E4E5), .hex(0xE3E4E5))
+        case .hoverCardTile: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .viewerBackdrop: ColourDefinition(.hex(0x1D1C1D), .hex(0x1D1C1D), .hex(0x1D1C1D), .hex(0x1D1C1D))
         case .viewerText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .viewerSecondaryText: ColourDefinition(.white(0.7), .white(0.7), .white(0.85), .white(0.85))

@@ -3634,6 +3634,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51).
     case actionsAddReaction
 
+    /// The tip of the Add Reaction pill after a message's reactions, in Slack's dark hover card (DESIGN.md C49).
+    case actionsAddReactionTip
+
     /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
     case actionsForward
 
@@ -10764,6 +10767,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsAddReaction:
             L10nTemplate(segments: [
                 .literal("Add Reaction"),
+            ])
+        case .actionsAddReactionTip:
+            L10nTemplate(segments: [
+                .literal("Add reaction…"),
             ])
         case .actionsForward:
             L10nTemplate(segments: [
@@ -23900,6 +23907,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsAddReaction(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsAddReaction, arguments: [])
+    }
+
+    /// The tip of the Add Reaction pill after a message's reactions, in Slack's dark hover card (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsAddReactionTip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsAddReactionTip, arguments: [])
     }
 
     /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
