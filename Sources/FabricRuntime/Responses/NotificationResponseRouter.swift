@@ -75,8 +75,14 @@ package final class NotificationResponseRouter {
     ) async -> ResponseEffect {
         let origin = CommandOrigin.notificationResponse(identifier)
         switch response {
-        case .open(let destination), .call(let destination, .answer), .callBack(let destination):
+        case .open(let destination):
             return .activate(.url(ActivationURL(.notification(destination))))
+        case .call(let destination, .answer):
+            // Answer does what its name says: the window answers the ring's call, not only opens its room (PN 1.8.7).
+            return .activate(.url(ActivationURL(.callAction(destination, .answer))))
+        case .callBack(let destination):
+            // Call Back places the call from the missed call's room, through the same rules as the header's call button.
+            return .activate(.url(ActivationURL(.callAction(destination, .callBack))))
         case .reply(let destination, let text):
             // A reply that cannot be recorded is never dropped: its text goes back into the conversation (`keepReply`).
             let reply = UnsentReply(destination: destination, text: text)

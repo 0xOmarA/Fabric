@@ -28,8 +28,10 @@ nonisolated package enum ResolvedActivation: Sendable, Equatable {
 /// |------------|-------------|
 /// | room | the room at its live end |
 /// | event | the event, in its thread when it has a root |
-/// | call (Answer, a click on a ring) | the call, opened |
-/// | call back | the room, where the call starts |
+/// | call (a click on a ring) | the call, opened |
+/// | call, Answer | the call, answered |
+/// | call back (a click on a missed call) | the room |
+/// | call back, Call Back | the room, where a voice call is placed |
 /// | verification, account | Settings › Security, Settings › Accounts |
 /// | health fix | Settings › Notifications (where background delivery and the permission are fixed) |
 ///
@@ -63,6 +65,29 @@ nonisolated package struct StoreActivationResolver: ActivationResolving {
         case .agentAccess(.step), .agentAccess(.operation):
             return .destination(.settings(.agents(request: nil)))
         case .notification(let notification):
+            return await destination(of: notification)
+        case .callAction(let notification, let action):
+            return await destination(of: notification, acting: action)
+        }
+    }
+
+    /// The destination of a call notification's button: Answer answers the ring's call, Call Back places a call in the
+    /// missed call's room; a button on any other target opens as its notification does.
+    private func destination(of notification: NotificationDestination, acting action: NotificationCallAction) async -> ResolvedActivation {
+        let account = notification.account
+        switch (notification.target, action) {
+        case (.call(let room, let invite), .answer):
+            guard case .found(let roomID) = await lookups.room(room, of: account), case .found(let call) = await lookups.call(invite: invite, of: account)
+            else {
+                return unresolved()
+            }
+            return .destination(.call(account, roomID, call.call, .answer))
+        case (.callBack(let room), .callBack):
+            guard case .found(let roomID) = await lookups.room(room, of: account) else {
+                return unresolved()
+            }
+            return .destination(.callBack(account, roomID))
+        case (.call, .callBack), (.callBack, .answer), (.account, _), (.room, _), (.event, _), (.verification, _):
             return await destination(of: notification)
         }
     }

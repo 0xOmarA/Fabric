@@ -34,9 +34,34 @@ struct IdentifierAndActivationTests {
         .notification(NotificationDestination(account: accounts[1], target: .event(room: room, event: event, threadRoot: try! EventNid(40)))),
         .notification(NotificationDestination(account: accounts[0], target: .call(room: room, invite: event))),
         .notification(NotificationDestination(account: accounts[0], target: .callBack(room: room))),
+        .callAction(NotificationDestination(account: accounts[0], target: .call(room: room, invite: event)), .answer),
+        .callAction(NotificationDestination(account: accounts[1], target: .callBack(room: room)), .callBack),
         .notification(NotificationDestination(account: accounts[0], target: .verification(AlertKeyDigest(of: .verificationFlow("flow"))))),
         .healthFix(.agent), .healthFix(.account(accounts[1])),
     ]
+
+    /// A ring's Answer and a missed call's Call Back carry what the button does in their URL, apart from the clicks on the
+    /// same notifications, which only open: each has its own text.
+    @Test func callButtonsHaveTheirOwnUrls() {
+        // Arrange
+        let ring = NotificationDestination(account: Self.accounts[0], target: .call(room: Self.room, invite: Self.event))
+        let missed = NotificationDestination(account: Self.accounts[0], target: .callBack(room: Self.room))
+
+        // Act
+        let texts = [
+            ActivationURL(.notification(ring)), ActivationURL(.callAction(ring, .answer)), ActivationURL(.notification(missed)),
+            ActivationURL(.callAction(missed, .callBack)),
+        ].map(\.text)
+
+        // Assert
+        #expect(
+            texts == [
+                "x-fabric-open://n?v=1&k=call&a=0123456789abcdef0123456789abcdef&r=7&e=42",
+                "x-fabric-open://n?v=1&k=answer&a=0123456789abcdef0123456789abcdef&r=7&e=42",
+                "x-fabric-open://n?v=1&k=callBack&a=0123456789abcdef0123456789abcdef&r=7",
+                "x-fabric-open://n?v=1&k=callBack&a=0123456789abcdef0123456789abcdef&r=7&x=1",
+            ])
+    }
 
     /// Every identifier and URL decodes to what it encodes, health identifiers name their scope and never an
     /// account's subject, no text carries a Matrix sigil or server name, and each account's prefix selects exactly
@@ -76,8 +101,8 @@ struct IdentifierAndActivationTests {
         #expect(!health.contains { $0.rawValue.hasPrefix(NotificationIdentifier.accountPrefix(Self.accounts[0])) })
     }
 
-    /// URLs of another version, an unknown kind, a missing, extra, repeated or reordered parameter, or a nid that is
-    /// not a positive integer, are refused rather than opened somewhere.
+    /// URLs of another version, an unknown kind, a missing, extra, repeated or reordered parameter, a nid that is not a
+    /// positive integer, or a Call Back flag other than 1, are refused rather than opened somewhere.
     @Test(arguments: [
         ("x-fabric-open://n?v=2&k=room&a=0123456789abcdef0123456789abcdef&r=7", ActivationURLError.unsupportedVersion),
         ("x-fabric-open://n?v=1&k=lounge&a=0123456789abcdef0123456789abcdef&r=7", .unknownKind),
@@ -90,6 +115,9 @@ struct IdentifierAndActivationTests {
         ("x-fabric-open://n?v=1&k=event&a=0123456789abcdef0123456789abcdef&r=7&e=-3", .malformed),
         ("x-fabric-open://n?v=1&k=room&a=@me:example.org&r=7", .malformed),
         ("https://n?v=1&k=account&a=0123456789abcdef0123456789abcdef", .malformed),
+        ("x-fabric-open://n?v=1&k=answer&a=0123456789abcdef0123456789abcdef&r=7", .malformed),
+        ("x-fabric-open://n?v=1&k=callBack&a=0123456789abcdef0123456789abcdef&r=7&x=2", .malformed),
+        ("x-fabric-open://n?v=1&k=callBack&a=0123456789abcdef0123456789abcdef&x=1&r=7", .malformed),
     ])
     func malformedActivationUrlIsRefused(text: String, expected: ActivationURLError) {
         // Arrange

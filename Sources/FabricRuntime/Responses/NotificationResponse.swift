@@ -178,7 +178,7 @@ extension NotificationResponse {
         }
         let destination: NotificationDestination
         switch url.destination {
-        case .notification(let named): destination = named
+        case .notification(let named), .callAction(let named, _): destination = named
         case .healthFix: return .healthFix(url)
         case .agentAccess: return .agentAccess(url)
         }

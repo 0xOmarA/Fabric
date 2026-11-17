@@ -15,7 +15,7 @@ extension MainWindowController {
             show(room, of: account, anchor: .liveEnd, thread: thread, record: .room(account, room)) { session in
                 session.keepUnsentReply(text)
             }
-        case .room(let account, .room(let room), _), .call(let account, let room, _, _):
+        case .room(let account, .room(let room), _), .call(let account, let room, _, _), .callBack(let account, let room):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { session in
                 session.keepUnsentReply(text)
             }
