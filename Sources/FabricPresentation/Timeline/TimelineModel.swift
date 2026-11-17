@@ -4,6 +4,7 @@ package import FabricStore
 package import FabricSync
 internal import FabricAPI
 internal import FabricJSON
+internal import FabricRichText
 package import Foundation
 internal import Observation
 
@@ -207,7 +208,9 @@ package final class TimelineModel: Observable {
         }
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own),
-            parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter, churn: churn),
+            parameters: TimelineParameters(
+                room: room, thread: thread, anchor: anchor, rows: Self.firstRows(of: warmWindow, cap: max(storedRowCap, TimelineRows.maximum.value)), formatter: context.formatter,
+                churn: churn),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
         query.start { [weak self] application in
@@ -229,6 +232,17 @@ package final class TimelineModel: Observable {
         clockSet = NotificationObservation(center: .default, names: [.NSSystemClockDidChange], object: nil, delivery: .mainQueue) { [weak self] in
             self?.showEchoes()
         }
+    }
+
+    /// The stored rows the first read of a window asks for: a page, or as many as the warm window of the timeline holds
+    /// (within the cap), so a conversation opened again reads the window it shows rather than a page of it. Read as a
+    /// page, the warm window of a conversation whose newest stretch folds to one line was replaced by that line alone
+    /// and grew back, the messages before it gone for two updates each time it was opened (2026-11-17).
+    private static func firstRows(of warm: LoadedTimeline?, cap: Int) -> TimelineRows {
+        guard let warm, warm.output.cursors.count > TimelineRows.page.value else {
+            return .page
+        }
+        return TimelineRows(reading: min(warm.output.cursors.count, cap))
     }
 
     /// What the window shows.
@@ -303,7 +317,9 @@ package final class TimelineModel: Observable {
             }
             let placed = Set(output.items.map(\.id))
             let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
-            return TranscriptRuns.placed(output.items + Self.dated(shown, after: output.items, formatter: formatter), own: output.own)
+            let paired = Self.sendsShownAsTheirEvents(shown, in: output.items)
+            let items = paired.isEmpty ? output.items : output.items.filter { !paired.contains($0.id) }
+            return TranscriptRuns.placed(items + Self.dated(shown, after: items, formatter: formatter), own: output.own)
         case .loading, .failed:
             return TranscriptRuns.placed(content.items)
         }
@@ -398,6 +414,45 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// The window's rows of own events that are the echoes `shown` and not yet linked to their transactions: a server
+    /// that leaves `transaction_id` off the event it syncs back (the spec says it must not) lets the store link the event
+    /// to its send only when the send's answer arrives, so for a moment the window holds the event under its event ID
+    /// while the echo is still on its way (owner's server unknown, 2026-11-17). The echo's row stands for both: the
+    /// event's row is left out while the echo is the event's own (`.sent` to it), or while the echo is the conversation's
+    /// only send on its way whose words the event carries exactly. The echo's own life on the wire bounds it: a send that
+    /// fails or is given up stops being on its way, and the event shows. Once linked, the window names the event by the
+    /// transaction and the echo leaves (`isPlaced`): one row, one name, throughout.
+    static func sendsShownAsTheirEvents(_ shown: [TimelineItem], in items: [TimelineItem]) -> Set<TimelineRowID> {
+        var paired: Set<TimelineRowID> = []
+        var onItsWay: [RichDocument: [TransactionId]] = [:]
+        for echo in shown {
+            guard case .outgoing(let item) = echo.content else {
+                continue
+            }
+            if case .sent(let event) = item.phase {
+                paired.insert(.item(.event(event)))
+            } else if isOnItsWay(item.phase), item.media == nil, let body = item.body {
+                onItsWay[RichContent.document(plainBody: body.revealForDisplay()), default: []].append(item.transaction)
+            }
+        }
+        guard !onItsWay.isEmpty else {
+            return paired.intersection(items.map(\.id))
+        }
+        var unlinked: [RichDocument: [TimelineRowID]] = [:]
+        for row in items {
+            guard case .item(.event) = row.id, case .message(let message) = row.content, message.header.authorship == .own else {
+                continue
+            }
+            unlinked[message.document, default: []].append(row.id)
+        }
+        for (document, sends) in onItsWay where sends.count == 1 {
+            if let rows = unlinked[document], rows.count == 1 {
+                paired.insert(rows[0])
+            }
+        }
+        return paired.intersection(items.map(\.id))
+    }
+
     /// Whether an echo's message is already a row of the window: one row per transaction, whichever of the two reads
     /// (the window's, the send queue's) saw the event first. The window names an event this device sent by its
     /// transaction once the store links them (`SentTransactions`), so the echo of that transaction is that row; an echo
@@ -408,13 +463,8 @@ package final class TimelineModel: Observable {
         guard case .outgoing(let item) = echo.content else {
             return false
         }
-        if placed.contains(.item(.outgoing(item.transaction))) {
-            return true
-        }
-        guard case .sent(let event) = item.phase else {
-            return false
-        }
-        return placed.contains(.item(.event(event)))
+        // A row named by its event is not yet linked to this send: the echo stands for it (`sendsShownAsTheirEvents`).
+        return placed.contains(.item(.outgoing(item.transaction)))
     }
 
     /// The backward history request.
@@ -1180,7 +1230,10 @@ package final class TimelineModel: Observable {
             return echo
         }
         let current = Set(records.map(\.transaction))
-        let vanished = (recordedEchoes + placedEchoes.map(\.echo)).filter { !current.contains($0.transaction) }
+        // `recordedEchoes` already lists the placed echoes kept by the read before: each send once, or a placed send
+        // would be kept twice and listed twice until the window shows its event.
+        var listed = Set<TransactionId>()
+        let vanished = (recordedEchoes + placedEchoes.map(\.echo)).filter { !current.contains($0.transaction) && listed.insert($0.transaction).inserted }
         let placed: PlacedSends
         do throws(StoreFailure) {
             placed = vanished.isEmpty ? PlacedSends(events: [:], version: nil) : try await echoSource.placed(Set(vanished.map(\.transaction)), in: room)
@@ -1196,6 +1249,11 @@ package final class TimelineModel: Observable {
         }
         shownEchoRead = number
         placedEchoes = Self.stillPlacing(vanished, placed: placed, shown: content)
+        if !placedEchoes.isEmpty {
+            // The window reads again at or after the version that placed them, so it shows their events under their
+            // transactions' names and they leave in the same frame; nothing else may read the window soon.
+            query.refresh()
+        }
         recordedEchoes = placedEchoes.map(\.echo) + records
         // A noted send stays while it is not recorded yet or goes into a thread on its way; a main one, or one done, leaves.
         cardSends = cardSends.filter { transaction in
@@ -1822,10 +1880,10 @@ nonisolated private struct PlacedEcho {
     func isShown(by content: TimelineContent) -> Bool {
         switch content {
         case .loaded(let loaded), .failedKeeping(let loaded, _):
-            guard case .sent(let event) = echo.phase, loaded.version < version else {
+            guard loaded.version < version else {
                 return true
             }
-            return loaded.output.items.contains { $0.id == .item(.outgoing(echo.transaction)) || $0.id == .item(.event(event)) }
+            return loaded.output.items.contains { $0.id == .item(.outgoing(echo.transaction)) }
         case .loading, .failed:
             return false
         }

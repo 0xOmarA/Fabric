@@ -10,21 +10,44 @@ import Testing
 
 @testable import FabricPresentation
 
-/// A message this Mac cannot decrypt says why in its own words for each reason EI gives, and offers Encryption
-/// Settings… exactly where verifying this Mac or entering the recovery key could bring its key.
+/// A message this Mac cannot decrypt shows DESIGN 3.8.3's two row forms (the owner's report of 2026-11-17: "Asking your
+/// other devices for this message's key…" on every screenful of history read as something wrong): while its key may
+/// still come, "Waiting for this message…" and nothing else; otherwise "Unable to decrypt · " and a short reason, with
+/// Why? where the full sentence says more, and the one fix only inside it. Messages from before this Mac say so once per
+/// conversation, under the newest of them, with the fix the account has.
 @MainActor
 struct UndecryptableRowTests {
-    /// Every reason a row can carry.
-    static let reasons: [UndecryptableReason] = [
-        .keyNotYetReceived, .sentBeforeThisDevice, .sentBeforeJoin, .withheld(.unverified), .withheld(.blacklisted), .withheld(.unauthorised),
-        .withheld(.unavailable), .withheld(.noOlm), .withheld(.historyNotShared), .withheld(.unknown("org.example.other")), .awaitingBackup,
-        .backupCopyUnusable(.decryptionFailed), .ratchetedPastIndex(firstKnown: MessageIndex(4)), .olmChannelBroken, .duplicateIndex, .invalid(.badMac),
-        .unsupportedAlgorithm(.unknown("org.example.algorithm")), .askingOtherDevices(.sentBeforeThisDevice), .unknown,
+    /// The reasons under which something under way can still bring the key: the session's first request awaits its answer
+    /// (EI reads it over each reason it is asked for, and only for the first request), the key backup is read, the channel
+    /// to the sender's device is repaired. Once those ran out the row says why (the lead's decision: waiting ends).
+    static let waiting: [UndecryptableReason] = [
+        .askingOtherDevices(.sentBeforeThisDevice), .askingOtherDevices(.keyNotYetReceived), .askingOtherDevices(.ratchetedPastIndex(firstKnown: MessageIndex(4))),
+        .awaitingBackup, .olmChannelBroken,
     ]
 
-    /// The row of an undecryptable event for `reason`.
-    static func row(_ reason: UndecryptableReason) throws -> TimelineItem {
-        let event = try EventId("$utd:example.org")
+    /// Every other reason, with the line its row draws and whether it draws Why?.
+    static let unable: [(reason: UndecryptableReason, line: String, why: Bool)] = [
+        (.keyNotYetReceived, "Unable to decrypt · Key not received", true),
+        (.sentBeforeThisDevice, "Unable to decrypt · Sent before this Mac", false),
+        (.sentBeforeJoin, "Unable to decrypt · Sent before you joined", true),
+        (.withheld(.historyNotShared), "Unable to decrypt · Sent before you joined", true),
+        (.withheld(.unverified), "Unable to decrypt · This Mac isn't verified", true),
+        (.withheld(.blacklisted), "Unable to decrypt · Sender didn't share it", true),
+        (.withheld(.unauthorised), "Unable to decrypt · Sender didn't share it", true),
+        (.withheld(.unavailable), "Unable to decrypt · Sender didn't share it", true),
+        (.withheld(.noOlm), "Unable to decrypt · Sender didn't share it", true),
+        (.withheld(.unknown("org.example.other")), "Unable to decrypt · Sender didn't share it", true),
+        (.backupCopyUnusable(.decryptionFailed), "Unable to decrypt · Backup copy can't be used", true),
+        (.ratchetedPastIndex(firstKnown: MessageIndex(4)), "Unable to decrypt · Only later messages", true),
+        (.duplicateIndex, "Unable to decrypt · Damaged", true),
+        (.invalid(.badMac), "Unable to decrypt · Damaged", true),
+        (.unsupportedAlgorithm(.unknown("org.example.algorithm")), "Unable to decrypt · Not supported", true),
+        (.unknown, "Unable to decrypt", false),
+    ]
+
+    /// The row of an undecryptable event `id` for `reason`.
+    static func row(_ reason: UndecryptableReason, id: String = "utd") throws -> TimelineItem {
+        let event = try EventId("$\(id):example.org")
         let header = EventHeader(
             event: event, sender: try UserId("@bob:example.org"), senderLabel: .named(UserText("Bob")), authorship: .others,
             timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: [], thread: .none,
@@ -32,117 +55,146 @@ struct UndecryptableRowTests {
         return TimelineItem(id: .item(.event(event)), content: .undecryptable(header, reason))
     }
 
-    /// A row context of the main timeline, with `remedies`.
-    static func context(_ remedies: UndecryptableRemedies) -> TimelineRowContext {
-        TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Locale(identifier: "en_US"), remedies: remedies)
+    /// A row context of the main timeline, with `remedies` and the history line `historyKeys`.
+    static func context(_ remedies: UndecryptableRemedies, historyKeys: HistoryKeysLine? = nil) -> TimelineRowContext {
+        TimelineRowContext(
+            backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Locale(identifier: "en_US"), remedies: remedies,
+            historyKeys: historyKeys)
     }
 
     /// An unverified Mac of an account with key storage: every remedy there is.
     static let everyRemedy = UndecryptableRemedies(thisMac: .unverified, keyStorage: true)
 
-    /// Each reason has its own sentence; only the reason EI cannot establish uses the general one.
-    @Test func everyReasonSaysItsOwnSentence() {
-        // Arrange
-        let reasons = Self.reasons
-
-        // Act
-        let sentences = reasons.map { UndecryptableText.sentence(of: $0, remedies: Self.everyRemedy) }
-
-        // Assert
-        #expect(Set(sentences).count == sentences.count)
-        #expect(sentences.last == "Unable to decrypt this message")
-        #expect(UndecryptableText.sentence(of: .sentBeforeThisDevice, remedies: Self.everyRemedy) == "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.")
-        #expect(UndecryptableText.sentence(of: .withheld(.unverified), remedies: Self.everyRemedy) == "The sender's device didn't share this message because this Mac isn't verified.")
-        #expect(UndecryptableText.sentence(of: .withheld(.historyNotShared), remedies: Self.everyRemedy) == "Sent before you joined, and this conversation doesn't share earlier messages.")
-        #expect(
-            UndecryptableText.sentence(of: .askingOtherDevices(.sentBeforeThisDevice), remedies: Self.everyRemedy)
-                == "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security.")
+    /// The body lines `item` draws with `context`: every line but the name row's.
+    static func bodyLines(of item: TimelineItem, context: TimelineRowContext) -> [String] {
+        TimelineRowLines.drawing(for: item, width: 900, height: 120, context: context, reveal: .resting).lines.map(\.text).filter { $0 != "Bob" && $0 != "09:00" }
     }
 
-    /// With every remedy there is, the rows whose key another verified device or the key backup could bring draw
-    /// Encryption Settings… after their words and offer it first to VoiceOver; the others draw their words alone and offer
-    /// only Copy Link and View Source.
-    @Test func onlyRemediableReasonsOfferEncryptionSettings() throws {
+    /// Whether `drawing` draws the undecryptable shield.
+    static func drawsShield(_ drawing: RowDrawing) -> Bool {
+        drawing.marks.contains { mark in
+            if case .symbol(.xmarkShield, _, _, _) = mark.shape {
+                return true
+            }
+            return false
+        }
+    }
+
+    /// The owner's case: a message from before this Mac whose key his other device is asked for (and every other key that
+    /// may still come) draws "Waiting for this message…" and nothing else, with every remedy the account could have: no
+    /// word of asking devices, no recovery key, no shield, no link. VoiceOver and the reply quote say the same.
+    @Test func aMessageWhoseKeyMayStillComeOnlyWaits() throws {
         // Arrange
-        let remediable: Set<String> = ["sentBeforeThisDevice", "backupCopyUnusable", "ratchetedPastIndex", "withheld(unverified)", "askingOtherDevices"]
         let context = Self.context(Self.everyRemedy)
 
-        for reason in Self.reasons {
+        for reason in Self.waiting {
             // Act
             let item = try Self.row(reason)
             let drawing = TimelineRowLines.drawing(for: item, width: 900, height: 80, context: context, reveal: .resting)
+            let lines = Self.bodyLines(of: item, context: context)
             let description = TimelineRowDescription(item: item, context: context)
-            let name = Self.name(of: reason)
-            let sentence = UndecryptableText.sentence(of: reason, remedies: Self.everyRemedy)
+            let quote = TimelineText.summary(of: item.content, context: context)
 
             // Assert
-            #expect(drawing.lines.contains { $0.text == sentence }, "\(name)")
-            #expect(description.label.contains(sentence), "\(name)")
-            if remediable.contains(name) {
-                #expect(drawing.inlineAction?.action == .openEncryptionSettings, "\(name)")
-                #expect(drawing.inlineAction?.title == "Encryption Settings…", "\(name)")
-                #expect(description.actions == [.openEncryptionSettings, .copyLink, .viewSource], "\(name)")
-            } else {
-                #expect(drawing.inlineAction == nil, "\(name)")
-                #expect(description.actions == [.copyLink, .viewSource], "\(name)")
-            }
+            #expect(lines == ["Waiting for this message…"], "\(reason)")
+            #expect(drawing.inlineAction == nil, "\(reason)")
+            #expect(!Self.drawsShield(drawing), "\(reason)")
+            #expect(description.label.contains("Waiting for this message"), "\(reason)")
+            #expect(!description.label.contains("Asking") && !description.label.contains("recovery key"), "\(reason): \(description.label)")
+            #expect(quote == "Waiting for this message", "\(reason)")
+            #expect(description.actions == [.copyLink, .viewSource], "\(reason)")
         }
     }
 
-    /// A row names a remedy only where the account has it (the owner's account: history from before this Mac verified):
-    /// the recovery key only with key storage to unlock, verifying this Mac only while it is not verified, and the
-    /// Encryption Settings… link only beside a remedy named; where neither helps (a verified Mac without key storage, or
-    /// nothing known yet) the row says why and names nothing.
-    @Test func eachRemedyIsNamedOnlyWhereTheAccountHasIt() throws {
+    /// Every other reason draws the shield, "Unable to decrypt · " and its short reason, and Why? where the sentence says
+    /// more; a message from before this Mac and a reason Fabric cannot establish draw no link.
+    @Test func everyOtherReasonSaysUnableWithItsShortReason() throws {
         // Arrange
-        let standings: [UndecryptableRemedies.ThisMac] = [.verified, .unverified, .unknown]
-        let reasons: [UndecryptableReason] = [
-            .sentBeforeThisDevice, .askingOtherDevices(.sentBeforeThisDevice), .ratchetedPastIndex(firstKnown: MessageIndex(4)), .withheld(.unverified),
-        ]
+        let context = Self.context(Self.everyRemedy)
 
-        for thisMac in standings {
-            for keyStorage in [true, false] {
-                let remedies = UndecryptableRemedies(thisMac: thisMac, keyStorage: keyStorage)
-                let context = Self.context(remedies)
-                for reason in reasons {
-                    // Act
-                    let item = try Self.row(reason)
-                    let sentence = UndecryptableText.sentence(of: reason, remedies: remedies)
-                    let drawing = TimelineRowLines.drawing(for: item, width: 900, height: 80, context: context, reveal: .resting)
-                    let actions = TimelineRowDescription(item: item, context: context).actions
-                    let named = sentence.contains("recovery key") || sentence.contains("Verify this Mac")
-                    let subject = "\(Self.name(of: reason)) on a \(thisMac) Mac, key storage \(keyStorage): “\(sentence)”"
+        for (reason, line, why) in Self.unable {
+            // Act
+            let item = try Self.row(reason)
+            let drawing = TimelineRowLines.drawing(for: item, width: 900, height: 80, context: context, reveal: .resting)
+            let actions = TimelineRowDescription(item: item, context: context).actions
 
-                    // Assert
-                    #expect(keyStorage || !sentence.contains("recovery key"), "\(subject)")
-                    #expect(thisMac == .unverified || !sentence.contains("Verify this Mac"), "\(subject)")
-                    if case .withheld = reason {
-                        #expect((drawing.inlineAction != nil) == (thisMac != .verified), "\(subject)")
-                    } else {
-                        #expect((drawing.inlineAction != nil) == named, "\(subject)")
-                        #expect(actions.contains(.openEncryptionSettings) == named, "\(subject)")
-                    }
-                }
-            }
+            // Assert
+            #expect(Self.bodyLines(of: item, context: context) == [line], "\(reason)")
+            #expect(Self.drawsShield(drawing), "\(reason)")
+            #expect((drawing.inlineAction?.action == .explainUnreadable) == why, "\(reason)")
+            #expect(drawing.inlineAction == nil || drawing.inlineAction?.title == "Why?", "\(reason)")
+            #expect(actions.contains(.explainUnreadable) == why, "\(reason)")
         }
-        #expect(
-            UndecryptableText.sentence(of: .sentBeforeThisDevice, remedies: UndecryptableRemedies(thisMac: .verified, keyStorage: true))
-                == "Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & security to read it.")
-        #expect(
-            UndecryptableText.sentence(of: .sentBeforeThisDevice, remedies: UndecryptableRemedies(thisMac: .unverified, keyStorage: false))
-                == "Sent before you signed in on this Mac. Verify this Mac to read it.")
-        #expect(UndecryptableText.sentence(of: .sentBeforeThisDevice, remedies: .unknown) == "Sent before you signed in on this Mac.")
     }
 
-    /// A short name of `reason` for the expectations.
-    private static func name(of reason: UndecryptableReason) -> String {
-        switch reason {
-        case .sentBeforeThisDevice: "sentBeforeThisDevice"
-        case .backupCopyUnusable: "backupCopyUnusable"
-        case .ratchetedPastIndex: "ratchetedPastIndex"
-        case .withheld(.unverified): "withheld(unverified)"
-        case .askingOtherDevices: "askingOtherDevices"
-        default: "\(reason)"
-        }
+    /// Why? holds the full sentence and only a fix the account has: the recovery key with key storage, verifying this Mac
+    /// only while it is not verified, nothing where neither helps or the key does not depend on the person.
+    @Test func whyShowsTheFullSentenceAndOnlyAFixTheAccountHas() throws {
+        // Arrange
+        let storage = Self.context(UndecryptableRemedies(thisMac: .verified, keyStorage: true))
+        let unverified = Self.context(UndecryptableRemedies(thisMac: .unverified, keyStorage: false))
+        let neither = Self.context(UndecryptableRemedies(thisMac: .verified, keyStorage: false))
+
+        // Act
+        let notReceived = UnreadableWhy(try Self.row(.keyNotYetReceived), context: storage)
+        let laterOnly = UnreadableWhy(try Self.row(.ratchetedPastIndex(firstKnown: MessageIndex(4))), context: storage)
+        let laterOnlyBare = UnreadableWhy(try Self.row(.ratchetedPastIndex(firstKnown: MessageIndex(4))), context: neither)
+        let refused = UnreadableWhy(try Self.row(.withheld(.unverified)), context: unverified)
+        let refusedVerified = UnreadableWhy(try Self.row(.withheld(.unverified)), context: neither)
+
+        // Assert
+        let notReceivedBare = UnreadableWhy(try Self.row(.keyNotYetReceived), context: neither)
+        let notReceivedUnverified = UnreadableWhy(try Self.row(.keyNotYetReceived), context: unverified)
+        #expect(notReceived?.fix == .restoreFromRecoveryKey)
+        #expect(notReceivedUnverified?.fix == .verifyThisMac)
+        #expect(
+            notReceivedBare
+                == UnreadableWhy(
+                    sentence:
+                        "This Mac hasn't received this message's key. If the sender's device or one of your devices sends it later, the message appears here.",
+                    fix: nil))
+        #expect(laterOnly?.fix == .restoreFromRecoveryKey)
+        #expect(laterOnly?.fix?.title == "Restore from Recovery Key…")
+        #expect(laterOnlyBare?.fix == nil)
+        #expect(refused?.fix == .verifyThisMac)
+        #expect(refused?.fix?.title == "Verify This Mac…")
+        #expect(refused?.sentence == "The sender's device didn't share this message because this Mac isn't verified.")
+        #expect(refusedVerified?.fix == nil)
+    }
+
+    /// The conversation says once, under the newest unreadable message from before this Mac (asked for or not), what may
+    /// bring those keys, with the one fix: the backup with key storage, verification on an unverified Mac without it,
+    /// nothing where neither helps. The row grows by the line, and only that row draws it.
+    @Test func theHistoryLineSitsUnderTheNewestMessageFromBeforeThisMac() throws {
+        // Arrange
+        let older = try Self.row(.sentBeforeThisDevice, id: "older")
+        let newest = try Self.row(.askingOtherDevices(.sentBeforeThisDevice), id: "newest")
+        let later = try Self.row(.keyNotYetReceived, id: "later")
+        let rows = [older, newest, later]
+
+        // Act
+        let restore = HistoryKeysLine.of(rows, remedies: UndecryptableRemedies(thisMac: .verified, keyStorage: true))
+        let verify = HistoryKeysLine.of(rows, remedies: UndecryptableRemedies(thisMac: .unverified, keyStorage: false))
+        let none = HistoryKeysLine.of(rows, remedies: UndecryptableRemedies(thisMac: .verified, keyStorage: false))
+        let without = HistoryKeysLine.of([later], remedies: Self.everyRemedy)
+        let context = Self.context(Self.everyRemedy, historyKeys: restore)
+        let drawing = TimelineRowLines.drawing(for: newest, width: 900, height: 120, context: context, reveal: .resting)
+        let olderLines = Self.bodyLines(of: older, context: context)
+        let tall = TimelineRowMetrics.height(of: newest, textHeight: 0, textWidth: 800, historyKeysLine: true)
+        let short = TimelineRowMetrics.height(of: newest, textHeight: 0, textWidth: 800)
+
+        // Assert
+        #expect(restore == HistoryKeysLine(row: newest.id, fix: .restoreFromRecoveryKey))
+        #expect(restore?.words == "Your key backup may have the keys for messages from before you signed in on this Mac.")
+        #expect(verify == HistoryKeysLine(row: newest.id, fix: .verifyThisMac))
+        #expect(verify?.words == "Verify this Mac to read messages from before you signed in on it.")
+        #expect(none == nil)
+        #expect(without == nil)
+        #expect(Self.bodyLines(of: newest, context: context) == ["Waiting for this message…", "Your key backup may have the keys for messages from before you signed in on this Mac."])
+        #expect(drawing.inlineAction?.action == .openEncryptionSettings)
+        #expect(drawing.inlineAction?.title == "Restore from Recovery Key…")
+        #expect(olderLines == ["Unable to decrypt · Sent before this Mac"])
+        #expect(tall == short + TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.noticeHeight)
+        #expect(TimelineRowDescription(item: newest, context: context).label.contains("Your key backup may have the keys"))
     }
 }
