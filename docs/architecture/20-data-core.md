@@ -1534,11 +1534,13 @@ recent searches" lives in the account's settings, not here, so an unreadable sea
 `move_conversation` (search-spec-proposal.md#the-search-engine-contract: the move's starting set and its progress, one row per conversation the store
 held when the move started, all written in the move's first transaction on a new file with the number of documents
 each has to move; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
-its walk continues below, the documents moved and whether it is done. A conversation with no row was first seen
-after the move started and counts as moved, so a restart never walks it again and never holds a scope back; "Still
-preparing search: N%" is the documents moved over the documents to move, both in the file. A new file starts with
-it empty; in version 1's creation because no build given out, build 11 included, has any code that creates the
-search file). It is
+its walk continues below and the documents moved; `done` is 0 until the walk finds nothing below its position, and
+then the `search_meta.moveBatch` of the batch that found it, so after a relaunch the store still knows to mirror the
+conversation as moved only once `checkpointedMoveBatch` reaches that batch, and the gate reads `done > 0`. A
+conversation with no row was first seen after the move started and counts as moved, so a restart never walks it again
+and never holds a scope back; "Still preparing search: N%" is the documents moved over the documents to move, both in
+the file. A new file starts with it empty; in version 1's creation because no build given out, build 11 included, has
+any code that creates the search file). It is
 created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
 `auto_vacuum = INCREMENTAL` and `journal_mode = WAL`, in that order (`SearchFileModule.creationSettings`, 2.8.1): free
 pages go back in chunks of `incremental_vacuum`, and `VACUUM` is never run on it. A connection that attaches it sets
