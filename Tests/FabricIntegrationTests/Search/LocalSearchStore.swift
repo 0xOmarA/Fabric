@@ -2,6 +2,7 @@ import CryptoKit
 import FabricCore
 import FabricJSON
 import FabricProtocol
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricSync
