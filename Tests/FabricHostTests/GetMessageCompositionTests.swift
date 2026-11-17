@@ -107,16 +107,22 @@ struct GetMessageCompositionTests {
     }
 
     /// Review finding 2: a link that names its conversation by address resolves only against the addresses the store
-    /// holds: the plain room's own address reads its message with no request, and an address the store does not know
-    /// answers word for word as a room ID nobody has, with no request either.
+    /// holds: the plain room's own address reads its message with no request, and an address the store does not know,
+    /// on Alice's own server or another, answers word for word as a room ID nobody has, with no request either. The
+    /// breach: an unknown address on Alice's own server looked up in her server's directory, so a program's link made
+    /// the server hear of it.
     @Test func addressLinksResolveOnlyFromTheStore() async throws {
         // Arrange
         let world = try await Self.world(named: "get-message-address")
+        world.world.host.server.answerAlways(
+            RequestPattern(.get, "/_matrix/client/v3/directory/room/%23unheard%3Afabric.test"),
+            with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "not found")))
         let before = world.world.host.server.exchanges.count
 
         // Act
         let known = await world.connection.call(10, "get_message", Self.arguments("https://matrix.to/#/%23plain%3Aelsewhere.test/%24held"))[member: "result"]
         let unknown = await world.connection.call(11, "get_message", Self.arguments("https://matrix.to/#/%23anything%3Aother.example/%24held"))[member: "result"]
+        let unknownOwn = await world.connection.call(13, "get_message", Self.arguments("https://matrix.to/#/%23unheard%3Afabric.test/%24held"))[member: "result"]
         let noRoom = await world.connection.call(12, "get_message", Self.arguments(Self.link("!nowhere:example.org", "$held")))[member: "result"]
         let requests = world.world.host.server.exchanges.dropFirst(before).map(\.request.path)
         await world.world.stop(world.serving)
@@ -124,6 +130,7 @@ struct GetMessageCompositionTests {
         // Assert
         #expect(known[member: "structuredContent"][member: "message"][member: "id"] == "$held", "\(known)")
         #expect(unknown[member: "content"] == noRoom[member: "content"], "\(unknown) against \(noRoom)")
+        #expect(unknownOwn[member: "content"] == noRoom[member: "content"], "\(unknownOwn) against \(noRoom)")
         #expect(Self.code(unknown) == "conversation_not_found")
         #expect(requests.isEmpty, "\(requests)")
     }
