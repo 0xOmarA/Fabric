@@ -911,6 +911,37 @@
 /* The spoken kind of a file entry. */
 "mediaKindFile" = "File";
 
+/* The Load button of a picture row's tile when the picture is larger than the automatic download limit and the message carries no thumbnail. */
+"mediaTileLoad" = "Load";
+
+/* The Try Again button of a picture row's tile whose picture could not be loaded. */
+"mediaTileTryAgain" = "Try Again";
+
+/* A picture row's tile when the picture could not be loaded for a reason that may pass (no connection, a timeout, a server error). */
+"mediaTileFailedConnection" = "Couldn’t load the picture. Check your connection.";
+
+/* A picture row's tile when the server has no such picture or refused it. */
+"mediaTileFailedUnavailable" = "The picture isn’t available on the server.";
+
+/* A picture row's tile when the server refused the picture's size. */
+"mediaTileFailedTooLarge" = "The server refused the picture because it is too large.";
+
+/* A picture row's tile when the downloaded bytes do not match what the sender uploaded. */
+"mediaTileFailedDamaged" = "The picture is damaged: it doesn’t match what was sent.";
+
+/* A picture row's tile when the picture's key cannot decrypt it. */
+"mediaTileFailedCannotDecrypt" = "The picture couldn’t be decrypted.";
+
+/* A picture row's tile when the bytes are not a picture Fabric can draw. */
+"mediaTileFailedCannotShow" = "This picture can’t be shown here. Open it to view it in another app.";
+
+/* A picture row's tile when the media cache could not be written. */
+"mediaTileFailedStorage" = "Couldn’t store the picture. Check the free space on this Mac.";
+
+/* The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB". */
+/* @args size:text */
+"a11yPictureNotLoaded" = "not loaded, %1$@";
+
 /* The text when a file could not be opened and nothing more is known. */
 "mediaOpenFailed" = "The file could not be opened";
 
@@ -4995,11 +5026,11 @@
 /* Settings › Messages & Media: the heading of the media section. */
 "settingsMedia" = "Media";
 
-/* Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves. */
-"settingsDownloadLabel" = "Download encrypted pictures automatically";
+/* Settings › Messages & Media: the label of the pop-up that limits which original pictures download by themselves, in any conversation. */
+"settingsDownloadLabel" = "Download pictures automatically";
 
 /* Settings › Messages & Media: the help under the download limit. */
-"settingsDownloadHelp" = "Larger pictures, videos and files download when you open them.";
+"settingsDownloadHelp" = "Thumbnails always show. Larger pictures, videos and files download when you open them.";
 
 /* Settings › Messages & Media: the download limit's item that downloads no picture by itself. */
 "settingsDownloadNever" = "Never";
