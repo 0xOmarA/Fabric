@@ -7611,9 +7611,14 @@ Additions of CR-W14-22:
   never a red one; Escape, the close × and Cancel cancel; a message has one
   green OK and no close ×, as Slack's (`states/058`), and Escape closes it as
   OK does. The title states the situation.
-  Alerts other packages still raise with `NSAlert` (the composer's, a room
-  setting's, a call's screen access) keep the cancelling button leading and
-  the action trailing, destructive actions named and marked.
+  Alerts other packages still raise with `NSAlert` (a call's screen access,
+  and `ComposerAlerts`, which no window of the app uses) keep the cancelling
+  button leading and the action trailing, destructive actions named and
+  marked. A question whose answer others see or that cannot be undone is
+  never an `NSAlert`, whose buttons act on the first click from another app:
+  Room Settings' Turn On Encryption and Stop Allowing Guests are prompts of
+  this anatomy, and their confirming button refuses that click
+  (`FirstClick.swift`).
 - Message preview accessory (Slack's quoted card, `states/046`): when an
   alert concerns one message (Undo Send…, Remove…, Report…), its accessory
   view is a card with radius 8, a 1 pt `hairline` edge and 12 pt padding: the
@@ -13378,8 +13383,12 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
 - In the conversation tagged `m.server_notice`, pinned `m.server_notice` messages are left out of the list and the
   count: they are active notices, which the server-notice card of [S20] shows, and `server_notices.md` keeps them out
   of the normal pinned events interface. Every other pin in that room is listed as in any conversation.
+- A card draws at most three lines of its message's text (its prepared lines cut after the third,
+  `PreparedText.limited(toLines:)`); the rest is read by going to the message, and VoiceOver reads the whole message.
 - Clicking a card, or Return on it, shows the Messages tab at the event, which flashes `jumpFlashTint` with its
-  `jumpFlashBar` for 1 s, as a search result does ([S8.6]).
+  `jumpFlashBar` for 1 s, as a search result does ([S8.6]). Each shown card is one stop of the window's key-view loop
+  (3.32.5), in the list's order, none of its row's own buttons a stop (`KeyViewLeaf`); it draws the system focus ring
+  around its rounded edge while it has the focus; a pin still being fetched is passed over.
 - A card's context menu and VoiceOver actions: Unpin, present only when the user's power allows sending
   `m.room.pinned_events` (the message menu's rule, [S8.5]; for a guest also 3.13.6), and Copy Link. Over a held
   conversation Unpin is absent.
@@ -13392,7 +13401,9 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
   gains it with the first displayable pin; in a room whose every pin answers 404 the tab stays, without a count,
   showing "No Pinned Messages" after the last answer); `noticesRoomPinnedListLeavesOutServerNotices` (kept: only the
   `m.text` is listed, count 1; with only the notice pinned the tab shows the empty state); `pinnedRowJumpsToTheEvent`
-  (kept); `unpinInThePinnedListNeedsThePowerToPin` (kept); renders resolving and complete.
+  (kept); `unpinInThePinnedListNeedsThePowerToPin` (kept); `pinnedCardsAreKeyViewStopsAndReturnGoesToTheMessage`;
+  `pinnedCardShowsAtMostThreeLinesOfText`; renders complete (`pinsTabRendersInLightAndDark`) and with a pin being
+  fetched (`pinsTabRendersWhileAPinLoads`), each cloned from a template the suite builds first.
 
 #### 3.13.8 Files tab (photos, videos and documents)
 
@@ -15717,7 +15728,9 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   "People using guest accounts can join this conversation.", and a switch, on for `can_join`. A guest turning it off
   is asked first with [C68] "Stop Allowing Guests?", "Everyone using a guest account, including you, will leave this
   room. You'll need a full account to join it again.", Stop Allowing Guests (destructive) and Cancel (default); Cancel
-  queues nothing and leaves the switch on. A full account's switch changes at once.
+  queues nothing and leaves the switch on. A full account's switch changes at once. The question is the app's own
+  prompt in Slack's confirm anatomy ([C68], `PromptSheet`), not an `NSAlert`: Stop Allowing Guests refuses a click from
+  another app.
 - Visible in the Room Directory row: a switch over `GET` and `PUT /directory/list/room/{roomId}`.
 
 #### 3.18.5 History
@@ -15749,7 +15762,8 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   asks first with [C68] 'Turn On Encryption for "Design Review"?', "Once it's on, encryption can't be turned off. Link
   previews stop for new messages.", Cancel and Turn On (the default, not destructive: nothing is lost), then writes
   `m.room.encryption` with `algorithm` `m.megolm.v1.aes-sha2`. Without that power the row shows its value only, with
-  the card's read-only line.
+  the card's read-only line. The question is the app's own prompt, not an `NSAlert`: Turn On changes the room for
+  everyone and cannot be undone, so it refuses a click from another app, which only brings the window forward.
 - Shields only: this card never shows a padlock (2.8).
 
 #### 3.18.7 Permissions
@@ -17117,8 +17131,10 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
   `controlEdge` in dark), made by the CoreImage generator; 16 pt under it the code in 28 pt Semibold monospaced digits
-  (`deviceGrantCode`, a role this section asks 2.2 to add), `labelColor`; then the status line "Waiting…" with the
-  spinner. The footer's leading button is Cancel. An expired grant shows `SignInNotice.codeExpired`'s sentence as a
+  (`deviceGrantCode`, a role this section asks 2.2 to add), `labelColor`; under the code the 13 pt `metaText` line "Or
+  enter the code at https://auth.example.org/device" (the `verification_uri`, as RFC 8628 3.3 asks, for a signed-in
+  device without a camera), centred, and the picture's VoiceOver label "Sign-in QR code. Or enter the code at …" names
+  the same address; then the status line "Waiting…" with the spinner. The footer's leading button is Cancel. An expired grant shows `SignInNotice.codeExpired`'s sentence as a
   weather line with Try Again.
 - "Setting up your account…": once the account exists the window shows the server's tile, the title "Setting up your
   account…" and a 16 pt spinner 16 pt under it, with an empty footer, then continues into first run [S23].
