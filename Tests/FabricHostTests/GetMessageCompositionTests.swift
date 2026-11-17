@@ -88,9 +88,72 @@ struct GetMessageCompositionTests {
         #expect(fetches == ["/_matrix/client/v3/rooms/%21plain%3Afabric.test/event/%24later", "/_matrix/client/v3/rooms/%21plain%3Afabric.test/event/%24gone"])
     }
 
+    /// Review finding 1: in an encrypted conversation the grant shows, a clear message this Mac does not hold is fetched
+    /// and says `not_encrypted`, as `read_messages` says it of a held one.
+    @Test func fetchedClearMessageInAnEncryptedConversationIsMarked() async throws {
+        // Arrange
+        let world = try await Self.world(named: "get-message-clear", encrypted: "included")
+        world.world.host.server.answerAlways(
+            RequestPattern(.get, "/_matrix/client/v3/rooms/%21secret%3Afabric.test/event/%24clear"),
+            with: .response(.ok(Self.message("$clear", body: "clear words", room: Self.secret))))
+
+        // Act
+        let fetched = await world.connection.call(10, "get_message", Self.arguments(Self.link(Self.secret, "$clear")))[member: "result"]
+        await world.world.stop(world.serving)
+
+        // Assert
+        #expect(fetched[member: "structuredContent"][member: "held"] == false, "\(fetched)")
+        #expect(fetched[member: "structuredContent"][member: "message"][member: "not_encrypted"] == true)
+    }
+
+    /// Review finding 2: a link that names its conversation by address resolves only against the addresses the store
+    /// holds: the plain room's own address reads its message with no request, and an address the store does not know
+    /// answers word for word as a room ID nobody has, with no request either.
+    @Test func addressLinksResolveOnlyFromTheStore() async throws {
+        // Arrange
+        let world = try await Self.world(named: "get-message-address")
+        let before = world.world.host.server.exchanges.count
+
+        // Act
+        let known = await world.connection.call(10, "get_message", Self.arguments("https://matrix.to/#/%23plain%3Aelsewhere.test/%24held"))[member: "result"]
+        let unknown = await world.connection.call(11, "get_message", Self.arguments("https://matrix.to/#/%23anything%3Aother.example/%24held"))[member: "result"]
+        let noRoom = await world.connection.call(12, "get_message", Self.arguments(Self.link("!nowhere:example.org", "$held")))[member: "result"]
+        let requests = world.world.host.server.exchanges.dropFirst(before).map(\.request.path)
+        await world.world.stop(world.serving)
+
+        // Assert
+        #expect(known[member: "structuredContent"][member: "message"][member: "id"] == "$held", "\(known)")
+        #expect(unknown[member: "content"] == noRoom[member: "content"], "\(unknown) against \(noRoom)")
+        #expect(Self.code(unknown) == "conversation_not_found")
+        #expect(requests.isEmpty, "\(requests)")
+    }
+
+    /// Review finding 3: what the conversation hides from Alice the tool hides from the program: a held message of
+    /// Eve's, whom she ignores, answers `event_not_found` with no request, and so does one of Eve's the server gives.
+    @Test func ignoredSendersMessagesAreNotFoundHeldOrFetched() async throws {
+        // Arrange
+        let world = try await Self.world(named: "get-message-ignored")
+        let server = world.world.host.server
+        server.answerAlways(
+            RequestPattern(.get, "/_matrix/client/v3/rooms/%21plain%3Afabric.test/event/%24eve-later"),
+            with: .response(.ok(Self.message("$eve-later", body: "later ignored words", room: Self.plain, from: "@eve:fabric.test"))))
+        let before = server.exchanges.count
+
+        // Act
+        let held = await world.connection.call(10, "get_message", Self.arguments(Self.link(Self.plain, "$ignored")))[member: "result"]
+        let afterHeld = server.exchanges.count
+        let fetched = await world.connection.call(11, "get_message", Self.arguments(Self.link(Self.plain, "$eve-later")))[member: "result"]
+        await world.world.stop(world.serving)
+
+        // Assert
+        #expect(Self.code(held) == "event_not_found", "\(held)")
+        #expect(afterHeld == before)
+        #expect(Self.code(fetched) == "event_not_found", "\(fetched)")
+    }
+
     /// A composed world: Alice's plain room with `$held` and her encrypted room with `$hidden`, and a client approved
     /// Read Only with encrypted conversations left out.
-    static func world(named name: String) async throws -> (world: CompositionWorld, serving: AccessServing, connection: InProcessClient) {
+    static func world(named name: String, encrypted: JSONValue = "excluded") async throws -> (world: CompositionWorld, serving: AccessServing, connection: InProcessClient) {
         let world = try await CompositionWorld.start(named: name)
         let serving = try await world.serve()
         let connection = serving.listener.open(clientNamed: CompositionWorld.client)
@@ -98,7 +161,7 @@ struct GetMessageCompositionTests {
         _ = await connection.call(2, "get_operation", #"{"operation":"op-unknown"}"#)
         try await world.settle()
         let approved = await world.send(
-            "approveAgentClient", ["client": .string(CompositionWorld.client), "scope": "read", "options": ["encrypted": "excluded"]])
+            "approveAgentClient", ["client": .string(CompositionWorld.client), "scope": "read", "options": ["encrypted": encrypted]])
         try #require(approved[member: "ok"] == true)
         try await world.settle()
         try await world.syncs.answerNext(with: Self.rooms(next: "s2"))
@@ -106,7 +169,8 @@ struct GetMessageCompositionTests {
         return (world, serving, connection)
     }
 
-    /// The `/sync` joining both rooms with one message each.
+    /// The `/sync` joining both rooms with one message each; the plain room publishes `#plain:elsewhere.test` and also
+    /// holds a message of Eve's, whom Alice ignores.
     static func rooms(next: String) -> JSONValue {
         func room(_ id: String, encrypted: Bool, message: String, body: String) -> JSONValue {
             var state: [JSONValue] = [
@@ -116,10 +180,16 @@ struct GetMessageCompositionTests {
             if encrypted {
                 state.append(Self.state("m.room.encryption", "", id: "$enc-\(id.dropFirst(1).prefix(5))", content: ["algorithm": "m.megolm.v1.aes-sha2"]))
             }
-            return ["state": ["events": .array(state)], "timeline": ["events": [Self.message(message, body: body, room: nil)], "limited": false]]
+            var timeline = [Self.message(message, body: body, room: nil)]
+            if !encrypted {
+                state.append(Self.state("m.room.canonical_alias", "", id: "$alias-plain", content: ["alias": "#plain:elsewhere.test"]))
+                timeline.append(Self.message("$ignored", body: "ignored words", room: nil, from: "@eve:fabric.test"))
+            }
+            return ["state": ["events": .array(state)], "timeline": ["events": .array(timeline), "limited": false]]
         }
         return [
             "next_batch": .string(next),
+            "account_data": ["events": [["type": "m.ignored_user_list", "content": ["ignored_users": ["@eve:fabric.test": [:]]]]]],
             "rooms": ["join": [JSONKey(plain): room(plain, encrypted: false, message: "$held", body: "held words"), JSONKey(secret): room(secret, encrypted: true, message: "$hidden", body: "hidden words")]],
         ]
     }
@@ -130,9 +200,9 @@ struct GetMessageCompositionTests {
     }
 
     /// A text message of Bob's, with its `room_id` when `room` names one (as `GET /rooms/{roomId}/event/{eventId}` answers).
-    static func message(_ id: String, body: String, room: String?) -> JSONValue {
+    static func message(_ id: String, body: String, room: String?, from sender: String = "@bob:fabric.test") -> JSONValue {
         var event: JSONObject = [
-            "type": "m.room.message", "sender": "@bob:fabric.test", "event_id": .string(id), "origin_server_ts": 1_793_005_260_000,
+            "type": "m.room.message", "sender": .string(sender), "event_id": .string(id), "origin_server_ts": 1_793_005_260_000,
             "content": ["msgtype": "m.text", "body": .string(body)],
         ]
         if let room {
