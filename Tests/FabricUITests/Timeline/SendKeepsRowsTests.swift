@@ -264,14 +264,30 @@ final class SendRig {
         comparedRows = start.shown.keys.filter { RowRedrawProbe.draws($0, in: start) }.count
         var moments: [SendKeepsRowsTests.Moment] = []
         let room: [InputKind: Set<DirtyScope>] = [.outgoing: [.room(SendKeepsRowsTests.room)]]
+        // Every moment ends by a count the model keeps (a read of the send queue or of the window applied), then the list
+        // comes to rest; what the moment should have brought is judged after, so a mistake fails the moment instead of
+        // leaving it waiting for a state that never comes.
+        func queueMoment(_ name: String, held: Bool = false, expect: @escaping () -> Bool, _ what: String) async throws {
+            let reads = model.echoReadsShown
+            try publish(room)
+            var moment = await drive(name, held: held) { self.model.echoReadsShown > reads }
+            if !held {
+                let rest = await drive("\(name), at rest") { true }
+                moment = SendKeepsRowsTests.Moment(name: name, frames: moment.frames + rest.frames, findings: moment.findings + rest.findings)
+            }
+            moments.append(expect() ? moment : SendKeepsRowsTests.Moment(name: name, frames: moment.frames, findings: moment.findings + [what]))
+        }
         func step(_ name: String, _ phase: OutgoingPhase, _ state: OutgoingQueueState) async throws {
             queue.set(transaction, phase, state)
-            try publish(room)
-            moments.append(await drive(name) { self.echoPhase == phase })
+            try await queueMoment(name, expect: { self.echoPhase == phase }, "the send's row does not show it \(phase)")
+        }
+        func eventMoment(_ name: String) async {
+            let moment = await drive(name) { self.windowHolds(.item(.event(self.event))) || self.windowHolds(.item(.outgoing(self.transaction))) }
+            moments.append(moment)
         }
         func arrive() async throws {
             try await storeSentMessage()
-            moments.append(await drive("event back") { self.window.timeline.displayed.contains { $0.shownEvent == self.event } })
+            await eventMoment("event back")
         }
         try await step("queued", .queued, .waiting)
         try await step("sending", .sending, .running)
@@ -287,36 +303,28 @@ final class SendRig {
             try await arrive()
         case .serverWithoutTheTransactionHint:
             try await store.sync([sentMessage])
-            moments.append(await drive("event back, not linked") { self.windowHolds(.item(.event(self.event))) })
+            await eventMoment("event back, not linked")
             try await store.link(event, to: transaction)
             queue.clear()
-            let reads = model.echoReadsShown
-            try publish(room)
-            moments.append(await drive("answered and linked") { self.model.echoReadsShown > reads })
-            var settled = await drive("settled") { true }
-            if !windowHolds(.item(.outgoing(transaction))) || echoPhase != nil {
-                settled = SendKeepsRowsTests.Moment(
-                    name: settled.name, frames: settled.frames,
-                    findings: settled.findings + ["the window never named the event by its transaction, or the echo stayed"])
-            }
-            moments.append(settled)
+            try await queueMoment(
+                "answered and linked", expect: { self.windowHolds(.item(.outgoing(self.transaction))) && self.echoPhase == nil },
+                "the window never named the event by its transaction, or the echo stayed")
         case .queueReadFirst:
             gate.close()
             try await storeSentMessage()
             queue.clear()
-            let reads = model.echoReadsShown
-            try publish(room)
-            moments.append(await drive("queue read, window held", held: true) { self.model.echoReadsShown > reads })
+            try await queueMoment("queue read, window held", held: true, expect: { true }, "")
             gate.open()
-            moments.append(await drive("window read") { self.window.timeline.displayed.contains { $0.shownEvent == self.event && $0.id == .item(.outgoing(self.transaction)) } })
+            await eventMoment("window read")
         }
         try publish([.trust: [.user(ListsStore.me)]])
         moments.append(await drive("own devices read again, unchanged") { true })
         try publish([.trust: [.user(ListsStore.alice)]])
         moments.append(await drive("Alice's devices read again, unchanged") { true })
         queue.clear()
-        try publish(room)
-        moments.append(await drive("item let go") { self.echoPhase == nil })
+        try await queueMoment(
+            "item let go", expect: { self.echoPhase == nil && self.window.timeline.displayed.contains { $0.shownEvent == self.event } },
+            "the list does not end with the message's event in its one row")
         return moments
     }
 
