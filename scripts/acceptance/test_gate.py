@@ -14,10 +14,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import gate  # noqa: E402
+import kit  # noqa: E402
 
 PLAN = """# header
 ## 0. Seven repairs no run has proven yet, one command each
 K11   scripts/acceptance.sh --only K11 --keep       # the Photo Save cause
+
+## FIRST. Before everything, alone: K11's password part
+#   FABRIC_PARTS="K11:Create Identity" scripts/acceptance.sh --only K11
+K11   | -                                            | -          | PART: Create Identity                          | K11's password part alone
 
 ## 1. The owner's reports: 2 rows
 #   scripts/acceptance.sh --only K13 B30
@@ -32,20 +37,41 @@ K11   | FRONT: each part's second real click         | -          | -           
 
 ## 5. Rows that need the notification permission: 1 rows
 E1    | FRONT: its banner part brings the copy forward | PERMISSION | -                                            | App open: a banner
+
+## LAST. Run after everything else
+A14   | -                                            | -          | -                                              | After Quit the Dock shows Fabric as not running
 """
 
 
 class PlanTests(unittest.TestCase):
     def test_the_groups_are_read_in_order_with_their_marks(self) -> None:
-        rows = gate.read_plan(PLAN)
+        rows = gate.read_plan(PLAN)[1:-1]
         self.assertEqual([r.row for r in rows], ["K13", "B30", "A1", "K11", "E1"])
         self.assertEqual([r.owner for r in rows], [True, True, False, False, False])
         self.assertTrue(rows[3].front and not rows[3].permission)
         self.assertTrue(rows[4].permission and rows[4].front)
         self.assertEqual(rows[0].group, 1)
 
+    def test_k11s_password_part_runs_first_alone_and_k11_whole_later(self) -> None:
+        rows = gate.read_plan(PLAN)
+        self.assertEqual(rows[0].key, "K11 (Create Identity alone)")
+        self.assertEqual(rows[0].group, gate.FIRST)
+        self.assertEqual(rows[0].environment(), {"FABRIC_PARTS": "K11:Create Identity"})
+        whole = [r for r in rows if r.row == "K11" and r.part is None]
+        self.assertEqual(len(whole), 1)
+        self.assertEqual(whole[0].environment(), {})
+
+    def test_the_last_group_runs_after_every_other(self) -> None:
+        rows = gate.read_plan(PLAN)
+        self.assertEqual((rows[-1].row, rows[-1].group), ("A14", gate.LAST))
+
+    def test_the_plan_runs_a14_last(self) -> None:
+        rows = gate.read_plan(gate.PLAN.read_text())
+        self.assertEqual([r.row for r in rows if r.group == gate.LAST], ["A14"])
+        self.assertEqual(rows[-1].row, "A14")
+
     def test_group_zeros_one_off_commands_are_not_rows_of_the_run(self) -> None:
-        self.assertEqual([r.row for r in gate.read_plan(PLAN)].count("K11"), 1)
+        self.assertEqual([r.key for r in gate.read_plan(PLAN)].count("K11"), 1)
 
 
 class StopTests(unittest.TestCase):
@@ -62,6 +88,27 @@ class StopTests(unittest.TestCase):
                  "PASS K13 (30.1 s, screen unlocked, timer frames, outside driver)\n"]
         self.assertEqual(gate.scan(clean, "K13"), ("PASS", None))
 
+    def test_an_all_clear_never_stops_the_run_even_one_that_names_the_lists_texts(self) -> None:
+        # The line K11 printed on the gate's first run (2026-11-17 20:15), which stopped it, and the all-clear since.
+        old = ["  - the copy's window tree holds no text starting “Auto-Complete”, “1Password” or “Passwords…” (none)\n",
+               "FAIL K11 (61.2 s, screen unlocked, timer frames, outside driver)\n"]
+        new = [f"  - {kit.AUTOFILL_CLEAR}\n", "FAIL K11 (61.2 s, screen unlocked, timer frames, outside driver)\n"]
+        self.assertEqual(gate.scan(old, "K11"), ("FAIL", None))
+        self.assertEqual(gate.scan(new, "K11"), ("FAIL", None))
+
+    def test_the_kits_refusal_and_a_read_of_the_lists_elements_stop_the_run(self) -> None:
+        refusal = ["  - [Create Identity] FAILED: the system's AutoFill list is up in the copy's window tree while the "
+                   "password sheet is up: ['Auto-Complete 2 Results', '1Password…', 'Passwords…']; nothing in it was "
+                   "touched.\n"]
+        self.assertIsNotNone(gate.scan(refusal, "K11")[1])
+        element = ["  - the sheet's window reads ['Enter your password', '1Password…']\n"]
+        self.assertIsNotNone(gate.scan(element, "K11")[1])
+
+    def test_the_gates_texts_are_the_kits(self) -> None:
+        self.assertIn(gate.AUTOFILL_STOP, kit.AUTOFILL_STOP)
+        self.assertEqual(gate.AUTOFILL_CLEAR, kit.AUTOFILL_CLEAR)
+        self.assertFalse(any(name in kit.AUTOFILL_CLEAR for name in kit.AUTOFILL_NAMES))
+
     def test_another_rows_result_is_not_this_rows(self) -> None:
         self.assertEqual(gate.scan(["PASS K1 (1.0 s)\n"], "K13"), (None, None))
 
@@ -77,7 +124,7 @@ class CommandTests(unittest.TestCase):
 
 class ReportTests(unittest.TestCase):
     def test_one_line_per_row_with_the_expectation_and_the_owners_reports_alone(self) -> None:
-        rows = gate.read_plan(PLAN)
+        rows = gate.read_plan(PLAN)[1:]
         wanted = {"K13": ("PASS", ""), "B30": ("FAILS-FOR-THE-APP", ""), "A1": ("PASS", ""), "K11": ("NOT-RUN", "")}
         lines = gate.report(rows, {"K13": "PASS", "B30": "PASS", "A1": "FAIL", "K11": "SKIP"}, wanted)
         table = {line.split()[0]: line for line in lines if line[:1].isalpha() and not line.startswith(("shown", "not"))}
