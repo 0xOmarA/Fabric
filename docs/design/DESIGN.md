@@ -5368,8 +5368,16 @@ of the message's More actions menu [C65].
   - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
     runs, then "Seen by 3", which opens the list of who has read up to or past the message, newest receipt first,
     each with their 20 pt avatar (their photo once decoded, else the default avatar), their name and, right-aligned
-    in `metaText`, when they read it; at most 20 named, then a quiet "and 4 more" row. Choosing a person opens their
-    profile card [S13]. "Not seen yet" (not clickable) while nobody has. The account itself and the message's sender
+    in `metaText`, "at 9:14 AM" where their read position is this message or "by 9:14 AM" where it is a later one (a
+    server keeps one read position per person, so the time is when they had read it by, not when they read it); at
+    most 20 named, then "Show All 76", which opens the Seen by sheet (owner R4, 2026-11-17; it used to be a quiet "and
+    56 more" row that led nowhere). Choosing a person opens their profile card [S13].
+  - The Seen by sheet: titled "Seen by 76", "Read up to this message or later." under the title, then every reader
+    newest receipt first in a list that scrolls, named as the member list names people (photo, name, the ID where two
+    names are alike) with "at" or "by" a time at the trailing end; the keyboard moves through it and Return opens the
+    person's profile card, as a click does; VoiceOver reads each row as the person and the time. A large room's
+    readers load from the store in pages of 200, with "Showing 200 of 1,240" and Load More; Done closes it. Opening it
+    or a page sends nothing and marks nothing read. "Not seen yet" (not clickable) while nobody has. The account itself and the message's sender
     never count; `m.read.private` is only ever the account's own, so nobody else's counts; ignored users never
     count. The row is left out where the store cannot say (a message of an older window loaded apart from the live
     one), and with it the separator when no delivery row stands before it.

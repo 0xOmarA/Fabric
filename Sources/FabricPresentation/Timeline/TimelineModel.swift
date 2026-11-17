@@ -338,6 +338,17 @@ package final class TimelineModel: Observable {
         await seenBy.readers(of: event)
     }
 
+    /// Who has read `event` of this timeline, without `sender`, newest receipt first and unnamed, read from the store now:
+    /// the order the Seen by sheet pages through. Nil when the store cannot say. Reading sends nothing.
+    package func readerOrder(of event: EventId, excluding sender: UserId?) async -> [MessageReader]? {
+        await seenBy.order(of: event, excluding: sender)
+    }
+
+    /// `readers` with their names and pictures in the room; nil when the store cannot be read.
+    package func named(_ readers: [MessageReader]) async -> [NamedReader]? {
+        await seenBy.named(readers)
+    }
+
     /// Whether the window shown reaches the live end, so rows that appear after its last row arrived (the jump pill
     /// counts them) rather than came with a page of history loaded forward.
     package var reachesLiveEnd: Bool {

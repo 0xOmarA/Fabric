@@ -3808,11 +3808,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
     case actionsMenuNotSeenYet
 
-    /// The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08).
-    case actionsMenuSeenByMore
-
     /// VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08).
     case actionsMenuSeenByPerson
+
+    /// The Seen by list's last row when more people read the message than the list names: it opens the Seen by sheet with everyone (owner R4, 2026-11-17).
+    case actionsMenuSeenByShowAll
+
+    /// The Seen by sheet's line under its title: a server keeps one read position per person, so the list says only that each read up to the message or later (owner R4, 2026-11-17).
+    case seenByReadUpToHereOrLater
+
+    /// A Seen by time when the person's read position is on this very message (owner R4, 2026-11-17).
+    case seenByAtTime
+
+    /// A Seen by time when the person's read position is on a later message: they had read this one by then (owner R4, 2026-11-17).
+    case seenByByTime
+
+    /// The Seen by sheet's count while it holds some of the readers, the numbers written with their separators (owner R4, 2026-11-17).
+    case seenByShowing
+
+    /// The Seen by sheet's line when the store could not be read: the list may not be whole (owner R4 review, 2026-11-17).
+    case seenByCouldNotRead
+
+    /// The Seen by sheet's line when more people have read the message since it opened (owner R4 review, 2026-11-17).
+    case seenByNewSince
+
+    /// The Seen by sheet's button that reads the list again with everyone who has read the message now (owner R4 review, 2026-11-17).
+    case seenByReload
 
     /// Message action: reply.
     case actionReply
@@ -11011,17 +11032,50 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not seen yet"),
             ])
-        case .actionsMenuSeenByMore:
-            L10nTemplate(segments: [
-                .literal("and "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" more"),
-            ])
         case .actionsMenuSeenByPerson:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .actionsMenuSeenByShowAll:
+            L10nTemplate(segments: [
+                .literal("Show All "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .seenByReadUpToHereOrLater:
+            L10nTemplate(segments: [
+                .literal("Read up to this message or later."),
+            ])
+        case .seenByAtTime:
+            L10nTemplate(segments: [
+                .literal("at "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .seenByByTime:
+            L10nTemplate(segments: [
+                .literal("by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .seenByShowing:
+            L10nTemplate(segments: [
+                .literal("Showing "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .seenByCouldNotRead:
+            L10nTemplate(segments: [
+                .literal("This list couldn't be read."),
+            ])
+        case .seenByNewSince:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" more since you opened this"),
+            ])
+        case .seenByReload:
+            L10nTemplate(segments: [
+                .literal("Reload"),
             ])
         case .actionReply:
             L10nTemplate(segments: [
@@ -24378,15 +24432,6 @@ package enum L10n {
         resolver.render(.actionsMenuNotSeenYet, arguments: [])
     }
 
-    /// The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08).
-    ///
-    /// - Parameters:
-    ///   - count: The integer for `%1$d`.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func actionsMenuSeenByMore(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.actionsMenuSeenByMore, arguments: [.integer(count)])
-    }
-
     /// VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08).
     ///
     /// - Parameters:
@@ -24395,6 +24440,76 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuSeenByPerson(person: UserText, time: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuSeenByPerson, arguments: [.user(person), .plain(time)])
+    }
+
+    /// The Seen by list's last row when more people read the message than the list names: it opens the Seen by sheet with everyone (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuSeenByShowAll(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuSeenByShowAll, arguments: [.integer(count)])
+    }
+
+    /// The Seen by sheet's line under its title: a server keeps one read position per person, so the list says only that each read up to the message or later (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByReadUpToHereOrLater(resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByReadUpToHereOrLater, arguments: [])
+    }
+
+    /// A Seen by time when the person's read position is on this very message (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByAtTime(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByAtTime, arguments: [.plain(time)])
+    }
+
+    /// A Seen by time when the person's read position is on a later message: they had read this one by then (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByByTime(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByByTime, arguments: [.plain(time)])
+    }
+
+    /// The Seen by sheet's count while it holds some of the readers, the numbers written with their separators (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - shown: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - total: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByShowing(shown: String, total: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByShowing, arguments: [.plain(shown), .plain(total)])
+    }
+
+    /// The Seen by sheet's line when the store could not be read: the list may not be whole (owner R4 review, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByCouldNotRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByCouldNotRead, arguments: [])
+    }
+
+    /// The Seen by sheet's line when more people have read the message since it opened (owner R4 review, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByNewSince(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByNewSince, arguments: [.integer(count)])
+    }
+
+    /// The Seen by sheet's button that reads the list again with everyone who has read the message now (owner R4 review, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByReload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByReload, arguments: [])
     }
 
     /// Message action: reply.
