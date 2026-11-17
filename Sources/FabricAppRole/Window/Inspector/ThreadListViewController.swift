@@ -71,6 +71,10 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private var preparing: Task<Void, Never>?
     /// What the table did (tests and diagnostics).
     package private(set) var statistics = ThreadsTabStatistics()
+    /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
+    private var configured: [ThreadsTabRowKey: Int] = [:]
+    /// Called after every update the table applied, before any text is prepared again (tests read every update's frame).
+    package var didApply: () -> Void = {}
 
     /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, opening threads through `open`.
     package init(scheduler: any FrameScheduling, locale: Locale, rows: ThreadsTabRowServices, open: @escaping (EventId) -> Void) {
@@ -185,7 +189,13 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             case .loading, .failed: nil
             }
         let items = output?.items ?? []
-        let target = ThreadsTabRow.rows(of: output?.cards ?? [])
+        let unique = ThreadsTabRow.firstOfEach(ThreadsTabRow.rows(of: output?.cards ?? []))
+        if unique.dropped > 0 {
+            // A repeated row would take another row's height and view (as `UniqueRows` guards the conversation's).
+            statistics.repeatedRows += unique.dropped
+            Log.ui.fault("the Threads tab left out \(unique.dropped, privacy: .public) repeated rows")
+        }
+        let target = unique.rows
         status.isHidden = !items.isEmpty
         displayed = items
         guard target != rows else {
@@ -218,6 +228,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             }
         }
         statistics.updates += 1
+        didApply()
         prepareText()
         services.people?.want(TimelinePeoplePhotos.wanted(by: target.compactMap(\.item), intro: .unknown))
     }
@@ -326,6 +337,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
                     context: TimelineRowContext(backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, thread: .thread(root: row.id.root)),
                     handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points)))
             statistics.rowConfigurations += 1
+            configured[row.id, default: 0] += 1
         } else if let chrome = view as? ThreadsTabChromeRow {
             chrome.show(row.part, more: { [weak self] in self?.open(row.id.root) })
         }
@@ -351,6 +363,16 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             }
         let unread = ThreadUnreadWords.of(item.unread)
         return unread.isEmpty ? "\(root)\n\(replies)" : "\(root)\n\(replies) · \(unread)"
+    }
+
+    /// The message row configurations of the cards whose root `include` takes.
+    package func configurations(_ include: (EventId) -> Bool) -> Int {
+        configured.filter { include($0.key.root) }.values.reduce(0, +)
+    }
+
+    /// Opens the thread of `root` in the thread card, as "Show N more replies" and a replies bar in its card do.
+    package func openThread(_ root: EventId) {
+        open(root)
     }
 
     /// Opens the thread of the card holding the row at `index` (the "Show N more replies" line and VoiceOver's press).
@@ -482,6 +504,8 @@ package struct ThreadsTabStatistics: Equatable {
     package var updates = 0
     /// Message row configurations.
     package var rowConfigurations = 0
+    /// Rows left out because an earlier row had their identity.
+    package var repeatedRows = 0
 }
 
 /// Where a row sits in a card.
@@ -531,6 +555,13 @@ package struct ThreadsTabRow: Identifiable, Equatable {
     /// The timeline item, when the row is one.
     package var item: TimelineItem? {
         if case .row(let item) = part { item } else { nil }
+    }
+
+    /// `rows` without any row whose identity an earlier row has, and how many were left out.
+    package static func firstOfEach(_ rows: [ThreadsTabRow]) -> (rows: [ThreadsTabRow], dropped: Int) {
+        var seen = Set<ThreadsTabRowKey>()
+        let kept = rows.filter { seen.insert($0.id).inserted }
+        return (kept, rows.count - kept.count)
     }
 
     /// The rows of `cards`, each card its top, its root, "Show N more replies" when replies are hidden, its replies (with

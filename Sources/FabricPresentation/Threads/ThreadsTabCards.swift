@@ -16,7 +16,7 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
     package let thread: ThreadListItem
     /// The root as a timeline row; none while the store lacks it (`thread.root` says how its fetch stands).
     package let root: TimelineItem?
-    /// The newest replies, oldest first, with the read marker before the first unread one.
+    /// The newest replies, oldest first.
     package let replies: [TimelineItem]
 
     /// A card of `thread` with its `root` row and its newest `replies`.
@@ -38,15 +38,15 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
             case .exact(let count): count
             case .approximate(atLeast: let count): count
             }
-        let shown = Int64(replies.count { if case .readMarker = $0.content { false } else { true } })
+        let shown = Int64(replies.count)
         return max(count - shown, 0)
     }
 
-    /// Whether a row of a thread's timeline shows in a card: replies and the read marker do; a card draws no day
-    /// separator, gap or boundary, as Slack's Threads view draws none.
+    /// Whether a row of a thread's timeline shows in a card: its replies do; a card draws no day separator, gap or
+    /// boundary, as Slack's Threads view draws none, and no read marker yet (the New line comes with the next slice).
     package static func showsInCard(_ item: TimelineItem) -> Bool {
         switch item.content {
-        case .daySeparator, .gap, .boundary: false
+        case .daySeparator, .gap, .boundary, .readMarker: false
         default: true
         }
     }

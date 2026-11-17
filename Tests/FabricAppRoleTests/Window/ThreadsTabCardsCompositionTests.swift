@@ -1,0 +1,220 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricUI
+import Foundation
+import Testing
+
+/// The Threads tab as Slack's Threads view (the owner's report of 2026-11-17: "quite bad and for sure doesn't match what
+/// Slack has"; DESIGN.md C54, `threads/028`): one card per thread, most recently active first, the root and the newest
+/// reply drawn by the conversation's own row view, "Show N more replies" for the rest; a reply arriving moves its card
+/// to the top while every row on screen keeps its view, its configuration and its place, update by update; the arrow
+/// keys open no thread.
+@MainActor
+@Suite(.serialized)
+struct ThreadsTabCardsCompositionTests {
+    /// The room.
+    nonisolated static let room = try! RoomId("!room0:fabric.test")
+    /// The older thread's root, with two replies.
+    nonisolated static let older = try! EventId("$older:fabric.test")
+    /// The newer thread's root, with one reply.
+    nonisolated static let newer = try! EventId("$newer:fabric.test")
+    /// The sync path.
+    static let syncPath = "/_matrix/client/v3/sync"
+    /// The room's server thread list.
+    static let threadsPath = "/_matrix/client/v1/rooms/!room0:fabric.test/threads"
+
+    /// Each thread is a card: its top, its root and its newest reply as `TimelineRowView`s (the conversation's rows),
+    /// "Show 1 more reply" where one reply is not shown, its bottom; the newer thread first. Nothing was reloaded but the
+    /// first rows, and no row is repeated.
+    @Test func cardsShowTheRootAndTheNewestReplyAsTheConversationsRows() async throws {
+        // Arrange
+        let open = try await Self.launch()
+
+        // Act
+        let list = try await Self.showThreadsTab(open)
+        let parts = list.rows.map(Self.describe)
+        let views = list.rows.indices.compactMap { index -> String? in
+            guard list.rows[index].item != nil else {
+                return nil
+            }
+            return list.table.rowView(atRow: index, makeIfNecessary: true).map { String(describing: type(of: $0)) }
+        }
+        let statistics = list.statistics
+        await open.close()
+
+        // Assert
+        #expect(
+            parts == [
+                "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "bottom newer", "gap newer",
+                "top older", "row $older:fabric.test", "more 1", "row $older-2:fabric.test", "bottom older", "gap older",
+            ], "\(parts)")
+        #expect(views == Array(repeating: "TimelineRowView", count: 4), "\(views)")
+        #expect(statistics.reloads == 1)
+        #expect(statistics.repeatedRows == 0)
+    }
+
+    /// A reply arrives in the older thread: its card goes to the top with the new reply in place of the old one, and in
+    /// every update the table applied, every other row the person could see kept its row view, was not configured again
+    /// and stayed at its place on the screen; the table was never reloaded.
+    @Test func aReplyArrivingKeepsEveryOtherRowStillUpdateByUpdate() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let list = try await Self.showThreadsTab(open)
+        let before = Self.shot(of: list)
+        var shots: [Shot] = []
+        list.didApply = { shots.append(Self.shot(of: list)) }
+        let reloads = list.statistics.reloads
+
+        // Act
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.newReplySync)
+        await open.scene.settle { list.rows.contains { $0.item?.id == .item(.event(try! EventId("$older-3:fabric.test"))) } }
+        let after = list.rows.map(Self.describe)
+        let reloadsAfter = list.statistics.reloads
+        await open.close()
+
+        // Assert
+        #expect(after.first == "top older", "\(after)")
+        #expect(!shots.isEmpty)
+        let still = before.visible.filter { $0.key.root != Self.older }
+        #expect(!still.isEmpty)
+        for (index, shot) in shots.enumerated() {
+            for (key, seen) in still {
+                guard let now = shot.visible[key] ?? shot.all[key] else {
+                    Issue.record("update \(index): \(key) left the table")
+                    continue
+                }
+                #expect(now.view == seen.view, "update \(index): \(key) got another view")
+                #expect(now.top == seen.top, "update \(index): \(key) moved from \(seen.top) to \(now.top)")
+            }
+            #expect(shot.configurationsOfOthers == before.configurationsOfOthers, "update \(index): another card's row was configured again")
+        }
+        #expect(reloadsAfter == reloads)
+    }
+
+    /// The arrow keys (row selection) move over the rows and open no thread; "Show 1 more reply" opens the thread card.
+    @Test func arrowKeysOpenNoThreadAndShowMoreRepliesOpensIt() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let list = try await Self.showThreadsTab(open)
+        let rootRow = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(Self.newer)) })
+        let replyRow = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(try! EventId("$newer-1:fabric.test"))) })
+        let moreRow = try #require(list.rows.firstIndex { if case .more = $0.part { true } else { false } })
+
+        // Act
+        await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: rootRow), byExtendingSelection: false) }
+        await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: replyRow), byExtendingSelection: false) }
+        _ = await open.scene.rest()
+        let openedBySelection = ThreadCardCompositionTests.cardIsOpen(open)
+        await open.scene.settled { list.openThread(at: moreRow) }
+        await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
+        let opened = ThreadCardCompositionTests.cardIsOpen(open)
+        await open.close()
+
+        // Assert
+        #expect(!openedBySelection)
+        #expect(opened)
+    }
+
+    // MARK: Support
+
+    /// Where a row was and what showed it.
+    struct Seen: Equatable {
+        /// The row view.
+        let view: ObjectIdentifier
+        /// Its top, from the visible top of the list.
+        let top: CGFloat
+    }
+
+    /// One update's frame of the table.
+    struct Shot {
+        /// The rows wholly in view.
+        let visible: [ThreadsTabRowKey: Seen]
+        /// Every row with a view.
+        let all: [ThreadsTabRowKey: Seen]
+        /// Message row configurations of the cards other than the older thread's, as far as the table counted them.
+        let configurationsOfOthers: Int
+    }
+
+    /// The table as it is now.
+    static func shot(of list: ThreadListViewController) -> Shot {
+        let table = list.table
+        let visibleRect = table.visibleRect
+        var visible: [ThreadsTabRowKey: Seen] = [:]
+        var all: [ThreadsTabRowKey: Seen] = [:]
+        for index in list.rows.indices {
+            guard let view = table.rowView(atRow: index, makeIfNecessary: false) else {
+                continue
+            }
+            let frame = table.rect(ofRow: index)
+            let seen = Seen(view: ObjectIdentifier(view), top: frame.minY - visibleRect.minY)
+            all[list.rows[index].id] = seen
+            if visibleRect.contains(frame) {
+                visible[list.rows[index].id] = seen
+            }
+        }
+        return Shot(visible: visible, all: all, configurationsOfOthers: list.configurations { $0 != older })
+    }
+
+    /// A row in words: its part and its card.
+    static func describe(_ row: ThreadsTabRow) -> String {
+        let card = row.id.root == older ? "older" : "newer"
+        switch row.part {
+        case .top: return "top \(card)"
+        case .bottom: return "bottom \(card)"
+        case .gap: return "gap \(card)"
+        case .more(let count): return "more \(count)"
+        case .row(let item):
+            if case .item(.event(let event)) = item.id {
+                return "row \(event.rawValue)"
+            }
+            return "row \(item.id)"
+        }
+    }
+
+    /// Launches over one room holding the two threads, the server's thread list empty.
+    static func launch() async throws -> OpenWindow {
+        let messages = [
+            message("$older", body: "who is coming on friday?", at: 1_700_000_100_000),
+            reply("$older-1", body: "me", to: older, at: 1_700_000_110_000),
+            reply("$older-2", body: "me too", to: older, at: 1_700_000_120_000),
+            message("$newer", body: "lunch at noon?", at: 1_700_000_200_000),
+            reply("$newer-1", body: "yes", to: newer, at: 1_700_000_210_000),
+        ]
+        let open = try await OpenWindow.launch(rooms: 1, extra: messages) { scene, _ in
+            scene.transport.answer(.get, Self.threadsPath, status: 200, body: #"{"chunk":[]}"#)
+        }
+        await open.waitUntilOwned()
+        return open
+    }
+
+    /// Shows the room and its Threads tab; returns once both cards show their rows.
+    static func showThreadsTab(_ open: OpenWindow) async throws -> ThreadListViewController {
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        window.perform(.threads)
+        let list = try #require(window.threadsTab)
+        await open.scene.settle { list.rows.filter { $0.item != nil }.count == 4 }
+        _ = await open.scene.rest()
+        return list
+    }
+
+    /// Alice's message `id` saying `body`.
+    static func message(_ id: String, body: String, at timestamp: Int64) -> SceneMessage {
+        SceneMessage(room: room, id: "\(id):fabric.test", type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(body)"}"#, timestamp: timestamp)
+    }
+
+    /// Alice's reply `id` saying `body` in the thread of `root`.
+    static func reply(_ id: String, body: String, to root: EventId, at timestamp: Int64) -> SceneMessage {
+        SceneMessage(
+            room: room, id: "\(id):fabric.test", type: "m.room.message", content: ThreadRootFetchCompositionTests.threadReply(body, to: root),
+            timestamp: timestamp)
+    }
+
+    /// A `/sync` bringing a third reply to the older thread.
+    static let newReplySync = #"""
+        {"next_batch":"s-reply","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$older-3:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000300000,"content":{"msgtype":"m.text","body":"count me in","m.relates_to":{"rel_type":"m.thread","event_id":"$older:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$older:fabric.test"}}}}],"limited":false}}}}}
+        """#
+}
