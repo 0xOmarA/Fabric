@@ -1131,6 +1131,9 @@ reads a page); `SearchVouch.check` is the message half of the check:
 | any of the above, in a conversation the person forgot or may no longer read (room state) | not shown |
 
 Size: about 45 bytes a row, about 45 MB per million messages whose events are gone; nothing for messages the store holds.
+These rows are the one growth of the store that eviction does not take back (DC 16's daily growth test counts one per
+evicted message): they go when the conversation is forgotten, or when the search file drops the record, which no
+budget of the search file does yet.
 
 Why not permanent outbox rows instead (decision 2b of 2026-11-17, on the writer's numbers): keeping a
 versioned outbox row per message forever costs about 100 bytes a message, with the event and room IDs in clear, about
