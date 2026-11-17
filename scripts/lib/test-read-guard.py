@@ -1,7 +1,7 @@
 """Finds the reads in test code that trap instead of failing, and the children a test crashes into a crash report.
 
 Usage:
-  /usr/bin/python3 -I scripts/lib/test-read-guard.py tree [--root DIR] [--bare-ceiling N]
+  /usr/bin/python3 -I scripts/lib/test-read-guard.py tree [--root DIR] [--bare-ceiling N] [--no-write]
   /usr/bin/python3 -I scripts/lib/test-read-guard.py changed --base REV [--head REV] [--root DIR]
 
 The patterns live here and nowhere else: FabricToolingTests' `TestReadGuardTests` runs this script and asserts what it
@@ -16,7 +16,8 @@ excepted), outside a comment:
   collection is shorter than the test assumed, ending the whole test process; FabricTestScratchTesting's
   `checked(_:of:_:)` and `checkedRow(_:of:_:)` fail the test with a sentence instead (six crashes on 2026-11-15);
 - reads of the same collections by a bare name (`bare`, `rows[3]` of a local copy): 115 on 2026-11-16 in tests other
-  work was changing, so the tree may hold at most `BARE_CEILING`, a number that only goes down;
+  work was changing, so the tree may hold at most the ceiling in `scripts/lib/test-read-guard.ceiling`, a number that
+  only goes down, and goes down by itself (below);
 - crashing children (`crash`), also in the runners' Python tests (`scripts/**/test_*.py`): SIGABRT, SIGSEGV, SIGBUS,
   SIGILL or SIGTRAP sent by name or number, `abort()`, `os.abort()`, `__builtin_trap()` and `fatalError(`, which make
   macOS write a crash report on the owner's Mac (18 `bash-…ips` on 2026-11-16), outside a file that installs the
@@ -26,9 +27,14 @@ which never traps); a call named inside a string (another guard's list), though 
 string by nature.
 
 `tree` checks the whole tree: it prints every unchecked read and crashing child and the bare count, and exits 1 if
-there is any of the first two or the count is above the ceiling. `changed` checks only the lines added between the
+there is any of the first two or the count is above the ceiling. A count below the ceiling lowers the ceiling file to
+it (the branch that removed a bare read commits the lower number), so the next bare read anyone adds is above it;
+with `--no-write` (FabricToolingTests' `TestReadGuardTests`) it writes nothing and exits 1 unless the ceiling equals
+the count, so a branch cannot land a removed read without its lowered ceiling. `changed` checks only the lines added between the
 merge base of REV and HEAD (the working tree when --head is not given): it names each NEW read of any kind (bare ones
 included) or crashing child as `path:line`, and exits 1 if there is one; a line it did not add is never blamed on it.
+It also exits 1 when the head's bare count is below its ceiling file, naming the number the ceiling falls to, and on
+the working tree it writes that number itself, for the change to commit.
 Each finding is one line, `path:line: kind: text: what to do instead`. It reads files only and builds nothing.
 """
 
@@ -37,6 +43,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -57,8 +64,16 @@ CRASH = re.compile(
     r"|signal\.SIG(ABRT|SEGV|BUS|ILL|TRAP)\b|\bos\.abort\(|(^|[^A-Za-z_.])abort\(\)|__builtin_trap\(|\bfatalError\(")
 CRASH_INSTEAD = "end it with SIGTERM or SIGKILL, or show the crash with an exit status"
 CRASH_FILE_HANDLER = "fabric_crash_file_install("
-# The most reads by a bare name the tree may hold: the count of 2026-11-16, to be lowered as they go.
-BARE_CEILING = 115
+# The file holding the most reads by a bare name the tree may hold (115 on 2026-11-16), lowered as they go.
+CEILING_FILE = "scripts/lib/test-read-guard.ceiling"
+
+
+def read_ceiling(root: Path) -> Optional[int]:
+    """The ceiling file's number, or None for a tree without one (a planted tree of the guard's own tests)."""
+    try:
+        return int((root / CEILING_FILE).read_text().strip())
+    except FileNotFoundError:
+        return None
 # The file that plants every pattern on purpose, and the lint's planted sources.
 OWN_TEST = "Tests/FabricToolingTests/TestReadGuardTests.swift"
 FIXTURES = "Tests/FabricToolingTests/Fixtures/"
@@ -97,7 +112,8 @@ def findings(path: str, number: int, line: str, handler_file: bool) -> List[Tupl
     return found
 
 
-def tree(root: Path, ceiling: int) -> int:
+def scan(root: Path) -> Tuple[List[str], List[str], List[str]]:
+    """The unchecked reads, bare reads and crashing children of the tree at `root`."""
     reads: List[str] = []
     bare: List[str] = []
     crashes: List[str] = []
@@ -112,6 +128,15 @@ def tree(root: Path, ceiling: int) -> int:
         for number, line in enumerate(text.split("\n"), start=1):
             for kind, finding in findings(path, number, line, handler):
                 {"read": reads, "bare": bare, "crash": crashes}[kind].append(finding)
+    return reads, bare, crashes
+
+
+def tree(root: Path, given: Optional[int], write: bool) -> int:
+    reads, bare, crashes = scan(root)
+    ceiling = given if given is not None else read_ceiling(root)
+    if ceiling is None:
+        print(f"test-read-guard: no {CEILING_FILE} under {root}", file=sys.stderr)
+        return 64
     for finding in reads + crashes:
         print(finding)
     if len(bare) > ceiling:
@@ -119,7 +144,15 @@ def tree(root: Path, ceiling: int) -> int:
             print(finding)
     print(f"test-read-guard: {len(reads)} unchecked reads, {len(bare)} reads by a bare name (ceiling {ceiling}), "
           f"{len(crashes)} crashing children")
-    return 1 if reads or crashes or len(bare) > ceiling else 0
+    below = given is None and len(bare) < ceiling
+    if below and write:
+        (root / CEILING_FILE).write_text(f"{len(bare)}\n")
+        print(f"test-read-guard: the ceiling falls from {ceiling} to {len(bare)}: {CEILING_FILE} written; commit it with "
+              f"the change that removed the reads")
+    elif below:
+        print(f"test-read-guard: the ceiling {ceiling} is above the count {len(bare)}: run this script's tree mode in your "
+              f"folder, which writes {len(bare)} into {CEILING_FILE}, and commit it")
+    return 1 if reads or crashes or len(bare) > ceiling or (below and not write) else 0
 
 
 def git(root: Path, *arguments: str) -> str:
@@ -158,7 +191,30 @@ def changed(root: Path, base: str, head: Optional[str]) -> int:
     for finding in found:
         print(finding)
     print(f"test-read-guard: {len(found)} new unchecked reads or crashing children in the changed lines")
-    return 1 if found else 0
+    fell = ceiling_fell(root, head)
+    return 1 if found or fell else 0
+
+
+def ceiling_fell(root: Path, head: Optional[str]) -> bool:
+    """Whether the head's bare count is below its ceiling file; on the working tree the lower number is written."""
+    if head is None:
+        count, ceiling = len(scan(root)[1]), read_ceiling(root)
+    else:
+        with tempfile.TemporaryDirectory() as folder:
+            archive = subprocess.run(["/usr/bin/git", "-C", str(root), "archive", head, "Tests", "scripts"], check=True,
+                                     capture_output=True).stdout
+            subprocess.run(["/usr/bin/tar", "-x", "-C", folder], input=archive, check=True)
+            count, ceiling = len(scan(Path(folder))[1]), read_ceiling(Path(folder))
+    if ceiling is None or count >= ceiling:
+        return False
+    if head is None:
+        (root / CEILING_FILE).write_text(f"{count}\n")
+        print(f"test-read-guard: the change removed bare reads; the ceiling falls from {ceiling} to {count}: "
+              f"{CEILING_FILE} written; commit it")
+    else:
+        print(f"test-read-guard: the change removed bare reads; the ceiling falls from {ceiling} to {count}: run this "
+              f"script's changed mode in your folder, which writes it, and commit {CEILING_FILE}")
+    return True
 
 
 def main(arguments: List[str]) -> int:
@@ -167,7 +223,8 @@ def main(arguments: List[str]) -> int:
 
     root = Path(option("--root") or Path(__file__).resolve().parent.parent.parent)
     if arguments[:1] == ["tree"]:
-        return tree(root, int(option("--bare-ceiling") or BARE_CEILING))
+        given = option("--bare-ceiling")
+        return tree(root, int(given) if given is not None else None, "--no-write" not in arguments)
     if arguments[:1] == ["changed"] and option("--base"):
         return changed(root, option("--base") or "", option("--head"))
     print(__doc__, file=sys.stderr)

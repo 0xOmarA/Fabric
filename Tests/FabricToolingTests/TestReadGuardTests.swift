@@ -13,6 +13,9 @@ import Testing
 /// test reads such a collection through FabricTestScratchTesting's `checked(_:of:_:)` and `checkedRow(_:of:_:)`, or with
 /// `.first`, `.last` and `#require`, which fail the test with a sentence instead.
 ///
+/// The ceiling of reads by a bare name is a file (`scripts/lib/test-read-guard.ceiling`) that falls by itself: the branch
+/// that removes such a read commits the lower number, and the repository's own check pins the ceiling to the count.
+///
 /// This file plants every pattern in its own strings, so the script leaves it out.
 @Suite(.scratchDirectory)
 struct TestReadGuardTests {
@@ -44,13 +47,14 @@ struct TestReadGuardTests {
         return Run(status: result.status, findings: findings, summary: lines.last ?? result.standardError)
     }
 
-    /// The repository holds no unchecked read and no crashing child, and no more reads by a bare name than the ceiling.
+    /// The repository holds no unchecked read and no crashing child, and exactly as many reads by a bare name as its
+    /// ceiling file says: more is a new trapping read, fewer a removed one whose branch did not commit the lower ceiling.
     @Test func theTreeHoldsNoTrappingReadAndNoCrashingChild() async throws {
         // Arrange
         let root = Tooling.repositoryRoot
 
         // Act
-        let run = try await Self.guardRun(["tree"], in: root)
+        let run = try await Self.guardRun(["tree", "--no-write"], in: root)
 
         // Assert
         #expect(run.status == 0, "\(run.findings.joined(separator: "\n"))\n\(run.summary)")
@@ -117,6 +121,53 @@ struct TestReadGuardTests {
                 "Tests/PlantedTests/New.swift:1 bare", "Tests/PlantedTests/Old.swift:4 read", "scripts/acceptance/test_new.py:1 crash",
             ], "\(change.findings)")
         #expect(clean.status == 0 && clean.findings.isEmpty, "\(clean.findings)")
+    }
+
+    /// The ceiling falls with the count: a tree with fewer bare reads than its ceiling file lowers the file to the count
+    /// (and passes), the pinning run (`--no-write`) refuses the higher ceiling and writes nothing, and a read added past
+    /// the lowered ceiling fails by name.
+    @Test func theCeilingFallsWhenABareReadGoes() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "ceiling")
+        let ceiling = root.appending(path: "scripts/lib/test-read-guard.ceiling")
+        try Self.plant(["Tests/PlantedTests/Rows.swift": "let a = rows[0]\nlet b = cells[1]\n", "scripts/lib/test-read-guard.ceiling": "3\n"], in: root)
+
+        // Act
+        let pinned = try await Self.guardRun(["tree", "--no-write"], in: root)
+        let pinnedLeft = try String(contentsOf: ceiling, encoding: .utf8)
+        let lowered = try await Self.guardRun(["tree"], in: root)
+        let loweredTo = try String(contentsOf: ceiling, encoding: .utf8)
+        try Self.plant(["Tests/PlantedTests/Rows.swift": "let a = rows[0]\nlet b = cells[1]\nlet c = items[2]\n"], in: root)
+        let above = try await Self.guardRun(["tree"], in: root)
+
+        // Assert
+        #expect(pinned.status == 1 && pinnedLeft == "3\n", "\(pinned.summary)")
+        #expect(lowered.status == 0 && loweredTo == "2\n", "\(lowered.summary)")
+        #expect(above.status == 1 && above.findings.contains("Tests/PlantedTests/Rows.swift:3 bare"), "\(above.findings)")
+    }
+
+    /// In a helper's folder, the changed walk of a change that removed a bare read writes the lower ceiling for the change
+    /// to commit, and fails until it is committed with it.
+    @Test func theChangedWalkLowersTheCeilingOfAChangeThatRemovedARead() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "changed-ceiling")
+        let ceiling = root.appending(path: "scripts/lib/test-read-guard.ceiling")
+        try await Self.git(["init", "-q", "-b", "develop"], in: root)
+        try Self.plant(["Tests/PlantedTests/Rows.swift": "let a = rows[0]\nlet b = cells[1]\n", "scripts/lib/test-read-guard.ceiling": "2\n"], in: root)
+        try await Self.git(["add", "-A"], in: root)
+        try await Self.git(["commit", "-q", "-m", "base"], in: root)
+        try await Self.git(["switch", "-q", "-c", "change"], in: root)
+        try Self.plant(["Tests/PlantedTests/Rows.swift": "let a = try checked(0, of: rows, \"rows\")\nlet b = cells[1]\n"], in: root)
+
+        // Act
+        let first = try await Self.guardRun(["changed", "--base", "develop"], in: root)
+        let written = try String(contentsOf: ceiling, encoding: .utf8)
+        try await Self.git(["commit", "-q", "-am", "change"], in: root)
+        let committed = try await Self.guardRun(["changed", "--base", "develop", "--head", "change"], in: root)
+
+        // Assert
+        #expect(first.status == 1 && written == "1\n", "\(first.summary)")
+        #expect(committed.status == 0, "\(committed.summary)")
     }
 
     /// The planted tree: the first file's lines 1 to 6 are reads, 12 a read by a bare name, the rest checked or exempt;
