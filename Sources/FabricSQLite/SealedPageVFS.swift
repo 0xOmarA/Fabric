@@ -126,21 +126,23 @@ internal import Synchronization
         }
         let folder = (target as NSString).deletingLastPathComponent
         let perform = { unsafe rename(source, target) == 0 }
-        let renamed: Bool
-        if let world = SQLiteTestVFS.installedWorld(owning: target) {
-            renamed = world.countRename(source, to: target, perform: perform)
-            if renamed {
-                world.countFolderSync(folder)
+        var renamed: Bool?
+        #if DEBUG
+            if let world = SQLiteTestVFS.installedWorld(owning: target) {
+                let done = world.countRename(source, to: target, perform: perform)
+                if done {
+                    world.countFolderSync(folder)
+                }
+                renamed = done
             }
-        } else {
-            renamed = perform()
-        }
+        #endif
+        let succeeded = renamed ?? perform()
         let descriptor = unsafe open(folder, O_RDONLY)
         if descriptor >= 0 {
             _ = fcntl(descriptor, F_FULLFSYNC)
             _ = close(descriptor)
         }
-        return renamed
+        return succeeded
     }
 
     /// The path SQLite's unix VFS opens `file` by: its folder with every symbolic link resolved (`/var` is
@@ -585,10 +587,10 @@ private func layerRandomness(_ vfs: UnsafeMutablePointer<sqlite3_vfs>?, _ count:
 
 /// `xSleep`: forwarded.
 private func layerSleep(_ vfs: UnsafeMutablePointer<sqlite3_vfs>?, _ microseconds: Int32) -> Int32 {
-    guard let context = unsafe layerContext(vfs), let sleep = unsafe context.base.pointee.xSleep else {
+    guard let context = unsafe layerContext(vfs), let pause = unsafe context.base.pointee.xSleep else {
         return 0
     }
-    return unsafe sleep(context.base, microseconds)
+    return unsafe pause(context.base, microseconds)
 }
 
 /// `xCurrentTime`: forwarded.

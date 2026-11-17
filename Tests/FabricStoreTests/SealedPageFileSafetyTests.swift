@@ -56,6 +56,7 @@ struct SealedPageFileSafetyTests {
                 try attachment.register(store: files.store)
             }
             try entry.1(files)
+            let opened: Bool
             do {
                 if !entry.2 {
                     try attachment.register(store: files.store)
@@ -67,9 +68,12 @@ struct SealedPageFileSafetyTests {
                 try attachment.attach(to: connection, access: .write(.createIfMissing))
                 try SealedSearchFolder.createSchema(on: connection)
                 try SealedSearchFolder.insert(0 ..< 10, on: connection)
-                accepted.append(entry.0)
+                opened = true
             } catch {
-                // Refused, as it must be.
+                opened = false
+            }
+            if opened {
+                accepted.append(entry.0)
             }
             if SealedSearchFolder.digest(files.store) != before {
                 accepted.append("\(entry.0): the store changed")
@@ -171,7 +175,6 @@ struct SealedPageFileSafetyTests {
         let emptiedBefore = SealedSearchFolder.digest(emptiedLog)
         var emptiedOpened = false
         do {
-            // A plain ATTACH, as a diagnostic would make it: no layout check of the attachment stands in front.
             try SearchFileAttachment(file: emptied.search, key: SealedKeys.key(account: 2), sealedBefore: 0)
                 .register(store: emptied.store)
             let connection = try SQLiteConnection(

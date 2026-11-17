@@ -175,6 +175,7 @@ package struct SearchFileSalt: Sendable, Hashable, CustomReflectable {
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
 
+/// The page key of the search file made from a key the store derived (DC 2.8.3).
 extension PageKey {
     /// The page key of the search file (DC 2.8.3) from `derivedKey(.searchPages(generation:))`; nil for a key derived
     /// for any other purpose, so no other key can seal the file's pages.
