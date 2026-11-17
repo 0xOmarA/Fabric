@@ -121,6 +121,42 @@ def suite_launch_arguments() -> List[str]:
     return [line.strip() for line in path.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
+def appkit_strays(arguments: List[str]) -> List[str]:
+    """What AppKit would open as files from a process's launch `arguments` (the program's path left out): it reads an
+    argument that starts with "-" as a key and the NEXT argument, whatever it is, as its value, and anything else as a
+    file to open. A launch that opens a file is not hidden and not a plain launch (row A9, 2026-11-17: the flag
+    `--no-agent-registration` in front of `-NSAutoFillHeuristicsEnabled NO` took the key as its value, and "NO" was
+    opened as a document)."""
+    strays: List[str] = []
+    index = 0
+    while index < len(arguments):
+        if arguments[index].startswith("-"):
+            index += 2
+        else:
+            strays.append(arguments[index])
+            index += 1
+    return strays
+
+
+# The flags a test copy reads that take no value: they go last in a launch, after every `-Key value` pair.
+VALUELESS_FLAGS = ("--no-agent-registration",)
+
+
+def copy_launch_arguments(settings: List[str], own: List[str], flags: List[str]) -> List[str]:
+    """A test copy's launch arguments in the one order that leaves AppKit nothing to open (`appkit_strays`): the shared
+    `-Key value` settings (`suite_launch_arguments`), then the row's own arguments (pairs, or a flag with its value),
+    then the flags that take no value. Refuses a list that would still leave something over, naming it."""
+    unknown = [flag for flag in flags if flag not in VALUELESS_FLAGS]
+    if unknown:
+        raise SetupError(f"{unknown} are not flags a copy reads without a value ({', '.join(VALUELESS_FLAGS)})")
+    arguments = list(settings) + list(own) + list(flags)
+    strays = appkit_strays(arguments)
+    if strays:
+        raise SetupError(f"AppKit would open {strays} as files from the launch arguments {arguments}: a `-Key` needs its "
+                         f"value right after it, and a flag without a value goes last (scripts/suite-launch-arguments)")
+    return arguments
+
+
 # What the system's AutoFill list shows in a window's tree (2026-11-17, row K11: "Auto-Complete 2 Results | 1Password… |
 # Passwords…" beside a test copy's password field).
 AUTOFILL_TEXTS = ("Auto-Complete", "1Password", "Passwords…")
@@ -2638,16 +2674,13 @@ class Row:
         command = [str(AXDRIVE), "launch", str(self.bundle)] + (["--hide"] if hidden else [])
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]
-        # The shared `-Key value` settings come FIRST. AppKit reads a launch argument that starts with "-" as a key and
-        # the next argument as its value, and anything left over as a file to open: with `--no-agent-registration` in
-        # front, it paired that flag with the first setting's key and opened the stray "NO" as a document, and a
-        # launch that opens a document is not hidden (row A9, 2026-11-17: a copy launched hidden had its window on
-        # screen from 18:41 until this order; with the settings first it is hidden again).
-        for argument in self.suite_arguments():
-            command += ["--arg", argument]
-        if not agent:
-            command += ["--arg", "--no-agent-registration"]
-        for argument in (arguments or []):
+        # The shared `-Key value` settings first, the row's own arguments next, the flag that takes no value last:
+        # AppKit reads an argument that starts with "-" as a key and the next argument as its value, and anything left
+        # over as a file to open, and a launch that opens a file is not hidden (row A9, 2026-11-17: with
+        # `--no-agent-registration` in front, "NO" was opened as a document from 18:41). `copy_launch_arguments` refuses
+        # any list that would still leave something over.
+        flags = [] if agent else ["--no-agent-registration"]
+        for argument in copy_launch_arguments(self.suite_arguments(), arguments or [], flags):
             command += ["--arg", argument]
         launched_at = datetime.now()
         launch = run(command, check=False, timeout=90)
@@ -2720,8 +2753,8 @@ class Row:
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run, "FABRIC_WINDOW_SCREEN": "builtin",
                "FABRIC_AGENT_LABEL": self.instance.label, "FABRIC_APP_REPORT": str(report)}
         self.refuse_unless_contained(env)
-        command = [str(AXDRIVE), "launch", str(self.bundle), "--hide", "--arg", "--self-test", "--arg", name]
-        for argument in self.suite_arguments():
+        command = [str(AXDRIVE), "launch", str(self.bundle), "--hide"]
+        for argument in copy_launch_arguments(self.suite_arguments(), ["--self-test", name], []):
             command += ["--arg", argument]
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]
