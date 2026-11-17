@@ -100,8 +100,10 @@ package final class SettingsAccountModels {
         if let builtPrivacy {
             return builtPrivacy
         }
+        let actions = session.settings.securityActions
+        actions.copySecret = parts.copySecret
         let made = PrivacyPaneModel(
-            facts: privacyFacts(), security: session.settings.security, securityActions: session.settings.securityActions, capabilities: session.capabilities
+            facts: privacyFacts(), security: session.settings.security, securityActions: actions, capabilities: session.capabilities
         ) { [weak self] action in self?.perform(action) }
         builtPrivacy = made
         return made
@@ -1202,6 +1204,8 @@ package struct SettingsWindowParts {
     package let helperPath: String
     /// Puts text on the pasteboard (Copy Setup).
     package let copyText: (String) -> Void
+    /// Puts a secret on the pasteboard, marked and taken off after its time (a recovery key's Copy, `SecretCopies`).
+    package let copySecret: (String) -> Void
     /// Opens the window's sign-in for another account.
     package let addAccount: () -> Void
     /// Asks, then signs an account out of this Mac (`true`: a guest, removed instead): Sign Out… and Remove Guest
@@ -1279,7 +1283,7 @@ enum SettingsDeparture {
             switch await runtime.guestRemoval().remove(account, consent: consent, leaveConversations: leaveConversations) {
             case .removalStarted, .upgradeFinished:
                 return true
-            case .unavailable, .notAGuest, .failed:
+            case .unavailable, .notAGuest, .failed, .conversationsUnreadable:
                 Log.ui.notice("a guest account could not be removed")
                 return false
             }

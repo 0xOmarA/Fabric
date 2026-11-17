@@ -1080,6 +1080,8 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var reactionChoices: [[String]] = []
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The window each of `informations` was told on, in the same order (nil without one).
+    private(set) var informedWindows: [ObjectIdentifier?] = []
     /// The restriction alerts the window showed, in order.
     private(set) var alerts: [RestrictionAlert] = []
     /// The button the restriction alert is answered with.
@@ -1198,6 +1200,7 @@ final class ScriptedPrompts: WindowPrompting {
     /// Records the message, held open while `holds`.
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
         informations.append(message)
+        informedWindows.append(window.map(ObjectIdentifier.init))
         guard holds else {
             return .gone
         }

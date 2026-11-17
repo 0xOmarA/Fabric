@@ -190,6 +190,11 @@ struct VerificationBench {
         }
     }
 
+    /// The intents of `kind` the store holds, oldest first.
+    func intents(ofKind kind: IntentKindID) async throws -> [IntentID] {
+        try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(BenchIntents.ofKind, kind.rawValue).map(\.id) }
+    }
+
     /// The room-event send intents queued so far, oldest first.
     func roomSendIntents() async throws -> [IntentID] {
         try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(BenchIntents.ofKind, SendRoomEventKind.id.rawValue).map(\.id) }

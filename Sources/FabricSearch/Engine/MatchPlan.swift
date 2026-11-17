@@ -15,11 +15,23 @@
 package struct MatchPlan: Sendable, Equatable {
     /// What one phrase of the expression stands for.
     package enum Role: Sendable, Equatable {
-        /// An alternative of clause `clause`: a match earns `grade`; a match of a compound-part mark (`partMark`)
-        /// marks the position as a part, which caps the clause's grade there at `part` (M11).
-        case clause(Int, grade: MatchGrade, partMark: Bool)
-        /// A field token or an excluded clause: it decides the match set and earns nothing.
+        /// An alternative of clause `clause`, with what its match does at its position.
+        case clause(Int, grade: MatchGrade, effect: Effect)
+        /// A field token, an excluded clause, or the repeat of a clause's alternatives beside its accent probe: it
+        /// decides the match set and earns nothing.
         case filter
+    }
+
+    /// What the match of a clause's alternative does at its position.
+    package enum Effect: Sendable, Equatable {
+        /// It earns the alternative's grade.
+        case grades
+        /// A compound-part mark: the position matches, its grade capped at `part` (M11).
+        case marksPart
+        /// The analyser's accent probe for a word typed without accents (an `.accented` beginning alternative): the
+        /// message spells the word with accents there, so the grade at the position is capped at `folded` (M18); it
+        /// never matches by itself.
+        case capsAccent
     }
 
     /// The MATCH text, or nil when the query has nothing that must match (only exclusions, or nothing at all).
@@ -66,32 +78,72 @@ package struct MatchPlan: Sendable, Equatable {
     /// The expression of one clause, appending its phrases' roles, and its length in positions; nil for a clause
     /// that can match nothing (a term without alternatives or parts, an empty phrase), which empties the query.
     private static func clause(_ clause: EngineClause, index: Int, roles: inout [Role], filter: Bool) -> (String, Int)? {
-        func role(_ grade: MatchGrade, partMark: Bool) -> Role {
-            filter ? .filter : .clause(index, grade: grade, partMark: partMark)
+        func role(_ grade: MatchGrade) -> Role {
+            filter ? .filter : .clause(index, grade: grade, effect: .grades)
         }
         switch clause {
         case .term(let term):
-            var alternatives = term.alternatives.map { alternative -> String in
-                roles.append(role(alternative.grade, partMark: alternative.token.mark == .part))
-                return "t : " + SearchTextColumns.quoted(alternative.token.stored) + (alternative.beginning ? " *" : "")
+            var matching: [(String, Role)] = []
+            var probes: [String] = []
+            for alternative in term.alternatives {
+                let text = "t : " + SearchTextColumns.quoted(alternative.token.stored) + (alternative.beginning ? " *" : "")
+                switch Self.effect(of: alternative) {
+                case .capsAccent: probes.append(text)
+                case let effect: matching.append((text, filter ? .filter : .clause(index, grade: alternative.grade, effect: effect)))
+                }
             }
-            let words = term.parts.compactMap { part in part.first { $0.token.mark == .word } }
-            if words.count > 1, words.count == term.parts.count {
-                roles.append(role(.folded, partMark: false))
-                alternatives.append("t : " + SearchTextColumns.phrase(words.map(\.token.stored)))
+            if let parts = Self.phraseElements(of: term.parts), parts.count > 1 {
+                matching.append(("t : " + SearchTextColumns.phrase(parts.map(\.token.stored)), role(.folded)))
             }
-            guard !alternatives.isEmpty else {
+            guard !matching.isEmpty else {
                 return nil
             }
-            return ("(" + alternatives.joined(separator: " OR ") + ")", 1)
+            let alternatives = "(" + matching.map { $0.0 }.joined(separator: " OR ") + ")"
+            roles += matching.map { $0.1 }
+            // The probe narrows nothing: beside the alternatives, in a group that also holds them again, so the set is
+            // the alternatives' and FTS5 still reports the probe's instances in every row it matches. An exclusion
+            // needs no grade, so no probe.
+            guard !probes.isEmpty, !filter else {
+                return (alternatives, 1)
+            }
+            roles += probes.map { _ in .clause(index, grade: .folded, effect: .capsAccent) }
+            roles += matching.map { _ in .filter }
+            return ("(" + alternatives + " AND (" + (probes + matching.map { $0.0 }).joined(separator: " OR ") + "))", 1)
         case .phrase(let terms):
-            let words = terms.compactMap { term in term.alternatives.first { $0.token.mark == .word } }
-            guard !words.isEmpty, words.count == terms.count else {
+            var elements: [TermAlternative] = []
+            for term in terms {
+                if let whole = term.alternatives.first(where: { $0.token.mark == .word }) ?? term.alternatives.first {
+                    elements.append(whole)
+                } else if let parts = Self.phraseElements(of: term.parts) {
+                    elements += parts
+                } else {
+                    return nil
+                }
+            }
+            guard !elements.isEmpty else {
                 return nil
             }
-            roles.append(role(.folded, partMark: false))
-            return ("(t : " + SearchTextColumns.phrase(words.map(\.token.stored)) + ")", max(1, words.count))
+            roles.append(role(.folded))
+            return ("(t : " + SearchTextColumns.phrase(elements.map(\.token.stored)) + ")", elements.count)
         }
+    }
+
+    /// What an alternative's match does: an `.accented` beginning alternative is the analyser's accent probe, a
+    /// `.part` alternative marks a compound part, any other earns its grade.
+    private static func effect(of alternative: TermAlternative) -> Effect {
+        switch alternative.token.mark {
+        case .accented where alternative.beginning: .capsAccent
+        case .part: .marksPart
+        default: .grades
+        }
+    }
+
+    /// The tokens a term's parts match as a phrase (M9, M20): each part's `.word` alternative, else its first
+    /// alternative of any mark (a Chinese or Japanese pair or character); nil when a part has no alternative or there
+    /// are no parts.
+    private static func phraseElements(of parts: [[TermAlternative]]) -> [TermAlternative]? {
+        let chosen = parts.compactMap { part in part.first { $0.token.mark == .word } ?? part.first }
+        return chosen.isEmpty || chosen.count != parts.count ? nil : chosen
     }
 
     /// The grades and positions of one row's instances.
@@ -99,14 +151,15 @@ package struct MatchPlan: Sendable, Equatable {
         let clauses = clauseLengths.count
         var best = Array(repeating: [Int32: MatchGrade](), count: clauses)
         var parts = Array(repeating: Set<Int32>(), count: clauses)
+        var accented = Array(repeating: Set<Int32>(), count: clauses)
         for instance in instances.all where instance.column == 0 && instance.phrase < roles.count {
-            guard case .clause(let clause, let grade, let partMark) = roles[instance.phrase], clause < clauses else {
+            guard case .clause(let clause, let grade, let effect) = roles[instance.phrase], clause < clauses else {
                 continue
             }
-            if partMark {
-                parts[clause].insert(instance.position)
-            } else {
-                best[clause][instance.position] = max(best[clause][instance.position] ?? grade, grade)
+            switch effect {
+            case .grades: best[clause][instance.position] = max(best[clause][instance.position] ?? grade, grade)
+            case .marksPart: parts[clause].insert(instance.position)
+            case .capsAccent: accented[clause].insert(instance.position)
             }
         }
         var grades: [MatchGrade?] = []
@@ -114,7 +167,10 @@ package struct MatchPlan: Sendable, Equatable {
         for clause in 0..<clauses {
             let at = Set(best[clause].keys).union(parts[clause])
             let graded = at.map { position -> MatchGrade in
-                let grade = best[clause][position] ?? .part
+                var grade = best[clause][position] ?? .part
+                if accented[clause].contains(position) {
+                    grade = min(grade, .folded)
+                }
                 return parts[clause].contains(position) ? min(grade, .part) : grade
             }
             grades.append(graded.max())

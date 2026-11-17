@@ -99,7 +99,7 @@ extension MainWindowController {
         case .addConversation(let child):
             addConversation(child, to: room, in: session)
         case .openLink(let text):
-            open(DestinationParser.resolve(text, in: session.surface.key))
+            open(DestinationParser.resolve(text, in: session.surface.key), on: details.sheetWindow)
         case .goToEarlierConversation:
             goToEarlierConversation(from: room, mayJoin: false, in: session)
         case .joinEarlierConversation:
@@ -306,6 +306,9 @@ extension MainWindowController {
         }
         if DetailsPlan.reportsUsers(account) {
             items.append(DetailsMenuItem(title: L10n.detailsReportPerson()) { [weak self] in self?.presentReport(.user(user)) })
+        }
+        if let administration = serverAdministrationItem(of: user, name: name, session: session) {
+            items.append(administration)
         }
         if !items.isEmpty {
             menu.addItem(.separator())

@@ -283,7 +283,7 @@ package final class AccountVerifications {
     private static func asksOwnDevices(_ target: VerificationTarget) -> Bool {
         switch target {
         case .ownDevices, .ownDevice: true
-        case .user, .legacyDevice: false
+        case .user, .userInChat, .legacyDevice: false
         }
     }
 

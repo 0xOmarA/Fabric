@@ -130,7 +130,7 @@ A term is one word or compound of the query (rule 2 cuts the query by the same M
 
 ### 1.4 Typing mistakes (the bar's rule 8 says when; this says what)
 
-See rule 8 (T1 to T7).
+See rule 8 (T1 to T9).
 
 ### 1.5 What one letter must never do (the owner's second report)
 
@@ -605,6 +605,11 @@ back.
 - **T6.** Corrected matches rank last among quality grades (R4).
 - **T7.** Conversations and people names tolerate one edit from the fourth letter on, ranked below exact prefix matches
   (R12).
+- **T8.** A query that holds a quoted phrase or a filter anywhere is never corrected, in none of its words: a careful
+  query is never rewritten under the person (decided by the lead 2026-11-17).
+- **T9.** A correction the person does not want is undone with one click: T4's link "Search for “seach” instead" runs the
+  query exactly as typed, and that search is never corrected again; T5 already shows the results as typed, so its line
+  can be left alone. Searching the words as typed is what Slack offers too (the lead, 2026-11-17).
 
 ---
 
@@ -773,7 +778,7 @@ cannot answer at all. An unresolved in-query modifier is not an error: it is `un
 | Coverage note: indexing count only | exact dates, conversations, unreadable counts | 4.2 |
 | Tabs All, Messages, Conversations, Files; scope chips only; no sort, no recents | Slack's current window: a kind chooser (Messages, Files, Conversations, People) leading one filter row, sort and count lines, recent searches, filter suggestions, message preview | S2 to S17 |
 | Scope shown as placeholder and trailing label | `in:` written in the field | Q14, S1 |
-| No typo tolerance | bounded correction with "Showing results for" and "Did you mean" | T1 to T7 |
+| No typo tolerance | bounded correction with "Showing results for" and "Did you mean" | T1 to T9 |
 | No message search for programs | `search_messages` | For programs |
 
 ## The search engine contract
