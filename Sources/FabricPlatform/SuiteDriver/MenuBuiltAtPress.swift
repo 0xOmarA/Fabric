@@ -43,7 +43,7 @@ package enum MenuBuiltAtPress {
     /// What the last press led to; nil before the first.
     package private(set) static var last: Outcome?
     /// The observer of menus that begin tracking while armed.
-    private static var tracking: NSObjectProtocol?
+    private static var tracking: (any NSObjectProtocol)?
 
     /// Waits for the next menu a press builds, to perform the item `titles` names (a submenu's titles in turn) in it;
     /// `control` names the pressed control in the outcome. Installs the pop-up replacements on first use.
