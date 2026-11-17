@@ -25,9 +25,10 @@ import Testing
 @MainActor
 struct TimelineGapUITests {
     /// The D7 shape: a conversation of 60 messages whose first sync gave the 20 newest with a gap above them. The reader
-    /// goes straight to the top, where the gap row is, and the first page arrives while they look at it. The message
-    /// below the gap stays where it was on screen, and reading on up (Page Up, which no longer moves at the top) brings
-    /// every older message by itself, in the server's order, with no gap row left.
+    /// goes straight to the top, where the gap row is, and the first page arrives while they look at it. The messages on
+    /// screen stay where they were: every row that kept its height keeps its top, and the message below the gap, which
+    /// joins the run of Bob's older messages and loses its sender line, keeps its bottom. Reading on up (Page Up, which
+    /// no longer moves at the top) brings every older message by itself, in the server's order, with no gap row left.
     @Test func gapAtTheTopLoadsAllHistoryAsTheReaderScrollsUpKeepingTheirPlace() async throws {
         // Arrange
         let world = try await GapWorld.make(timelineLimit: 20)
@@ -41,13 +42,14 @@ struct TimelineGapUITests {
 
         // Act
         reader.harness.scrollToTop()
-        let before = try #require(reader.harness.offset(ofEvent: firstShown))
+        let before = reader.harness.eventPlaces()
         await reader.rest()
-        let after = reader.harness.offset(ofEvent: firstShown)
+        let after = reader.harness.eventPlaces(onScreenOnly: false)
         await reader.readUp()
 
         // Assert
-        #expect(after == before)
+        #expect(before[firstShown] != nil)
+        #expect(TimelineUIHarness.moves(from: before, to: after).isEmpty, "\(TimelineUIHarness.moves(from: before, to: after))")
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages, "\(reader.probe)")
         #expect(reader.harness.shownGaps == 0)
     }
@@ -82,8 +84,9 @@ struct TimelineGapUITests {
 
     /// A gap in the middle after being away: 20 messages were read, then 60 arrived while Alice was away and the sync
     /// gave the 30 newest. While the page behind the gap is on its way the reader puts the gap row at the top of the
-    /// screen; the history arrives above the message below it, which keeps its place, and reading up closes the gap
-    /// against the messages read before, in the server's order.
+    /// screen; the history arrives above the message below it, and the messages on screen stay where they were (a row
+    /// that kept its height keeps its top, the message below the gap, which loses its sender line, keeps its bottom).
+    /// Reading up closes the gap against the messages read before, in the server's order.
     @Test func gapInTheMiddleFillsAboveTheMessageTheReaderReads() async throws {
         // Arrange
         let world = try await GapWorld.make(timelineLimit: 30)
@@ -105,15 +108,16 @@ struct TimelineGapUITests {
 
         // Act
         reader.harness.scroll(rowToTop: gap)
-        let before = try #require(reader.harness.offset(ofEvent: below))
+        let before = reader.harness.eventPlaces()
         world.server.release(GapWorld.messages)
         await reader.rest()
-        let after = reader.harness.offset(ofEvent: below)
+        let after = reader.harness.eventPlaces(onScreenOnly: false)
         await reader.readUp()
         await reader.readDown()
 
         // Assert
-        #expect(after == before)
+        #expect(before[below] != nil)
+        #expect(TimelineUIHarness.moves(from: before, to: after).isEmpty, "\(TimelineUIHarness.moves(from: before, to: after))")
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
         #expect(reader.harness.shownGaps == 0)
     }
