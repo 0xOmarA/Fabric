@@ -17121,8 +17121,10 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
   `controlEdge` in dark), made by the CoreImage generator; 16 pt under it the code in 28 pt Semibold monospaced digits
-  (`deviceGrantCode`, a role this section asks 2.2 to add), `labelColor`; then the status line "Waiting…" with the
-  spinner. The footer's leading button is Cancel. An expired grant shows `SignInNotice.codeExpired`'s sentence as a
+  (`deviceGrantCode`, a role this section asks 2.2 to add), `labelColor`; under the code the 13 pt `metaText` line "Or
+  enter the code at https://auth.example.org/device" (the `verification_uri`, as RFC 8628 3.3 asks, for a signed-in
+  device without a camera), centred, and the picture's VoiceOver label "Sign-in QR code. Or enter the code at …" names
+  the same address; then the status line "Waiting…" with the spinner. The footer's leading button is Cancel. An expired grant shows `SignInNotice.codeExpired`'s sentence as a
   weather line with Try Again.
 - "Setting up your account…": once the account exists the window shows the server's tile, the title "Setting up your
   account…" and a 16 pt spinner 16 pt under it, with an empty footer, then continues into first run [S23].
