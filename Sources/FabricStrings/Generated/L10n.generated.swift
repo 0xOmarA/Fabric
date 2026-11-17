@@ -5326,6 +5326,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does.
     case actionOpenLink
 
+    /// A link preview card's VoiceOver action that opens the page's picture in the media viewer.
+    case actionOpenPicture
+
     /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
     case actionCopyLinkAddress
 
@@ -13232,6 +13235,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionOpenLink:
             L10nTemplate(segments: [
                 .literal("Open Link"),
+            ])
+        case .actionOpenPicture:
+            L10nTemplate(segments: [
+                .literal("Open Picture"),
             ])
         case .actionCopyLinkAddress:
             L10nTemplate(segments: [
@@ -28571,6 +28578,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionOpenLink(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionOpenLink, arguments: [])
+    }
+
+    /// A link preview card's VoiceOver action that opens the page's picture in the media viewer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpenPicture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpenPicture, arguments: [])
     }
 
     /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
