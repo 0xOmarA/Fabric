@@ -273,7 +273,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
         unread = style == .bar ? summary?.unread ?? .read : .read
         // The bar says how many replies are new where the person reads (R18), in the count's own place and weight, so
         // the row keeps its height when the thread is read.
-        countText = RowInteractionsLayout.repliesText(replies)
+        countText = unread.count > 0 ? L10n.actionsNewReplies(count: unread.count) : RowInteractionsLayout.repliesText(replies)
         lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
         let repliers = style == .bar ? summary?.repliers ?? [] : []
         if avatars.count != repliers.count {
