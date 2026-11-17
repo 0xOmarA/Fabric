@@ -1,11 +1,13 @@
 import FabricCore
 import FabricSQLite
-import FabricSearch
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
 import Testing
+
+@testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The search file's index end to end: `SearchFileModule`'s tables over the FTS5 bridge, rows written with
 /// `SearchTextColumns`, queries planned by `MatchPlan`, each match's grade and positions read back through
@@ -84,13 +86,37 @@ struct MatchPlanTests {
     }
 
     /// A query of terms, Most Relevant.
+    /// A query of clauses, Most Relevant: each clause a requirement, each field group one, each exclusion one.
     private static func query(
         _ clauses: [EngineClause], excluding: [EngineClause] = [], fields: [[FieldToken]] = []
     ) -> EngineQuery {
-        EngineQuery(clauses: clauses, exclusions: excluding, fieldGroups: fields, keys: nil, order: .mostRelevant)
+        let positive = clauses.map { EngineRequirement(anyOf: [EngineCondition(excluded: false, clause: $0)]) }
+        let groups = fields.map { group in EngineRequirement(anyOf: group.map { EngineCondition(excluded: false, clause: .field($0)) }) }
+        let excluded = excluding.map { EngineRequirement(anyOf: [EngineCondition(excluded: true, clause: $0)]) }
+        return EngineQuery(requirements: positive + groups + excluded, keys: nil, order: .mostRelevant)
     }
 
-    /// The search file with every row, its connection carrying the bridge.
+    /// R5's classes, as the reader's ranking scores them.
+    enum Closeness: Int {
+        case apart = 0
+        case withinEightAnyOrder = 3
+        case withinEightInOrder = 4
+        case adjacentInOrder = 6
+    }
+
+    /// One row as the reader's ranking reads it: each text requirement's grade (nil where it matched no text) and
+    /// positions, the weakest grade and the closeness.
+    struct Evaluated: Equatable {
+        /// Each requirement's best grade.
+        let grades: [MatchGrade?]
+        /// Each requirement's matched positions, ascending (a probe's alone are not positions).
+        let positions: [[Int32]]
+        /// The weakest requirement's grade.
+        let quality: MatchGrade?
+        /// R5's class.
+        let closeness: Closeness
+    }
+
     private static func searchFile() throws -> SQLiteConnection {
         let path = try TestScratch.newFolder(named: "search-file").appending(path: "search.sqlite")
             .path(percentEncoded: false)
@@ -139,16 +165,16 @@ struct MatchPlanTests {
         _ = try delete.step()
     }
 
-    /// Every row `query` matches, with its evaluated grades and positions.
-    private static func run(_ query: EngineQuery, on connection: SQLiteConnection) throws -> [Int64: ClauseMatches] {
-        let plan = MatchPlan(query)
-        guard let expression = plan.expression else {
+    /// Every row `query` matches, as the reader's plan and ranking read it.
+    private static func run(_ query: EngineQuery, on connection: SQLiteConnection) throws -> [Int64: Evaluated] {
+        guard let plan = MatchPlan(query) else {
             return [:]
         }
+        let ranking = RelevanceRanking(plan: plan, use: UseFacts(me: TestIDs.user("@me:fabric.test"), usedConversations: [], people: []), rankedAt: 0)
         let select = try connection.prepareUncached(
             "SELECT rowid, fabric_instances(search_text) FROM search_text WHERE search_text MATCH ?1 ORDER BY rowid DESC")
-        try select.bind(.text(expression), at: 1)
-        var matches: [Int64: ClauseMatches] = [:]
+        try select.bind(.text(plan.expression), at: 1)
+        var matches: [Int64: Evaluated] = [:]
         while try select.step() == .row {
             guard case .integer(let key) = select.column(at: 0) else {
                 continue
@@ -157,13 +183,21 @@ struct MatchPlanTests {
             if case .blob(let bytes) = select.column(at: 1) {
                 blob = bytes
             }
-            matches[key] = try plan.evaluate(MatchInstances(blob: blob))
+            let instances = plan.instances(try MatchInstances(blob: blob))
+            var positions = [Set<Int32>](repeating: [], count: plan.textRequirements)
+            for instance in instances where plan.phrases[instance.phrase].effect != .capsAccent {
+                if case .text(let requirement) = plan.phrases[instance.phrase].role {
+                    positions[requirement].insert(Int32(instance.offset))
+                }
+            }
+            let grades = ranking.requirementGrades(instances).map { $0 > 0 ? MatchGrade(rawValue: $0) : nil }
+            matches[key] = Evaluated(
+                grades: grades, positions: positions.map { $0.sorted() }, quality: grades.contains(nil) ? nil : grades.compactMap(\.self).min(),
+                closeness: Closeness(rawValue: ranking.closeness(instances)) ?? .apart)
         }
         return matches
     }
 
-    /// The word as written grades 9 and its form, found at the word's own position, grades 7; "research" never
-    /// matches `search`. Fails if a form were graded like the word, if a form token took a position of its own, or
     /// if a term matched inside a word (the owner's first report).
     @Test func wholeWordOutranksItsForm() throws {
         // Arrange
