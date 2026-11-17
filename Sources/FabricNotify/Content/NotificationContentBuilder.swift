@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricJSON
-internal import FabricProtocol
+package import FabricProtocol
 package import FabricPush
 package import FabricRichText
 package import FabricStore
@@ -48,9 +48,12 @@ package struct NotificationContentBuilder: Sendable {
     }
 
     /// An individual message notification (or its update with the effective content), with the authenticity of the
-    /// event whose content it shows.
+    /// event whose content it shows. Its Reply is offered only where the account may post (`replies`): a conversation
+    /// whose power levels refuse the account's messages gets Mark as Read alone (the `placeholder` category), since a
+    /// reply there would only come back as not sent.
     package func message(
-        _ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?, authenticity: NotificationAuthenticity
+        _ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?, authenticity: NotificationAuthenticity,
+        replies: ReplyOffer = .offered
     ) throws(StoreFailure) -> PresentationRequest {
         let claimed = resolved(sender, subject.sender)
         let text: NotificationText
@@ -72,7 +75,12 @@ package struct NotificationContentBuilder: Sendable {
         case (.senderOnly, .sentInClear):
             text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: .hidden)
         }
-        return try request(subject, kind: .message, text: text)
+        let kind: NotificationCategory =
+            switch replies {
+            case .offered: .message
+            case .notAllowed: .placeholder
+            }
+        return try request(subject, kind: kind, text: text)
     }
 
     /// A placeholder for an undecryptable message: room, sender, "New message", never "unable to decrypt" (N7).
@@ -314,4 +322,26 @@ package enum CallNotificationKind: Sendable, Equatable {
     case missed
     /// A catch-up invite still inside its lifetime: "Call from" with Call Back (PN 1.9).
     case callFrom
+}
+
+/// Whether a message notification offers Reply (DESIGN 3.27.2): only where the account may post the message a reply
+/// would send.
+package enum ReplyOffer: Sendable, Equatable {
+    /// The account may post, or the room's rules are not known yet (a reply the server refuses shows as not sent).
+    case offered
+    /// The room's power levels refuse the account's messages.
+    case notAllowed
+
+    /// The offer for `account` in a room with `levels` and `creators`, where a reply is sent as `type`
+    /// (`m.room.encrypted` in an encrypted room): refused only when both are known and the account's power is below the
+    /// level the type needs.
+    package static func of(
+        account: UserId, levels: Knowledge<RoomPowerLevels>, creators: Knowledge<RoomCreators>, sending type: EventType
+    ) -> ReplyOffer {
+        guard case .known(let levels) = levels, case .known(let creators) = creators else {
+            return .offered
+        }
+        let required = levels.requiredLevel(toSend: type, as: .message)
+        return levels.effectivePower(of: account, creators: creators).satisfies(required) ? .offered : .notAllowed
+    }
 }

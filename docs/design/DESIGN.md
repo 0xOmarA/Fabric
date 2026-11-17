@@ -20312,6 +20312,8 @@ an Open button. PN's table with that change:
   the conversation, where the ring mirror shows Decline alone, and sends nothing; Call Back opens the conversation
   and places nothing; neither shows an alert.
 - With two or more accounts, acting on a notification first switches the window to its account (3.19).
+- A message notification offers Reply only where the account may post the reply (the room's power levels allow its
+  messages, or are not known yet); elsewhere it carries Mark as Read alone, in the `placeholder` category.
 - Every action above sends, answers, joins or changes something, so each requires an unlocked Mac (the system's
   authentication-required option): nobody at a locked Mac acts for the account from the lock screen. Dismissing a
   notification needs no unlock. What a locked screen shows of the text follows the system's own preview setting.

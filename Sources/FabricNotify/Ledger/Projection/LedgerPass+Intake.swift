@@ -201,7 +201,11 @@ extension LedgerPass {
             case .posted(let posted):
                 authenticity = posted.combined(with: edit)
             }
-            return try builder.message(subject, sender: label, type: evaluation.type, content: effective?.root, authenticity: authenticity)
+            let replyType = (try? EventType(evaluation.form == .decrypted ? "m.room.encrypted" : "m.room.message"))
+            let replies: ReplyOffer =
+                if let replyType { ReplyOffer.of(account: facts.account, levels: facts.levels, creators: facts.creators, sending: replyType) } else { .offered }
+            return try builder.message(
+                subject, sender: label, type: evaluation.type, content: effective?.root, authenticity: authenticity, replies: replies)
         }
     }
 
