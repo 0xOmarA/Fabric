@@ -2959,7 +2959,17 @@ sent, names it, nothing uploaded twice. Such an item goes only through its own S
 without encryption?"; it keeps its place in the room's queue, so what is
 written afterwards follows it, as it follows any message not sent (C54), and
 its row says it waits behind a message not sent (`OutgoingQueueState.behindNotSent`), never "Sending…". The
-reason is stored in the sync store's `outgoing.failure` (sync 15). (Until 2026-11-16 nothing
+reason is stored in the sync store's `outgoing.failure` (sync 15). A
+message that ended not sent while the room was held (its wait ran out, or
+the last check refused it in clear) is kept unencrypted the same way, and a
+message kept unencrypted goes only with the consent its Send… gives
+(`RetryOutgoingCommand.unencrypted`): a Try Again or Send Now from a row
+drawn before then sends nothing. Delete on a Turn On held for want of a
+connection does exactly what Keep Unencrypted does
+(`FailedEncryptionChange.dropHeldChange`; the lead's decision of
+2026-11-17, `HeldTurnOnDropTests`): no message typed in the belief that it
+would be encrypted leaves in clear without its person pressing something
+that says so. (Until 2026-11-16 nothing
 marked the room before the echo: a call's invite went out in clear at once,
 and a message after an echo slower than ten seconds; `EncryptionTurnedOnHereTests`,
 `EncryptionTurnedOnRigTests`, `EncryptionTurnedOnCapabilityTests`).

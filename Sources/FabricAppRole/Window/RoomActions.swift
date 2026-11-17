@@ -267,9 +267,11 @@ nonisolated package struct RoomActions: Sendable {
     }
 
     /// Try Again on an unsent message ([S12]): its failed or parked send runs again with its attempts reset and the same
-    /// transaction ID and bytes (`sync.retryOutgoing`, C54), and the row shows "Sending…".
-    package func retryOutgoing(_ item: TransactionId, in room: RoomId) async throws(CommandSubmitFailure) {
-        _ = try await commands.submit(try RoomCommands.command(RetryOutgoingCommand(room: room, item: item), lane: .independent))
+    /// transaction ID and bytes (`sync.retryOutgoing`, C54), and the row shows "Sending…". `unencrypted` is the person's
+    /// answer to Send…'s question, the only way a message kept unencrypted goes.
+    package func retryOutgoing(_ item: TransactionId, in room: RoomId, unencrypted: Bool = false) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(
+            try RoomCommands.command(RetryOutgoingCommand(room: room, item: item, unencrypted: unencrypted), lane: .independent))
     }
 
     /// Try Again on a change turning `room`'s encryption on that failed at the server (DC 9.4): the change is sent again

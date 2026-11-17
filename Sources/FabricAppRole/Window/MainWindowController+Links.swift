@@ -77,13 +77,13 @@ extension MainWindowController {
             guard case .confirmed = answer else {
                 return
             }
-            self?.retryOutgoing(transaction, in: timeline)
+            self?.retryOutgoing(transaction, in: timeline, unencrypted: true)
         }
     }
 
     /// Try Again on an unsent message: its send runs again with the same transaction ID, and the row returns to
-    /// "Sending…" (DESIGN 3.12.3).
-    func retryOutgoing(_ transaction: TransactionId, in timeline: TimelineKey) {
+    /// "Sending…" (DESIGN 3.12.3); `unencrypted` when the person answered Send…'s "Send without encryption?".
+    func retryOutgoing(_ transaction: TransactionId, in timeline: TimelineKey, unencrypted: Bool = false) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
@@ -91,7 +91,7 @@ extension MainWindowController {
         let ui = session.ui
         tasks.spawn { [weak self] in
             await PressRecording.record(.tryAgain, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
-                try await actions.retryOutgoing(transaction, in: timeline.room)
+                try await actions.retryOutgoing(transaction, in: timeline.room, unencrypted: unencrypted)
             }
         }
     }

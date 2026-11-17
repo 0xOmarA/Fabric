@@ -129,10 +129,8 @@ struct RetryEncryptionChangeHandler: CommandHandler {
     }
 }
 
-/// Imports `KeepUnencryptedCommand`: in one transaction, the failed change goes, the room's hold is released, and every
-/// send of the room still on its way that nothing of has left this Mac ends not sent as `keptUnencrypted`, as does one
-/// that already ended not sent because the hold outlasted its wait (`serverNotAnswering`); a not-sent item that failed
-/// for another reason keeps its reason. A room whose change is not failed is left as it is.
+/// Imports `KeepUnencryptedCommand`: the failed change goes, and the room is kept unencrypted
+/// (`FailedEncryptionChange.keepUnencrypted`). A room whose change is not failed is left as it is.
 struct KeepUnencryptedHandler: CommandHandler {
     /// The payload.
     typealias Payload = KeepUnencryptedCommand
@@ -146,6 +144,20 @@ struct KeepUnencryptedHandler: CommandHandler {
             return
         }
         _ = try control.cancel(failed, in: &txn)
+        try FailedEncryptionChange.keepUnencrypted(room, nid: nid, control: control, in: &txn)
+    }
+}
+
+extension FailedEncryptionChange {
+    /// Keeps `room` unencrypted once its change of encryption will not be made (Keep Unencrypted, or Drop on the change
+    /// held for want of a connection; DC 9.4, the lead's decisions of 2026-11-16 and 2026-11-17), in the caller's
+    /// transaction: the hold the press put on the room is released (the `turnedOnHere` row goes; a room expected
+    /// encrypted for another reason keeps its row), and every send of the room still on its way that nothing of has left
+    /// this Mac ends not sent as `keptUnencrypted`, as does one that already ended not sent because the hold outlasted
+    /// its wait (`serverNotAnswering`) or because the last check refused it in clear (`couldNotEncrypt`). A message typed
+    /// in the belief that it would be encrypted then goes only through its own Send…, which says it will leave
+    /// unencrypted (`RetryOutgoingCommand.unencrypted`); what is written afterwards goes as in any unencrypted room.
+    static func keepUnencrypted(_ room: RoomId, nid: RoomNid, control: IntentControl, in txn: inout WriteTransaction) throws(StoreFailure) {
         try ExpectedEncryption.releaseTurnedOnHere(room, nid: nid, in: &txn)
         var held: [OutgoingRecord] = []
         for row in try txn.query(OutgoingRoomQuery.ofRoom, nid) {
@@ -155,8 +167,8 @@ struct KeepUnencryptedHandler: CommandHandler {
             switch record.phase {
             case .sent, .withdrawn, .blocked:
                 continue
-            case .failed(.serverNotAnswering):
-                // It waited for the room's encryption as long as an encrypted send waits for its server, then ended.
+            case .failed(.serverNotAnswering), .failed(.couldNotEncrypt):
+                // It ended not sent while the room was held; it goes only when its person says unencrypted.
                 try OutgoingRows.setPhase(.failed(.keptUnencrypted), of: record, in: &txn)
             case .failed:
                 continue
@@ -166,6 +178,28 @@ struct KeepUnencryptedHandler: CommandHandler {
                 }
             }
         }
+    }
+
+    /// Drop on a change turning a room's encryption on that was held for want of a connection (the lead's decision of
+    /// 2026-11-17): the change goes and the room is kept unencrypted exactly as Keep Unencrypted keeps it
+    /// (`keepUnencrypted`). False, and nothing done, when `intent` is not such a change; the caller drops it as any held
+    /// act.
+    package static func dropHeldChange(_ intent: IntentID, control: IntentControl, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .found(let header) = try IntentRecords.header(of: intent, in: txn), header.kind == SetStateKind.id,
+            case .found(let payload) = try IntentRecords.payload(of: intent, as: SetStateKind.self, in: txn),
+            SetStateKind.changesEncryption(payload.command)
+        else {
+            return false
+        }
+        guard case .cancelled = try control.dismiss(intent, in: &txn) else {
+            return true
+        }
+        let room = payload.command.room
+        guard case .interned(let nid) = try txn.lookup(room), try ExpectedEncryption.isTurnedOnHere(nid, in: txn) else {
+            return true
+        }
+        try keepUnencrypted(room, nid: nid, control: control, in: &txn)
+        return true
     }
 }
 

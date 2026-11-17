@@ -15896,7 +15896,10 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   behind the held ones in the conversation's order, as behind any message not sent, and its line says "Waiting for the
   messages above that weren't sent. Send or delete them first.", never "Sending…". A message the last check refused
   to send in clear reads "Not sent. This conversation is encrypted and the message could not be encrypted." with Try
-  Again.
+  Again. A Turn On made offline and held after an hour shows the held-act line with Try Again and Delete; its Delete
+  does exactly what Keep Unencrypted does: what it held stays not sent with "Send…", and the conversation is plainly
+  not encrypted from then on. A message kept unencrypted goes only through its "Send…": its Try Again or Send Now from
+  a row drawn earlier sends nothing.
 - Shields only: this card never shows a padlock (2.8).
 
 #### 3.18.7 Permissions
