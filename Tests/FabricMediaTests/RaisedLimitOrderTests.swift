@@ -90,12 +90,15 @@ struct RaisedLimitOrderTests {
     /// size.
     @Test func aViewThatKnowsTheSizeStartsTheDownloadBesideOneThatDoesNot() async throws {
         try await RepositoryHarness.with { harness in
+            // Arrange
+            let known = DeclaredByteCount.valid(try ByteCount(500_000))
+
             // Act
             let stuck = try await Self.rounds(in: harness) { key in
                 let blind = await harness.repository.subscribe(Self.request(key, .automaticUpTo(try ByteCount(20 << 20), declared: .absent)), for: MediaConsumer())
                 await harness.time.settle()
                 let knowing = await harness.repository.subscribe(
-                    Self.request(key, .automaticUpTo(try ByteCount(1 << 20), declared: .valid(try ByteCount(500_000)))), for: MediaConsumer())
+                    Self.request(key, .automaticUpTo(try ByteCount(1 << 20), declared: known)), for: MediaConsumer())
                 return [blind, knowing]
             }
 
@@ -104,7 +107,8 @@ struct RaisedLimitOrderTests {
         }
     }
 
-    /// Two views that wait for the person show the size the one that knows it declares, whatever their order.
+    /// Two views that wait for the person show the size the one that knows it declares, also when the one that knows no
+    /// size came first and the resource already waited.
     @Test func viewsThatWaitShowTheSizeOneOfThemKnows() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -114,6 +118,7 @@ struct RaisedLimitOrderTests {
             // Act
             _ = try await Self.rounds(in: harness) { key in
                 let blind = await harness.repository.subscribe(Self.request(key, .userAction(declared: .absent)), for: MediaConsumer())
+                await harness.time.settle()
                 let knowing = await harness.repository.subscribe(Self.request(key, .userAction(declared: size)), for: MediaConsumer())
                 shown.append(await firstState(of: blind, where: isFailed))
                 return [blind, knowing]

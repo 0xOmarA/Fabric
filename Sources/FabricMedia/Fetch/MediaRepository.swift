@@ -207,6 +207,11 @@ package actor MediaRepository {
             Log.media.notice("a waiting original starts: a subscription that may fetch it arrived")
             record.phase = .idle
             startFetch(key, &record)
+        case .failed(.awaitingUserAction(let shown), let retry) where record.interest > 0:
+            // Still waiting for the person: the size shown is the one the views now know, whichever came first.
+            if case .awaitingUser(let known) = record.networkPermission, known != shown {
+                record.phase = .failed(.awaitingUserAction(known), retry)
+            }
         case .cached(let media):
             startDecodes(media, &record)
         case .idle, .failed, .running, .deferred:

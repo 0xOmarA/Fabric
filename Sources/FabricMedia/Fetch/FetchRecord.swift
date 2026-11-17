@@ -219,6 +219,7 @@ extension MediaDemand {
     }
 }
 
+/// Which of two declared sizes a waiting resource shows.
 extension DeclaredByteCount {
     /// Whether `other` tells more of the size: a valid size over anything else, the larger of two valid sizes, an
     /// invalid size (one was given) over none.
