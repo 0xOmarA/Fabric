@@ -182,6 +182,9 @@ enum CallSessionEffect: Sendable, Equatable {
     case prepare(CapturePlan)
     /// Create a local offer.
     case makeOffer(MediaSessionID, IceRestart)
+    /// Hand the session the homeserver's current STUN and TURN servers (fetched first when the cached ones are past half
+    /// their life), before a restart gathers again.
+    case refreshIceServers(MediaSessionID)
     /// Replace every sender's track by none and turn the call send-only, or restore them (hold, resume).
     case setHold(MediaSessionID, HoldChange)
     /// Start the capture of a video track and add it to a stream.
@@ -257,5 +260,10 @@ struct EffectList {
     /// Appends one effect.
     mutating func append(_ effect: CallSessionEffect) {
         effects.append(effect)
+    }
+
+    /// Puts one effect before every effect of this input, so it runs before anything this input produced.
+    mutating func prepend(_ effect: CallSessionEffect) {
+        effects.insert(effect, at: 0)
     }
 }

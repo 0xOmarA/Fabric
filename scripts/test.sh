@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The one entry point for Fabric's test suites (ES 1.13.6, BB 1.5).
 #
-# Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [--print-calls] [-- extra swift test arguments]
+# Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [--prebuilt|--prebuilt-only] [--print-calls] [-- extra swift test arguments]
 #        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
 #        scripts/test.sh design [--shard NAME]... [--keep-renders] [options as above]
 #        scripts/test.sh cost design [--shard NAME] [options as above]
@@ -10,6 +10,13 @@
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
 #                       FABRIC_SCRATCH_PATH environment value does the same, the option wins
+#   --prebuilt          build nothing and assemble nothing when scripts/prebuild.sh recorded a whole-package build of
+#                       this exact tree in the build folder and no build ran there since (scripts/lib/prebuilt.sh): the
+#                       suites of one check share that build and its gui-suite bundle. When the record does not hold
+#                       (another tree, a changed file, a build since, no record) the run says why and builds as without
+#                       the option. Not with --coverage, which builds with other flags
+#   --prebuilt-only     as --prebuilt, but a record that does not hold fails the run before anything starts: suites
+#                       running side by side in one build folder must never build while another one tests
 #   --shard NAME        a shard of the design suite to run (scripts/design-shards.txt), for `design` and
 #                       `cost design` only: each shard is its own machine-queue job, so the queue runs them side by side;
 #                       `design` takes the option more than once and runs the shards named, `cost design` takes one
@@ -205,7 +212,7 @@
 # a 5 s reading, at most FABRIC_STARVED_WAIT_SECONDS (180), and runs the call's unfinished tests once more as <label>-rerun (`starved_rerun`);
 # the rerun's verdict is final, and the report judges those tests by it. Busy, parked and slow stay hangs.
 #
-# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
+# Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH, FABRIC_TEST_REPORT_DIR,
 # FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
 # FABRIC_STARVED_WAIT_SECONDS (how long a starved call's rerun waits for free processors at most, whole seconds),
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
@@ -271,6 +278,7 @@ shift
 COVERAGE=0
 OPT_IN=0
 PRINT_CALLS=0
+PREBUILT=0
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
 # The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
@@ -292,6 +300,8 @@ while [[ $# -gt 0 ]]; do
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
         --print-calls) PRINT_CALLS=1; shift ;;
+        --prebuilt) PREBUILT=1; shift ;;
+        --prebuilt-only) PREBUILT=2; shift ;;
         --scratch-path)
             [[ $# -ge 2 ]] || fail "--scratch-path needs a folder"
             SCRATCH_PATH="$2"; shift 2 ;;
@@ -1564,9 +1574,29 @@ for generator in generate-catalog-index.sh generate-tool-case-index.sh; do
 done
 
 # `report` alone needs only its release build (`run_suite report`), so it skips the debug one.
+# --prebuilt: the record of scripts/prebuild.sh, read after the generators above (a generator that changed a file
+# makes the tree differ from the recorded one, so the run builds).
+PREBUILT_BUNDLE=""
+if [[ $PREBUILT -ge 1 && "$SUITE" != report ]]; then
+    # shellcheck source=lib/prebuilt.sh
+    source "$SCRIPT_DIR/lib/prebuilt.sh" || fail "cannot read scripts/lib/prebuilt.sh"
+    if [[ $COVERAGE -eq 1 ]]; then
+        [[ $PREBUILT -eq 1 ]] || fail "--prebuilt-only: a coverage run builds with other flags"
+        echo "test.sh: --prebuilt: a coverage run builds with other flags; building" >&2
+    elif PREBUILT_BUNDLE="$(prebuilt_holds "$SCRATCH_PATH")"; then
+        echo "test.sh: --prebuilt: the recorded whole-package build of this tree holds; building nothing" >&2
+    else
+        [[ $PREBUILT -eq 1 ]] || fail "--prebuilt-only: the record does not hold ($PREBUILT_BUNDLE); nothing built or run"
+        echo "test.sh: --prebuilt: the record does not hold ($PREBUILT_BUNDLE); building" >&2
+        PREBUILT_BUNDLE=""
+    fi
+fi
+
 if [[ "$SUITE" != report ]]; then
     plan_build || fail "cannot plan the build"
-    if [[ ${#BUILD_TARGETS[@]} -eq 0 ]]; then
+    if [[ -n "$PREBUILT_BUNDLE" ]]; then
+        :
+    elif [[ ${#BUILD_TARGETS[@]} -eq 0 ]]; then
         (cd "$REPO_ROOT" && swift build --build-tests "${SWIFT_FLAGS[@]}") || fail "swift build failed"
     else
         echo "test.sh: building only ${BUILD_TARGETS[*]}" >&2
@@ -1582,8 +1612,14 @@ if [[ "$SUITE" != report ]]; then
         system | gui | all | cost)
             # shellcheck source=lib/gui-bundle.sh
             source "$SCRIPT_DIR/lib/gui-bundle.sh" || fail "cannot read scripts/lib/gui-bundle.sh"
-            FABRIC_GUI_BUNDLE="$(gui_bundle_assemble "$SCRATCH_PATH" "$FABRIC_RUN_DIR/gui-bundle")" \
-                || fail "assembling the gui-suite bundle the bundle checks copy failed"
+            # The recorded bundle when --prebuilt holds: each bundle check clones it into its own folder (`cp -c`), so
+            # the suites of one check share it as one suite's checks share the bundle assembled here.
+            if [[ -n "$PREBUILT_BUNDLE" ]]; then
+                FABRIC_GUI_BUNDLE="$PREBUILT_BUNDLE"
+            else
+                FABRIC_GUI_BUNDLE="$(gui_bundle_assemble "$SCRATCH_PATH" "$FABRIC_RUN_DIR/gui-bundle")" \
+                    || fail "assembling the gui-suite bundle the bundle checks copy failed"
+            fi
             export FABRIC_GUI_BUNDLE ;;
     esac
 fi
@@ -1746,14 +1782,17 @@ exit 124;
 
 # report_run MODE: judges every call in STREAMS with scripts/test-report.py (`run` for the ordinary suites, `cost`
 # for a cost run) and writes build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when
-# the report finds a reason to fail the run (see the header) or cannot judge it.
+# the report finds a reason to fail the run (see the header) or cannot judge it. FABRIC_TEST_REPORT_DIR names another
+# folder for the first two, so suites run side by side in one checkout each keep their own report.
 report_run() {
+    local reports="${FABRIC_TEST_REPORT_DIR:-$REPO_ROOT/build}"
+    mkdir -p "$reports" || return 1
     local timing=(--run-seconds "$(($(runner_clock "run end") - RUN_STARTED))")
     [[ -n "$LINT_SECONDS" ]] && timing+=(--lint-seconds "$LINT_SECONDS")
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
         --classes "$SCRIPT_DIR/test-classes.txt" --budgets "$SCRIPT_DIR/test-budgets.txt" \
-        --json "$FABRIC_RUN_DIR/test-report.json" --markdown "$REPO_ROOT/build/test-report.md" \
-        --work-items "$REPO_ROOT/build/test-work-items.json" --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
+        --json "$FABRIC_RUN_DIR/test-report.json" --markdown "$reports/test-report.md" \
+        --work-items "$reports/test-work-items.json" --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
 }
 
 # 4. Suites, then the report over their event streams (`report` runs no `swift_test` and is judged by its exit

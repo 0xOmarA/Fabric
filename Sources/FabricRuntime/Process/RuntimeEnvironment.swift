@@ -5,6 +5,7 @@ package import FabricNotify
 package import FabricRichText
 package import FabricStore
 package import FabricSync
+package import FabricWork
 
 /// What one process's runtime is built from (backbone 10.3; PN 1.2.5): filled by the composition roots of the two
 /// roles (`AppRole`, `AgentRole`), by `FabricHost` and by tests, so `ProcessRuntime` and every `AccountRuntime` it
@@ -53,6 +54,11 @@ package struct RuntimeEnvironment: Sendable {
     /// composition root (`unavailable` when the boot session cannot be read, so an owner change starts `unobserved`), a
     /// manual clock's stamps (`MachineClock.manual`) in a host or a test on one.
     package let machine: MachineClock
+    /// The clock every owner's intent connectivity bounds are judged on (`IntentBoundMark`): `machine` read once, when the
+    /// environment is built, then the time `time`'s continuous clock moved since, so every reading of the process
+    /// (the importer's marks, the engine's judgements) is on one clock; with the system clocks it is the machine's
+    /// continuous clock since boot. This Mac's wall clock is read next to it for the check across a restart.
+    package let boundClock: IntentWallClock
     /// The backoff jitter of every owner's sync engine, intent engine and loop supervisor, and of the ownership
     /// coordinator's retry after a transient failure (backbone 4.6, 6.4; CR-W13-163): `random` in every composition
     /// root; a test that drives sync's backoff, an intent's retries, a supervised loop's restart or an acquisition's
@@ -194,6 +200,22 @@ package struct RuntimeEnvironment: Sendable {
         self.creationRecoveries = creationRecoveries
         self.syncJitter = syncJitter
         self.machine = machine.clock(host: host)
+        boundClock = Self.boundClock(self.machine, time: time)
+    }
+
+    /// `machine` read at the current instant of `time`, then moved by `time`'s continuous clock.
+    static func boundClock(_ machine: MachineClock, time: TimeSource) -> IntentWallClock {
+        let origin = time.continuousNow
+        let anchor = machine.stamp(origin)
+        return IntentWallClock {
+            let machineTime: BoundMachineTime? =
+                switch anchor {
+                case .machine(let receipt):
+                    BoundMachineTime(boot: receipt.bootSession, sinceBoot: .nanoseconds(receipt.nanoseconds) + origin.duration(to: time.continuousNow))
+                case .unstamped: nil
+                }
+            return BoundReading(machine: machineTime, wall: time.mac.now())
+        }
     }
 
     /// The creation recovery of this process (EI 1.9): the app's registry and Keychain custody, skipping the creations

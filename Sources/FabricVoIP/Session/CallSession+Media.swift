@@ -47,6 +47,7 @@ extension CallSession {
             sendNegotiation(offer, describing: party.described, at: now, &out)
         case (.offerMade(let session, _), .connected(let party, _)) where session == party.session:
             out.append(.rollback(session))
+            batcher.discard()
         case (.answerMade(let session, let answer), .connecting(let party, _)) where session == party.session && plainAnswers > 0,
             (.answerMade(let session, let answer), .connected(let party, _)) where session == party.session && plainAnswers > 0,
             (.answerMade(let session, let answer), .renegotiating(let party, _)) where session == party.session && plainAnswers > 0:

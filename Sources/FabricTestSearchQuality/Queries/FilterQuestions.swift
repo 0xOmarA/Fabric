@@ -2,7 +2,7 @@
 /// and eleven messages about it, spread over two look-alike people, two look-alike channels, a direct conversation, a
 /// thread, both sides of a day's boundary, links, files and the excluded word; the modifier picks some of them. The
 /// generator grades the eleven by the modifier's own rule (`QueryFilter.admits`) on the facts it placed, so the right set
-/// is known exactly: a filter is right or wrong.
+/// is known exactly: a filter is right or wrong. Every admitted message is an answer.
 enum FilterQuestions {
     /// Every filter question.
     static func all() -> [QueryDraft] {
@@ -66,7 +66,18 @@ enum FilterQuestions {
         "marble", "obsidian", "cormorant", "egret", "falcon", "gannet", "jackdaw", "kingfisher", "lapwing", "magpie", "nightjar",
         "oriole", "pelican", "plover", "quail", "skylark", "starling", "thrush", "vireo", "warbler", "curlew", "dunlin", "fulmar",
         "godwit", "harrier", "kittiwake", "bittern", "condor", "dipper", "finch", "grebe", "hoopoe", "kakapo", "linnet",
+        "merganser", "sanderling", "shearwater", "turnstone",
     ]
+
+    /// The modifiers on what a message is and holds (`has:image`, `has:reaction`, `has:pin`, `is:dm`), one question
+    /// each, after every other question so the earlier questions keep their ids.
+    static func kindFilters() -> [QueryDraft] {
+        let filters = [FilterDraft(hasImage: true), FilterDraft(hasReaction: true), FilterDraft(hasPin: true), FilterDraft(isDirect: true)]
+        return filters.enumerated().map { offset, filter in
+            let spread = Spread(index: 72 + offset)
+            return QueryDraft(.kindFilter, spread.codename, filter: filter, words: [spread.codename], spread.messages)
+        }
+    }
 
     /// People who share or nearly share a name.
     static let lookAlikePeople = [("dkim", "dkim2"), ("slopez", "sarahl"), ("jberg", "johnb"), ("mhaddad", "muhammadh"), ("liwei", "weili"), ("acosta", "annac")]
@@ -113,19 +124,20 @@ enum FilterQuestions {
 
         /// The eleven messages: a thread in the channel (rooted by `other`, replies from `person` and `third`), the
         /// look-alikes, both sides of midnight after the first day, a link, a file, a direct conversation and the word
-        /// "draft" twice, and one a year away (so a `during:` year leaves something out).
+        /// "draft" twice, a pinned message, a reaction, an image, and one a year away (so a `during:` year leaves something out).
         var messages: [PlantedMessage] {
             let farAge = age + 90 <= 725 ? age + 90 : age - 25
             return [
                 PlantedMessage(channel, other, age: age, minute: 600, "\(codename) kickoff is set for next week, plan in the doc", nil),
                 PlantedMessage(lookAlikeChannel, lookAlike, age: age, minute: 1_439, "late update on \(codename): still on track", nil),
-                PlantedMessage(channel, other, age: age - 1, minute: 0, "midnight deploy for \(codename) went fine", nil),
-                PlantedMessage(otherChannel, person, age: age - 1, minute: 720, "\(codename) tracker: https://wiki.example.com/projects/\(codename)", nil),
+                PlantedMessage(channel, other, age: age - 1, minute: 0, "midnight deploy for \(codename) went fine", nil, pinned: true),
+                PlantedMessage(otherChannel, person, age: age - 1, minute: 720, "\(codename) tracker: https://wiki.example.com/projects/\(codename)", nil,
+                    reactions: ["👍"]),
                 PlantedMessage("@" + person, person, age: age + 1, minute: 600, "sending you the \(codename) budget sheet", nil,
                     files: ["\(codename)-budget.xlsx"]),
                 PlantedMessage(channel, person, age: age - 2, minute: 800, "\(codename) looks good from my side", nil, thread: .reply(0)),
                 PlantedMessage(lookAlikeChannel, third, age: age - 30, minute: 600, "\(codename) retro deck: https://docs.example.com/\(codename)-retro", nil,
-                    files: ["\(codename)-retro.pdf"]),
+                    files: ["\(codename)-retro.png"]),
                 PlantedMessage(otherChannel, lookAlike, age: age + 40, minute: 600, "first draft of the \(codename) brief is up", nil),
                 PlantedMessage(channel, third, age: age - 2, minute: 900, "left comments on the \(codename) draft", nil, thread: .reply(0)),
                 PlantedMessage(QueryBook.cycle(QueryBook.rare, index), other, age: farAge, minute: 600, "\(codename) came up in the leads meeting", nil),

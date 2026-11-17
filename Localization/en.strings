@@ -33,6 +33,9 @@
 /* @args owner:user */
 "notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";
 
+/* First line of a notification body for a message that arrived without encryption in an encrypted conversation. */
+"notificationNotEncrypted" = "Not encrypted";
+
 /* Body of a notification for a message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
 "notificationFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
@@ -908,6 +911,37 @@
 /* The spoken kind of a file entry. */
 "mediaKindFile" = "File";
 
+/* The Load button of a picture row's tile when the picture is larger than the automatic download limit and the message carries no thumbnail. */
+"mediaTileLoad" = "Load";
+
+/* The Try Again button of a picture row's tile whose picture could not be loaded. */
+"mediaTileTryAgain" = "Try Again";
+
+/* A picture row's tile when the picture could not be loaded for a reason that may pass (no connection, a timeout, a server error). */
+"mediaTileFailedConnection" = "Couldn’t load the picture. Check your connection.";
+
+/* A picture row's tile when the server has no such picture or refused it. */
+"mediaTileFailedUnavailable" = "The picture isn’t available on the server.";
+
+/* A picture row's tile when the server refused the picture's size. */
+"mediaTileFailedTooLarge" = "The server refused the picture because it is too large.";
+
+/* A picture row's tile when the downloaded bytes do not match what the sender uploaded. */
+"mediaTileFailedDamaged" = "The picture is damaged: it doesn’t match what was sent.";
+
+/* A picture row's tile when the picture's key cannot decrypt it. */
+"mediaTileFailedCannotDecrypt" = "The picture couldn’t be decrypted.";
+
+/* A picture row's tile when the bytes are not a picture Fabric can draw. */
+"mediaTileFailedCannotShow" = "This picture can’t be shown here. Open it to view it in another app.";
+
+/* A picture row's tile when the media cache could not be written. */
+"mediaTileFailedStorage" = "Couldn’t store the picture. Check the free space on this Mac.";
+
+/* The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB". */
+/* @args size:text */
+"a11yPictureNotLoaded" = "not loaded, %1$@";
+
 /* The text when a file could not be opened and nothing more is known. */
 "mediaOpenFailed" = "The file could not be opened";
 
@@ -934,6 +968,85 @@
 
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
+
+/* The media viewer's VoiceOver name: the shown file's name, then what the group is. */
+/* @args name:text */
+"mediaViewerLabel" = "%1$@, image viewer";
+
+/* The media viewer's second header line: who sent the picture and when, as the message row shows them. */
+/* @args sender:user, time:text */
+"mediaViewerSenderAndTime" = "%1$@ · %2$@";
+
+/* What VoiceOver says of the shown picture's place among the conversation's pictures. */
+/* @args position:int, count:int */
+"mediaViewerPosition" = "%1$d of %2$d";
+
+/* The media viewer's Close button. */
+"mediaViewerClose" = "Close";
+
+/* The media viewer's Save button and menu item. */
+"mediaViewerSave" = "Save…";
+
+/* The media viewer's Copy button and menu item, which copies the picture. */
+"mediaViewerCopy" = "Copy";
+
+/* The media viewer's Share button and menu item. */
+"mediaViewerShare" = "Share";
+
+/* The media viewer's More button, which opens the menu of every action. */
+"mediaViewerMore" = "More";
+
+/* The media viewer's menu item that closes the viewer and shows the picture's message. */
+"mediaViewerShowInConversation" = "Show in Conversation";
+
+/* The media viewer's menu item that opens a picture in Preview. */
+"mediaViewerOpenInPreview" = "Open in Preview";
+
+/* The media viewer's menu item that opens a video in QuickTime Player. */
+"mediaViewerOpenInQuickTime" = "Open in QuickTime Player";
+
+/* The media viewer's arrow and menu item to the older picture. */
+"mediaViewerPrevious" = "Previous Picture";
+
+/* The media viewer's arrow and menu item to the newer picture. */
+"mediaViewerNext" = "Next Picture";
+
+/* The media viewer's Zoom In button and View menu item. */
+"mediaViewerZoomIn" = "Zoom In";
+
+/* The media viewer's Zoom Out button and View menu item. */
+"mediaViewerZoomOut" = "Zoom Out";
+
+/* The media viewer's Actual Size button and View menu item. */
+"mediaViewerActualSize" = "Actual Size";
+
+/* The media viewer's Zoom to Fit button and View menu item. */
+"mediaViewerZoomToFit" = "Zoom to Fit";
+
+/* File > Close Window's title while the media viewer shows: it closes the viewer. */
+"mediaViewerCloseViewer" = "Close Viewer";
+
+/* The media viewer's button that asks for the original again after it failed. */
+"mediaViewerTryAgain" = "Try Again";
+
+/* The media viewer's line when the full picture cannot be had; the reason follows under it. */
+"mediaViewerFailedPicture" = "Couldn’t load this picture";
+
+/* The media viewer's line when the video cannot be had; the reason follows under it. */
+"mediaViewerFailedVideo" = "Couldn’t load this video";
+
+/* What VoiceOver says of the loading bar while the full picture is on its way. */
+"mediaViewerLoading" = "Loading the full picture";
+
+/* What VoiceOver adds to the picture's name while it is fitted to the space. */
+"mediaViewerFitted" = "fitted";
+
+/* What VoiceOver adds to the picture's name while it is zoomed. */
+/* @args percent:int */
+"mediaViewerZoomed" = "zoomed to %1$d percent";
+
+/* Why Save, Copy and Share are disabled while the original is still loading. */
+"mediaViewerAvailableAfterDownload" = "Available when the download finishes";
 
 
 
@@ -2619,6 +2732,15 @@
 /* VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed. */
 "a11yAuthenticityUnconfirmedKey" = "Fabric can't confirm who sent this message: its key came from a backup or another device.";
 
+/* The red mark on the name row of a message that arrived without encryption in an encrypted conversation. */
+"timelineNotEncryptedMark" = "Not encrypted";
+
+/* The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation. */
+"timelineNotEncryptedMessage" = "This message was sent without encryption.";
+
+/* The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied. */
+"timelineNotEncryptedEdit" = "This edit was sent without encryption and was ignored.";
+
 /* VoiceOver's warning on a message sent from a device that has since been removed. */
 "a11yAuthenticityDeletedDevice" = "Sent from a device that has since been removed.";
 
@@ -3139,7 +3261,7 @@
 
 /* Timeline row of encryption being turned on. */
 /* @args sender:user */
-"stateEncryptionEnabled" = "%1$@ turned on encryption";
+"stateEncryptionEnabled" = "%1$@ turned on encryption. Earlier messages are not encrypted.";
 
 /* Timeline row of the room's creation. */
 /* @args sender:user */
@@ -3287,7 +3409,7 @@
 "eventAvatarChanged" = "changed the room picture";
 
 /* A room change's sentence under the name of the person who made it: encryption was turned on. */
-"eventEncryptionEnabled" = "turned on encryption";
+"eventEncryptionEnabled" = "turned on encryption. Earlier messages are not encrypted.";
 
 /* A room change's sentence under the name of the person who made it: the room was created. */
 "eventRoomCreated" = "created the room";
@@ -3822,6 +3944,10 @@
 
 /* Room preview of a latest message that is an attachment without text. */
 "roomPreviewAttachment" = "Attachment";
+
+/* The room list's preview of a latest message that arrived without encryption in an encrypted conversation. */
+/* @args preview:user */
+"roomPreviewNotEncrypted" = "Not encrypted: %1$@";
 
 /* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
@@ -4419,6 +4545,9 @@
 /* @args policy:text */
 "detailsKeysUseDefault" = "Use default (%1$@)";
 
+/* The key sharing item that sends keys to every device of every member, verified or not: the most open choice. */
+"detailsKeysEveryone" = "Everyone in the conversation, on all their devices";
+
 /* The key sharing item that sends keys to devices their owners verified. */
 "detailsKeysVerifiedDevices" = "Devices their owners verified";
 
@@ -4428,6 +4557,9 @@
 /* The key sharing item that sends keys only to people the user verified. */
 "detailsKeysVerifiedPeople" = "Only people I've verified";
 
+/* What sending keys to every device of every member means: the risk the choice takes. */
+"detailsKeysEveryoneEffect" = "Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such a device.";
+
 /* What sending keys to devices their owners verified means. */
 "detailsKeysVerifiedDevicesEffect" = "Devices their owners haven't verified can't read your new messages here.";
 
@@ -4436,6 +4568,9 @@
 
 /* What sending keys only to verified people means. */
 "detailsKeysVerifiedPeopleEffect" = "Only people you've verified can read your new messages here.";
+
+/* Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first. */
+"privacyKeysEveryone" = "Everyone in the Conversation, on All Their Devices";
 
 /* Caption of Shared Conversations while the list holds only what this Mac knows. */
 "detailsSharedOnThisMac" = "Showing conversations on this Mac.";
@@ -4891,11 +5026,11 @@
 /* Settings › Messages & Media: the heading of the media section. */
 "settingsMedia" = "Media";
 
-/* Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves. */
-"settingsDownloadLabel" = "Download encrypted pictures automatically";
+/* Settings › Messages & Media: the label of the pop-up that limits which original pictures download by themselves, in any conversation. */
+"settingsDownloadLabel" = "Download pictures automatically";
 
 /* Settings › Messages & Media: the help under the download limit. */
-"settingsDownloadHelp" = "Larger pictures, videos and files download when you open them.";
+"settingsDownloadHelp" = "Thumbnails always show. Larger pictures, videos and files download when you open them.";
 
 /* Settings › Messages & Media: the download limit's item that downloads no picture by itself. */
 "settingsDownloadNever" = "Never";
@@ -5204,3 +5339,37 @@
 /* A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer. */
 /* @args answer:user */
 "actionRemoveVote" = "Remove Vote for %1$@";
+
+/* The composer's Add menu item that turns the message box into the poll editor. */
+"composerAddPoll" = "Poll";
+
+/* The title at the top of the poll editor in the message box. */
+"pollEditorTitle" = "Poll";
+
+/* Label and tooltip of the poll editor's ✕, which cancels the poll and gives the message box back. */
+"pollEditorCancel" = "Cancel Poll";
+
+/* VoiceOver label of the poll editor's pull-down of options. */
+"pollEditorOptions" = "Poll Options";
+
+/* The poll editor's option, and its pull-down's title, for a poll whose results show while it is open. */
+"pollEditorDisclosed" = "Disclosed";
+
+/* The poll editor's option, and its pull-down's title, for a poll whose results show only once it ends. */
+"pollEditorUndisclosed" = "Undisclosed";
+
+/* The poll editor's checked option that lets each person choose several answers. */
+"pollEditorMultipleAnswers" = "Allow Multiple Answers";
+
+/* The placeholder and VoiceOver label of a poll editor's choice field; the argument is its position from 1. */
+/* @args number:int */
+"pollEditorChoice" = "Choice %1$d";
+
+/* Label of the button that removes a choice from the poll editor. */
+"pollEditorRemoveChoice" = "Remove Choice";
+
+/* The message box's placeholder while it is the poll editor: the question is typed there. */
+"pollEditorQuestionPlaceholder" = "Ask a question";
+
+/* Said when a poll could not be saved to be sent; the poll editor keeps what was written. */
+"pollNotStarted" = "Fabric couldn't save your poll to send. Try again.";

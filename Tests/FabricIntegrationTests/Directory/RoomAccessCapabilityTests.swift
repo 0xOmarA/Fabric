@@ -113,7 +113,6 @@ struct RoomAccessCapabilityTests {
             // Arrange
             let spec = CreateRoomSpec(
                 name: "Team", topic: nil, visibility: .privateRoom, encrypted: false, addressLocalPart: nil, invitees: [], isSpace: true)
-            _ = try await RoomAdminSteps.untilServerFacts(in: scenario, RoomAdminSteps.capabilitiesRead)
 
             // Act
             let outcome = await scenario.surface.forms.creator.create(spec)

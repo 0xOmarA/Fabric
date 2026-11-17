@@ -9,6 +9,8 @@ Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:childRendersTheShell
 Tests/FabricIntegrationTests/Crash/Support/ParityChild.swift:childRunsItsWorkloadUntilItsParentKillsIt  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childEchoesTheSignalsItReceives  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricRuntimeTests/CryptoState/EISchemaFixtureTests.swift:missingEIFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
+Tests/FabricSearchQualityTests/LargerCorpusTests.swift:LargerCorpusTests  # opt-in larger search corpora: FABRIC_SEARCH_YARDSTICK_SIZES=100k in the lead's check, 1m on request; the 10,000 corpus runs in every unit run
+Tests/FabricSearchQualityTests/YardstickTests.swift:writeTheBaselineReport  # tool a builder runs by hand (FABRIC_SEARCH_YARDSTICK_REPORT=<file>) to write the search yardstick's report; no gating test
 Tests/FabricSyncTests/FixtureMigrationTests.swift:missingFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
 Tests/FabricSyncTests/Timeline/MergePropertyTests.swift:mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus  # tool the owner or a builder runs by hand (FABRIC_MERGE_SWEEP=1) to sweep 3,000 seeds and choose the merge corpora; no gating test
 Tests/FabricSystemTests/AgentAccess/Bundle/AgentAccessGuiReportTests.swift:AgentAccessGuiReportTests  # opt-in gui report suite (scripts/test.sh report with gui --opt-in)

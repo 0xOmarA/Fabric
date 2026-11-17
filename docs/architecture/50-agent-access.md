@@ -4566,7 +4566,20 @@ the linger have passed, two simulated hours bring no request and no owned accoun
 process (connect, discover and `tools/list`: the same census entries and the same catalog and grant-set reads per two
 connections, one catalog read and two grant-set reads per connection, no statement on an account store, the idle
 census again once they close). AA-B3 and AA-B4 measure `wait_for_events`, so they are W12.8's, with W12.7r's
-`fixture_upload` (CR-W12-113); AA-B2's second leg reads the serving plan and the requests, and its census reading is
+`fixture_upload` (CR-W12-113). As built (2026-11-16): AA-B3's counted test is `PendingWaitCountTests` in
+FabricHostTests (the production composition with in-process connections, so a settle sees every task a call starts;
+four connections of one approved client, since each wait costs the same whoever holds it): each pending wait adds
+only deadlines, its own and its call's outer deadline (step 13), and the calls one demand window of the account; no
+keep-alive is built (8.5's 25-second progress). `Reports/AgentAccessLoadReportTests` reports `access.waiting` and
+`access.footprint`; its AA-B4 mix leaves out the three `fixture_upload`s, which need the fixture catalog, and has no
+counted twin yet. Measured once on 2026-11-16 and 17 from a debug build (`FABRIC_REPORT=1` through
+`scripts/test-target.sh`, not the release report) on this Mac at a load of 66 to 80 on 16 processors, one sample
+each: AA-B3, four clients each waiting 50 seconds at a time for ten minutes: the agent's CPU 0.61% (target 0.1%), 48
+waits answered and 20 requests; AA-B4, eight clients after 1,000 mixed reads each with a wait pending on each and one
+4 MiB media read: peak footprint 23.5 MB (target under 40 MB), 7.3 MB above the no-client baseline of 16.2 MB
+(target 4 MB), and 3.8 MB above it a minute after the clients left (target 0.5 MB). Of the four figures with a
+target only the peak passes; a debug build's figures are not the release report's, which `scripts/test.sh report`
+gives. AA-B2's second leg reads the serving plan and the requests, and its census reading is
 W12.7j's. `Reports/AgentAccessReportTests` reports `access.idle` (CPU over 10
 minutes and the footprint, A/B against `--agent-access off`, which is AA-P16's footprint A/B), `access.connectedIdle`,
 `access.connect` (16 connections) and `access.resident`; it runs only in `scripts/test.sh report`.
@@ -5443,8 +5456,9 @@ name is the app's `everyRecordDestinationOpensASheet`, so W14.11's `verification
 `OperationStatusReader` passes on only a declared reason (an undeclared one reads as running, or as the shared reading
 of its park, with a fault logged; `DeclaredNeedsUserTests` in FabricWorkTests), so no reason the leg did not check
 reaches a sheet or `answerNeedsUser`. The gaps
-known when it was built are named in `KitCoverage.owed` with what closes each: the `messages_missing` trigger (W12.8)
-and the to-device and account-data sources (W12.7m's fixture kinds).
+known when it was built are named in `KitCoverage.owed` with what closes each: the to-device and account-data sources
+(the fixture kinds of `build-W12-7kW12-7m`, not merged). The `messages_missing` trigger is `GapTrigger` (17.6, built
+2026-11-16), which AA-T16 counts beside `EventTrigger`'s cases.
 
 ### 17.6 Gate witnesses and event triggers
 
@@ -5467,7 +5481,12 @@ One `EventTrigger` per event kind: nio sends text (message); nio sends a pill or
 invites alice (invite); carol creates a direct chat with alice (new direct chat); nio sends `m.room.name` (renamed);
 nio changes its display name in three shared rooms (display name changed, folded); nio joins and leaves
 (membership changed); nio withholds and then releases a room key while sending a mention (the settle row); the proxy
-cuts a sync short in the muted room while nio sends there (messages missing, then the messages); the fixtures add
+cuts a sync short in the muted room while nio sends there (messages missing, then the messages; as built,
+`GapTrigger`: the owner's listener holds its next sync continuation while bob sends 22 messages into the muted room,
+more than the sync filter's timeline limit of 20, so tuwunel answers that sync `limited` with the newest 20, and
+`mutedRoomGapReturnsMessagesMissingThenTheMessages` reads one `messages_missing` ahead of the message behind the gap
+and every message once after the journal's gap work. It is not an `EventTrigger` case: the route suites expect one
+event of the trigger's kind and a fence message per trigger); the fixtures add
 `fixture_bumped` (`fixture_bump`), `fixture_reacted` (nio reacts), `fixture_device_ping` (nio, logged in as a fresh
 second device of alice's from the world's pool, sends a to-device event in plaintext and once Olm-encrypted; both
 arrive with the right `encrypted` flag and as sent from one of the account's own devices, the sender check a

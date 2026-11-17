@@ -206,10 +206,12 @@ extension CallSession {
         switch (description.descriptionType, phase) {
         case (.offer, .connecting(let party, let since)):
             enter(.connecting(party.offered(description), since: since))
+            batcher.answering()
             plainAnswers += 1
             out.append(.answer(party.session, description))
         case (.offer, .connected(let party, let media)):
             enter(.connected(party.offered(description), media.linking(media.link.answeredPeer(at: now))))
+            batcher.answering()
             plainAnswers += 1
             out.append(.answer(party.session, description))
         case (.offer, .renegotiating(let party, let negotiation)):
@@ -219,6 +221,7 @@ extension CallSession {
             switch negotiation.purpose {
             case .iceRestart:
                 enter(.renegotiating(party.offered(description), negotiation.advancing(to: .answeringRemote)))
+                batcher.restart()
                 out.append(.answer(party.session, description))
             case .hold, .resume, .addVideo, .removeStream:
                 abandon(party, negotiation, rollingBack: false, &out)

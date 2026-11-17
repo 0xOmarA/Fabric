@@ -79,6 +79,18 @@ struct ComposerRenders {
             try await scene.settle("the notice row") { window.pane.composer?.notice != nil }
             outputs += try await Self.renderBoth("notice", in: scene, window: window, into: folder)
             await Self.clear(in: scene, window: window)
+            await scene.operate("scene.poll") { window.pane.composer?.beginPoll() }
+            await Self.type("Which day works for the crit?", in: scene, window: window)
+            await scene.operate("scene.pollChoices") {
+                let row = window.pane.composerSurface.pollRow
+                for (index, choice) in ["Tuesday", "Wednesday"].enumerated() {
+                    row.fields[index].stringValue = choice
+                    row.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: row.fields[index]))
+                }
+            }
+            outputs += try await Self.renderBoth("poll-editor", in: scene, window: window, into: folder)
+            await scene.operate("scene.cancelPoll") { window.pane.composer?.cancelPoll() }
+            await Self.clear(in: scene, window: window)
             await scene.operate("scene.videoFrame") {
                 let surface = window.pane.composerSurface
                 let read = surface.thumbnail
@@ -103,14 +115,14 @@ struct ComposerRenders {
             let findings = try DesignAudits.write(outputs.map(\.output), surface: "s11-composer", context: .other, into: folder)
             let packet = try CriticPacketBuilder.build(
                 CriticPacketRequest(
-                    surface: "s11", subjects: ["s11"], specSections: ["DESIGN.md 3.11", "DESIGN.md C55", "DESIGN.md C56", "DESIGN.md C60"], run: folder,
+                    surface: "s11", subjects: ["s11"], specSections: ["DESIGN.md 3.11", "DESIGN.md C44", "DESIGN.md C55", "DESIGN.md C56", "DESIGN.md C60"], run: folder,
                     references: references, repository: DesignRepository.root, findings: findings))
             return ComposerRun(renders: outputs, packet: packet)
         }
 
         // Assert
         let renders = run.value.renders
-        #expect(renders.count == 18)
+        #expect(renders.count == 20)
         for render in renders {
             let problems = Self.problems(of: render)
             #expect(problems.isEmpty, "\(render.output.sidecar.render): \(problems)")
@@ -470,6 +482,12 @@ struct ComposerRenders {
             if height <= 118 { problems.append("height \(height) has no reply row") }
             if !drawn.contains(where: { text in text.hasPrefix("Replying in thread to") }) { problems.append("no thread row in \(drawn)") }
             if !drawn.contains(where: { text in text.hasPrefix("Reply…") }) { problems.append("no Reply… placeholder in \(drawn)") }
+        case "poll-editor":
+            if height <= 118 { problems.append("height \(height) has no poll editor") }
+            if !render.tinted { problems.append("Send untinted with a question and two choices") }
+            for text in ["Poll", "Which day works for the crit?", "Tuesday", "Wednesday"] where !drawn.contains(where: { $0.contains(text) }) {
+                problems.append("\(text) not drawn in \(drawn)")
+            }
         case "not-encrypted":
             if !drawn.contains(where: { text in text.hasSuffix("(not encrypted)") }) { problems.append("no (not encrypted) in \(drawn)") }
         case "invite-bar":

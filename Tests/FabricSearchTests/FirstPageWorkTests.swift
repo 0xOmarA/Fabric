@@ -16,7 +16,8 @@ import Testing
 struct FirstPageWorkTests {
     /// The candidate statement streams FTS5's rowid order and stops at its `LIMIT` (no temporary B-tree sorts the
     /// matches), and every first page, of a common term, of two terms and of the common term in the quiet room, runs
-    /// one candidate batch, examines exactly its 30 hits, finds the newest 30 matches, and runs as many statement
+    /// one candidate batch (the whole-word group fills it), a word still being typed two (the whole-word group's empty
+    /// one, then the word-beginning group's), examines exactly its 30 hits, finds the newest 30 matches, and runs as many statement
     /// steps over 100,000 documents as over 10,000, and on fresh readers as on warm ones. The quiet room's page holds
     /// only its own messages, which the room token inside the MATCH guarantees.
     @Test func firstPageStepsAreEqualAtTenAndHundredThousandDocuments() async throws {
@@ -45,7 +46,7 @@ struct FirstPageWorkTests {
             #expect(ten.hits.map(\.event) == query.newestMatches, "\(query)")
             #expect(hundred.hits.map(\.event) == query.newestMatches, "\(query)")
             #expect(cold.hits.map(\.event) == query.newestMatches, "\(query)")
-            #expect(ten.work.candidateBatches == 1, "\(query)")
+            #expect(ten.work.candidateBatches == query.candidateBatches, "\(query)")
             #expect(ten.work.candidatesExamined == SearchSession.pageSize, "\(query)")
             #expect(hundred.work == ten.work, "\(query)")
             #expect(cold.work == ten.work, "\(query)")

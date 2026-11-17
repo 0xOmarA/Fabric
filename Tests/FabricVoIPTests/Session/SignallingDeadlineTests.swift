@@ -40,7 +40,7 @@ import Testing
     }
 
     /// A delivered invite is no longer tracked: the call keeps inviting until its lifetime ends and then hangs
-    /// up with `invite_timeout`.
+    /// up with `invite_timeout`, after cancelling whatever of the call was still waiting to be sent.
     @Test func deliveredInviteTimesOutAfterItsLifetime() async throws {
         // Arrange
         let harness = SessionHarness()
@@ -61,7 +61,7 @@ import Testing
         #expect(before.isInviting)
         #expect(outcome == .inviteTimeout)
         #expect(harness.sender.last("m.call.hangup").signal.kind == .hangup(.inviteTimeout))
-        #expect(harness.sender.cancelled.isEmpty)
+        #expect(harness.sender.log.suffix(2) == ["cancel", "m.call.hangup"])
     }
 
     /// An invite whose send was attempted and never confirmed (the server may have delivered it and its answer was lost)
