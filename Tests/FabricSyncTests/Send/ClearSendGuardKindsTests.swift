@@ -225,6 +225,12 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case pollResponse
     /// The end of a poll.
     case pollEnd
+    /// A poll's start.
+    case pollStart
+    /// A poll started as a reply to a message.
+    case pollStartReply
+    /// A poll started in a thread.
+    case pollStartInThread
     /// A call's invite.
     case callInvite
     /// An in-room verification request.
@@ -243,7 +249,7 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .sticker: .carried([.sticker, .stickerReply, .stickerInThread])
         case .pollResponse: .carried([.pollResponse])
         case .pollEnd: .carried([.pollEnd])
-        case .poll: .notThisPath("no poll start is queued yet: creating a poll from the Add menu is the polls work's next step")
+        case .poll: .carried([.pollStart, .pollStartReply, .pollStartInThread])
         case .callSignal: .carried([.callInvite])
         case .location: .carried([.location])
         case .verification: .carried([.verificationRequest])
@@ -263,6 +269,7 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .location: .location
         case .pollResponse: .pollResponse
         case .pollEnd: .pollEnd
+        case .pollStart, .pollStartReply, .pollStartInThread: .poll
         case .callInvite: .callSignal
         case .verificationRequest: .verification
         }
@@ -274,7 +281,7 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .image, .video: [.thumbnail, .original]
         case .file, .voice: [.original]
         case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .stickerReply, .stickerInThread, .customEmoji, .customEmojiReply,
-            .customEmojiInThread, .location, .pollResponse, .pollEnd, .callInvite, .verificationRequest: []
+            .customEmojiInThread, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest: []
         }
     }
 
@@ -294,7 +301,7 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
             let file = Data("the \(rawValue)'s plaintext".utf8)
             return StagedFiles(file: try SendLimitFailureTests.stage(file, into: staging), thumbnail: nil, plaintexts: [Array(file)])
         case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .stickerReply, .stickerInThread, .customEmoji, .customEmojiReply,
-            .customEmojiInThread, .location, .pollResponse, .pollEnd, .callInvite, .verificationRequest:
+            .customEmojiInThread, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest:
             return StagedFiles(file: nil, thumbnail: nil, plaintexts: [])
         }
     }
@@ -343,6 +350,13 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
             return try SendRoomEventCommand.pollResponse(room: room, poll: Self.target, selections: ["answer-1"])
         case .pollEnd:
             return try SendRoomEventCommand.pollEnd(room: room, poll: Self.target, fallback: "The poll has ended.")
+        case .pollStart, .pollStartReply, .pollStartInThread:
+            guard let poll = PollStartDraft(question: "Lunch?", answers: ["Soup", "Salad"]) else {
+                throw SendStepperError.noPayload
+            }
+            let relation: MessageRelation =
+                self == .pollStartReply ? .reply(to: Self.target) : self == .pollStartInThread ? .thread(root: Self.target, fallback: Self.target) : .none
+            return try SendRoomEventCommand.pollStart(room: room, poll: poll, relation: relation)
         case .callInvite:
             let content = JSONObject(members: [
                 JSONObject.Member(key: "call_id", value: "call-1"), JSONObject.Member(key: "party_id", value: "SENDDEVICE"),
@@ -391,7 +405,7 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .video: (kind, mime, name) = (.video, "video/mp4", "clip.mp4")
         case .voice: (kind, mime, name) = (.audio, "audio/ogg", "voice.ogg")
         case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .stickerReply, .stickerInThread, .customEmoji, .customEmojiReply,
-            .customEmojiInThread, .location, .pollResponse, .pollEnd, .callInvite, .verificationRequest:
+            .customEmojiInThread, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest:
             (kind, mime, name) = (.file, "application/pdf", "notes.pdf")
         }
         let thumbnailState: PreparedAttachmentThumbnail =

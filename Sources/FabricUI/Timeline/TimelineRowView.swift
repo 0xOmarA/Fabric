@@ -2,6 +2,7 @@ package import AppKit
 package import FabricAPI
 package import FabricPresentation
 internal import FabricMedia
+internal import FabricProtocol
 internal import FabricRichText
 internal import FabricCore
 internal import FabricStore
@@ -176,6 +177,9 @@ package final class TimelineRowView: NSTableRowView {
             target.onOpen = { [weak self] user in
                 self?.openSender(user)
             }
+        }
+        media.onAction = { [weak self] in
+            self?.mediaTileAction()
         }
         fixButton.isBordered = false
         fixButton.target = self
@@ -559,7 +563,7 @@ package final class TimelineRowView: NSTableRowView {
         messageText.show(configuration.prepared)
         if case .media(let box) = kind {
             media.isHidden = false
-            media.show(box: box, image: configuration.image)
+            media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
         } else {
             media.isHidden = true
         }
@@ -632,13 +636,35 @@ package final class TimelineRowView: NSTableRowView {
 
     /// Assigns a decoded image that arrived after the row was configured.
     package func showImage(_ image: CGImage?) {
+        showTile(image.map(MediaTileShown.picture) ?? .placeholder)
+    }
+
+    /// Shows what the row's picture tile shows now (the picture, the preview, Load, or why not), which arrived after the
+    /// row was configured; the row's height stays.
+    package func showTile(_ shown: MediaTileShown) {
         guard let configuration else {
             return
         }
-        self.configuration = configuration.with(image: image)
+        self.configuration = configuration.with(shown: shown)
         if case .media(let box) = TimelineRowMetrics.kind(of: configuration.item) {
-            media.show(box: box, image: image)
+            media.show(box: box, shown: shown, name: Self.fileName(of: configuration.item))
         }
+    }
+
+    /// The file's name a picture tile shows while it has no picture.
+    private static func fileName(of item: TimelineItem) -> String {
+        guard case .media(let media) = item.content else {
+            return ""
+        }
+        return media.media.fileName(body: media.body.revealForDisplay()).value
+    }
+
+    /// Load or Try Again on the picture tile.
+    private func mediaTileAction() {
+        guard let configuration else {
+            return
+        }
+        configuration.handler?.retryMedia(of: configuration.item)
     }
 
     /// How many times the row was laid out (tests count it: moving the pointer lays no row out).
@@ -902,7 +928,7 @@ package final class TimelineRowView: NSTableRowView {
         dividerPillHidden = false
         thread = .closed
         messageText.show(nil)
-        media.show(box: nil, image: nil)
+        media.show(box: nil, shown: .placeholder, name: "")
         media.onOpen = nil
         media.toolTip = nil
         openTarget.onOpen = nil
@@ -1105,7 +1131,11 @@ package final class TimelineRowView: NSTableRowView {
         guard drawnPicture == .placeholder else {
             return label
         }
-        return label + ", " + L10n.a11yPictureLoading()
+        switch media.shown {
+        case .failed(let failure): return label + ", " + failure.words
+        case .needsLoad(let size): return label + ", " + L10n.a11yPictureNotLoaded(size: size)
+        case .picture, .preview, .placeholder: return label + ", " + L10n.a11yPictureLoading()
+        }
     }
 
     /// Whether a picture message's picture is drawn yet: nil on a row that draws no picture (text, a file, audio, a
@@ -1156,6 +1186,13 @@ package final class TimelineRowView: NSTableRowView {
             actions.append(
                 NSAccessibilityCustomAction(name: L10n.a11yRevealSpoiler()) { [weak self] in
                     self?.revealSpoilers()
+                    return true
+                })
+        }
+        if !media.isHidden, !media.action.isHidden {
+            actions.append(
+                NSAccessibilityCustomAction(name: media.action.title) { [weak self] in
+                    self?.mediaTileAction()
                     return true
                 })
         }
@@ -1443,6 +1480,8 @@ package struct TimelineRowConfiguration {
     /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width
     /// can differ from the measured one by a scroller's).
     package let columnWidth: CGFloat?
+    /// What a picture row's tile shows when no picture is given: the preview, Load, or why not; nil for the placeholder.
+    package let tile: MediaTileShown?
     /// Where actions, link activations and focus changes go: the timeline controller, held weakly. The controller owns
     /// the table, the table owns its row views (the shown ones and those waiting in AppKit's reuse queue, which keep
     /// their configuration until they are reused) and each view owns its configuration, so a strong reference here
@@ -1455,10 +1494,11 @@ package struct TimelineRowConfiguration {
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
         handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = [],
-        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil
+        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil
     ) {
         self.previewScale = previewScale
         self.columnWidth = columnWidth
+        self.tile = tile
         self.item = item
         self.prepared = prepared
         self.textHeight = textHeight
@@ -1469,8 +1509,8 @@ package struct TimelineRowConfiguration {
         self.previews = previews
     }
 
-    /// `base` with `prepared` lines and `image`, sending to `base`'s handler while it lives.
-    private init(_ base: TimelineRowConfiguration, prepared: PreparedText?, image: CGImage?) {
+    /// `base` with `prepared` lines, `image` and `tile`, sending to `base`'s handler while it lives.
+    private init(_ base: TimelineRowConfiguration, prepared: PreparedText?, image: CGImage?, tile: MediaTileShown?) {
         item = base.item
         self.prepared = prepared
         textHeight = base.textHeight
@@ -1481,16 +1521,30 @@ package struct TimelineRowConfiguration {
         previews = base.previews
         previewScale = base.previewScale
         columnWidth = base.columnWidth
+        self.tile = tile
     }
 
     /// The configuration with other prepared lines.
     func with(prepared: PreparedText?) -> TimelineRowConfiguration {
-        TimelineRowConfiguration(self, prepared: prepared, image: image)
+        TimelineRowConfiguration(self, prepared: prepared, image: image, tile: tile)
     }
 
     /// The configuration with another image.
     func with(image: CGImage?) -> TimelineRowConfiguration {
-        TimelineRowConfiguration(self, prepared: prepared, image: image)
+        TimelineRowConfiguration(self, prepared: prepared, image: image, tile: tile)
+    }
+
+    /// The configuration whose picture tile shows `shown`.
+    func with(shown: MediaTileShown) -> TimelineRowConfiguration {
+        if case .picture(let image) = shown {
+            return TimelineRowConfiguration(self, prepared: prepared, image: image, tile: nil)
+        }
+        return TimelineRowConfiguration(self, prepared: prepared, image: nil, tile: shown)
+    }
+
+    /// What the picture tile shows: the picture when there is one, else `tile`, else the placeholder.
+    var shownMedia: MediaTileShown {
+        image.map(MediaTileShown.picture) ?? tile ?? .placeholder
     }
 }
 
@@ -1527,6 +1581,8 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerLeft(_ row: TimelineRowView, at point: CGPoint)
     /// The pointer moved to `point` (window coordinates) inside `row`.
     func pointerMoved(in row: TimelineRowView, to point: CGPoint)
+    /// Load or Try Again on `item`'s picture tile.
+    func retryMedia(of item: TimelineItem)
 }
 
 /// Whether a row holds focus.

@@ -180,12 +180,12 @@ final class TimelineWindow {
             layout()
             if timeline.statistics.applications != applications {
                 applications = timeline.statistics.applications
-                let after = visibleOffsets()
+                let after = visibleOffsets(onScreenOnly: false)
                 updates.append(
                     TimelineSettling.Update(
                         rows: timeline.displayed.map(\.id), before: before, after: after, pinnedBefore: pinnedBefore, pinned: timeline.isPinnedToLiveEdge,
                         newestChanged: timeline.displayed.last?.id != newestBefore))
-                before = after
+                before = visibleOffsets()
             } else {
                 before = visibleOffsets()
             }
@@ -195,14 +195,15 @@ final class TimelineWindow {
         return TimelineSettling(settled: false, updates: updates)
     }
 
-    /// The rows on screen with the distance of each one's top from the viewport's top.
-    func visibleOffsets() -> [TimelineRowID: CGFloat] {
+    /// The rows on screen (or every row) with the distance of each one's top from the viewport's top, and its height.
+    func visibleOffsets(onScreenOnly: Bool = true) -> [TimelineRowID: TimelineSettling.Place] {
         let clip = timeline.scrollView.contentView
         let viewport = clip.documentVisibleRect
-        let range = timeline.table.rows(in: viewport)
-        var offsets: [TimelineRowID: CGFloat] = [:]
+        let range = onScreenOnly ? timeline.table.rows(in: viewport) : NSRange(location: 0, length: timeline.table.numberOfRows)
+        var offsets: [TimelineRowID: TimelineSettling.Place] = [:]
         for index in range.lowerBound..<range.upperBound where timeline.displayed.indices.contains(index) {
-            offsets[timeline.displayed[index].id] = timeline.table.rect(ofRow: index).minY - viewport.minY
+            let rect = timeline.table.rect(ofRow: index)
+            offsets[timeline.displayed[index].id] = TimelineSettling.Place(offset: rect.minY - viewport.minY, height: rect.height)
         }
         return offsets
     }
@@ -236,14 +237,22 @@ extension TimelineViewController {
 
 /// What a list did while `TimelineWindow.settle(_:bound:)` gave it frames.
 struct TimelineSettling {
+    /// Where a row on screen sat.
+    struct Place {
+        /// The distance of its top from the viewport's top.
+        let offset: CGFloat
+        /// Its height.
+        let height: CGFloat
+    }
+
     /// One update the list applied.
     struct Update {
         /// The rows it showed after.
         let rows: [TimelineRowID]
-        /// The rows on screen before, with their offsets from the viewport's top.
-        let before: [TimelineRowID: CGFloat]
-        /// The same after.
-        let after: [TimelineRowID: CGFloat]
+        /// The rows on screen before, with their places.
+        let before: [TimelineRowID: Place]
+        /// Every row after, with its place (a row pushed off screen is a row moved).
+        let after: [TimelineRowID: Place]
         /// Whether the list was at its newest row before.
         let pinnedBefore: Bool
         /// Whether the list was at its newest row after.
@@ -275,22 +284,38 @@ struct TimelineSettling {
         return found
     }
 
-    /// An update moved a row that stayed on screen, one sentence per update; except where the list follows its newest
-    /// row (at its newest row before and after an update that changed the newest row: what arrives below pushes up).
+    /// An update moved a row that stayed on screen with its height, one sentence per update; except where the list
+    /// follows its newest row (at its newest row before and after an update that changed the newest row: what arrives
+    /// below pushes up). A row whose own height changed (a message that joined the run above and lost its sender line)
+    /// cannot keep both its top and its bottom, and is not counted. A folded line is named by its first change, so a
+    /// window growing older through it renames it: when exactly one folded line is on screen before and after, it is
+    /// the same line whatever its name.
     var moves: [String] {
         var found: [String] = []
         for (number, update) in updates.enumerated() where !(update.pinnedBefore && update.pinned && update.newestChanged) {
-            for (row, offset) in update.before {
-                guard let moved = update.after[row], abs(moved - offset) > 0.5 else {
+            for (row, place) in update.before {
+                guard let moved = update.after[row] ?? Self.renamedFoldedLine(row, before: update.before, after: update.after), abs(moved.height - place.height) < 0.5, abs(moved.offset - place.offset) > 0.5 else {
                     continue
                 }
                 let shown = number > 0 ? updates[number - 1].rows.count : -1
                 found.append(
-                    "update \(number + 1) (\(shown) to \(update.rows.count) rows, first rows \(update.rows.prefix(2))) moved the row \(row) on screen from \(offset) to \(moved)"
+                    "update \(number + 1) (\(shown) to \(update.rows.count) rows, first rows \(update.rows.prefix(2))) moved the row \(row) on screen from \(place.offset) to \(moved.offset)"
                 )
                 break
             }
         }
         return found
+    }
+
+    /// The place after an update of `row`, the only folded line on screen before, when exactly one folded line is on
+    /// screen after under another name.
+    static func renamedFoldedLine(_ row: TimelineRowID, before: [TimelineRowID: Place], after: [TimelineRowID: Place]) -> Place? {
+        func folded(_ places: [TimelineRowID: Place]) -> [(TimelineRowID, Place)] {
+            places.filter { if case .collapsed = $0.key { true } else { false } }.map { ($0.key, $0.value) }
+        }
+        guard case .collapsed = row, folded(before).count == 1, let only = folded(after).first, folded(after).count == 1 else {
+            return nil
+        }
+        return only.1
     }
 }

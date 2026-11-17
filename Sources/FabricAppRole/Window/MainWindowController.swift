@@ -271,6 +271,8 @@ package final class MainWindowController: NSWindowController {
     private var appearanceObservation: NSKeyValueObservation?
     /// The Quick Look windows search opened over a series of files, kept until the user closes them.
     var quickLooks: [QuickLookSeriesWindowController] = []
+    /// What the window gives the media viewer showing now (DESIGN.md C71), kept while it shows.
+    var mediaViewerSource: WindowMediaViewerSource?
     /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
@@ -564,6 +566,12 @@ package final class MainWindowController: NSWindowController {
         pane.composerSurface.chooseSticker = { [weak self] composer, anchor in
             self?.chooseSticker(for: composer, from: anchor)
         }
+        pane.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
+        }
+        threadCard.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
+        }
         pane.threadCardTimeline = { [weak self] composer in
             guard let self, composer === self.threadCard.composer else {
                 return nil
@@ -772,6 +780,7 @@ package final class MainWindowController: NSWindowController {
         }
         leaving.composing.releaseAll()
         stopRecentEmoji()
+        closeViewer()
     }
 
     /// The launch's first frame is drawn (the composition says so once, as it starts the sessions' watching): the shown

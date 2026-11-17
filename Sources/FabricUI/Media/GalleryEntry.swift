@@ -50,6 +50,8 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
     package let name: UserText
     /// The media fields as sent.
     package let media: MediaMessage
+    /// The timeline's item of the message, which the media viewer shows (DESIGN.md C71).
+    package let item: MediaItem
 
     /// The entry of a timeline media item (the gallery's own rows, and a media row the timeline opens).
     package init(_ item: MediaItem) {
@@ -60,6 +62,7 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
         time = item.header.time
         name = item.body
         media = item.media
+        self.item = item
     }
 
     /// The one name the file is shown and written under (`MediaMessage.fileName(body:)`): `filename`, else the body, made
