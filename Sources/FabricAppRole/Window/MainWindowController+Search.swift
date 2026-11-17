@@ -272,7 +272,7 @@ extension MainWindowController {
         var feeds = SearchPanelFeeds()
         feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
         feeds.recents = recentSearches(of: key)
-        feeds.previews = IndexSearchPreviews(session: surface.searches.messageSession(), describer: describer)
+        feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
         feeds.now = { [clock = parts.echoClock] in
             Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
         }
@@ -347,7 +347,7 @@ extension MainWindowController {
             server = .localOnly
             reach = .guest
         }
-        let model = SearchModel(session: surface.searches.messageSession(), server: server, support: session.serverSearchSupport, census: census)
+        let model = SearchModel(session: surface.messageSearch.view(), server: server, support: session.serverSearchSupport, census: census)
         return (model, reach)
     }
 

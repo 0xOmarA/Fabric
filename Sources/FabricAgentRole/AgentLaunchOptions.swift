@@ -1,6 +1,7 @@
 package import FabricAccount
 package import FabricCore
 package import FabricPlatform
+package import FabricSearch
 package import Foundation
 
 /// The agent role's launch settings: the clocks the composition root chose, and the test-suite settings the role
@@ -19,6 +20,7 @@ package import Foundation
 /// | `FABRIC_KEYCHAIN_RUN=<id>` (required) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), whose items live in the run's keychain file in the data root (`RunKeychain`), so a suite never reaches the login keychain |
 /// | `FABRIC_AGENT_LABEL=<label>` | with `FABRIC_DATA_ROOT`, the agent's own job is that launchd job (`AgentJobChoice`), which it removes when dormant, never the bundle's Login Items entry |
 /// | `FABRIC_SUITE_SYSTEM_EVENTS=<prefix>` | the runner's stand-ins for sleep, wake and the network path, distributed notes under a prefix of the test namespace, come in beside the system's own (`SuiteSystemEvents`; rows E14 and G8) |
+/// | `FABRIC_SUITE_SEARCH_ENGINE=blind-index\|search-file` | message search answers with that engine (`SearchEngineChoice`, read once here into `RuntimeEnvironment.search`), as in the app that registered the job; unset or any other value keeps the engine production ships |
 /// | `FABRIC_DATA_JOB=footprint` | every account registers the fixture data migration `SuiteFootprintMigration` (DC's gate `AgentBundleGuiTests/agentRunsDataJobInChunksToItsEnd` and its report figure `AgentBundleGuiReportTests/dataJobFootprintReport`) |
 ///
 /// None is role-like, so `LaunchRole.parse` never sees them as a role.
@@ -43,6 +45,8 @@ package struct AgentLaunchOptions: Sendable {
     package let agentJob: AgentJobChoice
     /// Whether the runner's stand-ins for sleep, wake and the network path come in beside the system's.
     package let systemEvents: SuiteSystemEvents
+    /// Which engine answers message search: the one production ships, or a test copy's choice.
+    package let searchEngine: SearchEngineChoice
 
     /// The production options on `time`: the channel's root and namespace, this build's data migrations.
     package static func production(time: TimeSource) -> AgentLaunchOptions {
@@ -52,8 +56,9 @@ package struct AgentLaunchOptions: Sendable {
     /// Options from their parts.
     package init(
         time: TimeSource, root: AgentDataRoot, keychain: AgentKeychainChoice, dataJob: AgentDataJob, agentJob: AgentJobChoice = .bundleItem,
-        systemEvents: SuiteSystemEvents = .none
+        systemEvents: SuiteSystemEvents = .none, searchEngine: SearchEngineChoice = .shipped
     ) {
+        self.searchEngine = searchEngine
         self.systemEvents = systemEvents
         self.time = time
         self.root = root
@@ -83,7 +88,8 @@ package struct AgentLaunchOptions: Sendable {
             }
         return AgentLaunchOptions(
             time: time, root: root, keychain: keychain, dataJob: dataJob, agentJob: agentJob,
-            systemEvents: SuiteSystemEvents(environment[SuiteSystemEvents.variable]))
+            systemEvents: SuiteSystemEvents(environment[SuiteSystemEvents.variable]),
+            searchEngine: SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable]) ?? .shipped)
     }
 
     /// The data root's paths.
