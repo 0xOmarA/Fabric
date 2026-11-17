@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricStrings
 package import FabricVoIP
 
 /// What the call surfaces ask of the call machinery when a control is pressed.
