@@ -6300,7 +6300,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .callCameraSection:
             L10nTemplate(segments: [
-                .literal("Camera"),
+                .literal("Camera for Your Next Call"),
             ])
         case .callNoCameras:
             L10nTemplate(segments: [

@@ -611,7 +611,7 @@
 "callDefaultCamera" = "System default camera";
 
 /* The heading of the camera entries in the device menu. */
-"callCameraSection" = "Camera";
+"callCameraSection" = "Camera for Your Next Call";
 
 /* The device menu entry shown when no camera is connected. */
 "callNoCameras" = "No cameras found";

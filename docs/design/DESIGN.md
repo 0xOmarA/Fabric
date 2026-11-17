@@ -19517,7 +19517,9 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   "End Call".
 - The more menu is a system `NSMenu` from the control: Hold Call or Resume Call when 3.25.8's facts hold, a
   separator, then the device menu (camera, microphone and speaker, each choice with a checkmark; the camera choice is
-  kept for the next call, ES 1.6.7).
+  kept for the next call, ES 1.6.7, and its heading says so: "Camera for Your Next Call"). A known limit: the camera of
+  a call under way does not change, since the engine has no switch of a running capture's device; the heading keeps
+  the menu from promising one.
 - Check: `callWindowControlsAreLabelledAndActionable` (kept); `callControlsShowOnAndOffByFillAndGlyph` (new: renders
   of each control on, off and disabled; the on disc present exactly when the track is live); rubric 3.25.a.
 

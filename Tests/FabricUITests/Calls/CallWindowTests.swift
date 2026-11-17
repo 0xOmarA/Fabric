@@ -64,7 +64,7 @@ struct CallWindowTests {
                 [
                     MenuEntry(title: "Hold Call", isChecked: false, isEnabled: true),
                     MenuEntry(title: "", isChecked: false, isEnabled: false),
-                    MenuEntry(title: "Camera", isChecked: false, isEnabled: false),
+                    MenuEntry(title: "Camera for Your Next Call", isChecked: false, isEnabled: false),
                     MenuEntry(title: "System default camera", isChecked: true, isEnabled: true),
                     MenuEntry(title: "Studio Display Camera", isChecked: false, isEnabled: true),
                 ]
