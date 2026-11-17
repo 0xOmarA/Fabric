@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
+package import FabricStore
 package import FabricSync
 package import FabricTextLayout
 package import FabricUI
@@ -86,6 +87,10 @@ package final class RoomPaneController: NSViewController {
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Delete Message on an unsent message: the window drops it and its echo (DESIGN 3.12.3).
     package var discardOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Try Again on a room act held for want of a connection: it is done once more, with a new hour.
+    package var retryHeldAct: (IntentID, TimelineKey) -> Void = { _, _ in }
+    /// Delete on a room act held for want of a connection: it leaves the queue and is never done.
+    package var dropHeldAct: (IntentID, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Saves a media row's original where the user chooses (Save to File…; the window asks for the place and fetches it).
@@ -565,6 +570,15 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         guard case .outgoing(let echo) = item.content else {
+            return
+        }
+        // A room act held for want of a connection (an invitation, a setting, a join): Try Again and Delete act on it.
+        if let act = echo.heldAct {
+            switch action {
+            case .tryAgain: retryHeldAct(act.intent, timeline)
+            case .deleteUnsent: dropHeldAct(act.intent, timeline)
+            default: break
+            }
             return
         }
         switch action {

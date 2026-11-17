@@ -3,6 +3,7 @@ package import FabricAccount
 internal import FabricAPI
 package import FabricCallMedia
 package import FabricCore
+internal import FabricE2EE
 package import FabricMedia
 internal import FabricNotify
 package import FabricRuntime
@@ -10,6 +11,7 @@ package import FabricStore
 internal import FabricStrings
 package import FabricPresentation
 package import FabricUI
+internal import FabricWork
 internal import os
 
 /// One account's Settings models (3.24): its form (Account Information and Server Settings), Privacy & Security and its
@@ -30,6 +32,8 @@ package final class SettingsAccountModels {
     private var blocked = BlockedList()
     /// The last block or unblock that failed.
     private var blockFailure: BlockFailure?
+    /// The account's key-sharing choice as last read; nil until read.
+    private var sharingPolicy: SharingPolicy?
     /// The last write of the form that failed.
     private var formFailure: AccountFormFailure?
     /// The form's failures so far, so each one redraws its row from the stored value.
@@ -184,6 +188,7 @@ package final class SettingsAccountModels {
         tasks.spawn { [weak self] in
             await self?.readBlocked()
         }
+        followSharingPolicy()
         tasks.spawn {
             await settings.contacts.refresh()
             await settings.accountSecurity.refresh()
@@ -340,6 +345,35 @@ package final class SettingsAccountModels {
             }
         }
         privacy.show(privacyFacts())
+    }
+
+    /// Reads the account's key-sharing choice now and again whenever trust changes (its writes mark `trust` at the
+    /// account), so a choice made here or in a script shows in the commit that writes it.
+    private func followSharingPolicy() {
+        let subscription = session.surface.feed.subscribe([.trust])
+        tasks.spawn { [weak self] in
+            await self?.readSharingPolicy()
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await self?.readSharingPolicy()
+            }
+        }
+    }
+
+    /// Reads the account's key-sharing choice; a failed read keeps what is shown.
+    private func readSharingPolicy() async {
+        do {
+            let policy = try await session.surface.readers.read { snapshot throws(StoreFailure) -> SharingPolicy in
+                try SharingPolicyStore.account(in: snapshot).effective
+            }.value
+            guard policy != sharingPolicy else {
+                return
+            }
+            sharingPolicy = policy
+            privacy.show(privacyFacts())
+        } catch {
+            Log.ui.error("the account's key sharing could not be read: \(cases: error)")
+        }
     }
 
     /// The Blocked people card now.
@@ -533,7 +567,7 @@ package final class SettingsAccountModels {
     private func privacyFacts() -> PrivacyFacts {
         PrivacyFacts(
             account: account, server: server, allowInvitations: nil, blocked: isGuest ? nil : blockedCard, blockFailure: isGuest ? nil : blockFailure,
-            sharingPolicy: nil)
+            sharingPolicy: sharingPolicy)
     }
 
     /// Shows the outcome of a write of the form: its failure line, or none once a write of the form succeeded.
@@ -989,7 +1023,19 @@ package final class SettingsAccountModels {
             }
         case .readBlocked:
             tasks.spawn { [weak self] in await self?.readBlocked() }
-        case .allowInvitations, .sharingPolicy:
+        case .sharingPolicy(let policy):
+            guard policy != sharingPolicy else {
+                return
+            }
+            let commands = session.surface.commands
+            tasks.spawn {
+                do {
+                    _ = try await commands.submit(try Command(SharingPolicyCommand(.account(policy)), lane: .independent, origin: .ui))
+                } catch {
+                    Log.ui.error("the account's key sharing could not be recorded: \(cases: error)")
+                }
+            }
+        case .allowInvitations:
             return
         }
     }

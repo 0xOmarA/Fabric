@@ -70,11 +70,11 @@ extension MainWindowController: MenuCommandHandling {
             .forgetConversation:
             canPerformMenuItem(command)
         case .bigger:
-            TextSizeSteps.step(from: textLayout.style.textSize, .bigger) != .atLimit
+            MediaViewer.showing(in: window).map(\.canZoomIn) ?? (TextSizeSteps.step(from: textLayout.style.textSize, .bigger) != .atLimit)
         case .smaller:
-            TextSizeSteps.step(from: textLayout.style.textSize, .smaller) != .atLimit
+            MediaViewer.showing(in: window).map(\.canZoomOut) ?? (TextSizeSteps.step(from: textLayout.style.textSize, .smaller) != .atLimit)
         case .actualSize:
-            textLayout.style.textSize != .standard
+            MediaViewer.showing(in: window).map(\.canShowActualSize) ?? (textLayout.style.textSize != .standard)
         case .back:
             lockedSlots.state == .active && (searchCanStep(.back) || (!searchHoldsHistory && history.canStep(.back)))
         case .forward:
@@ -140,9 +140,24 @@ extension MainWindowController: MenuCommandHandling {
         case .leaveRoom: leaveShownRoom()
         case .jumpToFirstUnread: jumpToFirstUnread()
         case .jumpToDate: jumpToDate()
-        case .bigger: stepTextSize(.bigger)
-        case .smaller: stepTextSize(.smaller)
-        case .actualSize: applyTextSize(.standard)
+        case .bigger:
+            if let viewer = MediaViewer.showing(in: window) {
+                viewer.perform(.zoomIn)
+            } else {
+                stepTextSize(.bigger)
+            }
+        case .smaller:
+            if let viewer = MediaViewer.showing(in: window) {
+                viewer.perform(.zoomOut)
+            } else {
+                stepTextSize(.smaller)
+            }
+        case .actualSize:
+            if let viewer = MediaViewer.showing(in: window) {
+                viewer.perform(.actualSize)
+            } else {
+                applyTextSize(.standard)
+            }
         case .back where stepSearch(.back): break
         case .back: step(.back)
         case .forward where stepSearch(.forward): break
@@ -564,6 +579,12 @@ extension MainWindowController: MenuCommandHandling {
         _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil
     ) {
         if ui.isLive {
+            // A password or sign-in sheet another form replaces is answered Cancel first: closing it alone left its
+            // operation waiting for an answer nobody could give, and every later prompt of the account unshown (the
+            // fourth audit's S-B1). The operation then ends cancelled and its pane says so.
+            if case .authentication(let stages)? = form?.kind {
+                stages.cancel()
+            }
             closeForm()
         }
         let sheet = kind.isSignInPage ? FormHosting.dialogWindow(controller) : Self.formSheet(for: controller, titled: title)

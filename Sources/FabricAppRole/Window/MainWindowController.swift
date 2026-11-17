@@ -271,6 +271,8 @@ package final class MainWindowController: NSWindowController {
     private var appearanceObservation: NSKeyValueObservation?
     /// The Quick Look windows search opened over a series of files, kept until the user closes them.
     var quickLooks: [QuickLookSeriesWindowController] = []
+    /// What the window gives the media viewer showing now (DESIGN.md C71), kept while it shows.
+    var mediaViewerSource: WindowMediaViewerSource?
     /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
@@ -540,6 +542,12 @@ package final class MainWindowController: NSWindowController {
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }
+        pane.retryHeldAct = { [weak self] intent, timeline in
+            self?.heldAct(intent, in: timeline, .tryAgain)
+        }
+        pane.dropHeldAct = { [weak self] intent, timeline in
+            self?.heldAct(intent, in: timeline, .drop)
+        }
         pane.discardOutgoing = { [weak self] transaction, timeline in
             self?.discardOutgoing(transaction, in: timeline)
         }
@@ -558,6 +566,12 @@ package final class MainWindowController: NSWindowController {
         }
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
+        }
+        pane.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
+        }
+        threadCard.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
         }
         pane.threadCardTimeline = { [weak self] composer in
             guard let self, composer === self.threadCard.composer else {
@@ -678,6 +692,12 @@ package final class MainWindowController: NSWindowController {
             toolbar.apply(.shown)
         }
         followCallCapability(of: session)
+        session.list.heldStrip.onOpen = { [weak self, weak session] index in
+            guard let self, let session, self.session === session, session.heldConversations.indices.contains(index) else {
+                return
+            }
+            self.openHeldConversation(session.heldConversations[index], in: session)
+        }
         session.callPeerChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
@@ -767,6 +787,7 @@ package final class MainWindowController: NSWindowController {
         }
         leaving.composing.releaseAll()
         stopRecentEmoji()
+        closeViewer()
     }
 
     /// The launch's first frame is drawn (the composition says so once, as it starts the sessions' watching): the shown

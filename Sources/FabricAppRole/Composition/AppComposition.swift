@@ -364,6 +364,7 @@ package final class AppComposition {
             return
         }
         await launchAccountsRead()
+        forgetDepartedAtLaunch(process)
         if !accountReads.apply(read) {
             guard window.session == nil, signIn == nil, awaitingAccounts == nil else {
                 return
@@ -994,7 +995,7 @@ package final class AppComposition {
     /// which also gives the Dock back an account an older read left out), and every open session takes its row and the
     /// count of signed-in accounts.
     private func take(_ registered: [RegisteredAccount]) -> [RegisteredAccount] {
-        parts.conversations.keep(stages: Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
+        forgetDeparted(Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
         let rows = AppProcess.signedIn(registered)
         window?.signedInAccounts = rows
         let remaining = Set(rows.map(\.key))
@@ -1009,6 +1010,43 @@ package final class AppComposition {
             session.calls.signedInAccounts = rows.count
         }
         return rows
+    }
+
+    /// Forgets what this Mac keeps outside the account stores for every account `stages` (a registry read's rows) does
+    /// not list as signed in or signing in, an account that left: its conversations' switches and Settings' tab and row
+    /// in user defaults, and its drafts and last selection in `ui.sqlite`, each of which names its rooms (EI 1.11: nothing
+    /// of an account that left stays on this Mac). The writes to `ui.sqlite` run beside the window, among the departures.
+    private func forgetDeparted(_ stages: [AccountKey: AccountStage]) {
+        parts.conversations.keep(stages: stages)
+        let kept = ConversationPreferences.keptAccounts(stages)
+        parts.preferences.settingsMemory.keepOnly(kept)
+        guard let process else {
+            return
+        }
+        let drafts = process.drafts
+        let selection = SelectionStore(database: process.uiState.database)
+        departures.spawn {
+            do {
+                try await drafts.keepOnly(kept)
+                try await selection.keepOnly(kept)
+            } catch {
+                Log.ui.error("the UI state of an account that left could not be removed: \(cases: error)")
+            }
+        }
+    }
+
+    /// At launch, forgets what this Mac keeps outside the account stores for every account that left while the app was
+    /// closed (the background part finished its sign-out): the registry's rows with their stages are read once, beside
+    /// the launch, and `forgetDeparted(_:)` applies them. A registry that cannot be read forgets nothing.
+    private func forgetDepartedAtLaunch(_ process: AppProcess) {
+        departures.spawn { [weak self] in
+            do throws(RegistryFailure) {
+                let registered = try await process.registry.accounts()
+                self?.forgetDeparted(Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
+            } catch {
+                Log.launch.error("the registry could not be read to forget the accounts that left: \(cases: error)")
+            }
+        }
     }
 
     /// The registry can be read again after the window said it cannot: the window shows the account it waited for (the

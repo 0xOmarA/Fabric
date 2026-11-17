@@ -10,7 +10,8 @@ internal import os
 /// `WithheldShareRecord` keeps them past rotation. The message's More actions menu lists them under its delivery row, so
 /// the sender learns it without a warning on every send: the row itself stays an ordinary sent message.
 ///
-/// A device that received the key later (its owner signed it, or an Olm session became possible) is not listed. The
+/// A device that received the key later (its owner signed it, or an Olm session became possible) is not listed, nor, while
+/// the conversation's sharing choice is every device (`SharingPolicy.allDevices`), one refused as unverified. The
 /// account's own devices are not listed either: Settings and the health line speak of them.
 nonisolated package struct UnreadablePerson: Sendable, Equatable {
     /// The person.
@@ -87,6 +88,9 @@ nonisolated package struct UnreadableDevicesRead: Sendable {
             return []
         }
         let trust = TrustReader(device: own)
+        // With every device in force here, a device refused as unverified is owed the key from the index it was refused
+        // (EI 1.18's catch-up): the menu says nothing of it.
+        let everyDevice = try SharingPolicyStore.settings(of: room, in: snapshot).effective == .allDevices
         var order: [UserNid] = []
         var records: [UserNid: [WithheldShare]] = [:]
         // A device entitled to the key only from a later message never had this one to miss.
@@ -101,14 +105,24 @@ nonisolated package struct UnreadableDevicesRead: Sendable {
             guard case .interned(let user) = try snapshot.identifier(of: nid), user != own.user, let shares = records[nid] else {
                 continue
             }
-            var tally = ReasonTally()
+            var refusals: [KeyRefusalReason] = []
             for share in shares {
-                tally.count(try Self.reason(of: share, user: user, trust: trust, snapshot: snapshot))
+                refusals.append(try Self.reason(of: share, user: user, trust: trust, snapshot: snapshot))
             }
             let name = try ConversationTrustRead.name(of: user, in: room, snapshot: snapshot)
-            people += tally.reasons.map { UnreadablePerson(user: user, name: name, reason: $0) }
+            people += Self.reasons(refusals, everyDevice: everyDevice).map { UnreadablePerson(user: user, name: name, reason: $0) }
         }
         return people
+    }
+
+    /// What the menu says of one person's `refusals`: with every device in force (`everyDevice`), nothing of the devices
+    /// refused as unverified, whose key the catch-up sends (EI 1.18).
+    static func reasons(_ refusals: [KeyRefusalReason], everyDevice: Bool) -> [UnreadableReason] {
+        var tally = ReasonTally()
+        for reason in refusals where !(everyDevice && reason.isUnverified) {
+            tally.count(reason)
+        }
+        return tally.reasons
     }
 
     /// Why `share`'s device did not get the key, as the record says; a row of version 7 (no reason recorded) is read from

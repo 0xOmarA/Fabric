@@ -81,12 +81,15 @@ extension TimelineViewController {
                 reconfigureDayDividers()
             }
         }
-        restore(before)
+        restore(before, keeping: .unchangedRow)
         refreshHoverBar()
         followPeoplePhotos()
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
             showJumpPill(adding: arrivals.count)
+        }
+        if loopAlarm.applied(rows: target.map(\.id), arrived: !arrivals.isEmpty) {
+            Log.ui.notice("the timeline's list swapped between two sets of rows with nothing arriving; it asks for no history until the person acts")
         }
         announce(arrivals)
         for notice in notices {
@@ -314,7 +317,10 @@ extension TimelineViewController {
             guard displayed.indices.contains(index) else {
                 return nil
             }
-            return ReadingAnchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]))
+            return ReadingAnchor(
+                row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]),
+                height: table.rect(ofRow: index).height,
+                successor: displayed.indices.contains(index + 1) ? .row(displayed[index + 1].id) : .last)
         }
         // A gap row is the last resort: the rows its history brings arrive next to it, so holding it in place would push
         // the message the reader reads away and keep the gap on screen.
@@ -348,7 +354,13 @@ extension TimelineViewController {
     /// Scrolls so the first anchor still shown keeps its offset (or stays pinned, or centres a focused event), in the
     /// same run-loop pass as the update, and re-posts focus. A derived row whose identity the update changed (a day
     /// separator whose first event moved when older rows of its day arrived) is skipped for the next visible row.
-    private func restore(_ before: AnchorCapture) {
+    ///
+    /// An update of the rows (`keeping: .unchangedRow`) also skips a row whose height the update changed, for the first
+    /// visible row that kept its height: older messages of the same sender arriving above the first message under a day
+    /// line take that message into their run, and it loses its sender line; held by its top, every row under it moved up
+    /// by the line's height each time older messages loaded while the person read at the top of the list (2026-11-17).
+    /// When every visible row changed height, the first one still shown keeps its offset as before.
+    private func restore(_ before: AnchorCapture, keeping rule: AnchorRule = .firstShown) {
         switch before.edge {
         case .pinned:
             scrollToLiveEdge()
@@ -360,14 +372,37 @@ extension TimelineViewController {
                 scrollToLiveEdge()
             }
         case .unpinned:
-            for anchor in before.anchors {
-                if let index = index(of: anchor.row) {
-                    scroll(toY: table.rect(ofRow: index).minY - anchor.offset)
-                    break
+            let shown = before.anchors.compactMap { anchor in (index(of: anchor.row) ?? renamedRun(of: anchor)).map { (anchor: anchor, index: $0) } }
+            let kept =
+                switch rule {
+                case .firstShown: shown.first
+                case .unchangedRow:
+                    shown.first { shown in shown.anchor.height.map { abs(table.rect(ofRow: shown.index).height - $0) < 0.5 } ?? true } ?? shown.first
                 }
+            if let kept {
+                scroll(toY: table.rect(ofRow: kept.index).minY - kept.anchor.offset)
             }
         }
         repostFocus(previousView: before.focusedView)
+    }
+
+    /// The position of the folded line that `anchor`, a folded line the update renamed, became: a folded line is named by
+    /// its first change, so a window that grew older through it renames it. It is the folded line now followed by the
+    /// row that followed it, or the last row when it was the last; nil for any other row, or when there is none.
+    private func renamedRun(of anchor: ReadingAnchor) -> Int? {
+        guard case .collapsed = anchor.row else {
+            return nil
+        }
+        let candidate: Int? =
+            switch anchor.successor {
+            case .unknown: nil
+            case .last: displayed.indices.last
+            case .row(let next): index(of: next).map { $0 - 1 }
+            }
+        guard let candidate, displayed.indices.contains(candidate), case .collapsedRun = displayed[candidate].content else {
+            return nil
+        }
+        return candidate
     }
 
     /// Whether `item` is a gap row.
@@ -497,6 +532,14 @@ nonisolated struct KeptReading {
     let anchors: [Anchor]
 }
 
+/// Which shown row an update keeps in place (`restore(_:keeping:)`).
+nonisolated private enum AnchorRule {
+    /// The first anchor still shown.
+    case firstShown
+    /// The first anchor still shown whose height the update left alone, else the first still shown.
+    case unchangedRow
+}
+
 /// A row the user reads, with its offset from the viewport's top (negative when it starts above).
 nonisolated private struct ReadingAnchor {
     /// The row.
@@ -505,4 +548,18 @@ nonisolated private struct ReadingAnchor {
     let offset: CGFloat
     /// Whether it is a gap row, which anchors only when no other row is visible.
     let isGap: Bool
+    /// Its height before the update; nil when not measured (a reading place kept from an earlier showing).
+    var height: CGFloat? = nil
+    /// The row after it before the update, which finds a folded line the update renamed.
+    var successor: AnchorSuccessor = .unknown
+}
+
+/// The row that followed an anchor before an update.
+nonisolated private enum AnchorSuccessor {
+    /// Not recorded.
+    case unknown
+    /// None: the anchor was the last row.
+    case last
+    /// This row.
+    case row(TimelineRowID)
 }

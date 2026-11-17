@@ -370,6 +370,8 @@ nonisolated package struct DetailsConversationRow: Sendable, Hashable {
 
 /// Who receives the room keys of messages sent from this Mac (EI 1.18): the Encryption page's "Send message keys to:".
 nonisolated package enum DetailsKeySharing: Sendable, Hashable, CaseIterable {
+    /// Every device of every member, verified or not (`allDevices`): the most open choice, listed first.
+    case everyone
     /// Devices their owners verified (`crossSignedOnly`), the account default.
     case verifiedDevices
     /// Also people who don't verify (`crossSignedOrIdentityless`).

@@ -89,6 +89,12 @@ package final class TimelineTextLayout {
             identity = id
             document = message.document
         case (.item(let id), .outgoing(let echo)):
+            if let act = echo.heldAct {
+                // A held room act: what the person did, as the row's text.
+                identity = id
+                document = RichContent.document(plainBody: HeldActWords.text(of: act))
+                break
+            }
             guard let body = echo.body, echo.media != .file else {
                 return nil
             }
