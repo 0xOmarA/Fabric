@@ -101,7 +101,8 @@ extension HarnessSessionsTests {
     }
 
     /// A request whose caller is cancelled ends with URLSession's cancelled error, not an answer, and the sessions go on
-    /// taking requests. The caller cancels itself before it asks, so the cancel always comes first.
+    /// taking requests. The caller is a child of a group cancelled before it was added, so it starts cancelled and the
+    /// cancel always comes first.
     @Test func aCancelledRequestEndsAndTheSessionsGoOn() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
@@ -109,23 +110,26 @@ extension HarnessSessionsTests {
             let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
             let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
             let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
-
-            let versions = URLRequest(url: instance.baseURL.appending(path: "_matrix/client/versions"))
+            let server = instance.baseURL
+            let versions = URLRequest(url: server.appending(path: "_matrix/client/versions"))
 
             // Act
-            let outcome = await Task {
-                withUnsafeCurrentTask { $0?.cancel() }
-                return try await sessions.data(for: versions, to: instance.baseURL, userAgent: nil, timeout: .seconds(300))
-            }.result
-            let next = try await http.send(request)
-            let failure: (any Error)? =
-                switch outcome {
-                case .success: nil
-                case .failure(let error): error
+            let ended = await withTaskGroup(of: String?.self) { group in
+                group.cancelAll()
+                group.addTask {
+                    do {
+                        _ = try await sessions.data(for: versions, to: server, userAgent: nil, timeout: .seconds(300))
+                        return nil
+                    } catch {
+                        return (error as? URLError).map { "URLError \($0.code.rawValue)" } ?? "\(error)"
+                    }
                 }
+                return await group.next() ?? "no child"
+            }
+            let next = try await http.send(request)
 
             // Assert
-            #expect((failure as? URLError)?.code == .cancelled, "\(String(describing: failure))")
+            #expect(ended == "URLError \(URLError.Code.cancelled.rawValue)")
             #expect(next.status == 200)
         }
     }
