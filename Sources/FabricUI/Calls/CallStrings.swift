@@ -99,6 +99,10 @@ nonisolated enum CallStrings {
     static var endedRemoteMedia: String { L10n.callEndedRemoteMedia() }
     /// The status of a call that ended while the Mac was asleep.
     static var endedAsleep: String { L10n.callEndedAsleep() }
+    /// The failure text of a Turn On Camera that did not work.
+    static var cameraFailed: String { L10n.callCameraFailed() }
+    /// The failure text of a Turn On Camera the system's camera privacy setting refused.
+    static var cameraRefused: String { L10n.callCameraRefused() }
     /// The more menu's hold item.
     static var holdCall: String { L10n.callHoldCall() }
     /// The more menu's keypad item.

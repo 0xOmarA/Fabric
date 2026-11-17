@@ -579,7 +579,10 @@ package final class CallViewController: NSViewController {
             if facts.streams.cameraTrack {
                 toggleMute(.camera, drawn: facts.camera, in: room)
             } else {
-                tasks.spawn { await actions.turnOnCamera(in: room) }
+                tasks.spawn { [weak self] in
+                    let outcome = await actions.turnOnCamera(in: room)
+                    self?.cameraEnded(outcome)
+                }
             }
         case .screenShare:
             guard shareProgress == nil else {
@@ -932,6 +935,20 @@ package final class CallViewController: NSViewController {
             return
         case .unavailable, .failed(.negotiationFailed), .failed(.capture):
             showFailure(holding ? CallStrings.holdFailed : CallStrings.resumeFailed)
+        }
+    }
+
+    /// The Turn On Camera the camera control asked for ended: a camera the system's privacy setting refuses says so, any
+    /// other failure, or a call that no longer offered the change, says "Couldn't turn on the camera" (3.25.9); a call
+    /// that ended first says nothing more, since the ended window says why.
+    private func cameraEnded(_ outcome: MediaChangeOutcome) {
+        switch outcome {
+        case .changed, .failed(.callEnded):
+            return
+        case .failed(.capture(.permissionDenied(.camera))):
+            showFailure(CallStrings.cameraRefused)
+        case .unavailable, .failed(.negotiationFailed), .failed(.capture):
+            showFailure(CallStrings.cameraFailed)
         }
     }
 
