@@ -84,6 +84,8 @@ extension MainWindowController {
             if let peer {
                 pushSharedConversations(with: peer, of: room, in: session)
             }
+        case .showUnverifiedPeople:
+            showMembers(withUnverifiedDevices: (timeline.model?.trust?.state.unverifiedPeople ?? []).map(\.user))
         case .openConversation(let other):
             closeDetails()
             session.open(other, origin: .keyboard)
@@ -187,7 +189,8 @@ extension MainWindowController {
             return
         }
         let page = DetailsPage.cards(
-            title: L10n.detailsEncryptionPage(), cards: DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current), inset: pageInset
+            title: L10n.detailsEncryptionPage(),
+            cards: DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current, unverifiedPeople: unverifiedPeopleCount), inset: pageInset
         ) { [weak self] command in
             self?.handleDetails(command, room: room)
         }

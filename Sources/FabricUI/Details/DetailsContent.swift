@@ -466,6 +466,8 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case verify
     /// The Shared Conversations page.
     case sharedConversations
+    /// The Members tab listing only the people with devices they have not verified (the Encryption page's count).
+    case showUnverifiedPeople
     /// The Server Administration page.
     case serverAdministration
     /// The person page's Message button: a one-to-one conversation with the page's person.

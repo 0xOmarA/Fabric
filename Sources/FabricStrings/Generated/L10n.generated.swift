@@ -3103,6 +3103,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears.
     case composerTrustClose
 
+    /// The link on the composer's line about devices their owners have not verified: it opens the Members tab listing only those people, each with their devices.
+    case composerTrustShowPeople
+
+    /// The line at the top of the Members tab while it lists only the people with devices they have not verified (opened from the composer's Show People…); clicking it lists everyone again.
+    case trustMembersFilterLine
+
+    /// The trailing words of a member row in the Members tab's list of people with devices they have not verified: the names of those devices.
+    case trustMemberDevicesNotVerified
+
+    /// The row on a conversation's Encryption page counting the people here with devices they have not verified; it opens the Members tab listing only them, each with those devices.
+    case detailsUnverifiedPeople
+
+    /// The row on a conversation's Encryption page while one person here has devices they have not verified.
+    case detailsUnverifiedPeopleOne
+
+    /// What VoiceOver adds to a member row's label when the member has a device they have not verified, which gets no keys here.
+    case trustMemberHasUnverifiedDevice
+
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
     case actionsMenuUnreadableUnsignedOne
 
@@ -9933,6 +9951,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerTrustClose:
             L10nTemplate(segments: [
                 .literal("Close"),
+            ])
+        case .composerTrustShowPeople:
+            L10nTemplate(segments: [
+                .literal("Show Devices…"),
+            ])
+        case .trustMembersFilterLine:
+            L10nTemplate(segments: [
+                .literal("People with devices they haven't verified. Only they can verify them. · Show Everyone"),
+            ])
+        case .trustMemberDevicesNotVerified:
+            L10nTemplate(segments: [
+                .literal("Not verified: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsUnverifiedPeople:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people have devices they haven't verified"),
+            ])
+        case .detailsUnverifiedPeopleOne:
+            L10nTemplate(segments: [
+                .literal("1 person has devices they haven't verified"),
+            ])
+        case .trustMemberHasUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("Has a device they haven't verified"),
             ])
         case .actionsMenuUnreadableUnsignedOne:
             L10nTemplate(segments: [
@@ -22396,6 +22440,56 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerTrustClose(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerTrustClose, arguments: [])
+    }
+
+    /// The link on the composer's line about devices their owners have not verified: it opens the Members tab listing only those people, each with their devices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustShowPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustShowPeople, arguments: [])
+    }
+
+    /// The line at the top of the Members tab while it lists only the people with devices they have not verified (opened from the composer's Show People…); clicking it lists everyone again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func trustMembersFilterLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.trustMembersFilterLine, arguments: [])
+    }
+
+    /// The trailing words of a member row in the Members tab's list of people with devices they have not verified: the names of those devices.
+    ///
+    /// - Parameters:
+    ///   - devices: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func trustMemberDevicesNotVerified(devices: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.trustMemberDevicesNotVerified, arguments: [.plain(devices)])
+    }
+
+    /// The row on a conversation's Encryption page counting the people here with devices they have not verified; it opens the Members tab listing only them, each with those devices.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUnverifiedPeople(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUnverifiedPeople, arguments: [.integer(count)])
+    }
+
+    /// The row on a conversation's Encryption page while one person here has devices they have not verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUnverifiedPeopleOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUnverifiedPeopleOne, arguments: [])
+    }
+
+    /// What VoiceOver adds to a member row's label when the member has a device they have not verified, which gets no keys here.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func trustMemberHasUnverifiedDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.trustMemberHasUnverifiedDevice, arguments: [])
     }
 
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).

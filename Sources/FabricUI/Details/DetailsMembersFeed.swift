@@ -23,10 +23,25 @@ package final class DetailsMembersFeed: FrameClient {
     package var facts: DetailsMemberFacts {
         didSet {
             if facts != oldValue {
-                model.lead(Self.privileged(facts))
+                model.lead(leading)
                 requestFrame()
             }
         }
+    }
+    /// The people the tab lists alone while set (the composer's Show People… list of people with devices they have not
+    /// verified), led to the list's first pages so they load first; nil lists everyone.
+    package var only: Set<UserId>? {
+        didSet {
+            if only != oldValue {
+                model.lead(leading)
+                requestFrame()
+            }
+        }
+    }
+    /// Reads the names of each member's devices they have not verified, which get no keys here, once per frame (the
+    /// conversation's trust as the window last read it): their row says them. Setting it draws the rows again.
+    package var withoutKeys: @MainActor () -> (UserId) -> [String] = { { _ in [] } } {
+        didSet { requestFrame() }
     }
     /// Where frames come from.
     private let scheduler: any FrameScheduling
@@ -59,6 +74,11 @@ package final class DetailsMembersFeed: FrameClient {
         requestFrame()
     }
 
+    /// Who the list leads with: the people `only` keeps, then the privileged members.
+    private var leading: [UserId] {
+        (only.map { $0.sorted { $0.rawValue < $1.rawValue } } ?? []) + Self.privileged(facts)
+    }
+
     /// The members the joined group leads with wherever the list's pages reach (3.13.5): the creators and the users the
     /// power levels name at the moderator level or above, creators and admins first, then moderators, each by user ID.
     package static func privileged(_ facts: DetailsMemberFacts) -> [UserId] {
@@ -89,7 +109,7 @@ package final class DetailsMembersFeed: FrameClient {
                 self?.requestFrame()
             }
         }
-        let rows = Self.rows(of: content, facts: facts, presence: presence(), verified: verified())
+        let rows = Self.rows(of: content, facts: facts, presence: presence(), verified: verified(), withoutKeys: withoutKeys(), only: only)
         guard rows != shown else {
             return
         }
@@ -130,31 +150,36 @@ package final class DetailsMembersFeed: FrameClient {
     /// where `verified` says the account verified them.
     package static func rows(
         of content: MemberListContent, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence? = { _ in nil },
-        verified: (UserId) -> Bool = { _ in false }
+        verified: (UserId) -> Bool = { _ in false }, withoutKeys: (UserId) -> [String] = { _ in [] }, only: Set<UserId>? = nil
     ) -> DetailsMembersContent {
         guard case .loaded(let output) = content else {
             if case .failedKeeping(let output, _) = content {
-                return rows(of: output, facts: facts, presence: presence, verified: verified)
+                return rows(of: output, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, only: only)
             }
-            return DetailsMembersContent(addPeople: facts.canInvite, partial: false, groups: [])
+            return DetailsMembersContent(addPeople: facts.canInvite, partial: false, groups: [], filtered: only != nil)
         }
-        return rows(of: output, facts: facts, presence: presence, verified: verified)
+        return rows(of: output, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, only: only)
     }
 
     /// The Members tab's rows for one page of the list.
     private static func rows(
-        of output: MemberListOutput, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence?, verified: (UserId) -> Bool
+        of output: MemberListOutput, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence?, verified: (UserId) -> Bool,
+        withoutKeys: (UserId) -> [String], only: Set<UserId>?
     ) -> DetailsMembersContent {
+        let keeps: (MemberListItem) -> Bool = { item in only?.contains(item.id) ?? true }
         let partial: Bool
         if case .partial = output.coverage { partial = true } else { partial = false }
-        let items = output.items
-        let members = items.map { member(of: $0, facts: facts, presence: presence, verified: verified) }
-        let leading = output.leading.map { member(of: $0, facts: facts, presence: presence, verified: verified) }
+        let items = output.items.filter(keeps)
+        let members = items.map { member(of: $0, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, listsDevices: only != nil) }
+        let leading = output.leading.filter(keeps).map {
+            member(of: $0, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, listsDevices: only != nil)
+        }
         let led = Set(leading.map(\.id))
         let joined = leading + zip(items, members).filter { $0.0.membership == .join && !led.contains($0.0.id) }.map(\.1)
         let invited = zip(items, members).filter { $0.0.membership == .invite }.map(\.1)
-        let knocking = output.knocking.filter { $0.membership == .knock }.map { item in
-            member(of: item, facts: facts, presence: presence, verified: verified).answering(DetailsRequestAnswers.of(item.id, capabilities: facts.capabilities))
+        let knocking = output.knocking.filter { $0.membership == .knock && keeps($0) }.map { item in
+            member(of: item, facts: facts, presence: presence, verified: verified, withoutKeys: withoutKeys, listsDevices: only != nil)
+                .answering(DetailsRequestAnswers.of(item.id, capabilities: facts.capabilities))
         }
         let ranked = joined.enumerated().sorted { left, right in
             let leftRank = rank(of: left.element.id, facts: facts)
@@ -171,19 +196,23 @@ package final class DetailsMembersFeed: FrameClient {
         let pending = output.pendingInvites.entries.map { entry in
             DetailsPendingInvite(token: entry.token, name: entry.displayName.revealForDisplay(), revocable: facts.canInvite)
         }
+        // While only some people are listed, each group counts the people it shows: the room's totals would say more
+        // people are listed than the filter keeps, and no more pages are asked for once the led people are loaded.
+        let filtered = only != nil
         return DetailsMembersContent(
-            addPeople: facts.canInvite, partial: partial,
+            addPeople: facts.canInvite && !filtered, partial: partial && !filtered,
             groups: [
-                DetailsMemberGroup(kind: .askedToJoin, members: knocking, total: output.knocks),
-                DetailsMemberGroup(kind: .joined, members: ranked, total: joinedTotal),
-                DetailsMemberGroup(kind: .invited, members: invited, total: output.invited),
-            ], more: more, pendingInvites: pending)
+                DetailsMemberGroup(kind: .askedToJoin, members: knocking, total: filtered ? knocking.count : output.knocks),
+                DetailsMemberGroup(kind: .joined, members: ranked, total: filtered ? ranked.count : joinedTotal),
+                DetailsMemberGroup(kind: .invited, members: invited, total: filtered ? invited.count : output.invited),
+            ], more: more && !filtered, pendingInvites: filtered ? [] : pending, filtered: filtered)
     }
 
     /// A member row of `item`, with the presence and status message `presence` gives a joined member (a request or an
     /// invitation shows neither, as Slack lists only its members' presence), verified where `verified` says so.
     static func member(
-        of item: MemberListItem, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence?, verified: (UserId) -> Bool = { _ in false }
+        of item: MemberListItem, facts: DetailsMemberFacts, presence: (UserId) -> DetailsMemberPresence?, verified: (UserId) -> Bool = { _ in false },
+        withoutKeys: (UserId) -> [String] = { _ in [] }, listsDevices: Bool = false
     ) -> DetailsMember {
         let name = SenderText.text(of: item.label).revealForDisplay()
         let photo: MxcUri?
@@ -192,10 +221,12 @@ package final class DetailsMembersFeed: FrameClient {
         case .none: photo = nil
         }
         let reported = item.membership == .join ? presence(item.id) : nil
+        let unverified = item.id == facts.own ? [] : withoutKeys(item.id)
         return DetailsMember(
             id: item.id, name: name, avatar: .defaultAvatar(userID: item.id.rawValue), photo: photo, isYou: item.id == facts.own,
             isVerified: item.id != facts.own && verified(item.id), presence: reported?.presence, status: reported?.status,
-            role: roleWords(of: item.id, facts: facts))
+            role: listsDevices && !unverified.isEmpty ? L10n.trustMemberDevicesNotVerified(devices: unverified.joined(separator: ", ")) : roleWords(of: item.id, facts: facts),
+            unverifiedDevices: unverified)
     }
 
     /// Where a joined member sorts: creators and admins, then moderators, then the rest.
