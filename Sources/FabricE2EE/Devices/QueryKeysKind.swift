@@ -50,7 +50,11 @@ package struct QueryKeysKind: IntentKind {
     /// What learns which users an applied answer covered.
     private let answers: any DeviceListAnswers
     /// The account's homeserver clock, which stamps a list's validation when the query's answer carried no readable
-    /// `Date` (the Mac's clock standing in while the server never told its time); none outside an owner.
+    /// `Date` (the Mac's clock standing in while the server never told its time), and never later than its own reading:
+    /// a list just answered is validated no earlier than the clock that judges its age (`DeviceListReadiness`) reads
+    /// now. An answer whose `Date` lags that reading by more than the revalidation week (a server clock set back, or a
+    /// clock that moved a week while the answer was on its way) would otherwise count as stale the moment it is
+    /// stored, and every check would ask again at once, without end. None outside an owner.
     private let clock: (any HomeserverClock)?
 
     /// A full account's kind querying for `device` through `sender`, asking `/keys/changes` after a stream restart;
@@ -132,9 +136,10 @@ package struct QueryKeysKind: IntentKind {
             do {
                 let received = try await sender.send(DeviceKeysQuery(users: batch.map(\.user)), scope: device.scope, options: options)
                 let validation: ListValidation =
-                    switch UploadKeysKind.stamp(received.serverDate, clock: clock) {
-                    case .known(let instant): .at(instant)
-                    case .confirmedAbsent, .unknown, .unavailable: .never
+                    switch (UploadKeysKind.stamp(received.serverDate, clock: clock), clock?.now()) {
+                    case (.known(let answered), .some(.known(let now))): .at(max(answered, now))
+                    case (.known(let answered), _): .at(answered)
+                    case (.confirmedAbsent, _), (.unknown, _), (.unavailable, _): .never
                     }
                 return .devices(received.value, validation)
             } catch {

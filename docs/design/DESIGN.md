@@ -4865,6 +4865,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   its stable or unstable name): no bars, voters, counts or vote total until
   the poll ends; the footer reads "Results show when the poll ends"; the
   user's own choice still shows filled.
+- Edited polls: an edit of the poll's start by its sender (`m.replace`, its
+  `m.new_content` a poll start) rewords the question and the answers it keeps
+  by ID, and the row carries "(edited)"; the answers, their order, the kind
+  and the limit stay the original's, which votes are counted against, so an
+  edit never changes what a vote counts for. An answer the edit adds is not
+  shown. Reactions, replies, threads and edits are read for a start in either
+  spelling.
 - Ended polls: every option shows its bar and count; the winning option or
   options end their label with `checkmark.circle.fill` in `accent` and take
   Bold; the footer reads "Poll ended · 7 votes".
@@ -4885,7 +4892,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `xmark.circle.fill` remove button. The option fields are fill rows [C56].
   The question is typed in the composer's own text area, placeholder "Ask a
   question"; + and the tools are hidden. Send is tinted and enabled once
-  there is a question and two options; Return or Send sends `m.poll.start`.
+  there is a question and two options; Return or Send sends the poll start
+  (`org.matrix.msc3381.poll.start` until a room version supports extensible
+  events), placed as the composer's text would be (a reply, a thread), with
+  `max_selections` 1, or the number of answers with Allow Multiple Answers.
+  The editor stays until the start is recorded; one that cannot be recorded
+  leaves the editor as written and says so. While it is sent the row's echo
+  shows the start's text fallback (the question and the numbered answers).
   Escape cancels like the `xmark`.
 - VoiceOver: one element for the poll ("Poll, Which day works for the
   crit?, 3 options, you voted Wednesday") with a vote action per option
@@ -5271,8 +5284,11 @@ of the message's More actions menu [C65].
     "…yet: Fabric is still getting their devices" over "Fabric sends the key as soon as their devices arrive." The
     reason is the one recorded when the key was withheld (`withheld_share.reason`), and a device counts against a
     message only from the message it was entitled to the key from (`from_index`): a device added later never had the
-    earlier messages to miss; and a device given the key later (its owner signed it) is named on the messages before the
-    one it got the key from (`readable_from`), since a late share starts at the next message. At most five people, then
+    earlier messages to miss; a device refused as unverified that qualifies later (its owner signed it, or the choice
+    was widened) gets the key from the first message it was refused (EI 1.18's catch-up) and is then named nowhere; a
+    device given the key from a later message is named on the messages before it (`readable_from`). While the
+    conversation's choice is "Everyone in the conversation, on all their devices", the three unverified reasons are not
+    shown: the key is on its way to those devices. At most five people, then
     "3 more people can't read this on some of their devices". The row in the transcript stays an ordinary sent message:
     a send never alarms. The account's own devices are not listed (Settings speaks of them).
   - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
@@ -12194,7 +12210,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | Forward… on a row of this card sent no copy (3.8.5) | "The message wasn't forwarded because the disk is full." (likewise "because Fabric can't unlock its storage right now", "because of a storage problem"); "The message wasn't forwarded because it was removed or can't be read any more." The text is untouched |
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
-| Someone has devices they have not verified (cross-signed), which never get the conversation's keys | the same trust row, while no identity changed: "Ava Chen has a device they haven't verified, so it can't read what you send here. Ask them to verify it." ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "3 people here have devices…"); no link, since only the owner can verify their device. A person who publishes no cross-signing identity is not named here |
+| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | the same trust row, while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): "Ava Chen has a device they haven't verified, so it can't read what you send here. Ask them to verify it." ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "3 people here have devices…"); no link, since only the owner can verify their device. A person who publishes no cross-signing identity is not named here |
 | Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
@@ -12563,7 +12579,7 @@ What changed from revision 2:
 | `queued`, `sending` | normal for 2 s, then the pending look | after 2 s "Sending…" | | |
 | `waiting(Prerequisite)` | the pending look after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | | never red |
 | `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the delivery row stays plain text with the sentence under it, and the message's accessibility label carries W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
-| Held: it waited for a connection for an hour of wall-clock time since the act, across quits and sleeps (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act |
+| Held: it waited for a connection for an hour of the Mac's continuous clock since the act, across quits, sleeps and restarts (a clock set by hand, a time correction or a homeserver's clock moves nothing; time with the Mac off counts, taken from the wall clock, when it moved forward by less than a week. Rule, lead's decision 2026-11-16: a clock set forward across a restart by less than a week cannot be told from time off and counts as waited too, because held only asks the person (Send Now or Delete), while the other reading would let something written days ago go out unasked after a long shutdown. A clock set back across a restart takes back only time off, never what the continuous clock proved was waited. Should the kernel ever refuse the boot session (no supported macOS does), every judgement uses this restart rule on the wall clock alone: an hour by the wall clock, a clock set forward by less than a week counted, a clock set back taking back at most the five minutes since the last mark) (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act |
 | Waiting behind a held one: a message, reaction, edit or deletion queued after a held message or a held room act of the room (`behindHeld`) | the pending look after 2 s | "Waiting for the message before it", or "Waiting for the change before it" behind a held room act | | never red; it keeps the room's order and goes once the held one is sent, done or deleted. It is held itself only if its own hour passed while no connection was known to work; an hour that passed while the connection worked (it waited behind the held one) does not hold it |
 | A held room act (audit row 14): an invitation, a removal, a ban, a join, a leave, a room setting, a room document (pins, who may do what), the room's picture or an administration act, made offline and still unsent an hour later (`HeldActs`) | a row of its own at the conversation's end, the account's name row, its text saying what it was ("Invite @ava:example.org", "Change the topic") | (the failure line) | "Not done. There was no connection for over an hour."; inline Try Again, then Delete; "May not be done. …" when a request of it may have reached the server before the connection went; "Not done, and it can't be done any more." with Delete alone once the account is no longer in the room as the act needs | first item "Fabric held this. It's done only if you choose Try Again."; Try Again does it once more with a new hour; Delete removes it and it is never done; Delete is named "Delete" (it is no message). Only acts made in a conversation show here; a room created offline, a profile edit and the profile picture have no line yet |
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
@@ -13425,10 +13441,12 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   members."
 - A second card holds the value row "Send message keys to:" (EI 1.18, owner decision 16, answer 15), as Send Read
   Receipts is the per-room override of its Settings row. Items: "Use Default (Devices their owners verified)", naming
-  the account's current choice in Settings › Privacy & Security [S24]; a separator; then that row's three items with
-  exactly its labels and policies: "Devices their owners verified" (`crossSignedOnly`), "Also people who don't verify"
-  (`crossSignedOrIdentityless`) and "Only people I've verified" (`verifiedUsersOnly`). One line of 12.5 pt `metaText`
-  under it names the chosen item's effect: "Devices their owners haven't verified can't read your new messages here.",
+  the account's current choice in Settings › Privacy & Security [S24]; a separator; then that row's four items with
+  its policies, most open first: "Everyone in the conversation, on all their devices" (`allDevices`), "Devices their
+  owners verified" (`crossSignedOnly`), "Also people who don't verify" (`crossSignedOrIdentityless`) and "Only people
+  I've verified" (`verifiedUsersOnly`). One line of 12.5 pt `metaText` under it names the chosen item's effect:
+  "Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such
+  a device.", "Devices their owners haven't verified can't read your new messages here.",
   "People who haven't set up verification can read your new messages on any of their devices." or "Only people you've
   verified can read your new messages here." Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
   repair) for messages sent from then on; Use Default clears the override. The policy lives on this Mac, so no server
@@ -13761,10 +13779,12 @@ topic: the badge's frame equals its fitting size, the topic and then the name tr
   in the transcript, which stays silent when normal.
 - History shared on invite (`sharedByInviter`): the [C46] row of 3.14.2.
 - Message key sharing: the account's choice is Settings › Privacy & Security › "Send message keys to:" [S24] (3.24.6),
-  with the names "Devices Their Owners Verified" (the default, `crossSignedOnly`), "Also People Who Don't Verify"
-  (`crossSignedOrIdentityless`) and "Only People I've Verified" (`verifiedUsersOnly`), EI 1.18 and owner decision 16,
-  answer 15. A conversation overrides it on its encryption page [S13], whose items are "Use Default (…)" and the same
-  three names in the same order.
+  with the names "Everyone in the Conversation, on All Their Devices" (`allDevices`, the most open, first), "Devices
+  Their Owners Verified" (the default, `crossSignedOnly`), "Also People Who Don't Verify" (`crossSignedOrIdentityless`)
+  and "Only People I've Verified" (`verifiedUsersOnly`), EI 1.18 and owner decision 16, answer 15. A conversation
+  overrides it on its encryption page [S13], whose items are "Use Default (…)" and the same four choices in the same
+  order. Widening the choice, or a person verifying a device, makes the messages that device was refused readable on
+  it (EI 1.18's catch-up).
 
 Checks, kept from W14.8 (3.13): `encryptionRowShowsHistorySharingLine`,
 `historySharingLineUpdatesWhenVisibilityChanges`, `roomSharingOverrideWritesSetSharingPolicyForRoom`,
@@ -17519,8 +17539,11 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   AppKit's hosting lets a SwiftUI button (`FirstClick.swift`, `FirstClickInventoryTests` counts every button). Hovering
   changes nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
   `SettingsHoverReadingTests`.
-- Every change is applied when it is made (Settings has no Apply and no Save), and its effect reaches the main window
-  at once. Writes that go to a server show their progress in the row (a small spinner after the control while the
+- Switches, boxes and choices are applied when they are made (Settings has no Apply), and their effect reaches the
+  main window at once. Typed text that everyone sees, the display name and the status, is the exception: it is saved
+  on Return or with the Save button that appears beside its field, with Cancel (Escape) putting the server's text back,
+  while the text differs from the server's; leaving the field keeps the draft and the two buttons, and saving an empty
+  name asks first (3.24.2). Writes that go to a server show their progress in the row (a small spinner after the control while the
   write runs) and their failure as an inline error line (2.11 part 1) under the row with Try Again; the row returns to the
   stored value. Check: `settingsWritesApplyAtOnce` (each local row changes the main window without a relaunch);
   `failedSettingsWriteRestoresTheRowAndSaysWhy`.
@@ -17614,6 +17637,8 @@ account becomes a full account (W12.4's upgrade), its rows appear at the next co
 | Server facts not read yet | the server-gated controls disabled (3.24.1) | `oauthAccountsNeverOfferDeviceDeletion` |
 | Offline | rows that need the server keep the last answer; their writes are disabled with the [C36 Health line] in the main window; local rows work | `emailAndPhoneListStates` |
 | Account restricted | the alert of 3.24.8 after a refused operation | `restrictedOperationsEndInTheRestrictionAlert` |
+| Name or status edited, not saved | Cancel and Save (`primaryGreen`) beside the field while its text differs from the server's; leaving the field keeps both and the text | `nameSavesOnlyWithSaveAndCancelPutsTheNameBack` |
+| Removing the display name | under the emptied name field "Remove your display name? People will see your user ID instead." with Cancel and Remove; nothing is written until Remove | `anEmptiedNameAsksBeforeItIsRemoved` |
 
 ##### Checks for the window
 
@@ -17763,8 +17788,11 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   ("Photo position": VoiceOver's adjust zooms) whose arrow keys move it, with the actions Move Up, Move Down, Move Left
   and Move Right moving it by the arrow keys' step, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
   `photoOverTheUploadLimitShowsTooLarge`.
-- Name: a field row that commits on Return or when it loses focus and reverts on Escape (`setProfileField`
-  `displayname`; an emptied field sends `deleteProfileField`). Matrix ID: a value row, selectable.
+- Name: a field row saved on Return or with Save, which shows beside the field with Cancel while the text differs from
+  the server's; Cancel or Escape puts the server's name back, and leaving the field keeps the draft and both buttons
+  (`setProfileField` `displayname`). Saving an emptied field asks first, under it, "Remove your display name? People
+  will see your user ID instead." with Cancel and Remove; Remove sends `deleteProfileField`. Save and Remove refuse a
+  click that only brings Fabric forward. Matrix ID: a value row, selectable.
 - Online status section. Show when I'm online: a checkbox row with the help text "When this is off, people see you as
   offline." Off sends `set_presence=offline` on `/sync` (DC `sync.setPresence`); the choice survives a relaunch.
   Guests have it too. While it is on, presence follows whether the person is using the Mac, as Slack's does: online
@@ -17781,8 +17809,8 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   off), sends nothing. Checks: `showWhenOnlineSetsPresence`, `appSyncSaysUnavailableOnceThePersonIsIdle`,
   `AttendancePresenceTests`, `windowSaysUnavailableWhileThePersonIsIdle`, `lockSendsAwayOnceAndCarolSeesIt` (tuwunel
   and Synapse), `agentAloneNeverShowsThePersonOnline`, `presenceSwitchedOffStaysOffThroughTheAgent`.
-- Status: a field row, placeholder "Add a status", committed on Return or when it loses focus, cleared by emptying
-  it; it sends the user's presence with `status_msg` (`setPresence`). While Show when I'm online is off it is disabled
+- Status: a field row, placeholder "Add a status", saved on Return or with Save beside it as the name is (Cancel or
+  Escape puts it back, leaving the field keeps the draft), cleared by saving it empty; it sends the user's presence with `status_msg` (`setPresence`). While Show when I'm online is off it is disabled
   with the help text "People see your status only while Show when I'm online is on." Check:
   `statusFieldSendsStatusMessage`.
 - Time zone section. Share my time zone (owner decision 16, answer 7): a checkbox row, off by default, help text
@@ -18285,6 +18313,10 @@ sections with full-width hairlines and never box a section's contents.
   exporting keys is a rare manual step and the policy a choice made once. Import Keys… ends with one line that says the
   import finished and how many keys it imported, held until a message needs them, and refused, then those already on
   this Mac when there were any and each reason for a refusal with its count (`SecurityCopy.importFinished`).
+- Closing Settings, or choosing another pane or tab, while the status strip shows a recovery key drops the key's text
+  from the window and from memory, as Later does: it is never "I saved it", the key stays sealed on this Mac, the
+  Recovery row and the window's foot keep reminding, and Show Recovery Key… shows it again. Check:
+  `leavingWhileTheKeyShowsDropsItsTextAndShowRecoveryKeyBringsItBack`.
 - The group's anatomy, which 3.14.12 leaves to this section: the group's title in `prefsLabel`; 4 pt; the slot's
   view, laid out in the measure (496 pt); 20 pt to the next group. A slot view holds one
   status line in `prefsDescription` (a sentence ending with a period), at most one push button at `.regular` size (24
@@ -18297,18 +18329,23 @@ sections with full-width hairlines and never box a section's contents.
   taking no space; Get Sign-In Code… at the leading edge under the device list and Old session data at the end of
   Devices; a stand-in that reports nothing takes no space; red when a slot is missing or out of order).
 - Send message keys to (EI 1.18, `end_to_end_encryption.md`, owner decision 16, answer 15): the section's last group, its
-  title leading and an `NSPopUpButton` at `.regular` size trailing on the title's line, with W14.8's three names,
-  default first (CR-W14-21 uses the same names and order for a conversation's override, with "Use Default (…)" above
+  title over an `NSPopUpButton` at `.regular` size at the leading edge (the first name needs about 378 pt, which leaves
+  the title no room beside it in the 496 pt measure), with four names, the most open
+  first (CR-W14-21 uses the same choices and order for a conversation's override, with "Use Default (…)" above
   them, 3.13.15):
+  - "Everyone in the Conversation, on All Their Devices" (`allDevices`: every device of every member, verified or not;
+    never the default);
   - "Devices Their Owners Verified" (the default, `crossSignedOnly`);
   - "Also People Who Don't Verify" (`crossSignedOrIdentityless`: also every device of people who have not set up
     verification);
   - "Only People I've Verified" (`verifiedUsersOnly`).
 
   Each closed title fits: the pop-up follows 3.24's width rule (its widest fixed item's fitting width, at least
-  240 pt), and the three names need about 231, 226 and 195 pt. The earlier middle name "Also People Without
+  240 pt), and the four names need about 378, 231, 226 and 195 pt. The earlier middle name "Also People Without
   Verification" needed about 242 pt; W14.8's override took the shorter one too (4.4). Help text under the row, which may wrap: "Devices that don't get keys can't read your new messages in
-  encrypted conversations. People who don't verify haven't set up verification at all." The pop-up shows the stored
+  encrypted conversations. People who don't verify haven't set up verification at all."; with the first choice, the
+  line that says its risk instead: "Devices their owners haven't verified can read what you send. Anyone who gets into
+  a person's account can add such a device." The pop-up shows the stored
   policy; choosing issues `setSharingPolicy(.account, …)`. Check: `sharingPolicyPopUpWritesSetSharingPolicy`.
 
 Renders: the pane with and without blocked people, the empty well, the encryption section's five groups (stand-ins in

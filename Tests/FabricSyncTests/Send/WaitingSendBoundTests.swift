@@ -63,9 +63,9 @@ struct WaitingSendBoundTests {
         #expect(after.isHeld)
     }
 
-    /// The app quits 30 minutes after the act and opens again 59 minutes 59 seconds after it, still offline: the act is
-    /// not held yet, and one second later it is. The hour runs from the instant the store kept at the act, not from the
-    /// relaunch.
+    /// The app quits 30 minutes after the act and opens again 59 minutes 59 seconds after it, still offline, in the same
+    /// boot: the act is not held yet, and one second later it is. The wait runs on the machine's continuous clock from the
+    /// act the store marked, through the time the app was closed, not from the relaunch.
     @Test(arguments: HeldAct.allCases)
     func aQuitAndRelaunchKeepTheHour(_ act: HeldAct) async throws {
         // Arrange
@@ -75,12 +75,12 @@ struct WaitingSendBoundTests {
         await harness.time.advance(by: .seconds(1_800))
         try await first.settle()
         await first.stop()
-        let relaunched = ManualTimeSource(macStart: MacClock.reference.advanced(by: .seconds(3_599)))
+        await harness.time.advance(by: .seconds(1_799))
 
         // Act
-        let second = try await PathRun.start(harness, time: relaunched)
+        let second = try await PathRun.start(harness)
         let afterRelaunch = try await harness.intent(submitted.intent)
-        await relaunched.advance(by: .seconds(1))
+        await harness.time.advance(by: .seconds(1))
         try await second.settle()
         let atTheHour = try await harness.intent(submitted.intent)
         await second.stop()
@@ -353,9 +353,8 @@ struct WaitingSendBoundTests {
             room: SendHarness.room, transaction: .generate(), eventType: try EventType("m.reaction"),
             content: ["m.relates_to": ["rel_type": "m.annotation", "key": "👍"]], kind: .reaction, target: .pending(message.transaction))
         let reactionIntent = try await harness.submit(reaction)
-        let relaunched = ManualTimeSource(macStart: MacClock.reference.advanced(by: .seconds(7_200)))
-        let run = try await PathRun.start(harness, time: relaunched, path: .satisfied)
         await harness.time.advance(by: .seconds(7_200))
+        let run = try await PathRun.start(harness, path: .satisfied)
 
         // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: message.transaction))
@@ -515,13 +514,13 @@ struct PathRun {
     /// The server whose held requests `stop()` releases.
     let server: ScriptedSendServer
 
-    /// Starts an engine on `time` (the harness's own clocks by default) with no network path, and returns once it has
-    /// nothing left to do.
+    /// Starts an engine on `time` (the harness's own clocks by default) with no network path, its bounds judged on the
+    /// harness's bound clock, and returns once it has nothing left to do.
     static func start(_ harness: SendHarness, time: ManualTimeSource? = nil, path initial: PathStatus = .unsatisfied) async throws -> PathRun {
         let path = SwitchedPath(initial)
         let engine = IntentEngine(
             writer: harness.writer, readers: harness.readers, feed: harness.feed, kinds: harness.kinds, conditions: path,
-            time: (time ?? harness.time).timeSource, jitter: .none)
+            time: (time ?? harness.time).timeSource, jitter: .none, wallClock: harness.bound.clock)
         _ = try await engine.runUntilQuiescent()
         return PathRun(engine: engine, path: path, server: harness.server)
     }
