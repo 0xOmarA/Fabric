@@ -86,7 +86,7 @@ struct ActivityLinesCompositionTests {
         // Act
         section.perform(.set(.pins, .hide))
         let atOnce = Self.hidden(in: section)
-        await open.scene.settle { Self.refused(in: section) == .pins }
+        await open.scene.settle { Self.refused(in: section) == .pins && Self.hidden(in: section).isEmpty }
         let afterRefusal = Self.hidden(in: section)
         section.perform(.retry(.pins))
         await open.scene.transport.waitForRequests(2, .put, prefix: Self.globalPath)
