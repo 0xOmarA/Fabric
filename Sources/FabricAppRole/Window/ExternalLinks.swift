@@ -61,7 +61,7 @@ package final class SystemLinkOpener: ExternalLinkOpening {
             Log.ui.error("a file could not be opened: its app is not on this Mac")
             return
         }
-        NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
 
     /// Whether Launch Services knows the app.
