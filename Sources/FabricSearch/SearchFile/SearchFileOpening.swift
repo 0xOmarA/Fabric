@@ -4,7 +4,7 @@ package import FabricStore
 internal import Foundation
 internal import os
 
-/// Opening the account's search file when the account opens (DC 2.8, 3.6; search-switch.md 2), before any search
+/// Opening the account's search file when the account opens (DC 2.8, 3.6; search-spec-proposal.md#the-search-engine-contract 2), before any search
 /// answer reads it. Nothing here makes it answer: the switch stays where it is.
 ///
 /// 1. In one store transaction, the file's identity (`SearchFileGenerations`; the first open of an account records a

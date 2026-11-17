@@ -58,12 +58,16 @@ nonisolated package struct UnsignedDevicesOwner: Sendable, Equatable {
     package let name: UserText
     /// How many of their listed devices they have not cross-signed: at least one.
     package let devices: Int
+    /// Those devices, in device ID order (empty where a caller counted them only): what a dismissal of the composer's
+    /// line covers, so it comes back only when a device joins them.
+    package let deviceIDs: [DeviceId]
 
     /// An owner from their parts.
-    package init(user: UserId, name: UserText, devices: Int) {
+    package init(user: UserId, name: UserText, devices: Int, deviceIDs: [DeviceId] = []) {
         self.user = user
         self.name = name
         self.devices = devices
+        self.deviceIDs = deviceIDs
     }
 }
 
@@ -219,7 +223,10 @@ nonisolated package struct ConversationTrustRead: Sendable {
             }
             let devices = try trust.unsignedDevices(of: user, in: snapshot)
             if !devices.isEmpty {
-                unsigned.append(UnsignedDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: devices.count))
+                unsigned.append(
+                    UnsignedDevicesOwner(
+                        user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: devices.count,
+                        deviceIDs: devices.sorted { $0.rawValue < $1.rawValue }))
             }
         }
         return ConversationTrust(changed: changed, unsigned: unsigned, unreadDevices: unread)

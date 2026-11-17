@@ -81,6 +81,9 @@ struct OwnerParts: Sendable {
     /// The account's search file as acquisition opened it (`SearchFileOpening`), nil when it could not be opened: the
     /// search side attaches it on its own connections (`FencedWriter.searchConnection`); no search answer reads it yet.
     let searchFile: SearchFileOpening.Opened?
+    /// Two store readers with the search file attached as `search`, for the search side's pages (one snapshot reads
+    /// the search file and vouches from the store); nil without a search file.
+    let searchReaders: ReaderPool?
 
     /// The language codes of the user's preferred languages, most preferred first, without repeats (`fr-CA` and `fr`
     /// are both `fr`).
@@ -111,6 +114,7 @@ struct OwnerParts: Sendable {
             throw .store(error)
         }
         let searchFile = await Self.openSearchFile(context: context, environment: environment, writer: writer)
+        let searchReaders = Self.searchReaders(of: searchFile, context: context, environment: environment)
         let retired = await Self.retiredStores(of: context, environment: environment)
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: environment.custodian.maintainer)
@@ -196,7 +200,7 @@ struct OwnerParts: Sendable {
             drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), drainRecoveries: RecoveryRequests(), refreshMoments: moments,
             firstSegments: FirstSegmentWatch(feed: feed, moments: moments),
             conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
-            processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads, searchFile: searchFile)
+            processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads, searchFile: searchFile, searchReaders: searchReaders)
     }
 
     /// The user's retired accounts on this Mac, read from the registry before the first transaction (EI 1.11, 1.12): the
@@ -271,6 +275,24 @@ struct OwnerParts: Sendable {
 
     /// The origin of the acquisition's first transaction.
     static let acquisitionJob = JobName("runtime.acquire")
+
+    /// The search side's readers over `opened`: two store readers with the file attached read-only; nil when there is
+    /// no file or the pool cannot open (logged; the account starts without it).
+    static func searchReaders(of opened: SearchFileOpening.Opened?, context: AccountContext, environment: RuntimeEnvironment)
+        -> ReaderPool?
+    {
+        guard let opened else {
+            return nil
+        }
+        do {
+            return try ReaderPool(
+                store: context.store, connections: try ReaderCount(2), profile: context.role.connectionProfile, sealing: context.sealing,
+                census: environment.resources, searchFile: opened.attachment)
+        } catch {
+            Log.ownership.notice("the search file's readers could not be opened: \(cases: error)")
+            return nil
+        }
+    }
 
     /// Opens the account's search file at acquisition (`SearchFileOpening`) when the process's engine switch chose the
     /// search file (`SearchEngineChoice.searchFile`): created at the first launch, found at the next, thrown away and

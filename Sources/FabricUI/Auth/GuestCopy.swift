@@ -99,6 +99,7 @@ nonisolated package enum GuestCopy {
         case .receiptsAndTyping: "Guest accounts never send read receipts or typing notifications."
         case .linkPreviews: "Guest accounts don't show link previews."
         case .invitationPermissions: "Guest accounts can't block invitations."
+        case .chooseActivityLines: "Guest accounts can't choose which activity shows in conversations."
         case .react: "Guest accounts can't react to messages on this server."
         case .poll: "Guest accounts can't create polls on this server."
         case .sticker: "Guest accounts can't send stickers on this server."
