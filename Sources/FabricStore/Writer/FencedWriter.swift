@@ -1,5 +1,5 @@
 package import FabricCore
-internal import FabricSQLite
+package import FabricSQLite
 internal import os
 
 /// The fenced single writer of one account store in one process (backbone 2.3, 3.2).
