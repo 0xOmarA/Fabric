@@ -155,23 +155,23 @@ extension MainWindowController {
     /// "Block example.org?" before the edit queues.
     private func askToBlock(tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminBlockServerQuestion(), detail: L10n.roomAdminServerPatternDetail(), confirmTitle: L10n.roomAdminNext())
-        session.ui.askForText(question, placeholder: L10n.roomAdminServerPlaceholder(), initial: "", on: window) { [weak self] answer in
+        session.ui.askForText(question, placeholder: L10n.roomAdminServerPlaceholder(), initial: "", on: detailsQuestionWindow) { [weak self] answer in
             guard case .confirmed(let text) = answer, let self else {
                 return
             }
             let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let pattern = try? ACLPattern(typed) else {
-                session.ui.inform(L10n.roomAdminNotAPattern(), on: self.window)
+                session.ui.inform(L10n.roomAdminNotAPattern(), on: self.detailsQuestionWindow)
                 return
             }
             guard self.keepsOwnServer(after: .add(.deny, pattern), session: session) else {
-                session.ui.inform(L10n.roomAdminOwnServerShutOut(), on: self.window)
+                session.ui.inform(L10n.roomAdminOwnServerShutOut(), on: self.detailsQuestionWindow)
                 return
             }
             let block = Confirmation(
                 message: L10n.roomAdminBlockQuestion(server: typed), detail: L10n.roomAdminBlockDetail(server: typed), confirmTitle: L10n.roomAdminBlockConfirm(),
                 destructive: true)
-            session.ui.confirm(block, on: self.window) { [weak self] answer in
+            session.ui.confirm(block, on: self.detailsQuestionWindow) { [weak self] answer in
                 guard case .confirmed = answer else {
                     return
                 }
@@ -204,12 +204,12 @@ extension MainWindowController {
     /// Allow a Server…: asks for a name or pattern and adds it to `allow`.
     private func askToAllow(tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminAllowServerQuestion(), detail: L10n.roomAdminServerPatternDetail(), confirmTitle: L10n.roomAdminAllowConfirm())
-        session.ui.askForText(question, placeholder: L10n.roomAdminServerPlaceholder(), initial: "", on: window) { [weak self] answer in
+        session.ui.askForText(question, placeholder: L10n.roomAdminServerPlaceholder(), initial: "", on: detailsQuestionWindow) { [weak self] answer in
             guard case .confirmed(let text) = answer, let self else {
                 return
             }
             guard let pattern = try? ACLPattern(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-                session.ui.inform(L10n.roomAdminNotAPattern(), on: self.window)
+                session.ui.inform(L10n.roomAdminNotAPattern(), on: self.detailsQuestionWindow)
                 return
             }
             self.editACL(.add(.allow, pattern), tab: tab, room: room, session: session)
@@ -223,14 +223,14 @@ extension MainWindowController {
             return
         }
         guard keepsOwnServer(after: .remove(.allow, pattern), session: session) else {
-            session.ui.inform(L10n.roomAdminOwnServerShutOut(), on: window)
+            session.ui.inform(L10n.roomAdminOwnServerShutOut(), on: detailsQuestionWindow)
             return
         }
         let shown = text == "*" ? L10n.roomAdminAllServers() : text
         let question = Confirmation(
             message: L10n.roomAdminStopAllowingQuestion(server: shown), detail: L10n.roomAdminStopAllowingDetail(), confirmTitle: L10n.roomAdminRemove(),
             destructive: true)
-        session.ui.confirm(question, on: window) { [weak self] answer in
+        session.ui.confirm(question, on: detailsQuestionWindow) { [weak self] answer in
             guard case .confirmed = answer else {
                 return
             }
@@ -385,7 +385,7 @@ extension MainWindowController {
         let question = Confirmation(
             message: L10n.roomAdminPolicyRemoveQuestion(server: server.rawValue), detail: L10n.roomAdminPolicyRemoveDetail(), confirmTitle: L10n.roomAdminRemove(),
             destructive: true)
-        session.ui.confirm(question, on: window) { [weak self, weak tab, weak session] answer in
+        session.ui.confirm(question, on: detailsQuestionWindow) { [weak self, weak tab, weak session] answer in
             guard case .confirmed = answer, let self, let tab, let session else {
                 return
             }

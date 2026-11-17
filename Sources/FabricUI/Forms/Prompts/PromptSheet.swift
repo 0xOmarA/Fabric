@@ -126,7 +126,7 @@ package final class PromptSheet: FormSheetController {
         switch kind {
         case .question(let question, let option):
             title = question.title
-            closeLabel = question.cancel
+            closeLabel = FormsCopy.close
             body = detail(question.detail)
             if let option {
                 let box = QuitCheckbox(title: option.title)
@@ -151,7 +151,7 @@ package final class PromptSheet: FormSheetController {
             footer(question)
         case .field(let question):
             title = question.title
-            closeLabel = question.cancel
+            closeLabel = FormsCopy.close
             body = detail(question.detail) + [field].compactMap { $0 }
             if !question.fieldLine.isEmpty {
                 let line = FormKit.label(question.fieldLine, font: FormKit.helpFont, ink: .metaText, lines: 0)
@@ -161,7 +161,7 @@ package final class PromptSheet: FormSheetController {
             footer(question)
         case .fields(let question, let labels, _):
             title = question.title
-            closeLabel = question.cancel
+            closeLabel = FormsCopy.close
             let error = FormKit.label("", font: FormKit.helpFont, ink: .inputError, lines: 0)
             error.isHidden = true
             errorLabel = error
@@ -169,7 +169,7 @@ package final class PromptSheet: FormSheetController {
             footer(question)
         case .chooser(let question):
             title = question.title
-            closeLabel = question.cancel
+            closeLabel = FormsCopy.close
             body = detail(question.detail) + [chooser].compactMap { $0 }
             footer(question)
         case .alert(let alertTitle, let text, let ok, let other):
@@ -192,7 +192,7 @@ package final class PromptSheet: FormSheetController {
             }
         case .control(let question):
             title = question.title
-            closeLabel = question.cancel
+            closeLabel = FormsCopy.close
             body = detail(question.detail) + [control].compactMap { $0 }
             footer(question)
         case .message(let message, let ok):

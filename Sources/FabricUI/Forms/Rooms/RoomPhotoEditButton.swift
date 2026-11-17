@@ -9,6 +9,13 @@ package final class RoomPhotoEditButton: FormButton {
     /// What Choose Photo… does; no action is offered while it is nil.
     package var choosePhoto: (@MainActor () -> Void)?
 
+    /// The button's cell answers for it: an outside Accessibility client (VoiceOver, an automation) reaches a button's
+    /// cell, not the button, so the actions have to be the cell's (`RoomPhotoEditCell`).
+    override package class var cellClass: AnyClass? {
+        get { RoomPhotoEditCell.self }
+        set {}
+    }
+
     /// The small outlined Edit of the sheet, 22 pt high.
     package static func make() -> RoomPhotoEditButton {
         let button = RoomPhotoEditButton(title: FormsCopy.edit, style: .smallOutlined)
@@ -21,7 +28,8 @@ package final class RoomPhotoEditButton: FormButton {
         return button
     }
 
-    /// Choose Photo…, named as the menu names it.
+    /// Choose Photo…, named as the menu names it: what the cell gives an outside client, and the button to one in
+    /// process.
     override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         guard choosePhoto != nil else {
             return nil
@@ -35,5 +43,14 @@ package final class RoomPhotoEditButton: FormButton {
                 return true
             }
         ]
+    }
+}
+
+/// The cell of the room photo's Edit: the element an outside Accessibility client reaches for the button, so it answers
+/// the button's custom actions through the getter, the way `ProfilePhotoButton` answers its own.
+package final class RoomPhotoEditCell: NSButtonCell {
+    /// The button's actions.
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        (controlView as? RoomPhotoEditButton)?.accessibilityCustomActions()
     }
 }

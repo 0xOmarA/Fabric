@@ -45,7 +45,7 @@ extension MainWindowController {
             message: L10n.roomUpgradeQuestion(), detail: L10n.roomUpgradeDetail(version: target.rawValue), confirmTitle: L10n.roomUpgradeConfirm(),
             destructive: true)
         let upgrader = session.surface.admin.upgrader
-        session.ui.confirm(question, on: window) { [weak self, weak session] answer in
+        session.ui.confirm(question, on: detailsQuestionWindow) { [weak self, weak session] answer in
             guard case .confirmed = answer, let self, let session else {
                 return
             }
@@ -59,9 +59,9 @@ extension MainWindowController {
                     self.closeDetails()
                     session.open(successor, origin: .keyboard)
                 case .refused:
-                    ui.inform(L10n.roomAdminRefused(), on: self.window)
+                    ui.inform(L10n.roomAdminRefused(), on: self.detailsQuestionWindow)
                 case .failed(let failure):
-                    ui.inform(RoomAdminCopy.failure(failure), on: self.window)
+                    ui.inform(RoomAdminCopy.failure(failure), on: self.detailsQuestionWindow)
                 }
             }
         }
