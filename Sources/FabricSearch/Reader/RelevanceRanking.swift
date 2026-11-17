@@ -85,7 +85,7 @@ package struct RelevanceRanking: Sendable {
         self.rankedAt = rankedAt
         ceiling = plan.qualityCeiling + (plan.textRequirements > 1 ? Self.adjacent : 0)
             + (use.usedConversations.isEmpty ? 0 : Self.usedConversation) + (use.people.isEmpty ? 0 : Self.knownPerson)
-            + Self.marked + Self.own
+            + Self.marked
     }
 
     /// R10's score of `row`.

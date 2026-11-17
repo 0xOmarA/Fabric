@@ -27,7 +27,7 @@ final class ReaderEngineFile: SearchMatchStore {
 
     /// Writes every message of `corpus` that has text, as the writer would: its record, its tokens and its field
     /// tokens (conversation, sender, kinds, thread).
-    func fill(_ corpus: Corpus, directory: CorpusDirectory) throws {
+    func fill(_ corpus: Corpus) throws {
         let analyzer = YardstickAnalyzer()
         var ties: [Int64: Int64] = [:]
         try connection.execute("BEGIN")
