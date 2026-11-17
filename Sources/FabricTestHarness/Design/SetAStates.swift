@@ -51,7 +51,7 @@ package enum SetAStates {
         ]),
         StateTableKeys(section: "3.8.5", states: [
             "loading-a-cold-room", "empty-conversation", "offline", "encrypted", "not-encrypted", "unverified-sender", "identity-changed",
-            "verification-request", "not-delivered", "opening-a-linked-message-a-search-result-or-a", "linked-message-cannot-be-shown",
+            "verification-request", "not-delivered", "opening-a-linked-message-a-search-result-or-a", "linked-message-cannot-be-shown", "messages-beyond-the-window",
             "editing", "thread-open", "preview-held-conversation", "increase-contrast", "reduce-transparency", "inactive-window",
             "text-at-the-largest-steps",
         ]),

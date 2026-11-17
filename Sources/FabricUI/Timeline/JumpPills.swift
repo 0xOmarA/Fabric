@@ -76,7 +76,7 @@ nonisolated package struct JumpPillTracker: Equatable {
         switch item.content {
         case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice:
             TimelineRowHeader.header(of: item.content)?.authorship == .others
-        case .call, .stateChange, .verificationRequest, .redacted, .unsupported, .collapsedRun, .gap, .boundary, .daySeparator, .readMarker, .outgoing:
+        case .call, .stateChange, .verificationRequest, .redacted, .unsupported, .collapsedRun, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .outgoing:
             false
         }
     }

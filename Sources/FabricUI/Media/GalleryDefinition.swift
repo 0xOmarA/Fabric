@@ -73,7 +73,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
                 case .redacted(let header):
                     redacted.insert(header.event)
                 case .media, .message, .location, .call, .verificationRequest, .poll, .stateChange, .collapsedRun, .awaitingDecryption,
-                    .undecryptable, .unsupported, .gap, .boundary, .daySeparator, .readMarker, .outgoing, .fromUnverifiedDevice:
+                    .undecryptable, .unsupported, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .outgoing, .fromUnverifiedDevice:
                     continue
                 }
             }

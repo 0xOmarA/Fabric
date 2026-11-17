@@ -39,6 +39,8 @@ nonisolated package enum TimelineText {
         case .unsupported: L10n.timelineUnsupported()
         case .fromUnverifiedDevice(let header): L10n.timelineFromUnverifiedDevice(name: sender(header.senderLabel))
         case .gap(let gap): gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        case .windowEdge(.older): L10n.timelineOlderMessages()
+        case .windowEdge(.newer): L10n.timelineNewerMessages()
         case .boundary(.roomStart): L10n.timelineRoomStart()
         case .boundary(.visibilityLimit): L10n.timelineHistoryHidden()
         case .daySeparator(let separator): DayDividerLabel.text(of: separator, today: context.today, locale: context.locale)

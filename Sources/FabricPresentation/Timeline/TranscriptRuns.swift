@@ -126,7 +126,7 @@ nonisolated private struct RunMember {
             sender = header.authorship == .own ? .own : .user(header.sender)
             timestamp = header.timestamp
             startsRun = Self.drawsShield(header.authenticity) || item.content.reply != .none || Self.drawsBadge(item.content)
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .gap, .boundary, .daySeparator, .readMarker:
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
             return nil
         }
     }

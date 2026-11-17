@@ -203,7 +203,7 @@ nonisolated package enum ThreadCardRows {
     /// Whether `item` is a row the card leaves out before the first reply: a gap or a day separator.
     private static func leadsTheReplies(_ item: TimelineItem) -> Bool {
         switch item.content {
-        case .gap, .daySeparator: true
+        case .gap, .daySeparator, .windowEdge: true
         default: false
         }
     }

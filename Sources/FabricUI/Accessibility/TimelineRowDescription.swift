@@ -534,7 +534,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             }
             let upload = uploadCancellable(echo)
             return (echo.body == nil ? [] : [.copy]) + (upload ? [.cancelUpload] : []) + (!upload && waitingDeletable(echo) ? [.deleteUnsent] : [])
-        case .collapsedRun, .boundary, .daySeparator, .readMarker:
+        case .collapsedRun, .boundary, .daySeparator, .readMarker, .windowEdge:
+            // A window edge's one action is its button, which assistive tools reach by its title.
             return []
         }
     }

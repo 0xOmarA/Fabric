@@ -56,7 +56,7 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
         case .fromUnverifiedDevice(let header):
             let sender = TimelineText.sender(header.senderLabel)
             self.init(sender: sender, quote: L10n.actionsQuoteUnverified(name: sender))
-        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
             return nil
         }
     }
