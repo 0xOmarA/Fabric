@@ -1505,7 +1505,11 @@ contradict owner decision 17's answer A. So:
   authenticates on its own. So the app anchors each account's grant set: before it writes grant rows it stores the MAC
   of the account's new set as `next` in the anchor item, then writes the rows, then promotes `next` to `current`. The
   agent computes the MAC of the rows it reads, per account, under the same key. A crash between the steps leaves the
-  set equal to `next` or `current`, both accepted.
+  set equal to `next` or `current`, both accepted. A crash after the rows and before the promotion leaves `next` as the
+  only MAC the rows match, so the app finishes that promotion before anything stages over it: at every launch and at
+  the start of each write, every account whose rows match its `next` has it promoted (or its entry removed when it has
+  no row) (`AccessGrantWriter.repairAnchor`, C-18). A registry with no grant row reads no anchor for it. Checks:
+  `GrantAnchorTests/aPromotionLeftUndoneIsFinishedAtLaunch`, `aWriteKilledAfterAnUndonePromotionKeepsTheRowsAnchored`.
 - **When the anchor does not authenticate.** Every grant of the module is refused (a `fault`, `client_not_approved` for
   every client, and "Approvals need review" in Settings) until the user reviews them in the app, which rewrites and
   re-anchors, in each of these cases: an account's grant rows match neither its `current` nor its `next`; the anchor

@@ -870,6 +870,11 @@ package final class AppComposition {
             registry: registry, anchor: KeychainGrantAnchorWriter(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
             sealing: CustodianAccessSealing(custodian: process.environment.custodian), signals: process.signals)
         do {
+            try await writer.repairAnchor()
+        } catch {
+            Log.launch.error("an interrupted program approval could not be finished: \(cases: error)")
+        }
+        do {
             let rewritten = try await writer.resealFirstForm()
             if rewritten > 0 {
                 Log.launch.notice("\(rewritten, privacy: .public) program approval(s) rewritten in this build's form, every ask on")
