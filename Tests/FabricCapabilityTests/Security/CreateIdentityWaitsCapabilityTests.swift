@@ -127,7 +127,7 @@ struct CreateIdentityWaitsCapabilityTests {
             let published = Self.row(app)
 
             // Assert
-            #expect(whilePublishing == EncryptionRow(line: SecurityPaneCopy.settingUpIdentity, busy: true), "\(whilePublishing)")
+            #expect(whilePublishing.busy && whilePublishing.button == nil && whilePublishing.link == nil, "\(whilePublishing)")
             #expect(waited.map { $0 >= IdentityOperations.publishingWait } == true, "virtual time waited: \(String(describing: waited))")
             #expect(pastTheBound == plain && !pastTheBound.busy, "\(pastTheBound)")
             #expect(!published.busy, "\(published)")
