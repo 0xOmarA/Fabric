@@ -55,6 +55,12 @@ package enum KeyRequestStore {
             AskingEnd.end, Parameters(session.rawValue, requestID), effect: try waitingRows(of: session, in: txn))
     }
 
+    /// Whether a message waiting on `session` is in a conversation on screen (its `undecryptable.priority` is focused,
+    /// `RedecryptPriority.focused`): its request goes out at once, without the wait for the key to arrive by itself.
+    static func shown(_ session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        try txn.query(ShownProbe.probe, session.rawValue).first != nil
+    }
+
     /// Whether `event`'s key is being asked for now (the snapshot's view).
     package static func asking(for event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         guard let request = try snapshot.query(AskingQuery.byEvent, event).first, let intent = request.intent else {
@@ -334,6 +340,23 @@ private enum RequestStateUpdate: StoreStatement {
         WHERE session_id = ?2
         """
     }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Whether a message waiting on a session is in a conversation on screen.
+private enum ShownProbe: StoreQuery {
+    /// The probe.
+    case probe
+
+    /// The session.
+    typealias Bindings = String
+    /// One when one is.
+    typealias Row = Int64
+
+    /// The SQL: priority 1 is `RedecryptPriority.focused`.
+    var sql: StaticString { "SELECT 1 FROM undecryptable WHERE session_id = ? AND priority = 1 LIMIT 1" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
