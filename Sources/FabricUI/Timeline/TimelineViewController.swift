@@ -522,7 +522,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
-        let restyled = restyledVisibleRows(model: model) + arrivingShownRows(of: target, width: width, model: model)
+        // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
+        // their heights, and a height read before it is measured would be measured now, on the main actor.
+        let arriving = missing.isEmpty ? arrivingShownRows(of: target, width: width, model: model) : []
+        let restyled = restyledVisibleRows(model: model) + arriving
         guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {

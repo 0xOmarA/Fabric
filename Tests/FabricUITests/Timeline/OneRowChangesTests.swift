@@ -103,6 +103,7 @@ struct OneRowChangesTests {
         let above = rig.window.timeline.table.rect(ofRow: index).maxY <= viewport.minY
 
         // Act
+        rig.checksSendRow = false
         try await rig.store.sync([Change.deletion.event(on: rig.event, in: SendKeepsRowsTests.room)])
         var offTheirRows: [String] = []
         let moment = await rig.drive(

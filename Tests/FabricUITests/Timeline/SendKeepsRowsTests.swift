@@ -145,6 +145,9 @@ final class SendRig {
     /// The name dumped frames start with, and how many were dumped.
     var dumpPrefix = "send"
     private var dumped = 0
+    /// Whether each frame checks the send's own row (one row, one view, its text): off for a moment that changes it on
+    /// purpose (its deletion makes it the removal line, a cell of another kind with no text).
+    var checksSendRow = true
     /// Rows besides the send's that a moment is about (a message arriving from someone else).
     var alsoExempt: Set<TimelineRowID> = []
     /// The view of the send's row since it appeared.
@@ -264,7 +267,7 @@ final class SendRig {
             frames += 1
             let after = probe.shot()
             var found = probe.changes(from: before, to: after, exempt: exempt)
-            found += sendRowProblems()
+            found += checksSendRow ? sendRowProblems() : []
             if let watched, let index = window.timeline.displayed.firstIndex(where: { $0.shownEvent == watched }) {
                 let view = window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
                 report(view?.textView.text != nil)
