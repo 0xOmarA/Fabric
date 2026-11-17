@@ -79,6 +79,12 @@ nonisolated package enum SourceContent: Sendable {
 
 /// One event as the builder needs it.
 nonisolated package struct SourceEvent: Sendable {
+    /// The name of its row: the transaction this device sent it under, so the row of a message on its way and the row
+    /// of the message sent are one row whose name never changes (DC 12.6), else its event ID.
+    package var rowName: TimelineItemID {
+        sentAs.map(TimelineItemID.outgoing) ?? .event(id)
+    }
+
     /// The event ID.
     package let id: EventId
     /// The sender.
@@ -124,6 +130,10 @@ nonisolated package struct SourceEvent: Sendable {
     /// A reaction, edit or deletion of it held for want of a connection (DESIGN 3.12.3): a timeline page sets it from the
     /// room's queue in the page's snapshot; a quoted event or a thread-list root has none.
     package var heldRelation: HeldRelationMark = .none
+    /// The transaction this device sent it under (`SentTransactions`), read for a row's own event: its row keeps the
+    /// name its echo had (`rowName`). Nil for another sender's event, an own event sent from another device, and a
+    /// quoted event.
+    package var sentAs: TransactionId? = nil
     /// Whether a thread may start from it: its cleartext `m.relates_to` has no `rel_type` (`threading.md` 14 to 18).
     package let rooting: ThreadRooting
     /// The repliers the replies bar shows when it roots a thread (DESIGN.md C53); a quoted event reads none.
@@ -304,7 +314,7 @@ nonisolated struct TimelineSnapshot {
         rows.reserveCapacity(windowRows.count)
         for row in windowRows {
             let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, clear: clear, in: snapshot)
-            rows.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: Self.marking(content, with: marks)))
+            rows.append(SourceRow(id: Self.name(of: row.id, showing: content), cursor: .main(row.cursor), content: Self.marking(content, with: marks)))
         }
         let readPosition: ReadMarkerSource =
             switch try ReadMarkerLine.position(room: roomNid, account: account, in: snapshot) {
@@ -351,7 +361,7 @@ nonisolated struct TimelineSnapshot {
                 let event = try SourceEventReader(room: parameters.room, own: own, clear: clear, names: names)
                     .read(columns.event, nid: columns.nid, highlights: highlights, in: snapshot)
                 names = event.names
-                rows.append(SourceRow(id: .event(columns.id), cursor: .thread(row.order), content: Self.marking(.event(event.event), with: marks)))
+                rows.append(SourceRow(id: event.event.rowName, cursor: .thread(row.order), content: Self.marking(.event(event.event), with: marks)))
             }
         }
         let serverNotices: ServerNoticeRoom =
@@ -405,6 +415,15 @@ nonisolated struct TimelineSnapshot {
         return try SourceEventReader(room: room, own: own, clear: clear, names: names)
             .read(row.columns(of: root), nid: loaded.nid, highlights: highlights, in: snapshot)
             .event
+    }
+
+    /// The name of the window row `id` holding `content`: an own event sent from this device takes its transaction's
+    /// name (`SourceEvent.rowName`), every other row keeps the window's.
+    private static func name(of id: TimelineItemID, showing content: SourceContent) -> TimelineItemID {
+        guard case .event(let event) = content else {
+            return id
+        }
+        return event.rowName
     }
 
     /// `content` with what `marks` says of its event: its pending redaction and whether it is pinned.
@@ -633,6 +652,9 @@ nonisolated struct SourceEventReader {
             rooting: Self.rooting(of: columns), repliers: repliers,
             keywords: highlight == .highlighted ? depth.keywords : .none,
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
+        if depth.isRow, columns.sender == own.user {
+            event.sentAs = try SentTransactions.transaction(of: nid, in: snapshot)
+        }
         if rowRelations, !event.reactions.isEmpty {
             event.reactors = try ReactorsRead.reactors(of: nid.value, except: own.user, in: room, names: &names, snapshot: snapshot)
         }

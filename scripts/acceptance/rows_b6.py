@@ -183,7 +183,7 @@ def thread_send(app: kit.App) -> Optional[Dict[str, Any]]:
     card = thread_card(app)
     if not card:
         return None
-    return next((n for n in app.tree() if n["role"] == "AXButton" and n.get("description") == "Send"
+    return next((n for n in app.tree() if n["role"] == "AXButton" and kit.named(n, "Send")
                  and n["path"].startswith(card["path"] + "/")), None)
 
 

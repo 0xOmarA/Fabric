@@ -44,6 +44,32 @@ extension PaginationController: PaginationRequesting {
 nonisolated package protocol EchoSource: Sendable {
     /// The outgoing items of `room`, in display order.
     func echoes(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem]
+
+    /// The events the store placed `transactions` of `room` as, read at one store version: an item that left the
+    /// outgoing rows because its event came back (`OutgoingReconciliation`) is placed; one deleted unsent is not.
+    func placed(_ transactions: Set<TransactionId>, in room: RoomId) async throws(StoreFailure) -> PlacedSends
+}
+
+extension EchoSource {
+    /// A source that never says a send was placed: every item that leaves it leaves its row at once.
+    package func placed(_ transactions: Set<TransactionId>, in room: RoomId) async throws(StoreFailure) -> PlacedSends {
+        PlacedSends(events: [:], version: nil)
+    }
+}
+
+/// The events a timeline's vanished sends were placed as, and the store version they were read at; nil for a source
+/// that reads no store.
+nonisolated package struct PlacedSends: Sendable, Equatable {
+    /// The event of each placed transaction.
+    package let events: [TransactionId: EventId]
+    /// The version they were read at.
+    package let version: StoreVersion?
+
+    /// Sends placed as `events`, read at `version`.
+    package init(events: [TransactionId: EventId], version: StoreVersion?) {
+        self.events = events
+        self.version = version
+    }
 }
 
 /// The account's outgoing repository serves timelines.
@@ -51,6 +77,12 @@ extension OutgoingRepository: EchoSource {
     /// Every outgoing item of `room`.
     nonisolated package func echoes(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
         try await items(in: room)
+    }
+
+    /// The events the store placed `transactions` as.
+    nonisolated package func placed(_ transactions: Set<TransactionId>, in room: RoomId) async throws(StoreFailure) -> PlacedSends {
+        let read = try await placedEvents(of: transactions)
+        return PlacedSends(events: read.value, version: read.version)
     }
 }
 

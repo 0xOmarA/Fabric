@@ -44,7 +44,12 @@ package actor NotificationPermissionCheck: NotificationPermissionChecking {
     /// Asks for alerts alone, as a suite bundle's presenter would (`NotificationSounds.silent`): macOS shows its prompt
     /// while the status is `notDetermined` and answers at once otherwise. Returns whether it was granted.
     package func request() async -> AuthorizationRequestOutcome {
-        await CenterPermission(center).ask(for: NotificationSounds.silent.authorizationOptions)
+        let permission = CenterPermission(center)
+        return await ExternalWait.wait(on: "notify.center.permissionRequest") { (resumer: TrackedResumer<AuthorizationRequestOutcome, Never>) in
+            permission.ask(for: NotificationSounds.silent.authorizationOptions) { outcome in
+                resumer.resume(returning: outcome)
+            }
+        }
     }
 
     /// The report name of an authorization status.

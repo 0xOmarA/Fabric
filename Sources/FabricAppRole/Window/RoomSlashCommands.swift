@@ -98,10 +98,11 @@ nonisolated package struct RoomSlashCommands: Sendable {
 
     /// `/ban @user reason`, `/kick @user reason` and `/unban @user reason`: `sync.membership` on the room's lane, with the
     /// reason when one was typed, unless the room's rules already refuse it (`RoomModeration`, the W2.6 repair).
-    package func moderate(_ member: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId) async throws(ModerationFailure) {
+    @discardableResult
+    package func moderate(_ member: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId) async throws(ModerationFailure) -> CommandReceipt {
         let typed = reason.revealForDisplay().trimmingCharacters(in: .whitespacesAndNewlines)
         let stated: StatedReason = typed.isEmpty ? .none : .stated(typed)
-        try await RoomModeration(user: user, commands: commands, readers: readers).moderate(member, moderation, reason: stated, in: room)
+        return try await RoomModeration(user: user, commands: commands, readers: readers).moderate(member, moderation, reason: stated, in: room)
     }
 }
 

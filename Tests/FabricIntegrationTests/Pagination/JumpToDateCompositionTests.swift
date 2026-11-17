@@ -126,7 +126,7 @@ private enum DayRoom {
 
     /// The events of the model's rows, in order.
     static func events(of model: TimelineModel) -> [EventId] {
-        model.rows.compactMap { row -> EventId? in if case .item(.event(let event)) = row.id { event } else { nil } }
+        model.rows.compactMap(\.shownEvent)
     }
 
     /// Whether a jump has its answer.

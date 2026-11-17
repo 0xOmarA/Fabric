@@ -67,7 +67,8 @@ struct MentionsViewCapabilityTests {
     /// messages; then, in an encrypted Secret where Alice's own push rule highlights everything, a message Bob encrypted
     /// before this Mac existed. Opening the Mentions tab asks the server's notifications list for its newest 20, which
     /// land newest first; scrolling to the end loads the other three below them, and the next end the server's last,
-    /// empty page, after which the end line says there is nothing older. Listing them sends no receipt, read marker or
+    /// empty page, after which the end line says older encrypted messages are still to be read here: the Secret holds a
+    /// message this Mac cannot decrypt, and a mention inside one is never on the server's list. Listing them sends no receipt, read marker or
     /// typing notice and leaves the server's highlight counts as they were. The thread reply's row opens its thread at the
     /// root; the Secret's row, which this Mac cannot decrypt, says what its row in the conversation says.
     @Test(arguments: HomeserverKind.allCases) func olderMentionsLoadFromTheServerAPageAtATimeAtTheListsEnd(on server: HomeserverKind) async throws {
@@ -134,7 +135,7 @@ struct MentionsViewCapabilityTests {
             #expect(olderAfterFirst != OlderMentions.none && olderAfterFirst != .unsupported)
             #expect(asksAfterFirst == 1)
             #expect(shown == expected)
-            #expect(line == "No older mentions.")
+            #expect(line == "Older encrypted messages are checked for mentions once this Mac can read them.")
             #expect(sent.isEmpty, "sent while listing: \(sent.map(\.path))")
             #expect(highlightsAfter == highlightsBefore)
             #expect(reachedThreadRow && reachedSealedRow)
@@ -143,7 +144,7 @@ struct MentionsViewCapabilityTests {
                 return
             }
             #expect(reason == shownReason)
-            #expect(sealedWords.body == UndecryptableText.sentence(of: shownReason, remedies: window.timeline.undecryptableRemedies))
+            #expect(sealedWords.body == UndecryptableText.line(of: shownReason))
         }
     }
 

@@ -23,6 +23,8 @@ package final class TimelineTableView: NSTableView {
     package private(set) var pointer = PointerPress.idle
     /// Called each time the table has tiled its rows (a height or the width changed, rows came or went).
     package var onTile: () -> Void = {}
+    /// Told once when row views keep leaving their rows with no update (`rowViewsKeepLeaving`).
+    package var onRowViewsKeepLeaving: () -> Void = {}
 
     /// A configured, empty table.
     package init() {
@@ -130,9 +132,17 @@ package final class TimelineTableView: NSTableView {
         return message.menu(for: event)
     }
 
+    /// The height of the rows: the last one's bottom. AppKit makes the table itself at least as tall as its clip view,
+    /// so a list shorter than its pane is as tall as its rows only here (`TimelineClipView` keeps those rows at the
+    /// pane's bottom edge).
+    package var rowsHeight: CGFloat {
+        numberOfRows > 0 ? rect(ofRow: numberOfRows - 1).maxY : 0
+    }
+
     /// Lets what floats over the rows follow them once they are tiled.
     package override func tile() {
         super.tile()
+        (enclosingScrollView?.contentView as? TimelineClipView)?.followRows()
         onTile()
     }
 
@@ -152,7 +162,7 @@ package final class TimelineTableView: NSTableView {
         updateDepth = max(updateDepth - 1, 0)
         if updateDepth == 0 {
             settleRowRectangles()
-            placeRowViews()
+            placeRowViews(afterUpdate: true)
         }
     }
 
@@ -167,6 +177,7 @@ package final class TimelineTableView: NSTableView {
     /// Lays the rows out, then puts every row view on its row.
     package override func layout() {
         super.layout()
+        (enclosingScrollView?.contentView as? TimelineClipView)?.followRows()
         placeRowViews()
     }
 
@@ -189,7 +200,11 @@ package final class TimelineTableView: NSTableView {
     /// was opened again. A row view is always exactly its row's rectangle here, so one found off it after the update
     /// is put back; the moves are counted and logged with no content. Nothing is placed during an update, where the
     /// rectangles are not final.
-    package func placeRowViews() {
+    ///
+    /// A put-back right after an update is expected in normal use: it repairs AppKit's placement of that update, once.
+    /// One on a pass with no update before it means the views left their rows again on their own; when that happens on
+    /// `restlessPassesBeforeAlarm` passes in a row the table says so once in the log (`rowViewsKeepLeaving`).
+    package func placeRowViews(afterUpdate: Bool = false) {
         guard updateDepth == 0 else {
             return
         }
@@ -201,12 +216,30 @@ package final class TimelineTableView: NSTableView {
                 moved += 1
             }
         }
+        if afterUpdate || moved == 0 {
+            restlessPasses = 0
+        } else {
+            restlessPasses += 1
+            if restlessPasses >= Self.restlessPassesBeforeAlarm, !rowViewsKeepLeaving {
+                rowViewsKeepLeaving = true
+                onRowViewsKeepLeaving()
+                Log.ui.notice("the timeline's row views keep leaving their rows with no update; they are put back each time")
+            }
+        }
         guard moved > 0 else {
             return
         }
         rowViewsPutBack += moved
         Log.ui.notice("the timeline put \(moved, privacy: .public) row views back on their rows")
     }
+
+    /// The passes in a row, each without an update before it, that found row views off their rows before the table says
+    /// so in the log.
+    package static let restlessPassesBeforeAlarm = 5
+    /// Passes in a row with no update before them that found row views off their rows.
+    private var restlessPasses = 0
+    /// Whether row views kept leaving their rows with no update (said once in the log; tests and diagnostics).
+    package private(set) var rowViewsKeepLeaving = false
 
     /// Records keyboard focus arriving.
     package override func becomeFirstResponder() -> Bool {

@@ -462,7 +462,7 @@ def close_settings(t: Row, app: kit.App) -> None:
         return
     inner = inside(app.tree(), window)
     button = next((n for n in inner if n["subrole"] == "AXCloseButton"), None) or \
-        next((n for n in inner if n["role"] == "AXButton" and n.get("description") == "Close"
+        next((n for n in inner if n["role"] == "AXButton" and kit.named(n, "Close")
               and n["path"].count("/") <= 2), None)
     if button is None:
         raise Fail("the Settings window has no close button through Accessibility")

@@ -317,7 +317,7 @@ struct PollCardTests {
         #expect(hiddenDrawing.pollFaces.isEmpty)
         #expect(TimelinePeoplePhotos.photos(of: open) == [picture])
         #expect(TimelinePeoplePhotos.photos(of: hidden).isEmpty)
-        #expect(shown == ["@v1:example.org", "@v2:example.org", "@v3:example.org", "@v1:example.org"].map { AvatarContent.defaultAvatar(userID: $0) })
+        #expect(shown == [voters[0], voters[1], voters[2], voters[0]].map { AvatarContent.defaultAvatar(userID: $0) })
         let lowestFace = row.shownPollFaces.compactMap { row.subviews.firstIndex(of: $0) }.min() ?? -1
         let highestButton = row.pollOptionButtons.compactMap { row.subviews.firstIndex(of: $0) }.max() ?? Int.max
         #expect(row.pollOptionButtons.count == 4)

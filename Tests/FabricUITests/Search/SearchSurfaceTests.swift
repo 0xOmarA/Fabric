@@ -104,16 +104,19 @@ struct SearchSurfaceTests {
         #expect(cleared.1 == "Search all of \u{2068}example.org\u{2069}")
     }
 
-    /// The trailing label sits on the field's trailing side, just before the clear button: at the right end of a
-    /// left-to-right field, and at the left end, right of the clear button, in a field whose cell mirrors for a
-    /// right-to-left language (its clear button at the left end, its text from the right), so the query never runs
-    /// under it (W13.2's Arabic S4 drew "glass" over "example.org" while the label kept the right end).
+    /// The trailing label of a field scoped by Find in Conversation sits on the field's trailing side, just before the
+    /// clear button: at the right end of a left-to-right field, and at the left end, right of the clear button, in a field
+    /// whose cell mirrors for a right-to-left language (its clear button at the left end, its text from the right), so the
+    /// query never runs under it (W13.2's Arabic S4 drew "glass" over the label while it kept the right end).
     @Test func scopeLabelSitsBeforeTheClearButtonInEitherDirection() {
         // Arrange
         let (leftToRight, first) = Self.field()
         let (rightToLeft, second) = Self.field(cell: ClearAtLeftSearchFieldCell(textCell: ""))
         leftToRight.name(server: "example.org", user: nil)
         rightToLeft.name(server: "example.org", user: nil)
+        let name = SearchScopeName(name: "design-review", glyph: .number)
+        leftToRight.scope(to: Self.room, name: name)
+        rightToLeft.scope(to: Self.room, name: name)
 
         // Act
         Self.type("glass", into: leftToRight)
@@ -130,6 +133,23 @@ struct SearchSurfaceTests {
         #expect(label.1.minX == 26, "\(label.1)")
         #expect(label.1.minX >= clear.maxX, "\(label.1) \(clear)")
         #expect(label.1.maxX < 325 / 2, "\(label.1)")
+    }
+
+    /// A query of the whole account draws no label beside it: Slack's field holds the query and the clear button only,
+    /// and the server's name is never painted there (the lead saw "example.org" at the field's right end). Fails if the
+    /// label shows, or names the server, while the field is not scoped.
+    @Test func unscopedQueryDrawsNoServerName() {
+        // Arrange
+        let (controller, window) = Self.field()
+        controller.name(server: "example.org", user: nil)
+
+        // Act
+        Self.type("glass", into: controller)
+        let label = (controller.scopeLabel.isHidden, controller.scopeLabel.stringValue)
+        window.close()
+
+        // Assert
+        #expect(label.0, "the field drew \"\(label.1)\" beside the query")
     }
 
     /// The text of `string` with each attachment written as "[lock]".

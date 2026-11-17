@@ -13,18 +13,33 @@ internal import os
 /// FabricSync declares the job's participant protocol, which this target cannot import (DC 1.3), so the runtime's
 /// participant calls these two functions.
 ///
+/// An evicted message that was searchable leaves its `search_kept` row in the same chunk (DC 3.6 "search_kept"), so
+/// the store keeps vouching for it after its event row is gone; a forgotten room's messages leave none.
+///
 /// ```swift
-/// try SearchEviction.eventsDeleted(events, room: room, roomNid: nid, in: &txn)
+/// try SearchEviction.eventsDeleted(events, room: room, roomNid: nid, cause: .evicted, in: &txn)
 /// ```
 package enum SearchEviction {
-    /// Removes the deleted events' rows and updates the room's coverage.
-    package static func eventsDeleted(_ events: [EventNid], room: RoomId, roomNid: RoomNid, in txn: inout WriteTransaction)
-        throws(StoreFailure)
-    {
+    /// Removes the deleted events' rows and updates the room's coverage; an evicted event with an indexed document
+    /// gets its `search_kept` row at the document's content version. Runs after the chunk deleted the events' own
+    /// rows and before their interned numbers are released, so each event's ID is still readable.
+    package static func eventsDeleted(
+        _ events: [EventNid], room: RoomId, roomNid: RoomNid, cause: SearchDeletionCause, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         let deletion = DeletedEvents(room: room, roomNid: roomNid, events: events)
         var standings: [EventNid: StoredStanding] = [:]
         for event in deletion.events {
             standings[event] = try StoredStanding.read(event, in: txn)
+        }
+        if case .evicted = cause {
+            for event in deletion.events {
+                guard case .document(let document, hasText: true) = standings[event],
+                    case .interned(let id) = try txn.identifier(of: event)
+                else {
+                    continue
+                }
+                try SearchKeptRows.keep(id, room: roomNid, version: document.version, in: &txn)
+            }
         }
         let deltas: [RoomNid: CoverageCounts]
         do throws(StoreFailure) {
@@ -65,6 +80,15 @@ package enum SearchEviction {
         }
         return deltas
     }
+}
+
+/// Why a compaction chunk deleted events, as search sees it.
+package enum SearchDeletionCause: Sendable, Equatable {
+    /// Store budget eviction: the server still holds the events; a searchable one keeps its `search_kept` row.
+    case evicted
+    /// The person forgot the room: nothing of it stays searchable, and its `search_kept` rows go too
+    /// (`SearchKeptRows.deleteRows(of:limit:in:)`, from the forgotten-rooms phase).
+    case roomForgotten
 }
 
 /// The events one chunk deleted, in one room.

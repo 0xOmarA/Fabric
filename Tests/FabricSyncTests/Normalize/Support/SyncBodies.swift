@@ -65,10 +65,11 @@ enum SyncBodies {
         ["timeline": ["events": .array(timeline), "limited": false]]
     }
 
-    /// A whole response; `toDeviceSection`, when given, replaces the `to_device` object built from `toDevice`.
+    /// A whole response; `toDeviceSection`, when given, replaces the `to_device` object built from `toDevice`, and
+    /// `headSections` follow `account_data`.
     static func response(
         rooms: [RoomEntry], toDevice: [JSONValue] = [], toDeviceSection: JSONValue? = nil, accountData: [JSONValue] = [], roomsFirst: Bool = false,
-        nextBatch: String = "s2"
+        nextBatch: String = "s2", headSections: [JSONObject.Member] = []
     ) -> [UInt8] {
         var groups: [String: [JSONObject.Member]] = [:]
         var order: [String] = []
@@ -83,7 +84,7 @@ enum SyncBodies {
             JSONObject.Member(key: "next_batch", value: .string(nextBatch)),
             JSONObject.Member(key: "to_device", value: toDeviceSection ?? ["events": .array(toDevice)]),
             JSONObject.Member(key: "account_data", value: ["events": .array(accountData)]),
-        ]
+        ] + headSections
         let roomsMember = JSONObject.Member(key: "rooms", value: roomsValue)
         return JSONValue.object(JSONObject(members: roomsFirst ? [roomsMember] + head : head + [roomsMember])).encoded()
     }

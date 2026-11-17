@@ -18,6 +18,9 @@ nonisolated package struct LinkPreviewCard {
     package let summary: String?
     /// The page's image, decoded, when it loaded.
     package let image: LinkPreviewCardImage?
+    /// Where the server stored the page's image and its declared size, while the card shows it: what the media viewer
+    /// fetches when the image is clicked (DESIGN.md C71).
+    package let picture: PreviewImage?
 
     /// The card of `preview` with `image`, its decoded `og:image` if any.
     package init(_ preview: LinkPreview, image: CGImage?) {
@@ -26,6 +29,7 @@ nonisolated package struct LinkPreviewCard {
         title = preview.title.map(Self.oneLine)
         summary = preview.summary.map(Self.oneLine)
         self.image = image.map { LinkPreviewCardImage(image: $0, declared: preview.image?.size ?? .absent) }
+        picture = image == nil ? nil : preview.image
     }
 
     /// The name of the site: the page's own, else the host of its URL, else the URL.

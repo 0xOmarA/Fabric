@@ -53,7 +53,7 @@ package final class TimelinePeoplePhotos {
     /// What an avatar of `user` shows among the decoded `photos`: their picture `uri` at `pixels`, else the default avatar.
     package static func content(of uri: MxcUri?, user: String, pixels: Int = rowPixels, in photos: [PersonPhoto: CGImage]) -> AvatarContent {
         guard let uri, let image = photos[PersonPhoto(uri: uri, pixels: pixels)] else {
-            return .defaultAvatar(userID: user)
+            return (try? UserId(user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown
         }
         return .photo(image)
     }
