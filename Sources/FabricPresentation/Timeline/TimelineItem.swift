@@ -34,7 +34,7 @@ nonisolated extension TimelineItem {
         switch id {
         case .item(.event(let event)): event
         case .item(.outgoing): TimelineBuilder.header(of: content)?.event
-        case .item, .daySeparator, .readMarker, .collapsed: nil
+        case .item, .daySeparator, .readMarker, .collapsed, .windowEdge: nil
         }
     }
 
