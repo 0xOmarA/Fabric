@@ -94,16 +94,20 @@ struct SlackTranscriptTests {
     }
 
     /// A system row is Slack's quiet 36 pt row with its sentence on a baseline 8 pt into a 20 pt line; a removed message
-    /// is the tombstone, the trash tile at the avatar's place and Slack's "This message was deleted." on the name row's
-    /// baseline in the body's size, alone: no name and no time (`states/076`, `messages/020`).
+    /// is the tombstone, the trash tile at the avatar's place and Slack's "This message was deleted." beside it in the
+    /// body's size, its capitals centred on the tile's height (not on the name row's line, at the tile's top: the owner's
+    /// report), alone: no name and no time (`states/076`, `messages/020`); the thread card draws it the same way.
     @Test func systemRowsAndTheTombstoneAreSlacks() throws {
         // Arrange
         let header = try Self.header("$gone")
         let removed = TimelineItem(id: .item(.event(header.event)), content: .redacted(header))
+        let cardContext = TimelineRowContext(
+            backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"), thread: .thread(root: header.event))
 
         // Act
         let height = TimelineRowMetrics.height(of: removed, textHeight: 0, textWidth: 600)
         let drawing = TimelineRowLines.drawing(for: removed, width: Self.width, height: height, context: TranscriptRowTests.context(), reveal: .resting)
+        let inCard = TimelineRowLines.drawing(for: removed, width: Self.width, height: height, context: cardContext, reveal: .resting)
 
         // Assert
         #expect(TimelineRowMetrics.compactHeight == 36)
@@ -114,7 +118,12 @@ struct SlackTranscriptTests {
         #expect(sentence.style == .tombstone && sentence.frame.minX == 64)
         #expect(sentence.text == "This message was deleted.")
         #expect(drawing.lines.map(\.text) == ["This message was deleted."])
-        #expect(abs(sentence.frame.minY + RowLineStyle.tombstone.font.ascender - 20.8) < 0.2)
+        let font = RowLineStyle.tombstone.font
+        let capitalsMiddle = sentence.frame.minY + font.ascender - font.capHeight / 2
+        #expect(abs(capitalsMiddle - tile.frame.midY) < 0.25, "capitals' middle \(capitalsMiddle), tile's middle \(tile.frame.midY)")
+        let cardTile = try #require(inCard.marks.first)
+        let cardSentence = try #require(inCard.lines.first)
+        #expect(cardTile.frame == tile.frame && cardSentence.frame == sentence.frame)
     }
 
     /// The root of the thread open beside the conversation takes Slack's highlight across the row with no bar, a root that

@@ -127,7 +127,7 @@ struct RowInteractionKindsTests {
     }
 
     /// A removed message that roots a thread keeps its replies bar in the conversation (the way into its replies), under
-    /// its sentence on the name row's line as Slack's tombstone keeps it, and its divider as the thread card's root.
+    /// its 36 pt tile as Slack's tombstone keeps it (`messages/020`), and its divider as the thread card's root.
     @Test func removedThreadRootKeepsItsRepliesBar() throws {
         // Arrange
         let handler = SilentRowHandler()
@@ -147,9 +147,9 @@ struct RowInteractionKindsTests {
         #expect(row.accessibilityChildren()?.contains { $0 is RepliesBarView } == true)
         #expect(
             TimelineRowMetrics.height(of: removed, textHeight: 0, textWidth: textWidth)
-                == TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + RowInteractionsLayout.repliesAbove + RowInteractionsLayout.repliesHeight
+                == TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide + RowInteractionsLayout.repliesAbove + RowInteractionsLayout.repliesHeight
                 + TimelineRowMetrics.runBottom)
-        #expect(row.repliesBar.frame.minY == TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + RowInteractionsLayout.repliesAbove)
+        #expect(row.repliesBar.frame.minY == TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide + RowInteractionsLayout.repliesAbove)
         #expect(!cardRow.repliesBar.isHidden)
         #expect(cardRow.repliesBar.style == .divider)
     }

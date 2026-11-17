@@ -5069,10 +5069,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Strings: "Alice named the conversation "Climbing"", "Bob left the
   conversation".
 - Removal: Slack's tombstone (`states/076`, `messages/020`), "This message
-  was deleted." beside the trash tile, with no name and no time, whoever
-  redacted it. The removed message leaves no row of its own. When it
-  was a thread root, the removal row takes its place and keeps the replies
-  bar [C53] under it, so the thread stays reachable (`messages/022`).
+  was deleted." beside the trash tile, its capitals centred on the tile's
+  height, with no name and no time, whoever redacted it. The removed message
+  leaves no row of its own. When it was a thread root, the removal row takes
+  its place and keeps the replies bar [C53] under the tile, at the
+  sentence's leading edge, so the thread stays reachable (`messages/022`).
 - A collapsed run is Slack's quiet row in words (`messages/013`, `034`):
   one sentence per kind of change in the order the kinds first happen,
   each naming one person, two, or the first and how many others ("Ava Chen
