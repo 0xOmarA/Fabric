@@ -2861,6 +2861,8 @@
 
 /* The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings. */
 "bannerShowRecoveryKey" = "Show Recovery Key…";
+/* The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make. */
+"signInMayHaveFinished" = "Fabric couldn't tell whether the sign-in finished. Sign in again.";
 /* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
 "bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
 
@@ -5756,6 +5758,9 @@
 
 /* The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does. */
 "actionOpenLink" = "Open Link";
+
+/* A link preview card's VoiceOver action that opens the page's picture in the media viewer. */
+"actionOpenPicture" = "Open Picture";
 
 /* The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard. */
 "actionCopyLinkAddress" = "Copy Link Address";

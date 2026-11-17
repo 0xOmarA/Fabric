@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricJSON
 import FabricNet
 import FabricTestHarness
 import FabricTestTime
@@ -83,6 +84,92 @@ struct DeviceGrantPollIntegrationTests {
             #expect(session.userId.rawValue == ada.userID(on: server))
             #expect(owner == DeviceOwner(user: ada.userID(on: server), device: session.deviceId.rawValue))
         }
+    }
+
+    /// The person approves, and the poll that carries tuwunel's tokens has its answer dropped after tuwunel issued them
+    /// (lead's decision on sign-in-finish-is-single-use, 2): the grant polls on, and the next answer decides. tuwunel
+    /// answering the spent code with a refusal ends the grant as the uncertain end, never as an expired code; the next
+    /// grant, on the same executor, names the same device, is approved and signs in. tuwunel answering with the tokens
+    /// again signs the first grant in. Either way tuwunel lists exactly one device for the person: the one the grants
+    /// named.
+    @Test func aPollWhoseTokensWereLostLeavesOneDevice() async throws {
+        let google = try await StandInIdentityProvider.shared()
+        let configuration = try await google.configuration(providers: [.google], password: .notOffered, oauth: .brokered)
+        try await LoginEnvironment.with(configuration: configuration) { env in
+            // Arrange
+            let local = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
+            let ada = StandInAccount.named("grant-lost-\(local)")
+            try await google.addAccount(ada, to: .google)
+            let metadata = try await env.oauthMetadata()
+            let pauses = ManualTimeSource()
+            let devices = HeldSignInDevices()
+            let flows = SignInFlows(
+                sender: env.coordinator, authenticator: env.browser, channel: .tests, estimate: ServerClockEstimate(time: pauses.timeSource),
+                time: pauses.timeSource, jitter: .none, devices: devices)
+            let presenter = PromptRecorder()
+
+            // Act
+            let first = try await Self.grant(flows, metadata: metadata, env: env, pauses: pauses, presenter: presenter, approving: ada, droppingTokens: true)
+            let kept = devices.device(on: env.homeserver)
+            let session: SignedInSession
+            switch first {
+            case .success(let signedIn):
+                session = signedIn
+            case .failure(let failure):
+                #expect(failure == .finishUncertain)
+                session = try await Self.grant(
+                    flows, metadata: metadata, env: env, pauses: pauses, presenter: presenter, approving: ada, droppingTokens: false
+                ).get()
+            }
+            let listed = try await HarnessHTTP(baseURL: env.server.serverURL).send(
+                RawAdminRequest(method: .get, path: "/_matrix/client/v3/devices"), bearer: session.tokens.access.revealForAuthorizationHeader()
+            ).requiring(status: 200..<300, path: "devices").document().root.member("devices").elements().map { try $0.decode(String.self, at: "device_id") }
+
+            // Assert
+            #expect(session.deviceId == kept)
+            #expect(listed == [session.deviceId.rawValue])
+            #expect(devices.device(on: env.homeserver) == nil)
+        }
+    }
+
+    /// Runs one device grant on `flows`: the first poll before the approval, the person approving in the stand-in browser
+    /// as `account` before the second, whose answer the proxy drops after tuwunel answered when `droppingTokens`; at most
+    /// four polls on tuwunel's interval, after which a grant still polling is cancelled. Its end.
+    private static func grant(
+        _ flows: SignInFlows, metadata: AuthServerMetadata, env: LoginEnvironment, pauses: ManualTimeSource, presenter: PromptRecorder,
+        approving account: StandInAccount, droppingTokens: Bool
+    ) async throws -> Result<SignedInSession, OAuthFailure> {
+        let shown = presenter.prompts.count
+        let grant = Task { () async -> Result<SignedInSession, OAuthFailure> in
+            do throws(OAuthFailure) {
+                return .success(try await flows.signInWithDeviceGrant(metadata: metadata, on: env.homeserver, presenter: presenter))
+            } catch {
+                return .failure(error)
+            }
+        }
+        let driver = Task { () async throws -> Void in
+            for step in 0..<4 {
+                guard await pauses.continuous.sleepers(atLeast: 1) == .reached, let next = pauses.continuous.nextDeadline else {
+                    return
+                }
+                if step == 1 {
+                    let prompt = try #require(presenter.prompts.dropFirst(shown).first?.verificationURIComplete.flatMap(URL.init(string:)))
+                    presenter.note(try await StandInBrowser().run(prompt, choosing: .account(account)))
+                    if droppingTokens {
+                        _ = try await env.proxy.addRule(ProxyMatch(method: .post, path: "^/_tuwunel/oidc/token$"), .dropAfterForward, times: 1)
+                    }
+                }
+                await pauses.advance(by: next.after)
+            }
+            if await pauses.continuous.sleepers(atLeast: 1) == .reached {
+                Issue.record("the grant polled again after the four polls expected")
+                grant.cancel()
+            }
+        }
+        let result = await grant.value
+        driver.cancel()
+        try? await driver.value
+        return result
     }
 }
 

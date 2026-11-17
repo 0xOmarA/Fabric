@@ -314,7 +314,7 @@ struct MatchPlanTests {
         let live = try Self.searchFile(named: "live", rows: [edited] + Self.rows.filter { $0.0 != 1 } + [redacted])
         try live.execute("INSERT INTO search_text(search_text, rank) VALUES ('merge', 2)")
         try Self.delete(1, on: live)
-        try Self.write(1, Self.rows[0].1, Self.roomA, on: live)
+        try Self.write(1, checked(0, of: Self.rows, "the fixture's rows").1, Self.roomA, on: live)
         try Self.delete(12, on: live)
         try live.execute("INSERT INTO search_text(search_text, rank) VALUES ('merge', 2)")
         let moved = try Self.searchFile(named: "moved", rows: Self.rows.reversed())

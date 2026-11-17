@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricUI
 import Testing
+import FabricTestScratchTesting
 
 /// The Members tab's table (DESIGN.md 3.13.5) as the pointer and the scroll drive it: the hover follows the pointer over
 /// member rows, and a paged list asks for its next page once a row near its end appears.
@@ -107,7 +108,7 @@ struct DetailsMembersViewTests {
         // Act
         view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 3, of: view, in: window))
         let overMember = view.hoveredRow
-        let cell = view.table.view(atColumn: 0, row: 3, makeIfNecessary: false)
+        let cell = view.table.view(atColumn: 0, row: try checkedRow(3, of: view.table.numberOfRows, "the member table"), makeIfNecessary: false)
         cell?.layoutSubtreeIfNeeded()
         let more = cell?.subviews.compactMap { $0 as? DetailsPillButton }.first
         view.mouseMoved(with: try Self.pointer(.mouseMoved, overRow: 1, of: view, in: window))
@@ -118,7 +119,7 @@ struct DetailsMembersViewTests {
         view.updateTrackingAreas()
 
         // Assert
-        #expect(view.rows[1] == .header(.joined, count: 5))
+        #expect(try checked(1, of: view.rows, "the member list's rows") == .header(.joined, count: 5))
         #expect(overMember == 3)
         #expect(more?.isHidden == false)
         #expect(overHeader == nil)
@@ -180,7 +181,7 @@ struct DetailsMembersViewTests {
 
         // Act
         _ = Self.shown(view, height: 300)
-        let cell = try #require(view.table.view(atColumn: 0, row: 0, makeIfNecessary: false))
+        let cell = try #require(view.table.view(atColumn: 0, row: try checkedRow(0, of: view.table.numberOfRows, "the member table"), makeIfNecessary: false))
         cell.layoutSubtreeIfNeeded()
         let shown = cell.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden && !$0.stringValue.isEmpty }
         let name = try #require(shown.first { $0.attributedStringValue.string.hasPrefix("Ava") })
