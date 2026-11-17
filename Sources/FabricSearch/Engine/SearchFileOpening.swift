@@ -25,7 +25,7 @@ internal import os
 /// ```
 package enum SearchFileOpening {
     /// What opening did.
-    package enum Outcome: Sendable, Equatable {
+    package enum Outcome: Sendable, Hashable {
         /// The file was there and is the account's.
         case opened
         /// There was no file; one was created.
@@ -35,10 +35,11 @@ package enum SearchFileOpening {
     }
 
     /// Why a file was thrown away.
-    package enum Reason: Sendable, Equatable {
+    package enum Reason: Sendable, Hashable {
         /// No recorded key opens it.
         case unknownKey
-        /// Its pages failed to authenticate (8202) or SQLite found it corrupt.
+        /// Its pages failed to authenticate (8202), SQLite found it corrupt, or it is not in the sealed layout (a creation
+        /// a crash cut short).
         case damaged
         /// Its `user_version` is not this build's.
         case otherVersion(Int64)
@@ -116,7 +117,7 @@ package enum SearchFileOpening {
         let connection: SQLiteConnection
         do {
             connection = try connect(attachment)
-        } catch .io(code: 8202), .corrupt {
+        } catch .io(code: 8202), .corrupt, .constraint {
             return .failure(SearchFileRefusal(reason: .damaged))
         }
         defer { connection.close() }
@@ -209,6 +210,14 @@ struct SearchFileKeys: Sendable {
 
     /// The page key of `identity`.
     static func key(of identity: SearchFileIdentity, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PageKey {
+        try SearchFileGenerations.pageKey(of: identity, in: txn)
+    }
+}
+
+extension SearchFileGenerations {
+    /// The page key of the file `identity`, derived inside the store (DC 2.8.3): what a key change builds its next file
+    /// under, and what the opening attaches each candidate with.
+    package static func pageKey(of identity: SearchFileIdentity, in txn: borrowing WriteTransaction) throws(StoreFailure) -> PageKey {
         guard let key = PageKey(try txn.derivedKey(.searchPages(generation: identity.generation, salt: identity.salt))) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a search page key could not be derived"))
         }
