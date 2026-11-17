@@ -50,7 +50,8 @@ internal import Synchronization
 
     /// Registers `file` as sealed under `key` before its first open; `sealedBefore` is the count of writes already
     /// sealed under this key, as the owner stored it, and `budget` the thresholds of DC 2.8.4. Registering it again
-    /// with the same key keeps the registration and its work. Refuses a path that is a link, not a regular file, has
+    /// with the same key keeps the registration and its work, and raises its total to `sealedBefore` when that is
+    /// higher; no registration ever lowers it. Refuses a path that is a link, not a regular file, has
     /// another link, or is the same file as a registered store file (DC 2.8.6, finding 1).
     package static func register(
         file: URL, key: PageKey, sealedBefore: UInt64, budget: SealedWriteBudget = .standard
@@ -251,7 +252,12 @@ private final class SealedRegistry: Sendable {
             case (.clear, .clear):
                 return nil
             case (.sealed(let existing), .sealed(let new)):
-                return existing.key.sameKey(as: new.key) ? nil : .registeredDifferently(path: path)
+                guard existing.key.sameKey(as: new.key) else {
+                    return .registeredDifferently(path: path)
+                }
+                // The same key again: the registration and its work stay, and a higher stored count takes effect.
+                existing.raiseCount(to: new.total)
+                return nil
             case (.clear, .sealed), (.sealed, .clear):
                 return .registeredDifferently(path: path)
             }
