@@ -6026,15 +6026,22 @@ of the message's More actions menu [C65].
   thread card and the composers; ⌘R inside the card replies within the
   thread.
 - Threads list: the Threads tab of the channel header [C35] replaces the
-  message list with the room's threads, most recently active first
-  (`threads_list.yaml`, ES), in rows of 64 pt: a 6 pt `accent` unread dot in
-  the leading margin, the root sender's 36 pt avatar, the name in 14 pt Bold
-  and the root's time in 12 pt `metaText`, the root's first line in 14/20
-  (one line), then "5 replies · Last reply 2 hours ago" in 12 pt `metaText`
-  with the count in Bold `link`. Unread rows draw the name and first line in
-  Bold. A row opens the thread card. Loading: [C38]'s skeleton rows after
-  150 ms. Empty: [C38]'s text-only state, "No Threads" over "Replies in
-  threads appear here."
+  message list with the room's threads as Slack's Threads view shows them
+  (`threads/028`, `031`, `032`), most recently active first
+  (`threads_list.yaml`, ES): one card per thread, a rounded `resultCard`
+  with its 1 pt `resultCardEdge` and radius 8, 16 pt from the tab's edges
+  and 16 pt apart, as [C64]'s message cards lie on the conversation card.
+  A card holds the root and the thread's newest reply as the conversation's
+  own rows [C40] (avatar, name, time, the whole message with its media and
+  reactions, drawn by the same row view and text layout), and, when the
+  thread has replies the card does not show, "Show N more replies" in 13 pt
+  `link` between them (`threads/032`). A reply arriving moves its card to the
+  top while every row on screen keeps its view and its place; the table is
+  updated by a diff of its rows, never reloaded. The arrow keys move over
+  the rows and open nothing; "Show N more replies" and a row's replies bar
+  open the thread card. Nothing in the tab marks a thread read. Loading:
+  [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
+  Threads" over "Replies in threads appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths
   for each entry point; `threadReplyKeepsTheCardOpen`; focus return;
   `threadHeaderLinesUpWithTheChannelHeader` (78 pt, hard edge);
