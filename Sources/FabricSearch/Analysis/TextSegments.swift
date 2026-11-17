@@ -132,7 +132,9 @@ struct TextSegments {
             }
             if end < text.endIndex, let afterLastSpace {
                 end = afterLastSpace
+                count = text[start..<end].count
             }
+            work.countSplitterCall(characters: count)
             split(start..<end, of: text, with: tokenizer, into: &pieces, work: &work)
             start = end
         }
@@ -236,9 +238,22 @@ struct TextSegments {
 struct AnalysisWork {
     /// The steps so far.
     private(set) var steps = 0
+    /// The calls to the system's word splitter.
+    private(set) var splitterCalls = 0
+    /// The characters handed to the system's word splitter, over every call.
+    private(set) var splitterCharacters = 0
+    /// The most characters handed to the system's word splitter in one call.
+    private(set) var longestSplitterStretch = 0
 
     /// Counts `steps` more.
     mutating func count(_ steps: Int) {
         self.steps += steps
+    }
+
+    /// Counts one call to the system's word splitter with `characters` characters.
+    mutating func countSplitterCall(characters: Int) {
+        splitterCalls += 1
+        splitterCharacters += characters
+        longestSplitterStretch = max(longestSplitterStretch, characters)
     }
 }

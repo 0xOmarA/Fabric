@@ -101,8 +101,11 @@ struct AnalyzerPropertyTests {
     /// letter, zero-width joiners between emoji, one very long word, alternating scripts, emoji sequences, text with no
     /// break opportunity (word joiners between letters), Thai with no spaces, camelCase, joined parts, Korean, Chinese.
     /// For every shape: the work stays within a bound linear in the analysed length (counted in the analyser's own
-    /// steps, never by a clock), the tokens stay within `AnalysisLimits`, and the analyser says it cut the text. Fails
-    /// on any step that grows faster than the text, or on a token or token count past its limit.
+    /// steps, never by a clock); the system's word splitter, whose own cost grows faster than its input on a long
+    /// unbroken stretch, is handed each analysed character once, in calls of at most `TextSegments.splitterStretch`
+    /// characters; the tokens stay within `AnalysisLimits`, and the analyser says it cut the text. Fails on any step
+    /// that grows faster than the text, on a splitter call past its stretch or a character handed over twice, or on a
+    /// token or token count past its limit.
     @Test func hostileTextStaysWithinLinearWorkAndTheLimits() {
         // Arrange
         let size = 1 << 20
@@ -126,12 +129,15 @@ struct AnalyzerPropertyTests {
         let results = shapes.map { name, text in
             var work = AnalysisWork()
             let document = analyzer.analyzed(text, work: &work)
-            return (name, min(text.utf8.count, AnalysisLimits.textBytes), work.steps, document)
+            return (name, min(text.utf8.count, AnalysisLimits.textBytes), work, document)
         }
 
         // Assert
-        for (name, analysedBytes, steps, document) in results {
-            #expect(steps <= 4 * analysedBytes + 1_000, "\(name): \(steps) steps for \(analysedBytes) bytes")
+        for (name, analysedBytes, work, document) in results {
+            #expect(work.steps <= 4 * analysedBytes + 1_000, "\(name): \(work.steps) steps for \(analysedBytes) bytes")
+            #expect(work.longestSplitterStretch <= TextSegments.splitterStretch, "\(name): \(work.longestSplitterStretch)")
+            #expect(work.splitterCharacters <= analysedBytes, "\(name): \(work.splitterCharacters) characters handed over")
+            #expect(work.splitterCalls >= analysedBytes / (4 * TextSegments.splitterStretch), "\(name): \(work.splitterCalls) calls")
             #expect(document.tokens.count <= AnalysisLimits.tokens, "\(name)")
             #expect(document.tokens.allSatisfy { $0.text.utf8.count <= AnalysisLimits.tokenBytes }, "\(name)")
             #expect(document.tokens.allSatisfy { $0.position < Int32(AnalysisLimits.positions) }, "\(name)")
