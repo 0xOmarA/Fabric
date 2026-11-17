@@ -349,7 +349,7 @@ package final class MessageMenuReceipts {
     /// The stored event whose readers the Seen by row lists: any message the store holds, the account's own or anyone
     /// else's; nil for a message on its way, which nobody can have read, and for rows that are not messages.
     package static func seenEvent(of item: TimelineItem) -> EventId? {
-        guard isMessage(item.content), case .item(.event(let event)) = item.id else {
+        guard isMessage(item.content), let event = item.shownEvent else {
             return nil
         }
         return event

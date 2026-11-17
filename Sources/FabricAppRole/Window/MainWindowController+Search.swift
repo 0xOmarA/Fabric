@@ -474,7 +474,7 @@ extension MainWindowController {
         let start = middle >= 0 ? middle : rows.count - 1
         let order = (0..<rows.count).sorted { abs($0 - start) < abs($1 - start) }
         for index in order {
-            if case .item(.event(let event)) = rows[index].id {
+            if let event = rows[index].shownEvent {
                 return .around(event)
             }
         }
