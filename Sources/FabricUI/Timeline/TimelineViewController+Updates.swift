@@ -62,6 +62,7 @@ extension TimelineViewController {
         }
         heights = nextHeights
         heightsWidth = .width(width)
+        laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
         rowContext = context
         revision &+= 1
@@ -200,6 +201,7 @@ extension TimelineViewController {
             heights[item.id] = height(of: item, width: width, key: model.key)
         }
         heightsWidth = .width(width)
+        laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
         reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
@@ -208,40 +210,94 @@ extension TimelineViewController {
         rowHeightsChanged()
     }
 
-    /// The width changed: during a live resize the visible rows are measured now, on the main actor; otherwise, and
-    /// at the end of the resize, every row is measured off-main and applied in one anchored update.
+    /// The width changed: during a live resize every row on screen is laid out at the column's width in this frame, on
+    /// the main actor, and drawn again in an anchored update, so the row being read keeps its top (the list its end) at
+    /// every frame. Outside a live resize, and at its end, every row is measured off-main and applied in one anchored
+    /// update. Measuring the height alone left each row drawing the lines of the width the resize started from, its
+    /// reactions placed for the new height: they lay over the words or apart from them, and the words ran past the
+    /// column, until the resize ended (the owner's report of 2026-11-17).
+    ///
+    /// The rows are laid out to a fixed point: a pass lays out the rows on screen not laid out at this width yet, the
+    /// place is restored, and the next pass takes the rows the restored place brought on screen (widening at the list's
+    /// end shrinks the rows on screen and shows older rows above them), until a pass finds none. It ends: every pass
+    /// lays out at least one row no pass laid out at this width, and a row once laid out at the width is not taken
+    /// again, so there are at most as many passes as rows (`displayed.count`), and in practice as many as the rows the
+    /// pane can show one after another (tests count the passes against the rows on screen). What one call lays out is
+    /// the rows on screen at the start of one of its passes, each once (`statistics.widthRowsLaidOut`): not the rows on
+    /// screen before and after it, since a row a pass reveals at the top can be pushed off again by the row under it
+    /// growing in the next pass. Each row is typeset once per width: a width the row was typeset at earlier in the resize
+    /// is taken from the cache, and a call at a width already laid out (a frame that changed only the height, a second
+    /// layout pass) does nothing.
     func widthMayHaveChanged() {
+        statistics.widthPasses = 0
+        statistics.widthRowsLaidOut = 0
         guard let model, let width = layoutWidth, heightsWidth != .width(width), !displayed.isEmpty else {
             return
         }
-        guard view.inLiveResize else {
+        guard isInLiveResize else {
             requestFrame()
             return
         }
-        let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+        layOutRowsOnScreen(at: width, model: model)
+    }
+
+    /// Whether the conversation is being resized live: its view says so (a split view's divider dragged), or its root
+    /// view was told a live resize started (the window's edge dragged; `TimelineContainerView.liveResizing`).
+    var isInLiveResize: Bool {
+        view.inLiveResize || (view as? TimelineContainerView)?.liveResizing == true
+    }
+
+    /// Lays out the rows on screen at `width` to a fixed point, each in an anchored pass (`widthMayHaveChanged`).
+    func layOutRowsOnScreen(at width: LayoutWidth, model: TimelineModel) {
+        var passes = 0
+        var laidOut = 0
+        while passes <= displayed.count {
+            let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+            let rows = IndexSet((visible.lowerBound..<visible.upperBound).filter { displayed.indices.contains($0) && laidOutAt[displayed[$0].id] != width })
+            guard !rows.isEmpty else {
+                break
+            }
+            passes += 1
+            laidOut += rows.count
+            keepingReadingPlace(of: model) {
+                let changed = typesetNow(rows, width: width, model: model)
+                table.noteHeightOfRows(withIndexesChanged: changed)
+                reconfigure(rows: changed)
+            }
+        }
+        statistics.widthPasses = passes
+        statistics.widthRowsLaidOut = laidOut
+        if passes > 0 {
+            rowHeightsChanged()
+        }
+    }
+
+    /// Lays `rows` out at `width` now (typeset, or taken from the typesetter's cache at that width) and records their
+    /// heights and the width; the rows whose height follows the width.
+    private func typesetNow(_ rows: IndexSet, width: LayoutWidth, model: TimelineModel) -> IndexSet {
         var changed = IndexSet()
-        for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) && inlineEdit?.item != displayed[index].id {
+        for index in rows where displayed.indices.contains(index) {
             let item = displayed[index]
+            laidOutAt[item.id] = width
+            guard inlineEdit?.item != item.id else {
+                continue
+            }
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
                 // A picture or a video without text follows the column too (its tile is fitted to it), so its recorded
                 // height follows the width as the tile it draws does.
                 if Self.followsWidthWithoutText(item) {
                     heights[item.id] = height(of: item, width: width, key: model.key)
                     changed.insert(index)
-                    if let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let configuration = configuration(at: index) {
-                        view.configure(configuration)
-                    }
                 }
                 continue
             }
-            let text = environment.textLayout.measureNow(row, in: model.key)
+            let text = environment.textLayout.prepareNow(row, in: model.key)
             heights[item.id] = TimelineRowMetrics.height(
                 of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale,
                 previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
             changed.insert(index)
         }
-        table.noteHeightOfRows(withIndexesChanged: changed)
-        rowHeightsChanged()
+        return changed
     }
 
     /// Whether `item`'s row has no text to measure and still changes height with the column: a picture or a video, whose

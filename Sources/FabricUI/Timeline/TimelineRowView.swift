@@ -574,6 +574,7 @@ package final class TimelineRowView: NSTableRowView {
     /// Shows `configuration`, replacing whatever the row showed.
     package func configure(_ configuration: TimelineRowConfiguration) {
         configurationCount &+= 1
+        let sameRow = self.configuration?.item == configuration.item
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
@@ -582,7 +583,13 @@ package final class TimelineRowView: NSTableRowView {
         messageText.keywords = Self.keywords(in: configuration.item)
         // A room change's sentence is grey, as Slack's (`messages/034`); so is an echo's pending text (3.12.1).
         messageText.textRole = kind == .roomChange || Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
-        messageText.show(configuration.prepared)
+        // The same row, unchanged, laid out again (a resize) keeps the text view's selection and pictures; another row,
+        // or a changed one, starts afresh.
+        if sameRow {
+            messageText.reflow(configuration.prepared)
+        } else {
+            messageText.show(configuration.prepared)
+        }
         if case .media(let box) = kind {
             media.isHidden = false
             media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
