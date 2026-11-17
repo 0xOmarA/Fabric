@@ -188,7 +188,7 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         let hits = slice.map { index, message in
             MessageSearchHit(
                 event: message.event, room: message.room, roomName: UserText(rooms.first { $0.id == message.room }?.name ?? ""),
-                threadRoot: message.thread, text: UserText(message.text), matches: StandInMatching.ranges(message.text, request.query),
+                threadRoot: message.thread, sender: message.sender, at: message.at, text: UserText(message.text), matches: StandInMatching.ranges(message.text, request.query),
                 via: [], position: SearchPagePosition(score: nil, key: Self.key(index)))
         }
         return MessageSearchPage(

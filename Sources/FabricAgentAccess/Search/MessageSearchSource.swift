@@ -148,6 +148,10 @@ package struct MessageSearchHit: Sendable, Hashable {
     package let roomName: UserText
     /// The thread it belongs to.
     package let threadRoot: EventId?
+    /// Who sent it.
+    package let sender: UserId
+    /// When it was sent, in milliseconds since 1970 (the document key's time).
+    package let at: Int64
     /// The text the index matched (`SearchRecord.text`).
     package let text: UserText
     /// The matched stretches of `text`, UTF-16 offsets, in text order.
@@ -159,13 +163,15 @@ package struct MessageSearchHit: Sendable, Hashable {
 
     /// A hit from its parts.
     package init(
-        event: EventId, room: RoomId, roomName: UserText, threadRoot: EventId?, text: UserText, matches: [Range<Int>], via: [ServerName],
-        position: SearchPagePosition
+        event: EventId, room: RoomId, roomName: UserText, threadRoot: EventId?, sender: UserId, at: Int64, text: UserText, matches: [Range<Int>],
+        via: [ServerName], position: SearchPagePosition
     ) {
         self.event = event
         self.room = room
         self.roomName = roomName
         self.threadRoot = threadRoot
+        self.sender = sender
+        self.at = at
         self.text = text
         self.matches = matches
         self.via = via

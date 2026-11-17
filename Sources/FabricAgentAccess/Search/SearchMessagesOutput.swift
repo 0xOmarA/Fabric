@@ -251,6 +251,15 @@ struct CoverageValue: ToolOutput, Hashable {
         Field("ranked_among_newest", \.rankedAmongNewest, doc: "When present, results were ranked among only this many of the newest matches."))
 }
 
+extension CoverageValue {
+    /// The same coverage with the page's ranking bound.
+    func ranked(amongNewest bound: Int64?) -> CoverageValue {
+        CoverageValue(
+            complete: complete, conversationsSearched: conversationsSearched, incomplete: incomplete, incompleteCount: incompleteCount,
+            excludedEncryptedConversations: excludedEncryptedConversations, server: server, rankedAmongNewest: bound)
+    }
+}
+
 /// One conversation that was not completely searched.
 struct IncompleteConversation: ToolOutput, Hashable {
     /// The conversation.
