@@ -1327,7 +1327,10 @@ package final class TimelineModel: Observable {
             return echo
         }
         let current = Set(records.map(\.transaction))
-        let vanished = (recordedEchoes + placedEchoes.map(\.echo)).filter { !current.contains($0.transaction) }
+        // `recordedEchoes` already lists the placed echoes kept by the read before: each send once, or a placed send
+        // would be kept twice and listed twice until the window shows its event.
+        var listed = Set<TransactionId>()
+        let vanished = (recordedEchoes + placedEchoes.map(\.echo)).filter { !current.contains($0.transaction) && listed.insert($0.transaction).inserted }
         let placed: PlacedSends
         do throws(StoreFailure) {
             placed = vanished.isEmpty ? PlacedSends(events: [:], version: nil) : try await echoSource.placed(Set(vanished.map(\.transaction)), in: room)
