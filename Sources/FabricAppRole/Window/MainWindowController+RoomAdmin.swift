@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import FabricProtocol
 internal import FabricStore
 internal import FabricStrings
@@ -255,17 +255,28 @@ extension MainWindowController {
             let admin = session.surface.admin.roomSettings
             let known = addresses.main == alias || addresses.alternatives.contains(alias)
             self.settle(tab: tab, room: room, session: session) {
-                if !known {
-                    guard case .queued(let change) = await admin.publish(alias, in: room) else {
-                        return .failed(.storage)
-                    }
-                    guard case .accepted = await admin.follow(change) else {
-                        return .failed(.storage)
-                    }
-                }
-                return await admin.editAddresses(main ? .setMain(alias) : .addAlternative(alias), in: room)
+                await Self.publishThenSet(alias, main: main, known: known, in: room, admin: admin)
             }
         }
+    }
+
+    /// Publishes `alias` in the directory when the room does not have it yet (`known` false), then makes it the main
+    /// address (`main`) or an alternative. A publication the server refuses or that fails answers with its own refusal
+    /// or failure, so a taken address reads "That address is already taken." and an invalid one "That address is not
+    /// valid.", never "Fabric could not save this on your Mac" (second audit S9).
+    package static func publishThenSet(_ alias: RoomAlias, main: Bool, known: Bool, in room: RoomId, admin: RoomSettingsAdmin) async -> AdminEditOutcome {
+        if !known {
+            let published = await admin.publish(alias, in: room)
+            guard case .queued(let change) = published else {
+                return published
+            }
+            switch await admin.follow(change) {
+            case .accepted: break
+            case .failed(let failure): return .failed(failure)
+            case .withdrawn, .stoppedWaiting: return .failed(.connection(.cancelled))
+            }
+        }
+        return await admin.editAddresses(main ? .setMain(alias) : .addAlternative(alias), in: room)
     }
 
     /// Asks before removing `alias` from the room's alternatives.
@@ -312,6 +323,7 @@ extension MainWindowController {
                 return
             }
             switch (outcome, end) {
+            case (.refused(.addresses(.invalidAlias)), _): ui.inform(RoomAdminCopy.invalidAddress, on: self.window)
             case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: self.window)
             case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: self.window)
             case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break
