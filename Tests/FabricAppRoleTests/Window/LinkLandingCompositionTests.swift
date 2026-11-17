@@ -109,9 +109,11 @@ struct LinkLandingCompositionTests {
 
         // Act
         var firstBack: [TimelineRowID] = []
+        let leftModel = controller.timeline.model.map(ObjectIdentifier.init)
         controller.perform(.back)
         await open.scene.settle {
-            if let top = controller.timeline.readingPlace()?.anchors.first?.row {
+            // Every display of the model Back opened, from its first: one landing shows one place.
+            if controller.timeline.model.map(ObjectIdentifier.init) != leftModel, let top = controller.timeline.readingPlace()?.anchors.first?.row {
                 firstBack.append(top)
             }
             return controller.timeline.readingPlace()?.anchors.first?.row == afterFirst.row
@@ -142,10 +144,8 @@ struct LinkLandingCompositionTests {
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
 
         // Act
-        let arrivals = (0..<6).map { index in
-            SceneMessage.text("$arrived\(index):fabric.test", in: open.rooms[0], body: "arrived \(index)", at: 1_700_009_000_000 + Int64(index))
-        }
-        try await open.scene.sync(arrivals, in: open.account.key)
+        open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: Self.arrivals(in: open.rooms[0], count: 6))
+        await open.scene.settle { controller.timeline.model?.room == open.rooms[1] && Self.preview(of: open.rooms[0], in: open).contains("arrived 5") }
         controller.perform(.back)
         await open.scene.settle { open.session.shownRoom == open.rooms[0] && controller.timeline.readingPlace()?.anchors.first?.row == before.row }
         let after = try #require(controller.timeline.readingPlace()?.anchors.first)
@@ -202,13 +202,27 @@ struct LinkLandingCompositionTests {
             return false
         }
         let reopened: EventId? = if case .thread(_, let shown) = controller.inspector.content { shown } else { nil }
-        let after = try #require(controller.threadCard.timeline.readingPlace()?.anchors.first)
+        let state = "inspector \(controller.inspector.content), card shown \(controller.split.isRightCardShown), card rows \(controller.threadCard.timeline.displayed.count), card key \(String(describing: controller.threadCard.timeline.model?.key)), before \(before)"
+        let after = try #require(controller.threadCard.timeline.readingPlace()?.anchors.first, "\(state)")
         await open.close()
 
         // Assert
         #expect(reopened == root)
         #expect(after.row == before.row)
         #expect(abs(after.offset - before.offset) < 1, "\(after.offset) against \(before.offset)")
+    }
+
+    /// A `/sync` answer bringing `count` new messages from Alice to `room`, at its live end.
+    static func arrivals(in room: RoomId, count: Int) -> String {
+        let events = (0..<count).map { index in
+            #"{"event_id":"$arrived\#(index):fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":\#(1_700_009_000_000 + index),"content":{"msgtype":"m.text","body":"arrived \#(index)"}}"#
+        }
+        return #"{"next_batch":"s-arrivals","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(events.joined(separator: ","))],"limited":false}}}}}"#
+    }
+
+    /// The sidebar's line of `room`, as text.
+    static func preview(of room: RoomId, in open: OpenWindow) -> String {
+        open.session.listModel.content.items.first { $0.id == room }.map { String(describing: $0.preview) } ?? ""
     }
 
     /// The row view the timeline shows for `event`, if the table made one.
