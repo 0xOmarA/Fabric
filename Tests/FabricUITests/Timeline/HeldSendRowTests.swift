@@ -47,6 +47,44 @@ struct HeldSendRowTests {
         #expect(line == "Not sent. There was no connection for over an hour. Fabric held this message. It goes only if you choose Send Now.")
     }
 
+    /// A held message an older version of Fabric queued (U-A-1): its line says so, not the hour without a connection, with
+    /// the same Send Now and Delete, and VoiceOver hears why it was held.
+    @Test func aMessageAnOlderVersionQueuedSaysSo() throws {
+        // Arrange
+        let row = try TranscriptSendingTests.echo("older", phase: .queued, queue: .parked(.noConnection), writtenInOlderVersion: true)
+        let view = TranscriptSendingTests.rowView(showing: row, handler: SendingRowHandler())
+
+        // Act
+        let words = view.drawnLines.first { $0.style == .failure }?.text
+        let line = view.failureLineElement?.accessibilityLabel()
+
+        // Assert
+        #expect(words == "Not sent: it was written in an older version of Fabric.")
+        #expect(view.inlineFixButton?.title == "Send Now")
+        #expect(view.inlineDeleteButton?.title == "Delete")
+        #expect(
+            line
+                == "Not sent: it was written in an older version of Fabric. An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now.")
+    }
+
+    /// A held room act an older version queued says so; one it can no longer do says that instead.
+    @Test func aRoomActAnOlderVersionQueuedSaysSo() throws {
+        // Arrange
+        let older = HeldAct(intent: IntentID.random(), act: .invite(try UserId("@ava:example.org")), standing: .stillPossible, reach: .nothingLeft, writtenInOlderVersion: true)
+        let gone = HeldAct(intent: older.intent, act: older.act, standing: .noLongerPossible, reach: .nothingLeft, writtenInOlderVersion: true)
+
+        // Act
+        let words = [HeldActWords.line(of: older), HeldActWords.reason(of: older), HeldActWords.line(of: gone)]
+
+        // Assert
+        #expect(
+            words == [
+                "Not done: it was written in an older version of Fabric.",
+                "An older version of Fabric queued this, perhaps long ago, so Fabric held it. It's done only if you choose Try Again.",
+                "Not done, and it can't be done any more.",
+            ])
+    }
+
     /// A held message whose request may have left this Mac offers Send Now and no Delete: the cancel would be refused
     /// (`too_late_to_cancel`), so the row never shows a Delete it cannot honour.
     @Test func heldMessageThatMayHaveLeftOffersNoDelete() throws {

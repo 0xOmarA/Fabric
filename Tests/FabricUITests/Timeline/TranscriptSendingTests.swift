@@ -390,9 +390,11 @@ struct TranscriptSendingTests {
 
     /// An own echo row of transaction `id`, starting a run with the account named Noor, stamped at 9:00 AM.
     static func echo(
-        _ id: String, phase: OutgoingPhase, queue: OutgoingQueueState = .waiting, pendingLook: PendingLook = .notYet, media: EchoMedia? = nil
+        _ id: String, phase: OutgoingPhase, queue: OutgoingQueueState = .waiting, pendingLook: PendingLook = .notYet, media: EchoMedia? = nil,
+        writtenInOlderVersion: Bool = false
     ) throws -> TimelineItem {
         var item = try echoItem(id, phase: phase, queue: queue)
+        item.writtenInOlderVersion = writtenInOlderVersion
         item.pendingLook = pendingLook
         item.media = media
         item.stamp = EchoStamp(instant: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM")

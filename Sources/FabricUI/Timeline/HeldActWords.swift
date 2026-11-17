@@ -28,7 +28,10 @@ nonisolated package enum HeldActWords {
     /// The failure line's words: not done, maybe not done (a request of it may have left before the connection went), or
     /// no longer possible.
     package static func line(of act: HeldAct) -> String {
-        switch (act.standing, act.reach) {
+        if act.writtenInOlderVersion, act.standing == .stillPossible {
+            return L10n.timelineNotDoneOlderVersion()
+        }
+        return switch (act.standing, act.reach) {
         case (.noLongerPossible, _): L10n.timelineActNoLongerPossible()
         case (.stillPossible, .nothingLeft): L10n.timelineNotDoneNoConnection()
         case (.stillPossible, .mayHaveLeft): L10n.timelineMaybeNotDoneNoConnection()
@@ -37,7 +40,10 @@ nonisolated package enum HeldActWords {
 
     /// The fix menu's reason.
     package static func reason(of act: HeldAct) -> String {
-        switch act.standing {
+        if act.writtenInOlderVersion, act.standing == .stillPossible {
+            return L10n.timelineReasonActOlderVersion()
+        }
+        return switch act.standing {
         case .stillPossible: L10n.timelineReasonActNoConnection()
         case .noLongerPossible: L10n.timelineReasonActNoLongerPossible()
         }

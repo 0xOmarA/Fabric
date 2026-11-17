@@ -19,11 +19,13 @@ package struct InboxCommand: Sendable, Equatable {
     package let origin: ProcessRole
     /// The trace carried through import.
     package let trace: TraceID
+    /// When and by which build it was written (inbox version 2); nil only from a writer that has no clock to read.
+    package let stamp: InboxStamp?
 
     /// A command from its parts.
     package init(
         id: CommandID, kind: InboxCommandKind, payloadVersion: PayloadVersion, lane: InboxLane, envelope: [UInt8],
-        origin: ProcessRole, trace: TraceID
+        origin: ProcessRole, trace: TraceID, stamp: InboxStamp? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -32,6 +34,30 @@ package struct InboxCommand: Sendable, Equatable {
         self.envelope = envelope
         self.origin = origin
         self.trace = trace
+        self.stamp = stamp
+    }
+}
+
+/// When and by which build a command was written (inbox version 2, U-A-1): this Mac's wall clock, the machine's
+/// continuous clock in its boot session (the clock a connectivity bound is judged on, so the act's wait runs from its
+/// writing, not from its import), and the writing build's stamp. A row without one was written by a build before
+/// version 2.
+package struct InboxStamp: Sendable, Hashable {
+    /// This Mac's wall clock, Unix milliseconds.
+    package let wall: Int64
+    /// The boot session of `continuous`; nil when it could not be read.
+    package let boot: [UInt8]?
+    /// The machine's continuous clock since boot, milliseconds; nil with `boot`.
+    package let continuous: Int64?
+    /// The writing build's stamp (the bundle's build ID).
+    package let build: [UInt8]
+
+    /// A stamp from its parts.
+    package init(wall: Int64, boot: [UInt8]?, continuous: Int64?, build: [UInt8]) {
+        self.wall = wall
+        self.boot = boot
+        self.continuous = continuous
+        self.build = build
     }
 }
 
@@ -53,6 +79,8 @@ package struct InboxRow: Sendable, Equatable {
     package let origin: InboxOrigin
     /// The trace.
     package let trace: TraceID
+    /// When and by which build it was written; nil for a row a build before inbox version 2 wrote.
+    package let stamp: InboxStamp?
 }
 
 /// An inbox row, or the reason it cannot be read; an unreadable row is never treated as absent (C26).

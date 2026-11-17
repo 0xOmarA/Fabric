@@ -55,7 +55,8 @@ nonisolated package enum SendingState: Equatable {
         case (.blocked(.trustPolicy), _): .failure(held(by: echo.heldBy))
         case (.blocked, _), (.failed, _): SendingState(phase: echo.phase)
         case (_, .parked(.accountRestricted)): .status(L10n.timelineWaitingSuspended())
-        case (_, .parked(.noConnection)): .failure(L10n.timelineNotSentNoConnection())
+        case (_, .parked(.noConnection)):
+            .failure(echo.writtenInOlderVersion ? L10n.timelineNotSentOlderVersion() : L10n.timelineNotSentNoConnection())
         case (.queued, .behindHeld(.message)), (.sending, .behindHeld(.message)), (.uploading, .behindHeld(.message)), (.waiting, .behindHeld(.message)):
             .status(L10n.timelineWaitingBehindHeld())
         case (.queued, .behindHeld(.act)), (.sending, .behindHeld(.act)), (.uploading, .behindHeld(.act)), (.waiting, .behindHeld(.act)):

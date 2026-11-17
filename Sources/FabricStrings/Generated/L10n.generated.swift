@@ -2610,6 +2610,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3).
     case timelineNotSentNoConnection
 
+    /// The failure line of a message, reaction, edit or deletion an older version of Fabric queued (or another build), which Fabric held instead of sending: it may be days old (U-A-1).
+    case timelineNotSentOlderVersion
+
+    /// The failure line of a room act (an invitation, a join, a setting) an older version of Fabric queued, which Fabric held instead of doing (U-A-1).
+    case timelineNotDoneOlderVersion
+
     /// Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3).
     case timelineNotDoneNoConnection
 
@@ -2882,6 +2888,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// First, disabled item of the fix menu of a message held after an hour without a connection (DESIGN 3.12.3).
     case timelineReasonNoConnection
+
+    /// The fix menu's reason on a message an older version of Fabric queued, which Fabric held (U-A-1).
+    case timelineReasonOlderVersion
+
+    /// The fix menu's reason on a room act an older version of Fabric queued, which Fabric held (U-A-1).
+    case timelineReasonActOlderVersion
 
     /// First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3).
     case timelineReasonReactionNoConnection
@@ -8652,6 +8664,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not sent. There was no connection for over an hour."),
             ])
+        case .timelineNotSentOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Not sent: it was written in an older version of Fabric."),
+            ])
+        case .timelineNotDoneOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Not done: it was written in an older version of Fabric."),
+            ])
         case .timelineNotDoneNoConnection:
             L10nTemplate(segments: [
                 .literal("Not done. There was no connection for over an hour."),
@@ -9079,6 +9099,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReasonNoConnection:
             L10nTemplate(segments: [
                 .literal("Fabric held this message. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonOlderVersion:
+            L10nTemplate(segments: [
+                .literal("An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now."),
+            ])
+        case .timelineReasonActOlderVersion:
+            L10nTemplate(segments: [
+                .literal("An older version of Fabric queued this, perhaps long ago, so Fabric held it. It's done only if you choose Try Again."),
             ])
         case .timelineReasonReactionNoConnection:
             L10nTemplate(segments: [
@@ -19714,6 +19742,22 @@ package enum L10n {
         resolver.render(.timelineNotSentNoConnection, arguments: [])
     }
 
+    /// The failure line of a message, reaction, edit or deletion an older version of Fabric queued (or another build), which Fabric held instead of sending: it may be days old (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentOlderVersion, arguments: [])
+    }
+
+    /// The failure line of a room act (an invitation, a join, a setting) an older version of Fabric queued, which Fabric held instead of doing (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotDoneOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotDoneOlderVersion, arguments: [])
+    }
+
     /// Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3).
     ///
     /// - Parameters:
@@ -20484,6 +20528,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReasonNoConnection(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReasonNoConnection, arguments: [])
+    }
+
+    /// The fix menu's reason on a message an older version of Fabric queued, which Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonOlderVersion, arguments: [])
+    }
+
+    /// The fix menu's reason on a room act an older version of Fabric queued, which Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonActOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonActOlderVersion, arguments: [])
     }
 
     /// First, disabled item of the fix menu of a reaction held after an hour without a connection (DESIGN 3.12.3).

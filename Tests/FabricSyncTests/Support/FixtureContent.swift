@@ -27,6 +27,10 @@ enum FixtureContent {
     static let filterDigest = [UInt8](repeating: 0xAB, count: 32)
     /// The running sample data job.
     static let job = DataMigrationJobID("fixture.pending")
+    /// The stamp of the inbox fixture's command (inbox version 2): written 2026-11-15 00:00 UTC, 5,000 s into a boot, by
+    /// build `0909…`.
+    static let inboxStamp = InboxStamp(
+        wall: 1_794_700_800_000, boot: Array(repeating: 0x0B, count: 16), continuous: 5_000_000, build: Array(repeating: 0x09, count: 16))
     /// The command of the inbox fixture.
     static let commandID = try! CommandID(bytes: Array(0..<16))
     /// The blind token of the sample search document.

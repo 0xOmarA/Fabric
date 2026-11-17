@@ -43,7 +43,8 @@ package struct InboxWriter: Sendable {
                 InboxInsertQuery.insert,
                 Parameters(
                     command.id.bytes, command.kind.rawValue, command.payloadVersion.value, lane, sealed,
-                    command.origin.rawValue, command.trace))
+                    command.origin.rawValue, command.trace, command.stamp?.wall, command.stamp?.boot, command.stamp?.continuous,
+                    command.stamp?.build))
             return positions.first.map { InboxAppend.appended(InboxSequence(value: $0)) } ?? .alreadyPresent
         }
         Log.intents.info("command \(command.id, privacy: .public) recorded in the inbox")
@@ -114,8 +115,10 @@ private struct InboxStoredRow: SQLRowDecodable, Sendable {
     let origin: InboxOrigin
     /// `trace`, validated.
     let trace: TraceID
+    /// The stamp's columns; nil when `written_at` is `NULL` (an older build wrote the row).
+    let stamp: InboxStamp?
 
-    /// Decodes the eight columns of `InboxSelectQuery` and `InboxSelectAfterQuery`.
+    /// Decodes the twelve columns of `InboxSelectQuery`, `InboxSelectAfterQuery` and `InboxSelectKindQuery`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         sequence = InboxSequence(value: try row.int64(0))
         let rawID = try row.blob(1)
@@ -126,6 +129,11 @@ private struct InboxStoredRow: SQLRowDecodable, Sendable {
         let rawOrigin = try row.text(6)
         origin = ProcessRole(rawValue: rawOrigin).map(InboxOrigin.role) ?? .unknown(rawOrigin)
         let rawTrace = try row.blob(7)
+        let writtenAt = try row.optionalInt64(8)
+        let writtenBoot = try row.optionalBlob(9)
+        let writtenMono = try row.optionalInt64(10)
+        let writtenBuild = try row.optionalBlob(11)
+        stamp = writtenAt.map { wall in InboxStamp(wall: wall, boot: writtenBoot, continuous: writtenMono, build: writtenBuild ?? []) }
         do {
             id = try CommandID(bytes: rawID)
         } catch {
@@ -150,7 +158,7 @@ private struct InboxStoredRow: SQLRowDecodable, Sendable {
             return .readable(
                 InboxRow(
                     sequence: sequence, id: id, kind: kind, payloadVersion: payloadVersion, lane: lane,
-                    envelope: envelope, origin: origin, trace: trace))
+                    envelope: envelope, origin: origin, trace: trace, stamp: stamp))
         } catch .corruptRow(let location) {
             return .unreadable(sequence, id, location)
         }
@@ -162,16 +170,17 @@ private enum InboxInsertQuery: StoreQuery {
     /// Inserts unless the command ID is present, returning the new `seq`.
     case insert
 
-    /// ID, kind, payload version, lane, sealed payload, origin and trace.
-    typealias Bindings = Parameters<[UInt8], String, Int64, String?, SealedBlob, String, TraceID>
+    /// ID, kind, payload version, lane, sealed payload, origin, trace and the stamp's four columns.
+    typealias Bindings = Parameters<[UInt8], String, Int64, String?, SealedBlob, String, TraceID, Int64?, [UInt8]?, Int64?, [UInt8]?>
     /// The new `seq`.
     typealias Row = Int64
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO command (command_id, kind, payload_version, lane, payload, origin, trace)
-        VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (command_id) DO NOTHING RETURNING seq
+        INSERT INTO command (command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
+          written_build)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (command_id) DO NOTHING RETURNING seq
         """
     }
     /// The inbox module.
@@ -190,7 +199,11 @@ private enum InboxSelectQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command ORDER BY seq LIMIT ?"
+        """
+        SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
+          written_build
+        FROM command ORDER BY seq LIMIT ?
+        """
     }
     /// The inbox module.
     var module: SchemaModuleID { .inbox }
@@ -209,7 +222,8 @@ private enum InboxSelectAfterQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command
+        SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
+          written_build FROM command
         WHERE seq > ? ORDER BY seq LIMIT ?
         """
     }
@@ -229,7 +243,11 @@ private enum InboxSelectKindQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command WHERE kind = ? ORDER BY seq"
+        """
+        SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace, written_at, written_boot, written_mono,
+          written_build
+        FROM command WHERE kind = ? ORDER BY seq
+        """
     }
     /// The inbox module.
     var module: SchemaModuleID { .inbox }

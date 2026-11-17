@@ -51,7 +51,9 @@ package actor ProcessAccounts: ResponseSubmitters, AccountReaders {
             let modules = try SchemaModuleSet.inbox
             let inbox = try await InboxWriter.open(
                 store.paths, profile: environment.role.connectionProfile, sealing: environment.custodian.sealingKey(for: account), modules: modules)
-            let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: role, signals: environment.signals, localImports: ImportTrigger())
+            let submitter = InboxCommandSubmitter(
+                inbox: inbox, account: account, role: role, signals: environment.signals, localImports: ImportTrigger(),
+                stamping: environment.commandStamping)
             inboxes[account] = submitter
             return .submitter(submitter)
         } catch {

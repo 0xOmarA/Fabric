@@ -98,7 +98,8 @@ nonisolated package struct SendingFixes: Equatable {
                 // Delete is offered only while the cancel would be honoured: a send that may have left is never
                 // removed silently (`OutgoingWithdrawal`, the transmission marker).
                 let delete: [TimelineRowAction] = echo.withdrawal == .possible ? [.deleteUnsent] : []
-                self.init(reasons: [L10n.timelineReasonNoConnection()], fixes: [.sendNow], then: delete + copy)
+                let reason = echo.writtenInOlderVersion ? L10n.timelineReasonOlderVersion() : L10n.timelineReasonNoConnection()
+                self.init(reasons: [reason], fixes: [.sendNow], then: delete + copy)
             default:
                 return nil
             }

@@ -59,14 +59,17 @@ package actor CommandImporter {
     private let agentGate: (any AgentCommandGate)?
     /// The account, which the gate reads grants for.
     private let account: AccountKey?
+    /// This build's stamp (`InboxStamp.build`): a command another build stamped, or none did, is an older version's.
+    private let build: [UInt8]
 
     /// An importer for one owned account; with `agentGate`, a program's command the gate refuses is dropped unimported
     /// and one it cannot judge yet stays in the inbox.
     package init(
         inbox: any CommandInbox, writer: FencedWriter, handlers: CommandHandlerRegistry, time: TimeSource,
         pageSize: ImportPageSize = .standard, context: WriteContextSource = .withoutAttention, wallClock: IntentWallClock? = nil,
-        agentGate: (any AgentCommandGate)? = nil, account: AccountKey? = nil
+        agentGate: (any AgentCommandGate)? = nil, account: AccountKey? = nil, build: [UInt8] = CommandStamping.unbuilt
     ) {
+        self.build = build
         self.agentGate = agentGate
         self.account = account
         self.inbox = inbox
@@ -240,6 +243,7 @@ package actor CommandImporter {
         _ entries: [InboxEntry], blockedLanes: Set<String>, pruning: TombstonePruning, withdrawing: Set<CommandID>, deferring: Set<CommandID> = []
     ) async throws(StoreFailure) -> ImportPass {
         let handlers = handlers
+        let build = build
         let trace = TraceID.random()
         let wallNow = wallClock.reading()
         return try await writer.write(.commandImport(trace), context: context.context(on: time)) { txn throws(StoreFailure) in
@@ -273,7 +277,8 @@ package actor CommandImporter {
                     }
                 case .readable(let row):
                     let outcome = try Self.importRow(
-                        row, tombstoned: tombstoned, blockedLanes: pass.blockedLanes, handlers: handlers, wallNow: wallNow, in: &txn)
+                        row, tombstoned: tombstoned, blockedLanes: pass.blockedLanes, handlers: handlers, wallNow: wallNow, build: build,
+                        in: &txn)
                     pass.record(outcome, for: row.id)
                     if case .waiting = outcome, case .serial(let lane) = row.lane {
                         pass.blockedLanes.insert(lane)
@@ -284,11 +289,13 @@ package actor CommandImporter {
         }.value
     }
 
-    /// Imports one readable row, or reports why it stays in the inbox; its handler runs with `wallNow` as
-    /// `IntentWallTime.reading`, so a bound it creates or restarts runs from the import.
+    /// Imports one readable row, or reports why it stays in the inbox. Its handler runs with the act's own moment as
+    /// `IntentWallTime.reading` when the row carries this build's stamp with a continuous reading (so a bound it creates
+    /// or restarts runs from the person's act, not from the import), else with `wallNow`; and with
+    /// `IntentWallTime.writtenInOlderVersion` when no stamp or another build's says an older version wrote it (U-A-1).
     private static func importRow(
         _ row: InboxRow, tombstoned: Set<[UInt8]>, blockedLanes: Set<String>, handlers: CommandHandlerRegistry,
-        wallNow: BoundReading, in txn: inout WriteTransaction
+        wallNow: BoundReading, build: [UInt8], in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RowImport {
         if case .serial(let lane) = row.lane, blockedLanes.contains(lane) {
             return .waiting
@@ -321,13 +328,20 @@ package actor CommandImporter {
             return try txn.isolated(.account) { txn throws(StoreFailure) -> RowImport in
                 let end: ImportEnd
                 do throws(CommandHandlingFailure) {
-                    let handled = IntentWallTime.$reading.withValue(wallNow) { () -> Result<ImportEnd, CommandHandlingFailure> in
-                        do throws(CommandHandlingFailure) {
-                            return .success(
-                                try handler.box.handle(context: context, payload: envelope.payload, version: row.payloadVersion, in: &txn))
-                        } catch {
-                            return .failure(error)
+                    let writing = Self.writing(of: row, build: build)
+                    let reading = writing.act ?? wallNow
+                    let handled = IntentWallTime.$writtenInOlderVersion.withValue(writing.olderVersion) {
+                        IntentWallTime.$reading.withValue(reading) { () -> Result<ImportEnd, CommandHandlingFailure> in
+                            do throws(CommandHandlingFailure) {
+                                return .success(
+                                    try handler.box.handle(context: context, payload: envelope.payload, version: row.payloadVersion, in: &txn))
+                            } catch {
+                                return .failure(error)
+                            }
                         }
+                    }
+                    if writing.olderVersion {
+                        Log.intents.notice("command \(row.id, privacy: .public) was written by an older or another build; its act is held")
                     }
                     end = try handled.get()
                 } catch {
@@ -578,5 +592,29 @@ extension InboxEntry {
         case .readable(let row): row.sequence
         case .unreadable(let sequence, _, _): sequence
         }
+    }
+}
+
+/// What a row's stamp says of its writing.
+struct RowWriting: Sendable, Equatable {
+    /// Whether an older or another build wrote it.
+    let olderVersion: Bool
+    /// The act's own moment on the bound's clock, when the row carries this build's stamp with a continuous reading.
+    let act: BoundReading?
+}
+
+extension CommandImporter {
+    /// What `row`'s stamp says, for an importer of `build`: no stamp (a build before inbox version 2) or another build's is
+    /// an older version's; this build's gives the act's moment when it carries the continuous clock.
+    static func writing(of row: InboxRow, build: [UInt8]) -> RowWriting {
+        guard let stamp = row.stamp, stamp.build == build else {
+            return RowWriting(olderVersion: true, act: nil)
+        }
+        guard let boot = stamp.boot, let continuous = stamp.continuous else {
+            return RowWriting(olderVersion: false, act: nil)
+        }
+        return RowWriting(
+            olderVersion: false,
+            act: BoundReading(machine: BoundMachineTime(boot: boot, sinceBoot: .milliseconds(continuous)), wall: ServerInstant(milliseconds: stamp.wall)))
     }
 }
