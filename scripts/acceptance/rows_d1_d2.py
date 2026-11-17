@@ -43,6 +43,18 @@ NioPeer = nio_peers.NioPeer
 
 
 
+def inviter_name(user: matrix.User) -> str:
+    """The name a direct-chat invitation from `user` is listed under: since invitation-says-who (ce2fd95a4) such an
+    invitation is named after its inviter, the other party, whatever room name its state carries (hostile-input A6), by
+    the inviter's display name (tuwunel gives a new account one with a suffix, "bob 💕"), else their localpart. Once
+    accepted, the chat is named by its room name again."""
+    try:
+        profile = user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname")
+    except matrix.MatrixError:
+        return user.localpart
+    return profile.get("displayname") or user.localpart
+
+
 def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
     """`sender`'s non-state events in `room` as the server holds them, read with `user`'s token, oldest first."""
     found: List[Dict[str, Any]] = []
@@ -120,14 +132,17 @@ def d1(t: Row) -> None:
 
     name = f"Secret chat {secrets.token_hex(2)}"
     room = nio.call("create_room", name=name, invite=[alice.user_id], is_direct=True, encrypted=True)["room_id"]
-    steps.wait_shows_anywhere(t, app, name, timeout=60)
-    app.select(f"role=AXCell;label={name}")
-    app.wait_for(f"the Accept button of “{name}”", 30, role="AXButton", exact="Accept")
+    inviter = inviter_name(bob)
+    t.wait(f"the invitation to “{name}” in the conversation list, named after its inviter “{inviter}”",
+           lambda: app.find(role="AXCell", label=inviter), 60)
+    app.select(f"role=AXCell;label={inviter}")
+    app.wait_for(f"the Accept button of the invitation from “{inviter}”", 30, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")
     t.wait(f"alice's membership in “{name}” to be join on the server", lambda: bob.membership(room, alice.user_id) == "join", 30)
     app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
     algorithm = alice.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.encryption").get("algorithm")
-    t.note(f"bob's nio created the direct chat “{name}” with {algorithm}; the window accepted the invitation")
+    t.note(f"bob's nio created the direct chat “{name}” with {algorithm}; the window listed the invitation as "
+           f"“{inviter}” and accepted it")
 
     text = f"from Fabric {secrets.token_hex(4)}"
     send(app, text)

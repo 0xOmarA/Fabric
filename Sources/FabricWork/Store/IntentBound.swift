@@ -196,12 +196,33 @@ enum IntentBound {
     }
 }
 
+/// What happens to a bounded intent still unsent when its bound passed (`IntentKind.connectivityBound`).
+package enum ConnectivityBound: Sendable, Hashable {
+    /// The person's act: held for them (`ParkReason.noConnection`) once it waited this long, on the wall clock from the
+    /// act, while no connection was known to work; an intent whose hour passed while the connection worked (it waited
+    /// behind a held one, a slow server) goes in order instead.
+    case hold(after: Duration)
+    /// A notice that means nothing late (typing): dropped once it is this old, whatever the connection, and dropped too
+    /// when it was made before this engine started (across a quit or a crash), so it is never sent late.
+    case drop(after: Duration)
+
+    /// How long the intent may wait.
+    package var length: Duration {
+        switch self {
+        case .hold(let length), .drop(let length): length
+        }
+    }
+}
+
 /// The connectivity bounds of the kinds that have one.
 package enum ConnectivityBounds {
     /// What the person sends into a room (messages, reactions, edits, deletions): held after an hour without a
     /// connection, so nothing they wrote goes out hours later without them asking again (DESIGN 3.12.3, owner's lead
     /// 2026-11-14).
-    package static let roomWork: Duration = .seconds(3_600)
+    package static let personsAct = ConnectivityBound.hold(after: .seconds(3_600))
+    /// A typing notice: dropped once it is five seconds old (the composer's own stop follows the last keystroke after five
+    /// seconds, and the server shows a typer for ten), and never kept across a quit or a crash.
+    package static let typing = ConnectivityBound.drop(after: .seconds(5))
 }
 
 /// The clock a connectivity bound is read on (`IntentBoundMark`): the machine's continuous clock in its boot session,

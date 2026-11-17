@@ -186,6 +186,75 @@ struct ImageLoadingCauseTests {
         try await rig.end()
     }
 
+    /// A file handed to the system (the viewer, Quick Look, Open With, a save, a share) is the whole decrypted file under
+    /// the message's name with the extension of the type its bytes are: a picture sent as "IMG_0042" opens as
+    /// "IMG_0042.png", one named "harbour.png" keeps its name, and a text file keeps "notes.txt". Closing it deletes it and
+    /// its folder. Before, the file was the cache's or a temporary one named by a digest or at random with no extension,
+    /// which the system takes for unknown data: the question-mark document the owner saw.
+    @Test(arguments: RoomKind.allCases, [OpenedName.untyped, .typed, .notAPicture])
+    func anOpenedFileIsTheWholeFileNamedWithItsType(room: RoomKind, name: OpenedName) async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "opened-\(room)-\(name)")
+        let bytes = name == .notAPicture ? Data("notes of the meeting".utf8) : ImageLoadingRig.png(width: 32, height: 24)
+        let media: MediaMessage
+        switch room {
+        case .unencrypted:
+            rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .bytes(bytes))
+            media = MediaMessage(url: try ImageLoadingRig.uri("photo"), info: MediaInfo(byteCount: .valid(try ByteCount(Int64(bytes.count)))))
+        case .encrypted:
+            let sealed = try ImageLoadingRig.encrypted(bytes, at: ImageLoadingRig.uri("photo"))
+            rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .bytes(sealed.ciphertext))
+            media = MediaMessage(file: sealed.file, info: MediaInfo(byteCount: .valid(try ByteCount(Int64(sealed.ciphertext.count)))))
+        }
+        let entry = GalleryEntry(try ImageLoadingRig.item(media, name: name.sent))
+        let opener = MediaOpener(files: rig.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 1_700_000_000) }))
+
+        // Act
+        let opening = Task { try await opener.open(entry) }
+        await rig.time.settle()
+        let file = try await opening.value
+        let url = try #require(file.url)
+        let contents = try Data(contentsOf: url)
+        file.close()
+
+        // Assert
+        #expect(url.lastPathComponent == name.opened, "handed a file named \(url.lastPathComponent)")
+        #expect(contents == bytes)
+        #expect(!FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path(percentEncoded: false)))
+        try await rig.end()
+    }
+
+    /// A message's file name and the name the opened file gets.
+    enum OpenedName: String, CaseIterable, Sendable, CustomStringConvertible {
+        /// A picture sent with no extension.
+        case untyped
+        /// A picture sent with its own extension.
+        case typed
+        /// A text file.
+        case notAPicture
+
+        /// The name sent.
+        var sent: String {
+            switch self {
+            case .untyped: "IMG_0042"
+            case .typed: "harbour.png"
+            case .notAPicture: "notes.txt"
+            }
+        }
+
+        /// The name the opened file has.
+        var opened: String {
+            switch self {
+            case .untyped: "IMG_0042.png"
+            case .typed: "harbour.png"
+            case .notAPicture: "notes.txt"
+            }
+        }
+
+        /// The name in results.
+        var description: String { rawValue }
+    }
+
     /// The kind of room a picture was sent in.
     enum RoomKind: String, CaseIterable, Sendable, CustomStringConvertible {
         /// The picture's `url` is plain.

@@ -119,6 +119,10 @@ package actor AuthorizationMonitor {
         switch outcome {
         case .granted, .notGranted: Log.notifications.notice("notification permission request answered")
         case .failed: Log.notifications.error("notification permission request failed")
+        case .abandoned:
+            // The process stops (the request's task was cancelled): nothing was answered and nothing more is read.
+            Log.notifications.notice("notification permission request abandoned unanswered")
+            return
         }
         await record(await presenter.authorization())
     }

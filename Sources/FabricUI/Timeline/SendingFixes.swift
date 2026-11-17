@@ -32,6 +32,13 @@ nonisolated package struct SendingFixes: Equatable {
     /// it waits for a suspended account, whose menu offers Delete Message and Copy and no Try Again (it sends by itself),
     /// and once it was held after an hour without a connection, whose menu offers Send Now, Delete Message and Copy.
     package init?(_ echo: OutgoingEchoItem, server: String) {
+        if let act = echo.heldAct {
+            // A held room act: Try Again while it can still be done, then Delete (only while nothing of it can have left
+            // is it "not done"; once it may have, Delete only takes it out of Fabric's queue, as the line says).
+            let again: [TimelineRowAction] = act.standing == .stillPossible ? [.tryAgain] : []
+            self.init(reasons: [HeldActWords.reason(of: act)], fixes: again, then: [.deleteUnsent])
+            return
+        }
         let copy: [TimelineRowAction] = echo.body == nil ? [] : [.copy]
         switch echo.phase {
         case .blocked(.contentTooLarge):
@@ -140,6 +147,21 @@ nonisolated package struct SendingFixes: Equatable {
         case .edit: L10n.timelineEditNotSentNoConnection()
         case .deletion: L10n.timelineDeletionNotSentNoConnection()
         }
+    }
+
+    /// The title of `action` on `item`'s row: Delete for what drops a held reaction, edit, deletion or room act, which is
+    /// no message; the action's own title otherwise.
+    package static func title(of action: TimelineRowAction, on item: TimelineItem) -> String {
+        guard action == .deleteUnsent else {
+            return action.title
+        }
+        if heldWords(of: item) != nil {
+            return L10n.timelineFixDropHeld()
+        }
+        if case .outgoing(let echo) = item.content, echo.heldAct != nil {
+            return L10n.timelineFixDropHeld()
+        }
+        return action.title
     }
 
     /// The transaction a fix of `item` acts on: the echo's own, or its message's held reaction, edit or deletion's.

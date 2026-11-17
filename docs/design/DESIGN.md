@@ -2501,6 +2501,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Store unavailable | `externaldrive.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; revision 2 |
 | Federated server | `globe` | the "On Server" chip of a server-only search hit | 9 regular | [C64] |
 | Search contexts | `number`, `lock`, `text.bubble`, `bubble.left` | a result card's context line: a room, "Thread in #room", a DM; a Mentions row's context | 12 regular, `metaText` | [C34], [C64] |
+| Search filters (3.6.8, being built) | `person.fill` (From, From Me, a person filter row), `person.2` (Includes someone, the People kind), `number` (In), `at` (Mentions someone, Mentions Me), `link` (Has a Link), `text.bubble` (Message is, In a Thread, the Messages kind), `calendar` (dates, Last 7 Days), `doc` (File type, the Files kind), `line.3.horizontal.decrease` (More), `plus` (the panel's More chip), `clock` (recent searches), `xmark` (removing a filter or a recent search), `chevron.down` (menu chips), `magnifyingglass` (the panel's field and query row, Message has), `fabric.face.smiling` (My reaction), `exclamationmark.circle` (an unresolved filter) | the search panel's rows and quick filters, the results page's filter row | 13 regular in chips, 13.5 in panel rows; template | 3.6.8.2, 3.6.8.3 |
 | Picker categories | `clock`, `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
 | Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | system button image | revision 2 [R] |
 | Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | | revision 2 [R] |
@@ -4676,8 +4677,10 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
     glyph only), else the glyph; the row's VoiceOver label ends with the words
     ("…, Photo, loading", "…, not loaded, 4.5 MB", or the failure's sentence)
     and Load or Try Again is a custom action of the row.
-  Load and Try Again only fetch here, so they take the first click (C10's
-  `KeyStopButton`). Where the pixels come from, smallest enough first: the
+  Load and Try Again fetch the picture, so they refuse the click that only
+  brings Fabric forward from another app (`MediaTileButton`, the first-click
+  rule of `FirstClick.swift`): that click loads nothing, the next one does.
+  Where the pixels come from, smallest enough first: the
   sender's thumbnail (`info.thumbnail_file` in an encrypted room, whose
   ciphertext hash is checked before it is decrypted or drawn, as an
   original's is); in an unencrypted room the server's thumbnail at the box's
@@ -9568,7 +9571,15 @@ pane, in Slack's Activity slot.
   the user returns to Home, which shows the whole account (3.5.1). [S28]'s check follows
   this: "Mentions chosen with Unread, People and Tags off" becomes "the
   Mentions view, account-wide".
-- Older mentions: the records start when this Mac signed in, so the list
+- Older mentions: the records start when this Mac signed in, plus the
+  mentions this Mac finds in older messages as it reads them (history loaded
+  by scrolling back or by a gap's fill, a jump to an older message, and
+  messages decrypted late by a key from the backup, a keys file or another
+  device), decided by the push rules as a new message is (nothing from before
+  the person joined the conversation counts), listed by time and
+  opening as any row does, never notifying, counting or sending a receipt. A
+  server cannot see inside an encrypted message, so this is the only way a
+  mention in older encrypted history is listed. The list
   ends in a line that says what the server may still hold, in 12 pt
   `listMeta`, centred in a 52 pt row. When it comes into view the list asks
   the server's notifications list (`GET /notifications?only=highlight`) for
@@ -9579,12 +9590,16 @@ pane, in Slack's Activity slot.
   loads, "Older mentions on the server aren't loaded yet." while more wait,
   and "No older mentions." once the server has none; a failed page says
   "Older mentions couldn't be loaded from the server." with Try Again under
-  it. Listing sends nothing another person sees and marks nothing read.
+  it. Once the server has none, or keeps no list, while a joined encrypted
+  conversation has older messages not loaded here or a message not decrypted
+  here, the line says "Older encrypted messages are checked for mentions once
+  this Mac can read them." instead, and "No Mentions" does not show. Listing sends nothing another person sees and marks nothing read.
 - Gating fact: none from the server or the room; the records are made on
   this Mac, so every account has the view, guests and servers of every
   version included. A server without the notifications list (404 or
-  `M_UNRECOGNIZED`) gets no end line: the list ends at its last row, or at
-  the empty state, and shows no error.
+  `M_UNRECOGNIZED`) gets no end line, unless encrypted history is still to be
+  read here (above): the list ends at its last row, or at the empty state,
+  and shows no error.
 - Empty, once the server has nothing older either: [C38 Empty, loading and locked states]'s list empty state at the top of the pane: `at`, "No
   Mentions" and "Messages that mention you appear here." Loading: no
   placeholder, because the records are on this Mac and the first page is a
@@ -10137,9 +10152,16 @@ is searched automatically for unencrypted history this Mac lacks (C2, O3); resul
 
 ##### 3.6.8.2 The suggestions panel
 
-The panel ([C63]) drops from the field: a borderless child panel of the window, its leading edge on the field's, 6 pt
-below the field, as wide as the field but at least 560 pt, kept 8 pt inside the window, as tall as its rows up to 480
-pt, corner radius 12, in 2.9.9's opaque form (`floatingPillOpaque`, a 1 pt `hairline` edge; R12 in 4.2). Rows are 32 pt
+The field and the panel are one surface, as in Slack (`search/005`, `search/007`, documented; `search/008`, inferred;
+decided by the lead 2026-11-16): while the field has focus, the panel opens at the field's place and the focused field
+grows into it as its first row. The panel ([C63]) is a borderless child panel of the window, about 720 pt wide (Slack's,
+read at 1x from `search/008`), at most the window's width less 16 pt; its first row's leading edge on the field's
+leading edge, moved toward the window's middle as far as needed to stay 8 pt inside the window; its top on the field's
+top; as tall as its rows up to 480 pt below the first row; corner radius 12, in 2.9.9's opaque form
+(`floatingPillOpaque`, a 1 pt `hairline` edge; R12 in 4.2). Its first row is the field: 44 pt tall (Slack's input row
+is 44 to 48 pt), the 13.5 pt `magnifyingglass` 12 pt from the leading edge, the typed text in 15 pt (Slack's 16 to 17
+pt at Fabric's 0.9) with its modifier clauses token-drawn (3.6.8.1), and the clear control trailing; a 1 pt `hairline`
+spans the panel under it. When the panel closes, the field is the toolbar's capsule again, holding the same text. Rows are 32 pt
 with 12 pt horizontal insets unless a row below says otherwise; section headers are 12 pt Semibold `metaText`, 24 pt
 tall; the selected row is a full-bleed `prefsNavSelected` bar with `prefsNavSelectedText` words, Slack's #1163A2 with
 white (`search/006`, documented; `search/007`). There is no scrim and no arrow. The panel never becomes key: the field
@@ -10157,7 +10179,7 @@ The panel's states, top to bottom:
   1. The quick-filter row (Q17): 30 pt chips in one row, 12 pt from the leading edge, 6 pt apart, 8 pt above and below:
      "In This Conversation" (only while a conversation is open), "From Me", "Mentions Me", "Has a Link", "In a Thread",
      then a 30 pt square "More" chip (`plus`). Each chip is DESIGN C64's filter chip (3.6.8.3) at 30 pt: a 13 pt symbol
-     (`number`, `person`, `at`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
+     (`number`, `person.fill`, `at`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
      (`in:#design-review`, `from:me`, `mentions:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
      "More" shows the filter list (below) in the panel. Slack: chips 30 pt, radius 6, 1 pt outline, glyph and words
      "In this channel", "From me", "Includes me", "Has a link", "Threads only", "+" (`search/008`, inferred). Fabric
@@ -10185,7 +10207,7 @@ The panel's states, top to bottom:
      query with the `in:` clause token-drawn after it) runs it in that conversation (`search/013`, documented;
      `search/009`, inferred).
   3. "Filters": up to two rows that turn a term into a filter when it names a person or a conversation by M26:
-     `person.crop.circle` "From Ava Chen", `number` "In #design-review", each with the clause it writes
+     `person.fill` "From Ava Chen", `number` "In #design-review", each with the clause it writes
      (`from:@ava:example.org`) trailing in 12 pt `metaText`. Choosing one replaces that term with the clause (M8).
      Slack offers its filters the same way (`search/008`, inferred); the exact rows Slack shows here are not seen.
   4. "Conversations": up to five matches (M25, M26, R12), the matched letters on `searchMatchFill`.
@@ -10208,13 +10230,28 @@ The panel's states, top to bottom:
   "Poll", "Location", "Pinned", "Reaction"); the `type:` kinds. Return, Tab or a click completes the clause and a space,
   and the caret follows it. Slack lists people with a 20 pt avatar, bold name and grey second name after `from:`
   (`search/011`, inferred).
-- **Starting a modifier name (S6, Q16).** Two or more letters that begin a modifier name (`fr`, `has`, `ment`) put that
-  modifier first, as a row "from: Messages from a person" with the name in 13.5 pt Semibold and the meaning in
-  `metaText`; Tab completes it.
-- **The filter list ("More", S6).** Every modifier as a row, Slack's "More options" (`search/008`, inferred): the
-  symbol, the meaning in 13.5 pt ("From someone", "Mentions someone", "With someone", "In a conversation", "Message
-  has", "Message is", "Before a date", "After a date", "On a date", "During a month", "File type", "My reaction"), and
-  its syntax trailing in 12 pt `metaText` (`from:` …). Choosing one writes the name and colon and shows its values.
+- **Starting a modifier name (S6, Q16).** Two or more letters that begin a modifier name (`fr`, `has`, `ment`, `be`)
+  put the rows of every modifier they begin first, in the filter list's order, each worded exactly as the filter list
+  words it (below); Tab or Return on one completes its name and colon and shows its values.
+- **The filter list ("More", S6).** Every modifier as a row, in this order: its symbol, its words in 13.5 pt, and its
+  syntax trailing in 12 pt `metaText`. Choosing one writes the name and colon and shows its values. The words are
+  Slack's "More options" where Slack has the filter (`search/008`, inferred), with "channel" written "conversation" as
+  everywhere in Fabric, and Fabric's own, in Slack's form, where Slack has none:
+
+  | Modifier | Row words | Symbol | Slack's row (`search/008`) |
+  |---|---|---|---|
+  | `from:` | From someone | `person.fill` | "From someone" |
+  | `with:` | Includes someone | `person.2` | "Includes someone" |
+  | `mentions:` | Mentions someone | `at` | none |
+  | `in:` | In a conversation | `number` | "In channel" |
+  | `has:` | Message has | `magnifyingglass` | "Message has" |
+  | `is:` | Message is | `text.bubble` | "Message is" |
+  | `during:` | Date | `calendar` | "Date" |
+  | `before:` | Before a date | `calendar` | none |
+  | `after:` | After a date | `calendar` | none |
+  | `on:` | On a date | `calendar` | none |
+  | `type:` | File type | `doc` | "File type" |
+  | `hasmy:` | My reaction | `fabric.face.smiling` | "My reaction" |
 - **Unresolved filter (S7, Q6).** One row in `metaText` with `exclamationmark.circle`: "No person named “Avva”", "No
   conversation named “desgn”", "Can't read the date “someday”", "“Ava” could be several people"; under it up to five
   closest matches to choose, which rewrite the clause.
@@ -10223,7 +10260,8 @@ The panel's states, top to bottom:
   canvases."
 - **Too few letters before `*` (S9, M15).** One row: "Type at least 3 letters before *".
 - ↑ and ↓ move the selection; Return acts on it; Tab completes a modifier or its value; a click outside closes the
-  panel and keeps the text; Escape clears the field and closes the panel (3.6.8.6). In the quick-filter row ← and → move
+  panel and keeps the text; the first Escape closes the panel and keeps the text and its filters, and a second Escape,
+  with the panel closed, clears the field and its filters (3.6.8.6). In the quick-filter row ← and → move
   between chips. Where Recent Photos offers Show More, ↓ from the last conversation stops on it (a 2 pt `focusRing`
   edge) before the photos.
 - Pointer: the row under the pointer becomes the selected row; rows rebuilt under a resting pointer keep the keyboard's
@@ -10290,7 +10328,7 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      shows "…" until it is. Messages is chosen when the results open; the choice lasts while the results are open.
      There is no "All" kind (no current capture shows one). Slack: the chooser is the row's first chip, "Messages ⌄"
      with its product mark (`search/022`, inferred); Fabric draws the kind's own symbol.
-  2. **From ⌄** (`person`) and **In ⌄** (`number`): popovers under the chip, 260 pt wide: a search field at the top
+  2. **From ⌄** (`person.fill`) and **In ⌄** (`number`): popovers under the chip, 260 pt wide: a search field at the top
      ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and "Suggestions" sections of 26 pt rows with a checkbox,
      an 18 pt avatar or glyph and the name; checking a row applies at once and the popover stays open; several checked
      are ORed (Q5). Chosen, the chip reads "From Ava Chen", "From 2 People", "In #design-review" and its chevron stays.
@@ -10345,6 +10383,7 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   | Offline, unencrypted gaps | "Older messages on example.org will be searched when you're back online." |
   | The server does not search | "example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched." |
   | Ranking bounded (R11, O9) | "Ranked among the newest 5,000 matches." |
+  | Messages the analyser cut (C11) | "1 message is too long to search to its end." ("3 messages are too long to search to their end.") |
 
   Several states join in this order, one sentence each. "Show Conversations" opens a popover listing every incomplete
   conversation of the scope with its limit ("Searched back to 12 March 2024", "History not downloaded", "12 messages
@@ -10485,13 +10524,16 @@ This is the window's summary of the spec; the statements are the requirement.
 | Error | Where the local index cannot answer: "Search isn't available right now." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again, in place of the results. Never red, never a toast. |
 | Reduce Transparency, Increase Contrast | The system draws the field and the panel opaque; under Increase Contrast cards take `resultCard`'s and `resultCardEdge`'s IC values, chips their `controlEdge` IC value, match and selection roles their IC values. |
 
-- Escape in the field, the panel or the results list clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened: the same cards, tab, scroll position and focus (SEARCH-05); the rail
-  tab and the list pane do not change (`searchFromMentionsReturnsToMentionsOnEscape`). With focus inside the card
+- Escape (decided by the lead 2026-11-16; Slack keeps the text on the first Escape): while the panel is open, the first
+  Escape closes it and keeps the field's text and filters, and the results if they are open. A second Escape, with the
+  panel closed, in the field or the results list, clears the field and its filters, closes the results, and restores the
+  content area as it was before search opened: the same cards, tab, scroll position and focus (SEARCH-05); the rail tab
+  and the list pane do not change (`searchFromMentionsReturnsToMentionsOnEscape`). Check:
+  `firstEscapeClosesThePanelSecondClearsTheField`. With focus inside the card
   beside the results, Escape follows 3.0's innermost-surface rule there; once that card has nothing left to close,
   Escape moves focus to the results list.
 - Keyboard (S20, O11): ⌘F focuses the field; ⌥⌘F focuses it scoped to the open conversation. In the field: ↑ ↓ move in
-  the panel, Return acts, Tab completes, Escape clears and closes. The results list is in the key-view loop; ↑ ↓ move
+  the panel, Return acts, Tab completes, Escape closes the panel and a second Escape clears the field. The results list is in the key-view loop; ↑ ↓ move
   through cards and rows and choose them; Return opens; ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous) choose the
   next and previous result from anywhere in the window while results are open; Tab moves among field, the filter row's
   chips, the sort, the list and the card beside it; Space on a menu chip or the sort opens its menu or popover, and on
@@ -10565,10 +10607,12 @@ These replace C63 and C64 when the two branches land.
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
 - Suggestions panel: 2.9.1 layer 4's menu-style panel, a borderless child
-  panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge
-  on the field's, 6 pt below it, as wide as the field but at least 560 pt,
-  kept 8 pt inside the window, as tall as its rows up to 480 pt, radius 12,
-  no scrim and no arrow. Rows are 32 pt with 12 pt horizontal insets (message
+  panel in 2.9.9's opaque form (R12) that never becomes key, about 720 pt
+  wide (at most the window less 16 pt), the field and it one surface: its
+  first row is the focused field (44 pt, the magnifier, the text in 15 pt,
+  the clear control, a hairline under it), at the field's place and kept 8 pt
+  inside the window; as tall as its rows up to 480 pt below that row, radius
+  12, no scrim and no arrow. Rows are 32 pt with 12 pt horizontal insets (message
   rows 52 pt); section headers 12 pt Semibold `metaText`, 24 pt tall; the
   selected row is a full-bleed `prefsNavSelected` bar with
   `prefsNavSelectedText` words (Slack's #1163A2 with white), never the system
@@ -10588,12 +10632,15 @@ These replace C63 and C64 when the two branches land.
     context and time in `metaText`, one line of body with matches on
     `searchMatchFill`).
   - At a modifier (S5): that modifier's values only. Starting a modifier name
-    (S6): the modifier first. The filter list ("More"): every modifier with
-    its meaning and its syntax trailing in `metaText`. Unresolved (S7),
+    (S6): those modifiers' rows first, worded as the filter list. The filter
+    list ("More"): every modifier as a row, its symbol, its words and its
+    syntax trailing in `metaText` (3.6.8.2's table). Unresolved (S7),
     missing (S8) and too-short prefix (S9) rows: one `metaText` row with its
     sentence (3.6.8.2 gives every word).
-- Escape clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened (3.6.8.6).
+- The first Escape closes the panel and keeps the text and filters; a
+  second, with the panel closed, clears the field and its filters, closes the
+  results and restores the content area as it was before search opened
+  (3.6.8.6).
 - VoiceOver: the panel is a list with section headings and a group of quick
   filter buttons; its result count is announced after typing stops for 1 s.
 - Checks (3.6 names them): `searchFieldIsTheToolbarsCentredItem`;
@@ -12788,7 +12835,10 @@ What changed from revision 2:
   chip of the row, along the chip's bottom edge. The composer's upload row (3.11.8) shows the same transfers. Both
   read the echo's `uploading(done, total)`, which the timeline model keeps live from the process's transfer board
   (ES 1.3.8, CR-W13-162).
-- **Elsewhere.** A failure the user is not looking at shows as the red `exclamationmark.circle.fill` in the sidebar
+- **Elsewhere.** A held message, reaction, edit or deletion counts as not delivered here as a failed one does (the room's
+  send queue reads `failed`), and the Dock's Not Delivered item opens the held message's own row, or the message a held
+  reaction, edit or deletion belongs to.
+  A failure the user is not looking at shows as the red `exclamationmark.circle.fill` in the sidebar
   row's trailing slot [C34], in the row preview of standard density [C34] with the failure line's words, in the
   `responseNotSent` notification (PN) [S27] and in the Dock menu's "Not Delivered" section [S28].
 
@@ -12800,6 +12850,8 @@ What changed from revision 2:
 | `waiting(Prerequisite)` | the pending look after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | | never red |
 | `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the delivery row stays plain text with the sentence under it, and the message's accessibility label carries W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
 | Held: it waited for a connection for an hour of the Mac's continuous clock since the act, across quits, sleeps and restarts (a clock set by hand, a time correction or a homeserver's clock moves nothing; time with the Mac off counts, taken from the wall clock, when it moved forward by less than a week. Rule, lead's decision 2026-11-16: a clock set forward across a restart by less than a week cannot be told from time off and counts as waited too, because held only asks the person (Send Now or Delete), while the other reading would let something written days ago go out unasked after a long shutdown. A clock set back across a restart takes back only time off, never what the continuous clock proved was waited. Should the kernel ever refuse the boot session (no supported macOS does), every judgement uses this restart rule on the wall clock alone: an hour by the wall clock, a clock set forward by less than a week counted, a clock set back taking back at most the five minutes since the last mark) (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act |
+| Waiting behind a held one: a message, reaction, edit or deletion queued after a held message or a held room act of the room (`behindHeld`) | the pending look after 2 s | "Waiting for the message before it", or "Waiting for the change before it" behind a held room act | | never red; it keeps the room's order and goes once the held one is sent, done or deleted. It is held itself only if its own hour passed while no connection was known to work; an hour that passed while the connection worked (it waited behind the held one) does not hold it |
+| A held room act (audit row 14): an invitation, a removal, a ban, a join, a leave, a room setting, a room document (pins, who may do what), the room's picture or an administration act, made offline and still unsent an hour later (`HeldActs`) | a row of its own at the conversation's end, the account's name row, its text saying what it was ("Invite @ava:example.org", "Change the topic") | (the failure line) | "Not done. There was no connection for over an hour."; inline Try Again, then Delete; "May not be done. …" when a request of it may have reached the server before the connection went; "Not done, and it can't be done any more." with Delete alone once the account is no longer in the room as the act needs | first item "Fabric held this. It's done only if you choose Try Again."; Try Again does it once more with a new hour; Delete removes it and it is never done; Delete is named "Delete" (it is no message). Only acts made in a conversation show here; a room created offline, a profile edit and the profile picture have no line yet |
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
 | `sent` | normal | "Delivered 9:14 AM" (accepted by your server), then 3.10's Seen by | | |
 | A redaction of this message on its way: Undo Send… or Remove… queued or sending (CR-W14-20; W14.5 draws it, W14.6 starts it, [S8.5]). Not an `OutgoingPhase`: both read the item's pending redaction (4.4's request) | normal for 2 s, then the pending look, on own and received messages | no line under any message, so no row changes height | | never red; the accessibility label carries "unsending" or "being removed"; the pending look ends when the redaction lands (the [C46] line) or is refused (the row returns as it was, [S8.5]'s alert) |
@@ -12826,7 +12878,9 @@ What changed from revision 2:
   the fix menu and those items are absent. A message still waiting to be sent (`queued`, `waiting`, `sending`) has
   "Delete message" last in its menu, in `destructive`, and Delete Message among its VoiceOver actions, while nothing of
   it can have left this Mac (`OutgoingWithdrawal`): it leaves the queue at once and nothing reaches the server. A file
-  still uploading keeps Cancel Upload in its place.
+  still uploading keeps Cancel Upload in its place. A Delete the queue refuses (a request of the message started in the
+  instant between the menu and the click) says so under the row in grey, "Too late to delete: it may already have been
+  sent.", with no glyph and no control, and the row offers no Delete again until it leaves the queue.
 - Messages queued behind a failed one keep "Sending…" or their waiting reason until it is retried or deleted (ES C54). A
   message waiting for the network never turns Not delivered; after an hour without a connection it is held ("Not
   sent", the table's held row) and goes only through Send Now. Try Again returns a row to "Sending…" and then, once the
@@ -13673,7 +13727,9 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   "Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such
   a device.", "Devices their owners haven't verified can't read your new messages here.",
   "People who haven't set up verification can read your new messages on any of their devices." or "Only people you've
-  verified can read your new messages here." Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
+  verified can read your new messages here." A second line of the same style follows under every choice: "If you let more devices in, devices that
+  were left out will also be able to read your messages from the last 7 days." (EI 1.18: a widened choice catches the
+  devices it lets in up on the last week's messages, never older ones). Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
   repair) for messages sent from then on; Use Default clears the override. The policy lives on this Mac, so no server
   fact gates it and it stays enabled offline.
 - Fabric's documents define no per-person device list, so details draw none: a person's devices are verified through
@@ -18575,7 +18631,8 @@ sections with full-width hairlines and never box a section's contents.
   Verification" needed about 242 pt; W14.8's override took the shorter one too (4.4). Help text under the row, which may wrap: "Devices that don't get keys can't read your new messages in
   encrypted conversations. People who don't verify haven't set up verification at all."; with the first choice, the
   line that says its risk instead: "Devices their owners haven't verified can read what you send. Anyone who gets into
-  a person's account can add such a device." The pop-up shows the stored
+  a person's account can add such a device." Either line is followed by "If you let more devices in, devices that were
+  left out will also be able to read your messages from the last 7 days." The pop-up shows the stored
   policy; choosing issues `setSharingPolicy(.account, …)`. Check: `sharingPolicyPopUpWritesSetSharingPolicy`.
 
 Renders: the pane with and without blocked people, the empty well, the encryption section's five groups (stand-ins in

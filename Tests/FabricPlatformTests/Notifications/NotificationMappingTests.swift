@@ -6,6 +6,7 @@ import Foundation
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
+import Synchronization
 import Testing
 import UserNotifications
 
@@ -139,6 +140,29 @@ struct NotificationMappingTests {
         #expect(shippingCenter.calls == ["ask alert, sound"])
     }
 
+    /// A request whose alert the person has not answered ends the moment its task is cancelled (a quit, a log out, a
+    /// restart, a stop of the background part), as abandoned, and an answer that comes after that changes nothing: no
+    /// stop of either role waits for the alert. The stand-in center never shows anything.
+    @Test func aRequestTheAlertHasNotAnsweredEndsAbandonedWhenItsTaskIsCancelled() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "bundles")
+        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
+        let center = PermissionCenter(standing: .notDetermined, answer: nil)
+        let permission = NotificationPermission(of: shipping, center: center)
+        let asking = Task { await permission.request() }
+        var asked = center.asked.makeAsyncIterator()
+        _ = await asked.next()
+
+        // Act
+        asking.cancel()
+        center.answerWaitingRequest(.granted)
+        let outcome = await asking.value
+
+        // Assert
+        #expect(center.calls == ["ask alert, sound"])
+        #expect(outcome == .abandoned)
+    }
+
     /// The delivered list keeps Fabric's notifications with their health tag, a health notice whose tag cannot be read
     /// as plain, and leaves foreign identifiers out.
     @Test func deliveredEntriesReadBackWithTheirHealthTag() throws {
@@ -260,32 +284,60 @@ struct NotificationMappingTests {
 
 /// Requests and descriptions of the mapping tests.
 /// A notification center's permission fixed by the test, which records each read and each request and answers every
-/// request with `answer` without showing anything.
-final class PermissionCenter: NotificationPermissionCenter {
+/// request with `answer` without showing anything; with no `answer` a request waits, as the system's alert does until
+/// the person clicks, until the test answers it (`answerWaitingRequest(_:)`).
+final class PermissionCenter: NotificationPermissionCenter, Sendable {
     /// The permission as it stands.
     let standingAuthorization: PresenterAuthorization
-    /// The answer to a request.
-    let answer: AuthorizationRequestOutcome
-    /// The reads and requests, in order: `standing`, `ask alert, sound`.
-    private(set) var calls: [String] = []
+    /// The answer to a request, nil when a request waits for the test.
+    let answer: AuthorizationRequestOutcome?
+    /// The reads and requests, in order, and the reply of a request still waiting.
+    private let state = Mutex<(calls: [String], waiting: (@Sendable (AuthorizationRequestOutcome) -> Void)?)>(([], nil))
+    /// Yields once for each request.
+    let asked: AsyncStream<Void>
+    /// The feeding side of `asked`.
+    private let asking: AsyncStream<Void>.Continuation
 
-    /// A center whose permission is `standing`, answering a request with `answer`.
-    init(standing: PresenterAuthorization, answer: AuthorizationRequestOutcome) {
+    /// A center whose permission is `standing`, answering a request with `answer`, or leaving it waiting when nil.
+    init(standing: PresenterAuthorization, answer: AuthorizationRequestOutcome?) {
         standingAuthorization = standing
         self.answer = answer
+        (asked, asking) = AsyncStream.makeStream(of: Void.self)
+    }
+
+    /// The reads and requests, in order: `standing`, `ask alert, sound`.
+    var calls: [String] {
+        state.withLock { $0.calls }
     }
 
     /// Records the read.
     func standing() async -> PresenterAuthorization {
-        calls.append("standing")
+        state.withLock { $0.calls.append("standing") }
         return standingAuthorization
     }
 
-    /// Records the request with the options asked for.
-    func ask(for options: UNAuthorizationOptions) async -> AuthorizationRequestOutcome {
+    /// Records the request with the options asked for, and answers it now or leaves it waiting.
+    func ask(for options: UNAuthorizationOptions, answer reply: @escaping @Sendable (AuthorizationRequestOutcome) -> Void) {
         let named: [(UNAuthorizationOptions, String)] = [(.alert, "alert"), (.sound, "sound"), (.badge, "badge")]
-        calls.append("ask " + named.filter { options.contains($0.0) }.map(\.1).joined(separator: ", "))
-        return answer
+        state.withLock { state in
+            state.calls.append("ask " + named.filter { options.contains($0.0) }.map(\.1).joined(separator: ", "))
+            if answer == nil {
+                state.waiting = reply
+            }
+        }
+        asking.yield(())
+        if let answer {
+            reply(answer)
+        }
+    }
+
+    /// The person answers the request still waiting with `outcome`.
+    func answerWaitingRequest(_ outcome: AuthorizationRequestOutcome) {
+        let reply = state.withLock { state in
+            defer { state.waiting = nil }
+            return state.waiting
+        }
+        reply?(outcome)
     }
 }
 

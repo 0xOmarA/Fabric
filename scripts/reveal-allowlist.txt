@@ -30,7 +30,7 @@ Sources/FabricAPI/Guests/GuestUpgradeRequest.swift
 Sources/FabricRuntime/Account/Guests/GuestNameEdit.swift
 # User text: rendering and the rich-text pipeline.
 Sources/FabricRichText/
-Sources/FabricStrings/L10nFormatter.swift
+Sources/FabricStringsBase/L10nFormatter.swift
 Sources/FabricPresentation/
 Sources/FabricUI/
 # FabricAppRole: the one file that takes a message's text out of its wrapper for a timeline row's Copy (W12.1, ES 1.8.5).
