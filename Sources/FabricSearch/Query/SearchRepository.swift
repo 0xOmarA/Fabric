@@ -173,11 +173,3 @@ enum CandidateQuery: StoreQuery {
     /// Once per batch of every keystroke's query.
     var heat: StatementHeat { .hot }
 }
-
-/// The search coverage of rooms, for the coverage note and its tests (backbone 5.5 "Search coverage").
-package enum SearchCoverageReading {
-    /// The coverage of each of `rooms`, as a page reports it.
-    package static func coverage(of rooms: SearchRooms, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId: SearchCoverage] {
-        try SearchRepository.coverage(of: .rooms(rooms), in: snapshot)
-    }
-}
