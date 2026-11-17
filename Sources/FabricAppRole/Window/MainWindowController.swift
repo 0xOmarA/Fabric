@@ -4,7 +4,7 @@ package import FabricPresentation
 internal import FabricAPI
 internal import FabricMedia
 internal import FabricRuntime
-package import FabricRichText
+internal import FabricRichText
 internal import FabricStore
 internal import FabricSync
 package import FabricAccount
@@ -265,10 +265,11 @@ package final class MainWindowController: NSWindowController {
     /// Told when the window is about to show an account's session: the composition no longer waits for the accounts to
     /// read. Opening a session, or refusing one, changes nothing.
     package var accountShown: (AccountKey) -> Void = { _ in }
-    /// Opens a link to a message, a conversation or a person that came in through the window (File › Open Link…, the
-    /// search field's "Go to message"): the composition hands it to the same entry a `matrix:` URI opened from another
-    /// app goes to, so it lands the same way. Nothing by default (tests that do not open links).
-    package var openLink: (MatrixLink) async -> Void = { _ in }
+    /// Opens the text of a link to a message, a conversation or a person that came in through the window (File › Open
+    /// Link…, the search field's "Go to message"): the composition hands it to the activation queue's `open(urls:)`,
+    /// the call `application(_:open:)` makes for a `matrix:` URI from another app, so it lands the same way. Nothing by
+    /// default (tests that do not open links).
+    package var openLink: (String) async -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
