@@ -267,6 +267,80 @@ struct ImageLoadingCauseTests {
         #expect(shown == 5 << 20)
     }
 
+    /// A fetch the repository recorded as waiting for the person (here a subscription that may not fetch by itself came
+    /// first, as the viewer's or a gallery's of a large file would) starts as soon as a row that may fetch it arrives: a
+    /// 3 MB original under the 5 MB limit is fetched once and drawn, never left on Load.
+    @Test(arguments: RoomKind.allCases)
+    func aWaitingOriginalStartsWhenARowThatMayFetchItArrives(room: RoomKind) async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "waiting-then-allowed-\(room)")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
+        let original = try #require(TimelineImageSources.sources(of: media, pixels: try TargetPixels(800), automaticLimit: 5 << 20).last)
+        let strict = MediaRequest(key: original.key, role: .content, target: .file, priority: .visible, demand: .userAction(declared: .valid(declared)))
+        let first = await rig.repository.subscribe(strict, for: MediaConsumer())
+        await rig.time.settle()
+        let requestsWhileWaiting = rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("original") }.count
+        let source = await rig.timelineSource(limit: AutomaticDownloadLimit(bytes: 5 << 20))
+
+        // Act
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+
+        // Assert
+        #expect(requestsWhileWaiting == 0)
+        #expect(rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("original") }.count == 1)
+        #expect(shown.images.map { [$0.width, $0.height] } == [[8, 6]], "the row ended as \(String(describing: shown.last))")
+        await rig.repository.release(first)
+        try await rig.end()
+    }
+
+    /// A picture showing Load because it is above the limit loads by itself when the limit is raised above its size.
+    @Test(arguments: RoomKind.allCases)
+    func raisingTheLimitLoadsAPictureWaitingForLoad(room: RoomKind) async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "limit-raised-\(room)")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
+        let limit = AutomaticDownloadLimit(bytes: 1 << 20)
+        let source = await rig.timelineSource(limit: limit)
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+        let before = shown.last
+
+        // Act
+        limit.bytes = 20 << 20
+        await rig.time.settle()
+
+        // Assert
+        #expect(before == .needsLoad(.valid(declared)))
+        #expect(rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("original") }.count == 1)
+        #expect(shown.images.map { [$0.width, $0.height] } == [[8, 6]], "the row ended as \(String(describing: shown.last))")
+        try await rig.end()
+    }
+
+    /// The limit lowered below a picture's size, or set to Never, before its fetch started fetches nothing: the row
+    /// offers Load instead.
+    @Test(arguments: [Int64(0), 1 << 20], RoomKind.allCases)
+    func loweringTheLimitBeforeTheFetchStartsFetchesNothing(lowered: Int64, room: RoomKind) async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "limit-lowered-\(lowered)-\(room)")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
+        let limit = AutomaticDownloadLimit(bytes: 20 << 20)
+        let source = await rig.timelineSource(limit: limit)
+        let shown = rig.show(media, in: source)
+
+        // Act
+        limit.bytes = lowered
+        await rig.time.settle()
+
+        // Assert
+        #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
+        #expect(shown.last == .needsLoad(.valid(declared)), "the row ended as \(String(describing: shown.last))")
+        try await rig.end()
+    }
+
     /// A photo message from Alice in `room` with no thumbnail, its original 8 × 6 pixels declared as `declared`; in an
     /// unencrypted room the server has no thumbnail of it.
     static func photoWithoutThumbnail(in room: RoomKind, declared: ByteCount, rig: ImageLoadingRig) throws -> MediaItem {

@@ -88,6 +88,9 @@ extension TimelineViewController {
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
             showJumpPill(adding: arrivals.count)
         }
+        if loopAlarm.applied(rows: target.map(\.id), arrived: !arrivals.isEmpty) {
+            Log.ui.notice("the timeline's list swapped between two sets of rows with nothing arriving; it asks for no history until the person acts")
+        }
         announce(arrivals)
         for notice in notices {
             environment.poster.announce(notice, priority: .high, from: table)
