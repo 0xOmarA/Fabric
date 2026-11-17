@@ -32,6 +32,13 @@ struct FilesTabShareTests {
         return (open, tab)
     }
 
+    /// A picture sent as "IMG_31be47" with `image/png`, as phones send it.
+    static func pictureWithoutExtension() -> SceneMessage {
+        FilesTabCompositionTests.message(
+            "$img:fabric.test", #"{"msgtype":"m.image","body":"IMG_31be47","url":"mxc://fabric.test/img","info":{"mimetype":"image/png","size":3000,"w":64,"h":48}}"#,
+            at: 300)
+    }
+
     /// The requests for the plan the server was asked.
     static func downloads(in open: OpenWindow) -> Int {
         open.scene.transport.paths.filter { $0.contains("/download/fabric.test/plan") }.count
@@ -58,10 +65,7 @@ struct FilesTabShareTests {
     /// the app a service hands it to opens it as a picture; the Files tab labels it by the name it was sent with.
     @Test func aPictureSentWithoutAnExtensionIsSharedNamedAndTypedAsAPicture() async throws {
         // Arrange
-        let message = FilesTabCompositionTests.message(
-            "$img:fabric.test", #"{"msgtype":"m.image","body":"IMG_31be47","url":"mxc://fabric.test/img","info":{"mimetype":"image/png","size":3000,"w":64,"h":48}}"#,
-            at: 300)
-        let open = try await OpenWindow.launch(rooms: 1, extra: [message])
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.pictureWithoutExtension()])
         let tab = try await FilesTabActionsTests.showFilesTab(in: open, count: 0)
         tab.choose(FilesTabSegment.photosAndVideos)
         await open.scene.settle { tab.shownEntries.count == 1 }

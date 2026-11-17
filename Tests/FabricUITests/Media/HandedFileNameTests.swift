@@ -39,6 +39,14 @@ struct HandedFileNameTests {
         #expect(promise.fileType == UTType.png.identifier)
     }
 
+    /// A picture sent as "IMG_31be47" with `image/png` in `room`.
+    static func picture(in room: RoomId) -> ListsMessage {
+        ListsMessage(
+            "$img", in: room, from: ListsStore.alice, type: "m.room.message",
+            content: #"{"msgtype":"m.image","body":"IMG_31be47","url":"mxc://example.org/img","info":{"mimetype":"image/png","w":64,"h":48,"size":3000}}"#,
+            at: 1_700_000_100_000)
+    }
+
     /// The same picture is labelled by the name it was sent with in all five places that show it: its message row's file
     /// name line, the viewer's title, the Files tab's row, the gallery cell and search's preview title; only what is handed
     /// to the system carries the type.
@@ -47,12 +55,7 @@ struct HandedFileNameTests {
         let room = try RoomId("!labels:example.org")
         let store = try await ListsStore.make(named: "labels")
         try await store.join(room, name: "Labels", members: [ListsStore.alice])
-        try await store.sync([
-            ListsMessage(
-                "$img", in: room, from: ListsStore.alice, type: "m.room.message",
-                content: #"{"msgtype":"m.image","body":"IMG_31be47","url":"mxc://example.org/img","info":{"mimetype":"image/png","w":64,"h":48,"size":3000}}"#,
-                at: 1_700_000_100_000)
-        ])
+        try await store.sync([Self.picture(in: room)])
         let window = TimelineWindow(store: store)
         _ = await window.show(room)
         window.layout()
