@@ -327,6 +327,8 @@ package enum SearchReaderFailure: Error, Sendable, Equatable {
     case searchFileDamaged
     /// That part of the reader is not built yet; an empty answer would read as "nothing".
     case notBuilt(SearchReaderPart)
+    /// The search was given up between two batches of its walk (a newer search replaced it, P4): nothing to show.
+    case cancelled
 }
 
 extension SearchReaderFailure {

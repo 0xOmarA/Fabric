@@ -237,8 +237,8 @@ struct WordSpan: Sendable, Hashable {
     }
 }
 
-/// The best `capacity` matches offered so far, best first: higher score, then the newer key (R9; keys are unique,
-/// so the order is total and the same on every run).
+/// The best `capacity` matches offered so far, best first: higher score, then the newer millisecond, then the lower
+/// tie (R9; keys are unique, so the order is total and the same on every run).
 struct TopRanked: Sendable {
     /// One kept match.
     struct Entry: Sendable, Hashable {
@@ -280,8 +280,14 @@ struct TopRanked: Sendable {
         }
     }
 
-    /// Whether `lhs` ranks before `rhs`.
+    /// Whether `lhs` ranks before `rhs`: the higher score; on a tie the newer millisecond, then the lower tie of the
+    /// same millisecond, the order the messages were stored in (R9), as Newest and Oldest list them.
     static func precedes(_ lhs: Entry, _ rhs: Entry) -> Bool {
-        lhs.score != rhs.score ? lhs.score > rhs.score : lhs.row.key > rhs.row.key
+        if lhs.score != rhs.score {
+            return lhs.score > rhs.score
+        }
+        let left = lhs.row.key
+        let right = rhs.row.key
+        return left.milliseconds != right.milliseconds ? left.milliseconds > right.milliseconds : left < right
     }
 }

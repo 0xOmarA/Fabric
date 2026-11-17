@@ -37,6 +37,9 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     private let clock: any SearchReceiveClock
     /// Where a hit's words lie, for its marks.
     private let words: any SearchWordRanges
+    /// Whether the search was given up; asked before each batch of a walk and each refill of a page, so a search the
+    /// person has typed past stops costing within one batch (P4).
+    private let cancelled: @Sendable () -> Bool
     /// How many of the newest matches Most Relevant ranks at most (spec O9): past it the page is the best of those,
     /// and says so (`RankedPage.ranked`).
     private let rankingLimit: Int
@@ -49,8 +52,9 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     /// says they lie, and ranking at most the newest `rankingLimit` matches.
     package init(
         store: Store, authority: Authority, clock: any SearchReceiveClock, words: any SearchWordRanges,
-        rankingLimit: Int = Self.standardRankingLimit
+        rankingLimit: Int = Self.standardRankingLimit, cancelled: @escaping @Sendable () -> Bool = { false }
     ) {
+        self.cancelled = cancelled
         self.store = store
         self.authority = authority
         self.clock = clock
@@ -61,15 +65,20 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     /// One page of `request`, ranked by `use` under Most Relevant. Any failure of the search file ends the page:
     /// nothing read before it is returned.
     package func page(_ request: EngineRequest, use: UseFacts) throws(SearchReaderFailure) -> RankedPage {
+        let page: RankedPage?
         do {
-            return try read(request, use: use)
+            page = try read(request, use: use)
         } catch {
             throw SearchReaderFailure(error)
         }
+        guard let page else {
+            throw .cancelled
+        }
+        return page
     }
 
-    /// The page, failing as the search file fails.
-    private func read(_ request: EngineRequest, use: UseFacts) throws(StoreFailure) -> RankedPage {
+    /// The page, failing as the search file fails; nil when the search was given up.
+    private func read(_ request: EngineRequest, use: UseFacts) throws(StoreFailure) -> RankedPage? {
         let before = store.work
         let lowest = request.query.keys?.lower?.rawValue ?? 0
         let highest = request.query.keys?.upper?.rawValue ?? .max
@@ -95,12 +104,18 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         var round = 0
         while true {
             round += 1
+            guard !cancelled() else {
+                return nil
+            }
             let found: Found
             switch request.query.order {
             case .newest, .oldest:
                 found = try keyOrdered(plan, span: span, request: request, refused: refused, moment: moment)
             case .mostRelevant:
                 found = try ranked(plan, span: span, request: request, use: use, refused: refused, moment: moment)
+            }
+            guard !found.cancelled else {
+                return nil
             }
             scored += found.scored
             orphans.formUnion(found.orphans)
@@ -214,27 +229,82 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         throw .notBuilt(.corrections)
     }
 
-    /// Newest or Oldest: the page after the cursor's key in key order, without the keys the store refused.
+    /// Newest or Oldest: the page after the cursor's key in listing order, without the keys the store refused. Both list
+    /// the messages of one millisecond in the order they were stored (their tie, ascending), as Most Relevant breaks
+    /// its ties (R9): Oldest is key order; Newest is millisecond descending, tie ascending.
     private func keyOrdered(
         _ plan: MatchPlan, span: KeySpan, request: EngineRequest, refused: Set<SearchDocKey>, moment: Int64
     ) throws(StoreFailure) -> Found {
-        let newestFirst = request.query.order == .newest
-        var span = span
-        if case .afterKey(let cursor) = request.cursor {
-            span = newestFirst ? span.below(cursor.after) : span.above(cursor.after)
+        guard !cancelled() else {
+            return .givenUp
         }
-        guard span.lowest <= span.highest else {
-            return Found(entries: [], ranked: .everyMatch, next: { _ in nil }, scored: 0, orphans: [])
-        }
+        let after: SearchDocKey? = if case .afterKey(let cursor) = request.cursor { cursor.after } else { nil }
         let limit = request.pageSize + refused.count + 1
-        let batch = try store.matches(span.probe(plan, newestFirst: newestFirst, limit: limit))
-        let kept = batch.rows.filter { !refused.contains($0.key) }
+        var listed: [MatchedRow] = []
+        var orphans: [SearchDocKey] = []
+        var examined = 0
+        var exhausted = true
+        if request.query.order == .oldest {
+            let from = after.map { span.above($0) } ?? span
+            if from.lowest <= from.highest {
+                let batch = try store.matches(from.probe(plan, newestFirst: false, limit: limit))
+                listed = batch.rows
+                orphans = batch.orphans
+                examined = batch.examined
+                exhausted = batch.examined < limit
+            }
+        } else {
+            var older = span
+            if let after {
+                // The rest of the cursor's millisecond first, in tie order, then the older milliseconds.
+                let tail = KeySpan(lowest: max(span.lowest, after.rawValue + 1), highest: min(span.highest, Self.lastKey(of: after.milliseconds)))
+                if tail.lowest <= tail.highest {
+                    let batch = try store.matches(tail.probe(plan, newestFirst: false, limit: Int(SearchDocKey.tieLimit) + 1))
+                    listed = batch.rows
+                    orphans = batch.orphans
+                    examined = batch.examined
+                }
+                older = span.below(SearchDocKey(rawValue: after.milliseconds << 16))
+            }
+            if older.lowest <= older.highest {
+                let batch = try store.matches(older.probe(plan, newestFirst: true, limit: limit))
+                examined += batch.examined
+                orphans += batch.orphans
+                exhausted = batch.examined < limit
+                var rows = batch.rows
+                if !exhausted, let cut = rows.last?.key.milliseconds {
+                    // The batch may have cut its oldest millisecond: read that millisecond whole.
+                    rows.removeAll { $0.key.milliseconds == cut }
+                    let group = KeySpan(lowest: max(older.lowest, cut << 16), highest: min(older.highest, Self.lastKey(of: cut)))
+                    let whole = try store.matches(group.probe(plan, newestFirst: true, limit: Int(SearchDocKey.tieLimit) + 1))
+                    rows += whole.rows
+                    orphans += whole.orphans
+                }
+                listed += Self.tieOrdered(rows)
+            }
+        }
+        let kept = listed.filter { !refused.contains($0.key) }
         let page = kept.prefix(request.pageSize).map { TopRanked.Entry(score: 0, row: $0) }
-        let more = kept.count > request.pageSize || batch.examined == limit
-        let last = more && kept.count > request.pageSize ? page.last?.row.key : batch.lastKey(newestFirst: newestFirst)
+        let more = kept.count > request.pageSize || !exhausted
+        let last = kept.count > request.pageSize ? page.last?.row.key : listed.last?.key
         return Found(
-            entries: Array(page), ranked: .everyMatch, next: { _ in more ? last.map { EngineCursor.afterKey(KeyCursor(after: $0, asOf: moment)) } : nil }, scored: batch.rows.count,
-            orphans: batch.orphans)
+            entries: Array(page), ranked: .everyMatch,
+            next: { _ in more ? last.map { EngineCursor.afterKey(KeyCursor(after: $0, asOf: moment)) } : nil }, scored: examined,
+            orphans: orphans)
+    }
+
+    /// Rows read newest first with each millisecond's rows put in tie order (ascending).
+    static func tieOrdered(_ newestFirst: [MatchedRow]) -> [MatchedRow] {
+        var ordered: [MatchedRow] = []
+        var group: [MatchedRow] = []
+        for row in newestFirst {
+            if let first = group.first, first.key.milliseconds != row.key.milliseconds {
+                ordered += group.reversed()
+                group = []
+            }
+            group.append(row)
+        }
+        return ordered + group.reversed()
     }
 
     /// Most Relevant: the walk with its bound, past the keys shown before and those the store refused.
@@ -253,14 +323,23 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         var rowsRead = 0
         var orphans: [SearchDocKey] = []
         walk: while remaining.lowest <= remaining.highest {
+            guard !cancelled() else {
+                return .givenUp
+            }
             // One row past the limit tells whether the limit cut anything.
             let asked = min(batch, rankingLimit - rowsRead + 1)
             let read = try store.matches(remaining.probe(plan, newestFirst: true, limit: asked))
             orphans += read.orphans
             for row in read.rows {
-                if let threshold = top.threshold, ranking.bestPossible(at: row.key) <= threshold {
-                    stopped = true
-                    break walk
+                // No match at this key or older can enter the page: its best possible score is below the last kept,
+                // or equal to it at an older millisecond (ties go to the newer millisecond, then to the lower tie of
+                // the same millisecond, R9, so an equal score in the same millisecond can still enter).
+                if top.isFull, let last = top.entries.last {
+                    let best = ranking.bestPossible(at: row.key)
+                    if best < last.score || (best == last.score && row.key.milliseconds < last.row.key.milliseconds) {
+                        stopped = true
+                        break walk
+                    }
                 }
                 if rowsRead == rankingLimit {
                     limited = true
@@ -310,6 +389,13 @@ private struct Found {
     let scored: Int
     /// Matching keys read that have no record.
     let orphans: [SearchDocKey]
+    /// Whether the walk was given up between batches.
+    var cancelled = false
+
+    /// The answer of a walk given up between batches.
+    static var givenUp: Found {
+        Found(entries: [], ranked: .everyMatch, next: { _ in nil }, scored: 0, orphans: [], cancelled: true)
+    }
 }
 
 /// A range of document keys, both ends included.

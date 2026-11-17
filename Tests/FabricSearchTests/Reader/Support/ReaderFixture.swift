@@ -44,6 +44,20 @@ struct ReaderFixture {
     /// `daily` used, `ann` known.
     static let someUse = UseFacts(me: me, usedConversations: [daily], people: [ann])
 
+    /// R10's order of scored matches by brute force: the higher score, then the newer millisecond, then the lower tie
+    /// of the same millisecond (R9).
+    static func ranksBefore(_ lhs: (score: Double, key: SearchDocKey), _ rhs: (score: Double, key: SearchDocKey)) -> Bool {
+        if lhs.score != rhs.score {
+            return lhs.score > rhs.score
+        }
+        return lhs.key.milliseconds != rhs.key.milliseconds ? lhs.key.milliseconds > rhs.key.milliseconds : lhs.key < rhs.key
+    }
+
+    /// Newest's listing of `keys`: the newer millisecond first, a millisecond's messages in tie order.
+    static func newestListing(_ keys: [SearchDocKey]) -> [SearchDocKey] {
+        keys.sorted { $0.milliseconds != $1.milliseconds ? $0.milliseconds > $1.milliseconds : $0 < $1 }
+    }
+
     /// The instant `days` before `now`.
     static func ago(days: Double) -> Int64 {
         now - Int64(days * Double(day))
@@ -67,9 +81,10 @@ struct ReaderFixture {
     func page(
         _ query: StructuredQuery, sort: SearchSort = .relevance, scope: SearchScope = .account, cursor: EngineCursor? = nil,
         pageSize: Int = 30, use: UseFacts = noUse, now: Int64 = now, authority: any SearchAuthority = StoreAgrees(),
-        rankingLimit: Int = SearchFileReader<PlainSearchFile, AnyAuthority>.standardRankingLimit
+        rankingLimit: Int = SearchFileReader<PlainSearchFile, AnyAuthority>.standardRankingLimit,
+        cancelled: @escaping @Sendable () -> Bool = { false }
     ) throws -> RankedPage {
-        let reader = SearchFileReader(store: file, authority: AnyAuthority(base: authority), clock: StillClock(now: now), words: StandInAnalyzer(), rankingLimit: rankingLimit)
+        let reader = SearchFileReader(store: file, authority: AnyAuthority(base: authority), clock: StillClock(now: now), words: StandInAnalyzer(), rankingLimit: rankingLimit, cancelled: cancelled)
         return try reader.page(EngineRequest(query: try engine(query, sort: sort, scope: scope), cursor: cursor, pageSize: pageSize), use: use)
     }
 
