@@ -3268,6 +3268,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Gap row button that loads the missing history.
     case timelineGapLoad
 
+    /// Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1).
+    case timelineOlderMessages
+
+    /// Button on that row that moves the conversation on to its older messages.
+    case timelineShowOlderMessages
+
+    /// Row at the bottom of a conversation moved back from its newest messages whose window holds as many stored events as it may, none of them drawn below it, while newer messages are stored (DESIGN 3.8.1).
+    case timelineNewerMessages
+
+    /// Button on that row that moves the conversation on to its newer messages.
+    case timelineShowNewerMessages
+
     /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
     case timelineJumpLoading
 
@@ -10280,6 +10292,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineGapLoad:
             L10nTemplate(segments: [
                 .literal("Load missing messages"),
+            ])
+        case .timelineOlderMessages:
+            L10nTemplate(segments: [
+                .literal("Older messages"),
+            ])
+        case .timelineShowOlderMessages:
+            L10nTemplate(segments: [
+                .literal("Show Older Messages"),
+            ])
+        case .timelineNewerMessages:
+            L10nTemplate(segments: [
+                .literal("Newer messages"),
+            ])
+        case .timelineShowNewerMessages:
+            L10nTemplate(segments: [
+                .literal("Show Newer Messages"),
             ])
         case .timelineJumpLoading:
             L10nTemplate(segments: [
@@ -23087,6 +23115,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineGapLoad(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineGapLoad, arguments: [])
+    }
+
+    /// Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineOlderMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineOlderMessages, arguments: [])
+    }
+
+    /// Button on that row that moves the conversation on to its older messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowOlderMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowOlderMessages, arguments: [])
+    }
+
+    /// Row at the bottom of a conversation moved back from its newest messages whose window holds as many stored events as it may, none of them drawn below it, while newer messages are stored (DESIGN 3.8.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNewerMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNewerMessages, arguments: [])
+    }
+
+    /// Button on that row that moves the conversation on to its newer messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowNewerMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowNewerMessages, arguments: [])
     }
 
     /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.

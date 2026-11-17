@@ -1130,8 +1130,16 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// A gap row: a centred pill holding its words, a link while it offers to load.
+    /// A gap row: a centred pill holding its words, a link while it offers to load. A window edge's row draws the same
+    /// pill around its words ("Older messages") and its button ("Show Older Messages"), which the row's button shows.
     private static func gapRow(of item: TimelineItem, width: CGFloat, height: CGFloat, context: TimelineRowContext) -> RowDrawing {
+        if case .windowEdge(let edge) = item.content {
+            let parts = edgePill(edge, width: width, height: height)
+            var drawing = RowDrawing()
+            drawing.marks.append(RowMark(frame: parts.pill, shape: .rounded(radius: parts.pill.height / 2, fill: .tileFill, edge: nil)))
+            drawing.lines.append(RowLine(text: edgeWords(edge), frame: parts.words, style: .summary))
+            return drawing
+        }
         guard case .gap(let gap) = item.content else {
             return RowDrawing()
         }
@@ -1156,6 +1164,34 @@ nonisolated package enum TimelineRowLines {
     package static func gapPill(for text: String, width: CGFloat, height: CGFloat, spinner: Bool = false) -> NSRect {
         let textWidth = ceil(measure(text, font: RowLineStyle.summary.font)) + 1 + (spinner ? gapSpinnerSide + 6 : 0)
         return NSRect(x: ((width - textWidth) / 2 - 12).rounded(), y: ((height - 24) / 2).rounded(), width: textWidth + 24, height: 24)
+    }
+
+    /// The words of a window edge's row (DESIGN 3.8.1).
+    package static func edgeWords(_ edge: WindowEdge) -> String {
+        switch edge {
+        case .older: L10n.timelineOlderMessages()
+        case .newer: L10n.timelineNewerMessages()
+        }
+    }
+
+    /// The title of a window edge's button.
+    package static func edgeButtonTitle(_ edge: WindowEdge) -> String {
+        switch edge {
+        case .older: L10n.timelineShowOlderMessages()
+        case .newer: L10n.timelineShowNewerMessages()
+        }
+    }
+
+    /// A window edge's centred 24 pt pill in a row of `width` and `height`, with the frames of its words and of its
+    /// button inside it: the words, 8 pt, then the button's title.
+    package static func edgePill(_ edge: WindowEdge, width: CGFloat, height: CGFloat) -> (pill: NSRect, words: NSRect, button: NSRect) {
+        let words = ceil(measure(edgeWords(edge), font: RowLineStyle.summary.font)) + 1
+        let title = ceil(measure(edgeButtonTitle(edge), font: RowLineStyle.summary.font)) + 1
+        let inner = words + 8 + title
+        let pill = NSRect(x: ((width - inner) / 2 - 12).rounded(), y: ((height - 24) / 2).rounded(), width: inner + 24, height: 24)
+        let wordsFrame = NSRect(x: pill.minX + 12, y: pill.minY + (24 - 18) / 2 + 1, width: words, height: 18)
+        let buttonFrame = NSRect(x: wordsFrame.maxX + 8 - 2, y: pill.minY, width: title + 4, height: 24)
+        return (pill, wordsFrame, buttonFrame)
     }
 
     /// The side of a loading gap's spinner (DESIGN 3.8.1: 12 pt).

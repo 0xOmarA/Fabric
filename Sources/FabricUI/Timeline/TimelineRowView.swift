@@ -810,6 +810,8 @@ package final class TimelineRowView: NSTableRowView {
         if case .gap(let gap) = item.content {
             let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
             gapButton.frame = TimelineRowLines.gapPill(for: text, width: width, height: bounds.height)
+        } else if case .windowEdge(let edge) = item.content {
+            gapButton.frame = TimelineRowLines.edgePill(edge, width: width, height: bounds.height).button
         }
         if let frame = drawing.spinner {
             spinner.frame = frame
@@ -1348,6 +1350,16 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The gap row's button and spinner: the spinner spins beside "Loading…" while the gap's history loads (DESIGN 3.8.1).
     private func configureGap(_ configuration: TimelineRowConfiguration) {
+        if case .windowEdge(let edge) = configuration.item.content {
+            spinner.stopAnimation(nil)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            gapButton.attributedTitle = NSAttributedString(
+                string: TimelineRowLines.edgeButtonTitle(edge),
+                attributes: [.font: RowLineStyle.summary.font, .foregroundColor: FabricColor.color(.link), .paragraphStyle: paragraph])
+            gapButton.isHidden = false
+            return
+        }
         guard case .gap(let gap) = configuration.item.content else {
             gapButton.isHidden = true
             spinner.stopAnimation(nil)

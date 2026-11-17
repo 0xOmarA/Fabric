@@ -359,7 +359,7 @@ package final class MessageMenuReceipts {
     private static func isMessage(_ content: TimelineItemContent) -> Bool {
         switch content {
         case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice: true
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .boundary, .daySeparator, .readMarker, .outgoing:
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .outgoing:
             false
         }
     }

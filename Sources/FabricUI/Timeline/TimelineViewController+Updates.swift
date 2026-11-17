@@ -380,7 +380,11 @@ extension TimelineViewController {
                 scrollToLiveEdge()
             }
         case .unpinned:
-            let shown = before.anchors.compactMap { anchor in (index(of: anchor.row) ?? renamedRun(of: anchor)).map { (anchor: anchor, index: $0) } }
+            let pressed = pressedEdge
+            pressedEdge = nil
+            let shown = before.anchors.compactMap { anchor in
+                (index(of: anchor.row) ?? renamedRun(of: anchor) ?? crossedEdge(of: anchor, pressed: pressed)).map { (anchor: anchor, index: $0) }
+            }
             let kept =
                 switch rule {
                 case .firstShown: shown.first
@@ -389,6 +393,12 @@ extension TimelineViewController {
                 }
             if let kept {
                 scroll(toY: table.rect(ofRow: kept.index).minY - kept.anchor.offset)
+            } else if let pressed {
+                // The window moved on past every row the reader saw: the rows nearest the pressed edge show.
+                switch pressed {
+                case .older: scrollToLiveEdge()
+                case .newer: scroll(toY: 0)
+                }
             }
         }
         repostFocus(previousView: before.focusedView)
@@ -411,6 +421,21 @@ extension TimelineViewController {
             return nil
         }
         return candidate
+    }
+
+    /// The position of the row a pressed window edge became: Show Older Messages moves the window on to the rows before
+    /// it, whose bottom is the same place, so the pressed "Older messages" row becomes the new window's "Newer messages"
+    /// row (and the other way round), which keeps the pressed row's place while the rows load beyond it.
+    private func crossedEdge(of anchor: ReadingAnchor, pressed: WindowEdge?) -> Int? {
+        guard case .windowEdge(let edge) = anchor.row, edge == pressed else {
+            return nil
+        }
+        let other: WindowEdge =
+            switch edge {
+            case .older: .newer
+            case .newer: .older
+            }
+        return index(of: .windowEdge(other))
     }
 
     /// Whether `item` is a gap row.

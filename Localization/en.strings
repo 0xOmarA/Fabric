@@ -3476,6 +3476,18 @@
 /* Gap row button that loads the missing history. */
 "timelineGapLoad" = "Load missing messages";
 
+/* Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1). */
+"timelineOlderMessages" = "Older messages";
+
+/* Button on that row that moves the conversation on to its older messages. */
+"timelineShowOlderMessages" = "Show Older Messages";
+
+/* Row at the bottom of a conversation moved back from its newest messages whose window holds as many stored events as it may, none of them drawn below it, while newer messages are stored (DESIGN 3.8.1). */
+"timelineNewerMessages" = "Newer messages";
+
+/* Button on that row that moves the conversation on to its newer messages. */
+"timelineShowNewerMessages" = "Show Newer Messages";
+
 /* Transcript line while a linked message (a permalink, a search result, a notification) is being fetched. */
 "timelineJumpLoading" = "Loading the linked message…";
 
