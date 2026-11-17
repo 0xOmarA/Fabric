@@ -13376,8 +13376,12 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
 - In the conversation tagged `m.server_notice`, pinned `m.server_notice` messages are left out of the list and the
   count: they are active notices, which the server-notice card of [S20] shows, and `server_notices.md` keeps them out
   of the normal pinned events interface. Every other pin in that room is listed as in any conversation.
+- A card draws at most three lines of its message's text (its prepared lines cut after the third,
+  `PreparedText.limited(toLines:)`); the rest is read by going to the message, and VoiceOver reads the whole message.
 - Clicking a card, or Return on it, shows the Messages tab at the event, which flashes `jumpFlashTint` with its
-  `jumpFlashBar` for 1 s, as a search result does ([S8.6]).
+  `jumpFlashBar` for 1 s, as a search result does ([S8.6]). Each shown card is one stop of the window's key-view loop
+  (3.32.5), in the list's order, none of its row's own buttons a stop (`KeyViewLeaf`); it draws the system focus ring
+  around its rounded edge while it has the focus; a pin still being fetched is passed over.
 - A card's context menu and VoiceOver actions: Unpin, present only when the user's power allows sending
   `m.room.pinned_events` (the message menu's rule, [S8.5]; for a guest also 3.13.6), and Copy Link. Over a held
   conversation Unpin is absent.
@@ -13390,7 +13394,9 @@ The header's Pins tab (3.7.3) replaces the message list with the room's pinned m
   gains it with the first displayable pin; in a room whose every pin answers 404 the tab stays, without a count,
   showing "No Pinned Messages" after the last answer); `noticesRoomPinnedListLeavesOutServerNotices` (kept: only the
   `m.text` is listed, count 1; with only the notice pinned the tab shows the empty state); `pinnedRowJumpsToTheEvent`
-  (kept); `unpinInThePinnedListNeedsThePowerToPin` (kept); renders resolving and complete.
+  (kept); `unpinInThePinnedListNeedsThePowerToPin` (kept); `pinnedCardsAreKeyViewStopsAndReturnGoesToTheMessage`;
+  `pinnedCardShowsAtMostThreeLinesOfText`; renders complete (`pinsTabRendersInLightAndDark`) and with a pin being
+  fetched (`pinsTabRendersWhileAPinLoads`), each cloned from a template the suite builds first.
 
 #### 3.13.8 Files tab (photos, videos and documents)
 
