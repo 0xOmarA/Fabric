@@ -5450,3 +5450,14 @@
 
 /* Said when a poll could not be saved to be sent; the poll editor keeps what was written. */
 "pollNotStarted" = "Fabric couldn't save your poll to send. Try again.";
+
+/* Part of a poll's VoiceOver label once it has ended: its winning answer or answers. */
+/* @args answers:user */
+"a11yPollWinner" = "winner %1$@";
+
+/* What VoiceOver says of a poll answer after its text while the poll shows results: its votes and its share. */
+/* @args count:int, share:text */
+"a11yPollAnswerResult" = "%1$d votes, %2$@";
+
+/* Tooltip and VoiceOver help of the End Poll… button in a poll. */
+"timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";
