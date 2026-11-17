@@ -19701,6 +19701,9 @@ also share before the call. The two kinds of call lay out their streams differen
   - A stop, a restart or a microphone mute made while the call rings is sent before any answering device has joined,
     and that device may not apply it. So right after an answer is selected, if any mute state differs from the
     invite's `sdp_stream_metadata`, Fabric sends one `m.call.sdp_stream_metadata_changed` with the current states.
+  - A mute chosen before the invite or the answer is sent (while the call is prepared, or while Join makes the answer)
+    is kept: the capture is muted as soon as it exists, and the invite's or the answer's `sdp_stream_metadata`
+    describes it, so the microphone is never live when the call connects.
   - With no camera on, the self view is the share preview alone. After Stop Sharing the preview and its capsule leave
     (with `standard` motion, a `quick` fade under Reduce Motion) and the bottom leading corner stays empty until the
     share restarts or the camera turns on: a tile is drawn only while this side has video to preview.

@@ -19,6 +19,16 @@ extension CallSession {
             (.hangUp, .renegotiating), (.decline, .inviting), (.decline, .answering), (.decline, .connecting),
             (.decline, .connected), (.decline, .renegotiating):
             end(.localHangup, hangingUp: .userHangup, &out)
+        case (.setMute(let track, let state), .preparingInvite(let setup)):
+            enter(.preparingInvite(setup.muting(setup.mute.setting(track, to: state))))
+            if let session = setup.step.mediaSession {
+                out.append(.setMute(session, track, state))
+            }
+        case (.setMute(let track, let state), .answering(let invite, let step, let answer)):
+            enter(.answering(invite, step, answer.muting(answer.mute.setting(track, to: state))))
+            if let session = step.mediaSession {
+                out.append(.setMute(session, track, state))
+            }
         case (.setMute(let track, let state), .inviting(let invite)):
             enter(.inviting(invite.muting(invite.mute.setting(track, to: state))))
             out.append(.setMute(invite.session, track, state))
@@ -33,7 +43,7 @@ extension CallSession {
             end(.inviteExpired, hangingUp: nil, &out)
         case (.answer, .preparingInvite), (.answer, .inviting), (.answer, .answering), (.answer, .connecting),
             (.answer, .connected), (.answer, .renegotiating), (.answer, .ended), (.decline, .ended), (.hangUp, .ended),
-            (.setMute, .preparingInvite), (.setMute, .incoming), (.setMute, .answering), (.setMute, .ended),
+            (.setMute, .incoming), (.setMute, .ended),
             (.sendTone, .preparingInvite), (.sendTone, .inviting), (.sendTone, .incoming), (.sendTone, .answering),
             (.sendTone, .connecting), (.sendTone, .ended),
             (.stopRinging, .preparingInvite), (.stopRinging, .inviting), (.stopRinging, .answering), (.stopRinging, .connecting),

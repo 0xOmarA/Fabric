@@ -111,10 +111,27 @@ package struct CallSetup: Sendable, Equatable {
     package let stream: LocalStream
     /// How far the offer is.
     package let step: PreparationStep
+    /// The mute settings chosen while the call is prepared: applied to the capture once it exists and described in
+    /// the invite.
+    package let mute: MuteSettings
+
+    /// A setup with every track sending.
+    init(target: InviteTarget, media: CallMedia, stream: LocalStream, step: PreparationStep, mute: MuteSettings = .unmuted) {
+        self.target = target
+        self.media = media
+        self.stream = stream
+        self.step = step
+        self.mute = mute
+    }
 
     /// The setup at `step`.
     func at(_ step: PreparationStep) -> CallSetup {
-        CallSetup(target: target, media: media, stream: stream, step: step)
+        CallSetup(target: target, media: media, stream: stream, step: step, mute: mute)
+    }
+
+    /// The setup with `mute` replaced.
+    func muting(_ mute: MuteSettings) -> CallSetup {
+        CallSetup(target: target, media: media, stream: stream, step: step, mute: mute)
     }
 }
 
@@ -131,6 +148,11 @@ package struct AnswerSetup: Sendable, Equatable {
     init(stream: LocalStream, mute: MuteSettings) {
         self.stream = stream
         self.mute = mute
+    }
+
+    /// The setup with `mute` replaced.
+    func muting(_ mute: MuteSettings) -> AnswerSetup {
+        AnswerSetup(stream: stream, mute: mute)
     }
 }
 
@@ -503,6 +525,12 @@ package struct MuteSettings: Sendable, Equatable {
 
     /// Every track sending.
     package static let unmuted = MuteSettings(microphone: .unmuted, camera: .unmuted, screen: .unmuted)
+
+    /// The tracks muted, each with its state, in a fixed order: what a capture created after the user chose them must
+    /// be told.
+    var mutedTracks: [LocalTrackKind] {
+        [(LocalTrackKind.microphone, microphone), (.camera, camera), (.screen, screen)].filter { $0.1 == .muted }.map { $0.0 }
+    }
 
     /// The settings with `track` set to `state`.
     func setting(_ track: LocalTrackKind, to state: MuteState) -> MuteSettings {
