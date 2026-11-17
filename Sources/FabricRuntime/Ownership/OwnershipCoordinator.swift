@@ -201,7 +201,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
             let outcome = await attempt(context: context, slot: slot)
             switch outcome {
             case .ended: break
-            case .retry, .wait: endWipeWaits(of: slot)
+            case .retry, .wait, .gone: endWipeWaits(of: slot)
             }
             switch outcome {
             case .retry:
