@@ -103,6 +103,28 @@ class RealLabelTests(unittest.TestCase):
         self.assertEqual(words["a11yAuthenticityIdentityless"].replace("%1$@", "\u2068bob 💕\u2069"), self.SHIELD)
 
 
+class C2VRowTests(unittest.TestCase):
+    """C2V at 07:36 on 2026-11-17 read AppKit's empty table cell as the picture's row ("offers no Open action (none)")
+    and looked for a sticker's body that its row never speaks."""
+
+    TREE = [node("w0/1/6/0/3", "AXRow"),
+            node("w0/1/6/0/3/0", "AXCell"),
+            node("w0/1/6/0/3/0/0", "AXCell", "\u2068bob\u2069, 7:36 AM, Photo"),
+            node("w0/1/6/0/3/0/0/1", "AXImage", "c2v-b-1f3480.png", [40, 80, 360, 270]),
+            node("w0/1/6/0/4/0", "AXCell"),
+            node("w0/1/6/0/4/0/0", "AXCell", "\u2068bob\u2069, 7:36 AM, Sticker"),
+            node("w0/1/6/0/4/0/0/1", "AXImage", "wave 1f3480", [40, 80, 160, 160])]
+
+    def test_a_pictures_row_is_the_message_cell_inside_appkits_cell(self) -> None:
+        row = rows_c2.picture_row(self.TREE, "c2v-b-1f3480.png")
+        self.assertEqual(row and row["path"], "w0/1/6/0/3/0/0")
+        self.assertIsNone(rows_c2.picture_row(self.TREE, "c2v-c-1f3480.png"))
+
+    def test_a_stickers_row_is_found_by_its_kind(self) -> None:
+        found = rows_c2.media_rows(Tree(self.TREE), "bob", rows_c2.STICKER)
+        self.assertEqual([(n["path"], n["media_state"]) for n in found], [("w0/1/6/0/4/0/0", "drawn")])
+
+
 class ViewerTests(unittest.TestCase):
     NAME = "c2-picture-0d5272.png"
 

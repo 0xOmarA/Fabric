@@ -320,6 +320,18 @@ def visible(node: Dict[str, Any]) -> bool:
     return len(box) == 4 and box[2] > 0 and box[3] > 0
 
 
+def picture_row(tree: List[Dict[str, Any]], name: str) -> Optional[Dict[str, Any]]:
+    """The message cell whose drawn picture is the image named `name`. AppKit's own table cell is an empty AXCell too,
+    and the message's cell (its label and actions) lies inside it, so the innermost cell holding the image is the row."""
+    images = [n["path"] for n in tree if n["role"] == "AXImage" and plain(n.get("description") or "") == name]
+    cells = [n for n in tree if n["role"] == "AXCell" and any(path.startswith(n["path"] + "/") for path in images)]
+    return max(cells, key=lambda n: n["path"].count("/"), default=None)
+
+
+# A sticker's kind as its row speaks it (TimelineText.summary, "previewSticker").
+STICKER = _WORDS["previewSticker"]
+
+
 def custom_actions(node: Dict[str, Any]) -> List[str]:
     """The names of an element's custom actions (AppKit lists them as "Name:<name>\\nTarget:...")."""
     names = []
@@ -782,15 +794,8 @@ def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, ta
     # Paging: Open on the second picture; → reaches the third and then the refused fourth, which says why with Try Again;
     # Try Again, once the proxy lets the original through, shows it; ← three times reaches the first.
     def open_row(name: str) -> bool:
-        def row_of() -> Optional[Dict[str, Any]]:
-            tree = app.tree()
-            for cell in (n for n in tree if n["role"] == "AXCell"):
-                if any(n["role"] == "AXImage" and plain(n.get("description") or "") == name
-                       and n["path"].startswith(cell["path"] + "/") for n in tree):
-                    return cell
-            return None
         try:
-            cell = t.wait(f"the row of “{name}” with its picture drawn", row_of, 45)
+            cell = t.wait(f"the row of “{name}” with its picture drawn", lambda: picture_row(app.tree(), name), 45)
         except Fail as failure:
             findings.check(False, str(failure))
             return False
@@ -852,11 +857,14 @@ def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, ta
         press_viewer(app, "Close")
         t.wait("the viewer closed", lambda: viewer_named(app) is None, 20)
 
-    # A sticker opens nothing.
-    sticker_rows = [n for n in app.tree() if n["role"] == "AXCell" and f"wave {tag}" in plain(n.get("description") or "")]
-    if not sticker_rows:
-        findings.check(False, "the sticker's row did not show")
-    else:
+    # A sticker opens nothing. Its row speaks its kind, "bob, 7:23 AM, Sticker", never its body (TimelineText).
+    try:
+        sticker_rows = t.wait("the sticker's row", lambda: media_rows(app, bob.localpart, STICKER) or None, 20)
+    except Fail as failure:
+        sticker_rows = []
+        findings.check(False, f"{failure}: the sticker's row did not show (rows from bob: "
+                              f"{[plain(n.get('description') or '') for n in app.tree() if n['role'] == 'AXCell' and plain(n.get('description') or '').startswith(bob.localpart)][-4:]})")
+    if sticker_rows:
         opener = next((a for a in sticker_rows[0].get("actions", []) if a.startswith("Name:Open")), None)
         if opener:
             app.ax("action", f"path={sticker_rows[0]['path']}", opener)
