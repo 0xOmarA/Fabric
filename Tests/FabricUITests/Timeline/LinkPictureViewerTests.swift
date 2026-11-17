@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricCore
 import FabricMedia
 import FabricPresentation
@@ -40,10 +41,12 @@ struct LinkPictureViewerTests {
             Issue.record("the image's click asked for no picture: \(interactions)")
             return
         }
+        let uri = try MxcUri("mxc://example.com/page-1")
+        let event = try EventId("$m1")
         #expect(interactions.count == 1)
-        #expect(item.kind == .image && item.media.url == (try MxcUri("mxc://example.com/page-1")))
+        #expect(item.kind == .image && item.media.url == uri)
         #expect(item.body.revealForDisplay() == "Page 1")
-        #expect(item.header.event == (try EventId("$m1")))
+        #expect(item.header.event == event)
         #expect(MediaViewerItem(item)?.declaredSize == MediaViewerSize(width: 800, height: 600))
         #expect(openedByPicture == 0)
         #expect(opened == ["https://example.com/1"])
