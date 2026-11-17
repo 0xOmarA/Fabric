@@ -19549,6 +19549,10 @@ Ended (both layouts):
   it is drawn. A click on Call Back while another app is in front only brings the window forward: it would ring the
   other person (`FirstClick.swift`). Close, and a live call's Mute, Camera, Share Screen, More and Leave, act on that
   click (the lead's decision: the window floats over other apps and is made to be used while another app is in front).
+  A Call Back that places no call says why in the ended window's title for 3 s, in the main window's words for the
+  same refusal of its call button ("You're in another call", "Couldn't start the call", and the others); where the
+  room's own call is under way it brings that call forward instead. A failure text of the call itself goes when the
+  call ends.
 - Check: `callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst`; `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
 
 What the status line says. Each state and each ending says what happened; the words are the string catalogue's

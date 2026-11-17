@@ -879,14 +879,38 @@ private final class CallBackPlacer {
     /// The account's calls, once built.
     weak var calls: AccountCalls?
 
-    /// Places a voice call to the other user of `room`, as the header's call segment does (DESIGN.md 3.25.1).
-    func place(_ room: RoomId) async {
-        _ = await calls?.start(.voice, in: room)
+    /// Places a voice call to the other user of `room`, as the header's call segment does (DESIGN.md 3.25.1), and says
+    /// how that ended in the ended window's terms; a room whose own call is under way brings that call forward.
+    func place(_ room: RoomId) async -> CallBackOutcome {
+        guard let calls else {
+            return .refused(.notStarted)
+        }
+        let outcome = await calls.start(.voice, in: room)
+        if case .refused(.sessionInRoom) = outcome {
+            calls.reopenWindow(preferring: room)
+        }
+        return AccountCalls.callBackOutcome(of: outcome)
     }
 
     /// The call window's Share My Screen: the system's picker, then the share (3.25.6).
     func shareFromPicker(in room: RoomId) async -> ShareChange {
         await calls?.shareFromPicker(in: room) ?? .failed
+    }
+}
+
+extension AccountCalls {
+    /// What Call Back in an ended window says of a call start that ended with `outcome`: the main window's words for the
+    /// same refusals of its call button (`MainWindowController.callStartEnded`), nothing for a placed call, for the room's
+    /// own call brought forward, or for an account that left meanwhile.
+    package nonisolated static func callBackOutcome(of outcome: CallStartOutcome) -> CallBackOutcome {
+        switch outcome {
+        case .placed, .refused(.sessionInRoom), .accountLeft: .placed
+        case .notOneToOne: .refused(.notOneToOne)
+        case .needsFullAccount: .refused(.needsFullAccount)
+        case .belowInviteLevel: .refused(.belowInviteLevel)
+        case .refused(.anotherCallActive): .refused(.anotherCall)
+        case .refused(.identifierUnavailable), .captureFailed: .refused(.notStarted)
+        }
     }
 }
 

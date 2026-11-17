@@ -26,8 +26,9 @@ package protocol CallActions: Sendable {
     /// Starts (`true`, through the system's picker) or stops sharing the screen in the call of `room` (3.25.6), and
     /// says how it ended, so the window can show the failure or the System Settings alert.
     func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange
-    /// Call Back in an ended call window: places a call to the person of `room` again.
-    func callBack(in room: RoomId) async
+    /// Call Back in an ended call window: places a call to the person of `room` again, and says how that ended, so the
+    /// window can say why no call was placed.
+    func callBack(in room: RoomId) async -> CallBackOutcome
     /// Whether the call of `room` can send keypad tones now, asked of the call's media again as the more menu opens
     /// (the media can start carrying tones after its last report); nil where that cannot be told, so the last report
     /// stands.
@@ -56,13 +57,13 @@ package struct RegistryCallActions: CallActions {
     /// What starting a share asks of the app: the system's picker, then the share (`CallMediaChange.startSharing`).
     private let startSharing: @Sendable (RoomId) async -> ShareChange
     /// What Call Back asks of the app: a call to the room's other user, placed under the placing fact.
-    private let placeCall: @Sendable (RoomId) async -> Void
+    private let placeCall: @Sendable (RoomId) async -> CallBackOutcome
 
     /// Actions over `registry`; `devices` says which camera a video answer and Turn On Camera use; `startSharing`
     /// presents the picker for Share My Screen and `placeCall` places Call Back's call.
     package init(
         registry: CallSessionRegistry, devices: CallDeviceChoice, startSharing: @escaping @Sendable (RoomId) async -> ShareChange = { _ in .cancelled },
-        placeCall: @escaping @Sendable (RoomId) async -> Void = { _ in }
+        placeCall: @escaping @Sendable (RoomId) async -> CallBackOutcome = { _ in .placed }
     ) {
         self.registry = registry
         self.devices = devices
@@ -144,8 +145,41 @@ package struct RegistryCallActions: CallActions {
     }
 
     /// Places Call Back's call through the app.
-    package func callBack(in room: RoomId) async {
+    package func callBack(in room: RoomId) async -> CallBackOutcome {
         await placeCall(room)
+    }
+}
+
+/// How Call Back in an ended call window ended (3.25.5).
+nonisolated package enum CallBackOutcome: Sendable, Equatable {
+    /// The call was placed, or the room's own call was brought forward instead; the window has nothing to say.
+    case placed
+    /// No call was placed, for this reason, which the ended window says.
+    case refused(CallBackRefusal)
+}
+
+/// Why Call Back placed no call, in the words the main window uses for the same refusal of its call button.
+nonisolated package enum CallBackRefusal: Sendable, Equatable {
+    /// The room is no longer one with one other person.
+    case notOneToOne
+    /// The account is a guest's, which is not offered calls on its server.
+    case needsFullAccount
+    /// The room's power levels refuse the invite.
+    case belowInviteLevel
+    /// Another call is under way.
+    case anotherCall
+    /// The call could not start here (its capture or identifier).
+    case notStarted
+
+    /// The words of the refusal.
+    @MainActor package var text: String {
+        switch self {
+        case .notOneToOne: L10n.callNotOneToOne()
+        case .needsFullAccount: GuestCopy.needsFullAccount(.placeCall)
+        case .belowInviteLevel: L10n.callBelowInviteLevel()
+        case .anotherCall: L10n.callAnotherCallReason()
+        case .notStarted: L10n.callNotStarted()
+        }
     }
 }
 

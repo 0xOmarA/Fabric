@@ -120,9 +120,13 @@ final class RecordingActions: CallActions {
         return shareAnswer
     }
 
-    /// Records Call Back.
-    func callBack(in room: RoomId) async {
+    /// How every Call Back ends.
+    var callBackAnswer = CallBackOutcome.placed
+
+    /// Records Call Back and answers `callBackAnswer`.
+    func callBack(in room: RoomId) async -> CallBackOutcome {
         sink.yield(.callBack(room))
+        return callBackAnswer
     }
 }
 
@@ -211,9 +215,10 @@ final class CompletingActions: CallActions {
     }
 
     /// Calls back through `inner`, then records it.
-    func callBack(in room: RoomId) async {
-        await inner.callBack(in: room)
+    func callBack(in room: RoomId) async -> CallBackOutcome {
+        let outcome = await inner.callBack(in: room)
         sink.yield(.callBack(room))
+        return outcome
     }
 }
 

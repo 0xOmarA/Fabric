@@ -50,6 +50,9 @@ package final class CallViewController: NSViewController {
     package private(set) var failureText: String?
     /// Counts the failure texts shown, so the end of an older one's 3 s leaves a newer one in place.
     private var failureCount = 0
+    /// Whether the failure text shown is one an ended window shows: Call Back's refusal, made after the end. Any other
+    /// failure text belongs to the call and goes once it ended, which the ended window says.
+    private var failureAfterTheEnd = false
     /// The mute state the latest press of the microphone or the camera asked for, kept until that press's request ended:
     /// the control reads it, and a second press toggles from it, not from content the registry's next snapshot has not
     /// caught up with yet.
@@ -613,7 +616,10 @@ package final class CallViewController: NSViewController {
         case .close:
             closeWindow()
         case .callBack:
-            tasks.spawn { await actions.callBack(in: room) }
+            tasks.spawn { [weak self] in
+                let outcome = await actions.callBack(in: room)
+                self?.callBackEnded(outcome)
+            }
         }
     }
 
@@ -854,10 +860,11 @@ package final class CallViewController: NSViewController {
 
     /// Shows `text` for 3 s in the title, also while the large window's controls are hidden; a second failure within the
     /// 3 s replaces the text and restarts them (3.25.5). Each failure is announced once.
-    package func showFailure(_ text: String) {
+    package func showFailure(_ text: String, afterTheEnd: Bool = false) {
         failureCount += 1
         let count = failureCount
         failureText = text
+        failureAfterTheEnd = afterTheEnd
         if isViewLoaded {
             show(content)
             poster.announce(text, priority: .medium, from: stage)
@@ -885,12 +892,24 @@ package final class CallViewController: NSViewController {
     /// How long a failure text shows.
     package static let failureShown = Duration.seconds(3)
 
+    /// Call Back in the ended window ended: a refusal shows its words in the ended window's title for 3 s, the one failure
+    /// an ended window shows, since the press was made there after the end (3.25.5).
+    private func callBackEnded(_ outcome: CallBackOutcome) {
+        switch outcome {
+        case .placed:
+            return
+        case .refused(let refusal):
+            showFailure(refusal.text, afterTheEnd: true)
+        }
+    }
+
     /// The 3 s of failure `count` ended: the text goes unless a newer failure replaced it.
     private func failureEnded(_ count: Int) {
         guard count == failureCount else {
             return
         }
         failureText = nil
+        failureAfterTheEnd = false
         if isViewLoaded {
             show(content)
         }
@@ -987,7 +1006,7 @@ package final class CallViewController: NSViewController {
         let large = windowSize == .large
         let chrome = !large || controlsShown
         stage.setAccessibilityLabel(CallStrings.windowTitle(with: name))
-        let failure = ended ? nil : failureText
+        let failure = ended && !failureAfterTheEnd ? nil : failureText
         let words =
             if let failure {
                 failure
