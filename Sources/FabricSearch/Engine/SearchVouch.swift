@@ -14,7 +14,8 @@ package import FabricStore
 ///
 /// ```swift
 /// guard try SearchVouch.conversationShown(hit.record.room, in: snapshot),
-///     case .shown = try SearchVouch.check(hit.record.event, recordVersion: hit.record.contentVersion, in: snapshot) else { … }
+///     case .shown = try SearchVouch.check(hit.record.event, of: hit.record.room, recordVersion: hit.record.contentVersion, in: snapshot)
+/// else { … }
 /// ```
 package enum SearchVouch {
     /// What the store says about a hit.
@@ -34,18 +35,28 @@ package enum SearchVouch {
         case otherVersion
         /// The event row is gone and its `search_kept` row says another version, or that an edit replaced it.
         case keptOtherVersion
+        /// The store holds the message, or its `search_kept` row, in another conversation than the record names.
+        case otherConversation
         /// Neither an event row nor a `search_kept` row: the store knows nothing that vouches for it (a redaction of
         /// an evicted message deleted its row, or the record was never the store's).
         case unknown
     }
 
-    /// The verdict on the record of `event` at `recordVersion` (its full content version).
-    package static func check(_ event: EventId, recordVersion: [UInt8], in snapshot: borrowing ReadTransaction)
+    /// The verdict on the record of `event` in `room` at `recordVersion` (its full content version).
+    package static func check(_ event: EventId, of room: RoomId, recordVersion: [UInt8], in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> Verdict
     {
+        let roomNid: RoomNid? =
+            switch try snapshot.lookup(room) {
+            case .interned(let nid): nid
+            case .notInterned: nil
+            }
         if case .interned(let reference) = try snapshot.lookup(event),
             let stored = try snapshot.query(StoredSearchEventQuery.byNid, reference.nid).first
         {
+            guard stored.room == roomNid else {
+                return .notShown(.otherConversation)
+            }
             if case .redacted = stored.redaction {
                 return .notShown(.redacted)
             }
@@ -56,6 +67,9 @@ package enum SearchVouch {
         }
         guard let kept = try SearchKeptRows.fact(of: event, in: snapshot) else {
             return .notShown(.unknown)
+        }
+        guard kept.room == roomNid else {
+            return .notShown(.otherConversation)
         }
         guard case .current = kept.state, kept.version == SearchModule.keptVersion(recordVersion) else {
             return .notShown(.keptOtherVersion)

@@ -42,12 +42,14 @@ struct SearchKeptTests {
         return try await store.read { snapshot throws(StoreFailure) in try SearchKeptRows.fact(of: event, in: snapshot) }
     }
 
-    /// The store's verdict on a record of `id` at `version`.
-    private static func verdict(_ store: CompactionStore, _ id: String, _ version: [UInt8]?) async throws -> SearchVouch.Verdict {
+    /// The store's verdict on a record of `id` in `room` (this suite's room unless named) at `version`.
+    private static func verdict(_ store: CompactionStore, _ id: String, _ version: [UInt8]?, in room: RoomId = Self.room) async throws
+        -> SearchVouch.Verdict
+    {
         let event = try EventId(id)
         let recordVersion = version ?? []
         return try await store.read { snapshot throws(StoreFailure) in
-            try SearchVouch.check(event, recordVersion: recordVersion, in: snapshot)
+            try SearchVouch.check(event, of: room, recordVersion: recordVersion, in: snapshot)
         }
     }
 
@@ -122,6 +124,30 @@ struct SearchKeptTests {
         #expect(messageWhileForgetting == .shown)
         #expect(shownAfter)
         #expect(messageAfter == .notShown(.unknown))
+        await store.release()
+    }
+
+    /// A record that names another conversation than the store's is refused, for a message the store holds and for an
+    /// evicted one alike, also when that conversation is one the person is in. Fails if either half compares only the
+    /// event and its version (a record moved to the wrong conversation would be shown there, past that
+    /// conversation's own check).
+    @Test func recordInAnotherConversationIsRefused() async throws {
+        // Arrange
+        let (store, versions) = try await Self.evicted()
+        let other = try RoomId("!other:example.org")
+        try await store.join(other)
+
+        // Act
+        let evicted = try await Self.verdict(store, "$k3", versions["$k3"], in: other)
+        let held = try await Self.verdict(store, "$k30", versions["$k30"], in: other)
+        let neverSeen = try await Self.verdict(store, "$k30", versions["$k30"], in: try RoomId("!unseen:example.org"))
+        let own = try await Self.verdict(store, "$k30", versions["$k30"])
+
+        // Assert
+        #expect(evicted == .notShown(.otherConversation))
+        #expect(held == .notShown(.otherConversation))
+        #expect(neverSeen == .notShown(.otherConversation))
+        #expect(own == .shown)
         await store.release()
     }
 
