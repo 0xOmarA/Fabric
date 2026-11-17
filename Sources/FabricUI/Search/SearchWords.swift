@@ -7,6 +7,15 @@ internal import FabricStrings
 /// the same text.
 nonisolated package enum SearchWords {
     /// The tab's label.
+    /// The words of the row that opens a pasted link: "Go to message", "Go to conversation", "Go to profile".
+    package static func goTo(_ link: PastedLink) -> String {
+        switch link {
+        case .message: L10n.searchGoToMessage()
+        case .conversation: L10n.searchGoToConversation()
+        case .person: L10n.searchGoToProfile()
+        }
+    }
+
     package static func tab(_ tab: SearchTab) -> String {
         switch tab {
         case .all: L10n.searchTabAll()

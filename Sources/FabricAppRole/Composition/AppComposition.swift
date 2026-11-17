@@ -175,6 +175,9 @@ package final class AppComposition {
         window.accountShown = { [weak self] account in
             self?.windowShows(account)
         }
+        window.openLink = { [weak self] link in
+            await self?.queue.open(link: link)
+        }
         self.window = window
         window.present()
         parts.recording.record(.windowShell)

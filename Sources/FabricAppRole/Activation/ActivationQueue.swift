@@ -1,7 +1,7 @@
 package import FabricCore
 internal import FabricNotify
 package import FabricPresentation
-internal import FabricRichText
+package import FabricRichText
 package import FabricRuntime
 package import FabricStore
 internal import os
@@ -60,6 +60,13 @@ package final class ActivationQueue: ActivationHandler {
     /// Opens `target` now, or queues it until the window is ready.
     package func open(_ target: ActivationTarget) async {
         await open(QueuedActivation.target(target))
+    }
+
+    /// A link to a message, a conversation or a person that came in through the window (File › Open Link…, the search
+    /// field's "Go to message"): it opens exactly as a `matrix:` URI opened from another app does, now or once the
+    /// window is ready.
+    package func open(link: MatrixLink) async {
+        await open(QueuedActivation.link(link))
     }
 
     /// The URLs handed to `application(_:open:)`: `x-fabric-open:` activations, and `matrix:` URIs (spec appendices,

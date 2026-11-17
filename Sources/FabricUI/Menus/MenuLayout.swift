@@ -39,6 +39,7 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuNewGroupOrRoom, .newGroupOrRoom, MenuKeyEquivalent("n", [.command, .shift]), trace: .feature("Room creation"))),
             .item(.fabric(.menuCreateSpace, .createSpace, nil, trace: .feature("Managing a space's conversations"))),
             .item(.fabric(.menuBrowsePublicRooms, .browsePublicRooms, MenuKeyEquivalent("j", [.command]), trace: .feature("Directory and aliases"))),
+            .item(.fabric(.menuOpenLink, .openLink, MenuKeyEquivalent("o", [.command]), trace: .feature("Opening a linked or searched message"))),
             .separator,
             .item(.standard(.menuCloseWindow, "performClose:", key: MenuKeyEquivalent("w", [.command]))),
         ])

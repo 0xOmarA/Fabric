@@ -1,9 +1,12 @@
 package import FabricCore
+internal import FabricRichText
 internal import FabricSearch
 internal import Foundation
 
 /// One row of the suggestions panel while the field holds text (DESIGN.md 3.6.2).
 nonisolated package enum SearchSuggestion: Sendable, Hashable {
+    /// "Go to message" (`link`): the query is a link to a message, a conversation or a person (`PastedLink`).
+    case openLink(PastedLink)
     /// "Open #room:server" (`number`): the query parses as a room address.
     case openAddress(RoomAlias)
     /// "Message @user:server" (`bubble.left`): the query parses as a user ID.
@@ -95,11 +98,15 @@ nonisolated package enum SearchSuggestionRules {
         return .typing(rows)
     }
 
-    /// The address row of `text`: a room address offers to open it; a user ID offers to message them, unless
+    /// The address row of `text`: a link to a message, a conversation or a person offers to go there; a room address
+    /// offers to open it; a user ID offers to message them, unless
     /// `canMessage` refuses (a guest with no direct conversation with them).
     package static func address(of text: String, canMessage: (UserId) -> Bool) -> SearchSuggestion? {
         guard text.contains(":"), !text.contains(where: \.isWhitespace) else {
             return nil
+        }
+        if let link = PastedLink(text) {
+            return .openLink(link)
         }
         if text.hasPrefix("#"), let alias = try? RoomAlias(text) {
             return .openAddress(alias)

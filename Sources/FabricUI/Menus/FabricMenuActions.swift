@@ -24,6 +24,8 @@ package import AppKit
     @objc optional func createSpace(_ sender: Any?)
     /// File › Browse Public Rooms… ⌘J.
     @objc optional func browsePublicRooms(_ sender: Any?)
+    /// File › Open Link… ⌘O: a sheet that takes a pasted link to a message, a conversation or a person.
+    @objc optional func openLink(_ sender: Any?)
     /// Edit › Paste as Formatted Markdown (the composer's text view, through the responder chain).
     @objc optional func pasteAsFormattedMarkdown(_ sender: Any?)
     /// Edit › Find › Search ⌘F: focuses the sidebar's search field.
@@ -161,6 +163,8 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case createSpace
     /// `browsePublicRooms(_:)`.
     case browsePublicRooms
+    /// `openLink(_:)`.
+    case openLink
     /// `pasteAsFormattedMarkdown(_:)`.
     case pasteAsFormattedMarkdown
     /// `searchConversations(_:)`.

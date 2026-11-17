@@ -48,7 +48,7 @@ extension MainWindowController: MenuCommandHandling {
             signInPage == nil
         case .jumpToLatest:
             messageTimeline.model != nil && !messageTimeline.view.isHiddenOrHasHiddenAncestor && lockedSlots.state == .active
-        case .newMessage, .newRoom, .createSpace, .joinRoom:
+        case .newMessage, .newRoom, .createSpace, .joinRoom, .openLink:
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages, .mentions:
             session != nil && lockedSlots.state == .active
@@ -119,6 +119,7 @@ extension MainWindowController: MenuCommandHandling {
         case .newRoom: presentCreateRoom(isSpace: false)
         case .createSpace: presentCreateRoom(isSpace: true)
         case .joinRoom: presentDirectory()
+        case .openLink: askForLinkToOpen()
         case .searchAllRooms: showSearch()
         case .search:
             focus.focus(.searchField)

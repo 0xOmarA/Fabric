@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricRichText
 package import Foundation
 
 // The suggestions panel of the owner's order on search (DESIGN.md 3.6.8.2; spec statements S2 to S9,
@@ -394,6 +395,8 @@ nonisolated package enum SearchFilterOffer: Sendable, Hashable {
 
 /// The parsed address row (S3 row 1).
 nonisolated package enum SearchAddressOffer: Sendable, Hashable {
+    /// "Go to message", "Go to conversation" or "Go to profile": the text is a link (`PastedLink`).
+    case openLink(PastedLink)
     /// "Open #room:server".
     case openRoom(RoomAlias)
     /// "Message @user:server".
@@ -554,6 +557,8 @@ nonisolated package enum SearchPanelAction: Sendable, Hashable {
     case openConversation(RoomId)
     /// The address opens.
     case openAddress(RoomAlias)
+    /// The link opens, as a `matrix:` URI opened from another app does.
+    case openLink(MatrixLink)
     /// A direct conversation with the user.
     case message(UserId)
     /// The person's profile opens (3.13).
@@ -750,10 +755,13 @@ nonisolated package enum SearchPanelRules {
         return parts.allSatisfy { !$0.isEmpty && $0.count <= 4 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }
     }
 
-    /// The address row of `text` (3.6.8.2 row 1).
+    /// The address row of `text` (3.6.8.2 row 1): a pasted link first, then a room address or a user ID.
     package static func address(of text: String, canMessage: (UserId) -> Bool) -> SearchAddressOffer? {
         guard text.contains(":"), !text.contains(where: \.isWhitespace) else {
             return nil
+        }
+        if let link = PastedLink(text) {
+            return .openLink(link)
         }
         if text.hasPrefix("#"), let alias = try? RoomAlias(text) {
             return .openRoom(alias)
@@ -773,6 +781,7 @@ nonisolated package enum SearchPanelRules {
         case .recentConversation(let conversation): return .openConversation(conversation.room)
         case .conversation(let conversation, _): return .openConversation(conversation.room)
         case .address(.openRoom(let alias)): return .openAddress(alias)
+        case .address(.openLink(let link)): return .openLink(link.link)
         case .address(.message(let user)): return .message(user)
         case .query: return .run(reading.trimmed)
         case .queryIn(let query, let open): return .run(open.clause + " " + query)

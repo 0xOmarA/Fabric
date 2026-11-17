@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+package import FabricRichText
 
 /// Which suggestions panel the toolbar's field drives: today's (`SearchSuggestionsView`) or the owner's order's
 /// (`SearchPanelView`, DESIGN.md 3.6.8.2). The lead switches it when the new panel replaces today's.
@@ -70,6 +71,8 @@ package final class SearchPanelDriver {
     package var openConversation: (RoomId) -> Void = { _ in }
     /// An address opens.
     package var openAddress: (RoomAlias) -> Void = { _ in }
+    /// A pasted link opens.
+    package var openLink: (MatrixLink) -> Void = { _ in }
     /// A direct conversation with a user.
     package var message: (UserId) -> Void = { _ in }
     /// A person's profile opens.
@@ -410,6 +413,9 @@ package final class SearchPanelDriver {
         case .openAddress(let alias):
             hide()
             openAddress(alias)
+        case .openLink(let link):
+            hide()
+            openLink(link)
         case .message(let user):
             hide()
             message(user)

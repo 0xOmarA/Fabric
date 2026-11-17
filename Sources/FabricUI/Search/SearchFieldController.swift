@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+package import FabricRichText
 internal import FabricMedia
 internal import FabricStrings
 
@@ -66,6 +67,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var onOpenConversation: (RoomId) -> Void = { _ in }
     /// "Open #room:server" was chosen.
     package var onOpenAddress: (RoomAlias) -> Void = { _ in }
+    /// "Go to message" (or conversation, or profile) was chosen for a pasted link.
+    package var onOpenLink: (MatrixLink) -> Void = { _ in }
     /// "Message @user:server" was chosen.
     package var onMessage: (UserId) -> Void = { _ in }
     /// Escape: the field is cleared; the results close.
@@ -226,6 +229,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onSubmit = { _, _ in }
         onOpenConversation = { _ in }
         onOpenAddress = { _ in }
+        onOpenLink = { _ in }
         onMessage = { _ in }
         onOpenPhotos = { _, _ in }
         onOpenProfile = { _ in }
@@ -524,6 +528,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             case .openAddress(let alias):
                 clear()
                 onOpenAddress(alias)
+            case .openLink(let link):
+                clear()
+                onOpenLink(link.link)
             case .messagePerson(let user):
                 clear()
                 onMessage(user)
@@ -723,6 +730,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver.openAddress = { [weak self] alias in
             self?.clear()
             self?.onOpenAddress(alias)
+        }
+        driver.openLink = { [weak self] link in
+            self?.clear()
+            self?.onOpenLink(link)
         }
         driver.message = { [weak self] user in
             self?.clear()
