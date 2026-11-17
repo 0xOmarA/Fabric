@@ -2954,8 +2954,13 @@ deprecated `sender_key` and `device_id`) and these named exceptions, which the
 Matrix specification requires (the lead's decisions D1 and D2, 2026-11-15,
 and of 2026-11-16):
 
-1. A reaction, whole: `m.reaction` is sent in clear in every room
-   (`EncryptionDecision.serverReadableTypes`, beside `m.room.redaction`).
+1. A reaction, whole, in its bare form only (its content exactly
+   `m.relates_to` with `rel_type` `m.annotation`, an `event_id` and a `key`;
+   `EncryptionDecision.isBareAnnotation`, read by the decision and by the
+   last check where the bytes leave; any other `m.reaction` is encrypted like
+   a message), and only where a message would be encrypted: a room whose
+   state is unknown makes it wait, and one with an algorithm Fabric does not
+   implement refuses it, as a message.
    Its relation, with the emoji as the annotation's `key`, stays outside the
    ciphertext of any encrypted event ("Forming relationships between
    events": the server groups reactions, edits and threads by it), so the
@@ -2968,7 +2973,10 @@ and of 2026-11-16):
    clients draw as a deleted message. Other clients send reactions in clear
    for these reasons. Until 2026-11-17 Fabric encrypted them; an encrypted
    reaction is still read (`ReactionInTheClearCapabilityTests`,
-   `NothingInClearWireTests`).
+   `NothingInClearWireTests`, `EncryptionValuesTests`). A reaction an older
+   build sent encrypted cannot be changed: taking it back still redacts that
+   `m.room.encrypted` event, which other clients go on drawing as a deleted
+   message (`OlderEncryptedReactionTests`).
 2. The target of an edit, a reply or a thread message, for the same reason:
    its relation shows only its kind and the event it points at (`rel_type`,
    `event_id`, `is_falling_back`, `m.in_reply_to.event_id`), never its words.

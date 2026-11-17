@@ -138,12 +138,13 @@ extension OutgoingContent {
         try make("m.room.message", ["msgtype": "m.text", "body": .string(body)])
     }
 
-    /// One content of every type the decision encrypts in a Megolm room (not the reaction, sent in clear in every room).
+    /// One content of every type the decision covers.
     static func everyType() throws -> [OutgoingContent] {
         let target: JSONValue = "$target:fabric.test"
         return [
             try text("plain text"),
             try make("m.room.message", ["msgtype": "m.image", "body": "photo.png", "url": "mxc://fabric.test/photo"]),
+            try make("m.reaction", ["m.relates_to": ["rel_type": "m.annotation", "event_id": target, "key": "👍"]]),
             try make(
                 "m.room.message",
                 [

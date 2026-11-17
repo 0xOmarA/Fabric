@@ -1,5 +1,6 @@
 internal import FabricCore
 internal import FabricE2EE
+internal import FabricJSON
 internal import FabricProtocol
 internal import FabricStore
 
@@ -43,7 +44,8 @@ struct SendGate {
         if let pending = try ExpectedEncryption.pending(payload.room, in: txn) {
             return Self.verdict(pending, unknown: try RoomFacts(account: context.account).encryption(of: payload.room, in: txn) == .unknown, payload)
         }
-        switch EncryptionDecision.of(try context.facts.encryption(of: payload.room, in: txn), eventType: payload.eventType) {
+        let content = try Self.reactionContent(of: payload, in: txn)
+        switch EncryptionDecision.of(try context.facts.encryption(of: payload.room, in: txn), eventType: payload.eventType, content: content) {
         case .awaitState: return .fetchEncryption
         case .refuse(.unsupportedAlgorithm(let algorithm)): return .refuse(algorithm)
         case .plaintext, .serverReadable: return .ready(.plaintext)
@@ -57,6 +59,15 @@ struct SendGate {
             }
             return .ready(.encrypted)
         }
+    }
+
+    /// A reaction's content as it will be frozen, its relation pointed at its target, for the decision's reading of its
+    /// form (a bare reaction goes in clear where a message would be encrypted); nil for any other event.
+    private static func reactionContent(of payload: SendRoomEventPayload, in txn: borrowing WriteTransaction) throws(StoreFailure) -> JSONObject? {
+        guard payload.eventType.rawValue == "m.reaction", case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+            return nil
+        }
+        return RelationFill.apply(try OutgoingRows.content(of: record, in: txn), target: payload.target)
     }
 
     /// The verdict on a reader snapshot, read through DC's own facts.

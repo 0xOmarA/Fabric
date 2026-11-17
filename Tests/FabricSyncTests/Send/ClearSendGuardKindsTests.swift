@@ -45,9 +45,10 @@ struct ClearSendGuardKindsTests {
         #expect(listedTwice.isEmpty, "cases not listed under exactly one kind: \(listedTwice)")
     }
 
-    /// A reaction is the one kind sent in clear in every room (DC 9.4's first named exception; the owner's report R19):
-    /// frozen while the room was unencrypted, it still goes as `m.reaction` once the room is encrypted, and the last
-    /// check lets it pass; and the decision lists no other type but the redaction (`serverReadableTypes`).
+    /// A reaction in its bare form is the one kind sent in clear into an encrypted room (DC 9.4's first named exception;
+    /// the owner's report R19): frozen while the room was unencrypted, it still goes as `m.reaction` once the room is
+    /// encrypted, and the last check lets it pass. A reaction with anything more is refused like a message
+    /// (`reactionWithMore` in `frozenBytesInClearNeverLeave`).
     @Test func aReactionIsTheOneKindSentInClearInAnEncryptedRoom() async throws {
         // Arrange
         let point = try await Self.stepped(.reaction, to: .transmit, .encryptionSeen)
@@ -56,7 +57,6 @@ struct ClearSendGuardKindsTests {
         let attempt = try await point.attempt(.encryptionSeen)
 
         // Assert
-        #expect(EncryptionDecision.serverReadableTypes == ["m.room.redaction", "m.reaction"])
         #expect(point.harness.server.puts.dropFirst(point.puts).map(\.eventType) == ["m.reaction"])
         guard case .sent = attempt.response else {
             Issue.record("the reaction was not sent: \(attempt.response)")
@@ -219,6 +219,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case edit
     /// A reaction.
     case reaction
+    /// A reaction carrying more than its annotation (a `body`), which the last check refuses in clear like a message.
+    case reactionWithMore
     /// A sticker.
     case sticker
     /// A location.
@@ -258,7 +260,7 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         switch kind {
         case .message: .carried([.text, .emote, .reply, .threadMessage])
         case .media: .carried([.image, .file, .voice, .video])
-        case .reaction: .carried([.reaction])
+        case .reaction: .carried([.reaction, .reactionWithMore])
         case .edit: .carried([.edit])
         case .sticker: .carried([.sticker])
         case .pollResponse: .carried([.pollResponse])
@@ -277,7 +279,7 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         switch self {
         case .text, .emote, .reply, .threadMessage: .message
         case .image, .file, .voice, .video: .media
-        case .reaction: .reaction
+        case .reaction, .reactionWithMore: .reaction
         case .edit: .edit
         case .sticker: .sticker
         case .location: .location
@@ -294,7 +296,9 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         switch self {
         case .image, .video: [.thumbnail, .original]
         case .file, .voice: [.original]
-        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest: []
+        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .reactionWithMore, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply,
+            .pollStartInThread, .callInvite, .verificationRequest:
+            []
         }
     }
 
@@ -313,7 +317,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .file, .voice:
             let file = Data("the \(rawValue)'s plaintext".utf8)
             return StagedFiles(file: try SendLimitFailureTests.stage(file, into: staging), thumbnail: nil, plaintexts: [Array(file)])
-        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest:
+        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .reactionWithMore, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply,
+            .pollStartInThread, .callInvite, .verificationRequest:
             return StagedFiles(file: nil, thumbnail: nil, plaintexts: [])
         }
     }
@@ -327,6 +332,15 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .reply: return try Self.composed(.text, .placed(.reply(to: Self.target, .main)))
         case .threadMessage: return try Self.composed(.text, .placed(.thread(root: Self.target)))
         case .edit: return try Self.composed(.text, .edit(Self.target, mentions: DocumentMentions(users: [], room: .absent)))
+        case .reactionWithMore:
+            let relation = JSONObject(members: [
+                JSONObject.Member(key: "rel_type", value: "m.annotation"), JSONObject.Member(key: "event_id", value: .string(Self.target.rawValue)),
+                JSONObject.Member(key: "key", value: "👍"),
+            ])
+            return SendRoomEventCommand(
+                room: room, transaction: .generate(), eventType: try EventType("m.reaction"),
+                content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: .object(relation)), JSONObject.Member(key: "body", value: "👍")]),
+                kind: .reaction, target: .event(Self.target))
         case .reaction:
             let relation = JSONObject(members: [
                 JSONObject.Member(key: "rel_type", value: "m.annotation"), JSONObject.Member(key: "event_id", value: .string(Self.target.rawValue)),
@@ -400,7 +414,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .image: (kind, mime, name) = (.image, "image/png", "photo.png")
         case .video: (kind, mime, name) = (.video, "video/mp4", "clip.mp4")
         case .voice: (kind, mime, name) = (.audio, "audio/ogg", "voice.ogg")
-        case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest:
+        case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .reactionWithMore, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply,
+            .pollStartInThread, .callInvite, .verificationRequest:
             (kind, mime, name) = (.file, "application/pdf", "notes.pdf")
         }
         let thumbnailState: PreparedAttachmentThumbnail =

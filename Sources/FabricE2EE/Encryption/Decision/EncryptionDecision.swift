@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricJSON
 internal import FabricProtocol
 
 /// What may happen to one outgoing room event (EI 1.17): the single decision every content type and sender
@@ -11,14 +12,24 @@ internal import FabricProtocol
 /// | `unencrypted(confirmedBy:)` | `plaintext` |
 /// | `unknown` | `awaitState(.encryptionState)` |
 ///
-/// Two types are `serverReadable` in every room, and no other (`serverReadableTypes`): `m.room.redaction`, which servers
-/// must read to redact; and `m.reaction` (the owner's report R19, 2026-11-17), whose target and key are in its clear
-/// `m.relates_to` in any case (the specification requires the relation outside the ciphertext), so encrypting it hides
-/// only its type and costs what other people see: the default push rule `.m.rule.encrypted` notifies every member for
-/// it, where `.m.rule.reaction` silences `m.reaction`, and a reaction taken back leaves a redacted `m.room.encrypted`
-/// that other clients cannot tell from a deleted message. Other clients send it in clear for the same reasons. An
-/// encrypted reaction someone else sent is still read. State events never reach the decision (DC sends them through
-/// the state endpoints, which carry no `m.room.encrypted`).
+/// `m.room.redaction` is `serverReadable` in every room: servers must read it to redact. `m.reaction` is
+/// `serverReadable` where a message would be encrypted, and only in its bare form (`isBareAnnotation`: its content is
+/// exactly `m.relates_to` with `rel_type` `m.annotation`, an `event_id` and a `key`, nothing else at any level); the
+/// owner's report R19, 2026-11-17. Its target and key are in the clear relation in any case (the specification keeps
+/// `m.relates_to` outside the ciphertext), so encrypting it hides only its type, and costs what other people see: the
+/// default push rule `.m.rule.encrypted` notifies every member for it, where `.m.rule.reaction` silences `m.reaction`,
+/// and a reaction taken back leaves a redacted `m.room.encrypted` that other clients draw as a deleted message. The
+/// exception is about the reaction's form, not about whether the room may be written to: where a message waits
+/// (`awaitState`) or is refused (`refuse`), a reaction waits or is refused the same way; and any other `m.reaction`
+/// content takes a message's path. An encrypted reaction someone sent is still read. State events never reach the
+/// decision (DC sends them through the state endpoints, which carry no `m.room.encrypted`).
+///
+/// | Event | `RoomEncryptionFact` | Decision |
+/// |-------|----------------------|----------|
+/// | `m.room.redaction` | any | `serverReadable` |
+/// | `m.reaction`, bare | `encrypted`, `m.megolm.v1.aes-sha2` | `serverReadable` |
+/// | `m.reaction`, bare | any other | as a message |
+/// | `m.reaction` with more, or its content not given | any | as a message |
 ///
 /// ```swift
 /// switch EncryptionDecision.of(fact, eventType: type) {
@@ -31,7 +42,8 @@ internal import FabricProtocol
 package enum EncryptionDecision: Sendable, Equatable {
     /// The room is confirmed unencrypted by a complete state snapshot.
     case plaintext(confirmedBy: PlaintextConfirmation)
-    /// The event type is one of `serverReadableTypes` (`m.room.redaction`, `m.reaction`); it is sent in clear in any room.
+    /// The event is one servers must read (`m.room.redaction`) or a bare reaction where a message would be encrypted; it
+    /// is sent in clear.
     case serverReadable(EventType)
     /// The room is encrypted with Megolm, under these limits.
     case encrypt(MegolmSettings)
@@ -40,12 +52,38 @@ package enum EncryptionDecision: Sendable, Equatable {
     /// Encrypted with an algorithm Fabric does not implement: the send fails visibly, never as plaintext.
     case refuse(EncryptionRefusal)
 
-    /// The decision for an event of `eventType` in a room whose encryption is `fact`.
-    package static func of(_ fact: RoomEncryptionFact, eventType: EventType) -> EncryptionDecision {
-        guard !serverReadableTypes.contains(eventType.rawValue) else {
+    /// The decision for an event of `eventType` with `content` (nil where the caller does not have it, which a reaction
+    /// reads as a message) in a room whose encryption is `fact`: the room's fact first, then the reaction's form.
+    package static func of(_ fact: RoomEncryptionFact, eventType: EventType, content: JSONObject? = nil) -> EncryptionDecision {
+        guard eventType.rawValue != redactionType else {
             return .serverReadable(eventType)
         }
-        return forMessages(fact)
+        let decision = forMessages(fact)
+        guard eventType.rawValue == reactionType, case .encrypt = decision, let content, isBareAnnotation(content) else {
+            return decision
+        }
+        return .serverReadable(eventType)
+    }
+
+    /// Whether an event of `wireType` with `content` may leave in clear into an encrypted room: a redaction, or a bare
+    /// reaction (`isBareAnnotation`); nothing else. The last check before bytes leave reads this (`ClearSendGuard`).
+    package static func goesInClear(_ wireType: EventType, content: JSONObject) -> Bool {
+        switch wireType.rawValue {
+        case redactionType: true
+        case reactionType: isBareAnnotation(content)
+        default: false
+        }
+    }
+
+    /// Whether `content` is a reaction's bare form: exactly `m.relates_to`, holding exactly `rel_type` `m.annotation`, an
+    /// `event_id` and a `key`, both strings; nothing else at any level.
+    package static func isBareAnnotation(_ content: JSONObject) -> Bool {
+        guard content.members.count == 1, case .object(let relation)? = content["m.relates_to"], relation.members.count == 3,
+            relation["rel_type"] == .string("m.annotation"), case .string(_)? = relation["event_id"], case .string(_)? = relation["key"]
+        else {
+            return false
+        }
+        return true
     }
 
     /// The decision for a message event of any type that servers need not read, in a room whose encryption is
@@ -68,8 +106,10 @@ package enum EncryptionDecision: Sendable, Equatable {
         }
     }
 
-    /// The event types sent in clear in every room, each with its reason in the type's description; nothing else is.
-    package static let serverReadableTypes: Set<String> = ["m.room.redaction", "m.reaction"]
+    /// The event type servers must be able to read.
+    private static let redactionType = "m.room.redaction"
+    /// The reaction's type, sent in clear in its bare form where a message would be encrypted.
+    private static let reactionType = "m.reaction"
 }
 
 /// How an encrypted room's Megolm sessions are used (EI 1.19).

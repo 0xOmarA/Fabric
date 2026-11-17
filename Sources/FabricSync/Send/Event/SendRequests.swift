@@ -150,7 +150,7 @@ struct SendRequests {
         if case .fail = SendCrashPoints.afterFreezeBeforePut.reach() {
             throw .classified(.ownershipLost)
         }
-        if ClearSendGuard.isClear(frozen.wireType), await ClearSendGuard(readers: context.readers).refuses(payload.room) {
+        if ClearSendGuard.isClear(frozen.wireType, content: frozen.content), await ClearSendGuard(readers: context.readers).refuses(payload.room) {
             return .clearRefused
         }
         let event: EventId
