@@ -167,6 +167,18 @@ extension CallSession {
     mutating func restartIce(
         _ party: ConnectedParty, _ media: MediaState, ice: IceConnectionState, at now: ClockReading, _ out: inout EffectList
     ) {
+        // A room whose power levels refuse `m.call.negotiate` would refuse the restart's offer (C-8): a call whose
+        // connection holds keeps it without a restart, and one whose connection is lost ends now as refused, hanging up
+        // with `ice_timeout`, rather than sending an offer the server refuses and waiting out the outage.
+        guard negotiationPower == .allowed else {
+            switch media.link {
+            case .stable:
+                return
+            case .interrupted:
+                end(.signallingRefused, hangingUp: .iceTimeout, &out)
+                return
+            }
+        }
         enter(
             .renegotiating(
                 party, Negotiation(purpose: .iceRestart, started: now, progress: .makingOffer, ice: ice, media: media, waiter: nil)))

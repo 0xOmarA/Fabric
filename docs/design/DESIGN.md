@@ -19474,7 +19474,7 @@ others.
 | Peer media failed | the peer's hangup says `user_media_failed` | "The other person's microphone or camera stopped working" | gone |
 | Media failed here | this Mac's capture or engine failed | "The microphone or camera stopped working" | gone |
 | Server not reached | a call event was not answered in time | "Fabric could not reach the server" | gone |
-| Server refused | the server refused a call event (a power level, a membership, a limit) | "The server didn't allow this call" | gone |
+| Server refused | the server refused a call event (a power level, a membership, a limit), or the connection was lost in a room whose power levels refuse the user `m.call.negotiate`, so the restart it needs would be refused (the call ends when the restart is due, hanging up with `ice_timeout`; with the connection holding, a network change restarts nothing) | "The server didn't allow this call" | gone |
 | Slept through | the Mac slept 30 s or more of the call, which the peer has given up; it hangs up with `ice_timeout` at wake | "The call ended while your Mac was asleep" | gone |
 
 A known limit: an answer of the other side is matched to this Mac's change by when the server says it was sent (the
