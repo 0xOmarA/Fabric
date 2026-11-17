@@ -48,8 +48,7 @@ package enum MenuBuiltAtPress {
     /// Waits for the next menu a press builds, to perform the item `titles` names (a submenu's titles in turn) in it;
     /// `control` names the pressed control in the outcome. Installs the pop-up replacements on first use.
     package static func arm(titles: [String], control: String) {
-        MenuPopUpIsland.install { offer($0) }
-        watchTracking()
+        prepare()
         armings += 1
         let number = armings
         wanted = (titles, control, number)
@@ -62,6 +61,13 @@ package enum MenuBuiltAtPress {
                 last = .noMenu(control: current.control)
             }
         }
+    }
+
+    /// Puts the pop-up replacements in place and watches for a menu that tracks past them: the first `press-pick`
+    /// request does this as it arrives, before it looks for its control, and nothing else in the app does.
+    package static func prepare() {
+        MenuPopUpIsland.install { offer($0) }
+        watchTracking()
     }
 
     /// Takes `menu` when armed: performs the wanted item and answers whether it did; nil when not armed, so AppKit shows

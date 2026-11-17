@@ -508,6 +508,8 @@ package enum SuiteDriverCommands {
 
     /// `press-pick`: arms `MenuBuiltAtPress` for `item` and presses the element `query` matches after the answer.
     static func pressPick(query: String, item: String, application: NSApplication) -> Outcome {
+        // The one command that needs AppKit's pop-up calls replaced, and the only place they are (MenuPopUpIsland).
+        MenuBuiltAtPress.prepare()
         guard let node = find(Query(query), in: application) else {
             return Outcome(answer: noMatch(query, application), then: nil)
         }
