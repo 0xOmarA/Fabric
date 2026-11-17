@@ -11146,6 +11146,10 @@ History loading and gaps:
   sentence in `metaText` and "Try Again" in `link`. ES keeps its rule for loading a gap by itself when it scrolls into
   view; the button is the same action. A gap row breaks a run and has no hover bar.
 - History arriving above the visible rows never moves them (anchored updates, ES C93).
+- A conversation whose rows are shorter than the transcript sits at its bottom edge, above the message box, as Slack
+  keeps a short conversation and a channel's start (`states/063`, `states/066`): a few messages, a thread with few
+  replies, a window still growing, a list a deletion made short. Older rows that load above push nothing on screen;
+  the empty conversation's intro sits there too (3.8's state table).
 - A change of appearance never moves them either: the restyled conversation opens again where the user was reading,
   so its light and dark windows show the same rows in the same places (`restyledTimelineOpensWhereTheUserWasReading`).
 - Checks: the anchored-update test (ES C93) unchanged; `gapRowShowsItsFourStates` (render of ready, loading, offline

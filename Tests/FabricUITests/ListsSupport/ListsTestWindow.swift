@@ -8,6 +8,7 @@ import FabricTextLayout
 import FabricTestTime
 @testable import FabricUI
 import Foundation
+import Testing
 
 /// A real window holding a timeline controller over a `ListsStore`, with every window service the timeline uses:
 /// a hand-driven frame scheduler, a manual clock, the attention publisher, the announcer, and recorders for posts
@@ -184,7 +185,7 @@ final class TimelineWindow {
                 updates.append(
                     TimelineSettling.Update(
                         rows: timeline.displayed.map(\.id), before: before, after: after, pinnedBefore: pinnedBefore, pinned: timeline.isPinnedToLiveEdge,
-                        newestChanged: timeline.displayed.last?.id != newestBefore))
+                        newestChanged: TimelineSettling.newestChanged(from: newestBefore, to: timeline.displayed.last?.id)))
                 before = visibleOffsets()
             } else {
                 before = visibleOffsets()
@@ -195,7 +196,8 @@ final class TimelineWindow {
         return TimelineSettling(settled: false, updates: updates)
     }
 
-    /// The rows on screen (or every row) with the distance of each one's top from the viewport's top, and its height.
+    /// The rows on screen (or every row) with the distance of each one's top from the top of the list's pane (its clip
+    /// view's bounds, so a row of a list shorter than the pane is measured where the pane shows it), and its height.
     func visibleOffsets(onScreenOnly: Bool = true) -> [TimelineRowID: TimelineSettling.Place] {
         let clip = timeline.scrollView.contentView
         let viewport = clip.documentVisibleRect
@@ -203,13 +205,21 @@ final class TimelineWindow {
         var offsets: [TimelineRowID: TimelineSettling.Place] = [:]
         for index in range.lowerBound..<range.upperBound where timeline.displayed.indices.contains(index) {
             let rect = timeline.table.rect(ofRow: index)
-            offsets[timeline.displayed[index].id] = TimelineSettling.Place(offset: rect.minY - viewport.minY, height: rect.height)
+            offsets[timeline.displayed[index].id] = TimelineSettling.Place(offset: rect.minY - clip.bounds.minY, height: rect.height)
         }
         return offsets
     }
 
-    /// Closes the window.
-    func close() {
+    /// The transcript's alarms the test expects to fire (`TranscriptAlarm`); any other fails the test at `close()`.
+    var expectedAlarms: Set<TranscriptAlarm> = []
+
+    /// Closes the window, and fails the test when the transcript raised an alarm it did not expect: a guard repairs or
+    /// stops a fault the app should never have, and must never hide it from the tests.
+    func close(sourceLocation: SourceLocation = #_sourceLocation) {
+        let unexpected = timeline.alarms.filter { !expectedAlarms.contains($0) }
+        if !unexpected.isEmpty {
+            Issue.record("the transcript's guards fired: \(unexpected)", sourceLocation: sourceLocation)
+        }
         card?.clear()
         timeline.hide()
         window.close()
@@ -305,6 +315,15 @@ struct TimelineSettling {
             }
         }
         return found
+    }
+
+    /// Whether a row arrived below: the newest row is another one, not the same folded line renamed (a window growing
+    /// older through it names it by an older first change).
+    static func newestChanged(from before: TimelineRowID?, to after: TimelineRowID?) -> Bool {
+        if case .collapsed = before, case .collapsed = after {
+            return false
+        }
+        return before != after
     }
 
     /// The place after an update of `row`, the only folded line on screen before, when exactly one folded line is on

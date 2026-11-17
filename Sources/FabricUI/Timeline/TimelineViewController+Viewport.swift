@@ -95,7 +95,7 @@ extension TimelineViewController {
             statistics.olderRequests += 1
             model.loadOlder()
         }
-        if table.bounds.height - viewport.maxY < distance, newerAsked != asked {
+        if table.rowsHeight - viewport.maxY < distance, newerAsked != asked {
             newerAsked = asked
             model.loadNewer()
         }
