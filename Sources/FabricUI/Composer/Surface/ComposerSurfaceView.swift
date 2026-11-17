@@ -3,6 +3,7 @@ internal import AVKit
 internal import FabricMedia
 package import FabricCore
 package import FabricPresentation
+package import FabricSync
 internal import FabricStrings
 
 /// The composer at the foot of a card (DESIGN.md 3.11, [C55], [C56]): Slack's message box, a rounded rectangle (radius 8)
@@ -70,6 +71,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var heightChanged: @MainActor () -> Void = {}
     /// Sends the account's location from the composer (the Add menu's Location, DESIGN.md C57); nil leaves Location out.
     package var shareLocation: (@MainActor (ComposerController) -> Void)?
+    /// Starts the poll the composer's poll editor wrote; the host answers the composer with `pollStarted()` or
+    /// `pollNotStarted()`. Without it the Add menu offers no Poll.
+    package var sendPoll: (@MainActor (ComposerController, PollStartDraft) -> Void)?
 
     /// The glass's container.
     package let glassContainer = NSGlassEffectContainerView()
@@ -128,6 +132,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let trustRow = ComposerTrustRow()
     /// Review Devices… on the trust row was chosen: the host shows the first person whose identity changed.
     package var reviewDevices: (() -> Void)?
+    /// The trust row's close control on the line about devices their owners have not verified, with the devices
+    /// ("user|device") that line covered: the host remembers them and shows the conversation's trust again.
+    package var closeTrustLine: ((Set<String>) -> Void)?
     /// Slack's upload pill above the box, over the list, in the host's `overlayHost`.
     package let uploadPill = ComposerUploadPill()
     /// The view the host lays the card out in, over whose list the upload pill floats: the host sets it once it has
@@ -147,6 +154,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
     /// The reply row.
     package let replyRow = ComposerReplyRow()
+    /// The poll editor's band (C44), while the composer is the poll editor.
+    package let pollRow = ComposerPollEditorRow()
     /// The formatting row.
     package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)))
     /// The chip band.
@@ -270,10 +279,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         sendButton.setVoiceOverLabel(L10n.composerSend())
         replyRow.close.target = self
         replyRow.close.action = #selector(cancelReply(_:))
+        pollRow.close.target = self
+        pollRow.close.action = #selector(cancelPoll(_:))
+        pollRow.choiceChanged = { [weak self] index, text in self?.composer?.setPollChoice(index, text) }
+        pollRow.choiceRemoved = { [weak self] index in self?.composer?.removePollChoice(index) }
+        pollRow.optionChosen = { [weak self] option in self?.composer?.choosePollOption(option) }
+        pollRow.returnPressed = { [weak self] in self?.sendClicked(nil) }
+        pollRow.escapePressed = { [weak self] in self?.composer?.cancelPoll() }
         trustRow.review.target = self
         trustRow.review.action = #selector(reviewTrust(_:))
+        trustRow.close.target = self
+        trustRow.close.action = #selector(closeTrust(_:))
         body.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-body")
-        for view in [body, trustRow, noticeRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
+        for view in [body, trustRow, noticeRow, replyRow, pollRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
             mentionButton, toolRule, commandsButton, moreToolsButton, sendButton, edge] as [NSView]
         {
             content.addSubview(view)
@@ -436,7 +454,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if replyTarget != nil {
             rows.append(.reply)
         }
-        if formattingShown {
+        if let poll = composer.pollDraft {
+            rows.append(.poll(fields: poll.choices.count))
+        } else if formattingShown {
+            // The poll editor hides the tools, Aa's bar with them (C44).
             rows.append(.formatting)
         }
         return rows
@@ -449,6 +470,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         let editing: Bool
         if case .edit = composer.model.mode { editing = true } else { editing = false }
+        if composer.pollDraft != nil {
+            // The poll editor sends once there is a question and two choices (C44): the question stands for the text.
+            return ComposerSendability(
+                text: composer.pollToStart?.question ?? "", chips: 0, tooLargeChips: 0, editing: editing, windowIsKey: keyState == .key)
+        }
         return ComposerSendability(text: composer.textView.string, chips: composer.attachments.count, tooLargeChips: 0, editing: editing, windowIsKey: keyState == .key)
     }
 
@@ -476,6 +502,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var purpose: ComposerPurpose {
         guard let composer else {
             return .message
+        }
+        if composer.pollDraft != nil {
+            return .pollQuestion
         }
         switch composer.model.mode {
         case .reply, .thread:
@@ -506,6 +535,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         if let target = replyTarget {
             showReply(target)
+        }
+        if let poll = composer.pollDraft {
+            pollRow.show(poll)
         }
         if shownAttachments != composer.attachmentsRevision {
             shownAttachments = composer.attachmentsRevision
@@ -692,6 +724,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         strip.isHidden = false
         tools.forEach { $0.isHidden = false }
         layoutTools(glassWidth: glassWidth, glassHeight: glassHeight)
+        if composer?.pollDraft != nil {
+            // The poll editor hides + and the tools; Send stays (C44).
+            [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton].forEach { $0.isHidden = true }
+        }
         layoutText(measured, glassWidth: glassWidth, glassHeight: glassHeight)
         layoutStrip(width: width)
     }
@@ -727,7 +763,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutText(_ measured: ComposerMeasure, glassWidth: CGFloat, glassHeight: CGFloat) {
         let fills = fillRows
         var y: CGFloat = 0
-        for (row, view) in [(ComposerFillRow.trust(lines: 2), trustRow as NSView), (.notice(lines: 1), noticeRow), (.reply, replyRow), (.formatting, formattingRow)] {
+        for (row, view) in [
+            (ComposerFillRow.trust(lines: 2), trustRow as NSView), (.notice(lines: 1), noticeRow), (.reply, replyRow), (.poll(fields: 0), pollRow),
+            (.formatting, formattingRow),
+        ] {
             guard let present = fills.first(where: { Self.sameKind($0, row) }) else {
                 view.isHidden = true
                 continue
@@ -804,7 +843,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Whether two fill rows are the same row.
     private static func sameKind(_ lhs: ComposerFillRow, _ rhs: ComposerFillRow) -> Bool {
         switch (lhs, rhs) {
-        case (.trust, .trust), (.notice, .notice), (.reply, .reply), (.formatting, .formatting): true
+        case (.trust, .trust), (.notice, .notice), (.reply, .reply), (.poll, .poll), (.formatting, .formatting): true
         default: false
         }
     }
@@ -921,6 +960,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             item.image = FabricSymbol.image(SymbolUse(.location, 15))
             menu.addItem(item)
         }
+        if offersPoll {
+            let item = NSMenuItem(title: L10n.composerAddPoll(), action: #selector(pollChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.image = FabricSymbol.image(SymbolUse(.chartBarXaxis, 15))
+            menu.addItem(item)
+        }
         return menu
     }
 
@@ -928,6 +973,26 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// click on the +, and the acceptance driver's in-app backend, which reads and picks a menu a control carries and
     /// cannot reach one an action pops up (`MenuCapture`).
     private let carriedAddMenu = NSMenu()
+
+    /// Whether the Add menu offers Poll: a host that starts polls, a conversation that exists, no edit in place and no poll
+    /// already being written, an account offered polls, and a room whose rules do not refuse the poll start's type on the
+    /// wire (C57: never a control the room cannot honour).
+    package var offersPoll: Bool {
+        guard sendPoll != nil, let composer, composer.model.room != nil, composer.pollDraft == nil, !composer.isEditing else {
+            return false
+        }
+        return composer.model.capabilities.offers(.poll) && !composer.model.roomRefuses(.pollStart)
+    }
+
+    /// Poll: the composer becomes the poll editor.
+    @objc private func pollChosen(_ sender: NSMenuItem) {
+        composer?.beginPoll()
+    }
+
+    /// The poll editor's ✕.
+    @objc private func cancelPoll(_ sender: Any?) {
+        composer?.cancelPoll()
+    }
 
     /// Location: the host reads one position and shows it before sending.
     @objc private func locationChosen(_ sender: NSMenuItem) {
@@ -1039,6 +1104,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Review Devices… on the trust row.
     @objc private func reviewTrust(_ sender: Any?) {
         reviewDevices?()
+    }
+
+    /// The trust row's close control: the line about devices their owners have not verified goes at once, and the host
+    /// remembers what it covered.
+    @objc private func closeTrust(_ sender: Any?) {
+        guard let copy = trustRow.shown, copy.closable else {
+            return
+        }
+        showTrust(.quiet)
+        closeTrustLine?(copy.covers)
     }
 
     /// The reply row's ✕.
@@ -1200,6 +1275,15 @@ extension ComposerSurfaceView: ComposerStateObserving {
             return
         }
         refresh()
+    }
+
+    /// The poll editor asked to start `poll`: the host starts it and answers the composer.
+    package func composer(_ composer: ComposerController, startsPoll poll: PollStartDraft) {
+        guard composer === self.composer, let sendPoll else {
+            composer.pollNotStarted()
+            return
+        }
+        sendPoll(composer, poll)
     }
 
     /// The glass on screen, through the composer's window.

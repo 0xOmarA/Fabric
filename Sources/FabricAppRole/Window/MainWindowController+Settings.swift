@@ -9,6 +9,7 @@ internal import FabricVoIP
 internal import FabricSync
 package import FabricPresentation
 package import FabricRuntime
+package import FabricStore
 package import FabricUI
 internal import os
 internal import Foundation
@@ -240,10 +241,11 @@ extension MainWindowController {
 
     /// What the Settings panes act through.
     private func settingsParts(_ process: WindowProcessParts) -> SettingsWindowParts {
-        SettingsWindowParts(
+        var made = SettingsWindowParts(
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
             unendedSessions: process.unendedSessions,
+            signOutRisk: process.signOutRisk,
             openSession: process.openSession,
             linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
@@ -254,7 +256,7 @@ extension MainWindowController {
             chooser: parts.chooser,
             openURL: { [weak self] url in self?.openExternal(url) },
             bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
-            time: parts.time,
+            time: parts.time, poster: parts.poster, screenReader: parts.screenReader,
             agents: SettingsAgentParts.over(process.devicePreferences, apps: process.agentApps, approvals: process.agentApprovals, activity: process.agentActivity),
             helperPath: parts.agentHelperPath,
             copyText: { [weak self] text in
@@ -264,9 +266,12 @@ extension MainWindowController {
                 pasteboard.clearContents()
                 pasteboard.setString(text, forType: .string)
             },
+            copySecret: { [weak self] secret in self?.copySecret(secret) },
             addAccount: process.addAccount,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
             departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
+        made.activityLinesOffered = parts.activityLinesOffered
+        return made
     }
 
     /// Whether Settings offers the link preview rows: for the accounts the window opened, with their token access and
@@ -433,6 +438,9 @@ package struct WindowProcessParts {
     package let accounts: () async -> AccountsReading
     /// The users of the accounts this Mac signed out of whose session the server still lists (`AppProcess.unendedSessions`).
     package let unendedSessions: () async -> [UserId]
+    /// Reads which message keys a sign-out would lose from an account's store (`SignOutRisk.read`), nil when the store
+    /// cannot answer; a test makes the read fail here.
+    package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
     /// Reads the registry's signed-in accounts into the window, as at a change of the registry (its rows, its UI scopes,
     /// the departures it finds), and says whether the registry could be read.
     package let refreshAccounts: () async -> AccountsRefresh
@@ -486,5 +494,12 @@ package struct WindowProcessParts {
         self.departures = departures
         self.guestUpgrades = guestUpgrades
         self.upgradeGuest = upgradeGuest
+    }
+}
+
+extension MainWindowController {
+    /// Puts `secret` (a recovery key) on the window's pasteboard as a secret (`SecretCopies`).
+    package func copySecret(_ secret: String) {
+        secretCopies.copy(secret, to: pane.pasteboard, tasks: tasks, time: parts.time)
     }
 }

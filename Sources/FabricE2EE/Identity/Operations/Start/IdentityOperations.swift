@@ -1,5 +1,6 @@
 package import FabricAPI
-internal import FabricCore
+package import FabricCore
+internal import FabricCrypto
 package import FabricStore
 package import FabricWork
 internal import os
@@ -118,6 +119,46 @@ package struct IdentityOperations: Sendable {
         try IdentityJournal.delete(operation, in: &txn)
     }
 
+    /// The recovery key an operation of this Mac made and showed once, kept sealed since it succeeded because the person
+    /// has not confirmed they saved it (`IdentityJournal.end`). Only a key that opens the account's current default key
+    /// is offered: one replaced since, here or on another device, opens nothing and is never shown again; a key whose
+    /// default has not come back with a sync batch yet waits.
+    package static func keptRecoveryKey<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+        -> KeptRecoveryKey
+    {
+        guard let kept = try IdentityJournal.keptKeys(in: source).last else {
+            return .none
+        }
+        let contents = try SecretStorageReading.contents(in: source)
+        let text = kept.key.recoveryKey
+        guard case .success(let unlocked) = RecoveryValidator.unlock(.recoveryKey(text), against: contents), contents.defaultKey == .key(unlocked.keyId)
+        else {
+            return .none
+        }
+        return .awaitingConfirmation(text)
+    }
+
+    /// The person confirmed they saved `key`: the operation that kept it forgets it, as every key of an ended operation
+    /// is forgotten. False when no kept key is `key` (a newer key replaced it, or it was confirmed already); nothing
+    /// else changes.
+    package func confirmKeptRecoveryKey(_ key: RecoveryKeyText, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        guard let kept = try IdentityJournal.keptKeys(in: txn).first(where: { $0.key.isEncoded(by: key) }) else {
+            return false
+        }
+        try IdentityJournal.confirmKeptKey(kept.operation, in: &txn)
+        return true
+    }
+
+    /// Whether an operation of this store has uploaded, or is about to upload, a new cross-signing identity it has not
+    /// confirmed yet (the silent bootstrap, a reset): until it confirms, the identity on the server may be this Mac's own
+    /// in a moment, and starting another identity operation would upload a second one over it.
+    package static func identityBeingPublished<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Bool {
+        if case .pending = try IdentityJournal.unpublishedIdentity(in: source) {
+            return true
+        }
+        return false
+    }
+
     /// Where `operation` stands, as its journal row says.
     package static func status<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> IdentityOperationStatus
@@ -144,6 +185,14 @@ package struct IdentityOperations: Sendable {
     {
         try IdentityJournal.consentRequest(of: operation, in: source)
     }
+}
+
+/// The recovery key this Mac made and keeps until the person confirms they saved it.
+package enum KeptRecoveryKey: Sendable, Equatable {
+    /// None: every key made here was confirmed, or none opens the current default key.
+    case none
+    /// The key, which opens the current default key.
+    case awaitingConfirmation(RecoveryKeyText)
 }
 
 /// The consent an ended identity operation asks for (EI 1.27, C73).

@@ -125,7 +125,7 @@ struct RegistrationHostsCompositionTests {
     static func scriptServer(on transport: CountingTransport, submitURL: String) {
         transport.answer(.get, "/.well-known/matrix/client", status: 200, body: wellKnown)
         transport.answer(.get, "/_matrix/identity/v2", status: 200, body: "{}")
-        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.11","v1.12"]}"#)
+        transport.answer(.get, "/_matrix/client/versions", status: 200, body: SignInCompositionTests.oauthVersions)
         transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: authMetadata)
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
         transport.answer(.get, "/_matrix/client/v3/register/available", status: 200, body: #"{"available":true}"#)

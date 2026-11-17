@@ -84,6 +84,7 @@ extension MediaRepository {
         case .granted: break
         case .deferred(let instant): return .deferred(instant)
         case .stale: return .cancelled
+        case .awaitingUser(let declared): return .awaitingUser(declared)
         }
         return await download(order)
     }
@@ -107,7 +108,8 @@ extension MediaRepository {
             options: SendOptions(
                 priority: order.priority,
                 dependency: key.uri.server == dependencies.homeserver ? .homeserverOnly : .remoteServer(key.uri.server),
-                trace: .random()))
+                trace: .random()),
+            limit: dependencies.downloadLimit.current)
         do {
             _ = try await dependencies.transfers.download(request, into: DownloadTarget(destination: destination), progress: transfer)
         } catch .cancelled {

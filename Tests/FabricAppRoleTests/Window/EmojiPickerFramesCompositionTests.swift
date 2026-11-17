@@ -1,0 +1,65 @@
+import AppKit
+import FabricAppRole
+import FabricTestScratchTesting
+import FabricUI
+import Testing
+
+/// The message box's emoji picker, opened by its Emoji button in the production window, frames each emoji's
+/// Accessibility element where the grid draws it now: VoiceOver's outline, Voice Control's numbered overlay and an
+/// outside client's click at the element's middle land on that emoji. A frame handed over once in the grid's own
+/// (flipped, scrolling) space was read from the grid's bottom, so they landed on another emoji (row A16 found the same
+/// in the reaction picker).
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct EmojiPickerFramesCompositionTests {
+    /// After the grid scrolls to Travel & Places, every emoji's frame is where the grid draws it on the screen, and a
+    /// click at the middle of each emoji on screen reaches the grid at that emoji.
+    @Test func aClickAtEachEmojisFrameLandsOnThatEmojiAfterAScroll() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.pane.composerSurface.emojiButton.performClick(nil)
+        let picker = try #require(open.window.pane.composer?.emojiPicker)
+        let host = try #require(VoiceOverSweepTests.hosting(picker))
+        host.setFrameOrigin(CGPoint(x: 120, y: 160))
+        let view = picker.pickerView
+        let grid = view.grid
+        let content = try #require(host.contentView)
+
+        // Act
+        view.scrollTo(.travelAndPlaces)
+        host.layoutIfNeeded()
+        let cells = (grid.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        let shown = grid.visibleRect
+        var misplaced: [String] = []
+        var missed: [String] = []
+        var clicked = 0
+        for (index, cell) in cells.enumerated() {
+            let item = grid.layout.items[index]
+            let frame = cell.accessibilityFrame()
+            let drawn = host.convertToScreen(grid.convert(item.frame, to: nil))
+            if frame != drawn {
+                misplaced.append("\(item.entry.name): \(frame) drawn at \(drawn)")
+            }
+            guard shown.contains(item.frame) else {
+                continue
+            }
+            clicked += 1
+            let middle = host.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY))
+            let hit = content.hitTest(middle)
+            let landed = hit === grid ? grid.layout.index(at: grid.convert(middle, from: nil)) : nil
+            if landed != index {
+                missed.append("\(item.entry.name) → \(landed.map { grid.layout.items[$0].entry.name } ?? "\(hit.map { "\(type(of: $0))" } ?? "nothing")")")
+            }
+        }
+        picker.close()
+        host.close()
+        await open.close()
+
+        // Assert
+        #expect(cells.count == grid.layout.items.count)
+        #expect(clicked > 20, "only \(clicked) emoji on screen after the scroll")
+        #expect(misplaced.isEmpty, "\(misplaced.prefix(5)) of \(misplaced.count)")
+        #expect(missed.isEmpty, "\(missed.prefix(5)) of \(missed.count)")
+    }
+}

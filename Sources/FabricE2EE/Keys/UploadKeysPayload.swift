@@ -7,26 +7,39 @@ package import FabricWork
 /// The persisted state of one `e2ee.uploadKeys` intent (EI 1.13, 1.34): what it is for and, once `generate`
 /// ran, the exact body it uploads.
 ///
-/// JSON form `{"stage": "planned", "purpose": p, "fallback": f}` or
-/// `{"stage": "frozen", "purpose": p, "fallback": f, "batch": b64, "body": {...}, "w": n?}`. The frozen body is
-/// what every retry sends, by either process (backbone 4.5): its keys carry IDs that were never used before, so
-/// a server that already stored them skips them (T1) and a retry can only repeat identical bytes.
+/// JSON form `{"stage": "planned", "purpose": p, "fallback": f, "refusals": n?}` or
+/// `{"stage": "frozen", "purpose": p, "fallback": f, "refusals": n?, "batch": b64, "body": {...}, "w": n?}`. The frozen
+/// body is what every retry sends, by either process (backbone 4.5): its keys carry IDs that were never used before, so
+/// a server that already stored them skips them (T1) and a retry can only repeat identical bytes. `refusals` counts the
+/// batches of this intent the server refused, which sets the pause before the next (absent means none; a build that
+/// does not know the member reads the payload as before).
 package struct UploadKeysPayload: IntentPayload {
     /// Why the upload exists.
     package let purpose: UploadPurpose
     /// Whether the body is frozen.
     package let stage: UploadStage
+    /// How many batches of this intent the server refused (`UploadKeysKind.pause(afterRefusals:)`).
+    package let refusals: Int
 
     /// A payload from its parts.
-    package init(purpose: UploadPurpose, stage: UploadStage) {
+    package init(purpose: UploadPurpose, stage: UploadStage, refusals: Int = 0) {
         self.purpose = purpose
         self.stage = stage
+        self.refusals = refusals
     }
 
     /// Decodes the JSON form.
     package init(json: JSONView) throws(JSONDecodingError) {
         purpose = try UploadPurpose(
             purpose: try json.decode(String.self, at: "purpose"), fallback: try json.decode(String.self, at: "fallback"))
+        refusals =
+            switch json["refusals"] {
+            case .some: try json.decode(Int.self, at: "refusals")
+            case .none: 0
+            }
+        guard refusals >= 0 else {
+            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "e2ee.uploadKeys.refusals")))
+        }
         switch try json.decode(String.self, at: "stage") {
         case "planned":
             stage = .planned
@@ -52,6 +65,9 @@ package struct UploadKeysPayload: IntentPayload {
             JSONObject.Member(key: "purpose", value: .string(purpose.purposeText)),
             JSONObject.Member(key: "fallback", value: .string(purpose.fallbackText)),
         ])
+        if refusals > 0 {
+            object["refusals"] = .number(JSONNumber(Int64(refusals)))
+        }
         switch stage {
         case .planned:
             object["stage"] = "planned"

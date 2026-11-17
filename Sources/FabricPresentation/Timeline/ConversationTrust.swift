@@ -11,10 +11,14 @@ internal import os
 /// - people whose identity changed since the account pinned or verified it, whom the trust policy holds every send back
 ///   for (C69): the row says so until the person is verified again or the change is accepted by Send Anyway, so a
 ///   message never goes to a new identity without the user having been told, sent or not;
+/// - otherwise, people whose devices Fabric could not get from their server (the audit's A-2): what is sent here may not
+///   reach them until their server answers; Fabric keeps asking (`FailingListRetries`) and their devices get the keys
+///   then, from the message each was owed (deferred recipients);
 /// - otherwise, people with a device they have not cross-signed (the spec's "non-cross-signed" device): the account's
-///   sharing policy never gives such a device the room's keys, under any setting, so it cannot read what the user sends
+///   sharing policy gives such a device the room's keys only under every device, so otherwise it cannot read what the user sends
 ///   here, and its messages are hidden behind Show Message. The row says who, and what the user can do: ask them to
-///   verify it.
+///   verify it. When the conversation's sharing choice is every device (`SharingPolicy.allDevices`), such a device gets
+///   the keys, and the row says nothing of it; the marks on the person stay.
 ///
 /// Only the people the room's keys go to are read (joined and invited, `RoomFacts.recipients`, or the members known so far
 /// while the full list is not loaded), never the account itself
@@ -26,19 +30,23 @@ nonisolated package struct ConversationTrust: Sendable, Equatable {
     package let changed: [HeldPerson]
     /// The people with devices they have not verified, in the room's member order.
     package let unsigned: [UnsignedDevicesOwner]
+    /// The people whose devices Fabric could not get from their server (their device list failed), in the room's member
+    /// order: what is sent here may not reach them until their server answers.
+    package let unreadDevices: [UnreadDevicesOwner]
 
     /// Nothing to say.
     package static let quiet = ConversationTrust(changed: [], unsigned: [])
 
     /// A statement from its parts.
-    package init(changed: [HeldPerson], unsigned: [UnsignedDevicesOwner]) {
+    package init(changed: [HeldPerson], unsigned: [UnsignedDevicesOwner], unreadDevices: [UnreadDevicesOwner] = []) {
         self.changed = changed
         self.unsigned = unsigned
+        self.unreadDevices = unreadDevices
     }
 
     /// Whether the conversation has nothing to say.
     package var isQuiet: Bool {
-        changed.isEmpty && unsigned.isEmpty
+        changed.isEmpty && unsigned.isEmpty && unreadDevices.isEmpty
     }
 }
 
@@ -50,12 +58,30 @@ nonisolated package struct UnsignedDevicesOwner: Sendable, Equatable {
     package let name: UserText
     /// How many of their listed devices they have not cross-signed: at least one.
     package let devices: Int
+    /// Those devices, in device ID order (empty where a caller counted them only): what a dismissal of the composer's
+    /// line covers, so it comes back only when a device joins them.
+    package let deviceIDs: [DeviceId]
 
     /// An owner from their parts.
-    package init(user: UserId, name: UserText, devices: Int) {
+    package init(user: UserId, name: UserText, devices: Int, deviceIDs: [DeviceId] = []) {
         self.user = user
         self.name = name
         self.devices = devices
+        self.deviceIDs = deviceIDs
+    }
+}
+
+/// A person whose devices Fabric could not get from their server.
+nonisolated package struct UnreadDevicesOwner: Sendable, Equatable {
+    /// The person.
+    package let user: UserId
+    /// Their name in the room.
+    package let name: UserText
+
+    /// An owner from their parts.
+    package init(user: UserId, name: UserText) {
+        self.user = user
+        self.name = name
     }
 }
 
@@ -182,15 +208,28 @@ nonisolated package struct ConversationTrustRead: Sendable {
         let changed = try HeldSendNames.changed(among: people, account: own.user, in: snapshot).map { held throws(StoreFailure) in
             HeldPerson(user: held.user, name: try Self.name(of: held.user, in: room, snapshot: snapshot), verified: held.verified)
         }
+        // With every device in force here, a device its owner has not verified gets the room's keys: nothing to say of it.
+        let everyDevice = try SharingPolicyStore.settings(of: room, in: snapshot).effective == .allDevices
         let trust = TrustReader(device: own)
         var unsigned: [UnsignedDevicesOwner] = []
+        var unread: [UnreadDevicesOwner] = []
         for user in people where user != own.user {
+            if try trust.deviceListFailing(of: user, in: snapshot) {
+                unread.append(UnreadDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot)))
+                continue
+            }
+            guard !everyDevice else {
+                continue
+            }
             let devices = try trust.unsignedDevices(of: user, in: snapshot)
             if !devices.isEmpty {
-                unsigned.append(UnsignedDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: devices.count))
+                unsigned.append(
+                    UnsignedDevicesOwner(
+                        user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: devices.count,
+                        deviceIDs: devices.sorted { $0.rawValue < $1.rawValue }))
             }
         }
-        return ConversationTrust(changed: changed, unsigned: unsigned)
+        return ConversationTrust(changed: changed, unsigned: unsigned, unreadDevices: unread)
     }
 
     /// `user`'s name in `room`, their user ID when they have none.

@@ -27,6 +27,10 @@ enum IntentWrites {
             try advance(header, source: loaded.source, step: step, payload: payload, state: .pending, kind: kind, in: &txn)
             try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
             return .entered(step: step)
+        case .nextAfter(let step, let payload, let pause):
+            try advance(header, source: loaded.source, step: step, payload: payload, state: .pending, kind: kind, in: &txn)
+            try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+            return .paused(step: step, for: pause)
         case .awaitObservation(let step, let payload, let watch):
             try advance(
                 header, source: loaded.source, step: step, payload: payload, state: .awaitingObservation, kind: kind,
@@ -268,6 +272,8 @@ enum IntentWrites {
 enum AppliedTransition: Sendable, Equatable {
     /// Pending at this step.
     case entered(step: String)
+    /// Pending at this step, which runs once the pause has passed.
+    case paused(step: String, for: Duration)
     /// Awaiting observation.
     case awaitingObservation
     /// Done, parked or failed.

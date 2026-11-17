@@ -58,7 +58,7 @@ import mcp.client.session as session_module
 import mcp.client.stdio as stdio_module
 from jsonschema import Draft7Validator, Draft202012Validator
 from jsonschema.exceptions import SchemaError
-from mcp import Client
+from mcp import Client, MCPError
 from mcp.client.stdio import StdioServerParameters
 from mcp.shared.tool_name_validation import validate_tool_name
 from mcp.types import ElicitResult, Implementation
@@ -485,13 +485,24 @@ class Peer:
         return {"templates": [template.uri_template for template in result.resource_templates]}
 
     async def cmd_read_resource(self, args):
-        result = await self.client.read_resource(args["uri"])
+        """Reads a resource; a blob comes back as its size, SHA-256, MIME type and `_meta`. With `"report_errors": true`
+        a JSON-RPC error answers `{"error": {"code", "message", "data"}}` instead of failing the command."""
+        try:
+            result = await self.client.read_resource(args["uri"])
+        except MCPError as error:
+            if not args.get("report_errors"):
+                raise
+            return {"error": {"code": error.error.code, "message": error.error.message, "data": error.error.data}}
         contents = []
         for item in result.contents:
             blob = getattr(item, "blob", None)
             if blob is not None:
                 data = base64.b64decode(blob)
-                contents.append({"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+                entry = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "mimeType": getattr(item, "mime_type", None)}
+                meta = getattr(item, "meta", None)
+                if meta:
+                    entry["meta"] = meta
+                contents.append(entry)
             else:
                 contents.append({"text": item.text})
         return {"contents": contents}

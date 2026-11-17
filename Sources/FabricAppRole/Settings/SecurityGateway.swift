@@ -96,6 +96,9 @@ nonisolated package struct SecurityGateway: SecurityOperating {
                 try PreparedIdentityOperation.changeRecoveryKey(to: Self.secret(choice))
             }
         case .bootstrapCrossSigning:
+            if let settled = await identityBeforeBootstrap() {
+                return settled
+            }
             return await identity(responder: responder) { () throws(OperationPreparationError) in try PreparedIdentityOperation.bootstrapCrossSigning() }
         case .resetIdentity:
             return await keepingMadeKey(responder: responder) { () throws(OperationPreparationError) in try PreparedIdentityOperation.resetIdentity() }
@@ -136,6 +139,10 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return await reencrypt(under: entry, obtaining: nil, responder: responder)
         case .reencryptUnderDefault(let defaultKey, let otherKey, let secret):
             return await reencrypt(under: defaultKey, obtaining: otherKey.map { ($0, secret) }, responder: responder)
+        case .showKeptRecoveryKey:
+            return await keptRecoveryKey()
+        case .confirmRecoveryKeySaved(let key):
+            return await confirmRecoveryKeySaved(key)
         case .removeOtherCopies(let secret, let keyIds):
             guard consent?.subject == .secretStorageCopies(device.account) else {
                 Log.ui.fault("removing the other copies of a secret reached the gateway without the user's consent")
@@ -196,6 +203,38 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         return result
     }
 
+    /// The recovery key this Mac made and keeps until the person confirms they saved it, when it still opens the current
+    /// default key.
+    private func keptRecoveryKey() async -> SecurityResult {
+        let kept: KeptRecoveryKey
+        do {
+            kept = try await readers.read { snapshot throws(StoreFailure) in try IdentityOperations.keptRecoveryKey(in: snapshot) }.value
+        } catch {
+            return .failed(.storage(StoreUnavailability(error)))
+        }
+        switch kept {
+        case .none: return .refused(.noKeptRecoveryKey)
+        case .awaitingConfirmation(let key): return .completed(.keptRecoveryKey(key))
+        }
+    }
+
+    /// Forgets the kept recovery key `key` once the person confirmed they saved it. A key no longer kept (confirmed
+    /// already, or replaced by a newer one) leaves everything as it is: the newer key stays kept until it is confirmed.
+    private func confirmRecoveryKeySaved(_ key: RecoveryKeyText) async -> SecurityResult {
+        guard let runtime = await owner.runtime() else {
+            return .failed(.storage(.ownershipLost))
+        }
+        let identityOperations = IdentityOperations(kinds: runtime.kinds)
+        do throws(OwnerWriteFailure) {
+            try await owner.write { txn throws(StoreFailure) in
+                _ = try identityOperations.confirmKeptRecoveryKey(key, in: &txn)
+            }
+        } catch {
+            return Self.failure(of: error)
+        }
+        return .completed(.recoveryKeyConfirmed)
+    }
+
     /// Waits until this Mac can write secret storage, as Set Up Recovery must (`SecretStorageReadiness`): right after a new
     /// account's sign-in, first run offers Keep Your Messages Safe while the silent bootstrap is still publishing the
     /// identity whose keys recovery protects, and an operation started then would end `crossSigningKeysNotHeld` at once.
@@ -245,6 +284,74 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return .refused(.identityStillPublishing)
         case .cancelled:
             return .timedOut
+        }
+    }
+
+    /// What Create Identity finds before it makes an identity (row K11): an identity this Mac is still publishing (the
+    /// silent bootstrap after sign-in, its upload not answered yet) is waited for, up to `identityWait`, since a second
+    /// bootstrap started meanwhile would ask for the password to upload another identity over it, and answering would
+    /// replace it. Then an identity this Mac holds and published ends the press as done, with nothing sent; one another
+    /// device published ends it as that device's (`concurrentReset`: verify this Mac instead); with none at all, nil: the
+    /// press makes it. A wait that gives up changes nothing and says this Mac is still setting up its keys.
+    private func identityBeforeBootstrap() async -> SecurityResult? {
+        let readers = readers
+        let device = device
+        let feed = feed
+        let clock = clock
+        let read: @Sendable () async -> BootstrapStanding? = {
+            try? await readers.read { snapshot throws(StoreFailure) in
+                BootstrapStanding(
+                    readiness: try SecretStorageReadiness.of(device, in: snapshot), publishing: try IdentityOperations.identityBeingPublished(in: snapshot))
+            }.value
+        }
+        guard var standing = await read() else {
+            return .failed(.internalFault)
+        }
+        if standing.publishing {
+            Log.identity.info("create identity waits for the identity this Mac is still publishing")
+            let outcome = await withTrackedTaskGroup(in: activity, of: IdentityWait.self) { group -> IdentityWait in
+                group.addTask("identity.ownPublished") {
+                    let settled = await CommitWait.until(feed: feed) { () async -> Bool? in
+                        guard let now = await read() else {
+                            return nil
+                        }
+                        return now.publishing ? nil : true
+                    }
+                    return settled == true ? .ready : .cancelled
+                }
+                group.addTask("identity.ownPublishedWait") {
+                    do throws(CancellationError) {
+                        try await clock.sleep(for: Self.identityWait)
+                        return .gaveUp
+                    } catch {
+                        return .cancelled
+                    }
+                }
+                let first = await group.next() ?? .cancelled
+                group.cancelAll()
+                return first
+            }
+            switch outcome {
+            case .ready:
+                guard let now = await read() else {
+                    return .failed(.internalFault)
+                }
+                standing = now
+            case .gaveUp:
+                Log.identity.notice("create identity gave up waiting for the identity this Mac is publishing")
+                return .refused(.identityStillPublishing)
+            case .cancelled:
+                return .timedOut
+            }
+        }
+        switch standing.readiness {
+        case .ready:
+            Log.identity.info("create identity found this Mac's identity already published; nothing was sent")
+            return .completed(.done)
+        case .identityNotHeld:
+            return .identityOperationEnded(.concurrentReset)
+        case .waitingForIdentity:
+            return nil
         }
     }
 
@@ -563,6 +670,14 @@ nonisolated private final class EnteredRecoveryKey: Sendable {
     func remember(_ key: UnlockedSecretStorageKey?) {
         stored.withLock { $0 = key }
     }
+}
+
+/// What Create Identity reads before it makes an identity.
+private struct BootstrapStanding: Sendable {
+    /// Whether this Mac can write with the identity's keys.
+    let readiness: SecretStorageReadiness
+    /// Whether an operation of this Mac is publishing an identity it has not confirmed yet.
+    let publishing: Bool
 }
 
 /// How the wait for this Mac's identity ended.

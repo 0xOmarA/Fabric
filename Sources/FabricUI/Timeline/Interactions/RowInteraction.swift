@@ -17,6 +17,12 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     case openThread
     /// Scroll to the original of the row's rich reply and flash it, or open the thread card at it.
     case showOriginal(EventId)
+    /// Vote in the row's poll with these selections, the whole vote as it then stands (empty takes the vote back,
+    /// MSC3381): a click on an answer or a VoiceOver vote action, never hover, selection or a click that only brings
+    /// Fabric forward (DESIGN C44).
+    case vote([String])
+    /// Open a link preview's picture in the media viewer (DESIGN.md C71): a click on the card's image.
+    case openLinkPicture(MediaItem)
 }
 
 extension TimelineActionHandling {
@@ -27,6 +33,8 @@ extension TimelineActionHandling {
 extension TimelineRowHandling {
     /// A handler that shows no timeline of its own has none.
     package var shownTimeline: TimelineKey? { nil }
+    /// Load or Try Again on a picture tile; a handler that loads no pictures ignores it.
+    package func retryMedia(of item: TimelineItem) {}
     /// An interaction on `item`; a handler that has no interactions ignores it.
     package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {}
     /// The pointer entered or left `row`, or it became or stopped being keyboard-selected.
@@ -61,8 +69,8 @@ nonisolated package enum HoverBarCells {
         var cells: [TimelineHoverBar.Cell] = []
         var disabled: Set<TimelineHoverBar.Cell> = []
         let gating = ReactionGating.of(context)
-        let sent: Bool =
-            if case .item(.event) = item.id { true } else { false }
+        // A stored event, whatever its row is named (an own message is named by its transaction, DC 12.6).
+        let sent = item.shownEvent != nil
         let reactions = TimelineRowHeader.header(of: item.content)?.reactions ?? []
         let actions = TimelineRowAction.available(for: item, in: context)
         if actions.contains(.react), gating.adding != .denied, sent {

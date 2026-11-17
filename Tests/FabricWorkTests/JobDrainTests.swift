@@ -3,6 +3,7 @@ import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricWork
+import Synchronization
 import Testing
 
 /// Deferred jobs: drain policies, priorities and stale chunks (backbone 4.1, 6.3, 10.3; DC 5.5).
@@ -132,5 +133,85 @@ import Testing
         #expect(watch.bodies == 2)
         #expect(watch.commits == [[Array("item0".utf8), Array("item1".utf8)]])
         #expect(try await markCount(UrgentJob.name, owner: owner) == 0)
+    }
+
+    /// A recovery ends a job's backoff (L-4: up to an hour under `maintenance`): a job whose chunk cannot reach the
+    /// server backs off, a drain right after skips it, a drain after a recovery runs it at once, and a second recovery at
+    /// the same moment, within 60 s of the first, leaves the new backoff running.
+    @Test func aRecoveryEndsTheBackoffOnceAMinute() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let owner = try await fixture.owner()
+        let attempts = Attempts()
+        var jobs = DeferredJobRegistry()
+        try jobs.register(UnreachableJob(attempts: attempts))
+        try await addMarks(UrgentJob.name, count: 1, owner: owner)
+        let recoveries = RecoveryRequests()
+        let drain = JobDrain(
+            writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource, jitter: .none,
+            recoveries: recoveries)
+        _ = try await drain.drainAvailable()
+        _ = try await drain.drainAvailable()
+        let whileBackingOff = attempts.count
+
+        // Act
+        recoveries.request()
+        _ = try await drain.drainAvailable()
+        let afterTheRecovery = attempts.count
+        recoveries.request()
+        _ = try await drain.drainAvailable()
+        let afterTheSecondRecovery = attempts.count
+
+        // Assert
+        #expect(whileBackingOff == 1)
+        #expect(afterTheRecovery == 2)
+        #expect(afterTheSecondRecovery == 2)
+    }
+}
+
+/// `MarkDrainJob<UrgentJob>`'s planning, with a chunk whose work never reaches the server.
+private struct UnreachableJob: DeferredJob {
+    /// The inner job's name.
+    static var name: JobName { UrgentJob.name }
+    /// The inner job's policy.
+    static var drainPolicy: DrainPolicy { UrgentJob.drainPolicy }
+    /// The inner job's priority.
+    static var priority: JobPriority { UrgentJob.priority }
+
+    /// The planning.
+    let inner = MarkDrainJob<UrgentJob>(beforeCommit: .nothing)
+    /// The chunks tried.
+    let attempts: Attempts
+
+    /// Forwards.
+    func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<MarkChunk> {
+        try inner.prepareChunk(snapshot)
+    }
+
+    /// Counts the try and fails it as a connection failure.
+    func compute(_ plan: MarkChunk) async throws(JobFailure) -> MarkChunk {
+        attempts.add()
+        throw .classified(.connectivity)
+    }
+
+    /// Never reached.
+    func commit(_ output: MarkChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        .progressed(processed: 0)
+    }
+}
+
+/// A count of tries.
+private final class Attempts: Sendable {
+    /// The tries.
+    private let value = Mutex(0)
+
+    /// Counts one.
+    func add() {
+        value.withLock { $0 += 1 }
+    }
+
+    /// The tries so far.
+    var count: Int {
+        value.withLock { $0 }
     }
 }

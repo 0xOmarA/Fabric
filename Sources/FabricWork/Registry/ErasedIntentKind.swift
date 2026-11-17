@@ -19,7 +19,9 @@ protocol ErasedIntentKind: Sendable {
     /// What happens to a succeeded row.
     var succeededRetention: SucceededRetention { get }
     /// How long an intent on a lane of `lane` may wait for a connection before it is held.
-    func connectivityBound(on lane: LaneKind) -> Duration?
+    func connectivityBound(on lane: LaneKind) -> ConnectivityBound?
+    /// The bound of an intent stored on `lane`: by its key on a serial lane (a key this build cannot read has none).
+    func connectivityBound(of lane: StoredLane) -> ConnectivityBound?
     /// The raw value of the first step.
     var initialStep: String { get }
     /// The placement of a stored step; `nil` when this build does not know the raw value.
@@ -53,6 +55,8 @@ protocol ErasedIntentKind: Sendable {
     func watchedChanges(for step: String, _ payload: ErasedPayload) -> ObservationWatch
     /// The order the kind's due intents start in.
     func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder
+    /// Whether a stale intent is dropped.
+    func staleDisposal(_ payload: ErasedPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> StaleDisposal
     /// Who answers a definitive failure.
     func failing(_ payload: ErasedPayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
         -> FailureHandling
@@ -90,6 +94,8 @@ enum ErasedResumption: Sendable, Hashable {
 enum StepTransition: Sendable {
     /// Continue at `step` with `payload`.
     case next(step: String, payload: JSONValue)
+    /// Continue at `step` with `payload` once `pause` has passed.
+    case nextAfter(step: String, payload: JSONValue, pause: Duration)
     /// Wait at `step` for the store to show the effect, re-checked after the watched changes.
     case awaitObservation(step: String, payload: JSONValue, watch: ObservationWatch)
     /// Done.
@@ -116,7 +122,19 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
     /// `Kind.succeededRetention`.
     var succeededRetention: SucceededRetention { Kind.succeededRetention }
     /// `Kind.connectivityBound(on:)`.
-    func connectivityBound(on lane: LaneKind) -> Duration? { Kind.connectivityBound(on: lane) }
+    func connectivityBound(on lane: LaneKind) -> ConnectivityBound? { Kind.connectivityBound(on: lane) }
+    /// `Kind.connectivityBound(onKey:)` of the stored lane's key.
+    func connectivityBound(of lane: StoredLane) -> ConnectivityBound? {
+        switch lane {
+        case .independent:
+            return Kind.connectivityBound(on: .independent)
+        case .serial(let text, _):
+            guard let key = try? LaneKey(encoded: text) else {
+                return nil
+            }
+            return Kind.connectivityBound(onKey: key)
+        }
+    }
     /// `Kind.initialStep`'s raw value.
     var initialStep: String { Kind.initialStep.rawValue }
 
@@ -235,6 +253,11 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
         try kind.startOrder(in: snapshot)
     }
 
+    /// The kind's answer to a stale intent.
+    func staleDisposal(_ payload: ErasedPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> StaleDisposal {
+        try kind.staleDisposal(try typed(payload), in: &txn)
+    }
+
     /// The kind's answer to a definitive failure.
     func failing(_ payload: ErasedPayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
         -> FailureHandling
@@ -247,6 +270,8 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
         switch result {
         case .next(let step, let payload):
             .next(step: step.rawValue, payload: payload.jsonValue())
+        case .nextAfter(let step, let payload, let pause):
+            .nextAfter(step: step.rawValue, payload: payload.jsonValue(), pause: pause)
         case .awaitObservation(let step, let payload):
             .awaitObservation(
                 step: step.rawValue, payload: payload.jsonValue(), watch: kind.watchedChanges(for: step, payload))

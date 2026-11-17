@@ -43,25 +43,37 @@ package struct SegmentBudget: Sendable, Equatable {
     package let partBytes: Int
     /// The most other users' receipts carried by one state part.
     package let receiptGroup: Int
+    /// The most bytes one room section of a response may hold outside its partitioned state arrays (hostile-input audit
+    /// A11): 32 MiB. Such a section is parsed whole, at about ten times its size in memory, so a server cannot make one
+    /// room's timeline cost gigabytes; a real section is a timeline of at most the filter's limit (100 events of at most
+    /// 64 KiB is 6.4 MiB) with its receipts and account data. A larger one is quarantined unread, as a defective section
+    /// is: its timeline is not delivered and the room's gap is filled from `/messages`, whose pages have their own bound
+    /// (FabricNet's `ResponseBounds`).
+    package let sectionBytes: Int
 
     /// The fixed production budget of backbone 2.1.
     package static let standard = SegmentBudget(
-        validated: 100, rooms: 100, events: 100, bytes: 128 * 1_024, partEvents: 500, partBytes: 512 * 1_024, receiptGroup: 500)
+        validated: 100, rooms: 100, events: 100, bytes: 128 * 1_024, partEvents: 500, partBytes: 512 * 1_024, receiptGroup: 500,
+        sectionBytes: 32 << 20)
 
     /// A budget with every bound positive.
     package init(
-        toDeviceEvents: Int, rooms: Int, events: Int, bytes: Int, partEvents: Int, partBytes: Int, receiptGroup: Int
+        toDeviceEvents: Int, rooms: Int, events: Int, bytes: Int, partEvents: Int, partBytes: Int, receiptGroup: Int,
+        sectionBytes: Int = 32 << 20
     ) throws(SegmentBudgetError) {
-        guard [toDeviceEvents, rooms, events, bytes, partEvents, partBytes, receiptGroup].allSatisfy({ $0 > 0 }) else {
+        guard [toDeviceEvents, rooms, events, bytes, partEvents, partBytes, receiptGroup, sectionBytes].allSatisfy({ $0 > 0 }) else {
             throw .notPositive
         }
         self.init(
             validated: toDeviceEvents, rooms: rooms, events: events, bytes: bytes, partEvents: partEvents, partBytes: partBytes,
-            receiptGroup: receiptGroup)
+            receiptGroup: receiptGroup, sectionBytes: sectionBytes)
     }
 
     /// A budget whose bounds are known to be positive.
-    private init(validated toDeviceEvents: Int, rooms: Int, events: Int, bytes: Int, partEvents: Int, partBytes: Int, receiptGroup: Int) {
+    private init(
+        validated toDeviceEvents: Int, rooms: Int, events: Int, bytes: Int, partEvents: Int, partBytes: Int, receiptGroup: Int, sectionBytes: Int
+    ) {
+        self.sectionBytes = sectionBytes
         self.toDeviceEvents = toDeviceEvents
         self.rooms = rooms
         self.events = events

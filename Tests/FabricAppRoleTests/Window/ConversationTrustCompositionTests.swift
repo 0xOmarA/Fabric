@@ -78,6 +78,51 @@ struct ConversationTrustCompositionTests {
         #expect(Self.surface(open).trustRow.isHidden)
     }
 
+    /// Alice's phone, which she never signed, makes the composer name her; the conversation's own choice of every device
+    /// (EI 1.18) silences that, since the phone now gets what is sent; going back to the account's choice names her again.
+    /// Each choice arrives in its own commit.
+    @Test func aConversationSharingWithEveryDeviceNamesNoUnsignedDevice() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let identity = try SceneCrossSigning.create(for: AppScene.alice)
+        let secrets = try (0..<2).map { _ in try OlmAccountSecrets.generate() }
+        let laptop = try identity.deviceKeys(try DeviceId("LAPTOP"), secrets: secrets[0], crossSigned: true)
+        let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: secrets[1], crossSigned: false)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try identity.install([laptop, phone], in: &txn)
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let write: (SharingPolicyChange) async throws -> Void = { change in
+            _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+                switch change {
+                case .account(let policy): try SharingPolicyStore.setAccount(policy, in: &txn)
+                case .roomOverride(let room, let policy): try SharingPolicyStore.setOverride(policy, room: room, in: &txn)
+                case .clearRoomOverride(let room): try SharingPolicyStore.clearOverride(room: room, in: &txn)
+                }
+            }
+        }
+        await open.scene.settle { (open.window.timeline.model?.trust?.state ?? .quiet).unsigned.map(\.devices) == [1] }
+        let named = await Self.statement(of: open)
+
+        // Act
+        try await write(.roomOverride(SendQueueCompositionTests.room, .allDevices))
+        await open.scene.settle { Self.shows(.quiet, in: open) && open.window.timeline.model?.trust?.state == .quiet }
+        let everyDevice = await Self.statement(of: open)
+        try await write(.clearRoomOverride(SendQueueCompositionTests.room))
+        await open.scene.settle { (open.window.timeline.model?.trust?.state ?? .quiet).unsigned.map(\.devices) == [1] }
+        let followsAccount = await Self.statement(of: open)
+        await open.close()
+
+        // Assert
+        #expect(named.unsigned.map(\.user) == [AppScene.alice])
+        #expect(everyDevice == .quiet)
+        #expect(followsAccount.unsigned.map(\.devices) == [1])
+    }
+
     /// Alice's signed laptop says nothing; her phone, which she never signed, makes the composer say she has a device she
     /// has not verified; a tablet she never signed makes it two; once she signs both, the row goes. Each device and each
     /// signature arrives in its own commit, in that order.
@@ -137,5 +182,95 @@ struct ConversationTrustCompositionTests {
         #expect(twoWords == two.unsigned.first.map { L10n.composerTrustUnsignedOneMany(person: $0.name, count: 2) })
         #expect(Self.surface(open).trustRow.review.isHidden)
         #expect(signed == .quiet)
+    }
+
+    /// The one line about Alice's phone, which she never signed, closes with its close control and stays closed when the
+    /// person opens another conversation and comes back (this Mac remembers the phone with the closed line); a tablet she
+    /// never signed brings it back, naming her two devices.
+    @Test func aClosedLineStaysClosedUntilAnotherUnverifiedDeviceAppears() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let identity = try SceneCrossSigning.create(for: AppScene.alice)
+        let secrets = try (0..<3).map { _ in try OlmAccountSecrets.generate() }
+        let laptop = try identity.deviceKeys(try DeviceId("LAPTOP"), secrets: secrets[0], crossSigned: true)
+        let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: secrets[1], crossSigned: false)
+        let tablet = try identity.deviceKeys(try DeviceId("TABLET"), secrets: secrets[2], crossSigned: false)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, state: [0: [encryption]]) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try identity.install([laptop, phone], in: &txn)
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        await open.scene.settle { Self.surface(open).trustRow.shown?.closable == true && !Self.surface(open).trustRow.isHidden }
+        let shownWords = Self.surface(open).trustRow.sentence.stringValue
+
+        // Act
+        let close = Self.surface(open).trustRow.close
+        _ = close.sendAction(close.action, to: close.target)
+        let hiddenAtOnce = !Self.surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
+        try await open.showRoomWithRows(open.rooms[1])
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        await open.scene.settle { open.window.timeline.model?.trust?.state.unsigned.isEmpty == false }
+        let hiddenAfterComingBack = Self.surface(open).trustRow.isHidden
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+            try identity.install([tablet], in: &txn)
+        }
+        await open.scene.settle { !Self.surface(open).trustRow.isHidden && Self.surface(open).trustRow.shown?.closable == true }
+        let returnedWords = Self.surface(open).trustRow.sentence.stringValue
+        await open.close()
+
+        // Assert
+        let plain: (String) -> String = { $0.filter { $0 != "\u{2068}" && $0 != "\u{2069}" } }
+        #expect(plain(shownWords).hasSuffix(" has a device they haven't verified"), "\(shownWords)")
+        #expect(hiddenAtOnce)
+        #expect(hiddenAfterComingBack)
+        #expect(plain(returnedWords).hasSuffix(" has 2 devices they haven't verified"), "\(returnedWords)")
+    }
+
+    /// Alice's server fails the device query: the composer says Fabric could not get her devices and that it keeps
+    /// asking, with no button; once a query answers for her, the row goes. Each state arrives in its own commit.
+    @Test func aPersonWhoseDevicesCouldNotBeReadIsSaidUntilHerServerAnswers() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]])
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let alice = AppScene.alice
+        let answer: (Bool) async throws -> Void = { failed in
+            _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+                _ = try TrackedUserStore.track(alice, nid: try txn.intern(alice), in: &txn)
+                _ = try TrackedUserStore.markDirty(alice, nid: try txn.intern(alice), in: &txn)
+                for query in try TrackedUserStore.pendingQueries(limit: 10, in: txn) where query.user == alice {
+                    if failed {
+                        try TrackedUserStore.recordFailure(query, in: &txn)
+                    } else {
+                        _ = try TrackedUserStore.recordQueried(query, validation: .never, in: &txn)
+                    }
+                }
+            }
+        }
+
+        // Act
+        try await answer(true)
+        var failing = ConversationTrust.quiet
+        await open.scene.settle {
+            failing = open.window.timeline.model?.trust?.state ?? .quiet
+            return failing.unreadDevices.map(\.user) == [alice] && Self.shows(failing, in: open)
+        }
+        let words = Self.surface(open).trustRow.sentence.stringValue
+        let offersReview = !Self.surface(open).trustRow.review.isHidden
+        try await answer(false)
+        await open.scene.settle { open.window.timeline.model?.trust?.state == .quiet && Self.shows(.quiet, in: open) }
+        let answered = await Self.statement(of: open)
+        await open.close()
+
+        // Assert
+        #expect(failing.unreadDevices.map(\.user) == [alice])
+        #expect(words == failing.unreadDevices.first.map { L10n.composerTrustUnreadDevicesOne(person: $0.name) })
+        #expect(!offersReview)
+        #expect(answered == .quiet)
     }
 }

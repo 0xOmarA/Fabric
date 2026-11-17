@@ -53,7 +53,7 @@ struct TrackedUserRow: SQLRowDecodable, Sendable {
         }
         record = TrackedUserRecord(
             nid: nid, tracking: tracking, listState: state, generation: generation, applied: applied,
-            validation: validatedAt.map { .at(ServerInstant(milliseconds: $0)) } ?? .never)
+            validation: validatedAt.map { .at(ServerInstant(milliseconds: $0)) } ?? .never, consecutiveFailures: failures)
     }
 }
 
@@ -226,3 +226,27 @@ enum TrackedUserFailureWrite: StoreStatement {
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
 }
+
+/// Whether a list the sync's changed list marked dirty, and whose read was held back, is now due: a tracked dirty list,
+/// not failing, last answered at or before the given time (or never dated).
+enum HeldBackQueryProbe: StoreQuery {
+    /// One such user, if any.
+    case due
+
+    /// The time at or before which an answer is old enough, ServerInstant ms.
+    typealias Bindings = Int64
+    /// The user.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT user_nid FROM tracked_user
+        WHERE tracking = 1 AND list_state = 3 AND failures = 0 AND (validated_at IS NULL OR validated_at <= ?1) LIMIT 1
+        """
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+

@@ -35,15 +35,9 @@ package protocol RoomFactsSource: Sendable {
         -> Knowledge<OwnRoomMembership>
     /// The live state refresh the room's key decisions wait for: a stream delta's `state_after` lagged its own timeline
     /// for a member or the history visibility (DC 6.10), so `recipients` and `historyVisibility` read unknown until the
-    /// refresh's snapshot lands; `nil` when they wait for none. A history share waits for it (EI 1.30).
+    /// refresh's snapshot lands; `nil` when they wait for none. A history share waits for it (EI 1.30). No default: a
+    /// conformance that forgot it would silently answer none (2026-11-15 audit, B2).
     func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID?
-}
-
-extension RoomFactsSource {
-    /// No refresh: facts that never leave a room waiting for one (fixed facts of a test) say so.
-    package func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
-        nil
-    }
 }
 
 /// What the store knows about a room's encryption: DC's sticky tri-state (DC 9.4, backbone 5.5) in EI's terms.

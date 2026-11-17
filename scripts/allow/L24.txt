@@ -35,6 +35,7 @@ Tests/FabricIntegrationTests/Harness/LifelineTests.swift:startCancelledAtEachPha
 Tests/FabricIntegrationTests/Harness/ProcessFootprintReportTests.swift:lifetimeMaximumReportOfAFreedPeak  # real-process: the lifetime maximum footprint of a fresh process, read in an exit-test child
 Tests/FabricIntegrationTests/Harness/ProxyListenerTests.swift:listenerWhoseCountersAreRefusedStillAnswersItsStrayCount  # harness: the listener's refusal of sync counts while its long polls are real
 Tests/FabricIntegrationTests/Harness/ProxyTimerTests.swift:realLongPollTenantListenerRefusesItsSyncCounts  # harness: a tenant listener with real long polls refuses its sync counts
+Tests/FabricIntegrationTests/Pagination/SearchHistoryCostReportTests.swift:historyFetchCostReport  # own-server: the history-cost report pages a seeded deep-history account (SearchCoverageAccount) that the farm cannot share
 Tests/FabricIntegrationTests/Support/ScenarioServer.swift:open  # own-server: the exclusive instance of an unshareable configuration or a ServerUse.own(reason:)
 Tests/FabricIntegrationTests/Tooling/UnloggableContractTests.swift:run  # tooling: the one real-compiler contract test of check-unloggable
 Tests/FabricInteropTests/RichText/ComposerInteropTests.swift:schemaVerdicts  # oracle: the Python schema validator judges the composer's output
@@ -62,7 +63,6 @@ Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:run  # real-proce
 Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:appFirstSyncLargeAccountReport  # own-server: ES-B18's bundle signs in to the large account's prebuilt database, which the farm cannot share (gui report suite)
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount  # opt-in: the gui suite signs in through the system browser sheet against a native OAuth server
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:open  # opt-in: the gui suite opens the assembled app bundle
-Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:values  # oracle: the system's sqlite3 reads the rows the hosts wrote
 Tests/FabricSystemTests/Backbone/Support/DatabaseWriteLock.swift:writeIsRefused  # real-process: a second sqlite3 process is refused the write lock a frozen host holds
 Tests/FabricSystemTests/FinalGates/Support/ParallelDiskLoad.swift:write  # real-process: attack X2's parallel dd writers load the real disk under BB-A23's report suites (EchoUnderDiskLoadReportTests, PosterUnderDiskLoadReportTests); no gating test starts them
 Tests/FabricSystemTests/Hardening/StorageFailureSystemTests.swift:raiseMinimumWriterBuild  # oracle: the system's sqlite3 stamps a newer build's schema while no host holds the store
@@ -84,3 +84,4 @@ Tests/Platform/Support/Processes.swift:run  # opt-in: the platform suite's proce
 Tests/Platform/Support/Processes.swift:start  # opt-in: the platform suite's process starter
 Tests/Platform/Support/Skeleton.swift:measure  # opt-in: the platform suite measures the skeleton executable
 Tests/FabricAppRoleTests/Quit/QuitPathTests.swift:run  # real-process: AppKit's terminate: on the shared application object is the subject; each quit case runs in a process of its own so ⌘Q never ends the test runner
+Sources/FabricTestHarness/Support/StoreToolRead.swift:output  # oracle: the system's sqlite3 reads the rows the hosts wrote, waiting for the store's lock

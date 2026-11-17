@@ -86,17 +86,29 @@ package struct SendOptions: Sendable, Hashable {
     package let whenOffline: OfflineBehavior
     /// Correlation with the caller's work (intent, sync request, view).
     package let trace: TraceID
+    /// The most of an answer the caller will read (FabricNet's `ResponseBounds`).
+    package let answerLimit: AnswerLimit
 
     /// Options for one request.
     package init(
         priority: RequestPriority = .userInitiated, dependency: RemoteDependency = .homeserverOnly,
-        whenOffline: OfflineBehavior = .waitForPath, trace: TraceID
+        whenOffline: OfflineBehavior = .waitForPath, trace: TraceID, answerLimit: AnswerLimit = .kindBound
     ) {
         self.priority = priority
         self.dependency = dependency
         self.whenOffline = whenOffline
         self.trace = trace
+        self.answerLimit = answerLimit
     }
+}
+
+/// How large an answer the caller of one request reads (hostile-input audit A11).
+package enum AnswerLimit: Sendable, Hashable {
+    /// The bound of the request's kind, from FabricNet's one table (`ResponseBounds`).
+    case kindBound
+    /// At most this many bytes, or the kind's bound when that is smaller: the exchange is cut one byte past it and
+    /// fails as `ResponseDecodingError.tooLarge(limit:)` with this limit (an agent's attachment read, 4 MiB).
+    case atMost(bytes: Int)
 }
 
 /// Whether the coordinator retries a read itself.

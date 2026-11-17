@@ -54,15 +54,20 @@ nonisolated package struct AgentActivityReader: Sendable {
     let sealing: any AccountSealingSource
     /// The name the room list shows for a conversation of an account, `nil` when the account's store cannot say.
     let conversationName: @Sendable (AccountKey, RoomId) async -> String?
+    /// The file name a message of an account names now, `nil` when the account's store cannot say (the message is gone,
+    /// deleted or unreadable): a media read's row shows it, read at display time, never from the log (AA 9, 11).
+    let attachmentName: @Sendable (AccountKey, EventId) async -> UserText?
 
     /// A reader of its parts.
     package init(
         agentStore: AgentStatusStore, paths: FabricPaths, sealing: any AccountSealingSource,
+        attachmentName: @escaping @Sendable (AccountKey, EventId) async -> UserText? = { _, _ in nil },
         conversationName: @escaping @Sendable (AccountKey, RoomId) async -> String?
     ) {
         self.agentStore = agentStore
         self.paths = paths
         self.sealing = sealing
+        self.attachmentName = attachmentName
         self.conversationName = conversationName
     }
 
@@ -123,27 +128,42 @@ nonisolated package struct AgentActivityReader: Sendable {
         }
         let account = row.account.map { users[$0] ?? AgentActivityCopy.removedAccount } ?? AgentActivityCopy.noAccount
         var conversation = AgentActivityCopy.noConversation
-        if let account = row.account, let room = room(of: row, account: account) {
+        let detail = row.account.flatMap { self.detail(of: row, account: $0) }
+        if let account = row.account, let room = detail?.room {
             conversation = await conversationName(account, room) ?? AgentActivityCopy.noConversation
         }
+        var action = AgentActivityWords.action(tool: row.tool, outcome: row.outcome, titles: titles)
+        if row.tool == AgentActivityWords.mediaRead, let account = row.account, let detail {
+            let name: UserText? = if let event = detail.event { await attachmentName(account, event) } else { nil }
+            action = AgentActivityWords.mediaRead(name: name, bytes: detail.bytes)
+        }
         return AgentActivityEntry(
-            id: row.seq, at: row.at.map(AgentAppsReader.date), app: app, account: account, action: AgentActivityWords.action(tool: row.tool, outcome: row.outcome, titles: titles),
-            conversation: conversation, result: AgentActivityWords.result(row.outcome, count: row.count))
+            id: row.seq, at: row.at.map(AgentAppsReader.date), app: app, account: account, action: action, conversation: conversation,
+            result: AgentActivityWords.result(row.outcome, count: row.count))
     }
 
     /// The conversation the row's sealed detail names, opened under `account`'s key for the row's own seq; `nil` when
     /// it names none or cannot be opened.
     func room(of row: StoredActivity, account: AccountKey) -> RoomId? {
+        detail(of: row, account: account)?.room
+    }
+
+    /// The row's sealed detail, opened under `account`'s key for the row's own seq; `nil` when it has none or it cannot
+    /// be opened.
+    func detail(of row: StoredActivity, account: AccountKey) -> AgentActivityDetail? {
         guard let detail = row.detail else {
             return nil
         }
         let keys = AccessKeyring(account: account, source: sealing)
         guard let opened = try? keys.unseal(detail, column: .activityDetail, rowKey: Array(String(row.seq).utf8)),
-            let document = try? JSONDocument.parse(opened), let text = try? document.root.decode(String.self, at: "conversation")
+            let document = try? JSONDocument.parse(opened)
         else {
             return nil
         }
-        return try? RoomId(text)
+        let root = document.root
+        return AgentActivityDetail(
+            room: (try? root.decode(String.self, at: "conversation")).flatMap { try? RoomId($0) },
+            event: (try? root.decode(String.self, at: "event")).flatMap { try? EventId($0) }, bytes: try? root.decode(Int64.self, at: "size_bytes"))
     }
 
     /// The names of the apps: every decided app from the registry and every waiting request verified under the
@@ -169,6 +189,16 @@ nonisolated package struct AgentActivityReader: Sendable {
     }
 }
 
+/// What a row's sealed detail names (AA 11): references and a measured size, never text.
+nonisolated struct AgentActivityDetail: Sendable, Hashable {
+    /// The conversation.
+    let room: RoomId?
+    /// The message a media read read.
+    let event: EventId?
+    /// The bytes a media read returned.
+    let bytes: Int64?
+}
+
 /// The activity log's actions and results in Fabric's own words (AA 11): built from the catalog's tool name and the
 /// row's outcome only, never from anything a request carried. A tool's action is the title its own definition gives it,
 /// read from the catalog summary the agent publishes (agent access 4.3, 5.8), so a new tool reads correctly with no
@@ -187,8 +217,22 @@ nonisolated package enum AgentActivityWords {
         case "push": return L10n.agentsToolPush()
         case "push_with_text": return L10n.agentsToolPushWithText()
         case "read_resource": return L10n.agentsToolReadResource()
+        case mediaRead: return L10n.agentsToolReadMedia()
         case .some(let name): return titles[name] ?? L10n.agentsToolOther(tool: name)
         case .none: return L10n.agentsEventOther()
+        }
+    }
+
+    /// The activity log's tool of a media read (AA 9).
+    package static let mediaRead = "read_media"
+
+    /// A media read's action: the file's name as its message names it now and the size read, or what of them is known.
+    package static func mediaRead(name: UserText?, bytes: Int64?) -> String {
+        let size = bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+        switch (name, size) {
+        case (.some(let name), .some(let size)): return L10n.agentsToolReadNamedMedia(name: name, size: size)
+        case (.none, .some(let size)): return L10n.agentsToolReadMediaOfSize(size: size)
+        case (_, .none): return L10n.agentsToolReadMedia()
         }
     }
 

@@ -244,9 +244,12 @@ package actor AccountRuntime {
         context.imports
     }
 
-    /// The UI role was activated: the reconciler passes at once (PN 1.8.3).
+    /// The UI role was activated: the reconciler passes at once (PN 1.8.3), and a sync waiting a pause after connection
+    /// failures requests again at once, its streak started again at most once per minute (`SyncStopSwitch.retrySoon()`):
+    /// the person brought Fabric forward and should not wait out a minute's pause to see whether the server is back.
     package nonisolated func activated() {
         owner.reconciler.wake(.activation)
+        owner.stop.retrySoon()
     }
 
     /// Whether the lease's reconciler has nothing to do until a new trigger (`PresentationReconciler.settlement()`):

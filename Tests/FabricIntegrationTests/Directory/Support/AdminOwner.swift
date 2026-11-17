@@ -89,8 +89,8 @@ struct AdminOwner: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: readers))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: sender.clock, time: time)
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
+        let encryptionContext = EncryptionContext(device: own, facts: DataCoreRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: sender.clock, time: time)
         try kinds.register(CompleteSharesKind(context: encryptionContext, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: me, accountKey: net.account, sender: sender)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
@@ -98,7 +98,7 @@ struct AdminOwner: Sendable {
         let staging = fixture.store.paths.staging
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         let context = SendContext(
-            device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me),
+            device: own, sender: sender, transfers: net.coordinator, facts: DataCoreRoomFacts(account: me),
             encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)),
             verification: VerificationService(
                 device: own, creator: IntentCreator(kinds: kinds), clock: sender.clock, room: UnavailableRoomTransport(),
@@ -194,7 +194,7 @@ struct AdminOwner: Sendable {
     /// Verification flows whose room events go nowhere: the directory tests never verify in a room.
     private func unwiredVerification() -> VerificationService {
         let context = EncryptionContext(
-            device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: sender.clock,
+            device: own, facts: DataCoreRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: sender.clock,
             time: fixture.net.clocks.timeSource)
         return VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: sender.clock, room: UnavailableRoomTransport(),

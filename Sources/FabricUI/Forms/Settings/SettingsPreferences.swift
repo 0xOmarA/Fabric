@@ -29,7 +29,7 @@ nonisolated package enum MediaCacheUse: Sendable, Hashable {
 nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Appearance › Text size: the step nearest the window's text size.
     package var textScale: TranscriptScale
-    /// Messages & Media › Download encrypted pictures automatically, in bytes (0: never).
+    /// Messages & Media › Download pictures automatically, in bytes (0: never), for originals in every kind of room.
     package var downloadLimit: Int64
     /// Calls › Camera: the pinned camera's `uniqueID`, or nil for System Default.
     package var camera: String?
@@ -183,9 +183,10 @@ package final class SettingsLocalModel: Observable {
     }
 }
 
-/// The inline error line (2.11 part 1) under a Settings row whose read or write failed: an outline
-/// `exclamationmark.triangle` in `metaText`, one sentence in `prefsDescription` ending with a period, and Try Again where
-/// asking again can help.
+/// The inline error line (2.11 part 1) under a Settings row whose read or write failed, drawn as 3.21.1's weather line:
+/// an outline `exclamationmark.triangle` at 13 pt in `metaText`, 6 pt, one sentence in 13 pt `metaText` ending with a
+/// period, and Try Again where asking again can help: a system push button at the regular size (24 pt) with
+/// `arrow.clockwise` leading its title, 8 pt after the sentence when it fits, else under the sentence's leading edge.
 struct PrefsErrorLine: View {
     /// The sentence.
     let sentence: String
@@ -200,14 +201,17 @@ struct PrefsErrorLine: View {
         self.retry = retry
     }
 
+    /// The gap between the sentence and Try Again (3.21.1).
+    static let gap: CGFloat = 8
+
     /// The line; Try Again moves under the sentence when both do not fit the measure.
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: Self.gap) {
                 line
                 button
             }
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Self.gap) {
                 line
                 button
             }
@@ -218,16 +222,22 @@ struct PrefsErrorLine: View {
     /// The glyph and the sentence.
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(nsImage: PrefsFieldRow.errorGlyph()).renderingMode(.template)
+            Image(nsImage: FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13)) ?? NSImage()).renderingMode(.template)
                 .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).accessibilityHidden(true)
-            PrefsText(sentence, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+            PrefsText(sentence, role: .prefsCaption, colour: .fixed(.metaText))
         }
     }
 
     /// Try Again, when the failure can be retried.
     @ViewBuilder private var button: some View {
         if let retry {
-            Button(AccountFormCopy.tryAgain, action: retry).buttonStyle(PrefsButtonStyle()).accessibilityLabel(AccountFormCopy.tryAgain)
+            Button(action: retry) {
+                HStack(spacing: 4) {
+                    Image(nsImage: FabricSymbol.image(SymbolUse(.arrowClockwise, 12)) ?? NSImage()).renderingMode(.template).accessibilityHidden(true)
+                    Text(AccountFormCopy.tryAgain)
+                }
+            }
+            .buttonStyle(.bordered).controlSize(.regular).fixedSize().accessibilityLabel(AccountFormCopy.tryAgain)
         }
     }
 }

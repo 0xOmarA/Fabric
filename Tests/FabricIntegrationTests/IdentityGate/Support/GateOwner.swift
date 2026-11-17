@@ -68,7 +68,7 @@ final class GateOwner: Sendable {
         let creator = IntentCreator(kinds: kinds)
         gate = IdentityGate(creator: creator)
         let context = EncryptionContext(
-            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
+            device: device.own, facts: DataCoreRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
         service = EncryptionService(context: context, creator: creator)
         ingest = CryptoIngest(device: device.own, creator: creator, sources: .detached)
         keys = KeyMaintenance(creator: creator)
@@ -86,7 +86,7 @@ final class GateOwner: Sendable {
         let custody = GateCustody(gate: IdentityGateObserver(readers: readers, feed: feed, time: device.time.timeSource), mirror: mirror)
         var kinds = try coreKinds(own: device.own, sender: device.sender, custody: custody, readers: readers)
         let context = EncryptionContext(
-            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
+            device: device.own, facts: DataCoreRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock, time: device.time.timeSource)
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: device.own.user, accountKey: device.own.account, sender: device.sender)
         try kinds.register(
@@ -117,7 +117,7 @@ final class GateOwner: Sendable {
         try kinds.register(QueryKeysKind(device: own, sender: sender))
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: readers))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
         return kinds
     }
 

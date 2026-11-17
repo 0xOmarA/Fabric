@@ -24,6 +24,7 @@ import time
 from typing import Any, Dict, List, Optional, Set
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -39,166 +40,38 @@ MEGOLM = "m.megolm.v1.aes-sha2"
 NOT_FRONTMOST = " (the menu item answered ok; see b10.md 1: window commands find no target while the app is not active)"
 
 
-class NioHost:
-    """One nio peer host process for the row; it stops with the row (it adds itself to the row's watches)."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
 
     def __init__(self, t: Row):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.count = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
+        super().__init__(t, NIO_EXTENSIONS)
 
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def open(self, user: matrix.User, cross_signed: bool = True) -> "NioPeer":
-        """A nio peer signed in with `user`'s password as a new device of its own, its keys uploaded; with
-        `cross_signed`, `user` publishes a cross-signing identity that signs this device (the EI driver)."""
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer",
-                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name="nio peer")["device_id"]
-        peer.sync()
-        peer.call("ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
-        if cross_signed:
-            peer.master = peer.call("ext_ei_verify_identity", password=user.password)["master"]
+    def open(self, user: matrix.User, device_name: str = "nio peer", cross_signed: bool = True) -> "NioPeer":
+        """A device of `user` (`nio_peers.NioHost.open`); with `cross_signed`, `user` publishes a cross-signing
+        identity that signs this device (the EI driver), and `peer.master` is its master key; without, it is ''."""
+        peer = super().open(user, device_name)
+        peer.master = (peer.call("ext_ei_verify_identity", password=user.password, timeout=90)["master"]
+                       if cross_signed else "")
         return peer
 
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
 
 
-class NioPeer:
-    """One nio device, synced only by the row (`sync`), never by nio's own loop."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
-        self.master = ""
-        self.invited: Set[str] = set()
+NioPeer = nio_peers.NioPeer
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
 
-    def sync(self) -> Dict[str, Any]:
-        answer = self.call("sync_once", timeout_ms=0)
-        self.invited.update(answer.get("invited", []))
-        return answer
-
-    def messages(self, room: str) -> List[Dict[str, Any]]:
-        with self.host.lock:
-            return [e["data"] for e in self.host.events if e.get("peer") == self.name and e["event"] == "room_message"
-                    and e["data"].get("room_id") == room]
-
-    def undecryptable(self, room: str) -> List[Dict[str, Any]]:
-        """The Megolm events of `room` nio could not decrypt, as nio reported them."""
-        with self.host.lock:
-            return [e["data"] for e in self.host.events if e.get("peer") == self.name and e["event"] == "undecryptable"
-                    and e["data"].get("room_id") == room]
-
-    def withheld(self, room: str) -> List[Dict[str, Any]]:
-        """The contents of the `m.room_key.withheld` notices for `room` nio received."""
-        with self.host.lock:
-            return [e["data"].get("content", {}) for e in self.host.events if e.get("peer") == self.name
-                    and e["event"] == "to_device" and e["data"].get("event_type") == "m.room_key.withheld"
-                    and e["data"].get("content", {}).get("room_id") == room]
-
-    def history(self, room: str) -> List[Dict[str, Any]]:
-        """The room's latest events read backwards (`/messages` from the latest sync), as a client reads a conversation
-        it opens: a message sent before this device joined may be in no sync of it (tuwunel starts a newly joined room's
-        timeline at the client's `since`). nio decrypts what it can with the keys it holds."""
-        return self.call("room_messages", room=room, limit=50).get("events", [])
-
-    def received_messages(self, room: str) -> List[Dict[str, Any]]:
-        """Every message of `room` this device read, from its sync or from the room's history."""
-        synced = self.messages(room)
-        seen = {m.get("event_id") for m in synced}
-        return synced + [e for e in self.history(room) if e.get("body") is not None and e.get("event_id") not in seen]
-
-    def received_undecryptable(self, room: str) -> List[Dict[str, Any]]:
-        """The Megolm events of `room` this device could not decrypt, from its sync or from the room's history."""
-        synced = self.undecryptable(room)
-        seen = {e.get("event_id") for e in synced}
-        return synced + [e for e in self.history(room) if e.get("type") == "m.room.encrypted" and not e.get("decrypted")
-                         and e.get("event_id") not in seen]
-
-    def wait_invited(self, t: Row, room: str) -> None:
-        t.wait(f"{self.user_id}'s nio to receive the invitation to {room} in its sync",
-               lambda: room in self.invited or (self.sync() is not None and room in self.invited), 60, interval=0.5)
-
-    def wait_text(self, t: Row, room: str, text: str, sender: str) -> Dict[str, Any]:
-        """The message `text` from `sender` in `room` as this device reads it: from its sync, or else from the room's
-        history read backwards (`/messages` from the latest sync), as a client does when it opens a conversation. A room
-        joined after the message was sent may carry only state in the join's sync: tuwunel starts a newly joined room's
-        timeline at the client's `since`, so a message sent before the join (readable to the member under `shared`
-        history) is reached only by paging back. nio decrypts the paged events with the keys it holds. The answer's
-        `read_from` says which."""
-        def matching(events: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-            return next((m for m in events if m.get("body") == text and m.get("sender") == sender), None)
-
-        def found() -> Optional[Dict[str, Any]]:
-            self.sync()
-            synced = matching(self.messages(room))
-            if synced is not None:
-                return {**synced, "read_from": "its sync"}
-            history = matching(self.call("room_messages", room=room, limit=50).get("events", []))
-            if history is not None:
-                return {**history, "read_from": "the room's history, paged back"}
-            return None
-        return t.wait(f"{self.user_id}'s nio to read “{text}”", found, 60, interval=0.5)
 
 
 # MARK: The server's view
+
+
+def display_name(user: matrix.User) -> str:
+    """`user`'s display name as the server holds it (their localpart when they have none)."""
+    try:
+        profile = user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname")
+    except matrix.MatrixError:
+        return user.localpart
+    return profile.get("displayname") or user.localpart
 
 
 def joined_rooms(user: matrix.User) -> Set[str]:
@@ -460,9 +333,12 @@ def b10(t: Row) -> None:
     got = carols.wait_text(t, dm, first, alice.user_id)
     t.check(bool(got.get("decrypted")), f"carol's nio, after joining, read the first message “{first}” decrypted "
                                         f"({got['event_id']}), from {got['read_from']}")
-    words = open_conversation(t, app, "carol")
+    # A direct chat is named by the person's display name as the server holds it ("carol 💕": tuwunel gives a new
+    # account's name a suffix), and the conversation header names it so; "carol" alone is only part of that name.
+    carol_name = display_name(carol)
+    words = open_conversation(t, app, carol_name)
     t.check("not encrypted" not in words, f"the window says of the direct chat: “{words}” (no “not encrypted”)")
-    both_ways(t, app, alice, dm, "carol", [carols], encrypted=True)
+    both_ways(t, app, alice, dm, carol_name, [carols], encrypted=True)
 
     # A group chat with bob and carol, encryption left on.
     group = f"Group {suffix}"

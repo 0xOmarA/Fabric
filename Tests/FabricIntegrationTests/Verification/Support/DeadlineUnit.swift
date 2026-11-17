@@ -3,6 +3,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricProtocol
 import FabricStore
+import FabricSync
 import FabricTestDoubles
 import FabricTestTime
 import FabricWork
@@ -42,7 +43,7 @@ struct DeadlineUnit: Sendable {
         let clock = ObservedHomeserverClock(continuous: time.continuous)
         let release = BlockedSendRelease(
             context: EncryptionContext(
-                device: own, facts: DCRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock,
+                device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock,
                 time: time.timeSource),
             kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: UnavailableRoomTransport(), release: release)

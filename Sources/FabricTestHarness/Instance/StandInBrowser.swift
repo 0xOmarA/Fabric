@@ -53,7 +53,7 @@ package final class StandInBrowser: Sendable {
             }
             if body.contains(Self.standInMarker) {
                 next = try Self.choose(choice, on: body, at: at)
-            } else if body.contains(Self.approvalMarker), body.contains(#"value="approve""#) {
+            } else if Self.approvalMarkers.contains(where: body.contains), body.contains(#"value="approve""#) {
                 next = try Self.approve(approval, on: body, at: at)
             } else if let link = Self.continueLink(in: body) {
                 guard Self.isWeb(link) else {
@@ -108,8 +108,10 @@ package final class StandInBrowser: Sendable {
 
     /// The marker of the stand-in provider's pages.
     private static let standInMarker = #"<meta name="fabric-stand-in" content="identity-provider">"#
-    /// The heading of tuwunel's OAuth approval page.
-    private static let approvalMarker = "<h1>Authorize application</h1>"
+    /// The headings of tuwunel's approval pages: the OAuth authorisation's, and the device grant's (RFC 8628), which the
+    /// person reaches from the code's verification address on their other device. Both are one form of hidden fields
+    /// with an Approve and a Deny button named `action`.
+    private static let approvalMarkers = ["<h1>Authorize application</h1>", "<h1>Authorize device</h1>"]
 
     /// The submission of the account chooser's form for `choice`.
     private static func choose(_ choice: ProviderChoice, on page: String, at url: URL) throws(BrowserFailure) -> URLRequest {

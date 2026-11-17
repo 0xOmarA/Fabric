@@ -166,7 +166,7 @@ struct NotificationGapFillTests {
         let step = try await fixture.write { txn throws(StoreFailure) in
             switch try kind.record(.page, response, payload, in: &txn) {
             case .succeeded: "succeeded"
-            case .next, .awaitObservation, .park, .failed: "not succeeded"
+            case .next, .nextAfter, .awaitObservation, .park, .failed: "not succeeded"
             }
         }
         let fill = try await fixture.fill(of: gap)

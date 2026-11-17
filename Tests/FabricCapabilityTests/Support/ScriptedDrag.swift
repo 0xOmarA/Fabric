@@ -55,8 +55,10 @@ final class ScriptedDrag: NSObject, NSDraggingInfo {
     var draggedImageLocation: NSPoint { draggingLocation }
     /// No image.
     var draggedImage: NSImage? { nil }
-    /// Another application's drag.
-    var draggingSource: Any? { nil }
+    /// The view the drag started in; nil for another application's drag.
+    var source: AnyObject?
+    /// The view the drag started in, or nil: another application's drag.
+    var draggingSource: Any? { source }
     /// The default formation.
     var draggingFormation: NSDraggingFormation {
         get { .default }

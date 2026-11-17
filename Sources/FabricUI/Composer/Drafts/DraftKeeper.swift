@@ -1,0 +1,212 @@
+package import FabricCore
+internal import FabricPresentation
+package import FabricRichText
+package import FabricStore
+internal import os
+
+/// The window's drafts over `ui.sqlite` (ES 1.8.6 rule 8): text typed into a message box is never lost by showing
+/// another conversation, closing the window, signing in again or the account going to the background part, even while
+/// the file cannot be written.
+///
+/// A composer hands its text over (`hold(_:for:retryingOn:)`) at the moment it is let go, not only after its 2 s wait,
+/// and every draft it saves goes through here. The keeper holds each draft in memory until the file has it: a
+/// composer made again for the same conversation reads the held text first, so a save still in flight or one that
+/// failed never shows an empty box. A save that fails is tried again at a growing pace (2 s, doubling to a minute)
+/// on the clock of the composer that handed it, always with the newest text, until it is saved, replaced, sent or
+/// deleted; the composer showing it says the draft is not saved (`.unsaved`), and hears when it is (`whenSaved`).
+/// Quit asks before it lets go of a draft that still could not be saved (`unsavedCount`, `saveHeld()`).
+///
+/// ```swift
+/// let drafts = DraftKeeper(store: process.drafts)
+/// composer.keepDraftNow()                      // the composer's text is held and saved, whatever happens to it
+/// if case .unsaved(let text) = try await drafts.draft(for: key) { … }
+/// ```
+@MainActor
+package final class DraftKeeper: DraftStoring {
+    /// The file.
+    private let store: any DraftStoring
+    /// The drafts the file does not have yet, newest text of each key.
+    private var held: [DraftKey: HeldDraft] = [:]
+    /// The keys whose last save failed.
+    private var failing: Set<DraftKey> = []
+    /// The keys a retry loop runs for.
+    private var retrying: Set<DraftKey> = []
+    /// Who waits for a key's draft to be saved.
+    private var waiters: [DraftKey: [@MainActor () -> Void]] = [:]
+    /// The number of the latest hand-over.
+    private var generation: UInt64 = 0
+    /// The retry loops, made with the first hand-over's activity.
+    private var tasks: ModelTasks?
+
+    /// The first wait before a failed save is tried again.
+    package static let firstRetry = Duration.seconds(2)
+    /// The longest wait between two tries.
+    package static let longestRetry = Duration.seconds(60)
+
+    /// A keeper over `store`, the drafts file.
+    package init(store: any DraftStoring) {
+        self.store = store
+    }
+
+    /// How many drafts are held that the file does not have (those still saving and those whose save failed).
+    package var unsavedCount: Int {
+        held.count
+    }
+
+    /// Saves `document` as the draft of `key`, holding it in memory until the file has it; a failed save keeps it held
+    /// and throws, and the caller hands it over (`hold`) to be tried again.
+    nonisolated package func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {
+        try await saveHeld(document, for: key)
+    }
+
+    /// `save(_:for:)` on the main actor, where the held drafts live.
+    private func saveHeld(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {
+        let number = record(document, for: key)
+        do {
+            try await store.save(document, for: key)
+        } catch {
+            if held[key]?.generation == number {
+                failing.insert(key)
+            }
+            throw error
+        }
+        saved(key, number)
+    }
+
+    /// The held draft of `key` when there is one (`.unsaved` while its save failed), otherwise the file's.
+    nonisolated package func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
+        try await heldDraft(for: key)
+    }
+
+    /// `draft(for:)` on the main actor.
+    private func heldDraft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
+        if let kept = held[key] {
+            guard !kept.document.blocks.isEmpty else {
+                return .none
+            }
+            return failing.contains(key) ? .unsaved(kept.document) : .saved(kept.document)
+        }
+        return try await store.draft(for: key)
+    }
+
+    /// Drops the held draft of `key` and deletes the file's.
+    nonisolated package func delete(_ key: DraftKey) async throws(StoreFailure) {
+        try await deleteHeld(key)
+    }
+
+    /// `delete(_:)` on the main actor.
+    private func deleteHeld(_ key: DraftKey) async throws(StoreFailure) {
+        held[key] = nil
+        failing.remove(key)
+        try await store.delete(key)
+        fireWaiters(of: key)
+    }
+
+    /// Holds `document` as the draft of `key` and saves it at once; a save that fails is tried again on `time`'s clock.
+    package func hold(_ document: RichDocument, for key: DraftKey, retryingOn time: TimeSource) {
+        _ = record(document, for: key)
+        guard !retrying.contains(key) else {
+            return
+        }
+        retrying.insert(key)
+        let clock = OpenedClock.continuous(of: time)
+        let tasks = self.tasks ?? ModelTasks(census: ResourceCensus(activity: time.activity))
+        self.tasks = tasks
+        tasks.spawn { [weak self] in
+            await self?.saveUntilKept(key, clock: clock)
+        }
+    }
+
+    /// Calls `body` once `key`'s draft is saved or dropped; at once when none is held.
+    package func whenSaved(_ key: DraftKey, _ body: @escaping @MainActor () -> Void) {
+        guard held[key] != nil else {
+            body()
+            return
+        }
+        waiters[key, default: []].append(body)
+    }
+
+    /// Tries every held draft once more now (Quit), and returns how many the file still does not have.
+    package func saveHeld() async -> Int {
+        for (key, kept) in held {
+            do {
+                try await store.save(kept.document, for: key)
+                saved(key, kept.generation)
+            } catch {
+                failing.insert(key)
+                Log.ui.error("a held draft could not be saved at quit: \(cases: error)")
+            }
+        }
+        return held.count
+    }
+
+    /// Holds `document` for `key` as the newest hand-over, returning its number.
+    private func record(_ document: RichDocument, for key: DraftKey) -> UInt64 {
+        generation &+= 1
+        held[key] = HeldDraft(document: document, generation: generation)
+        return generation
+    }
+
+    /// The file has hand-over `number` of `key`: it is no longer held unless newer text arrived meanwhile.
+    private func saved(_ key: DraftKey, _ number: UInt64) {
+        guard held[key]?.generation == number else {
+            return
+        }
+        held[key] = nil
+        failing.remove(key)
+        fireWaiters(of: key)
+    }
+
+    /// Calls and forgets the waiters of `key`.
+    private func fireWaiters(of key: DraftKey) {
+        for waiter in waiters.removeValue(forKey: key) ?? [] {
+            waiter()
+        }
+    }
+
+    /// Saves the newest held text of `key` until the file has it or it is no longer held, waiting a growing pause after
+    /// each failure.
+    private func saveUntilKept(_ key: DraftKey, clock: OpenedClock) async {
+        defer {
+            retrying.remove(key)
+        }
+        var pause = Self.firstRetry
+        if failing.contains(key) {
+            guard await wait(pause, on: clock) else {
+                return
+            }
+        }
+        while let kept = held[key] {
+            do {
+                try await store.save(kept.document, for: key)
+                saved(key, kept.generation)
+                continue
+            } catch {
+                failing.insert(key)
+                Log.ui.error("a draft could not be saved; it is kept and tried again: \(cases: error)")
+            }
+            guard await wait(pause, on: clock) else {
+                return
+            }
+            pause = min(pause * 2, Self.longestRetry)
+        }
+    }
+
+    /// Waits `pause`; false when the wait was cancelled (the keeper went).
+    private func wait(_ pause: Duration, on clock: OpenedClock) async -> Bool {
+        do throws(CancellationError) {
+            try await clock.sleep(for: pause)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+/// One draft the file does not have yet.
+private struct HeldDraft {
+    /// The newest text.
+    let document: RichDocument
+    /// The hand-over it came with.
+    let generation: UInt64
+}

@@ -29,6 +29,8 @@ nonisolated package enum BannerButton: Sendable, Equatable {
     case verifyThisMac
     /// Opens Privacy & Security's Set Up Recovery sheet.
     case setUpRecovery
+    /// Shows, in Privacy & Security, the recovery key this Mac keeps until the person confirms they saved it.
+    case showRecoveryKey
 }
 
 /// How loudly a banner speaks.
@@ -83,6 +85,9 @@ nonisolated package struct BannerContent: Sendable, Equatable {
         case .recoveryNotSetUp:
             severity = .attention
             button = .setUpRecovery
+        case .recoveryKeyNotSaved:
+            severity = .attention
+            button = .showRecoveryKey
         }
     }
 

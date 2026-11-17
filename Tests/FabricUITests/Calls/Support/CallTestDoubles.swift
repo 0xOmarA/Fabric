@@ -76,9 +76,13 @@ final class RecordingActions: CallActions {
         sink.yield(.setMute(track, state, room))
     }
 
-    /// Records a hold or resume.
-    func setHold(_ held: Bool, in room: RoomId) async {
+    /// How every hold or resume ends, as the call's negotiation would end it.
+    var holdAnswer = MediaChangeOutcome.changed
+
+    /// Records a hold or resume and answers `holdAnswer`.
+    func setHold(_ held: Bool, in room: RoomId) async -> MediaChangeOutcome {
         sink.yield(.setHold(held, room))
+        return holdAnswer
     }
 
     /// What the call's media says of tones when the more menu asks again; nil tells nothing.
@@ -175,9 +179,10 @@ final class CompletingActions: CallActions {
     }
 
     /// Holds or resumes through `inner`, then records it.
-    func setHold(_ held: Bool, in room: RoomId) async {
-        await inner.setHold(held, in: room)
+    func setHold(_ held: Bool, in room: RoomId) async -> MediaChangeOutcome {
+        let outcome = await inner.setHold(held, in: room)
         sink.yield(.setHold(held, room))
+        return outcome
     }
 
     /// Sends a keypad tone through `inner`, then records it.

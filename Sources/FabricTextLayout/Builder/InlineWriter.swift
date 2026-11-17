@@ -107,15 +107,12 @@ extension DocumentWriter {
         }
     }
 
-    /// The text a pill shows: the member store's display name, else the link text, else the identifier itself, so
-    /// a pill is never empty (ES 1.7.4). A person's pill reads "@" before the name, as Slack's mentions do.
+    /// The text a pill shows: the name this Mac knows for its person or room (`names`), else the identifier itself,
+    /// never the text the sender wrapped the link in, which anyone can make read "#announcements" or "@Alice (IT)"
+    /// (ES 1.7.4; the hostile-input audit's A7). A person's pill reads "@" before the name, as Slack's mentions do.
     private func pillText(_ target: MentionTarget, _ children: [RichInline]) -> String {
         if case .known(let name) = names.name(for: target), !name.revealForDisplay().isEmpty {
             return Self.mark(name.revealForDisplay(), for: target)
-        }
-        let linkText = VisibleText.of(children)
-        guard linkText.isEmpty else {
-            return Self.mark(linkText, for: target)
         }
         return switch target {
         case .user(let user): user.rawValue

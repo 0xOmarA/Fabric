@@ -86,7 +86,11 @@ package struct LaunchdJobRegistration: AgentRegistration {
     /// The suite settings the job's agent needs from the launch that registers it.
     package static let forwardedVariables = [
         "FABRIC_DATA_ROOT", "FABRIC_KEYCHAIN_RUN", AgentJobChoice.variable, WindowScreenRequest.variable, LaunchctlExecutor.variable,
+        SuiteSystemEvents.variable, searchEngineVariable,
     ]
+    /// The message search switch's variable (`SearchEngineChoice.variable` in FabricSearch, which this target does not
+    /// import), so the agent's message search is the engine of the app that registered it.
+    package static let searchEngineVariable = "FABRIC_SUITE_SEARCH_ENGINE"
 
     /// The job's label.
     package let label: String

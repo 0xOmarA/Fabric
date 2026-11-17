@@ -3,13 +3,15 @@ package import FabricAccount
 internal import FabricAPI
 package import FabricCallMedia
 package import FabricCore
+internal import FabricE2EE
 package import FabricMedia
 internal import FabricNotify
 package import FabricRuntime
-internal import FabricStore
+package import FabricStore
 internal import FabricStrings
 package import FabricPresentation
 package import FabricUI
+internal import FabricWork
 internal import os
 
 /// One account's Settings models (3.24): its form (Account Information and Server Settings), Privacy & Security and its
@@ -30,6 +32,8 @@ package final class SettingsAccountModels {
     private var blocked = BlockedList()
     /// The last block or unblock that failed.
     private var blockFailure: BlockFailure?
+    /// The account's key-sharing choice as last read; nil until read.
+    private var sharingPolicy: SharingPolicy?
     /// The last write of the form that failed.
     private var formFailure: AccountFormFailure?
     /// The form's failures so far, so each one redraws its row from the stored value.
@@ -48,6 +52,18 @@ package final class SettingsAccountModels {
     private var photoSubscription: (photo: MxcUri, token: MediaInterestToken)?
     /// Privacy & Security, once built.
     private var builtPrivacy: PrivacyPaneModel?
+    /// Messages & media's activity section, once built.
+    private var builtActivityLines: ActivityLinesSettingsPane?
+
+    /// Messages & media's activity section of the account (DESIGN 3.8.8.4).
+    package var activityLines: ActivityLinesSettingsModel {
+        if let builtActivityLines {
+            return builtActivityLines.model
+        }
+        let made = ActivityLinesSettingsPane(session: session, tasks: tasks)
+        builtActivityLines = made
+        return made.model
+    }
     /// Server Settings' identity server section, once built.
     private var builtIdentityServer: IdentityServerPane?
 
@@ -72,7 +88,8 @@ package final class SettingsAccountModels {
             return builtIdentityServer
         }
         let made = IdentityServerPane(
-            settings: session.settings.identityServer, form: { [weak self] in self?.form }, tasks: tasks, redraw: { [weak self] in self?.refreshForm() })
+            settings: session.settings.identityServer, contacts: session.settings.contacts, form: { [weak self] in self?.form }, tasks: tasks,
+            redraw: { [weak self] in self?.refreshForm() })
         builtIdentityServer = made
         return made
     }
@@ -95,8 +112,10 @@ package final class SettingsAccountModels {
         if let builtPrivacy {
             return builtPrivacy
         }
+        let actions = session.settings.securityActions
+        actions.copySecret = parts.copySecret
         let made = PrivacyPaneModel(
-            facts: privacyFacts(), security: session.settings.security, securityActions: session.settings.securityActions, capabilities: session.capabilities
+            facts: privacyFacts(), security: session.settings.security, securityActions: actions, capabilities: session.capabilities
         ) { [weak self] action in self?.perform(action) }
         builtPrivacy = made
         return made
@@ -171,6 +190,7 @@ package final class SettingsAccountModels {
         tasks.spawn { [weak self] in
             await self?.readBlocked()
         }
+        followSharingPolicy()
         tasks.spawn {
             await settings.contacts.refresh()
             await settings.accountSecurity.refresh()
@@ -327,6 +347,35 @@ package final class SettingsAccountModels {
             }
         }
         privacy.show(privacyFacts())
+    }
+
+    /// Reads the account's key-sharing choice now and again whenever trust changes (its writes mark `trust` at the
+    /// account), so a choice made here or in a script shows in the commit that writes it.
+    private func followSharingPolicy() {
+        let subscription = session.surface.feed.subscribe([.trust])
+        tasks.spawn { [weak self] in
+            await self?.readSharingPolicy()
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await self?.readSharingPolicy()
+            }
+        }
+    }
+
+    /// Reads the account's key-sharing choice; a failed read keeps what is shown.
+    private func readSharingPolicy() async {
+        do {
+            let policy = try await session.surface.readers.read { snapshot throws(StoreFailure) -> SharingPolicy in
+                try SharingPolicyStore.account(in: snapshot).effective
+            }.value
+            guard policy != sharingPolicy else {
+                return
+            }
+            sharingPolicy = policy
+            privacy.show(privacyFacts())
+        } catch {
+            Log.ui.error("the account's key sharing could not be read: \(cases: error)")
+        }
     }
 
     /// The Blocked people card now.
@@ -520,7 +569,7 @@ package final class SettingsAccountModels {
     private func privacyFacts() -> PrivacyFacts {
         PrivacyFacts(
             account: account, server: server, allowInvitations: nil, blocked: isGuest ? nil : blockedCard, blockFailure: isGuest ? nil : blockFailure,
-            sharingPolicy: nil)
+            sharingPolicy: sharingPolicy)
     }
 
     /// Shows the outcome of a write of the form: its failure line, or none once a write of the form succeeded.
@@ -694,7 +743,7 @@ package final class SettingsAccountModels {
     /// Opens the departure consent of `action` (DESIGN 3.30.5) once Account Information's button reached the slot: only
     /// for an action the server takes natively now, read again from its facts, so no native consent opens on an OAuth
     /// server; on OAuth, Deactivate Account… opens the account page instead. Sign Out of All Devices? reads first which
-    /// message keys this Mac would lose, as Sign Out… does.
+    /// message keys this Mac would lose, as Sign Out… does, and warns as well when that could not be read.
     package func presentDeparture(_ action: AccountDepartureAction) {
         let security = session.settings.accountSecurity
         let offer = action == .signOutOfAllDevices ? security.actions.signOutEverywhere : security.actions.deactivation
@@ -714,10 +763,11 @@ package final class SettingsAccountModels {
         let user = session.surface.account.userId.rawValue
         let erasure = action == .deactivate && security.actions.erasure == .offered
         let readers = session.surface.readers
+        let readRisk = parts.signOutRisk
         tasks.spawn { [weak self] in
             var keys: String?
-            if action == .signOutOfAllDevices, let risk = await SignOutRisk.read(from: readers), risk.keysAtRisk > 0 {
-                keys = AppCopy.keysLost(risk)
+            if action == .signOutOfAllDevices {
+                keys = AppCopy.signOutEverywhereKeys(await readRisk(readers))
             }
             self?.form.showDepartureSheet(.asking(DepartureConsentFacts(action: action, user: user, offersErasure: erasure, keysAtRisk: keys)))
         }
@@ -975,7 +1025,19 @@ package final class SettingsAccountModels {
             }
         case .readBlocked:
             tasks.spawn { [weak self] in await self?.readBlocked() }
-        case .allowInvitations, .sharingPolicy:
+        case .sharingPolicy(let policy):
+            guard policy != sharingPolicy else {
+                return
+            }
+            let commands = session.surface.commands
+            tasks.spawn {
+                do {
+                    _ = try await commands.submit(try Command(SharingPolicyCommand(.account(policy)), lane: .independent, origin: .ui))
+                } catch {
+                    Log.ui.error("the account's key sharing could not be recorded: \(cases: error)")
+                }
+            }
+        case .allowInvitations:
             return
         }
     }
@@ -1107,6 +1169,8 @@ package struct SettingsWindowParts {
     package let accounts: () async -> AccountsReading
     /// The users of the accounts signed out of this Mac whose session the server still lists (`AppProcess.unendedSessions`).
     package var unendedSessions: () async -> [UserId] = { [] }
+    /// Reads which message keys a sign-out would lose (`WindowProcessParts.signOutRisk`).
+    package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
     /// Whether the link preview rows have anything to set for the signed-in accounts (3.24.7).
@@ -1128,6 +1192,8 @@ package struct SettingsWindowParts {
     package let prompts: any WindowPrompting
     /// The Settings window, which the panes' questions are asked on.
     package let settingsWindow: () -> NSWindow?
+    /// Whether Messages & media offers the activity section (`InterfaceParts.activityLinesOffered`).
+    package var activityLinesOffered = false
     /// The open and save panels.
     package let chooser: any FileChoosing
     /// Opens a web page (an account-management link) in the default browser.
@@ -1142,12 +1208,18 @@ package struct SettingsWindowParts {
     package let exporter: any LogExporting
     /// The role's clocks (`InterfaceParts.time`), which the Advanced pane's export times its wait on.
     package let time: TimeSource
+    /// Where Settings' announcements go (Export Logs' outcome).
+    package let poster: any AccessibilityPosting
+    /// Whether VoiceOver runs, read before an announcement.
+    package let screenReader: any ScreenReaderStatus
     /// Agent access's preference and the apps that use it.
     package let agents: SettingsAgentParts
     /// This bundle's `fabric-mcp` helper, which the Agents pane names and Copy Setup writes into the set-up.
     package let helperPath: String
     /// Puts text on the pasteboard (Copy Setup).
     package let copyText: (String) -> Void
+    /// Puts a secret on the pasteboard, marked and taken off after its time (a recovery key's Copy, `SecretCopies`).
+    package let copySecret: (String) -> Void
     /// Opens the window's sign-in for another account.
     package let addAccount: () -> Void
     /// Asks, then signs an account out of this Mac (`true`: a guest, removed instead): Sign Out… and Remove Guest
@@ -1225,7 +1297,7 @@ enum SettingsDeparture {
             switch await runtime.guestRemoval().remove(account, consent: consent, leaveConversations: leaveConversations) {
             case .removalStarted, .upgradeFinished:
                 return true
-            case .unavailable, .notAGuest, .failed:
+            case .unavailable, .notAGuest, .failed, .conversationsUnreadable:
                 Log.ui.notice("a guest account could not be removed")
                 return false
             }

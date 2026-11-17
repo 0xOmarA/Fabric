@@ -67,9 +67,9 @@ struct QuickReplyThreadTests {
         #expect(threadSend.content["m.mentions"] == .object(JSONObject()))
     }
 
-    /// A reply to a thread notification whose notified event the store no longer resolves opens the thread instead
-    /// of sending a reply without its fallback.
-    @Test func replyToThreadNotificationWithUnresolvableEventOpensTheDestination() async throws {
+    /// A reply to a thread notification whose notified event the store no longer resolves sends nothing without its
+    /// fallback: the reply is kept, its text going back into the conversation's message box.
+    @Test func replyToThreadNotificationWithUnresolvableEventIsKept() async throws {
         // Arrange
         let resolver = try FixedDestinations()
         let destination = NotificationDestination(
@@ -80,7 +80,7 @@ struct QuickReplyThreadTests {
         let effect = await NotificationResponseRouter.effect(of: .reply(destination, UserText("answer")), identifier: identifier, resolver: resolver)
 
         // Assert
-        #expect(effect == .activate(.url(ActivationURL(.notification(destination)))))
+        #expect(effect == .keepReply(UnsentReply(destination: destination, text: UserText("answer"))))
     }
 }
 
@@ -90,7 +90,7 @@ private enum QuickReply {
     static func send(answering destination: NotificationDestination, resolver: FixedDestinations) async throws -> SendRoomEventCommand {
         let identifier = try NotificationIdentifier("fab1.\(resolver.account.rawValue).e.7")
         let effect = await NotificationResponseRouter.effect(of: .reply(destination, UserText("answer")), identifier: identifier, resolver: resolver)
-        guard case .submit(let command) = effect else {
+        guard case .submitReply(let command, _) = effect else {
             throw QuickReplyFailure.notSubmitted
         }
         return try SendRoomEventCommand(json: try JSONDocument.parse(command.payload.encoded()).root)

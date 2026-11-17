@@ -71,7 +71,7 @@ final class HostMember: Sendable {
     private let running = WakeSignal()
     /// An agent host was asked to stop, which starts its stop bound.
     private let stopRequested: WakeSignal
-    /// The demanded accounts its standing reads (`setAccessDemand`, or agent access's `AccessDemand`).
+    /// The demanded accounts its standing reads, as agent access's `AccessDemand` publishes them (`HostDemandSink`).
     private let demand: HostDemand
     /// The agent-access server once composed, for the probes and answers that read it.
     private let serving: HostAccessServing

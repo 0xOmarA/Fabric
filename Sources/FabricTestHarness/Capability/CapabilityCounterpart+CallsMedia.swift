@@ -1,5 +1,5 @@
 package import FabricCore
-internal import FabricJSON
+package import FabricJSON
 package import Foundation
 
 /// What the other person does and sees in the capability tests of calls, media, files and storage cleanup (PLAN W15.2),
@@ -137,6 +137,12 @@ extension CapabilityCounterpart {
             events.append(try CapabilityRoomEvent(json: source, decrypted: decrypted, what: "nio's room event"))
         }
         return events
+    }
+
+    /// Sends one room event of any `type` with `content` into `room` as nio sends it (encrypted in an encrypted room):
+    /// a poll's start, response or end, say; its event. Needs `CapabilityServer.mediaExtensions`.
+    package func sendRoomEvent(type: String, content: JSONValue, to room: RoomId) async throws(HarnessFailure) -> EventId {
+        try await sendEvent(type: type, content: content, to: room)
     }
 
     /// Sends one event of `type` with `content` into `room` through nio's `room_send`; its event.

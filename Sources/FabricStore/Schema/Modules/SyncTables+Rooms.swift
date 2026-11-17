@@ -118,7 +118,7 @@ extension SyncTables {
           membership      INTEGER NOT NULL,       -- Membership
           display_name    TEXT,                   -- present iff the content has a string displayname
           avatar_mxc      TEXT,                   -- present iff the content has a valid mxc avatar_url
-          name_fold       TEXT,                   -- present iff display_name
+          name_fold       TEXT,                   -- DisplayNames.key of display_name; present iff it has something visible (version 12)
           PRIMARY KEY (room_nid, user_nid)
         ) STRICT, WITHOUT ROWID
         """,

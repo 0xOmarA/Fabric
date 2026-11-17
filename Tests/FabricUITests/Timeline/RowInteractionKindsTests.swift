@@ -61,7 +61,7 @@ struct RowInteractionKindsTests {
 
     /// A location and a poll, each a reply carrying a reaction and rooting a thread, draw the context, the quote, the pills
     /// and the replies bar, and their rows are taller by exactly those lines; a location with none of them is its name
-    /// row and its card (DESIGN C42), a poll its name row and its 22 pt line, Slack's 52 pt.
+    /// row and its card (DESIGN C42), a poll its name row and its card (C44).
     @Test func locationAndPollRowsDrawTheirReplyReactionsAndReplies() throws {
         // Arrange
         let handler = SilentRowHandler()
@@ -72,7 +72,8 @@ struct RowInteractionKindsTests {
         let location = TimelineItem(
             id: .item(.event(Self.subject)),
             content: .location(LocationItem(header: header, body: UserText("The cafe"), geoUri: "geo:51.5,-0.1", reply: reply)))
-        let poll = TimelineItem(id: .item(.event(Self.subject)), content: .poll(PollItem(header: header, question: UserText("Lunch?"), reply: reply)))
+        let pollItem = PollItem(header: header, question: UserText("Lunch?"), reply: reply)
+        let poll = TimelineItem(id: .item(.event(Self.subject)), content: .poll(pollItem))
         let plain = TimelineItem(
             id: .item(.event(Self.subject)),
             content: .location(LocationItem(header: try Self.header(Self.subject), body: UserText("The cafe"), geoUri: "geo:51.5,-0.1", reply: .none)))
@@ -100,7 +101,9 @@ struct RowInteractionKindsTests {
         #expect(lines > 0)
         #expect(headerAndLine == 52)
         #expect(TimelineRowMetrics.height(of: location, textHeight: 0, textWidth: textWidth) == headerAndCard + lines)
-        #expect(TimelineRowMetrics.height(of: poll, textHeight: 0, textWidth: textWidth) == headerAndLine + lines)
+        #expect(
+            TimelineRowMetrics.height(of: poll, textHeight: 0, textWidth: textWidth)
+                == headerAndLine - TimelineRowMetrics.noticeHeight + TimelineRowMetrics.mediaAbove + PollCard.height(of: pollItem, textWidth: textWidth) + lines)
         #expect(plainRow.bounds.height == headerAndCard)
         #expect(plainRow.replyContext.isHidden && plainRow.pills.isHidden && plainRow.repliesBar.isHidden)
     }
@@ -124,7 +127,7 @@ struct RowInteractionKindsTests {
     }
 
     /// A removed message that roots a thread keeps its replies bar in the conversation (the way into its replies), under
-    /// its sentence on the name row's line as Slack's tombstone keeps it, and its divider as the thread card's root.
+    /// its 36 pt tile as Slack's tombstone keeps it (`messages/020`), and its divider as the thread card's root.
     @Test func removedThreadRootKeepsItsRepliesBar() throws {
         // Arrange
         let handler = SilentRowHandler()
@@ -144,9 +147,9 @@ struct RowInteractionKindsTests {
         #expect(row.accessibilityChildren()?.contains { $0 is RepliesBarView } == true)
         #expect(
             TimelineRowMetrics.height(of: removed, textHeight: 0, textWidth: textWidth)
-                == TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + RowInteractionsLayout.repliesAbove + RowInteractionsLayout.repliesHeight
+                == TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide + RowInteractionsLayout.repliesAbove + RowInteractionsLayout.repliesHeight
                 + TimelineRowMetrics.runBottom)
-        #expect(row.repliesBar.frame.minY == TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + RowInteractionsLayout.repliesAbove)
+        #expect(row.repliesBar.frame.minY == TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide + RowInteractionsLayout.repliesAbove)
         #expect(!cardRow.repliesBar.isHidden)
         #expect(cardRow.repliesBar.style == .divider)
     }

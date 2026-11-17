@@ -98,6 +98,27 @@ package final class StandInIdentityProvider: Sendable {
         _ = try await peer.send("add_account", .object(arguments))
     }
 
+    /// Makes `issuer` (added if new) answer every authorization request with the authorisation server's refusal `error`
+    /// (an RFC 6749 4.1.2.1 code such as `temporarily_unavailable`), redirecting to the request's `redirect_uri` with the
+    /// error and the request's own `state`, as MAS does; `nil` ends it. Returns the issuer's authorization endpoint, which
+    /// a test puts in a server's metadata (a proxy rewrite) so an OAuth sign-in's browser meets the refusal.
+    package func answerAuthorize(on issuer: String, with error: String?, description: String? = nil) async throws(HarnessFailure) -> URL {
+        let added = try await peer.send("add_issuer", ["issuer": .string(issuer), "title": .string(issuer)])
+        let base = try Self.decoded("add_issuer result") { () throws(JSONDecodingError) -> String in try added.decode(String.self, at: "issuer") }
+        var arguments: JSONObject = ["issuer": .string(issuer)]
+        if let error {
+            arguments["error"] = .string(error)
+        }
+        if let description {
+            arguments["description"] = .string(description)
+        }
+        _ = try await peer.send("answer_authorize", .object(arguments))
+        guard let url = URL(string: "\(base)/authorize") else {
+            throw .malformed(what: "add_issuer result", reason: "issuer \(base) is not a URL")
+        }
+        return url
+    }
+
     /// The requests the provider answered, from position `since` of its log on, and the position after them.
     package func log(since: Int = 0) async throws(HarnessFailure) -> (entries: [StandInRequest], next: Int) {
         let result = try await peer.send("log", ["since": .number(JSONNumber(since))])

@@ -32,6 +32,25 @@ import Testing
         #expect(facts?.stage == .connected(nil))
     }
 
+    /// ICE reports the connection lost: before any restart, during the 5 s grace, the window reads reconnecting, not
+    /// connected; a hold negotiated over that lost connection reads reconnecting too.
+    @Test func lostConnectionReadsAsReconnectingBeforeAnyRestart() async throws {
+        // Arrange
+        let rig = try await RenegotiatingCall.connected(in: Self.room)
+
+        // Act
+        await rig.registry.deliver(.connection(.disconnected), from: MediaSessionID(1))
+        let lost = await rig.registry.sessions().first { $0.call.room == Self.room }.map { CallFacts($0, after: nil) }
+        let request = await rig.registry.requestChange(.hold, in: Self.room)
+        let holding = await rig.registry.sessions().first { $0.call.room == Self.room }.map { CallFacts($0, after: nil) }
+        await rig.registry.hangUp(in: Self.room)
+        _ = await request.outcome()
+
+        // Assert
+        #expect(lost?.stage == .reconnecting(nil))
+        #expect(holding?.stage == .reconnecting(nil))
+    }
+
     /// A network change in a connected call restarts ICE: while the restart's offer waits for Bob's answer, the
     /// registry's session is renegotiating for the restart and the window's facts read reconnecting.
     @Test func iceRestartReadsAsReconnectingWhileItsNegotiationRuns() async throws {

@@ -167,7 +167,8 @@ struct GuestWindowCompositionTests {
         await open.close()
 
         // Assert
-        #expect(offered == StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
+        let alice = InvitationCaption(inviter: InviterName(user: AppScene.alice, name: nil), resembles: nil, firstContact: false)
+        #expect(offered == StandingBarContent(invitation: alice, buttons: [.accept, .decline]))
         #expect(restAfterAccept == .resting)
         #expect(refused == StandingBarContent(line: "This room doesn't allow guests.", buttons: [.decline]))
         #expect(restAfterDecline == .resting)
@@ -178,10 +179,14 @@ struct GuestWindowCompositionTests {
     /// A guest's Settings refuse what needs a full account before anything is asked: a push-rule choice and turning key
     /// backup on each end with their explanation, and with the composition at rest afterwards nothing reached the server
     /// or the account's inbox; this Mac's own preferences and the key export still apply. Another process keeps the
-    /// account, so no owner of this process sends anything in the background and the counts are exact.
+    /// account, so no owner of this process sends anything in the background and the counts are exact; the guest's own
+    /// profile is answered, so its read loads and no retry of a failed read (the scene answers profiles 503) goes out in
+    /// the background while the requests are counted.
     @Test func aGuestsSettingsRefuseWhatNeedsAFullAccountBeforeAnyRequestOrCommand() async throws {
         // Arrange
-        let bench = try await WindowBench.launch(rooms: 1, access: .guest)
+        let bench = try await WindowBench.launch(rooms: 1, access: .guest) { scene, _ in
+            scene.transport.answer(.get, pathPrefix: "/_matrix/client/v3/profile/", status: 200, body: #"{"displayname":"Guest"}"#)
+        }
         let settings = bench.session.settings
         await bench.scene.settled { settings.startNotifications() }
         await bench.scene.settle { if case .ready = settings.notifications { true } else { false } }

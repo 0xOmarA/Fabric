@@ -13,8 +13,9 @@ import Testing
 
 /// The owner's server facts refresh (ES 1.2.5) over a real account store, a scripted homeserver and a manual time source:
 /// it refreshes when it starts (ownership acquisition) and records the facts with a `serverFacts` mark, refreshes after a
-/// wake once an hour of awake time passed and not before, refreshes in the app every 6 hours of awake time, and writes
-/// nothing when a refresh changed nothing. The loop runs as a tracked task, so each step settles the source instead of
+/// wake once an hour of awake time passed and not before, refreshes in the app every 6 hours of awake time, writes
+/// nothing when a refresh changed nothing, and asks again at a growing pace, capped at 600 s, while a read that failed
+/// for a passing reason leaves a fact unknown. The loop runs as a tracked task, so each step settles the source instead of
 /// waiting for a signal: once `settle` returns, the loop has handled everything it was given and parked again.
 @Suite(.serialized, .scratchDirectory)
 struct ServerFactsLoopTests {
@@ -37,7 +38,7 @@ struct ServerFactsLoopTests {
                 return
             }
             #expect(facts.versions.map(\.versions) == .known(["v1.5"]))
-            #expect(facts.capabilities == .unknown(.notYetLoaded))
+            #expect(facts.capabilities == .confirmedAbsent)
             #expect(stored.mediaEndpointGeneration == .legacy)
             #expect(records.count == 1)
             #expect(records.allSatisfy { $0.changes.kinds.contains(.serverFacts) })
@@ -132,6 +133,61 @@ struct ServerFactsLoopTests {
             #expect(requests == 1)
             #expect(after == before)
             #expect(stored.mediaEndpointGeneration == .legacy)
+        }
+    }
+}
+
+extension ServerFactsLoopTests {
+    /// A `/versions` read that fails with a 503 when this process takes the account over is asked again 2 s of awake
+    /// time later, in either role, and once it is answered the facts are recorded and nothing more is asked: the loop
+    /// does not wait for the 1-hour wake or the 6-hour timer to learn what the server supports.
+    @Test(arguments: [LaunchRole.app, .agent])
+    func aVersionsReadThatFailedAtStartIsAskedAgainWithinSeconds(role: LaunchRole) async throws {
+        try await FactsRig.with(role: role) { rig in
+            // Arrange
+            rig.homeserver.answer(["v1.11"])
+            rig.homeserver.fail(first: 1)
+            rig.start()
+            await rig.time.settle()
+            let afterTheFailure = try await rig.stored()
+
+            // Act
+            await rig.time.advance(by: .seconds(2) - .milliseconds(1))
+            let beforeTheRetry = rig.homeserver.versionRequests
+            await rig.time.advance(by: .milliseconds(1))
+            let stored = try await rig.stored()
+            let afterTheRetry = rig.homeserver.versionRequests
+            await rig.time.advance(by: ServerFactsSchedule.wakeStaleness - .seconds(1))
+            let anHourLater = rig.homeserver.versionRequests
+
+            // Assert
+            #expect(afterTheFailure.mediaEndpointGeneration != .authenticated)
+            #expect(beforeTheRetry == 1)
+            #expect(afterTheRetry == 2)
+            #expect(stored.mediaEndpointGeneration == .authenticated)
+            #expect(anHourLater == 2)
+        }
+    }
+
+    /// A `/versions` read that keeps failing is asked again at the growing pace and never more often: the gaps between
+    /// the requests over 50 minutes of awake time are 2 s, 4 s, 8 s ... 512 s, then 600 s each, in either role.
+    @Test(arguments: [LaunchRole.app, .agent])
+    func aReadThatKeepsFailingIsAskedAtTheGrowingPaceCappedAtTenMinutes(role: LaunchRole) async throws {
+        try await FactsRig.with(role: role) { rig in
+            // Arrange
+            rig.homeserver.answer(["v1.11"])
+            rig.homeserver.fail(first: Int.max)
+            rig.start()
+            await rig.time.settle()
+
+            // Act
+            await rig.time.advance(by: .seconds(3_000))
+            let times = rig.homeserver.versionRequestTimes
+            let gaps = zip(times.dropFirst(), times).map { $0 - $1 }
+
+            // Assert
+            let expected: [Duration] = [2, 4, 8, 16, 32, 64, 128, 256, 512, 600, 600, 600].map { .seconds($0) }
+            #expect(gaps == expected)
         }
     }
 }
@@ -233,8 +289,9 @@ private final class TaskBox: Sendable {
     }
 }
 
-/// A homeserver that answers `/versions` from a script (the first list once, then the second for every later request)
-/// and has no path for anything else, so the other facts keep what was known.
+/// A homeserver that answers `/versions` from a script (the first list once, then the second for every later request,
+/// after failing the first `fail(first:)` requests with a 503) and does not serve anything else (`M_UNRECOGNIZED`), so
+/// the other facts are confirmed absent and settled.
 private final class VersionsHomeserver: RequestSender {
     /// The script and the count.
     private let state = Mutex(VersionsScript())
@@ -253,22 +310,41 @@ private final class VersionsHomeserver: RequestSender {
 
     /// Answers the first `/versions` request with `first` and every later one with `later`.
     func answer(_ first: [String], then later: [String]) {
-        state.withLock { $0 = VersionsScript(first: first, later: later, requests: $0.requests) }
+        state.withLock { $0 = VersionsScript(first: first, later: later, failures: $0.failures, answered: $0.answered, times: $0.times) }
+    }
+
+    /// Fails the first `count` `/versions` requests with a 503 before the script answers.
+    func fail(first count: Int) {
+        state.withLock { $0.failures = count }
     }
 
     /// The number of `/versions` requests so far.
     var versionRequests: Int {
-        state.withLock { $0.requests }
+        state.withLock { $0.times.count }
     }
 
-    /// Answers `/versions` from the script; anything else has no path.
+    /// When each `/versions` request arrived, on the continuous clock.
+    var versionRequestTimes: [ContinuousClock.Instant] {
+        state.withLock { $0.times }
+    }
+
+    /// Answers `/versions` from the script; anything else is not served.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         guard endpoint.target == "/_matrix/client/versions" else {
-            throw .connectivity(.noPath)
+            throw .rejected(.unrecognized, status: 404)
         }
-        let versions = state.withLock { script -> [String] in
-            script.requests += 1
-            return script.requests == 1 ? script.first : script.later
+        let now = time.continuousNow
+        let answer = state.withLock { script -> [String]? in
+            script.times.append(now)
+            guard script.failures == 0 else {
+                script.failures -= 1
+                return nil
+            }
+            script.answered += 1
+            return script.answered == 1 ? script.first : script.later
+        }
+        guard let versions = answer else {
+            throw .serverUnavailable(status: 503)
         }
         let body = Array(#"{"versions":[\#(versions.map { "\"\($0)\"" }.joined(separator: ","))]}"#.utf8)
         do throws(ResponseDecodingError) {
@@ -291,6 +367,10 @@ private struct VersionsScript: Sendable {
     var first: [String] = []
     /// Every later answer.
     var later: [String] = []
-    /// The `/versions` requests so far.
-    var requests = 0
+    /// The `/versions` requests still to fail with a 503.
+    var failures = 0
+    /// The `/versions` requests answered from the script.
+    var answered = 0
+    /// When each `/versions` request arrived.
+    var times: [ContinuousClock.Instant] = []
 }

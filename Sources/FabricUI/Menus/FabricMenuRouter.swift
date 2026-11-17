@@ -59,6 +59,15 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
         closing()
     }
 
+    /// File › Close Viewer while the media viewer shows (DESIGN.md C71): the viewer closes, the window stays.
+    package func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard let viewer = MediaViewer.showing(in: sender) else {
+            return true
+        }
+        viewer.close()
+        return false
+    }
+
     /// The window was minimised.
     package func windowDidMiniaturize(_ notification: Notification) {
         moved()
@@ -184,6 +193,8 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func createSpace(_ sender: Any?) { deliver(.createSpace, sender) }
     /// File › Browse Public Rooms… ⌘J. Hands it to its registered responder.
     @objc package func browsePublicRooms(_ sender: Any?) { deliver(.browsePublicRooms, sender) }
+    /// File › Open Link… ⌘O. Hands it to its registered responder.
+    @objc package func openLink(_ sender: Any?) { deliver(.openLink, sender) }
     /// Edit › Find › Search ⌘F: focuses the sidebar's search field. Hands it to its registered responder.
     @objc package func searchConversations(_ sender: Any?) { deliver(.searchConversations, sender) }
     /// Edit › Find › Find in Conversation ⌥⌘F: the search field scoped to the shown conversation. Hands it to its registered responder.
@@ -276,6 +287,10 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func showMainWindow(_ sender: Any?) { deliver(.showMainWindow, sender) }
     /// Window › Call Window. Hands it to its registered responder.
     @objc package func showCallWindow(_ sender: Any?) { deliver(.showCallWindow, sender) }
+    /// Window › Answer Call.
+    @objc package func answerCall(_ sender: Any?) { deliver(.answerCall, sender) }
+    /// Window › Decline Call.
+    @objc package func declineCall(_ sender: Any?) { deliver(.declineCall, sender) }
     /// Help › Fabric Help. Hands it to its registered responder.
     @objc package func showFabricHelp(_ sender: Any?) { deliver(.showFabricHelp, sender) }
     /// Help › Export Logs…. Hands it to its registered responder.

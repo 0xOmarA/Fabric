@@ -57,7 +57,7 @@ struct StepConsentSubmitterTests {
         let submitter = Self.submitter(OpenedStep(row: Self.row(id, command: command), body: .opened(body)), grant: Self.securityGrant, doubles: doubles)
 
         // Act
-        let outcome = try await submitter.allow(id, on: Self.account)
+        let outcome = try await submitter.allow(StepAnswerTerms(row: Self.row(id, command: command)))
 
         // Assert
         guard case .submit(let submission) = body.action else {
@@ -83,7 +83,7 @@ struct StepConsentSubmitterTests {
             grant: Self.securityGrant, doubles: doubles)
 
         // Act
-        let outcome = try await submitter.allow(id, on: Self.account)
+        let outcome = try await submitter.allow(StepAnswerTerms(row: Self.row(id, command: command)))
 
         // Assert
         #expect(outcome == .answerRecorded)
@@ -105,7 +105,7 @@ struct StepConsentSubmitterTests {
             grant: grant, doubles: doubles)
 
         // Act
-        let outcome = try await submitter.allow(id, on: Self.account)
+        let outcome = try await submitter.allow(StepAnswerTerms(row: Self.row(id, command: command)))
 
         // Assert
         #expect(outcome == .withdrawn(kind == "revoked" ? .accessRevoked : .notAllowed(.withdrawn)))
@@ -126,11 +126,38 @@ struct StepConsentSubmitterTests {
             grant: Self.securityGrant, doubles: doubles)
 
         // Act
-        let failures = [await Self.failure { () throws(StepConsentFailure) in try await damaged.allow(id, on: Self.account) },
-            await Self.failure { () throws(StepConsentFailure) in try await foreign.allow(id, on: Self.account) }]
+        let failures = [await Self.failure { () throws(StepConsentFailure) in try await damaged.allow(StepAnswerTerms(row: Self.row(id, command: command))) },
+            await Self.failure { () throws(StepConsentFailure) in try await foreign.allow(StepAnswerTerms(row: Self.row(id, command: command))) }]
 
         // Assert
         #expect(failures == [.damaged, .damaged])
+        #expect(doubles.answers.recorded.isEmpty)
+        #expect(doubles.inbox.submitted.isEmpty)
+    }
+
+    /// An Allow names the step row the sheet showed (P-1): when the row under that step id is no longer that one (stored
+    /// again with other arguments after the shown one went), the Allow is `changed`, and nothing is recorded or
+    /// submitted.
+    @Test func allowOfARowThatChangedSinceItWasShownRecordsNothing() async throws {
+        // Arrange
+        let id = StepID.random()
+        let command = CommandID.random()
+        let doubles = SubmitterDoubles()
+        let shown = StepAnswerTerms(row: Self.row(id, command: command))
+        let stored = Self.row(id, command: command)
+        let replaced = AccessStepRow(
+            id: stored.id, client: stored.client, account: stored.account, kind: stored.kind, tool: stored.tool,
+            arguments: try ArgumentDigest(bytes: Array(repeating: 0xEE, count: 32)), command: stored.command, state: stored.state, body: stored.body,
+            expiresAt: stored.expiresAt)
+        let submitter = Self.submitter(
+            OpenedStep(row: replaced, body: .opened(try Self.body(command: command, kind: "test.consented", submitter: .app))), grant: Self.securityGrant,
+            doubles: doubles)
+
+        // Act
+        let failure = await Self.failure { () throws(StepConsentFailure) in try await submitter.allow(shown) }
+
+        // Assert
+        #expect(failure == .changed)
         #expect(doubles.answers.recorded.isEmpty)
         #expect(doubles.inbox.submitted.isEmpty)
     }
@@ -176,8 +203,8 @@ private final class RecordingAnswers: StepAnswerRecording {
     private let answers = Mutex<[RecordedAnswer]>([])
 
     /// Records the answer.
-    func record(_ answer: StepAnswer, to step: StepID, on account: AccountKey) async throws(StoreFailure) {
-        answers.withLock { $0.append(RecordedAnswer(step: step, answer: answer)) }
+    func record(_ answer: StepAnswer, to terms: StepAnswerTerms) async throws(StoreFailure) {
+        answers.withLock { $0.append(RecordedAnswer(step: terms.step, answer: answer)) }
     }
 
     /// The answers recorded.

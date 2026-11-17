@@ -13,6 +13,9 @@ struct IntentTracking: Sendable {
     /// The local attempt the next plan is: `.first` after progress and when an observation's deadline makes its
     /// read-back due, one more after each storage trouble.
     var localAttempt: RetryAttempt = .first
+    /// Whether the intent's current pause follows a connection failure on a satisfied path (`waitForConnectivity`),
+    /// counted only in `localAttempt`: a recovery the engine admits for it ends that pause too (`resetAttempts`).
+    var connectionWait = false
     /// The timer that ends the local backoff of an observation check that hit storage trouble, while that timer is the
     /// one to act on; the observation's deadline timer keeps its own token in `activity`. One per intent: the engine
     /// cancels it whenever it replaces or drops it (`IntentEngine.dropCheckRetry(of:)`).

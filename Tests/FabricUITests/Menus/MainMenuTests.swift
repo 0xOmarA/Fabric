@@ -49,7 +49,7 @@ struct MainMenuTests {
             [
                 item("New Message", MenuKeyEquivalent("n", [.command])), item("New Group or Room…", MenuKeyEquivalent("n", [.command, .shift])),
                 item("Create Space…"), item("Browse Public Rooms…", MenuKeyEquivalent("j", [.command])),
-                item("Close Window", MenuKeyEquivalent("w", [.command])),
+                item("Open Link…", MenuKeyEquivalent("o", [.command])), item("Close Window", MenuKeyEquivalent("w", [.command])),
             ]
         ),
         (
@@ -111,7 +111,8 @@ struct MainMenuTests {
             "Window",
             [
                 item("Minimize", MenuKeyEquivalent("m", [.command])), item("Zoom"), item("Fabric", MenuKeyEquivalent("0", [.command])),
-                item("Call Window"), item("Bring All to Front"),
+                item("Call Window"), item("Answer Call", MenuKeyEquivalent("a", [.command, .control])),
+                item("Decline Call", MenuKeyEquivalent("x", [.command, .control])), item("Bring All to Front"),
             ]
         ),
         ("Help", [item("Fabric Help"), item("Export Logs…"), item("Report a Problem…"), item("Contact Server Support…")]),

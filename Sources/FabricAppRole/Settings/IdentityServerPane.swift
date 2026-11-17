@@ -5,15 +5,25 @@ internal import FabricRuntime
 internal import FabricStrings
 internal import FabricUI
 internal import Foundation
+internal import os
 
 /// Server Settings' identity server section over one account's `IdentityServerSettings` (DESIGN 3.24.4): its facts for
 /// the form, and the pop-up's and sheet's actions. Choosing Ask when needed or the server in use writes nothing;
 /// the suggestion and Other…'s address are checked first and written only when they passed; None writes
 /// `"base_url": null`. A check's problem shows under the sheet's field, a write that failed under the pop-up.
+///
+/// Leaving a server that may find the account by its addresses (None, the suggestion, Other…) asks first (A7): the
+/// addresses the server finds the account by, or could not be looked up, each with a box that stops it there before the
+/// switch (`ContactSettings.stopFindMe`). A stop that fails is said under the boxes and nothing is switched; Cancel
+/// leaves everything as it was. Once another server is chosen, the boxes that would stop it are gone.
 @MainActor
 final class IdentityServerPane {
     /// The account's row.
     private let settings: IdentityServerSettings
+    /// The account's addresses, which the server the account leaves may find it by.
+    private let contacts: ContactSettings
+    /// The choice the question waits on, while it shows.
+    private var leaving: IdentityServerSwitch?
     /// The account's form.
     private let form: () -> AccountFormModel?
     /// The pane's background work.
@@ -28,8 +38,12 @@ final class IdentityServerPane {
     let terms: IdentityTermsAsk
 
     /// The section of `settings` drawn in `form`, redrawn through `redraw`, its work in `tasks`.
-    init(settings: IdentityServerSettings, form: @escaping () -> AccountFormModel?, tasks: ModelTasks, redraw: @escaping () -> Void) {
+    init(
+        settings: IdentityServerSettings, contacts: ContactSettings, form: @escaping () -> AccountFormModel?, tasks: ModelTasks,
+        redraw: @escaping () -> Void
+    ) {
         self.settings = settings
+        self.contacts = contacts
         self.form = form
         self.tasks = tasks
         self.redraw = redraw
@@ -60,20 +74,17 @@ final class IdentityServerPane {
         case .choose(.askWhenNeeded), .choose(.current):
             return
         case .choose(.other):
-            form()?.showIdentityServerSheet(.entering(problem: nil))
+            askBeforeLeaving(then: .other)
         case .choose(.none):
-            failure = nil
-            tasks.spawn { [weak self] in
-                guard let self else {
-                    return
-                }
-                ended(await settings.turnOff(), typed: nil)
-            }
+            askBeforeLeaving(then: .none)
         case .choose(.suggested):
-            guard case .offered(_, .some(let suggested)) = settings.offer else {
-                return
-            }
-            run(suggested.baseText, inSheet: false)
+            askBeforeLeaving(then: .suggested)
+        case .leave(let stopping):
+            leave(stopping: stopping)
+        case .stay:
+            leaving = nil
+            form()?.showIdentityServerLeave(nil)
+            redraw()
         case .use(let typed):
             form()?.showIdentityServerSheet(.checking)
             run(typed, inSheet: true)
@@ -94,6 +105,100 @@ final class IdentityServerPane {
             terms.answer(.accept)
         case .declineTerms:
             terms.answer(.decline)
+        }
+    }
+
+    /// Asks before `next` when the server in use may find the account by an address; otherwise switches at once. The
+    /// addresses are read again first, so the question names what the server finds now; one that could not be looked up
+    /// is named too, since it may be findable.
+    private func askBeforeLeaving(then next: IdentityServerSwitch) {
+        failure = nil
+        let contacts = contacts
+        tasks.spawn { [weak self] in
+            guard case .offered(let server) = contacts.findMe else {
+                self?.switchTo(next)
+                return
+            }
+            await contacts.refresh()
+            guard let self else {
+                return
+            }
+            let addresses = Self.findable(in: contacts)
+            guard !addresses.isEmpty else {
+                switchTo(next)
+                return
+            }
+            leaving = next
+            form()?.showIdentityServerLeave(IdentityServerLeaveState(server: server.serverName, addresses: addresses))
+        }
+    }
+
+    /// The listed addresses the chosen server finds the account by, or could not tell about, in the account's order.
+    private static func findable(in contacts: ContactSettings) -> [String] {
+        guard case .loaded(let list) = contacts.contacts else {
+            return []
+        }
+        return list.map(\.address).filter { address in
+            switch contacts.findable[address] {
+            case .found, .unknown: true
+            case .notFound, .none: false
+            }
+        }
+    }
+
+    /// The question's Continue: stops each address in `stopping` at the server in use, in order, then switches. The
+    /// first stop that fails ends it: the question stays with the failure, the addresses not yet stopped still checked,
+    /// and nothing is switched.
+    private func leave(stopping: [String]) {
+        guard let next = leaving, var shown = form()?.identityServerLeave else {
+            return
+        }
+        shown.stopping = true
+        shown.problem = nil
+        form()?.showIdentityServerLeave(shown)
+        let contacts = contacts
+        tasks.spawn { [weak self] in
+            for address in stopping {
+                guard case .loaded(let list) = contacts.contacts, let contact = list.first(where: { $0.address == address }) else {
+                    continue
+                }
+                let outcome = await contacts.stopFindMe(contact)
+                guard case .done = outcome else {
+                    Log.ui.notice("stopping find-me before leaving the identity server failed: \(cases: outcome)")
+                    shown.stopping = false
+                    shown.problem = L10n.identityServerLeaveStopFailed(address: address, server: shown.server)
+                    self?.form()?.showIdentityServerLeave(shown)
+                    await contacts.readFindable()
+                    return
+                }
+            }
+            guard let self else {
+                return
+            }
+            leaving = nil
+            form()?.showIdentityServerLeave(nil)
+            await contacts.readFindable()
+            switchTo(next)
+        }
+    }
+
+    /// Carries out the choice the question waited on, or one that needed no question.
+    private func switchTo(_ next: IdentityServerSwitch) {
+        switch next {
+        case .other:
+            form()?.showIdentityServerSheet(.entering(problem: nil))
+        case .none:
+            tasks.spawn { [weak self] in
+                guard let self else {
+                    return
+                }
+                ended(await settings.turnOff(), typed: nil)
+            }
+        case .suggested:
+            guard case .offered(_, .some(let suggested)) = settings.offer else {
+                return
+            }
+            run(suggested.baseText, inSheet: false)
         }
     }
 
@@ -151,4 +256,14 @@ final class IdentityServerPane {
         case .terms: return L10n.identityServerTermsNotAccepted(server: name)
         }
     }
+}
+
+/// A choice of the pop-up that leaves the server in use.
+private enum IdentityServerSwitch {
+    /// None.
+    case none
+    /// The homeserver's suggestion.
+    case suggested
+    /// Other…, whose sheet opens.
+    case other
 }

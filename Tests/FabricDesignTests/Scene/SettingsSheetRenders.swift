@@ -10,6 +10,7 @@ import FabricTestScratchTesting
 import FabricUI
 import Foundation
 import SwiftUI
+import Synchronization
 import Testing
 
 /// Settings' sheets in Slack's dialog idiom (3.24.2): Change Password with its fields, with the strength line under New
@@ -69,7 +70,7 @@ struct SettingsSheetRenders {
             ("enter-recovery", { NSHostingController(rootView: SecurityInputSheetView(sheet: .enterRecovery, actions: actions, chooser: PanelFileChooser()) {}) },
              ["Enter recovery key", "Recovery key", "Cancel", "Continue"]),
             ("export-keys", { NSHostingController(rootView: SecurityInputSheetView(sheet: .exportKeys, actions: actions, chooser: PanelFileChooser()) {}) },
-             ["Export message keys", "File", "Choose File", "Passphrase"]),
+             ["Export message keys", "File", "Choose File", "Passphrase", "Repeat passphrase"]),
             ("report", { FormHosting.report(report) {} }, ["Report", "administrators of your server", "Cancel", "Send Report"]),
         ]
         var outputs: [(RenderOutput, [String], String)] = []
@@ -148,6 +149,40 @@ struct SettingsSheetRenders {
             #expect(RenderedText.contains(sentence, in: lines), "\(sentence) not drawn in \(output.png.lastPathComponent): \(lines)")
         }
     }
+
+    /// Send message keys to (3.24.6) with each of the account's choices, light and dark: the pop-up shows the choice, and
+    /// the line under it is the risk of the most open choice, every device, and the general help under the others, each
+    /// followed by what widening the choice opens: the last week's messages.
+    @Test func sendKeysToRendersEachChoiceWithItsLine() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings-send-keys")
+        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
+        var written: [(RenderOutput, SharingPolicy)] = []
+
+        // Act
+        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for (policy, _) in PrivacyCopy.sharingPolicies {
+                let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: .listed([]), sharingPolicy: policy)
+                let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .loading) { _ in }
+                let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+                let state = policy.name.reduce(into: "") { $0 += $1.isUppercase ? "-" + $1.lowercased() : String($1) }
+                written.append((try SecurityRender.render(view, surface: "s24-send-keys", state: state, appearance: appearance, into: folder), policy))
+            }
+        }
+
+        // Assert
+        #expect(written.count == PrivacyCopy.sharingPolicies.count * 2)
+        for (output, policy) in written {
+            let lines = RenderedText.texts(in: output.sidecar)
+            let title = PrivacyCopy.sharingPolicies.first { $0.policy == policy }?.title ?? ""
+            let line = policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp
+            let other = policy == .allDevices ? PrivacyCopy.sendKeysHelp : PrivacyCopy.sendKeysEveryoneHelp
+            #expect(RenderedText.contains(title, in: lines), "\(title) not drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(line, in: lines), "\(line) not drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(!RenderedText.contains(other, in: lines), "\(other) drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(PrivacyCopy.sendKeysWidening, in: lines), "the widening line not drawn in \(output.png.lastPathComponent): \(lines)")
+        }
+    }
 }
 
 extension SettingsSheetRenders {
@@ -171,10 +206,10 @@ extension SettingsSheetRenders {
         // Act
         let drawn = SwiftUIElements.labels(in: host)
         let cancelled = SwiftUIElements.press(AccountFormCopy.cancel, in: host)
-        await SwiftUIElements.mainQueueTurn()
+        await SwiftUIElements.turns { performed.count >= 1 }
         let afterCancel = performed
         let saved = SwiftUIElements.press(AccountFormCopy.save, in: host)
-        await SwiftUIElements.mainQueueTurn()
+        await SwiftUIElements.turns { performed.count >= 2 }
         window.close()
 
         // Assert
@@ -190,7 +225,7 @@ extension SettingsSheetRenders {
 /// on (`DrawnTextReader.enable()`): private classes that answer the accessibility messages without declaring the
 /// protocol, so they are asked by name.
 @MainActor
-private enum SwiftUIElements {
+enum SwiftUIElements {
     /// The deepest element visited, far beyond any sheet, so a cycle cannot loop.
     static let depthLimit = 64
 
@@ -235,6 +270,24 @@ private enum SwiftUIElements {
             }
         }
     }
+
+    /// Runs main-queue turns until `reached` holds, at most `bound` of them: the effect a SwiftUI act asks for (a sheet
+    /// begun, a button's action run) comes a turn or more after it, and a test that counts turns fails or passes early
+    /// when SwiftUI's schedule changes. Records an issue when the bound passes first, so the test fails instead of
+    /// hanging.
+    static func turns(
+        until reached: () -> Bool, bound: Int = 50, sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        for _ in 0..<bound {
+            if reached() {
+                return
+            }
+            await mainQueueTurn()
+        }
+        if !reached() {
+            Issue.record("the effect did not come within \(bound) main-queue turns", sourceLocation: sourceLocation)
+        }
+    }
 }
 
 /// A pane's rows as Settings' content column draws them: the 496 pt measure with its 32 pt insets on `cardBackground`.
@@ -264,8 +317,285 @@ private struct QuietSecurity: SecurityOperating {
 
 /// A reporter the renders never call: the form stays where it is drawn.
 private struct QuietReporter: Reporting {
-    /// Takes the report.
-    func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
+    /// Records the report.
+    func submit(_ target: ReportTarget, reason: String) async -> ReportSubmission {
+        .recorded(ReportTicket(bytes: [1]))
+    }
+
+    /// Answers sent.
+    func end(of ticket: ReportTicket) async -> ReportOutcome {
         .sent
+    }
+
+    /// Takes it back.
+    func withdraw(_ ticket: ReportTicket) async -> ReportWithdrawal {
+        .withdrawn
+    }
+}
+
+extension SettingsSheetRenders {
+    /// A passphrase being made is typed twice (A10): Export message keys draws Repeat passphrase under Passphrase; while
+    /// the two differ the sheet says so under the second and Continue starts nothing; once they match it starts the export
+    /// with that passphrase. Both fields are filled through Accessibility, as a password manager or Voice Control fills
+    /// them. Import message keys, which enters a passphrase rather than making one, has one field.
+    @Test func aPassphraseBeingMadeIsTypedTwiceAndBothFieldsTakeAnAssistantsFill() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let calls = PassphraseSheetCalls()
+        let destination = URL(filePath: "/exported/keys.txt")
+        let actions = SecurityActionModel(
+            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(),
+            time: ManualTimeSource().timeSource)
+        let export = Self.hosted(SecurityInputSheetView(sheet: .exportKeys, actions: actions, chooser: AnsweringChooser(destination: destination)) {})
+        let importing = Self.hosted(SecurityInputSheetView(sheet: .importKeys, actions: actions, chooser: AnsweringChooser(destination: destination)) {})
+        let chose = SwiftUIElements.press(SecurityPaneCopy.chooseFile, in: export.host)
+        await SwiftUIElements.mainQueueTurn()
+        let fields = Self.secureFields(under: export.host)
+        let importFields = Self.secureFields(under: importing.host)
+        try #require(fields.count == 2, "the export sheet draws \(fields.count) passphrase fields")
+
+        // Act
+        fields[0].setAccessibilityValue("correct horse battery")
+        fields[1].setAccessibilityValue("correct horse batery")
+        await SwiftUIElements.mainQueueTurn()
+        export.host.layoutSubtreeIfNeeded()
+        let differing = SwiftUIElements.labels(in: export.host)
+        let differingPress = SwiftUIElements.press(SecurityCopy.confirm, in: export.host)
+        await SwiftUIElements.mainQueueTurn()
+        let afterDiffering = calls.actions
+        fields[1].setAccessibilityValue("correct horse battery")
+        await SwiftUIElements.mainQueueTurn()
+        export.host.layoutSubtreeIfNeeded()
+        let matching = SwiftUIElements.labels(in: export.host)
+        let matchingPress = SwiftUIElements.press(SecurityCopy.confirm, in: export.host)
+        await SwiftUIElements.mainQueueTurn()
+        await actions.settled()
+        export.window.close()
+        importing.window.close()
+
+        // Assert
+        #expect(chose)
+        #expect(importFields.count == 1)
+        #expect(differing.contains(SecurityCopy.repeatPassphraseField), "\(differing)")
+        #expect(differing.contains(SecurityCopy.passphrasesDiffer), "\(differing)")
+        #expect(!differingPress)
+        #expect(afterDiffering.isEmpty)
+        #expect(!matching.contains(SecurityCopy.passphrasesDiffer), "\(matching)")
+        #expect(matchingPress)
+        #expect(calls.actions == [.exportKeys(destination: destination, passphrase: Passphrase("correct horse battery"))])
+    }
+
+    /// Set Up Recovery with a passphrase asks for it twice too: choosing Use a passphrase draws both fields; differing,
+    /// Continue starts nothing; matching, it sets recovery up with that passphrase. A random key asks for no passphrase.
+    @Test func aRecoveryPassphraseIsTypedTwice() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let calls = PassphraseSheetCalls()
+        let actions = SecurityActionModel(
+            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(),
+            time: ManualTimeSource().timeSource)
+        let sheet = Self.hosted(SecurityInputSheetView(sheet: .setUpRecovery, actions: actions, chooser: AnsweringChooser(destination: URL(filePath: "/x"))) {})
+        let randomFields = Self.secureFields(under: sheet.host).count
+        let passphraseChoice = try #require(
+            Self.buttons(under: sheet.host).first { $0.accessibilityLabel() == SecurityCopy.passphraseChoice }, "no Use a passphrase radio")
+
+        // Act
+        passphraseChoice.performClick(nil)
+        await SwiftUIElements.mainQueueTurn()
+        sheet.host.setFrameSize(sheet.host.fittingSize)
+        sheet.host.layoutSubtreeIfNeeded()
+        let fields = Self.secureFields(under: sheet.host)
+        try #require(fields.count == 2, "Use a passphrase draws \(fields.count) fields")
+        fields[0].setAccessibilityValue("tall trees whisper")
+        fields[1].setAccessibilityValue("tall trees whispr")
+        await SwiftUIElements.mainQueueTurn()
+        let differingPress = SwiftUIElements.press(SecurityCopy.confirm, in: sheet.host)
+        await SwiftUIElements.mainQueueTurn()
+        fields[1].setAccessibilityValue("tall trees whisper")
+        await SwiftUIElements.mainQueueTurn()
+        let matchingPress = SwiftUIElements.press(SecurityCopy.confirm, in: sheet.host)
+        await SwiftUIElements.mainQueueTurn()
+        await actions.settled()
+        sheet.window.close()
+
+        // Assert
+        #expect(randomFields == 0)
+        #expect(!differingPress)
+        #expect(matchingPress)
+        #expect(calls.actions == [.setUpRecovery(.passphrase(Passphrase("tall trees whisper")))])
+    }
+
+    /// The buttons under `view`, depth first.
+    static func buttons(under view: NSView) -> [NSButton] {
+        view.subviews.flatMap { subview in [subview as? NSButton].compactMap(\.self) + buttons(under: subview) }
+    }
+
+    /// The secure fields under `view`, depth first.
+    static func secureFields(under view: NSView) -> [AccessibleSecureField] {
+        view.subviews.flatMap { subview in [subview as? AccessibleSecureField].compactMap(\.self) + secureFields(under: subview) }
+    }
+
+    /// `view` in a borderless window at its fitting size, laid out.
+    static func hosted(_ view: some View) -> (host: NSView, window: NSWindow) {
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 700), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        return (host, window)
+    }
+}
+
+/// The actions a security gateway was asked for, in order.
+private final class PassphraseSheetCalls: Sendable {
+    /// The log.
+    private let log = Mutex<[SecurityAction]>([])
+
+    /// The actions so far.
+    var actions: [SecurityAction] {
+        log.withLock { $0 }
+    }
+
+    /// Records `action`.
+    func record(_ action: SecurityAction) {
+        log.withLock { $0.append(action) }
+    }
+}
+
+/// A gateway that records each action and answers an export as written.
+private struct RecordingExport: SecurityOperating {
+    /// Where the calls go.
+    let calls: PassphraseSheetCalls
+
+    /// Records and answers.
+    func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
+        calls.record(action)
+        return .completed(.exported(sessions: 1))
+    }
+}
+
+/// A chooser whose save panel answers `destination` at once and whose open panel is cancelled.
+private struct AnsweringChooser: FileChoosing {
+    /// The place the save panel answers.
+    let destination: URL
+
+    /// Answers `destination`.
+    func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(destination)
+    }
+
+    /// Cancelled.
+    func chooseImportSource(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
+    }
+
+    /// Cancelled.
+    func choosePicture(on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
+        chosen(nil)
+    }
+}
+
+extension SettingsSheetRenders {
+    /// Privacy & Security after a recovery key was made and not confirmed (A9): the Recovery row says the key is waiting
+    /// to be saved and offers Show Recovery Key…, and the status strip shows the key with the field for its last group,
+    /// Later and I Saved It, light and dark. I Saved It is off, and pressing it as VoiceOver does asks nothing of the
+    /// account, until the field holds the key's last group, filled through Accessibility as an assistive application
+    /// fills it; a wrong group leaves it off. Then it asks to forget exactly the key shown.
+    @Test func keptRecoveryKeyIsConfirmedOnlyWithItsLastGroup() async throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let folder = try DesignRenders.folder(named: "settings-recovery-key")
+        let shown = "EsTc LW2K PGiF wKEo 5mQn Abcd Efgh Jkmn Pqrs Tuvw Xyz2 3456"
+        let calls = SecurityCalls()
+        let gateway = KeptKeySecurity(key: RecoveryKeyText(shown), calls: calls)
+        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
+        let actions = SecurityActionModel(account: account.key, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let overview = SecurityOverview(identity: .verified, recovery: .loaded(.configured), keyStorage: .consistent, flows: [], serverBackup: .present, recoveryKeyNotSaved: true)
+        let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
+        let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions, encryptionRead: .read(overview)) { _ in }
+        actions.begin(.showKeptRecoveryKey)
+        await actions.settled()
+        let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+        var outputs: [RenderOutput] = []
+        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            outputs.append(try SecurityRender.render(view, surface: "s24", state: "recovery-key-not-saved", appearance: appearance, into: folder))
+        }
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 900), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        let field = try #require(Self.views(AccessibleTextField.self, under: host).first, "no fillable field for the last group")
+
+        // Act
+        let drawn = RenderedText.texts(in: outputs[0].sidecar) + SwiftUIElements.labels(in: host)
+        let emptyPress = SwiftUIElements.press(SecurityCopy.recoveryKeySaved, in: host)
+        await SwiftUIElements.mainQueueTurn()
+        field.setAccessibilityValue("Xyz3")
+        host.layoutSubtreeIfNeeded()
+        await SwiftUIElements.mainQueueTurn()
+        let wrongPress = SwiftUIElements.press(SecurityCopy.recoveryKeySaved, in: host)
+        await SwiftUIElements.mainQueueTurn()
+        let beforeRight = calls.actions
+        field.setAccessibilityValue("3456")
+        host.layoutSubtreeIfNeeded()
+        await SwiftUIElements.mainQueueTurn()
+        let rightPress = SwiftUIElements.press(SecurityCopy.recoveryKeySaved, in: host)
+        await SwiftUIElements.mainQueueTurn()
+        await actions.settled()
+        window.close()
+
+        // Assert
+        #expect(outputs.count == 2)
+        for words in [PrivacyCopy.recoveryKeyNotSaved, PrivacyCopy.showRecoveryKey, shown, SecurityCopy.later, SecurityCopy.recoveryKeySaved] {
+            #expect(RenderedText.contains(words, in: drawn), "\(words) not drawn: \(drawn)")
+        }
+        #expect(!emptyPress && !wrongPress, "I Saved It took a press before the last group was typed")
+        #expect(beforeRight == [.showKeptRecoveryKey])
+        #expect(rightPress)
+        #expect(calls.actions == [.showKeptRecoveryKey, .confirmRecoveryKeySaved(RecoveryKeyText(shown))])
+        #expect(actions.state == .finished(.confirmRecoveryKeySaved(RecoveryKeyText(shown)), .completed(.recoveryKeyConfirmed)))
+    }
+
+    /// Every view of `type` under `view`, depth first.
+    static func views<T: NSView>(_ type: T.Type, under view: NSView) -> [T] {
+        view.subviews.flatMap { subview in [subview as? T].compactMap(\.self) + views(type, under: subview) }
+    }
+}
+
+/// The actions a security gateway was asked for, in order.
+private final class SecurityCalls: Sendable {
+    /// The log.
+    private let log = Mutex<[SecurityAction]>([])
+
+    /// The actions so far.
+    var actions: [SecurityAction] {
+        log.withLock { $0 }
+    }
+
+    /// Records `action`.
+    func record(_ action: SecurityAction) {
+        log.withLock { $0.append(action) }
+    }
+}
+
+/// A gateway that keeps `key` as the made recovery key waiting to be saved: Show Recovery Key… answers it, the
+/// confirmation forgets it.
+private struct KeptKeySecurity: SecurityOperating {
+    /// The kept key.
+    let key: RecoveryKeyText
+    /// Where the calls go.
+    let calls: SecurityCalls
+
+    /// Records and answers.
+    func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
+        calls.record(action)
+        switch action {
+        case .showKeptRecoveryKey: return .completed(.keptRecoveryKey(key))
+        case .confirmRecoveryKeySaved: return .completed(.recoveryKeyConfirmed)
+        default: return .refused(.recoveryNotLoaded)
+        }
     }
 }

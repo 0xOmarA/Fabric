@@ -10,6 +10,7 @@ extension CallSessionRegistry {
         let serial = nextSerial
         nextSerial = serial.next
         slots[serial] = SessionSlot(session: session, queue: effects)
+        sleepMarks[serial] = sleepMark
         rooms[session.call.room] = serial
         publish(session.snapshot)
         return serial
@@ -72,6 +73,7 @@ extension CallSessionRegistry {
         switch effect {
         case .prepare(let capture):
             let servers = await iceServers.iceServers()
+            await noteServersDue()
             do {
                 let session = try await engine.prepare(MediaSessionRequest(iceServers: servers, capture: capture))
                 attach(session, to: serial)
@@ -79,6 +81,10 @@ extension CallSessionRegistry {
             } catch {
                 return .engine(.failed(error))
             }
+        case .refreshIceServers(let session):
+            await engine.setIceServers(session, await iceServers.iceServers())
+            await noteServersDue()
+            return nil
         case .makeOffer(let session, let restart):
             do {
                 return .engine(.offerMade(session, try await engine.makeOffer(session, restart)))
@@ -257,6 +263,7 @@ extension CallSessionRegistry {
             mediaOwners[session] = nil
         }
         slots[serial] = nil
+        sleepMarks[serial] = nil
     }
 
     /// Remembers a finished call, forgetting the oldest beyond the bound.
@@ -279,7 +286,8 @@ extension CallSessionRegistry {
     /// Asks `run()` for a wake-up at the earliest deadline of any session when it changed; a wake-up for an
     /// older deadline that fires later finds nothing due.
     func reschedule() {
-        let next = slots.values.compactMap(\.session.deadline).min()
+        let holdsMedia = slots.values.contains { $0.session.phase.mediaSession != nil }
+        let next = (slots.values.compactMap(\.session.deadline) + [holdsMedia ? serversDue : nil].compactMap(\.self)).min()
         guard next != timer else {
             return
         }
@@ -287,6 +295,24 @@ extension CallSessionRegistry {
         if let next {
             jobSink.yield(.wake(next))
         }
+    }
+
+    /// Reads when the relay credentials held now are due again, so a call that lasts that long fetches new ones before
+    /// they run out (`fireDueTimers`).
+    func noteServersDue() async {
+        let now = clock.now
+        switch await iceServers.untilRefresh() {
+        case .some(let remaining) where remaining <= .zero:
+            serversDue = now.advanced(by: serversRetry)
+            serversRetry = min(serversRetry * 2, Self.serversLongestRetry)
+        case .some(let remaining):
+            serversDue = now.advanced(by: remaining)
+            serversRetry = Self.serversFirstRetry
+        case .none:
+            serversDue = nil
+            serversRetry = Self.serversFirstRetry
+        }
+        reschedule()
     }
 
     /// The wake-up for `deadline` fired.

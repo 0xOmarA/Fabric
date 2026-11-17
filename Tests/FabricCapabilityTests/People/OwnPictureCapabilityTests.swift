@@ -23,14 +23,17 @@ struct OwnPictureCapabilityTests {
     /// Alice's first picture was set by another client before she signed in: the rail's own avatar draws it, and the
     /// account menu's item and the profile menu's header show it. Another client then sets a second picture, which the
     /// server writes into her member event in the room she shares with Bob: the rail draws the second. Each picture is
-    /// one colour, the two chosen far from her monogram's and from each other.
+    /// one colour, the two chosen far from her monogram's and from each other. Synapse writes the member event in the
+    /// background after it answered the photo's write, so the test waits until the server serves Bob the member event
+    /// with the second photo before the app looks again; a test that looked before missed it on a loaded Mac
+    /// (2026-11-16: the app's parked long poll asked once at the write, found nothing new, and was never asked again).
     @Test(arguments: HomeserverKind.allCases) func ownPictureSetElsewhereShowsOnTheRailAndInTheMenus(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
-            let monogram = try Self.centre(of: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: alice.userID.rawValue), side: 36))
+            let monogram = try Self.centre(of: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: alice.userID), side: 36))
             let colours = Self.pictureColours(awayFrom: monogram)
             let firstFile = try Self.png(colours.first)
             let secondFile = try Self.png(colours.second)
@@ -45,36 +48,42 @@ struct OwnPictureCapabilityTests {
 
             // Act
             try await app.settle("the rail's own avatar to draw a photo") { Self.isPhoto(window.shell.rail.ownAvatarContent) }
-            let first = try Self.centre(of: tile)
+            let first = try #require(Self.centre(ofPhoto: window.shell.rail.ownAvatarContent))
             let accountItem = try #require(window.accountMenu().items.first { $0.image != nil }?.image)
             let profileHead = try #require(window.profileMenu().items.first?.image)
             let menus = (try Self.centre(of: accountItem), try Self.centre(of: profileHead))
             let secondPicture = try await scenario.server.upload(secondFile, contentType: "image/png", as: alice)
             try await scenario.server.setAvatar(secondPicture, of: alice)
+            try await scenario.server.untilMember(alice.userID, in: room, as: bob.account, hasAvatar: secondPicture)
             let session = try app.session
             do {
                 try await app.settle("the rail's own avatar to draw the new photo") {
-                    (try? Self.centre(of: tile)).map { Self.closest($0, to: secondColour, not: [firstColour, monogram]) } == true
+                    Self.centre(ofPhoto: window.shell.rail.ownAvatarContent).map { Self.closest($0, to: secondColour, not: [firstColour, monogram]) } == true
                 }
             } catch {
                 let centre = String(describing: try? Self.centre(of: tile))
                 let reads = session.settings.ownProfile
                 let photo = String(describing: session.ownPhoto?.rawValue)
                 let drawn = window.statistics.ownPhotosShown
-                Issue.record("at rest: own photo \(photo), second picture \(secondPicture), photos drawn \(drawn), tile centre \(centre), renames \(reads.renames), sent \(reads.sent)")
+                let held = String(describing: Self.centre(ofPhoto: window.shell.rail.ownAvatarContent))
+                Issue.record(
+                    """
+                    at rest: own photo \(photo), second picture \(secondPicture), photos drawn \(drawn), tile centre \(centre), photo centre \(held), \
+                    first colour \(firstColour), second colour \(secondColour), monogram \(monogram), renames \(reads.renames), sent \(reads.sent)
+                    """)
                 throw error
             }
-            let second = try Self.centre(of: tile)
+            let second = try #require(Self.centre(ofPhoto: window.shell.rail.ownAvatarContent))
 
             // Assert
             #expect(
                 Self.closest(first, to: firstColour, not: [secondColour, monogram]),
-                "the tile's centre was \(first), the uploaded picture's \(firstColour), the other's \(secondColour), the monogram's \(monogram)")
+                "the tile's photo's centre was \(first), the uploaded picture's \(firstColour), the other's \(secondColour), the monogram's \(monogram)")
             #expect(Self.near(menus.0, firstColour), "the account menu's picture centre was \(menus.0), the uploaded picture's \(firstColour)")
             #expect(Self.near(menus.1, firstColour), "the profile menu's picture centre was \(menus.1), the uploaded picture's \(firstColour)")
             #expect(
                 Self.closest(second, to: secondColour, not: [firstColour, monogram]),
-                "the tile's centre was \(second), the uploaded picture's \(secondColour), the other's \(firstColour), the monogram's \(monogram)")
+                "the tile's photo's centre was \(second), the uploaded picture's \(secondColour), the other's \(firstColour), the monogram's \(monogram)")
             #expect(!Self.near(firstColour, secondColour))
         }
     }
@@ -99,7 +108,7 @@ struct OwnPictureCapabilityTests {
             let content = window.shell.rail.ownAvatarContent
 
             // Assert
-            #expect(content == .defaultAvatar(userID: alice.userID.rawValue))
+            #expect(content == .defaultAvatar(userID: alice.userID))
             #expect(window.statistics.ownPhotosShown == 0)
         }
     }
@@ -186,6 +195,17 @@ struct OwnPictureCapabilityTests {
     /// The colour at the centre of the picture file `data`, decoded.
     static func centre(of data: Data) throws -> (Int, Int, Int) {
         try pixel(of: try #require(NSBitmapImageRep(data: data)))
+    }
+
+    /// The sRGB colour at the centre of the photo an avatar shows, converted from the image's own colour space; nil while
+    /// it shows the monogram. The rail's tile is judged by the picture it holds, not by its pixels read back through
+    /// `cacheDisplay`: those come back in the window's colour space untagged, so a decoded green (0, 205, 0) read as
+    /// Display P3's (105, 204, 74), nearer a grey monogram than the green, and the check waited for a photo already drawn.
+    static func centre(ofPhoto content: AvatarContent?) -> (Int, Int, Int)? {
+        guard case .photo(let image) = content else {
+            return nil
+        }
+        return try? pixel(of: NSBitmapImageRep(cgImage: image))
     }
 
     /// The colour at the centre of `view` as it draws itself.

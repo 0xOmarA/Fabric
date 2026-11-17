@@ -66,6 +66,11 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     /// Removes a secret's copies under keys other than the default: anyone holding one of those keys can no longer read it
     /// (EI 1.26 `secretAlsoEncryptedUnderOtherKeys`, after the user confirms).
     case removeOtherCopies(SecretName, [SecretStorageKeyId])
+    /// Shows again the recovery key this Mac made and keeps until the person confirms they saved it
+    /// (`IdentityOperations.keptRecoveryKey`).
+    case showKeptRecoveryKey
+    /// The person confirmed they saved this recovery key: this Mac forgets it, and the reminders stop.
+    case confirmRecoveryKeySaved(RecoveryKeyText)
 
     /// What the user loses when the action goes through; empty for actions that lose nothing.
     package var consequences: [SecurityConsequence] {
@@ -79,7 +84,7 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
         case .removeOtherCopies: [.otherKeysLoseAccess]
         case .disableBackup: [.newKeysNotBackedUp]
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .exportKeys, .importKeys,
-            .startVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault:
+            .startVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault, .showKeptRecoveryKey, .confirmRecoveryKeySaved:
             []
         }
     }
@@ -98,7 +103,7 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
             .seconds(120)
         case .enterRecovery: .seconds(60)
         case .exportKeys, .importKeys: .seconds(600)
-        case .startVerification, .withdrawVerification, .acknowledgeIdentityChange: .seconds(30)
+        case .startVerification, .withdrawVerification, .acknowledgeIdentityChange, .showKeptRecoveryKey, .confirmRecoveryKeySaved: .seconds(30)
         }
     }
 }
@@ -131,7 +136,7 @@ extension SecurityAction {
     package var accountAction: AccountAction {
         switch self {
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .enableBackup, .disableBackup, .resetBackup, .resetBackupLosingKeys, .storeHeldSecrets,
-            .reencryptUnderDefault, .removeOtherCopies:
+            .reencryptUnderDefault, .removeOtherCopies, .showKeptRecoveryKey, .confirmRecoveryKeySaved:
             .recoveryAndBackup
         case .bootstrapCrossSigning, .resetIdentity: .crossSigning
         case .exportKeys: .exportKeys

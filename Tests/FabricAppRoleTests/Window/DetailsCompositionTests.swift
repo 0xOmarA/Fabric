@@ -268,8 +268,8 @@ struct DetailsPersonPageTests {
     /// sheet;
     /// Verify Alice… on her page records a verification request to Alice. Both act on the page's person, not on a peer of
     /// the room, which a room does not have.
-    /// After the New Message draft closed, the window still counts the right card as open, so the first toggle only closes
-    /// it: a known issue the run shows by name until it is fixed.
+    /// After the New Message draft closed, the first View › Show Details opens the details while the conversation's facts
+    /// are read again (they were once cleared until the read ended, and the first press did nothing).
     @Test func personPageMessageAndVerifyActOnThePagesPerson() async throws {
         // Arrange
         let alice = DetailsCompositionTests.alice
@@ -280,14 +280,7 @@ struct DetailsPersonPageTests {
         let openPage = { (afterDraft: Bool) async throws -> ProfileBodyView in
             window.perform(.toggleInspector)
             _ = await bench.scene.rest()
-            if afterDraft {
-                withKnownIssue("Toggle Inspector needs a second press after the New Message draft closes: the window still counts the right card as open") {
-                    #expect(window.details.sheet != nil)
-                }
-            }
-            if window.details.sheet == nil {
-                window.perform(.toggleInspector)
-            }
+            #expect(window.details.sheet != nil || window.details.opening != nil, "after the draft: \(afterDraft)")
             await bench.scene.settle { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == alice } == true }
             let sheet = try #require(window.details.sheet)
             sheet.handle(.member(alice))
@@ -313,10 +306,10 @@ struct DetailsPersonPageTests {
         let pressed = verify?.accessibilityPerformPress()
         await bench.scene.settle(untilAsync: { (try? await bench.commands(of: VerificationCommand.self))?.isEmpty == false })
         let verified: [UserId] = try await bench.commands(of: VerificationCommand.self).compactMap { command in
-            guard case .start(.user(let user)) = command else {
-                return nil
+            switch command {
+            case .start(.user(let user)), .start(.userInChat(let user, _)): return user
+            case .start, .act: return nil
             }
-            return user
         }
         await bench.close()
 

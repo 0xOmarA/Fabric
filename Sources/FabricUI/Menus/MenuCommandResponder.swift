@@ -23,12 +23,12 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     /// The actions the shell answers until a surface package registers its own, Share My Screen… among them: it places
     /// a call through `AccountCalls`' screen-share entry point (the A105 repair).
     package static let answered: Set<FabricMenuAction> = [
-        .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .searchConversations, .findInConversation, .toggleListPane,
+        .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .openLink, .searchConversations, .findInConversation, .toggleListPane,
         .toggleDetails, .showSpace, .showMessagesScope, .showPeople,
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
         .toggleLowPriority, .startVideoCall, .startVoiceCall, .shareMyScreen, .nextConversation, .previousConversation,
         .nextUnreadConversation, .previousUnreadConversation, .jumpToLatest, .jumpToFirstUnread, .goBack, .goForward, .leaveConversation,
-        .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem, .showUnread, .toggleJoinsAndLeaves, .editLastMessage,
+        .showMainWindow, .showCallWindow, .answerCall, .declineCall, .showFabricHelp, .exportLogs, .reportProblem, .showUnread, .toggleJoinsAndLeaves, .editLastMessage,
         .copyConversationLink, .goToPinned, .goToFirstUnpinned, .verifyPerson, .forgetConversation, .jumpToDate,
         .showThreads, .showMentions,
     ]
@@ -41,6 +41,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .newGroupOrRoom: return .newRoom
         case .createSpace: return .createSpace
         case .browsePublicRooms: return .joinRoom
+        case .openLink: return .openLink
         case .searchConversations: return .search
         case .findInConversation: return .findInConversation
         case .showMessagesScope: return .home
@@ -76,6 +77,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .leaveConversation: return .leaveRoom
         case .showMainWindow: return .showMainWindow
         case .showCallWindow: return .showCallWindow
+        case .answerCall: return .answerCall
+        case .declineCall: return .declineCall
         case .showFabricHelp: return .help
         case .exportLogs: return .exportLogs
         case .reportProblem: return .reportProblem
@@ -131,6 +134,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func createSpace(_ sender: Any?) { run(.createSpace, sender) }
     /// File › Browse Public Rooms….
     @objc package func browsePublicRooms(_ sender: Any?) { run(.browsePublicRooms, sender) }
+    /// File › Open Link….
+    @objc package func openLink(_ sender: Any?) { run(.openLink, sender) }
     /// Edit › Find › Search.
     @objc package func searchConversations(_ sender: Any?) { run(.searchConversations, sender) }
     /// Edit › Find › Find in Conversation.
@@ -193,6 +198,10 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func showMainWindow(_ sender: Any?) { run(.showMainWindow, sender) }
     /// Window › Call Window.
     @objc package func showCallWindow(_ sender: Any?) { run(.showCallWindow, sender) }
+    /// Window › Answer Call.
+    @objc package func answerCall(_ sender: Any?) { run(.answerCall, sender) }
+    /// Window › Decline Call.
+    @objc package func declineCall(_ sender: Any?) { run(.declineCall, sender) }
     /// Help › Fabric Help.
     @objc package func showFabricHelp(_ sender: Any?) { run(.showFabricHelp, sender) }
     /// Help › Export Logs….

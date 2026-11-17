@@ -160,8 +160,9 @@ final class Exchange: TransportObserver, Sendable {
 
     /// Runs the first-byte and idle deadlines of the exchange's profile until it ends (ES 1.2.1, E10):
     /// before the first response byte the first-byte deadline counts from the start or the last sent byte,
-    /// after it the idle deadline counts from the last byte. A deadline that passes with no new activity
-    /// cancels the exchange, which then fails as a timeout.
+    /// after it the idle deadline counts from the last byte; neither passes the total bound from the start
+    /// (`ResponseBounds`). A deadline that passes with no new activity cancels the exchange, and the total bound
+    /// cancels it whatever arrived; it then fails as a timeout.
     func watchDeadlines() async {
         while true {
             let snapshot = activity
@@ -175,21 +176,24 @@ final class Exchange: TransportObserver, Sendable {
                 return
             }
             let now = activity
-            if case .running = now.progress, now.progressMarker == snapshot.progressMarker, clock.now >= deadline {
+            let pastTotal = clock.now >= now.startedAt.advanced(by: facts.bound.total)
+            if case .running = now.progress, now.progressMarker == snapshot.progressMarker || pastTotal, clock.now >= deadline {
                 cancel(.deadline)
                 return
             }
         }
     }
 
-    /// The instant the current deadline passes.
+    /// The instant the current deadline passes: the first-byte or idle deadline, never later than the total bound from
+    /// the start (`ResponseBounds`), so bytes trickled just inside the idle deadline cannot hold the exchange open.
     private func deadline(after activity: ExchangeActivity) -> ClockReading {
+        let total = activity.startedAt.advanced(by: facts.bound.total)
         switch activity.lastByteAt {
         case .some(let last):
-            return last.advanced(by: facts.profile.idleDeadline)
+            return min(last.advanced(by: facts.profile.idleDeadline), total)
         case .none:
             let anchor = max(activity.startedAt, activity.lastSentAt ?? activity.startedAt)
-            return anchor.advanced(by: facts.profile.firstByteDeadline)
+            return min(anchor.advanced(by: facts.profile.firstByteDeadline), total)
         }
     }
 
@@ -202,6 +206,11 @@ final class Exchange: TransportObserver, Sendable {
         }
     }
 
+    /// Whether Fabric decided to cancel the exchange.
+    var cancelling: Bool {
+        state.withLock { $0.cancellation != nil }
+    }
+
     /// Body bytes arrived.
     func transportReceived(byteCount: Int) {
         let now = clock.now
@@ -210,6 +219,9 @@ final class Exchange: TransportObserver, Sendable {
             state.lastByteAt = now
             state.receivedBytes += byteCount
             return state.receivedBytes
+        }
+        if total > facts.bound.bytes {
+            cancel(.tooLarge(limit: facts.bound.bytes))
         }
         board.recordReceived(total, trace: facts.trace, publication: .whenDue)
         facts.transfer.map { transfer in
@@ -264,9 +276,13 @@ final class Exchange: TransportObserver, Sendable {
         -> TransportOutcome
     {
         switch (completion, cancellation) {
+        case (.response, .tooLarge(let limit)), (.failed, .tooLarge(let limit)):
+            // The body passed its bound: whatever the transport did after the cancellation, the answer is dropped.
+            .transportError(.responseTooLarge(limit: limit), .started)
         case (.response(let response), _): .response(response)
         case (.failed(let code, let start), _): .transportError(code, start)
         case (.cancelled(let start), .deadline): .transportError(.timedOut, start)
+        case (.cancelled(let start), .tooLarge(let limit)): .transportError(.responseTooLarge(limit: limit), start)
         case (.cancelled, .epoch): .cancelledByFabric(.networkEpoch)
         case (.cancelled, .yield): .cancelledByFabric(.yield)
         case (.cancelled, .caller), (.cancelled, .none): .cancelledByFabric(.caller)

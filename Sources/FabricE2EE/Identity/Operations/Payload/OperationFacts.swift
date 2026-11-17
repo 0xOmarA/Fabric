@@ -39,6 +39,9 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
     /// The reads of EI 1.28 step 3 that did not show the identity just uploaded. Absent in a payload encoded before the
     /// field existed, which reads as no such read yet.
     var publication = PublicationReads()
+    /// The own master key the store held when step 3 first read the own keys, unpadded Base64, nil when it held none:
+    /// a later read showing it has not caught up with the upload. Absent in a payload encoded before the field existed.
+    var masterBefore: String?
 
     /// No facts yet.
     init() {}
@@ -67,6 +70,7 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
             return end
         }
         publication = try OperationJSON.optional(PublicationReads.self, json, "publication") ?? PublicationReads()
+        masterBefore = try OperationJSON.optional(String.self, json, "masterBefore")
     }
 
     /// Encodes the JSON form; the seen default is wrapped in an array so "not seen" and "seen: none" differ.
@@ -81,7 +85,7 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
             "planned": .array(planned.map { $0.jsonValue() }), "switchRounds": .number(JSONNumber(switchRounds)),
             "overwriteRounds": .number(JSONNumber(overwriteRounds)),
             "backup": backup.jsonValue(), "pendingEnd": pendingEnd.map { .number(JSONNumber($0.rawValue)) } ?? .null,
-            "publication": publication.jsonValue(),
+            "publication": publication.jsonValue(), "masterBefore": masterBefore.map { .string($0) } ?? .null,
         ]
     }
 }

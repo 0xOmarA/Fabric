@@ -27,11 +27,33 @@ extension MainWindowController {
             guard case .confirmed = answer else {
                 return
             }
-            self?.tasks.spawn {
-                do {
+            let ui = session.ui
+            self?.tasks.spawn { [weak self] in
+                await PressRecording.record(.deleteMessage, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.redact(event, in: timeline.room, reason: .none)
+                }
+            }
+        }
+    }
+
+    /// End Poll… on the poll `event` of `timeline`: after the alert "End this poll?" is confirmed, the end is queued on
+    /// the room's lane; the results are then final for everyone once it is placed (DESIGN C44, C68).
+    func endPoll(_ event: EventId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        let question = Confirmation(message: L10n.pollEndConfirmTitle(), detail: L10n.pollEndConfirmMessage(), confirmTitle: L10n.pollEndConfirmButton())
+        session.ui.confirm(question, on: window) { [weak self] answer in
+            guard case .confirmed = answer else {
+                return
+            }
+            session.ui.spawn { ui in
+                do {
+                    try await actions.endPoll(event, of: timeline.room, fallback: L10n.pollEndFallback())
                 } catch {
-                    Log.ui.error("a deletion could not be recorded: \(cases: error)")
+                    Log.ui.error("a poll's end could not be recorded: \(cases: error)")
+                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
                 }
             }
         }
@@ -50,12 +72,29 @@ extension MainWindowController {
             return
         }
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            await PressRecording.record(.tryAgain, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 try await actions.retryOutgoing(transaction, in: timeline.room)
-            } catch {
-                Log.ui.error("a retry could not be recorded: \(cases: error)")
             }
+        }
+    }
+
+    /// Try Again or Delete on a room act held for want of a connection (DESIGN 3.12.3), through the account's owner.
+    func heldAct(_ intent: IntentID, in timeline: TimelineKey, _ choice: HeldActChoice) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        tasks.spawn {
+            await actions.answerHeldAct(intent, choice)
+        }
+    }
+
+    /// Tells every timeline showing `timeline` that the Delete of `transaction` was refused.
+    func noteRefusedDelete(_ transaction: TransactionId, in timeline: TimelineKey) {
+        for controller in [messageTimeline, self.timeline, threadCard.timeline] where controller.model?.key == timeline {
+            controller.model?.noteRefusedDelete(transaction)
         }
     }
 
@@ -65,11 +104,15 @@ extension MainWindowController {
             return
         }
         let actions = session.actions
-        tasks.spawn {
-            do {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            let end = await PressRecording.record(.deleteUnsent, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 try await actions.discardOutgoing(transaction, in: timeline.room)
-            } catch {
-                Log.ui.error("an unsent message could not be dropped: \(cases: error)")
+            }
+            // A Delete the queue refuses (the message may already have been sent) says so on its row, which then offers no
+            // Delete (DESIGN 3.12.3).
+            if case .refused? = end {
+                self?.noteRefusedDelete(transaction, in: timeline)
             }
         }
     }
@@ -207,17 +250,31 @@ extension MainWindowController {
                 } else {
                     self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
                 }
-            case .invited(let room), .requestRefused(let room):
+            case .invited(let room):
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
+                if link.intent == .join, link.event == nil {
+                    // DESIGN 3.15.5: an invite opened by an `action=join` link asks 'Join "…"?' over it.
+                    self.askToJoin(room, named: link.room, of: session, via: link.via, event: nil, listedName: Self.listedName(of: room, in: session))
+                }
+            case .requestRefused(let room):
                 self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
             case .notJoined(let room, let via) where link.event == nil && self.mayPreview(in: session):
-                self.presentRoomPreview(.room(room), via: via, in: session)
+                self.presentRoomPreview(.room(room), via: via, in: session, intent: link.intent)
             case .notJoined(let room, let via):
-                self.askToJoin(room, of: session, via: via, event: link.event)
+                self.askToJoin(room, named: link.room, of: session, via: via, event: link.event)
             case .unresolved:
                 self.statistics.unresolvedLinks += 1
                 session.ui.inform(AppCopy.aliasUnknown, on: self.window)
             }
         }
+    }
+
+    /// The name the account's room list shows for `room` (an invite's name), when it has one of its own.
+    private static func listedName(of room: RoomId, in session: AccountSession) -> UserText? {
+        guard let item = session.listModel.content.items.first(where: { $0.id == room }), case .plain(let name) = item.title else {
+            return nil
+        }
+        return name
     }
 
     /// Opens the direct chat with `user` a `matrix:` URI asked for with `action=chat` (spec appendices, "Matrix URI
@@ -298,12 +355,22 @@ extension MainWindowController {
     /// shows it (around `event` when the link named one); a refused join is said, worded for the account's access, and
     /// a join the store could not record is said as the `/join` command says it. Each answer is counted
     /// (`MainWindowStatistics.linkJoinAnswers`) once the join it started ended.
-    private func askToJoin(_ room: RoomId, of session: AccountSession, via: [ServerName], event: EventId?) {
+    private func askToJoin(
+        _ room: RoomId, named target: FabricAPI.RoomOrAlias, of session: AccountSession, via: [ServerName], event: EventId?, listedName: UserText? = nil
+    ) {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
         let record: NavigationRecord = event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
-        let question = Confirmation(message: AppCopy.joinQuestion, detail: AppCopy.joinDetail, confirmTitle: AppCopy.joinConfirm)
+        // The question names the room as the link did (its alias, which names its server, else its ID) and never by the
+        // text the link showed, which the sender chose (the hostile-input audit's A7).
+        let address: String =
+            switch target {
+            case .alias(let alias): alias.rawValue
+            case .room(let id): id.rawValue
+            }
+        let question = Confirmation(
+            message: L10n.joinLinkTitle(room: listedName ?? UserText(address)), detail: joinDetail(lines: [AppCopy.joinDetail], of: session), confirmTitle: AppCopy.joinConfirm)
         let ui = session.ui
         ui.confirm(question, on: window) { [weak self, weak ui] answer in
             guard case .confirmed = answer else {
@@ -355,14 +422,19 @@ extension MainWindowController {
         }
     }
 
-    /// Puts a View Source window on screen through the account's scope and keeps it until its account leaves; once the
-    /// account left nothing opens.
+    /// Puts a View Source window on screen through the account's scope and keeps it until it closes or its account
+    /// leaves, whichever comes first: a closed window is let go at once, with the event's text; once the account left
+    /// nothing opens.
     private func presentSource(_ controller: SourceWindowController, in ui: AccountUIScope) {
         let shown = ui.open(controller, as: .sourceWindow) { [weak self, weak controller] in
             self?.sources.removeAll { $0 === controller }
         }
-        guard shown != nil else {
+        guard let shown else {
             return
+        }
+        controller.closed = { [weak self, weak controller, weak shown] in
+            shown?.end()
+            self?.sources.removeAll { $0 === controller }
         }
         sources.append(controller)
         statistics.sourcesShown += 1

@@ -88,6 +88,42 @@ struct FocusReceiptSystemTests {
         }
     }
 
+    /// A conversation's Send Read Receipts switch decides the type of the receipt the gate sends there, through the app's
+    /// own rule (`GateSubmission`, `ReceiptKindRule`; DESIGN.md 3.13.2): turned on in one room, the receipt is public
+    /// (`m.read`); turned off in the other, private (`m.read.private`), at the member's events and at the server. Before
+    /// 2026-11-16 the host's sink was a copy that read every conversation as never turned, so this could not be said.
+    @Test func aConversationsReceiptSwitchDecidesTheReceiptsType() async throws {
+        try await HostRig.with(named: "receipt-switch") { rig in
+            // Arrange
+            let catchUp = try await CatchUpRig.make(in: rig, role: .app)
+            let app = catchUp.owner
+            let account = catchUp.account.key
+            let rooms = try await catchUp.pairRooms(2)
+            let on = try await catchUp.bob.send(text: "switched-on", in: rooms[0])
+            let off = try await catchUp.bob.send(text: "switched-off", in: rooms[1])
+            try await catchUp.settlePresented()
+            for (room, send) in [(rooms[0], true), (rooms[1], false)] {
+                _ = try await app.command(
+                    "receiptSwitch", ["account": .string(account.rawValue), "room": .string(room.rawValue), "send": .bool(send)])
+            }
+            let requestsBefore = rig.server.exchanges.count
+
+            // Act
+            for (room, event) in [(rooms[0], on), (rooms[1], off)] {
+                try await app.showRoom(room, rows: [event], account: account)
+                try await rig.time.settle()
+                try await rig.time.advance(by: ReceiptGateDriver.receiptInterval)
+            }
+            let requests = RigRequests.markers(of: catchUp.account, in: Array(rig.server.exchanges.dropFirst(requestsBefore)))
+            let kinds = app.events(named: "receipt").map { try? $0.data.decode(String.self, at: "kind") }
+
+            // Assert
+            #expect(kinds == ["read", "readPrivate"])
+            #expect(requests.filter { $0.contains("/receipt/m.read/") }.count == 1)
+            #expect(requests.filter { $0.contains("/receipt/m.read.private/") }.count == 1)
+        }
+    }
+
     /// PN-S44: the app publishes facts once: the room at its live edge, input now, system idle growing with the clock. A
     /// message in the room is decided suppressed for focus and never added, and its row, published visible, is
     /// receipted once a second later by the gate's own timer with no further fact. Then nothing is published while the

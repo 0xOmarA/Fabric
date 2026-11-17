@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+internal import Synchronization
 
 /// What the repository talks to.
 package struct MediaDependencies: Sendable {
@@ -25,14 +26,18 @@ package struct MediaDependencies: Sendable {
     package let time: TimeSource
     /// The composition's census, where decryption counts its chunks and open files (backbone 6.4).
     package let census: ResourceCensus
+    /// The most one download may hold, the server's advertised upload limit as the stored facts say now.
+    package let downloadLimit: DownloadLimitSource
 
     /// The dependencies of one account's repository.
     package init(
         scope: RequestScope, homeserver: ServerName, generation: MediaEndpointGeneration, transfers: any TransferSender,
         cache: DiskMediaCache, decoded: DecodedImageCache, gate: DecodeGate, outgoing: any OutgoingMediaReader,
-        temporary: TemporaryPlaintextArea, time: TimeSource, census: ResourceCensus = .standalone()
+        temporary: TemporaryPlaintextArea, time: TimeSource, census: ResourceCensus = .standalone(),
+        downloadLimit: DownloadLimitSource = DownloadLimitSource(.unadvertised)
     ) {
         self.census = census
+        self.downloadLimit = downloadLimit
         self.scope = scope
         self.homeserver = homeserver
         self.generation = generation
@@ -43,6 +48,28 @@ package struct MediaDependencies: Sendable {
         self.outgoing = outgoing
         self.temporary = temporary
         self.time = time
+    }
+}
+
+/// The server's limit on one download as it stands now (hostile-input audit A11): the composition sets it from the
+/// stored server facts and again whenever they change; every download the repository starts takes the current one.
+package final class DownloadLimitSource: Sendable {
+    /// The current limit.
+    private let limit: Mutex<DownloadLimit>
+
+    /// A source starting at `limit`.
+    package init(_ limit: DownloadLimit) {
+        self.limit = Mutex(limit)
+    }
+
+    /// The limit now.
+    package var current: DownloadLimit {
+        limit.withLock { $0 }
+    }
+
+    /// Replaces the limit.
+    package func use(_ newLimit: DownloadLimit) {
+        limit.withLock { $0 = newLimit }
     }
 }
 

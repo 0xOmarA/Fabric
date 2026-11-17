@@ -2,6 +2,9 @@ package import AppKit
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricStore
+internal import FabricStrings
+internal import FabricSync
 package import FabricUI
 internal import os
 
@@ -27,15 +30,70 @@ extension MainWindowController {
         }
     }
 
-    /// A profile's Verify: asks the user to verify; the flow's sheet opens once the store holds the request.
-    func verify(_ user: UserId, in session: AccountSession) {
+    /// Verify on a person, from the member menu, the person page and Conversation › Verify, which all come here. With a
+    /// direct chat the account is joined to, the request goes there at once. With none, the request would create a chat
+    /// and invite `user`, which they see, so the person is asked first ("Verifying Bob starts a direct chat with them
+    /// and sends a verification request.", Start Chat and Verify or Cancel). A store that cannot be read creates
+    /// nothing and says so; a request that fails says why. The flow's sheet opens once the store holds the request.
+    func verify(_ user: UserId, name: String, in session: AccountSession) {
+        let readers = session.surface.readers
+        let me = session.surface.account.userId
+        let ui = session.ui
+        tasks.spawn { [weak self, weak session] in
+            let chat: DirectRoomLookup
+            do {
+                chat = try await readers.read { snapshot throws(StoreFailure) in
+                    try DirectRooms.existing(with: user, account: me, presence: .joined, in: snapshot)
+                }.value
+            } catch {
+                Log.ui.error("Verify could not read whether a direct chat exists: \(cases: error)")
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                return
+            }
+            switch chat {
+            case .existing(let room):
+                // The request goes into this chat or nowhere: a chat that went before the request is recorded never
+                // leads to a new one the person did not agree to.
+                if let session {
+                    self?.requestVerification(.userInChat(user, room), of: user, name: name, in: session)
+                }
+            case .none:
+                let question = Confirmation(
+                    message: L10n.verifyStartsChatQuestion(person: UserText(name)), detail: L10n.verifyStartsChatDetail(),
+                    confirmTitle: L10n.verifyStartsChatConfirm())
+                ui.confirm(question, on: self?.window) { [weak self, weak session] answer in
+                    guard case .confirmed = answer, let session else {
+                        return
+                    }
+                    self?.requestVerification(.user(user), of: user, name: name, in: session)
+                }
+            }
+        }
+    }
+
+    /// Asks `user` to verify through `target` and says why when the request could not be made. A request for the chat
+    /// the person saw that finds it gone says the chat changed, so Verify is chosen again and asks if it must.
+    private func requestVerification(_ target: VerificationTarget, of user: UserId, name: String, in session: AccountSession) {
         let verifications = session.verifications
-        tasks.spawn {
-            switch await verifications.request(.user(user)) {
-            case .started: break
-            case .failed(let failure): Log.ui.error("a verification request could not be recorded: \(cases: failure)")
-            case .stoppedWaiting: Log.ui.notice("a verification request was recorded, but its flow was not waited for")
-            case .refused(let failure): Log.ui.notice("a verification request was refused: \(cases: failure)")
+        let ui = session.ui
+        tasks.spawn { [weak self] in
+            switch await verifications.request(target) {
+            case .started:
+                break
+            case .stoppedWaiting:
+                Log.ui.notice("a verification request was recorded, but its flow was not waited for")
+            case .failed(.storage):
+                Log.ui.error("a verification request could not be recorded")
+                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+            case .failed(.internalFault):
+                Log.ui.error("a verification request failed inside Fabric")
+                ui.inform(L10n.verifyRequestFailed(person: UserText(name)), on: self?.window)
+            case .refused(.inRoomUnavailable) where target != .user(user):
+                Log.ui.notice("a verification request found the direct chat it was asked for gone; nothing was created")
+                ui.inform(L10n.verifyChatChanged(person: UserText(name)), on: self?.window)
+            case .refused(let failure):
+                Log.ui.notice("a verification request was refused: \(cases: failure)")
+                ui.inform(VerificationCopy.refusal(failure), on: self?.window)
             }
         }
     }

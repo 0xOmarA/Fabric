@@ -46,6 +46,9 @@ nonisolated package enum TimelineRowMetrics {
     package static let fileNameHeight: CGFloat = 18
     /// Space above media.
     package static let mediaAbove: CGFloat = 4
+    /// Space between an unreadable message's line and the line under the newest message from before this Mac
+    /// (`TimelineRowContext.historyKeys`), which is one body line tall.
+    package static let historyKeysAbove: CGFloat = 4
     /// Space above a failed message's line.
     package static let failureAbove: CGFloat = 4
     /// A failed message's line.
@@ -99,7 +102,8 @@ nonisolated package enum TimelineRowMetrics {
         case .media(let media): .media(MediaReservation.box(for: media.media.info?.size ?? .absent))
         // A location whose `geo_uri` reads as a position is a card like a file's; any other shows its description alone.
         case .location(let location) where LocationCard(location) != nil: .file
-        case .location, .poll, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
+        case .poll: .poll
+        case .location, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
         case .gap: .gap
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
@@ -133,17 +137,22 @@ nonisolated package enum TimelineRowMetrics {
     /// The largest box media take in a row (DESIGN C42): images and video fit inside 360 x 360 pt.
     package static let mediaBox: CGFloat = 360
 
-    /// The size `box` takes in a row: scaled down to fit inside the 360 pt square, keeping its aspect; never scaled up.
-    package static func fitted(_ box: DisplayBox) -> CGSize {
-        let scale = min(1, mediaBox / CGFloat(max(box.width, box.height, 1)))
-        return CGSize(width: (CGFloat(box.width) * scale).rounded(), height: (CGFloat(box.height) * scale).rounded())
+    /// The size `box` takes in a row whose text column is `textWidth` wide: scaled down to fit inside the 360 pt square and
+    /// inside the column, keeping its aspect; never scaled up. A thread card or a narrow window narrows the column, and the
+    /// picture follows it, as Slack's does, instead of running past the card's edge.
+    package static func fitted(_ box: DisplayBox, textWidth: CGFloat) -> CGSize {
+        let width = CGFloat(max(box.width, 1))
+        let height = CGFloat(max(box.height, 1))
+        let widest = max(min(mediaBox, textWidth.rounded(.down)), 1)
+        let scale = min(1, mediaBox / max(width, height), widest / width)
+        return CGSize(width: min(max((width * scale).rounded(), 1), widest), height: max((height * scale).rounded(), 1))
     }
 
-    /// The frame an echo's media reserves (DESIGN C42): a picture's box fitted to 360 pt, as its placed row will draw it,
-    /// or a file's 360 x 60 pt chip, within the text column.
+    /// The frame an echo's media reserves (DESIGN C42): a picture's box fitted to 360 pt and to the text column, as its
+    /// placed row will draw it, or a file's 360 x 60 pt chip, within the text column.
     package static func echoMediaSize(of media: EchoMedia, textWidth: CGFloat) -> CGSize {
         switch media {
-        case .visual(let size): fitted(MediaReservation.box(for: size))
+        case .visual(let size): fitted(MediaReservation.box(for: size), textWidth: textWidth)
         case .file: CGSize(width: min(fileCardWidth, textWidth), height: fileCardHeight)
         }
     }
@@ -173,10 +182,11 @@ nonisolated package enum TimelineRowMetrics {
 
 
     /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column of `textWidth`
-    /// (the reaction pills wrap at it); a message's link preview cards add `previews` under its text.
+    /// (the reaction pills wrap at it); a message's link preview cards add `previews` under its text, and the newest
+    /// unreadable message from before this Mac the line under it (`historyKeysLine`).
     package static func height(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
-        previews: CGFloat = 0
+        previews: CGFloat = 0, historyKeysLine: Bool = false
     ) -> CGFloat {
         switch kind(of: item) {
         case .message:
@@ -191,13 +201,18 @@ nonisolated package enum TimelineRowMetrics {
             let text: CGFloat = media == .file ? 0 : CGFloat(textHeight)
             return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, textWidth: textWidth)
         case .notice:
-            return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
+            return eventHeight(of: item, body: noticeHeight + (historyKeysLine ? historyKeysAbove + noticeHeight : 0), textWidth: textWidth)
         case .roomChange:
             return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
         case .media(let box):
-            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height, textWidth: textWidth)
+            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height, textWidth: textWidth)
         case .file:
             return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
+        case .poll:
+            guard case .poll(let poll) = item.content else {
+                return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
+            }
+            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth), textWidth: textWidth)
         case .compact:
             if case .call(let call) = item.content, isCallStart(call) {
                 // A call's start is Slack's call row: its 36 pt tile from the avatar's top, as a run's first row.
@@ -236,6 +251,9 @@ nonisolated package enum TimelineRowMetrics {
         guard case .outgoing(let echo) = item.content else {
             return false
         }
+        if case .tooLate = echo.deleteRefused {
+            return true
+        }
         return SendingState(echo).isFailure
     }
 
@@ -253,11 +271,12 @@ nonisolated package enum TimelineRowMetrics {
         return height
     }
 
-    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's sentence sits
-    /// on the name row's line beside its tile, every other system row's in its 36 pt band.
+    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt
+    /// tile, beside whose middle its sentence sits (Slack's tombstone puts "1 reply" below the tile, `messages/020`), every
+    /// other system row's under its 36 pt band.
     package static func compactBodyBottom(of item: TimelineItem) -> CGFloat {
         if case .redacted = item.content {
-            return runTop + headerHeight
+            return avatarTop + avatarSide
         }
         return compactHeight
     }
@@ -282,8 +301,11 @@ nonisolated package enum TimelineRowKind: Hashable {
     case media(DisplayBox)
     /// A file, an audio clip or a location, drawn as a card.
     case file
-    /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location or a poll.
+    /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location without a
+    /// position this app reads.
     case notice
+    /// A poll's card (DESIGN C44).
+    case poll
     /// A room change, as Slack draws one (`messages/029`, `033`, `034`): the actor's avatar, name and time, and the
     /// change in grey at the body's size, wrapping as a message's text does.
     case roomChange
@@ -302,10 +324,13 @@ nonisolated package enum TimelineRowKind: Hashable {
     package var reuseIdentifier: NSUserInterfaceItemIdentifier {
         switch self {
         case .message: NSUserInterfaceItemIdentifier("timeline.message")
-        case .echo: NSUserInterfaceItemIdentifier("timeline.echo")
+        // A message on its way and the message sent are one row (DC 12.6): one cell, so the row keeps its view when the
+        // server's event takes the echo's place (owner 2026-11-17: the view made again drew an empty body for a frame).
+        case .echo: NSUserInterfaceItemIdentifier("timeline.message")
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
         case .file: NSUserInterfaceItemIdentifier("timeline.file")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")
+        case .poll: NSUserInterfaceItemIdentifier("timeline.poll")
         case .roomChange: NSUserInterfaceItemIdentifier("timeline.roomChange")
         case .compact: NSUserInterfaceItemIdentifier("timeline.compact")
         case .intro: NSUserInterfaceItemIdentifier("timeline.intro")

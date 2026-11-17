@@ -13,7 +13,7 @@ import Foundation
 /// the search suite's fixed ones (test targets share no support code).
 ///
 /// ```swift
-/// try await SearchTableSurgery.corruptFirstLeaf(of: .peopleTrigram, account: account.key, in: scene)
+/// try await SearchTableSurgery.corruptFirstLeaf(of: .peopleWord, account: account.key, in: scene)
 /// ```
 enum SearchTableSurgery {
     /// Checkpoints the WAL of `account`'s store into its file, then inverts the header bytes of `table`'s first leaf;
@@ -45,11 +45,13 @@ enum SearchTableSurgery {
     }
 }
 
-/// The FTS5 tables the surgery damages: the one people search reads for queries of three or more characters, and the
-/// message index.
+/// The FTS5 tables the surgery damages: the two people search reads (the word table for any query of an alphabet, the
+/// trigram table for three or more characters of a script without spaces, DC 14.6), and the message index.
 enum SearchTable: Sendable, Equatable {
     /// `people_tri`.
     case peopleTrigram
+    /// `people_word`.
+    case peopleWord
     /// `search_fts`.
     case messages
 }
@@ -100,6 +102,7 @@ private enum FirstLeafQuery: StoreQuery {
     var sql: StaticString {
         switch self {
         case .of(.peopleTrigram): "SELECT block FROM people_tri_data WHERE id >= 137438953472 ORDER BY id LIMIT 1"
+        case .of(.peopleWord): "SELECT block FROM people_word_data WHERE id >= 137438953472 ORDER BY id LIMIT 1"
         case .of(.messages): "SELECT block FROM search_fts_data WHERE id >= 137438953472 ORDER BY id LIMIT 1"
         }
     }
@@ -119,6 +122,7 @@ private enum LeafRootPageQuery: StoreQuery {
     var sql: StaticString {
         switch self {
         case .of(.peopleTrigram): "SELECT rootpage FROM sqlite_schema WHERE name = 'people_tri_data'"
+        case .of(.peopleWord): "SELECT rootpage FROM sqlite_schema WHERE name = 'people_word_data'"
         case .of(.messages): "SELECT rootpage FROM sqlite_schema WHERE name = 'search_fts_data'"
         }
     }

@@ -52,6 +52,7 @@ package enum AppRole {
         } catch {
             SuiteIsolation.refuse(error)
         }
+        options.autoFill.apply(to: .standard)
         let application = FabricApplication.shared
         _ = application.setActivationPolicy(.accessory)
         let recording = recording(of: options)
@@ -331,6 +332,10 @@ enum AppMain {
     /// first. Only the person's answer to a question is waited for without a bound.
     @MainActor
     private static func terminate(_ request: TerminationRequest, composition: AppComposition, application: QuitReply) async {
+        guard await composition.keepDraftsBeforeQuit(request) else {
+            application.reply(toApplicationShouldTerminate: false)
+            return
+        }
         guard case .quit = await composition.confirmQuit(request) else {
             application.reply(toApplicationShouldTerminate: false)
             return

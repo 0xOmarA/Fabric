@@ -162,7 +162,7 @@ extension DesignCorpus {
         let key = session.surface.key
         _ = try await rawSend(as: bot, in: room, type: "m.room.message", content: ["msgtype": "m.notice", "body": "Disk check started."])
         try await scene.settle("the storage problem on the board", untilAsync: { await board.accountProblem(of: key) == .storageUnavailable(.full) })
-        await scene.advance(by: DeliveryNoticeHold.settle)
+        await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
         try await scene.settle("the storage banner") { health.selection == full }
         return try mainWindowEntry(selection: .storageBanner, drawn: .banner) {
             storage.releaseFull()

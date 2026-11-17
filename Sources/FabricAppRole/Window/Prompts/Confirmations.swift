@@ -42,6 +42,9 @@ package protocol WindowPrompting: AnyObject {
     /// `answer` once.
     @discardableResult
     func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt
+    /// Asks on `window` for a link to open (File › Open Link…) and calls `answer` once.
+    @discardableResult
+    func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt
     /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) and calls `answer` once with
     /// the one chosen.
     @discardableResult
@@ -177,6 +180,13 @@ extension WindowPrompting {
         return .gone
     }
 
+    /// Opens no link (askers that draw no field).
+    @discardableResult
+    package func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
     /// Chooses no day (askers that draw no calendar).
     @discardableResult
     package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
@@ -225,14 +235,20 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     package let destructive: Bool
     /// Which button Return presses: Cancel for a question whose safe answer is no.
     package let defaultButton: PromptDefaultButton
+    /// The line under the question's field, when it asks with one; empty for none.
+    package let fieldLine: String
 
     /// A question from its texts.
-    package init(message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm) {
+    package init(
+        message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
+        fieldLine: String = ""
+    ) {
         self.message = message
         self.detail = detail
         self.confirmTitle = confirmTitle
         self.destructive = destructive
         self.defaultButton = defaultButton
+        self.fieldLine = fieldLine
     }
 }
 
@@ -345,7 +361,7 @@ package final class SheetPrompts: WindowPrompting {
     static func words(of question: Confirmation) -> PromptQuestion {
         PromptQuestion(
             title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: AppCopy.cancel, destructive: question.destructive,
-            defaultButton: question.defaultButton)
+            defaultButton: question.defaultButton, fieldLine: question.fieldLine)
     }
 
     /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought

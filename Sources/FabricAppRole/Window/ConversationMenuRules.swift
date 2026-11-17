@@ -100,7 +100,8 @@ package struct ConversationMenuRules {
         case .leaveConversation:
             return isHeld ? .absent : .shown
         case .forgetConversation:
-            guard isHeld, facts.capabilities.availability(of: .forget) == .offered else {
+            // 3.4.6: a server that forgets with the leave, kick or ban leaves nothing to forget.
+            guard isHeld, facts.capabilities.availability(of: .forget) == .offered, !facts.capabilities.policy.forgetsOnLeave else {
                 return .absent
             }
             return presence(action) == .shown && facts.registered(action) ? .shown : .absent
@@ -151,14 +152,18 @@ package struct ConversationMenuRules {
         }
         if case .inThisConversation(let state) = facts.calls {
             switch state {
-            case .ringingForUser(let mayAnswer):
-                guard case .mayAnswer = mayAnswer else {
+            case .ringingForUser(let response):
+                // Join is the ring's answer as `RingResponse` offers it, the rule the ring mirror and Window › Answer Call
+                // read: disabled offline, and absent where the room refuses the answer or the account cannot send.
+                switch response.answer {
+                case .enabled: return .join(JoinItem(purpose: .answer, enablement: .enabled))
+                case .disabled: return .join(JoinItem(purpose: .answer, enablement: .disabled))
+                case .absent:
                     guard facts.capabilities.availability(of: .placeCall) == .offered, case .placeable = joined.placing else {
                         return .hidden
                     }
                     return .menu(.disabled)
                 }
-                return .join(JoinItem(purpose: .answer, enablement: facts.connection == .online ? .enabled : .disabled))
             case .underWay:
                 return .join(JoinItem(purpose: .showCall, enablement: .enabled, video: facts.callHasVideo))
             }
@@ -373,18 +378,10 @@ nonisolated package enum AccountCallActivity: Sendable, Equatable {
 
 /// A call of the shown conversation.
 nonisolated package enum ShownCallState: Sendable, Equatable {
-    /// It rings for the user; Join answers it where the room lets the user send `m.call.answer`.
-    case ringingForUser(CallAnswering)
+    /// It rings for the user; Join answers it as the ring's `RingResponse` offers.
+    case ringingForUser(RingResponse)
     /// It rings for the peer, connects or is live.
     case underWay
-}
-
-/// Whether the user may answer a ringing call (3.25's answering fact).
-nonisolated package enum CallAnswering: Sendable, Equatable {
-    /// The room lets the user send `m.call.answer`.
-    case mayAnswer
-    /// It does not.
-    case mayNotAnswer
 }
 
 /// Whether the account is online.

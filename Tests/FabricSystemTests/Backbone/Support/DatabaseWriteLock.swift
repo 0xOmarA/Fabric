@@ -18,18 +18,9 @@ enum DatabaseWriteLock {
         return probe.terminationStatus != 0
     }
 
-    /// The single-column rows `query` selects from the database at `file`, read by the system's `sqlite3` opened read-only,
-    /// as text.
+    /// The single-column rows `query` selects from the database at `file`, read by the system's `sqlite3` opened read-only
+    /// (`StoreToolRead`), as text; a read the tool could not make throws rather than reading as no rows.
     static func values(of query: String, in file: URL) throws -> [String] {
-        let probe = Process()
-        probe.executableURL = URL(filePath: "/usr/bin/sqlite3")
-        probe.arguments = ["-readonly", "-cmd", ".timeout 5000", file.path(percentEncoded: false), "\(query);"]
-        let pipe = Pipe()
-        probe.standardOutput = pipe
-        probe.standardError = FileHandle.nullDevice
-        try probe.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        probe.waitUntilExit()
-        return String(decoding: data, as: UTF8.self).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        try StoreToolRead.values(of: query, in: file.path(percentEncoded: false))
     }
 }

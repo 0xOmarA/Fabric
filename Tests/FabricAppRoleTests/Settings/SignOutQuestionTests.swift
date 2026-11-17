@@ -83,4 +83,26 @@ struct SignOutQuestionTests {
         #expect(UnsentSends.counted(2).exceeds(.counted(1)) && !UnsentSends.counted(1).exceeds(.counted(2)))
         #expect(UnsentSends.unreadable.exceeds(.counted(0)) && !UnsentSends.counted(9).exceeds(.unreadable))
     }
+
+    /// Sign Out of All Devices? warns about message keys when this Mac holds keys no trusted backup has, and also when the
+    /// backup's state could not be read: not knowing is not "safe" (Y-38). Only keys known to be backed up, or none, give
+    /// no warning. Sign Out… says the same sentence when it could not read the state.
+    @Test func signOutOfAllDevicesWarnsWhenTheBackupCouldNotBeRead() {
+        // Arrange
+        let unread = "Fabric couldn't check whether your message keys are backed up. If they are not, you will lose access to your encrypted messages."
+
+        // Act
+        let unknown = AppCopy.signOutEverywhereKeys(nil)
+        let atRisk = AppCopy.signOutEverywhereKeys(SignOutRisk(keysAtRisk: 2, trustedBackup: false))
+        let safe = AppCopy.signOutEverywhereKeys(SignOutRisk(keysAtRisk: 0, trustedBackup: true))
+        let none = AppCopy.signOutEverywhereKeys(SignOutRisk(keysAtRisk: 0, trustedBackup: false))
+        let plain = AppCopy.signOutQuestion("@ada:example.org", risk: nil)
+
+        // Assert
+        #expect(unknown == unread)
+        #expect(atRisk?.contains("2 message keys on this Mac aren't backed up") == true)
+        #expect(safe == nil)
+        #expect(none == nil)
+        #expect(plain.detail.hasSuffix(unread))
+    }
 }

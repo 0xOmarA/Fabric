@@ -46,9 +46,14 @@ struct PartialDownload: Sendable {
     /// any) and where it started. Bytes are kept only when a later request can continue them provably: the
     /// head offered ranges with a strong validator, or a continuation's 206 extended the same representation.
     func settle(after head: ResponseHead?, start: ResumePoint, failure: NetworkFailure) {
-        if case .rejected = failure {
+        switch failure {
+        case .rejected, .protocolViolation(.tooLarge):
+            // A refused request, or an answer longer than any file the server holds (`ResponseBounds`): nothing of it
+            // is worth continuing.
             discard()
             return
+        default:
+            break
         }
         guard let head, (200..<300).contains(head.status) else {
             /* No 2xx head means nothing new was written: a continuation keeps what it had, a whole-body request

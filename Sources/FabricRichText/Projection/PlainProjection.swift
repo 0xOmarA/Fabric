@@ -23,11 +23,12 @@ package enum PlainProjection {
     /// The most grapheme clusters a preview holds.
     package static let previewLimit = 200
 
-    /// The text of `document` for `purpose`, naming pills through `names`.
+    /// The text of `document` for `purpose`, naming pills through `names`, every formula read as `maths` says (its
+    /// LaTeX source unless the caller knows which formulas are drawn).
     package static func text(
-        of document: RichDocument, for purpose: ProjectionPurpose, names: some MentionNameLookup
+        of document: RichDocument, for purpose: ProjectionPurpose, names: some MentionNameLookup, maths: ProjectedMaths = .source
     ) -> UserText {
-        let renderer = LineRenderer(purpose: purpose, names: names)
+        let renderer = LineRenderer(purpose: purpose, names: names, maths: maths)
         let lines = renderer.lines(of: document.blocks)
         let text: String =
             switch purpose {
@@ -69,6 +70,8 @@ private struct LineRenderer<Names: MentionNameLookup> {
     let purpose: ProjectionPurpose
     /// The name lookup.
     let names: Names
+    /// How formulas read.
+    let maths: ProjectedMaths
 
     /// The lines of `blocks`; export separates blocks with a blank line.
     func lines(of blocks: [RichBlock]) -> [String] {
@@ -112,8 +115,14 @@ private struct LineRenderer<Names: MentionNameLookup> {
             return split(text(of: summary)) + lines(of: body)
         case .rule:
             return purpose.writesStructure ? ["---"] : []
-        case .maths(let source, _):
-            return split(source.revealForDisplay())
+        case .maths(let source, let fallback):
+            guard case .asDrawn(let typesetter) = maths, !typesetter.typesets(source) else {
+                return split(source.revealForDisplay())
+            }
+            return switch MathsDisplay.of(source: source, fallback: fallback) {
+            case .fallback(let blocks): lines(of: blocks)
+            case .source(let text): split(text.revealForDisplay())
+            }
         }
     }
 
@@ -172,8 +181,14 @@ private struct LineRenderer<Names: MentionNameLookup> {
             }
         case .inlineImage(_, let alt, _):
             return alt.revealForDisplay()
-        case .maths(let source, _):
-            return source.revealForDisplay()
+        case .maths(let source, let fallback):
+            guard case .asDrawn(let typesetter) = maths, !typesetter.typesets(source) else {
+                return source.revealForDisplay()
+            }
+            return switch MathsDisplay.of(source: source, fallback: fallback) {
+            case .fallback(let inlines): text(of: inlines)
+            case .source(let text): text.revealForDisplay()
+            }
         case .lineBreak:
             return "\n"
         }

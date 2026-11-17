@@ -158,7 +158,7 @@ package enum RoomStateWriter {
                 MemberUpsert.upsert,
                 Parameters(
                     context.nid, userNid, user.rawValue, Membership(content.membership), name, content.avatarUrl?.rawValue,
-                    name.map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }),
+                    name.flatMap(MemberNameInput.usable).flatMap(MemberNameKey.of)?.text),
                 effect: effect)
             after = .present(Membership(content.membership))
         } else {

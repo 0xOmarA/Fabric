@@ -225,6 +225,34 @@ struct FirstClickReachesOthersTests {
         #expect(localEnded == [.alertFirstButtonReturn])
     }
 
+    /// Room Settings' Turn On Encryption and Stop Allowing Guests questions, the app's own prompts, confirm on the second
+    /// click only; their Cancel takes the first.
+    @Test func turnOnEncryptionAndStopAllowingGuestsConfirmOnlyOnTheSecondClick() throws {
+        // Arrange
+        let prompts = [RoomSettingsTabController.encryptionPrompt(name: "Plans"), RoomSettingsTabController.guestsOffPrompt()]
+        var ended: [[NSApplication.ModalResponse]] = [[], []]
+        for (index, prompt) in prompts.enumerated() {
+            prompt.onEnd = { ended[index].append($0) }
+        }
+        let windows = prompts.map { InactiveWindowClick.window($0) }
+        let confirms = try prompts.map { try #require($0.confirmButton) }
+        let cancels = try prompts.map { try #require($0.cancelButton) }
+
+        // Act
+        let firsts = confirms.map { InactiveWindowClick.first($0.title, on: $0) }
+        let afterFirst = ended
+        let cancelFirsts = cancels.map { InactiveWindowClick.wouldTake("Cancel", on: $0) }
+        let seconds = confirms.map { InactiveWindowClick.second($0.title, on: $0) }
+        windows.forEach { $0.close() }
+
+        // Assert
+        #expect(firsts.filter { !$0.refused }.isEmpty, "\(firsts)")
+        #expect(afterFirst == [[], []])
+        #expect(cancelFirsts.filter { !$0.acted }.isEmpty, "\(cancelFirsts)")
+        #expect(seconds.filter { !$0.acted }.isEmpty, "\(seconds)")
+        #expect(ended == [[.alertFirstButtonReturn], [.alertFirstButtonReturn]])
+    }
+
     // MARK: A2, a failed message's inline fix
 
     /// A row laid out in a window, never shown.
@@ -277,11 +305,38 @@ struct FirstClickReachesOthersTests {
         #expect(held.performed == [.reviewDevices])
     }
 
+    /// Row A17's way to Try Again, in the row's own window: the failure line's accessibility frame is where the row
+    /// draws the line, so a click probed across it at its middle, as the row probes it, meets the inline Try Again (the
+    /// fix button). The frame was once handed over in the flipped row's space and read from its bottom, over the
+    /// message's words, where no probe met Try Again.
+    @Test func theFailureLinesFrameIsWhereTryAgainIsDrawn() throws {
+        // Arrange
+        let view = TranscriptSendingTests.rowView(showing: try TranscriptSendingTests.echo("refused", phase: .failed(.noAnswer)))
+        let window = Self.rowWindow(view)
+        let line = try #require(view.failureLineElement)
+        let tryAgain = try #require(view.inlineFixButton)
+
+        // Act
+        let frame = window.convertFromScreen(line.accessibilityFrame())
+        let fix = tryAgain.convert(tryAgain.bounds, to: nil)
+        let met = stride(from: frame.minX + 4, to: frame.maxX, by: 6).compactMap { x -> String? in
+            guard case .view(let hit) = view.windowHit(at: CGPoint(x: x, y: frame.midY)) else {
+                return nil
+            }
+            return String(describing: type(of: hit))
+        }
+        window.close()
+
+        // Assert
+        #expect(frame.contains(CGPoint(x: fix.midX, y: fix.midY)), "line \(frame), Try Again \(fix)")
+        #expect(met.contains("RowFixButton"), "\(met)")
+    }
+
     /// The rule reads the act: every act that sends refuses the first click, and only the acts that open or show
     /// something, or touch only what never left this Mac, take it; an act added later refuses until it is decided.
     @Test func theFixesRuleReadsTheAct() {
         // Arrange
-        let taking: Set<TimelineRowAction> = [.learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings]
+        let taking: Set<TimelineRowAction> = [.learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable]
 
         // Act
         let answers = Dictionary(uniqueKeysWithValues: TimelineRowAction.allCases.map { ($0, $0.takesFirstClick) })
@@ -355,6 +410,32 @@ struct FirstClickReachesOthersTests {
         #expect(pressed == [.emoji("👍"), .addReaction, .replyInThread, .more])
     }
 
+    /// A poll's answer in a row of a window that is not key votes on the second click only: the first meets the answer's
+    /// button and only brings the window forward, and nothing is voted.
+    @Test func aPollAnswerVotesOnlyOnTheSecondClick() throws {
+        // Arrange
+        let item = try PollCardTests.poll(tally: PollCardTests.tally([0, 0, 0]))
+        let handler = PollRowHandler()
+        let row = PollCardTests.row(item, room: try PollCardTests.room(), handler: handler)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: PollCardTests.width, height: row.bounds.height), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(row)
+        row.layoutSubtreeIfNeeded()
+        let answer = try #require(row.pollOptionButtons.first { $0.answer == "wed" })
+
+        // Act
+        let first = InactiveWindowClick.first("Wednesday", on: answer)
+        let afterFirst = handler.interactions
+        let second = InactiveWindowClick.second("Wednesday", on: answer)
+        window.close()
+
+        // Assert
+        #expect(first.refused, "\(first)")
+        #expect(afterFirst.isEmpty)
+        #expect(second.acted, "\(second)")
+        #expect(handler.interactions == [.vote(["wed"])])
+    }
+
     // MARK: Details rows
 
     /// A details row laid out 512 pt wide in a window, with the commands it sent.
@@ -397,24 +478,56 @@ struct FirstClickReachesOthersTests {
 
     // MARK: A3, the call window
 
-    /// A call window over `facts`, with what it asked the call for.
-    private static func callWindow(_ facts: CallFacts, callBack: Bool = false) -> (CallWindowController, RecordingActions) {
+    /// A call window over `facts`, with what it asked the call for and the menus it showed.
+    private static func callWindow(_ facts: CallFacts, callBack: Bool = false) -> (CallWindowController, RecordingActions, RecordingMenus) {
         let actions = RecordingActions()
+        let menus = RecordingMenus()
         let controller = CallViewController(
             content: CallWindowContent(facts, callBack: callBack), actions: actions, surfaces: QuietSurfaces(),
-            deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: RecordingMenus(), labels: UserIdLabels(),
+            deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: menus, labels: UserIdLabels(),
             showConversation: { _ in })
         let window = CallWindowController(room: facts.room, callViewController: controller) { _ in }
         window.window?.contentView?.layoutSubtreeIfNeeded()
-        return (window, actions)
+        return (window, actions, menus)
     }
 
-    /// The ended window's Call Back rings the other person on the second click only; its Close takes the first. In a live
-    /// call Mute, Camera, Share Screen, More and Leave take the first click (the lead's exception).
+    /// One turn of the main queue.
+    nonisolated private static func turn() async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { done.resume() } }
+    }
+
+    /// The next `count` requests `actions` hears, or what arrived when none came for 500 main-queue turns: a press that
+    /// asked nothing ends the wait by that bound, never by the clock.
+    private static func requests(from actions: RecordingActions, count: Int) async -> [RecordedAction] {
+        await withTaskGroup(of: [RecordedAction]?.self) { group in
+            group.addTask { await actions.next(count) }
+            group.addTask {
+                for _ in 0..<500 {
+                    await Self.turn()
+                }
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first ?? []
+        }
+    }
+
+    /// Whether `menus` showed a menu within 500 main-queue turns.
+    private static func showedMenu(_ menus: RecordingMenus) async -> Bool {
+        for _ in 0..<500 where menus.shown.isEmpty {
+            await Self.turn()
+        }
+        return !menus.shown.isEmpty
+    }
+
+    /// The ended window's Call Back rings the other person on the second click only; its Close closes the window on
+    /// the first. In a live call the first click on Mute, Camera, Share Screen, More and Leave acts (the lead's
+    /// exception): each asks the call for its change, More opens its menu.
     @Test func callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst() async throws {
         // Arrange
         let facts = CallFacts.test(.ended(.remoteHangup(.leftRoom)), media: .voice)
-        let (ended, actions) = Self.callWindow(facts, callBack: true)
+        let (ended, actions, _) = Self.callWindow(facts, callBack: true)
         let callBack = try #require(ended.callViewController.button(for: .callBack))
         let close = try #require(ended.callViewController.button(for: .close))
         var pressed: [CallControl] = []
@@ -423,8 +536,15 @@ struct FirstClickReachesOthersTests {
             pressed.append(control)
             forward(control)
         }
+        var closed = 0
+        let closeWindow = ended.callViewController.closeWindow
+        ended.callViewController.closeWindow = {
+            closed += 1
+            closeWindow()
+        }
         let streams = CallMediaFacts(negotiated: CallWindowLookTests.offered, sharing: false, cameraTrack: false)
-        let (live, _) = Self.callWindow(.test(.connected(.good), camera: .muted, streams: streams))
+        let liveFacts = CallFacts.test(.connected(.good), camera: .muted, streams: streams)
+        let (live, liveActions, menus) = Self.callWindow(liveFacts)
         let controls: [CallControl] = [.microphone, .camera, .screenShare, .more]
         let circles = controls.compactMap { live.callViewController.circle(for: $0)?.button }
 
@@ -432,9 +552,12 @@ struct FirstClickReachesOthersTests {
         let callBackFirst = InactiveWindowClick.first("Call Back", on: callBack)
         let afterFirst = pressed
         let callBackSecond = InactiveWindowClick.second("Call Back", on: callBack)
-        let requests = await actions.next(1)
-        let closeFirst = InactiveWindowClick.wouldTake("Close", on: close)
-        let liveFirst = circles.map { InactiveWindowClick.wouldTake($0.control.rawValue, on: $0) } + [InactiveWindowClick.wouldTake("Leave", on: live.callViewController.leave)]
+        let requests = await Self.requests(from: actions, count: 1)
+        let liveFirst = circles.map { InactiveWindowClick.first($0.control.rawValue, on: $0) } + [InactiveWindowClick.first("Leave", on: live.callViewController.leave)]
+        let liveRequests = await Self.requests(from: liveActions, count: 4)
+        let moreMenu = await Self.showedMenu(menus)
+        menus.close()
+        let closeFirst = InactiveWindowClick.first("Close", on: close)
         ended.close()
         live.close()
 
@@ -444,9 +567,14 @@ struct FirstClickReachesOthersTests {
         #expect(callBackSecond.acted, "\(callBackSecond)")
         #expect(pressed == [.callBack])
         #expect(requests == [.callBack(facts.room)])
-        #expect(closeFirst.acted, "\(closeFirst)")
         #expect(circles.count == controls.count)
         #expect(liveFirst.filter { !$0.acted }.isEmpty, "\(liveFirst)")
+        let room = liveFacts.room
+        let wanted: [RecordedAction] = [.setMute(.microphone, .muted, room), .turnOnCamera(room), .setSharing(true, room), .hangUp(room)]
+        #expect(liveRequests.count == wanted.count && wanted.allSatisfy { liveRequests.contains($0) }, "\(liveRequests)")
+        #expect(moreMenu)
+        #expect(closeFirst.acted, "\(closeFirst)")
+        #expect(closed == 1)
     }
 
     // MARK: SwiftUI buttons
@@ -495,5 +623,65 @@ struct FirstClickReachesOthersTests {
         // Assert
         #expect(answers == [false, true, true], "Save, Cancel, Done: \(answers)")
         #expect(between == [false, false])
+    }
+
+    /// The places along the line at `y` (the hosting view's top-down points) where the hosting view takes the first
+    /// click, as runs of x.
+    private static func takingRuns(in host: NSView, window: NSWindow, y: CGFloat) -> [ClosedRange<CGFloat>] {
+        var runs: [ClosedRange<CGFloat>] = []
+        var start: CGFloat?
+        for x in stride(from: CGFloat(0), through: host.bounds.width, by: 2) {
+            let point = host.convert(CGPoint(x: x, y: y), to: nil)
+            let takes: Bool = if case .view(let hit) = host.windowHit(at: point), let down = InactiveWindowClick.mouseDown(at: point, in: window) {
+                hit.acceptsFirstMouse(for: down)
+            } else {
+                false
+            }
+            if takes, start == nil {
+                start = x
+            } else if !takes, let first = start {
+                runs.append(first...(x - 2))
+                start = nil
+            }
+        }
+        if let first = start {
+            runs.append(first...host.bounds.width)
+        }
+        return runs
+    }
+
+    /// The real Report form: Send Report, its trailing footer button 8 pt after Cancel, files nothing on the first click
+    /// from another app while Cancel takes that click (the footer's only taking run). SwiftUI builds the form's
+    /// accessibility elements only for a connected assistive application (VoiceOver gets them; an in-process walk does
+    /// not), and it acts on no mouse event a test hands the hosting view, so the buttons are found where the hosting view
+    /// takes a click, and the press after the refused click is not made here (Send Report's press itself is
+    /// `RoomSettingsAndReportTests`'). Without Send Report's mark the point after Cancel takes the click and this fails.
+    @Test func reportsSendReportFilesNothingOnTheFirstClick() async throws {
+        // Arrange
+        let gateways = ScriptedRoomGateways()
+        let model = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
+        let controller = FormHosting.report(model, close: {})
+        let window = InactiveWindowClick.window(controller)
+        let host = controller.view
+        window.setContentSize(host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        let lines = stride(from: host.bounds.height - 4, through: host.bounds.height / 2, by: -2).map { ($0, Self.takingRuns(in: host, window: window, y: $0)) }
+        let footer = try #require(lines.first { !$0.1.isEmpty }, "no button takes the first click in the form's lower half")
+        let cancel = try #require(footer.1.last)
+        let sendPoint = host.convert(CGPoint(x: cancel.upperBound + 2 + 8 + 20, y: footer.0), to: nil)
+
+        // Act
+        let sendFirst: Bool = if case .view(let hit) = host.windowHit(at: sendPoint), let down = InactiveWindowClick.mouseDown(at: sendPoint, in: window) {
+            hit.acceptsFirstMouse(for: down)
+        } else {
+            true
+        }
+        await model.settled()
+        window.close()
+
+        // Assert
+        #expect(footer.1.count == 1, "the footer line takes the first click at \(footer.1)")
+        #expect(!sendFirst)
+        #expect(gateways.asked.isEmpty)
     }
 }

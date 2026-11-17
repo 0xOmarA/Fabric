@@ -16,6 +16,10 @@ package enum NotificationText: Sendable, Equatable {
     /// A message from a device its owner has not cross-signed: room label and claimed sender, never any preview, so
     /// nothing of the message is stored (owner decision 16, answer 5; CR-W7-22).
     case messageFromUnverifiedDevice(room: RoomLabel, sender: SenderLabel)
+    /// A message that arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): room label, the claimed
+    /// sender, and the preview (`hidden` at privacy `senderOnly`); the body says "Not encrypted" first. Stored from
+    /// `notify` version 3.
+    case messageNotEncrypted(room: RoomLabel, sender: SenderLabel, preview: MessagePreview)
     /// A placeholder for an undecryptable message.
     case newMessage(room: RoomLabel, sender: SenderLabel)
     /// An invite, built from stripped state.

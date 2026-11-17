@@ -60,9 +60,10 @@ package final class SignInModel: StateModel<SignInState> {
     /// continuing with the same server sends no second probe (DESIGN 3.22): servers rate-limit `/register`
     /// strictly (DESIGN 3.22.5).
     private var registrationVerdicts: [HomeserverURL: RegistrationProbeAnswer] = [:]
-    /// What each identity provider picture's fetch gave, by server and icon, kept while the sheet is open so going
-    /// back and continuing fetches nothing again; `nil` is a fetch that gave no picture.
-    private var pictureResults: [HomeserverURL: [MxcUri: DecodedImage?]] = [:]
+    /// The identity provider pictures fetched, by server and icon, kept while the sheet is open so going back and
+    /// continuing fetches nothing again. A fetch that gave no picture is not kept: the next look-up of the server tries
+    /// it again (audit once-and-order-2, G1-2).
+    private var pictureResults: [HomeserverURL: [MxcUri: DecodedImage]] = [:]
     /// What step 1's last look-up was given, which Use Anyway looks up again by the server's own address.
     private var lookedUp: DiscoveryInput?
     /// The region pop-up's selection (DESIGN 3.22.5): the country a number typed into the name field is dialled from.
@@ -214,7 +215,9 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Signs in through the homeserver's single sign-on. Does nothing for a choice the options do not offer.
+    /// Signs in through the homeserver's single sign-on. Does nothing for a choice the options do not offer. A login token
+    /// the server refuses was handed back by the browser moments ago, so it expired on the server's pages or was used
+    /// already: that is said as such, never as a wrong password (audit test-strength-3, B18).
     package func signIn(singleSignOn choice: SingleSignOnChoice) {
         guard let options = currentOptions, options.singleSignOn.contains(choice) else {
             return
@@ -228,6 +231,8 @@ package final class SignInModel: StateModel<SignInState> {
                     .member(
                         try await backend.signInWithSSO(
                             on: options.homeserver, provider: choice.provider, intent: .signIn, deviceName: deviceName, observer: observer)))
+            } catch .wrongCredentials {
+                return .failed(.browserSignInExpired)
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -250,6 +255,8 @@ package final class SignInModel: StateModel<SignInState> {
                     .member(
                         try await backend.signInWithSSO(
                             on: options.homeserver, provider: .homeserverChoice, intent: .signUp, deviceName: deviceName, observer: observer)))
+            } catch .wrongCredentials {
+                return .failed(.browserSignInExpired)
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -550,8 +557,8 @@ package final class SignInModel: StateModel<SignInState> {
     }
 
     /// Fetches the picture of the identity providers whose icon is `icon` (owner decision 16, answer 1), bounded to
-    /// 5 s; a failure, a timeout or bytes that are no image leave the name alone. The result is kept for the server
-    /// while the sheet is open.
+    /// 5 s; a failure, a timeout or bytes that are no image leave the name alone. A picture is kept for the server
+    /// while the sheet is open; a fetch that gave none is tried again at the server's next look-up.
     private func fetchPicture(_ icon: MxcUri, on homeserver: HomeserverURL) {
         let round = probeRound
         let backend = backend
@@ -572,7 +579,9 @@ package final class SignInModel: StateModel<SignInState> {
             discardedResults += 1
             return
         }
-        pictureResults[homeserver, default: [:]][icon] = .some(picture)
+        if let picture {
+            pictureResults[homeserver, default: [:]][icon] = picture
+        }
         methods = current.applying(picture: picture, of: icon)
         show(state)
     }

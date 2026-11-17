@@ -1,0 +1,146 @@
+import AppKit
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricStrings
+import FabricTestScratchTesting
+import FabricUI
+import FabricVoIP
+import Testing
+
+/// A ringing call reaches VoiceOver and keyboard users in the production window wherever they are (DESIGN.md 3.25.3,
+/// 3.29.6): VoiceOver hears once, at high priority, who calls and how, and Window › Answer Call ⌃⌘A and Decline Call ⌃⌘X
+/// answer or decline it while another conversation is shown and with Settings open, as the mirror's Accept and Not Now
+/// do. No sound plays: the mirror is silent and the scene's devices are the silent test devices.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct RingKeyboardCompositionTests {
+    /// The ring in the first conversation, the second shown: the announcement is the mirror's own label, made once, at
+    /// high priority; Fabric going to the background and back brings the mirror back without a second announcement.
+    @Test func aRingIsAnnouncedOnceWithWhoCallsAndHow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        try await open.showRoomWithRows(open.rooms[1])
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let before = open.scene.announcements.spoken.count
+
+        // Act
+        await calls.registry.receive(
+            try CallShellCompositionTests.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
+        let label = calls.coordinator.ringPanel(for: room)?.row.accessibilityLabel()
+        let first = Array(open.scene.announcements.spoken.dropFirst(before))
+        let priority = open.scene.announcements.priorities.last
+        open.scene.activity.set(.inactive)
+        open.scene.activity.set(.active)
+        await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
+        let again = Array(open.scene.announcements.spoken.dropFirst(before))
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(label?.hasPrefix("Video call from ") == true || label?.hasPrefix("Voice call from ") == true, "\(label ?? "no label")")
+        #expect(first == [label].compactMap(\.self), "\(first)")
+        #expect(priority == .high)
+        #expect(again == first, "\(again)")
+    }
+
+    /// Window › Answer Call and Decline Call: disabled with nothing ringing; enabled while the first conversation rings and
+    /// the second is shown, also with Settings open in front; Answer Call answers (the call window opens and nothing
+    /// rings) without changing the shown conversation; a second ring, in the shown conversation, is declined by Decline
+    /// Call (nothing rings and no call window opens for it). Each item is in the Window menu with its key.
+    @Test func answerAndDeclineCallWorkFromAnywhere() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        try await open.showRoomWithRows(open.rooms[1])
+        let window = open.window
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let windowMenu = try #require(window.menuBar.menu.items.compactMap(\.submenu).first { $0.title == L10n.menuWindow() })
+        let answer = try #require(windowMenu.items.first { $0.action == FabricMenuAction.answerCall.selector })
+        let decline = try #require(windowMenu.items.first { $0.action == FabricMenuAction.declineCall.selector })
+        let idle = (window.router.validateMenuItem(answer), window.router.validateMenuItem(decline))
+        let ring = { (call: String, room: RoomId) async throws in
+            await calls.registry.receive(
+                try CallShellCompositionTests.aliceInvite(call: call), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+            await open.scene.settle { calls.coordinator.ringingRooms == [room] }
+        }
+        let other = open.rooms[1]
+
+        // Act
+        try await ring("first-call", room)
+        window.openSettings(.notifications)
+        _ = await open.scene.rest()
+        let ringing = (window.router.validateMenuItem(answer), window.router.validateMenuItem(decline))
+        window.router.perform(.answerCall, sender: answer)
+        await open.scene.settle { calls.coordinator.window(for: room) != nil && calls.coordinator.ringingRooms.isEmpty }
+        let answered = (window: calls.coordinator.window(for: room) != nil, shown: open.session.shownRoom)
+        await calls.registry.hangUp(in: room)
+        await open.scene.settle { !calls.hasActiveCall }
+        try await ring("second-call", other)
+        window.router.perform(.declineCall, sender: decline)
+        await open.scene.settle { calls.coordinator.ringingRooms.isEmpty }
+        let declined = (
+            ringing: calls.coordinator.ringingRooms, panel: calls.coordinator.ringPanel(for: other) == nil,
+            window: calls.coordinator.window(for: other) == nil
+        )
+        let afterwards = (window.router.validateMenuItem(answer), window.router.validateMenuItem(decline))
+        await open.close()
+
+        // Assert
+        #expect(answer.title == L10n.menuAnswerCall() && answer.keyEquivalent == "a" && answer.keyEquivalentModifierMask == [.command, .control])
+        #expect(decline.title == L10n.menuDeclineCall() && decline.keyEquivalent == "x" && decline.keyEquivalentModifierMask == [.command, .control])
+        #expect(idle == (false, false))
+        #expect(ringing == (true, true))
+        #expect(answered.window && answered.shown == open.rooms[1])
+        #expect(declined.ringing.isEmpty && declined.panel && declined.window)
+        #expect(afterwards == (false, false))
+    }
+
+    /// The forced order of the failure on candidate 2021d20dd: the first call's hangup is still on the wire (the server
+    /// has not answered it) when a second call rings in the shown conversation and Decline Call is pressed. The ring stops
+    /// at once and no call window opens: a decline ends the call here and does not wait for the server, nor for the hangup
+    /// of the call before it.
+    @Test func declineStopsTheRingWhileTheLastCallsHangupIsStillOnTheWire() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        try await open.showRoomWithRows(open.rooms[1])
+        let window = open.window
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let other = open.rooms[1]
+        let windowMenu = try #require(window.menuBar.menu.items.compactMap(\.submenu).first { $0.title == L10n.menuWindow() })
+        let answer = try #require(windowMenu.items.first { $0.action == FabricMenuAction.answerCall.selector })
+        let decline = try #require(windowMenu.items.first { $0.action == FabricMenuAction.declineCall.selector })
+        let ring = { (call: String, room: RoomId) async throws in
+            await calls.registry.receive(
+                try CallShellCompositionTests.aliceInvite(call: call), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+            await open.scene.settle { calls.coordinator.ringingRooms == [room] }
+        }
+        open.scene.transport.hold(.put, under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.hangup/")
+        try await ring("first-call", room)
+        window.router.perform(.answerCall, sender: answer)
+        await open.scene.settle { calls.coordinator.window(for: room) != nil && calls.coordinator.ringingRooms.isEmpty }
+        await calls.registry.hangUp(in: room)
+        await open.scene.settle { !calls.hasActiveCall }
+
+        // Act
+        try await ring("second-call", other)
+        window.router.perform(.declineCall, sender: decline)
+        await open.scene.settle { calls.coordinator.ringingRooms.isEmpty }
+        let ringing = calls.coordinator.ringingRooms
+        let panel = calls.coordinator.ringPanel(for: other)
+        let callWindow = calls.coordinator.window(for: other)
+        let hangupsOnTheWire = open.scene.transport.paths(.put, prefix: "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.hangup/").count
+        let writes = open.scene.transport.paths(.put, prefix: "/_matrix/client/v3/rooms/")
+        await open.close()
+
+        // Assert
+        #expect(hangupsOnTheWire >= 1, "\(writes)")
+        #expect(ringing.isEmpty)
+        #expect(panel == nil)
+        #expect(callWindow == nil)
+    }
+}

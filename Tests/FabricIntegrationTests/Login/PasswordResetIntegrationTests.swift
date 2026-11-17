@@ -117,6 +117,36 @@ struct PasswordResetIntegrationTests {
         }
     }
 
+    /// Resend Email keeps the session (audit once-and-order-3, N-2): the person asks for the email, presses Resend Email,
+    /// then opens the FIRST email's link (only the first message's session is validated) and sets the new password. The
+    /// emulation, which keeps one session per client secret and sends again only for a higher `send_attempt`, as a real
+    /// server does, saw one session sent twice; the password changes, the old one fails and the new one signs alice in.
+    @Test func resendThenTheFirstEmailsLinkStillResets() async throws {
+        try await LoginEnvironment.with { env in
+            // Arrange
+            try await env.proxy.emulateThreepidReset(
+                ThreepidResetEmulation(medium: .email, address: Self.address, account: env.alice, link: .pending))
+            let sheet = await ResetSheet.open(on: env)
+            let localpart = Self.localpart(of: env.alice)
+
+            // Act
+            let finished = try await sheet.resendThenReset(Self.address, newPassword: "Reset-after-resend-5") {
+                try await env.proxy.followThreepidLink(onlyTheFirst: true)
+            }
+            let old = await Self.signInFailure(env, user: localpart, password: env.alice.password)
+            let renewed = try await env.flows.signIn(user: .user(localpart), password: Passphrase("Reset-after-resend-5"), on: env.homeserver)
+
+            // Assert
+            let observed = try await env.proxy.threepidObservations()
+            #expect(finished == .changed)
+            #expect(observed.sessions == 1)
+            #expect(observed.sends == [0, 0])
+            #expect(observed.changes == [200])
+            #expect(old == .wrongCredentials)
+            #expect(renewed.userId == env.alice.userID)
+        }
+    }
+
     /// Against plain tuwunel, the reset's unauthenticated `POST /account/password` with the email identity stage of
     /// an unknown validation reaches the server without a token, and tuwunel, which serves the password change only
     /// to a signed-in user, answers it with its typed refusal: the reset reports that the server does not offer it.
@@ -246,6 +276,26 @@ private final class ResetSheet {
         guard case .followingLink = await Self.waitingForTheUser(reset) else {
             return reset.state
         }
+        reset.continueAfterLink()
+        reset.reset(newPassword: newPassword)
+        return await Self.waitingForTheUser(reset)
+    }
+
+    /// Asks for a link to `address`, presses Resend Email, runs `follow` (the person opening a link), then continues and
+    /// sets `newPassword`; returns where the sheet ended.
+    func resendThenReset(_ address: String, newPassword: String, follow: () async throws -> Void) async throws -> PasswordResetState? {
+        guard let reset else {
+            return nil
+        }
+        reset.request(email: address)
+        guard case .followingLink = await Self.waitingForTheUser(reset) else {
+            return reset.state
+        }
+        reset.resend()
+        guard case .followingLink = await Self.waitingForTheUser(reset) else {
+            return reset.state
+        }
+        try await follow()
         reset.continueAfterLink()
         reset.reset(newPassword: newPassword)
         return await Self.waitingForTheUser(reset)

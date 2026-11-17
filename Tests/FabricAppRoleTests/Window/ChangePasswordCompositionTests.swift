@@ -378,6 +378,7 @@ struct ChangePasswordCompositionTests {
             SignInCompositionTests.scriptHomeserver(on: transport, flows: #"[{"type":"m.login.sso"}]"#)
         case .oauth:
             SignInCompositionTests.scriptHomeserver(on: transport, flows: #"[{"type":"m.login.password"}]"#)
+            transport.answer(.get, "/_matrix/client/versions", status: 200, body: SignInCompositionTests.oauthVersions)
             transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: SignInCompositionTests.oauthMetadata)
             transport.answer(.post, "/oauth/register", status: 201, body: #"{"client_id":"fabric-client"}"#)
             transport.answer(.post, "/oauth/token", status: 200, body: #"{"access_token":"oauth-token","token_type":"Bearer"}"#)

@@ -275,6 +275,28 @@ struct RoomFormSheetsTests {
         #expect(memberWords.filter { $0 == FormsCopy.onlyAdmins }.count == 6)
     }
 
+    /// A conversation's name, topic and picture are state events, never encrypted (DC 9.4's fourth named exception): in an
+    /// encrypted conversation the Settings tab says so once, under the Name row; in an unencrypted one it does not.
+    @Test func anEncryptedConversationsSettingsSayItsNameTopicAndPictureAreNotEncrypted() {
+        // Arrange
+        let encrypted = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: true, guests: .notAllowed)
+        let plain = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let tab = { (settings: RoomSettings) in
+            RoomSettingsTabController(
+                model: RoomSettingsModel(room: Self.room, settings: settings, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource))
+        }
+
+        // Act
+        let encryptedWords = Self.words(in: tab(encrypted).view)
+        let plainWords = Self.words(in: tab(plain).view)
+
+        // Assert
+        let line = "A conversation's name, topic and picture are not encrypted."
+        #expect(encryptedWords.filter { $0 == line }.count == 1)
+        #expect(encryptedWords.firstIndex(of: line).map { index in encryptedWords[..<index].contains("Plans") } == true, "the line follows the Name row")
+        #expect(!plainWords.contains(line))
+    }
+
     /// In the details sheet the Settings tab fills the body under the header, however tall its cards are, so every card
     /// can be scrolled to; it was once sized to its 320 pt minimum, cutting the third card through.
     @Test func settingsTabFillsTheDetailsSheetsBody() throws {

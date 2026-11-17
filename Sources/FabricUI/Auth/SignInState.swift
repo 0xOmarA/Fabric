@@ -81,8 +81,23 @@ nonisolated package enum SignInNotice: Sendable, Equatable {
     case browserFailed(code: Int)
     /// The browser returned to Fabric with something Fabric does not understand.
     case callbackInvalid
-    /// The server or the user refused the authorisation.
-    case denied
+    /// The browser kept returning answers meant for another sign-in (another OAuth `state`), so none was used.
+    case answerNotForThisSignIn
+    /// The person declined the sign-in on the sign-in page (OAuth `access_denied`, at the browser or on the other device of
+    /// a device grant).
+    case declined
+    /// The authorisation server refused the request for a reason of its own (`invalid_scope`, `unauthorized_client` and
+    /// the like, or a code this build does not know): the person cannot change it, the server's administrator can.
+    case refusedByServer(OAuthErrorCode)
+    /// The authorisation server answered that it is having trouble (`server_error`, `temporarily_unavailable`): trying
+    /// again later can work.
+    case authorizationServerTrouble
+    /// The server refused the login token a single sign-on handed back (`M_FORBIDDEN`): it expired while the person was
+    /// still on the server's pages, or was used already. Signing in through the browser again gives a new one.
+    case browserSignInExpired
+    /// The request that spends the sign-in's token left and no readable answer came back: Fabric cannot tell whether the
+    /// sign-in finished. Signing in again names the same device, so a session the server did make is replaced.
+    case signInMayHaveFinished
     /// The server created another device than the one requested.
     case deviceMismatch
     /// The device code expired before it was approved.
@@ -111,6 +126,7 @@ nonisolated package enum SignInNotice: Sendable, Equatable {
         case .callbackInvalid: self = .callbackInvalid
         case .interactiveAuthentication(let reason): self = .registrationAbandoned(reason)
         case .network(let failure): self = .connection(ConnectionNotice(failure))
+        case .finishUncertain: self = .signInMayHaveFinished
         }
     }
 
@@ -124,10 +140,14 @@ nonisolated package enum SignInNotice: Sendable, Equatable {
         case .attempt(.unbuildableURL), .unbuildableDeviceId: self = .internalFault
         case .browser(let failure): self.init(failure)
         case .cancelled: return nil
-        case .denied: self = .denied
+        case .denied(.accessDenied): self = .declined
+        case .denied(.serverError), .denied(.temporarilyUnavailable): self = .authorizationServerTrouble
+        case .denied(let code): self = .refusedByServer(code)
         case .malformedCallback: self = .callbackInvalid
+        case .callbackOfAnotherAttempt: self = .answerNotForThisSignIn
         case .deviceMismatch: self = .deviceMismatch
         case .deviceGrantExpired: self = .codeExpired
+        case .finishUncertain: self = .signInMayHaveFinished
         }
     }
 

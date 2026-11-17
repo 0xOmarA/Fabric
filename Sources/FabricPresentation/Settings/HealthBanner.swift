@@ -32,6 +32,9 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// The account has an identity and no recovery, so losing its devices loses its encrypted messages (clients "SHOULD
     /// encourage users to set up their Secret Storage").
     case recoveryNotSetUp
+    /// Recovery is set up with the key this Mac made, which the person has not confirmed they saved: until they do, the key
+    /// is kept sealed here and the reminder offers it again.
+    case recoveryKeyNotSaved
 
     /// The banner's one action.
     package var action: BannerAction {
@@ -44,7 +47,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded): .reauthenticate
         case .delivery: .none
         case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .none
-        case .identityChanged, .thisMacUnverified, .recoveryNotSetUp: .openSettings(.privacyAndSecurity)
+        case .identityChanged, .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved: .openSettings(.privacyAndSecurity)
         }
     }
 
@@ -142,7 +145,12 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         }
         switch facts.identity {
         case .thisDeviceUnverified: return .thisMacUnverified
-        case .verified: return setup.recovery == .loaded(.notConfigured) ? .recoveryNotSetUp : nil
+        case .verified:
+            switch setup.recovery {
+            case .loaded(.notConfigured): return .recoveryNotSetUp
+            case .loaded(.configured): return setup.recoveryKeyNotSaved ? .recoveryKeyNotSaved : nil
+            case .notLoaded: return nil
+            }
         case .loading, .noIdentity, .identityChanged: return nil
         }
     }
@@ -195,7 +203,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery: .act
         case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .waiting
         case .identityChanged: .card
-        case .thisMacUnverified, .recoveryNotSetUp: .act
+        case .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved: .act
         }
     }
 
@@ -212,7 +220,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(let problem): problem.rank
         case .identityChanged: 30
         case .thisMacUnverified: 90
-        case .recoveryNotSetUp: 91
+        case .recoveryNotSetUp, .recoveryKeyNotSaved: 91
         case .offline: 0
         case .ownershipBlocked: 3
         case .sealingKeyWaiting: 4
@@ -309,10 +317,13 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
 nonisolated package struct EncryptionSetup: Sendable, Equatable {
     /// Whether recovery (secret storage with a default key) is set up.
     package let recovery: SecretStorageState
+    /// Whether recovery is set up with the key this Mac made and the person has not confirmed they saved it.
+    package let recoveryKeyNotSaved: Bool
 
     /// The facts from their parts.
-    package init(recovery: SecretStorageState) {
+    package init(recovery: SecretStorageState, recoveryKeyNotSaved: Bool = false) {
         self.recovery = recovery
+        self.recoveryKeyNotSaved = recoveryKeyNotSaved
     }
 }
 

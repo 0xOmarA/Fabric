@@ -17,6 +17,8 @@ struct RegistryCall {
     let room: RoomId
     /// The call.
     let call: CallKey
+    /// The registry's clock, which a test moves to expire a negotiation.
+    let time: ManualTimeSource
 
     /// Bob's party.
     nonisolated static let bob = CallParty(user: CallIDs.user("bob"), party: try? CallPartyID("BOBPARTY"))
@@ -34,7 +36,7 @@ struct RegistryCall {
         await time.advance(by: .milliseconds(200))
         await registry.fireDueTimers()
         _ = await sender.deliverLast("m.call.invite", as: try EventId("$invite"))
-        return RegistryCall(registry: registry, engine: engine, room: room, call: call)
+        return RegistryCall(registry: registry, engine: engine, room: room, call: call, time: time)
     }
 
     /// A voice call placed to Bob, answered by him and connected.

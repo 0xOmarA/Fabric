@@ -1,6 +1,7 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
+internal import FabricStrings
 internal import FabricAccount
 package import FabricSync
 package import Foundation
@@ -19,6 +20,114 @@ package enum SettingsRow {
     /// An action row, as Slack's "Change to a public channel": an optional 17 pt leading symbol and the title in 15 pt
     /// Bold `bodyText`, 54 pt tall.
     case action(symbol: SymbolName?, title: String, action: Selector)
+    /// A person row of a list inside a card (3.18.8's Banned People): a 28 pt avatar, the name in 14 pt Semibold, its
+    /// lines in 12.5 pt `metaText`, and an optional outlined button at the trailing end, which a right-click's menu and
+    /// VoiceOver's action of the same name press too.
+    case person(SettingsPersonRow)
+    /// A line of text alone in 14 pt `metaText`, as a list that holds nothing says so ("No one is banned.").
+    case note(String)
+}
+
+/// One person row of a Settings card's list.
+package struct SettingsPersonRow {
+    /// The person's user ID, which picks their default avatar.
+    package let user: String
+    /// The name shown.
+    package let name: UserText
+    /// The lines under the name, each in `metaText`.
+    package let lines: [String]
+    /// What VoiceOver reads for the row.
+    package let spoken: String
+    /// The trailing button's title and action, when the person may be acted on.
+    package let button: (title: String, action: Selector)?
+
+    /// A row of its parts.
+    package init(user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?) {
+        self.user = user
+        self.name = name
+        self.lines = lines
+        self.spoken = spoken
+        self.button = button
+    }
+}
+
+/// A person row of a Settings card: one element for VoiceOver reading the row, with its button as a named action, and a
+/// right-click menu holding that action; both press the row's button, so each way runs the one handler the button has.
+package final class SettingsPersonRowView: NSView {
+    /// The trailing button, when the row has one.
+    package let button: FormButton?
+    /// The person's user ID.
+    package let user: String
+
+    /// A row showing `row`, its button sending to `target`.
+    init(row: SettingsPersonRow, target: AnyObject?) {
+        button = row.button.map { FormKit.button($0.title, style: .outlined) }
+        user = row.user
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        let inset = DetailsMetrics.rowInset
+        let avatar = AvatarView(side: 28, surface: .card)
+        avatar.translatesAutoresizingMaskIntoConstraints = false
+        avatar.show((try? UserId(row.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
+        let name = FormKit.label(row.name.revealForDisplay(), font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
+        let lines = row.lines.map { FormKit.label($0, font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2) }
+        let text = FormKit.column([name] + lines, spacing: 2)
+        addSubview(avatar)
+        addSubview(text)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(greaterThanOrEqualToConstant: 52),
+            avatar.widthAnchor.constraint(equalToConstant: 28),
+            avatar.heightAnchor.constraint(equalToConstant: 28),
+            avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
+            avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
+            text.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 12),
+            text.centerYAnchor.constraint(equalTo: centerYAnchor),
+            text.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 8),
+        ])
+        if let button, let action = row.button?.action {
+            button.target = target
+            button.action = action
+            // The button acts on the room for others to see (Unban): a click that only brings Fabric forward does not press it.
+            button.refusesFirstClick = true
+            addSubview(button)
+            NSLayoutConstraint.activate([
+                button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
+                button.centerYAnchor.constraint(equalTo: centerYAnchor),
+                text.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12),
+            ])
+            button.hideFromVoiceOver()
+            setAccessibilityCustomActions([
+                NSAccessibilityCustomAction(name: button.title) { [weak button] in
+                    button?.performClick(nil)
+                    return button != nil
+                }
+            ])
+        } else {
+            text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset).isActive = true
+        }
+        avatar.hideFromVoiceOver()
+        text.hideTreeFromVoiceOver()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(row.spoken)
+    }
+
+    /// Rows are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// A right-click on the row: a menu holding the row's button's action, which presses the button; none without one.
+    override package func menu(for event: NSEvent) -> NSMenu? {
+        guard let button else {
+            return nil
+        }
+        let menu = NSMenu()
+        let item = NSMenuItem(title: button.title, action: #selector(NSButton.performClick(_:)), keyEquivalent: "")
+        item.target = button
+        menu.addItem(item)
+        return menu
+    }
 }
 
 /// A content card of the Settings tab ([C67]), as the About tab's cards: `cardBackground`, radius 9, a 1 pt `hairline`
@@ -202,6 +311,17 @@ package final class SettingsCardView: FormSurfaceView {
                 button.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: leading),
                 button.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             ])
+        case .person(let person):
+            return SettingsPersonRowView(row: person, target: target)
+        case .note(let text):
+            let label = FormKit.label(text, font: FabricFont.font(size: 14, weight: .regular, design: .standard), ink: .metaText, lines: 2)
+            view.addSubview(label)
+            NSLayoutConstraint.activate([
+                view.heightAnchor.constraint(greaterThanOrEqualToConstant: DetailsMetrics.row),
+                label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+                label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
+                label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            ])
         }
         return view
     }
@@ -234,6 +354,9 @@ final class SettingsRowView: NSView {
 /// the pointing hand where a click reaches it (`PointerHand`) and tells its row its hover (`PointerHover`, only where a
 /// click would reach it) and press, which the row shows as its tint (`onLook`).
 package final class LinkButton: NSButton, PointerHoverable {
+    /// Whether the link changes the room for other people at once (Unblock), so a click that only brings Fabric forward
+    /// does not press it (`FirstClick.swift`); a link that opens a question or a sheet takes that click.
+    package var refusesFirstClick = false
     /// The hover: only where the pointer is over the link and a click there would reach it.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
     /// The pointing hand where a click on the link acts.
@@ -374,6 +497,15 @@ package final class RoomSettingsTabController: NSViewController {
             redraw(replacing: [])
         }
     }
+    /// Runs each time the tab is shown (its view unhidden, as the details sheet does when the Settings tab is chosen):
+    /// what only a shown tab reads, such as a request to the server, waits for it.
+    package var onShown: (@MainActor () -> Void)?
+    /// Whether the tab is on show in its sheet: loaded and neither it nor a container hidden.
+    package var isShown: Bool {
+        isViewLoaded && !view.isHiddenOrHasHiddenAncestor
+    }
+    /// Follows the view's `isHidden`, which the details sheet sets as tabs are chosen.
+    private var shownObservation: NSKeyValueObservation?
     /// The open panel Name and Photo's Choose Photo… asks for a picture (images only, `FileChoosing.choosePicture`):
     /// the window's chooser, which a composition's test column answers with a file.
     private let chooser: any FileChoosing
@@ -435,9 +567,17 @@ package final class RoomSettingsTabController: NSViewController {
         view = root
     }
 
-    /// Follows the model.
+    /// Follows the model, and the view's showing.
     override package func viewDidLoad() {
         super.viewDidLoad()
+        shownObservation = view.observe(\.isHidden, options: [.new]) { [weak self] _, change in
+            guard change.newValue == false else {
+                return
+            }
+            MainActor.assumeIsolated {
+                self?.onShown?()
+            }
+        }
         follower = FormFollower(host: view) { [weak self] in
             guard let self else {
                 return
@@ -550,7 +690,11 @@ package final class RoomSettingsTabController: NSViewController {
         let cards: [(String, [SettingsRow], Bool)] = [
             (
                 FormsCopy.nameLabel,
-                [.label(label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: nil, glyph: glyph, link: edit(nameLocked, #selector(editName)), monospaced: false)],
+                [
+                    .label(
+                        label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: settings.encrypted ? L10n.roomSettingsStateNotEncrypted() : nil,
+                        glyph: glyph, link: edit(nameLocked, #selector(editName)), monospaced: false)
+                ],
                 nameLocked
             ),
             (
@@ -669,54 +813,58 @@ package final class RoomSettingsTabController: NSViewController {
         NSPasteboard.general.setString(model.room.rawValue, forType: .string)
     }
 
-    /// The Turn On Encryption alert ([C68]): Turn On first as the default, then Cancel; nothing is destructive.
-    package static func encryptionAlert(name: String) -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = "Turn On Encryption for \u{201C}\(name)\u{201D}?"
-        alert.informativeText = "Once it's on, encryption can't be turned off. Link previews stop for new messages."
-        alert.addButton(withTitle: "Turn On")
-        alert.addButton(withTitle: FormsCopy.cancel)
-        return alert
+    /// The Turn On Encryption question ([C68]), the app's own prompt: Turn On, the default, after Cancel; nothing is
+    /// destructive. Encryption changes the room for everyone and cannot be undone, so Turn On refuses the first click
+    /// from another app (`FirstClick.swift`), which a system alert's button would take.
+    package static func encryptionPrompt(name: String) -> PromptSheet {
+        PromptSheet(
+            question: PromptQuestion(
+                title: "Turn On Encryption for \u{201C}\(name)\u{201D}?",
+                detail: "Once it's on, encryption can't be turned off. Link previews stop for new messages.", confirm: "Turn On",
+                cancel: FormsCopy.cancel))
     }
 
-    /// The Stop Allowing Guests alert: Stop Allowing Guests first and destructive with no Return, Cancel the default.
-    package static func guestsOffAlert() -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = GuestCopy.stopAllowingGuestsTitle
-        alert.informativeText = GuestCopy.stopAllowingGuestsBody
-        let stop = alert.addButton(withTitle: GuestCopy.stopAllowingGuestsButton)
-        stop.hasDestructiveAction = true
-        stop.keyEquivalent = ""
-        let cancel = alert.addButton(withTitle: FormsCopy.cancel)
-        cancel.keyEquivalent = "\r"
-        return alert
+    /// The Stop Allowing Guests question, the app's own prompt: Stop Allowing Guests destructive with no Return, Cancel
+    /// the default. Every member sees guests kept out, so Stop Allowing Guests refuses the first click from another app.
+    package static func guestsOffPrompt() -> PromptSheet {
+        let sheet = PromptSheet(
+            question: PromptQuestion(
+                title: GuestCopy.stopAllowingGuestsTitle, detail: GuestCopy.stopAllowingGuestsBody, confirm: GuestCopy.stopAllowingGuestsButton,
+                cancel: FormsCopy.cancel, destructive: true))
+        _ = sheet.view
+        sheet.cancelButton?.keyEquivalent = "\r"
+        return sheet
     }
 
     /// Asks before switching encryption on.
     private func askEncryption(_ settings: RoomSettings) {
-        present(Self.encryptionAlert(name: settings.name)) { [weak self] confirmed in
+        present(Self.encryptionPrompt(name: settings.name)) { [weak self] confirmed in
             confirmed ? self?.model.confirmEncryption() : self?.model.declineEncryption()
         }
     }
 
     /// Asks a guest before it keeps guests out.
     private func askGuestsOff() {
-        present(Self.guestsOffAlert()) { [weak self] confirmed in
+        present(Self.guestsOffPrompt()) { [weak self] confirmed in
             confirmed ? self?.model.confirmGuestsOff() : self?.model.declineGuestsOff()
         }
     }
 
-    /// Shows `alert` on the tab's window, answering whether the first button was chosen. As with the edit sheets
-    /// (`open`), the alert is begun only on a window that is on screen: AppKit runs an alert sheet begun on a hidden
-    /// window as a modal session of its own, whose end stops the main run loop, so a tab in a window nobody sees (an
-    /// offscreen composition) leaves the question to the model's own confirm and decline.
-    private func present(_ alert: NSAlert, answer: @escaping @MainActor (Bool) -> Void) {
+    /// Shows `prompt` stacked over the tab, answering whether its confirming button was chosen; Cancel, the close × and
+    /// Escape answer no. As with the edit sheets (`open`), the prompt is presented only over a window that is on screen,
+    /// so a tab in a window nobody sees (an offscreen composition) leaves the question to the model's own confirm and
+    /// decline.
+    private func present(_ prompt: PromptSheet, answer: @escaping @MainActor (Bool) -> Void) {
         guard let window = FormKit.window(of: view), window.isVisible else {
             return
         }
-        SheetWindow.begin(alert, on: window) { response in
+        prompt.onEnd = { [weak self, weak prompt] response in
+            if let self, let prompt, self.presentedViewControllers?.contains(prompt) == true {
+                self.dismiss(prompt)
+            }
             answer(response == .alertFirstButtonReturn)
         }
+        presentSheet(prompt)
     }
 }
 
@@ -830,9 +978,10 @@ package final class SettingsEditSheet: FormSheetController {
             avatar.translatesAutoresizingMaskIntoConstraints = false
             let photo = NSView()
             photo.translatesAutoresizingMaskIntoConstraints = false
-            let editPhoto = FormKit.button(FormsCopy.edit, style: .smallOutlined, height: 22)
+            let editPhoto = RoomPhotoEditButton.make()
             editPhoto.target = self
             editPhoto.action = #selector(editPhotoPressed(_:))
+            editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
             editPhotoButton = editPhoto
             photo.addSubview(avatar)
             photo.addSubview(editPhoto)

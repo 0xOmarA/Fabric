@@ -99,6 +99,22 @@ struct RelationsFixture {
         try await queue(transaction, kind: 4, content: content, target: target, in: room)
     }
 
+    /// Records the user's outgoing poll response to `poll` choosing `selections` (kind 12, sync version 13), queued, or
+    /// failed when `failed`.
+    func queuePollVote(_ transaction: String, _ selections: [String], to poll: EventId, in room: RoomId, failed: Bool = false) async throws {
+        let content: JSONValue = [
+            "m.relates_to": ["rel_type": "m.reference", "event_id": .string(poll.rawValue)],
+            "org.matrix.msc3381.poll.response": ["answers": .array(selections.map { .string($0) })],
+        ]
+        try await queue(transaction, kind: 12, content: content, target: poll, in: room)
+        guard failed else {
+            return
+        }
+        _ = try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            try txn.execute(TestOutgoingFail.item, transaction, effect: .changes([.outgoing: [.room(room), .event(room, poll)]]))
+        }
+    }
+
     /// Deletes an outgoing item, marking `outgoing` at its target; `alongside` are stored in the same
     /// transaction, as reconciliation stores the real event (DC 12.6).
     func unqueue(_ transaction: String, target: EventId, in room: RoomId, alongside events: [TestEvent] = []) async throws {
@@ -394,6 +410,21 @@ private enum TestOutgoingInsert: StoreStatement {
         VALUES (?, x'00', ?, (SELECT count(*) FROM outgoing), ?, 2, ?, NULL, NULL, ?, 1, NULL, NULL, NULL, 7)
         """
     }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Marks an outgoing item failed (phase 7).
+private enum TestOutgoingFail: StoreStatement {
+    /// The update.
+    case item
+
+    /// The transaction.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE outgoing SET phase = 7, failure = '{}' WHERE txn_id = ?" }
 
     /// `sync`.
     var module: SchemaModuleID { .sync }

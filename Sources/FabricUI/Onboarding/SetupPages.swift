@@ -202,11 +202,16 @@ nonisolated package enum SetupPages {
             footer: footer(busy: busy, primary: SetupFooterButton(SetupCopy.continueButton, action: .continueAsGuest, isEnabled: !busy)), isBusy: busy)
     }
 
-    /// The device grant's page (3.22.9): the QR code, the code and "Waiting…".
+    /// The device grant's page (3.22.9): the QR code, the code, the address where the code is typed (RFC 8628 3.3: the
+    /// `verification_uri` beside the code, for a device without a camera and for VoiceOver, whose label of the picture
+    /// names the address too) and "Waiting…".
     static func deviceGrantPage(_ options: SignInOptions, prompt: DeviceGrantPrompt, context: SetupContext) -> SetupPage {
         SetupPage(
             header: .serverTile(server(of: options, context: context)), title: SetupCopy.deviceGrantTitle, body: .plain(SetupCopy.deviceGrantBody),
-            parts: [.qrCode(prompt.verificationURIComplete ?? prompt.verificationURI), .grantCode(prompt.userCode), .notice(.status(SetupCopy.waiting))],
+            parts: [
+                .qrCode(prompt.verificationURIComplete ?? prompt.verificationURI, address: prompt.verificationURI), .grantCode(prompt.userCode),
+                .line(SetupLine(SetupCopy.deviceGrantAddress(prompt.verificationURI), alignment: .centre)), .notice(.status(SetupCopy.waiting)),
+            ],
             footer: SetupFooter(leading: SetupFooterButton(SetupCopy.cancelButton, action: .cancel)))
     }
 
@@ -268,7 +273,8 @@ nonisolated package enum SetupPages {
     /// the window knows which attempt failed (`SetupContext.retry`).
     static func weather(_ notice: SignInNotice, context: SetupContext) -> SetupNotice {
         switch notice {
-        case .browserFailed, .callbackInvalid, .connection, .accountNotCreated, .codeExpired:
+        case .browserFailed, .callbackInvalid, .connection, .accountNotCreated, .codeExpired, .answerNotForThisSignIn,
+            .authorizationServerTrouble, .browserSignInExpired, .signInMayHaveFinished:
             .weather(AuthCopy.notice(notice), context.retry == nil ? [] : [SetupLink(SetupCopy.tryAgain, action: .tryAgain)])
         default:
             .weather(AuthCopy.notice(notice), [])

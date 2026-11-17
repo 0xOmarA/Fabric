@@ -19,7 +19,6 @@ import http.server
 import io
 import json
 import os
-import queue
 import re
 import secrets
 import struct
@@ -33,13 +32,13 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
 
 # The tests channel every test copy is compiled as, whose identifier is its log subsystem.
 SUBSYSTEM = kit.SUBSYSTEM
-VENV_PYTHON = kit.TOOLS / "venv" / "bin" / "python"
 EXPORT_BUTTON = "Export Logs…"
 PRIVATE_LOGGING = {SUBSYSTEM: {"DEFAULT-OPTIONS": {"Level": {"Enable": "Debug", "Persist": "Debug"},
                                                    "Enable-Private-Data": True}}}
@@ -165,192 +164,60 @@ class Address:
 # MARK: A matrix-nio peer
 
 
-PEER_SCRIPT = r'''
-import asyncio, base64, io, json, sys
-from nio import AsyncClient, AsyncClientConfig, MegolmEvent, RoomMessageText, UploadResponse
-
-client = None
-seen = []
-sync_task = None
-
-
-def on_text(room, event):
-    seen.append({"room": room.room_id, "sender": event.sender, "body": event.body, "event_id": event.event_id,
-                 "decrypted": bool(getattr(event, "decrypted", False))})
-
-
-def on_undecrypted(room, event):
-    seen.append({"room": room.room_id, "sender": event.sender, "body": None, "event_id": event.event_id,
-                 "decrypted": False})
-
-
-async def until(predicate, rounds=600):
-    for _ in range(rounds):
-        if predicate():
-            return True
-        await asyncio.sleep(0.1)
-    return False
-
-
-async def handle(cmd, a):
-    global client, sync_task
-    if cmd == "login":
-        config = AsyncClientConfig(encryption_enabled=True, store_sync_tokens=True)
-        client = AsyncClient(a["base"], a["user_id"], device_id=a["device_id"], store_path=a["store"], config=config)
-        client.restore_login(a["user_id"], a["device_id"], a["token"])
-        client.add_event_callback(on_text, RoomMessageText)
-        client.add_event_callback(on_undecrypted, MegolmEvent)
-        if client.should_upload_keys:
-            await client.keys_upload()
-        await client.sync(timeout=0, full_state=True)
-        sync_task = asyncio.ensure_future(client.sync_forever(timeout=2000, loop_sleep_time=100))
-        return {"device_id": client.device_id}
-    if cmd == "cross_sign":
-        # The user publishes a cross-signing identity that signs this device (EI's trust driver, Tests/Peers/EI), so a
-        # client that shares room keys only with devices their owner signed sends this one its keys.
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("ext_ei_trust", a["module"])
-        trust = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(trust)
-        shim = type("Shim", (), {})()
-        shim.client = client
-        identity = await trust.ext_ei_xsign_bootstrap(shim, {"password": a["password"]})
-        await trust.ext_ei_xsign_sign_device(shim, {"device_id": client.device_id})
-        return identity
-    if cmd == "create_room":
-        state = [{"type": "m.room.encryption", "state_key": "",
-                  "content": {"algorithm": "m.megolm.v1.aes-sha2"}}] if a["encrypted"] else []
-        answer = await client.room_create(name=a["name"], invite=a["invite"], initial_state=state)
-        room = answer.room_id
-        await until(lambda: room in client.rooms)
-        return {"room": room}
-    if cmd == "send":
-        room = a["room"]
-        await until(lambda: room in client.rooms)
-        if client.rooms[room].encrypted:
-            await client.joined_members(room)
-            if client.should_query_keys:
-                await client.keys_query()
-            missing = client.get_missing_sessions(room)
-            if missing:
-                await client.keys_claim(missing)
-        answer = await client.room_send(room, "m.room.message", a["content"], ignore_unverified_devices=True)
-        return {"event_id": answer.event_id, "encrypted": client.rooms[room].encrypted}
-    if cmd == "upload":
-        data = base64.b64decode(a["data"])
-        answer, _ = await client.upload(io.BytesIO(data), content_type=a["type"], filename=a["name"], filesize=len(data))
-        if not isinstance(answer, UploadResponse):
-            raise RuntimeError(f"upload refused: {answer}")
-        return {"url": answer.content_uri}
-    if cmd == "texts":
-        return {"texts": [s for s in seen if s["room"] == a["room"]]}
-    if cmd == "keys":
-        inbound = [{"room": s.room_id, "session_id": s.id, "export": s.export_session(s.first_known_index)}
-                   for s in client.olm.inbound_group_store]
-        outbound = [{"room": room, "session_id": s.id, "key": s.session_key}
-                    for room, s in client.olm.outbound_group_sessions.items()]
-        return {"inbound": inbound, "outbound": outbound}
-    raise RuntimeError(f"unknown command {cmd}")
-
-
-async def main():
-    loop = asyncio.get_running_loop()
-    reader = asyncio.StreamReader()
-    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
-    while True:
-        line = await reader.readline()
-        if not line:
-            break
-        request = json.loads(line)
-        try:
-            result = {"id": request["id"], "ok": True, "result": await handle(request["cmd"], request.get("args", {}))}
-        except Exception as error:
-            result = {"id": request["id"], "ok": False, "error": f"{type(error).__name__}: {error}"}
-        sys.stdout.write(json.dumps(result) + "\n")
-        sys.stdout.flush()
-    if client:
-        await client.close()
-
-
-asyncio.run(main())
-'''
-
-
-class NioPeer:
-    """`user` on a fresh device of its own in a matrix-nio client (the tools' environment), driven over JSON lines: it
-    creates rooms, sends in plain and encrypted rooms, and reports what it received and decrypted."""
-
-    def __init__(self, t: Row, user: matrix.User, name: str = "peer"):
-        if not VENV_PYTHON.exists():
-            raise kit.SetupError(f"no matrix-nio environment at {VENV_PYTHON}; link .tools as docs/WORKING.md says")
-        self.t = t
-        folder = t.folder / name
-        folder.mkdir(parents=True, exist_ok=True)
-        script = folder / "peer.py"
-        script.write_text(PEER_SCRIPT)
-        own = matrix.login(user.base, user.localpart, user.password, f"NIO{secrets.token_hex(3).upper()}")
-        self.user, self.token, self.device = own, own.token, own.device_id
-        self.process = subprocess.Popen([str(VENV_PYTHON), "-I", str(script)], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(folder / "peer.log", "w"), text=True,
-                                        cwd=str(folder))
-        self.answers: "queue.Queue[Dict[str, Any]]" = queue.Queue()
-        self.next_id = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        (folder / "store").mkdir(exist_ok=True)
-        self.call("login", base=user.base, user_id=user.user_id, device_id=self.device, token=self.token,
-                  store=str(folder / "store"))
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            if line.startswith("{"):
-                self.answers.put(json.loads(line))
-
-    def call(self, cmd: str, timeout: float = 120, **args: Any) -> Dict[str, Any]:
-        self.next_id += 1
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps({"id": self.next_id, "cmd": cmd, "args": args}) + "\n")
-        self.process.stdin.flush()
-        try:
-            answer = self.answers.get(timeout=timeout)
-        except queue.Empty:
-            raise Fail(f"the nio peer did not answer {cmd} within {timeout:g} s") from None
-        if not answer.get("ok"):
-            raise Fail(f"the nio peer's {cmd} failed: {answer.get('error')}")
-        return answer["result"]
+class JPeer(nio_peers.NioPeer):
+    """The shared device (`nio_peers`) with what the logging rows ask of it: rooms, texts and files sent in plain and
+    encrypted rooms, what it read, and the room keys it holds (to search the app's logs for them)."""
 
     def create_room(self, name: str, invite: List[str], encrypted: bool) -> str:
-        return self.call("create_room", name=name, invite=invite, encrypted=encrypted)["room"]
+        return self.call("create_room", name=name, invite=invite, encrypted=encrypted)["room_id"]
 
     def send_text(self, room: str, body: str) -> str:
-        return self.call("send", room=room, content={"msgtype": "m.text", "body": body})["event_id"]
+        self.sync()
+        return self.call("send_text", room=room, body=body)["event_id"]
 
     def send_file(self, room: str, name: str, data: bytes, mimetype: str, image: Optional[Tuple[int, int]] = None) -> str:
-        url = self.call("upload", name=name, type=mimetype, data=base64.b64encode(data).decode())["url"]
+        path = self.host.t.folder / f"upload-{name}"
+        path.write_bytes(data)
+        url = self.call("ext_media_upload", path=str(path), content_type=mimetype)["content_uri"]
         info: Dict[str, Any] = {"mimetype": mimetype, "size": len(data)}
         content: Dict[str, Any] = {"msgtype": "m.file", "body": name, "filename": name, "url": url, "info": info}
         if image:
             content["msgtype"] = "m.image"
             info["w"], info["h"] = image
-        return self.call("send", room=room, content=content)["event_id"]
+        self.sync()
+        return self.call("send_event", room=room, type="m.room.message", content=content)["event_id"]
 
     def received(self, room: str) -> List[Dict[str, Any]]:
-        return self.call("texts", room=room)["texts"]
+        """What it read of `room`, from its syncs or the room's history."""
+        return self.received_messages(room)
+
+    @property
+    def token(self) -> str:
+        """The device's own access token, which the row searches the app's logs for."""
+        return self.call("ext_rows_token")["access_token"]
 
     def keys(self) -> Dict[str, Any]:
-        return self.call("keys")
+        self.sync()
+        return self.call("ext_rows_keys")
 
     def cross_sign(self, password: str) -> Dict[str, Any]:
-        """Publishes a cross-signing identity of the peer's user that signs this device (EI's trust driver)."""
-        return self.call("cross_sign", password=password, module=str(kit.REPO / "Tests" / "Peers" / "EI" / "ext_ei_trust.py"))
+        """Publishes a cross-signing identity of the peer's user that signs this device (EI's trust driver), so a
+        client that shares room keys only with devices their owner signed sends this one its keys."""
+        identity = self.call("ext_ei_xsign_bootstrap", password=password)
+        self.call("ext_ei_xsign_sign_device", device_id=self.device_id)
+        return identity
 
     def close(self) -> None:
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(10)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
+        self.host.stop()
+
+
+def NioPeer(t: Row, user: matrix.User, name: str = "peer") -> JPeer:  # noqa: N802 - the name the rows have always used
+    """`user` on a fresh device of its own (`nio_peers`, the rows' one other client), with the EI trust driver (to
+    cross-sign it), the media extension and the rows' key extension."""
+    return nio_peers.open_peer(t, user, (nio_peers.EI, nio_peers.MEDIA, nio_peers.ROWS_EXTENSION),
+                               device_name=f"nio {name}", peer_class=JPeer)  # type: ignore[return-value]
+
+
 
 
 def png(width: int = 48, height: int = 32) -> bytes:
@@ -417,7 +284,7 @@ def export_logs(t: Row, app: kit.App, folder: Path, env: Dict[str, str]) -> Tupl
         sentence = t.wait("the sheet to state how the export ended", result, 420, interval=1.0)
         took = time.monotonic() - chosen
         if not target.exists():
-            found = [n.get("value") or n.get("title") for n in app.tree() if n["role"] in ("AXPopUpButton", "AXStaticText")]
+            found = [n.get("value") or kit.name_of(n) for n in app.tree() if n["role"] in ("AXPopUpButton", "AXStaticText")]
             raise Fail(f"the sheet says “{sentence}”, but there is no file {target}; the window shows {found[:20]}")
         t.note("the file was chosen " + ("in the real save panel, driven through Accessibility" if panel
                                           else f"by the test copy's chooser folder ({CHOOSER}); no panel showed"))
@@ -431,6 +298,29 @@ def export_logs(t: Row, app: kit.App, folder: Path, env: Dict[str, str]) -> Tupl
 
 def export_lines(path: Path) -> List[List[str]]:
     return [line.split("\t") for line in path.read_text(errors="replace").splitlines() if line]
+
+
+def export_contents(path: Path) -> str:
+    """What an exported file holds, in a sentence: its lines, the time they span, and for each of its tab-separated
+    fields with few distinct values (the process, the category, the level) how many lines carry each value, so the row
+    says what is in the file and not only what is not."""
+    rows = export_lines(path)
+    if not rows:
+        return "no line"
+    width = max(len(r) for r in rows)
+    parts = [f"{len(rows)} lines of {width} tab-separated fields, from {rows[0][0][:23]} to {rows[-1][0][:23]}"]
+    for index in range(1, width):
+        values: Dict[str, int] = {}
+        for r in rows:
+            if index < len(r):
+                values[r[index]] = values.get(r[index], 0) + 1
+        if 1 < len(values) <= 30 or (len(values) == 1 and index < width - 1):
+            top = sorted(values.items(), key=lambda kv: -kv[1])[:8]
+            parts.append(f"field {index + 1}: " + ", ".join(f"{k or '(empty)'} {n}" for k, n in top)
+                         + (f" and {len(values) - 8} more" if len(values) > 8 else ""))
+    masked = sum(1 for r in rows if "<private>" in r[-1])
+    parts.append(f"{masked} lines print a value as <private>")
+    return "; ".join(parts)
 
 
 # MARK: The unified log
@@ -695,7 +585,9 @@ def j2(t: Row) -> None:
     finally:
         agents.stop()
         proxy.stop()
+    # Everything the scan needs from the peer is asked before its host ends: a call after `close()` writes to a closed pipe.
     keys = peer.keys()
+    peer_token = peer.token
     peer.close()
 
     scan = Scan()
@@ -705,7 +597,7 @@ def j2(t: Row) -> None:
         for value in values:
             scan.add(f"the app's {kind}", value)
     scan.add("the runner's access token of alice", alice.token)
-    scan.add("the peer's access token", peer.token)
+    scan.add("the peer's access token", peer_token)
     for key, text in texts.items():
         scan.add(f"message “{key}”", text)
     scan.add("the display name", display)
@@ -726,6 +618,7 @@ def j2(t: Row) -> None:
 
     leaks: List[str] = []
     lines = exported.read_text(errors="replace").splitlines()
+    t.note(f"what the exported file holds: {export_contents(exported)}")
     for number, line in enumerate(lines, 1):
         for what, form in scan.find(line):
             leaks.append(f"export line {number}: {what} ({form}): {line[:200]}")

@@ -86,7 +86,8 @@ struct CallWiringTests {
     }
 
     /// A signal is recorded as a send on its call's lane; the transmit attempt and the delivery are reported as the
-    /// send's row moves to sending and to sent, and a failed send is reported refused.
+    /// send's row moves to sending and to sent; a send the server refused (`M_FORBIDDEN`) is reported refused, one the
+    /// send queue gave up on unanswered.
     @Test func signalsReportTransmitDeliveryAndFailureAsTheSendsProgress() async throws {
         // Arrange
         let scene = try AppScene()
@@ -100,6 +101,8 @@ struct CallWiringTests {
         let call = CallKey(room: room, call: try CallID("call-1"))
         try await signals.submit(OutgoingCallSignal(call: call, party: try CallPartyID("fabricdev"), kind: .hangup(.userHangup)), reporter: progress.reporter(0))
         try await signals.submit(OutgoingCallSignal(call: call, party: try CallPartyID("fabricdev"), kind: .reject), reporter: progress.reporter(1))
+        try await signals.submit(
+            OutgoingCallSignal(call: call, party: try CallPartyID("fabricdev"), kind: .hangup(.iceTimeout)), reporter: progress.reporter(2))
         let sends = try commands.sends()
 
         // Act
@@ -107,16 +110,20 @@ struct CallWiringTests {
         await signals.check()
         let afterSending = progress.reports(0)
         try await Self.place(sends[0].transaction, phase: 5, event: try EventId("$delivered:fabric.test"), room: room, scene: scene, account: account.key)
-        try await Self.place(sends[1].transaction, phase: 7, event: nil, room: room, scene: scene, account: account.key)
+        try await Self.place(
+            sends[1].transaction, phase: 7, event: nil, failure: #"{"failure":"rejected","code":"M_FORBIDDEN"}"#, room: room, scene: scene,
+            account: account.key)
+        try await Self.place(sends[2].transaction, phase: 7, event: nil, failure: #"{"failure":"noAnswer"}"#, room: room, scene: scene, account: account.key)
         await signals.check()
 
         // Assert
-        #expect(sends.map(\.lane) == [.call(call.call), .call(call.call)])
-        #expect(sends.map(\.eventType.rawValue) == ["m.call.hangup", "m.call.reject"])
-        #expect(commands.lanes == [.serial(.call(room, call.call)), .serial(.call(room, call.call))])
+        #expect(sends.map(\.lane) == [.call(call.call), .call(call.call), .call(call.call)])
+        #expect(sends.map(\.eventType.rawValue) == ["m.call.hangup", "m.call.reject", "m.call.hangup"])
+        #expect(commands.lanes == [.serial(.call(room, call.call)), .serial(.call(room, call.call)), .serial(.call(room, call.call))])
         #expect(afterSending == [.transmitAttempted])
         #expect(progress.reports(0) == [.transmitAttempted, .delivered(try EventId("$delivered:fabric.test"))])
         #expect(progress.reports(1) == [.failed(.refused)])
+        #expect(progress.reports(2) == [.failed(.unanswered)])
         #expect(signals.followed == 0)
     }
 
@@ -176,14 +183,16 @@ struct CallWiringTests {
     }
 
     /// Writes the `outgoing` row of `transaction` at `phase` (DC 12.3 codes), with `event` once sent.
-    static func place(_ transaction: TransactionId, phase: Int64, event: EventId?, room: RoomId, scene: AppScene, account: AccountKey) async throws {
+    static func place(
+        _ transaction: TransactionId, phase: Int64, event: EventId?, failure: String? = nil, room: RoomId, scene: AppScene, account: AccountKey
+    ) async throws {
         try await scene.writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
             guard case .interned(let roomNid) = try txn.lookup(room) else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the room is not interned"))
             }
             let eventNid: EventNid? =
                 if let event, case .interned(let reference) = try txn.lookup(event) { reference.nid } else { nil }
-            try txn.execute(OutgoingRowWrite.upsert, Parameters(transaction.rawValue, roomNid, phase, eventNid), effect: .bookkeeping)
+            try txn.execute(OutgoingRowWrite.upsert, Parameters(transaction.rawValue, roomNid, phase, eventNid, failure), effect: .bookkeeping)
         }
     }
 
@@ -196,20 +205,20 @@ struct CallWiringTests {
     }
 }
 
-/// Writes one `outgoing` row of a call signal with its phase and event.
+/// Writes one `outgoing` row of a call signal with its phase, event and failure detail.
 enum OutgoingRowWrite: StoreStatement {
     /// Inserts or updates by transaction ID.
     case upsert
 
-    /// The transaction ID, the room, the phase and the event.
-    typealias Bindings = Parameters<String, RoomNid, Int64, EventNid?>
+    /// The transaction ID, the room, the phase, the event and the failure detail.
+    typealias Bindings = Parameters<String, RoomNid, Int64, EventNid?, String?>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, content, phase, event_nid, created_commit)
-        VALUES (?1, x'00', ?2, 1, 9, 1, x'00', ?3, ?4, 1)
-        ON CONFLICT (txn_id) DO UPDATE SET phase = excluded.phase, event_nid = excluded.event_nid
+        INSERT INTO outgoing (txn_id, intent_id, room_nid, lane_seq, kind, target_kind, content, phase, event_nid, failure, created_commit)
+        VALUES (?1, x'00', ?2, 1, 9, 1, x'00', ?3, ?4, ?5, 1)
+        ON CONFLICT (txn_id) DO UPDATE SET phase = excluded.phase, event_nid = excluded.event_nid, failure = excluded.failure
         """
     }
     /// `sync`.

@@ -363,6 +363,8 @@ struct StepRunner: Sendable {
             return .superseded
         case .applied(.entered):
             return .advanced(.preparedHere)
+        case .applied(.paused(_, let pause)):
+            return .retry(after: pause, then: .runStep)
         case .applied(.awaitingObservation):
             return .awaitingObservation
         case .applied(.settled(let outcome)):

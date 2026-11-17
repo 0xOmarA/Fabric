@@ -35,7 +35,7 @@ nonisolated package enum TimelineText {
         case .collapsedRun(let run): RunSentence.text(of: run)
         case .redacted: L10n.timelineRedacted()
         case .awaitingDecryption: L10n.timelineAwaitingDecryption()
-        case .undecryptable(_, let reason): UndecryptableText.sentence(of: reason, remedies: context.remedies)
+        case .undecryptable(_, let reason): UndecryptableText.line(of: reason)
         case .unsupported: L10n.timelineUnsupported()
         case .fromUnverifiedDevice(let header): L10n.timelineFromUnverifiedDevice(name: sender(header.senderLabel))
         case .gap(let gap): gapSummary(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
@@ -43,7 +43,7 @@ nonisolated package enum TimelineText {
         case .boundary(.visibilityLimit): L10n.timelineHistoryHidden()
         case .daySeparator(let separator): DayDividerLabel.text(of: separator, today: context.today, locale: context.locale)
         case .readMarker: L10n.timelineReadMarker()
-        case .outgoing(let echo): echo.body?.revealForDisplay() ?? L10n.timelineSending()
+        case .outgoing(let echo): echo.heldAct.map(HeldActWords.text(of:)) ?? echo.body?.revealForDisplay() ?? L10n.timelineSending()
         }
     }
 
@@ -80,7 +80,7 @@ nonisolated package enum TimelineText {
         case .video: L10n.previewVideo()
         case .audio: L10n.previewAudio()
         case .sticker: L10n.previewSticker()
-        case .file: L10n.previewFile(fileName: media.media.filename ?? media.body.revealForDisplay())
+        case .file: L10n.previewFile(fileName: media.media.fileName(body: media.body.revealForDisplay()).value)
         }
     }
 

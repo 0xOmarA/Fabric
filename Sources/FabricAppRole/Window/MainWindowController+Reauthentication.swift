@@ -110,7 +110,7 @@ extension MainWindowController {
             }
         }
         switch state {
-        case .choosing, .working:
+        case .choosing, .working, .checking:
             return
         case .resumed, .deviceReplaced, .notNeeded:
             guard case .reauthentication(let shown) = form?.kind, shown === model else {

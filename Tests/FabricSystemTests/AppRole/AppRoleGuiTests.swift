@@ -123,10 +123,6 @@ enum ClickURL {
 
     /// The one integer `query` reads.
     private static func nid(_ query: String, store: String) throws -> Int64 {
-        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", store, query])
-        guard let value = Int64(outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw AgentRigError.tool("no nid for \(query)")
-        }
-        return value
+        try StoreToolRead.integer(query, in: store)
     }
 }

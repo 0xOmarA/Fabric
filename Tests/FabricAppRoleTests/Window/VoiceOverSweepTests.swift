@@ -452,7 +452,10 @@ struct VoiceOverSweepTests {
     }
 
     /// The sign-in pages over an empty Mac pass the audit: the server page (its app icon hidden) and the methods page
-    /// (the server's tile read as an image named after the server).
+    /// (the server's tile read as an image named after the server). The sign-in model moves on first and the page follows
+    /// at the window's next layout pass (`SetupFlowController.refresh()`), when the methods page is built whole, its tile
+    /// with it; so the audit waits for that page to show, not for the model's state, which on a busy Mac ended the wait
+    /// before the layout pass and audited the server page still shown.
     @Test func signInPagesPassTheAudit() async throws {
         // Arrange
         let scene = try AppScene()
@@ -462,11 +465,12 @@ struct VoiceOverSweepTests {
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
         let signIn = try #require(composition.signIn)
+        let flow = try #require(signIn.controller.form as? SetupFlowController)
         let server = VoiceOverSweep.findings(of: composition.window?.window)
 
         // Act
         signIn.model.submitServer(SignInCompositionTests.server)
-        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        await scene.settle { if case .serverTile = flow.pageView.page.header { true } else { false } }
         let methods = VoiceOverSweep.findings(of: composition.window?.window)
         let images = VoiceOverSweep.labels(of: .image, in: composition.window?.window)
         _ = await scene.quit(composition, run: run)

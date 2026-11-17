@@ -26,6 +26,59 @@ nonisolated package struct TimelineItem: Sendable, Identifiable, Equatable {
     }
 }
 
+nonisolated extension TimelineItem {
+    /// The stored event the row shows, whatever its name: the event it is named by, or, for a row named by the
+    /// transaction this device sent it under (DC 12.6), the event its content shows; nil for a message still on its
+    /// way (an echo, which is no stored event, as before the naming) and for derived rows.
+    package var shownEvent: EventId? {
+        switch id {
+        case .item(.event(let event)): event
+        case .item(.outgoing): TimelineBuilder.header(of: content)?.event
+        case .item, .daySeparator, .readMarker, .collapsed: nil
+        }
+    }
+
+    /// Whether this is the row `row` names: its own name, or, when `row` names an event by its ID, the row that shows
+    /// that event under the transaction this device sent it under. Every search for a row by an event's ID goes
+    /// through here (`[TimelineItem].firstIndex(ofRow:)`), so a jump, a quote, a pin, the thread's root, a reaction, an
+    /// edit or a deletion finds an own message whatever its row is named.
+    package func answers(to row: TimelineRowID) -> Bool {
+        if id == row {
+            return true
+        }
+        guard case .item(.event(let wanted)) = row, case .item(.outgoing) = id else {
+            return false
+        }
+        return shownEvent == wanted
+    }
+}
+
+/// A list of rows found by a row's name, where an event's ID also finds the row that shows that event under its
+/// transaction's name (`TimelineItem.answers(to:)`).
+nonisolated extension Collection where Element == TimelineItem {
+    /// The position of the row `row` names (`TimelineItem.answers(to:)`): by its name first, then, for an event's ID,
+    /// the row that shows that event under its transaction's name.
+    package func firstIndex(ofRow row: TimelineRowID) -> Index? {
+        if let named = firstIndex(where: { $0.id == row }) {
+            return named
+        }
+        guard case .item(.event) = row else {
+            return nil
+        }
+        return firstIndex { $0.answers(to: row) }
+    }
+
+    /// The row `row` names (`firstIndex(ofRow:)`).
+    package func row(_ row: TimelineRowID) -> Element? {
+        firstIndex(ofRow: row).map { self[$0] }
+    }
+
+    /// Whether a row of the list is the one `row` names (`firstIndex(ofRow:)`).
+    package func contains(row: TimelineRowID) -> Bool {
+        firstIndex(ofRow: row) != nil
+    }
+}
+
 /// The identity of a timeline row: DC's item identity, or one of the rows presentation derives.
 nonisolated package enum TimelineRowID: Sendable, Hashable {
     /// A stored event, an outgoing item, a gap or a boundary (DC's identities).
@@ -118,7 +171,8 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
 }
 
 /// An outgoing item as its echo row shows it (DC 7.7, 12.3): it keeps its transaction identity from the user's
-/// action until its placed event replaces it.
+/// action, and the row of its placed event takes that identity too (`SourceEvent.rowName`, DC 12.6), so the message
+/// is one row from the moment it is sent.
 nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// The item's identity for life.
     package let transaction: TransactionId
@@ -152,6 +206,20 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// Whether Delete can still take it back with nothing reaching the server (`OutgoingWithdrawal`): the waiting row offers
     /// Delete only while it can (DESIGN 3.12.3).
     package var withdrawal = OutgoingWithdrawal.possible
+    /// Whether the person's Delete of it was refused because it may already have been sent (DESIGN 3.12.3): its row says
+    /// so, and it offers no Delete, until it leaves the queue.
+    package var deleteRefused = DeleteRefusal.none
+    /// The held room act this row stands for (an invitation, a setting, a join made offline that waited an hour), nil
+    /// for a send: its row says what it was and that it was not done (DESIGN 3.12.3).
+    package var heldAct: HeldAct?
+}
+
+/// Whether a Delete of a waiting message was refused.
+nonisolated package enum DeleteRefusal: Sendable, Hashable {
+    /// None was.
+    case none
+    /// The queue refused it: the message may already have been sent.
+    case tooLate
 }
 
 /// One person whose changed identity holds an own message back, as its failure line names them (DESIGN 3.12.2, C69).
@@ -229,7 +297,7 @@ nonisolated package enum EchoMedia: Sendable, Equatable {
             case .string("m.file")?, .string("m.audio")?: return .file
             default: return nil
             }
-        case .poll, .location, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
+        case .poll, .location, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification, .pollResponse, .pollEnd:
             return nil
         }
     }
@@ -300,7 +368,7 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     package var disclosure: MessageDisclosure {
         switch authenticity {
         case .decrypted(.notCrossSigned): .collapsedUnverifiedDevice
-        case .notEncrypted, .decrypted: .shown
+        case .notEncrypted, .decrypted, .sentInClear: .shown
         }
     }
 
@@ -384,6 +452,18 @@ nonisolated package enum AuthenticityMark: Sendable, Equatable {
     case notEncrypted
     /// The shown content was decrypted; how far its session and sending device can be trusted.
     case decrypted(MessageAuthenticity)
+    /// The event arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): the row says "Not encrypted"
+    /// in `failure`, whoever its sender claims to be.
+    case sentInClear(ClearSend)
+}
+
+/// What arrived in clear in an encrypted room.
+nonisolated package enum ClearSend: Sendable, Equatable {
+    /// A message (a reply in clear to an encrypted message included).
+    case message
+    /// An edit, which the relations index refused (an edit in clear never replaces an encrypted message's text): it shows
+    /// as its own message, and the original keeps its text.
+    case ignoredEdit
 }
 
 /// Whether a row shows its content at once.
@@ -749,7 +829,7 @@ nonisolated package enum CallMedia: Sendable, Hashable {
     case video
 }
 
-/// A poll's start.
+/// A poll's start with its results as the card shows them (DESIGN C44, MSC3381).
 nonisolated package struct PollItem: Sendable, Equatable {
     /// The header.
     package let header: EventHeader
@@ -757,6 +837,61 @@ nonisolated package struct PollItem: Sendable, Equatable {
     package let question: UserText
     /// The event it replies to.
     package var reply: ReplyMark
+    /// The answers in the poll's order, at most `PollTally.answerLimit` (MSC3381 truncates the rest).
+    package var answers: [PollItemAnswer] = []
+    /// Whether results show while the poll is open.
+    package var disclosure: PollDisclosure = .undisclosed
+    /// How many answers one vote may choose (`max_selections`, one when absent or below one).
+    package var maxSelections: Int = 1
+    /// The results, nil while the row was read without them (a quote, a test's row).
+    package var tally: PollTally? = nil
+
+    /// Whether the poll has ended.
+    package var hasEnded: Bool {
+        if case .ended = tally?.state { true } else { false }
+    }
+
+    /// Whether the card shows counts and bars: a disclosed poll always, an undisclosed one once it has ended.
+    package var showsResults: Bool {
+        disclosure == .disclosed || hasEnded
+    }
+
+    /// The selections a click on `answer` sends: with one choice, that answer, or nothing when it is the one chosen
+    /// (a second click removes the vote, C44); with several, the chosen set with `answer` toggled, its newest choice
+    /// last; nil when `answer` would go past `maxSelections`, which the click then leaves as it is.
+    package func selections(afterChoosing answer: String) -> [String]? {
+        let chosen = tally?.ownVote.chosen ?? []
+        if chosen.contains(answer) {
+            return chosen.filter { $0 != answer }
+        }
+        guard maxSelections > 1 else {
+            return [answer]
+        }
+        return chosen.count < maxSelections ? chosen + [answer] : nil
+    }
+}
+
+/// One answer of a poll.
+nonisolated package struct PollItemAnswer: Sendable, Equatable {
+    /// The ID a response selects it by.
+    package let id: String
+    /// Its text.
+    package let text: UserText
+
+    /// An answer.
+    package init(id: String, text: UserText) {
+        self.id = id
+        self.text = text
+    }
+}
+
+/// Whether a poll shows its results while it is open (MSC3381 `kind`).
+nonisolated package enum PollDisclosure: Sendable, Equatable {
+    /// `m.disclosed` in either spelling: results show while voting is open.
+    case disclosed
+    /// `m.undisclosed`, an absent kind or one this build does not know (MSC3381: "assume `m.undisclosed`"): results
+    /// show once the poll has ended.
+    case undisclosed
 }
 
 /// A state change.

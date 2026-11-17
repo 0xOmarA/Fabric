@@ -358,7 +358,7 @@ struct SidebarListControllerTests {
 
     /// An invitation's row reads its stripped state (C34): the join rule there picks the glyph (`invite` gives `lock`,
     /// `public` gives `number`, a rule left out gives `number`), and the inviter's display name there names the
-    /// preview ("Bob Stone invited you").
+    /// preview with their ID ("Bob Stone (@bob:example.org) invited you"), their ID alone without one.
     @Test func invitationRowsReadTheirStrippedState() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -379,8 +379,9 @@ struct SidebarListControllerTests {
 
         // Assert
         #expect(items.map { $0?.access } == [.closed, .open, .open])
-        #expect(items.first??.preview == .invitation(from: UserText("Bob Stone")))
-        #expect(items.last??.preview == .invitation(from: UserText("@bob:example.org")))
+        let bobID = try UserId("@bob:example.org")
+        #expect(items.first??.preview == .invitation(from: InviterName(user: bobID, name: UserText("Bob Stone"))))
+        #expect(items.last??.preview == .invitation(from: InviterName(user: bobID, name: nil)))
     }
 
     /// A space scope read from the store gives each direct subspace a section after Rooms, in the space's child

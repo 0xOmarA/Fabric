@@ -21,7 +21,7 @@ import Testing
         let room = call.room
 
         // Act
-        let (holding, press) = await call.observe({ await actions.setHold(true, in: room) }) { RegistryCall.purpose(of: $0) == .hold }
+        let (holding, press) = await call.observe({ _ = await actions.setHold(true, in: room) }) { RegistryCall.purpose(of: $0) == .hold }
         await call.registry.hangUp(in: room)
         await press.value
 

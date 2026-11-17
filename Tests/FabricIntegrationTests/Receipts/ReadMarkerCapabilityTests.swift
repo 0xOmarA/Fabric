@@ -81,14 +81,16 @@ struct ReadMarkerCapabilityTests {
             }
             let behind = try Command(SetFullyReadCommand(room: room, event: first), lane: .independent, origin: .ui)
             let later = try Command(
-                MarkReadCommand(room: room, event: third, thread: .main, receipt: .read, evidence: ReadEvidence(userAction: .notificationAction)),
+                MarkReadCommand(
+                    room: room, event: third, thread: .main, receipt: Self.notificationActionReceipt,
+                    evidence: ReadEvidence(userAction: .notificationAction)),
                 lane: .independent, origin: .ui)
 
             // Act
             _ = try await surface.commands.submit(behind)
             _ = try await surface.commands.submit(later)
             try await Self.untilStored(surface, "the later receipt's outbox row") { snapshot throws(StoreFailure) in
-                (try snapshot.query(OutboxRowsProbe.ofKind, Parameters(room.rawValue, OwnMarkerKind.read)).first ?? 0) > 0 ? true : nil
+                (try snapshot.query(OutboxRowsProbe.ofKind, Parameters(room.rawValue, OwnMarkerKind.readPrivate)).first ?? 0) > 0 ? true : nil
             }
             let desired = try await surface.readers.read { snapshot throws(StoreFailure) in
                 try snapshot.query(OutboxRowsProbe.ofKind, Parameters(room.rawValue, OwnMarkerKind.fullyRead)).first ?? 0
@@ -108,9 +110,15 @@ struct ReadMarkerCapabilityTests {
     /// The app's fully-read marker, its main-timeline receipt and its thread receipt reach the server as sent: once all
     /// three are acknowledged, another device of the user reads `m.fully_read` at the target, the main receipt with
     /// `thread_id` `main` and the thread receipt with the root's ID (read_markers.yaml, receipts.yaml; PN 1.11.3 Threads
-    /// row). A marker the server refuses fails its intent, which ends the wait too, so it fails the assertions instead of
-    /// leaving the test waiting.
-    @Test func ownMarkersReachTheServerWithTheirFieldsAndThreads() async throws {
+    /// row). Both receipt types the app sends are shown: the private one every notification's Mark as Read sends (the
+    /// type `ReceiptKindRule` gives a switch the notification's process cannot read), and the public one of a
+    /// conversation whose Send Read Receipts is on; before 2026-11-16 only a public receipt, which the notification
+    /// action never sends, was tried on a real server. Only the receipts at the two events the app marked are compared:
+    /// tuwunel also keeps an unthreaded private receipt of its own for the account, at an event the app never marked. A
+    /// marker the server refuses fails its intent, which ends the wait
+    /// too, so it fails the assertions instead of leaving the test waiting.
+    @Test(arguments: [Self.notificationActionReceipt, ReceiptKindRule.kind(conversation: .on, account: nil)])
+    func ownMarkersReachTheServerWithTheirFieldsAndThreads(_ receipt: OwnReceiptKind) async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
@@ -129,11 +137,11 @@ struct ReadMarkerCapabilityTests {
             let commands = [
                 try Command(SetFullyReadCommand(room: room, event: main), lane: .independent, origin: .ui),
                 try Command(
-                    MarkReadCommand(room: room, event: main, thread: .main, receipt: .read, evidence: ReadEvidence(userAction: .notificationAction)),
+                    MarkReadCommand(room: room, event: main, thread: .main, receipt: receipt, evidence: ReadEvidence(userAction: .notificationAction)),
                     lane: .independent, origin: .ui),
                 try Command(
                     MarkReadCommand(
-                        room: room, event: reply, thread: .thread(root: root), receipt: .read, evidence: ReadEvidence(userAction: .notificationAction)),
+                        room: room, event: reply, thread: .thread(root: root), receipt: receipt, evidence: ReadEvidence(userAction: .notificationAction)),
                     lane: .independent, origin: .ui),
             ]
 
@@ -150,7 +158,8 @@ struct ReadMarkerCapabilityTests {
                 try snapshot.query(AcknowledgedOutboxProbe.ofRoom, room.rawValue).first ?? 0
             }.value
             let fullyRead = try await otherDevice.fullyRead(in: room)
-            let receipts = try await otherDevice.ownReadReceipts(in: room)
+            let receipts = try await otherDevice.ownReadReceipts(in: room, type: receipt == .read ? "m.read" : "m.read.private")
+                .filter { [main, reply].contains($0.key) }
 
             // Assert
             #expect(acknowledged == 3)
@@ -158,6 +167,9 @@ struct ReadMarkerCapabilityTests {
             #expect(receipts == [main: .named("main"), reply: .named(root.rawValue)])
         }
     }
+
+    /// The type of every receipt a notification's Mark as Read sends, by the app's rule (`NotificationResponseRouter`).
+    nonisolated static let notificationActionReceipt = ReceiptKindRule.kind(conversation: .unreadable, account: nil)
 
     /// The account sends a message (from another of its devices) and Bob posts an `m.read` receipt on it: the Seen by
     /// read of a timeline built over the production surface lists Bob, and listed nobody before the receipt.
@@ -223,24 +235,25 @@ struct ReadMarkerCapabilityTests {
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         return TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed,
-            scheduler: frames, pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: FreshnessBoard(),
+            scheduler: frames, pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: FreshnessBoard(),
             warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
     }
 
     /// The events of the timeline's rows, in order.
     private static func events(in timeline: TimelineModel) -> [EventId] {
-        timeline.rows.compactMap { row in if case .item(.event(let event)) = row.id { event } else { nil } }
+        timeline.rows.compactMap(\.shownEvent)
     }
 
     /// The event of the last event row before the read-marker line, if the timeline shows the line.
     private static func eventBeforeLine(_ timeline: TimelineModel) -> EventId? {
         var last: EventId?
         for row in timeline.rows {
-            switch row.id {
-            case .readMarker: return last
-            case .item(.event(let event)): last = event
-            case .item, .daySeparator, .collapsed: continue
+            if row.id == .readMarker {
+                return last
+            }
+            if let event = row.shownEvent {
+                last = event
             }
         }
         return nil

@@ -66,6 +66,9 @@ package enum SignInFailure: Error, Sendable, Equatable {
     case interactiveAuthentication(UIAAbandonment)
     /// The request failed with this classified failure.
     case network(NetworkFailure)
+    /// The login token's exchange left and no readable answer came back: the server may have signed in with it, so it is
+    /// never sent again, and whether the sign-in finished is unknown.
+    case finishUncertain
 
     /// The failure a login or registration request's `failure` stands for.
     init(_ failure: NetworkFailure) {
@@ -95,8 +98,10 @@ package enum OAuthFailure: Error, Sendable, Equatable {
     case cancelled
     /// The server or the user denied the authorisation.
     case denied(OAuthErrorCode)
-    /// The callback was not one Fabric understands, or only callbacks of other attempts kept arriving.
+    /// The callback was not one Fabric understands.
     case malformedCallback
+    /// Only callbacks of other attempts (another `state`) kept arriving: the answers were not meant for this sign-in.
+    case callbackOfAnotherAttempt
     /// The code or device-code exchange at the token endpoint failed.
     case exchange(NetworkFailure)
     /// `GET /account/whoami` with the new token failed.
@@ -112,4 +117,7 @@ package enum OAuthFailure: Error, Sendable, Equatable {
     /// The device ID Fabric generated for the new device failed `DeviceId` validation: a local fault, never
     /// the server's, reported apart from the authorisation request so diagnostics point at the generator.
     case unbuildableDeviceId(IdentifierError)
+    /// The code or device-code exchange left and no readable answer came back: the server may have issued the tokens, so
+    /// the code is never sent again, and whether the sign-in finished is unknown.
+    case finishUncertain
 }

@@ -49,6 +49,8 @@ struct ProductionIgnoresSuiteSettingTests {
         Setting("FABRIC_SUITE_FRAMES", environment: [SuiteFramesChoice.variable: SuiteFramesChoice.timerValue]),
         Setting("FABRIC_SUITE_DRIVER", environment: [SuiteDriverChoice.variable: "/Volumes/Scratch/suite/root/driver.sock"]),
         Setting("FABRIC_AGENT_LABEL", environment: [AgentJobChoice.variable: "app.fabric.mac.acceptance.9.agent"]),
+        Setting("FABRIC_SUITE_SYSTEM_EVENTS", environment: [SuiteSystemEvents.variable: "app.fabric.test.acceptance-9.events"]),
+        Setting("FABRIC_SUITE_SEARCH_ENGINE", environment: ["FABRIC_SUITE_SEARCH_ENGINE": "search-file"]),
         Setting("--no-agent-registration", arguments: [AppLaunchOptions.noAgentRegistration]),
         Setting("--self-test webrtc", arguments: ["--self-test", "webrtc"]),
         Setting("--self-test media", arguments: ["--self-test", "media"]),

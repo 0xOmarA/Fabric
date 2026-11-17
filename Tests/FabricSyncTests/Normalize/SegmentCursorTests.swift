@@ -254,6 +254,43 @@ struct SegmentCursorTests {
         #expect(units.flatMap(\.deltas).first?.timeline.events.ids == ["$ok"])
     }
 
+    /// A room section past its budget's bound outside its partitioned state (hostile-input audit A11; 32 MiB in
+    /// production, `SegmentBudget.sectionBytes`) is quarantined unread, as a defective one is, so one room's timeline is
+    /// never parsed whole at any size; a section of exactly the bound reads, and the response's other rooms are
+    /// normalised as usual.
+    @Test func roomSectionPastItsBoundIsQuarantinedUnread() throws {
+        // Arrange
+        let at = SyncBodies.joined(stateAfter: [], timeline: [SyncBodies.event("$near", content: ["body": .string(String(repeating: "x", count: 4_000))])])
+        let past = SyncBodies.joined(stateAfter: [], timeline: [SyncBodies.event("$past", content: ["body": .string(String(repeating: "x", count: 4_001))])])
+        let standard = SegmentBudget.standard
+        let budget = try SegmentBudget(
+            toDeviceEvents: standard.toDeviceEvents, rooms: standard.rooms, events: standard.events, bytes: standard.bytes,
+            partEvents: standard.partEvents, partBytes: standard.partBytes, receiptGroup: standard.receiptGroup,
+            sectionBytes: at.encoded().count)
+        let rooms = [RoomEntry(group: "join", id: "!large:example.org", value: past), RoomEntry(group: "join", id: "!under:example.org", value: at)]
+
+        // Act
+        let units = try SyncBodies.units(SyncBodies.response(rooms: rooms), frame: try SyncBodies.incremental(budget: budget))
+
+        // Assert
+        let read = units.flatMap { unit -> [UnitRoom] in
+            guard case .rooms(_, let rooms) = unit.content else {
+                return []
+            }
+            return rooms
+        }
+        let quarantined = read.compactMap { room -> MalformedRoom? in
+            guard case .malformed(let malformed) = room else {
+                return nil
+            }
+            return malformed
+        }
+        #expect(past.encoded().count == budget.sectionBytes + 1)
+        #expect(quarantined.map(\.room.rawValue) == ["!large:example.org"])
+        #expect(quarantined.map(\.error) == [JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.roomSectionTooLarge")))])
+        #expect(units.flatMap(\.deltas).map(\.room.rawValue) == ["!under:example.org"])
+    }
+
     /// A body without `next_batch` is not a sync response.
     @Test func responseWithoutNextBatchIsRefused() throws {
         // Arrange

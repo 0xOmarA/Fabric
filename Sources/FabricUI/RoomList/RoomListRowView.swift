@@ -48,6 +48,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// The item shown.
     package private(set) var item: RoomListItem?
+    /// How many times the row was configured: a row whose conversation did not change keeps its count across an update
+    /// (tests read it).
+    package private(set) var configurationCount = 0
     /// The locale texts are formatted in.
     private var locale = Locale.autoupdatingCurrent
     /// The row density.
@@ -185,6 +188,11 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         [preview, previewTail].filter { !$0.isHidden && !$0.stringValue.isEmpty }.count
     }
 
+    /// The grey text after the name, empty for none (tests read it back).
+    package var suffixText: String {
+        suffix.isHidden ? "" : suffix.stringValue
+    }
+
     /// The preview's lines as laid out, each with its frame (tests read them back).
     package var previewLineFrames: [(text: String, frame: NSRect)] {
         [preview, previewTail].filter { !$0.isHidden && !$0.stringValue.isEmpty }.map { ($0.stringValue, $0.frame) }
@@ -267,6 +275,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         _ item: RoomListItem, density: RoomListDensity, listSize: ListSize = .medium, locale: Locale, time: String = "", avatars: any RoomAvatarImages,
         presence: PresenceSource? = nil
     ) {
+        configurationCount &+= 1
         let previous = self.item
         self.item = item
         self.locale = locale
@@ -301,15 +310,22 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         showPresence(presence)
         if sideChanged || glyphMade || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title
             || previous?.directPeer != item.directPeer || previous?.groupLead != item.groupLead || previous?.personAvatar != item.personAvatar
+            || previous?.face != item.face
         {
             releaseAvatar()
             let title = RoomListText.title(item.title, locale: locale)
-            // A direct conversation shows its person's avatar, the same as in their messages: their photo, or their
-            // default avatar until it arrives or when they have none; the room ID only while the person is not known.
-            let person = item.directPeer?.rawValue ?? item.id.rawValue
-            // A group with its own photo shows the room's monogram until the photo arrives (C28 rules 3 and 4).
-            avatar.show(item.directness == .direct && leading != .groupPhoto ? .defaultAvatar(userID: person) : .roomMonogram(roomID: item.id.rawValue, name: title))
-            countTile?.avatar.show(.defaultAvatar(userID: item.groupLead?.rawValue ?? item.id.rawValue))
+            // A person's conversation shows its person, the same as in their messages and the header: their photo, or
+            // their default avatar from their user ID until it arrives or when they have none, also after they left; the
+            // neutral tile while the person is not known yet; a group its first member's (`ConversationFaces`). A room,
+            // and a group with its own photo until the photo arrives, shows the room's monogram (C28 rules 3 and 4).
+            let monogram = AvatarContent.roomMonogram(roomID: item.id.rawValue, name: title)
+            switch item.face {
+            case .person(let user) where leading != .groupPhoto: avatar.show(.defaultAvatar(userID: user))
+            case .group(let lead, _) where leading != .groupPhoto: avatar.show(.defaultAvatar(userID: lead))
+            case .personNotKnown where leading != .groupPhoto: avatar.show(.personNotKnown)
+            case .person, .group, .personNotKnown, .room: avatar.show(monogram)
+            }
+            countTile?.avatar.show(item.groupLead.map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
             if let photo = photo(of: item) {
                 let target = photo.inGroupGlyph ? countTile?.avatar : avatar
                 let pixels = Int(((target?.side ?? avatar.side) * Self.avatarScale).rounded())
@@ -456,7 +472,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         name.stringValue = title
         name.textColor = FabricColor.resolved(Self.nameRole(weight: weight, row: row), in: appearance).color
         let meta = FabricColor.resolved(row == .unselected ? .listMeta : Self.selectedTextRole(row), in: appearance).color
-        suffix.stringValue = RoomListText.suffix(of: item) ?? ""
+        // A compact row has no preview line, so an invitation's names its inviter by ID after the name.
+        suffix.stringValue = RoomListText.suffix(of: item) ?? (density == .compact ? RoomListText.inviterSuffix(of: item) : nil) ?? ""
         suffix.isHidden = suffix.stringValue.isEmpty
         suffix.font = FabricFont.font(.listRowSuffix, list: listSize)
         suffix.textColor = meta
@@ -803,9 +820,15 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         return x
     }
 
-    /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"), through its target.
+    /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"; "Ava Chen, Away, …" where the avatar
+    /// draws the person's presence), through its target: what the mark shows a sighted person is read too.
     package var spokenLabel: String? {
-        item.map { RoomListText.accessibilityLabel(of: $0, locale: locale) }
+        let presence: PresenceMark? =
+            switch avatar.mark {
+            case .presence(let mark): mark
+            case .none, .badge: nil
+            }
+        return item.map { RoomListText.accessibilityLabel(of: $0, presence: presence, locale: locale) }
     }
 
     /// Forgets the item and its avatar before reuse.
@@ -980,6 +1003,10 @@ extension RowLeading {
             self = .serverNotices
         } else if item.kind == .space {
             self = .space
+        } else if case .person = item.face {
+            // A person's conversation, marked direct or not (no name or picture of its own, one other person, joined,
+            // invited or left): their avatar, as everywhere else (`ConversationFaces`).
+            self = .person
         } else if item.directness == .direct {
             if let others = item.otherMembers, others >= 2 {
                 if case .media = item.avatar {

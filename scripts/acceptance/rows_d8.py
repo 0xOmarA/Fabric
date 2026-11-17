@@ -42,6 +42,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
+import nio_peers
 import matrix
 import mcp_client
 import steps
@@ -332,111 +333,33 @@ def register(peer):
 '''
 
 
-class NioHost:
-    """One nio peer host process for the row; every peer of the row lives on it. It stops with the row: it adds itself
-    to the row's watches, which `Row.clean` stops. Every request is bounded: one that never answers fails the row."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with EI, sync and this row's decrypt extension."""
 
     def __init__(self, t: Row):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.t = t
-        self.extension = t.folder / "nio_d8"
-        self.extension.mkdir(exist_ok=True)
-        (self.extension / "ext_d8.py").write_text(D8_EXTENSION)
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.count = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def open(self, user: matrix.User, device_name: str = "nio peer") -> "NioPeer":
-        """A nio peer signed in with `user`'s password as a new device of its own, its keys uploaded."""
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer",
-                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS + [self.extension]]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.sync()
-        peer.call("ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
-        return peer
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
+        extension = t.folder / "nio_d8"
+        extension.mkdir(exist_ok=True)
+        (extension / "ext_d8.py").write_text(D8_EXTENSION)
+        super().__init__(t, NIO_EXTENSIONS + [extension], peer_class=NioPeer)
 
 
-class NioPeer:
-    """One nio device. Its sync is driven by the row (`sync`), never by nio's own loop, because the EI and sync
-    extensions sync by themselves and two syncs of one client corrupt it."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
-
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
+class NioPeer(nio_peers.NioPeer):
+    """The shared device (`nio_peers`), with this row's decryption of raw events."""
 
     def decrypt(self, room: str, events: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
         self.sync()
         return self.call("ext_d8_decrypt", room=room, events=events)["events"]
 
     def wait_decrypt(self, t: Row, room: str, event: Dict[str, Any], what: str, timeout: float = 60) -> Dict[str, Any]:
-        """The decryption of `event`, waiting (and syncing) until the peer holds its key."""
+        """The decryption of `event`, waiting (and syncing) until the device holds its key."""
         def opened() -> Optional[Dict[str, Any]]:
             got = self.decrypt(room, [event])[event["event_id"]]
             return got if got.get("decrypted") else None
         return t.wait(what, opened, timeout, interval=1.0)
+
+
 
 
 # MARK: The server's view
@@ -814,7 +737,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def do_edit() -> None:
         perform(t, app, first, "Edit")
         editor = t.wait("the inline editor (“Edit message”)", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("description") == "Edit message"), None), 20)
+            (n for n in app.tree() if n["role"] == "AXTextArea" and kit.named(n, "Edit message")), None), 20)
         app.set(f"path={editor['path']}", edited)
         app.press("role=AXButton;exact=Save")
     def edit() -> str:
@@ -1073,8 +996,8 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def after_launch() -> Tuple[kit.App, str]:
         sheet = next((n for n in app.tree() if n["role"] == "AXSheet"), None)
         if sheet:
-            words = [n.get("value") or n.get("title") for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
-                     and (n.get("value") or n.get("title"))]
+            words = [n.get("value") or kit.name_of(n) for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
+                     and (n.get("value") or kit.name_of(n))]
             t.note(f"before Quit a sheet showed “{' '.join(words)}”; pressed its OK")
             app.ax("press", f"role=AXButton;exact=OK;within={sheet['path']}", check=False)
         app.quit()
@@ -1126,8 +1049,13 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         words = f"agent wants to say {tag()}"
         typed.append(words)
         refused = client.call("send_message", {"conversation": room, "markdown": words})
-        if not refused.get("is_error"):
-            raise Fail(f"a Read Only client's send_message was not refused: {json.dumps(refused)[:300]}")
+        # Refused means the refusal of a grant too narrow for the call, exactly: `scope_insufficient`
+        # (FabricAgentAccess AccessServer, ToolError). Any other error, a rate_limited answer above all, is no proof the
+        # grant held, and fails the step.
+        code = mcp_client.error_code(refused)
+        if not refused.get("is_error") or code != "scope_insufficient":
+            raise Fail(f"a Read Only client's send_message was not refused as outside its grant (scope_insufficient): "
+                       f"it answered {mcp_client.answer_words(refused)} ({json.dumps(refused)[:240]})")
         quiet(t, 30, "after the refused send_message the app sent", lambda: [
             r["send"]["type"] for r in proxy.sends(room, since)] + [
             e["event_id"] for e in sent_by(bob, room, alice.user_id) if e["event_id"] not in before])

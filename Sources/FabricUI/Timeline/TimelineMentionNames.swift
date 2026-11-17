@@ -1,0 +1,72 @@
+package import FabricCore
+package import FabricRichText
+internal import Synchronization
+
+/// The names the timeline's pills show (the hostile-input audit's A7): a person's or a room's name as this Mac knows
+/// it, never the text the sender wrapped the link in, which anyone can make read "#announcements" or "@Alice (IT)".
+///
+/// A person is known by the name their messages in a shown conversation carry (the member's disambiguated name), a room
+/// by its name in the account's room list; a pill whose target this Mac does not know shows the identifier itself
+/// (`InlineWriter.pillText`). Layout reads it on its own executor, so the table is guarded.
+///
+/// ```swift
+/// let names = TimelineMentionNames()
+/// names.learn(people: [alice: UserText("Alice")])
+/// names.name(for: .user(alice))   // .known("Alice")
+/// ```
+package final class TimelineMentionNames: MentionNameLookup {
+    /// The names known so far, by the identifier a pill names.
+    private let known = Mutex<[String: UserText]>([:])
+
+    /// A lookup that knows no name yet.
+    package init() {}
+
+    /// The name of `target` as this Mac knows it, unknown otherwise; `@room` has none.
+    package func name(for target: MentionTarget) -> MentionName {
+        let key: String? =
+            switch target {
+            case .user(let user): user.rawValue
+            case .room(let room, _), .event(let room, _, _): Self.key(of: room)
+            case .roomNotification: nil
+            }
+        guard let key, let name = known.withLock({ $0[key] }) else {
+            return .unknown
+        }
+        return .known(name)
+    }
+
+    /// Learns people's names (a shown conversation's senders, by their member names there).
+    package func learn(people: [UserId: UserText]) {
+        guard !people.isEmpty else {
+            return
+        }
+        known.withLock { table in
+            for (user, name) in people where !name.revealForDisplay().isEmpty {
+                table[user.rawValue] = name
+            }
+        }
+    }
+
+    /// Learns rooms' names (the account's room list), by ID and by canonical alias.
+    package func learn(rooms: [(id: RoomId, alias: RoomAlias?, name: UserText)]) {
+        guard !rooms.isEmpty else {
+            return
+        }
+        known.withLock { table in
+            for room in rooms where !room.name.revealForDisplay().isEmpty {
+                table[room.id.rawValue] = room.name
+                if let alias = room.alias {
+                    table[alias.rawValue] = room.name
+                }
+            }
+        }
+    }
+
+    /// The key of a pill's room.
+    private static func key(of room: FabricRichText.RoomOrAlias) -> String {
+        switch room {
+        case .id(let id): id.rawValue
+        case .alias(let alias): alias.rawValue
+        }
+    }
+}

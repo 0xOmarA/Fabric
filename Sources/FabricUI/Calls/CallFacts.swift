@@ -78,14 +78,19 @@ nonisolated package struct CallFacts: Sendable, Equatable {
                 room: room, call: call, stage: .connecting, media: party.media, counterpart: .user(party.remote.user),
                 microphone: party.mute.microphone, camera: party.mute.camera, session: party.session, streams: streams)
         case .connected(let party, let state):
+            let stage: CallStage =
+                switch state.link {
+                case .stable: .connected(state.quality)
+                case .interrupted: .reconnecting(state.quality)
+                }
             self.init(
-                room: room, call: call, stage: .connected(state.quality), media: party.media,
+                room: room, call: call, stage: stage, media: party.media,
                 counterpart: .user(party.remote.user), microphone: party.mute.microphone, camera: party.mute.camera, session: party.session, streams: streams)
         case .renegotiating(let party, let negotiation):
             let stage: CallStage =
-                switch negotiation.purpose {
-                case .iceRestart: .reconnecting(negotiation.media.quality)
-                case .hold, .resume, .addVideo, .removeStream: .connected(negotiation.media.quality)
+                switch (negotiation.purpose, negotiation.media.link) {
+                case (.iceRestart, _), (_, .interrupted): .reconnecting(negotiation.media.quality)
+                case (.hold, .stable), (.resume, .stable), (.addVideo, .stable), (.removeStream, .stable): .connected(negotiation.media.quality)
                 }
             self.init(
                 room: room, call: call, stage: stage, media: party.media,
@@ -126,8 +131,9 @@ nonisolated package enum CallStage: Sendable, Equatable {
     case connecting
     /// Media flows, with the latest quality sample when there is one.
     case connected(CallQuality?)
-    /// The connection is being restarted, with the quality the call had. A hold, resume, camera or share being
-    /// negotiated is still `connected`: the connection is not interrupted.
+    /// The connection is lost or being restarted, with the quality the call had: from the moment ICE reports it
+    /// disconnected, through every restart, until it connects again. A hold, resume, camera or share being negotiated
+    /// over a connection that holds is still `connected`.
     case reconnecting(CallQuality?)
     /// The call is over.
     case ended(CallEndReason)

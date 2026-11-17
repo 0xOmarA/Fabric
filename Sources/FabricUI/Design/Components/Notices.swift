@@ -220,6 +220,12 @@ package final class BannerCardView: NSView {
         let textWidth = max(40, bounds.width - textX - trailing - (besideText ? buttonsWidth + 12 : 0))
         var y = top
         for label in [titleLabel, bodyLabel] + [quoteLabel].compactMap({ $0 }) {
+            // An empty line takes no height and no gap: a banner with no body ends at its title (C37's 10 pt to its
+            // button), not a blank line lower.
+            guard !label.attributedStringValue.string.isEmpty || label === titleLabel else {
+                label.frame = CGRect(x: textX, y: y, width: textWidth, height: 0)
+                continue
+            }
             let size = label.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude))
             label.frame = CGRect(x: textX, y: y, width: textWidth, height: size.height.rounded(.up))
             y += size.height.rounded(.up) + 2

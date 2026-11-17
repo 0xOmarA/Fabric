@@ -120,13 +120,13 @@ private enum DayRoom {
     static func context(of surface: AccountSurface, capabilities: LiveCapabilities, frames: DayFrames) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed,
-            scheduler: frames, pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: FreshnessBoard(),
+            scheduler: frames, pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: FreshnessBoard(),
             warm: WarmTimelines(), formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), capabilities: capabilities)
     }
 
     /// The events of the model's rows, in order.
     static func events(of model: TimelineModel) -> [EventId] {
-        model.rows.compactMap { row -> EventId? in if case .item(.event(let event)) = row.id { event } else { nil } }
+        model.rows.compactMap(\.shownEvent)
     }
 
     /// Whether a jump has its answer.

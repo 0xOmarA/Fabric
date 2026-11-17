@@ -44,6 +44,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let table = RoomListTableView(identifier: "rooms")
     /// The "Unread mentions" capsule, shown while a row with an unread mention is scrolled out of view.
     package let mentionsCapsule = UnreadMentionsCapsule()
+    /// The new conversations held for want of a connection, at the list's top (DESIGN 3.12.3).
+    package let heldStrip = HeldConversationsStrip()
     /// The capsule's host on the list pane (DESIGN.md 5.5's `list-capsule-host`): the one place glass sits on the pane.
     package let mentionsCapsuleHost = UnreadMentionsCapsuleHost()
     /// The height of the window's footer lines over the pane's foot [C36], 0 with none: the list ends at their top
@@ -90,6 +92,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var accountMenu: () -> NSMenu? = { nil }
     /// The context menu of a room row or a section header (3.4.5); the window sets it.
     package var rowMenu: (SidebarRow) -> NSMenu? = { _ in nil }
+    /// A row's swipe actions (3.4.5), built from the same facts as its menu; the window sets it.
+    package var rowSwipes: (SidebarRow) -> [RowSwipe] = { _ in [] }
+    /// Whether the account may move rooms between sections, which writes tags (3.4.7: a guest drops nowhere); the
+    /// window sets it.
+    package var rowsMayMove: () -> Bool = { false }
+    /// A row dropped into a section (3.4.7); the window writes its tags.
+    package var onDrop: (SidebarDrop) -> Void = { _ in }
+    /// The row being dragged, while a drag from the list is under way.
+    package private(set) var dragSource: SidebarDragSource?
+    /// The sections that refuse the row being dragged, drawn at 50 percent while it is (3.4.7).
+    package private(set) var refusingSections: Set<SidebarSectionID> = []
+    /// The drop look: the accepting section's fill and the insertion line.
+    package let dropFeedback = SidebarDropFeedback()
     /// The name the list header gives the whole account, as Slack's header names its workspace: the account's server;
     /// "Home" until the session sets it.
     package var workspaceName: String? {
@@ -206,6 +221,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
             }
             return self.rowMenu(self.rows[index])
         }
+        // Rows move between sections by a drag inside the list only (3.4.7); the table draws no drop look of its own.
+        table.registerForDraggedTypes([SidebarDragType.row])
+        table.setDraggingSourceOperationMask(.move, forLocal: true)
+        table.setDraggingSourceOperationMask([], forLocal: false)
+        table.draggingDestinationFeedbackStyle = .none
+        table.onDragExit = { [weak self] in
+            self?.dropFeedback.hide()
+        }
         header.filter.target = self
         header.filter.action = #selector(showFilterMenu(_:))
         header.newMessage.target = self
@@ -230,6 +253,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         container.addSubview(header)
         container.addSubview(headerRule)
         container.addSubview(scrollView)
+        container.addSubview(heldStrip)
         mentionsCapsule.isHidden = true
         mentionsCapsuleHost.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
         mentionsCapsuleHost.addSubview(mentionsCapsule)
@@ -284,8 +308,17 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// header's rule: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
     private func frameList() {
         let bounds = view.bounds
-        let top = bounds.height - header.height - headerRuleHeight
+        let stripTop = bounds.height - header.height - headerRuleHeight
+        heldStrip.frame = NSRect(x: 0, y: stripTop - heldStrip.height, width: bounds.width, height: heldStrip.height)
+        let top = stripTop - heldStrip.height
         scrollView.frame = NSRect(x: 0, y: footerHeight, width: bounds.width, height: max(top - footerHeight, 0))
+    }
+
+    /// Shows a row at the list's top for each held new conversation, by the names of its people, and lays the list out
+    /// under them.
+    package func showHeld(_ names: [String]) {
+        heldStrip.show(names)
+        frameList()
     }
 
     /// Shows `model`'s list.
@@ -1108,6 +1141,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
                 self?.toggle(section)
             }
             view.showHover(rows[row].id == hover.current)
+            view.alphaValue = dragAlpha(of: rows[row])
             return view
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
@@ -1120,16 +1154,79 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
                 self?.press(room) ?? false
             }
             // VoiceOver's actions on the row are its context menu's items, read as the actions are asked for (3.4.5).
+            let rowID = rows[row].id
             view.pressTarget.actions = { [weak self] in
-                guard let self, let index = self.rows.firstIndex(where: { $0.item?.id == room }) else {
+                guard let self, let index = self.rows.firstIndex(where: { $0.id == rowID }) else {
                     return nil
                 }
                 return Self.customActions(of: self.rowMenu(self.rows[index]))
             }
             view.showHover(rows[row].id == hover.current)
             view.keyboardFocused = holdsKeyboardCursor(row)
+            view.alphaValue = dragAlpha(of: rows[row])
             return view
         }
+    }
+
+    // MARK: Swipes (3.4.5)
+
+    /// The row's swipe actions on `edge`, as the table shows them when the person swipes the row.
+    package func tableView(_ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge) -> [NSTableViewRowAction] {
+        swipeActions(forRow: row, edge: edge).map { $0.rowAction() }
+    }
+
+    /// The swipe actions of row `row` on `edge`: none unless the list's window is the key window, so a swipe over
+    /// Fabric while another app is active neither reveals nor does anything (no receipt or leave from a gesture over a
+    /// window the person has not brought forward).
+    package func swipeActions(forRow row: Int, edge: NSTableView.RowActionEdge) -> [RowSwipe] {
+        guard rows.indices.contains(row), FormKit.window(of: table)?.isKeyWindow == true else {
+            return []
+        }
+        return rowSwipes(rows[row]).filter { $0.kind.edge == edge }
+    }
+
+    // MARK: Dragging between sections (3.4.7)
+
+    /// The pasteboard item of a lifted row: its room's ID; nil for a row that may not move (an invitation, a knocked or
+    /// held row, a header, any row of a guest). Starts the drag's look: the lifted row and the refusing sections at
+    /// 50 percent.
+    package func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
+        guard rows.indices.contains(row), SidebarDropRules.draggable(rows[row], mayMove: rowsMayMove()), case .room(let item, let section) = rows[row] else {
+            return nil
+        }
+        beginDrag(SidebarDragSource(room: item.id, section: section, directness: item.directness))
+        let pasted = NSPasteboardItem()
+        pasted.setString(item.id.rawValue, forType: SidebarDragType.row)
+        return pasted
+    }
+
+    /// The drag ended, dropped or not: its look goes.
+    package func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        endDrag()
+    }
+
+    /// Whether the row may land where the pointer is: a move into a section that takes it, shown with that section's
+    /// fill and, in an ordered section, the insertion line; nothing elsewhere.
+    package func tableView(
+        _ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation
+    ) -> NSDragOperation {
+        guard let proposal = dropProposal(info, row: row, operation: dropOperation) else {
+            dropFeedback.hide()
+            return []
+        }
+        tableView.setDropRow(proposal.tableRow, dropOperation: proposal.operation)
+        dropFeedback.show(section: proposal.sectionRect, lineY: proposal.lineY, in: table)
+        return .move
+    }
+
+    /// Drops the row: the window writes the tags of the drop.
+    package func tableView(_ tableView: NSTableView, acceptDrop info: any NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+        dropFeedback.hide()
+        guard let proposal = dropProposal(info, row: row, operation: dropOperation) else {
+            return false
+        }
+        onDrop(proposal.drop)
+        return true
     }
 
     /// The VoiceOver actions of a row's context menu: each item that acts, by its title; a submenu's items by
@@ -1471,4 +1568,128 @@ nonisolated private enum SelectionRestore {
     case idle
     /// The controller is restoring the selection after an update.
     case restoring
+}
+
+/// A drop the pointer proposes, as the list places it.
+private struct SidebarDropProposal {
+    /// The drop.
+    let drop: SidebarDrop
+    /// The table row and operation the table draws the drop at.
+    let tableRow: Int
+    /// `.above`, or `.on` a header.
+    let operation: NSTableView.DropOperation
+    /// The accepting section's rows, header to last row.
+    let sectionRect: NSRect
+    /// The insertion line's middle, in an ordered section.
+    let lineY: CGFloat?
+}
+
+extension RoomListViewController {
+    /// Starts a drag of `source`: the lifted row and every section that refuses it draw at 50 percent.
+    package func beginDrag(_ source: SidebarDragSource) {
+        dragSource = source
+        let mayMove = rowsMayMove()
+        refusingSections = Set(
+            rows.compactMap { row -> SidebarSectionID? in
+                guard case .header(let header) = row else {
+                    return nil
+                }
+                return SidebarDropRules.accepts(header.section, from: source.section, directness: source.directness, mayMove: mayMove) ? nil : header.section
+            })
+        applyDragAlpha()
+    }
+
+    /// Ends the drag: every row back to full strength, no drop look.
+    package func endDrag() {
+        dragSource = nil
+        refusingSections = []
+        dropFeedback.hide()
+        applyDragAlpha()
+    }
+
+    /// The opacity of `row` while a drag is under way: 50 percent for the lifted row and for a refusing section's
+    /// header and rows; full otherwise.
+    fileprivate func dragAlpha(of row: SidebarRow) -> CGFloat {
+        guard let source = dragSource else {
+            return 1
+        }
+        switch row {
+        case .header(let header):
+            return refusingSections.contains(header.section) ? 0.5 : 1
+        case .room(let item, let section):
+            return refusingSections.contains(section) || (item.id == source.room && section == source.section) ? 0.5 : 1
+        }
+    }
+
+    /// Sets the opacity of every row view the table holds.
+    private func applyDragAlpha() {
+        table.enumerateAvailableRowViews { view, index in
+            if rows.indices.contains(index) {
+                view.alphaValue = dragAlpha(of: rows[index])
+            }
+        }
+    }
+
+    /// Where a drop at table row `row` with `operation` lands, when it comes from this list's own drag and the
+    /// section there takes it.
+    private func dropProposal(_ info: any NSDraggingInfo, row: Int, operation: NSTableView.DropOperation) -> SidebarDropProposal? {
+        guard let source = dragSource, (info.draggingSource as AnyObject?) === table,
+            info.draggingPasteboard.string(forType: SidebarDragType.row) == source.room.rawValue,
+            let landing = landing(row: row, operation: operation, lifted: source),
+            SidebarDropRules.accepts(landing.section, from: source.section, directness: source.directness, mayMove: rowsMayMove())
+        else {
+            return nil
+        }
+        let members = rows.indices.filter { index in
+            switch rows[index] {
+            case .header(let header): header.section == landing.section
+            case .room(_, let section): section == landing.section
+            }
+        }
+        guard let first = members.first, let last = members.last else {
+            return nil
+        }
+        let sectionRect = table.rect(ofRow: first).union(table.rect(ofRow: last))
+        var lineY: CGFloat?
+        if SidebarDropRules.isOrdered(landing.section) {
+            switch landing.place {
+            case .before(let room):
+                lineY = rows.indices.first { rows[$0].id == .room(room, landing.section) }.map { table.rect(ofRow: $0).minY }
+            case .end:
+                lineY = table.rect(ofRow: last).maxY
+            }
+        }
+        return SidebarDropProposal(
+            drop: SidebarDrop(room: source.room, source: source.section, target: landing.section, place: landing.place),
+            tableRow: landing.tableRow, operation: landing.operation, sectionRect: sectionRect, lineY: lineY)
+    }
+
+    /// The section and place under a drop at table row `row`: on a header, that section's end; above a room's row,
+    /// before it in its section (past the lifted row itself); above a header or below the last row, the end of the
+    /// section above.
+    private func landing(row: Int, operation: NSTableView.DropOperation, lifted: SidebarDragSource)
+        -> (section: SidebarSectionID, place: SidebarDropPlace, tableRow: Int, operation: NSTableView.DropOperation)?
+    {
+        if operation == .on, rows.indices.contains(row), case .header(let header) = rows[row] {
+            return (header.section, .end, row, .on)
+        }
+        if rows.indices.contains(row), case .room(_, let section) = rows[row] {
+            var next = row
+            while rows.indices.contains(next), case .room(let item, let nextSection) = rows[next], nextSection == section {
+                if item.id != lifted.room {
+                    return (section, .before(item.id), row, .above)
+                }
+                next += 1
+            }
+            return (section, .end, row, .above)
+        }
+        let above = row - 1
+        guard rows.indices.contains(above) else {
+            return nil
+        }
+        switch rows[above] {
+        case .header(let header): return (header.section, .end, row, .above)
+        case .room(_, let section): return (section, .end, row, .above)
+        }
+    }
 }

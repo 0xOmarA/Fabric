@@ -114,6 +114,9 @@ package enum ResponseDecodingError: Error, Sendable, Equatable {
     case malformed(JSONDecodingError)
     /// The body could not be read from its file.
     case unreadable(offset: Int)
+    /// The body passed this many bytes, the most its kind of request accepts (FabricNet's `ResponseBounds`), and was
+    /// dropped unread.
+    case tooLarge(limit: Int)
 }
 
 /// Turning response bodies into typed values.

@@ -80,6 +80,11 @@ final class DeviceSigningServer: Sendable {
         }
     }
 
+    /// Stores key uploads from now on, as a server that stopped refusing them.
+    func storeKeyUploads() {
+        model.state.withLock { $0.keyUploads = .storing }
+    }
+
     /// Refuses key uploads from now on: the parked ones and every later one are answered `400 M_INVALID_PARAM`, and
     /// nothing is stored.
     func rejectKeyUploads() {

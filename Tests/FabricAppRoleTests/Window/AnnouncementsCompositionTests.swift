@@ -69,7 +69,7 @@ struct AnnouncementsCompositionTests {
         await typing.settled()
         await scene.settled { session.chooseView(.directMessages) }
         await board.report(.problem(.sessionEnded), from: .session, account: account.key)
-        _ = await scene.rest()
+        await scene.settle { session.health.lastRead == .degraded(.sessionEnded) }
         await scene.time.advance(by: DeliveryNoticeHold.settle)
         await scene.settle { session.health.selection == .banner(.delivery(.sessionEnded)) }
         let requests = scene.announcements.requests

@@ -24,6 +24,8 @@ package import Foundation
 /// results.search("glass", scope: .everywhere)
 /// ```
 package final class SearchResultsViewController: NSViewController, FrameClient {
+    /// Where people's photos come from: the account's, the sidebar's source; set by the window.
+    package weak var avatars: (any RoomAvatarImages)?
     /// The header's height, where the list starts: the title row and the tab row with the hard edge, level with the
     /// conversation header's, then the scope chips' row under it (Slack's filter row).
     package static let headerHeight: CGFloat = SearchResultsHeaderView.height
@@ -54,6 +56,9 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     /// Space or a double-click on a file: Quick Look over the tab's files (their media, in the list's order) from the
     /// one at the index (3.6.5).
     package var quickLook: ([MediaItem], Int) -> Void = { _, _ in }
+    /// Opens a photo or a video result in the window's media viewer (DESIGN.md C71); false for any other file, which
+    /// keeps Quick Look.
+    package var openViewer: (MediaItem, RoomId) -> Bool = { _, _ in false }
     /// Where photos' and videos' thumbnails come from.
     package var files: (any MediaFiles)?
     /// The automatic download limit an image without a sender thumbnail is fetched under.
@@ -465,9 +470,12 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// Quick Look over the tab's files that can be opened, from `file`.
+    /// A photo or a video in the media viewer; Quick Look over the tab's other files that can be opened, from `file`.
     private func quickLook(over file: SearchFileResult) {
-        let openable = tabFiles.filter { $0.media != nil }
+        if let media = file.media, openViewer(media, file.room) {
+            return
+        }
+        let openable = tabFiles.filter { $0.media.map { MediaViewerKind($0.kind) == nil } ?? false }
         guard let index = openable.firstIndex(where: { $0.event == file.event }) else {
             return
         }
@@ -908,13 +916,15 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         let event = file.event
         tasks.spawn { [weak self] in
             let subscription = await files.subscribe(request, for: MediaConsumer())
-            for await state in subscription.states {
-                if case .ready(.still(let decoded)) = state {
-                    self?.pictureDecoded(decoded.image, for: event)
-                    break
-                }
-                if case .failed = state {
-                    break
+            following: for await state in subscription.states {
+                switch SearchThumbnailStep.after(state) {
+                case .show(let image):
+                    self?.pictureDecoded(image, for: event)
+                    break following
+                case .stop:
+                    break following
+                case .keepFollowing:
+                    continue
                 }
             }
             await files.release(subscription)
@@ -992,7 +1002,7 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         case .groupHeader(let tab, let count):
             return SearchGroupHeaderView(tab: tab, showAll: count, target: self, action: #selector(showAll(_:)))
         case .conversation(let conversation):
-            let view = SearchConversationRowView(conversation: conversation, query: query)
+            let view = SearchConversationRowView(conversation: conversation, query: query, avatars: avatars)
             view.chosen = table.selectedRow == row
             return view
         case .visuals(let files):

@@ -56,13 +56,13 @@ struct ReplyQuoteIntegrationTests {
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
             account: fixture.net.account, ownUser: fixture.alice, ownDevice: try DeviceId("REPLYQUOTE"), reader: fixture.readers, feed: fixture.feed, scheduler: frames,
-            pagination: fixture.controller, events: fixture.loader, echoes: QuoteNoEchoes(), freshness: FreshnessBoard(), warm: WarmTimelines(),
+            pagination: fixture.controller, events: fixture.loader, retryClock: fixture.time.continuous, echoes: QuoteNoEchoes(), freshness: FreshnessBoard(), warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         let timeline = TimelineModel(context: context, room: room, thread: .main)
         await frames.run { timeline.statistics.applications >= 1 }
         let placeholder = quote(in: timeline)?.target
         await frames.run { if case .shown = quote(in: timeline)?.target { true } else { false } }
-        let rows = timeline.rows.compactMap { row -> EventId? in if case .item(.event(let event)) = row.id { event } else { nil } }
+        let rows = timeline.rows.compactMap(\.shownEvent)
         return ObservedQuote(placeholder: placeholder, quote: quote(in: timeline), rowEvents: rows)
     }
 

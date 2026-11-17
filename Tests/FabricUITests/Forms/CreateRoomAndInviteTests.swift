@@ -138,7 +138,7 @@ struct CreateRoomAndInviteTests {
     }
 
     /// An empty list and a bad entry are named without any request.
-    @Test func emptyListAndBadEntriesAreNamedWithoutARequest() {
+    @Test func emptyListAndBadEntriesAreNamedWithoutARequest() async {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let empty = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
@@ -147,6 +147,8 @@ struct CreateRoomAndInviteTests {
         // Act
         empty.invite("  ,  ")
         bad.invite("@bob:example.org alice")
+        await empty.settled()
+        await bad.settled()
 
         // Assert
         #expect(empty.state == .editing([.nobody]))

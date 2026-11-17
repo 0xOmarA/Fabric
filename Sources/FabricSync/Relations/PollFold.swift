@@ -7,17 +7,28 @@ package import FabricStore
 ///
 /// The fold is a repository query bounded by the number of responses; it never writes and never touches
 /// timeline positions (relations mode 11). It uses the relations index's validity and redaction handling: a
-/// redacted response has no relation row, so it no longer counts. Rules: each voter's latest response by
-/// `origin_server_ts` (ties by event ID) counts; responses after the earliest end event by the poll's
-/// sender are ignored; selections keep only the poll's answer IDs, once each, up to `max_selections`
-/// (one when absent); a response with no valid selection is spoiled and counts for no answer. Encrypted
-/// responses that have not decrypted are reported, so results can say they may be incomplete. References sent by users
-/// in `ignored_user` are left out before any of these rules (DC 9.9 "Ignored users": clients de-aggregate child events
-/// of ignored users), so an ignored voter's response neither counts nor hides an earlier one; the poll's own sender is
-/// never left out, so an end event keeps ending the poll. Unignoring counts them again: nothing is stored.
+/// redacted response has no relation row, so the voter's earlier response counts again (MSC3381 "the user's
+/// vote is reverted to its previous state"). MSC3381's rules, which the stable spec has not taken in yet:
+/// - an end event counts only from the poll's sender or from a member whose power may redact other people's
+///   events (the room's `redact` level and the `m.room.redaction` event level); any other is ignored, and of
+///   the valid ones the earliest by `origin_server_ts` (ties by event ID) ends the poll;
+/// - only responses sent at or before the end's `origin_server_ts` count, even ones older than the start;
+/// - each voter's latest such response by `origin_server_ts` (ties by event ID) counts, even when invalid;
+/// - its selections are cut to `max_selections` (one when absent or below one), then an answer named twice
+///   counts once; a response naming any answer the poll does not offer (answers past the twentieth included,
+///   which a poll truncates) or naming none is spoiled and counts for no answer.
+/// Encrypted responses that have not decrypted are reported, so results can say they may be incomplete. References
+/// sent by users in `ignored_user` are left out before any of these rules (DC 9.9 "Ignored users": clients
+/// de-aggregate child events of ignored users), so an ignored voter's response neither counts nor hides an earlier
+/// one; the poll's own sender is never left out, so an end event keeps ending the poll. Unignoring counts them again:
+/// nothing is stored.
+///
+/// The account's own response still in the send queue (`OutgoingKind.pollResponse`) is the vote the poll shows for
+/// the account while the poll is open: the counts move to it at once, and `OwnPollVote` says whether the server has
+/// it yet or whether its send failed.
 ///
 /// ```swift
-/// let read = try PollFold(ownUser: account, plaintext: payloads).tally(of: poll, in: snapshot)
+/// let read = try PollFold(ownUser: account, plaintext: payloads).tally(of: poll, in: snapshot, power: capabilities.powerReading)
 /// ```
 package struct PollFold: Sendable {
     /// The account's user, whose own vote is reported.
@@ -31,8 +42,11 @@ package struct PollFold: Sendable {
         self.plaintext = plaintext
     }
 
-    /// The results of the poll started by `poll`.
-    package func tally(of poll: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PollRead {
+    /// The results of the poll started by `poll`, with end events judged against `power`: while the room's power levels
+    /// are unknown, only the poll's sender ends it.
+    package func tally(of poll: EventId, in snapshot: borrowing ReadTransaction, power: RoomPowerReading = .unknown(.notYetLoaded))
+        throws(StoreFailure) -> PollRead
+    {
         var formulas = RelationFormulas(plaintextSource: plaintext)
         guard case .interned(let reference) = try snapshot.lookup(poll),
             let start = try formulas.event(reference.nid, in: snapshot)
@@ -49,6 +63,7 @@ package struct PollFold: Sendable {
         }
         var references: [PollReference] = []
         var undecrypted = 0
+        var enders: [UserNid: Bool] = [start.sender: true]
         for row in try snapshot.query(PollReferenceQuery.ofTarget, reference.nid) {
             guard let event = try formulas.event(row.relating, in: snapshot), !row.ignoredSender || event.sender == start.sender else {
                 continue
@@ -57,17 +72,52 @@ package struct PollFold: Sendable {
                 undecrypted += 1
                 continue
             }
-            references.append(PollReference(event: event, kind: PollEventKind(type: content.type), content: content.view))
+            let kind = PollEventKind(type: content.type)
+            if kind == .end, enders[event.sender] == nil {
+                enders[event.sender] = try Self.mayEnd(event.sender, power: power, in: snapshot)
+            }
+            references.append(PollReference(event: event, kind: kind, content: content.view))
         }
         let own: UserNid? =
             switch try snapshot.lookup(ownUser) {
             case .interned(let nid): nid
             case .notInterned: nil
             }
+        var pending: PendingPollVote?
+        if let queued = try snapshot.query(OwnQueuedResponseQuery.newest, Parameters(start.room, reference.nid)).first {
+            pending = try Self.pendingVote(queued, in: snapshot)
+        }
         return .tally(
             PollTally.fold(
                 definition: definition, creator: start.sender, references: references, undecrypted: undecrypted,
-                ownUser: own))
+                ownUser: own, mayEnd: { enders[$0] ?? false }, pending: pending))
+    }
+
+    /// Whether `sender`, who is not the poll's sender, may end it: their power reaches the room's `redact` level and the
+    /// `m.room.redaction` event level (MSC3381: "a user with permission to redact other's messages"), read from the
+    /// room's current power levels; never while those are unknown.
+    private static func mayEnd(_ sender: UserNid, power: RoomPowerReading, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .known = power, case .interned(let user) = try snapshot.identifier(of: sender) else {
+            return false
+        }
+        let capabilities = RoomCapabilities(user: user, powerReading: power, membership: .joined, encryption: .unknown)
+        return capabilities.redact(.others) == .allowed
+    }
+
+    /// The account's newest queued response to the poll as its vote: the selections it sends, and whether its send
+    /// failed; nil for a content that is not a response, which Fabric never queues under this kind.
+    private static func pendingVote(_ row: QueuedResponseRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PendingPollVote? {
+        let bytes = try snapshot.unseal(row.content, column: OutgoingContentSealing.column, rowKey: OutgoingContentSealing.rowKey(row.transaction))
+        guard let document = try? JSONDocument.parse(bytes), let response = try? PollResponseContent(json: document.root) else {
+            return nil
+        }
+        let state: PendingPollVote.State =
+            switch row.phase {
+            case .failed, .blocked: .failed
+            case .sent: .sent
+            case .queued, .waiting, .uploading, .sending, .withdrawn: .sending
+            }
+        return PendingPollVote(transaction: row.transaction, selections: response.selections, state: state)
     }
 
     /// The type and content an event shows: its own, or its decrypted payload's; `nil` while undecrypted.
@@ -100,7 +150,10 @@ package enum PollRead: Sendable, Equatable {
 
 /// The results of one poll.
 package struct PollTally: Sendable, Equatable {
-    /// Voters per answer, in the poll's answer order.
+    /// The most answers a poll offers (MSC3381: "The array is truncated to 20 maximum options").
+    package static let answerLimit = 20
+
+    /// Voters per answer, in the poll's answer order (at most `answerLimit`).
     package let answers: [PollAnswerVotes]
     /// Voters whose counted response selected at least one answer.
     package let voters: Int
@@ -110,7 +163,7 @@ package struct PollTally: Sendable, Equatable {
     package let undecrypted: Int
     /// Whether the poll has ended.
     package let state: PollState
-    /// The user's counted vote.
+    /// The user's vote as the poll shows it.
     package let ownVote: OwnPollVote
 
     /// A tally from its parts; `PollFold` builds them, tests build the tally they expect.
@@ -125,38 +178,57 @@ package struct PollTally: Sendable, Equatable {
         self.ownVote = ownVote
     }
 
+    /// The selections a response counts for in a poll offering `answerIDs` with `maxSelections`: cut to the limit, an
+    /// answer named twice once, and none at all (spoiled) when any is not offered.
+    package static func counted(_ selections: [String], answerIDs: [String], maxSelections: Int64?) -> [String] {
+        let limit = max(1, Int(clamping: maxSelections ?? 1))
+        let cut = selections.prefix(limit)
+        guard cut.allSatisfy(answerIDs.contains) else {
+            return []
+        }
+        return cut.reduce(into: [String]()) { kept, id in
+            if !kept.contains(id) {
+                kept.append(id)
+            }
+        }
+    }
+
     /// Folds the readable references of a poll.
     fileprivate static func fold(
-        definition: PollDefinition, creator: UserNid, references: [PollReference], undecrypted: Int, ownUser: UserNid?
+        definition: PollDefinition, creator: UserNid, references: [PollReference], undecrypted: Int, ownUser: UserNid?,
+        mayEnd: (UserNid) -> Bool, pending: PendingPollVote?
     ) -> PollTally {
-        let end = references.filter { $0.kind == .end && $0.event.sender == creator }.min { $0.isEarlier(than: $1) }
-        let answerIDs = definition.answers.map(\.id)
-        let limit = max(1, Int(clamping: definition.maxSelections ?? 1))
+        let end = references.filter { $0.kind == .end && mayEnd($0.event.sender) }.min { $0.isEarlier(than: $1) }
+        let answerIDs = definition.answers.prefix(answerLimit).map(\.id)
         let latest = Dictionary(
             grouping: references.filter { reference in
-                reference.kind == .response && end.map { !$0.isEarlier(than: reference) } ?? true
+                reference.kind == .response && end.map { reference.event.originTimestamp <= $0.event.originTimestamp } ?? true
             },
             by: \.event.sender
         ).compactMapValues { responses in responses.max { $0.isEarlier(than: $1) } }
-        let selections = latest.mapValues { response -> [String] in
+        var selections = latest.mapValues { response -> [String] in
             guard let content = try? PollResponseContent(json: response.content) else {
                 return []
             }
-            let unique = content.selections.filter(answerIDs.contains).reduce(into: [String]()) { kept, id in
-                if !kept.contains(id) {
-                    kept.append(id)
-                }
+            return counted(content.selections, answerIDs: answerIDs, maxSelections: definition.maxSelections)
+        }
+        let counted = ownUser.flatMap { selections[$0] }
+        let ownVote: OwnPollVote
+        switch (pending, end) {
+        case (.some(let pending), .none) where pending.state != .failed:
+            let chosen = Self.counted(pending.selections, answerIDs: answerIDs, maxSelections: definition.maxSelections)
+            if let ownUser {
+                selections[ownUser] = chosen
             }
-            return Array(unique.prefix(limit))
+            ownVote = pending.state == .sent ? .voted(chosen) : .sending(chosen)
+        case (.some(let pending), .none):
+            ownVote = .notSent(counted: counted, attempted: pending.selections)
+        case (_, .some), (.none, .none):
+            ownVote = counted.map(OwnPollVote.voted) ?? .notVoted
         }
         let answers = answerIDs.map { id in
             PollAnswerVotes(answerID: id, voters: selections.values.filter { $0.contains(id) }.count)
         }
-        let ownVote: OwnPollVote =
-            switch ownUser.flatMap({ selections[$0] }) {
-            case .some(let chosen): .voted(chosen)
-            case .none: .notVoted
-            }
         return PollTally(
             answers: answers, voters: selections.values.filter { !$0.isEmpty }.count,
             spoiled: selections.values.filter(\.isEmpty).count, undecrypted: undecrypted,
@@ -182,16 +254,51 @@ package struct PollAnswerVotes: Sendable, Equatable {
 package enum PollState: Sendable, Equatable {
     /// Open.
     case open
-    /// Ended by this end event of the poll's sender.
+    /// Ended by this end event of the poll's sender or of a member who may redact others' events.
     case ended(by: EventId)
 }
 
-/// The user's counted vote.
+/// The user's vote as the poll shows it.
 package enum OwnPollVote: Sendable, Equatable {
-    /// The user has no counted response.
+    /// The user has no counted response and none queued.
     case notVoted
-    /// The user's counted selections (empty for a spoiled response).
+    /// The user's counted selections (empty for a spoiled response or a withdrawn vote), or a queued response the
+    /// server has accepted and the next sync places.
     case voted([String])
+    /// A queued response the server does not have yet; the counts already follow it.
+    case sending([String])
+    /// The newest queued response failed to send: the counts and the counted choice (nil when none) stay as the
+    /// server has them, and `attempted` is what the user chose.
+    case notSent(counted: [String]?, attempted: [String])
+
+    /// The answers the poll marks as the user's: the counted or queued choice.
+    package var chosen: [String] {
+        switch self {
+        case .notVoted: []
+        case .voted(let chosen), .sending(let chosen): chosen
+        case .notSent(let counted, _): counted ?? []
+        }
+    }
+}
+
+/// The account's newest queued response to a poll.
+struct PendingPollVote: Sendable, Equatable {
+    /// How far its send is.
+    enum State: Sendable, Equatable {
+        /// Queued or in flight.
+        case sending
+        /// The server returned its event ID.
+        case sent
+        /// Failed or blocked.
+        case failed
+    }
+
+    /// Its transaction.
+    let transaction: TransactionId
+    /// The selections it sends.
+    let selections: [String]
+    /// How far its send is.
+    let state: State
 }
 
 /// The type and content object an event shows to the fold.
@@ -275,5 +382,51 @@ private struct PollReferenceRow: SQLRowDecodable {
     init(row: borrowing RowCursor) throws(StoreFailure) {
         relating = try RelationColumns.event(row, 0)
         ignoredSender = try row.int64(1) != 0
+    }
+}
+
+/// The account's newest queued response to one poll (hot: per displayed poll; `outgoing_room` narrows to the room's few
+/// queued items). Withdrawn items (phase 8) are notices of cancelled uploads and never responses.
+private enum OwnQueuedResponseQuery: StoreQuery {
+    /// The newest.
+    case newest
+
+    /// The room and the poll start.
+    typealias Bindings = Parameters<RoomNid, EventNid>
+    /// The queued response.
+    typealias Row = QueuedResponseRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT txn_id, phase, content FROM outgoing
+        WHERE room_nid = ? AND target_event_nid = ? AND kind = 12 AND phase <> 8
+        ORDER BY lane_seq DESC LIMIT 1
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per displayed poll.
+    var heat: StatementHeat { .hot }
+}
+
+/// One queued response.
+private struct QueuedResponseRow: SQLRowDecodable {
+    /// Its transaction.
+    let transaction: TransactionId
+    /// Its phase.
+    let phase: OutgoingPhaseCode
+    /// Its sealed content.
+    let content: SealedBlob
+
+    /// Decodes `txn_id, phase, content`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        guard let transaction = try RelationColumns.optionalTransaction(row, 0) else {
+            throw row.failure(0, .missingColumn)
+        }
+        self.transaction = transaction
+        phase = try row.code(OutgoingPhaseCode.self, 1)
+        content = SealedBlob(bytes: try row.blob(2))
     }
 }

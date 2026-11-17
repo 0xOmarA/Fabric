@@ -2,8 +2,10 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricUI
+internal import FabricWork
 
 /// The thread card and the rows' interactions (DESIGN.md C49 to C54): a reaction pill or emoji toggles the account's
 /// reaction, Add Reaction opens the picker, the replies bar and Reply in Thread open the thread card beside the
@@ -46,17 +48,16 @@ extension MainWindowController {
 
     /// Handles a row's interaction in `timeline`.
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
-        guard let session, session.surface.key == timeline.account, case .item(let identity) = item.id, case .event(let event) = identity else {
+        guard let session, session.surface.key == timeline.account, let event = item.shownEvent else {
             return
         }
         switch interaction {
         case .toggleReaction(let key):
             let actions = session.actions
-            tasks.spawn {
-                do {
+            let ui = session.ui
+            tasks.spawn { [weak self] in
+                await PressRecording.record(.reaction, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
-                } catch {
-                    Log.ui.error("a reaction could not be recorded: \(cases: error)")
                 }
             }
         case .addReaction:
@@ -65,6 +66,18 @@ extension MainWindowController {
             openThread(event, in: timeline)
         case .showOriginal(let original):
             showOriginal(original, of: item, in: timeline)
+        case .openLinkPicture(let picture):
+            openLinkPicture(picture, in: timeline, drawn: (anchor as? LinkPreviewCardView)?.card?.image?.image)
+        case .vote(let selections):
+            let actions = session.actions
+            session.ui.spawn { [weak self] ui in
+                do {
+                    try await actions.vote(in: event, of: timeline.room, selections: selections)
+                } catch {
+                    Log.ui.error("a vote could not be recorded: \(cases: error)")
+                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
+                }
+            }
         }
     }
 
@@ -210,7 +223,7 @@ extension MainWindowController {
         }
         yieldProfilePanel()
         let thread = session.makeThread(root: root, in: timeline.room)
-        let rootItem = self.timeline.displayed.first { $0.id == .item(.event(root)) }
+        let rootItem = self.timeline.displayed.row(.item(.event(root)))
         let replies: String =
             if let rootItem, let header = TimelineRowHeader.header(of: rootItem.content), case .root(let count, _) = header.thread {
                 RowInteractionsLayout.repliesText(count)

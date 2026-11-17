@@ -88,8 +88,8 @@ struct BundledAgentScenario: Sendable {
     func waitUntilOwning(timeout: Duration = .seconds(120)) async throws {
         let database = root.root.appending(path: "agent.sqlite").path(percentEncoded: false)
         try await agentPoll("the bundled agent owns the account", timeout: timeout, interval: .milliseconds(250)) {
-            let outcome = try ToolRun.run("/usr/bin/sqlite3", ["-readonly", database, "SELECT ownership FROM agent_account"])
-            return outcome.standardOutput.split(separator: "\n").contains { $0 == "\(OwnershipCode.owning.rawValue)" }
+            let rows = (try? StoreToolRead.values(of: "SELECT ownership FROM agent_account", in: database)) ?? []
+            return rows.contains("\(OwnershipCode.owning.rawValue)")
         }
     }
 
@@ -97,8 +97,8 @@ struct BundledAgentScenario: Sendable {
     func waitUntilYielded(timeout: Duration = .seconds(120)) async throws {
         let database = root.root.appending(path: "agent.sqlite").path(percentEncoded: false)
         try await agentPoll("the bundled agent yields the account", timeout: timeout, interval: .milliseconds(250)) {
-            let outcome = try ToolRun.run("/usr/bin/sqlite3", ["-readonly", database, "SELECT ownership FROM agent_account"])
-            return !outcome.standardOutput.split(separator: "\n").contains { $0 == "\(OwnershipCode.owning.rawValue)" }
+            let rows = (try? StoreToolRead.values(of: "SELECT ownership FROM agent_account", in: database)) ?? []
+            return !rows.contains("\(OwnershipCode.owning.rawValue)")
         }
     }
 
@@ -118,11 +118,7 @@ struct BundledAgentScenario: Sendable {
 
     /// How many `m.room.encrypted` events the account's store holds, read with `sqlite3` beside the agent.
     func encryptedEventCount() throws -> Int {
-        let outcome = try ToolRun.require("/usr/bin/sqlite3", ["-readonly", storePath, "SELECT count(*) FROM event WHERE type = 'm.room.encrypted'"])
-        guard let count = Int(outcome.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            throw AgentRigError.tool("the account store has no event count: \(outcome.standardOutput)")
-        }
-        return count
+        Int(try StoreToolRead.integer("SELECT count(*) FROM event WHERE type = 'm.room.encrypted'", in: storePath))
     }
 
     /// Waits until the account's store holds `count` `m.room.encrypted` events: the agent placed every message sent so

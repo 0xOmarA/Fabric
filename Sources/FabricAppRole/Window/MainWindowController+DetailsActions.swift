@@ -52,6 +52,8 @@ extension MainWindowController {
             copyLink(of: room)
         case .encryption:
             pushEncryptionPage(of: room, in: session)
+        case .activityLines:
+            presentActivityLines(of: room, in: session)
         case .keySharing(let sharing):
             chooseKeySharing(sharing, of: room, in: session)
         case .verify:
@@ -59,7 +61,7 @@ extension MainWindowController {
                 if details.sheet != nil {
                     closeDetails()
                 }
-                verify(peer, in: session)
+                verify(peer, name: personName(of: peer), in: session)
             }
         case .message:
             if let peer {
@@ -99,7 +101,7 @@ extension MainWindowController {
         case .addConversation(let child):
             addConversation(child, to: room, in: session)
         case .openLink(let text):
-            open(DestinationParser.resolve(text, in: session.surface.key))
+            open(DestinationParser.resolve(text, in: session.surface.key), on: details.sheetWindow)
         case .goToEarlierConversation:
             goToEarlierConversation(from: room, mayJoin: false, in: session)
         case .joinEarlierConversation:
@@ -119,9 +121,14 @@ extension MainWindowController {
         }
         let setting = DetailsPlan.setting(for: level)
         let alerts = session.alerts
-        tasks.spawn {
+        let ui = session.ui
+        tasks.spawn { [weak self, weak session] in
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, setting))) {
-                Log.ui.error("a notification level could not be recorded: \(cases: failure)")
+                PressRecording.refused(.notificationLevel, failure, inform: { ui.inform($0, on: self?.details.sheetWindow ?? self?.window) })
+                // The pop-up moved to the level chosen; it goes back to the one the room is at.
+                if let session {
+                    self?.redrawDetails(in: session)
+                }
             }
         }
     }
@@ -198,11 +205,16 @@ extension MainWindowController {
         }
         let change: SharingPolicyChange = sharing.map { .roomOverride(room, DetailsKeySharingState.policy($0)) } ?? .clearRoomOverride(room)
         let commands = session.surface.commands
-        tasks.spawn {
+        let ui = session.ui
+        tasks.spawn { [weak self, weak session] in
             do {
                 _ = try await commands.submit(try Command(SharingPolicyCommand(change), lane: .independent, origin: .ui))
             } catch {
-                Log.ui.error("a conversation's key sharing could not be recorded: \(cases: error)")
+                PressRecording.refused(.keySharing, error, inform: { ui.inform($0, on: self?.details.sheetWindow ?? self?.window) })
+                // The pop-up moved to the choice; it goes back to the one recorded.
+                if let session {
+                    self?.redrawDetails(in: session)
+                }
             }
         }
     }
@@ -296,6 +308,9 @@ extension MainWindowController {
         }
         if DetailsPlan.reportsUsers(account) {
             items.append(DetailsMenuItem(title: L10n.detailsReportPerson()) { [weak self] in self?.presentReport(.user(user)) })
+        }
+        if let administration = serverAdministrationItem(of: user, name: name, session: session) {
+            items.append(administration)
         }
         if !items.isEmpty {
             menu.addItem(.separator())
@@ -439,7 +454,7 @@ extension MainWindowController {
 
     /// Block…: asks once over the open details, then adds `user` to the account's ignored users (`ignore_users.md`); the
     /// menu reads Unblock once the list comes back through sync.
-    private func confirmBlock(_ user: UserId, name: String) {
+    func confirmBlock(_ user: UserId, name: String) {
         guard let asking = session else {
             return
         }
@@ -451,26 +466,30 @@ extension MainWindowController {
             }
             let ignored = session.surface.ignoredUsers
             let capabilities = session.capabilities.current
-            self?.tasks.spawn {
+            let ui = session.ui
+            self?.tasks.spawn { [weak self] in
                 let outcome = await ignored.ignore(user, capabilities: capabilities)
                 if outcome != .recorded {
                     Log.ui.notice("a block was not recorded: \(cases: outcome)")
+                    PressRecording.refused(.block, inform: { ui.inform($0, on: self?.details.sheetWindow ?? self?.window) })
                 }
             }
         }
     }
 
     /// Unblock: removes `user` from the account's ignored users.
-    private func unblock(_ user: UserId) {
+    func unblock(_ user: UserId) {
         guard let session else {
             return
         }
         let ignored = session.surface.ignoredUsers
         let capabilities = session.capabilities.current
-        tasks.spawn {
+        let ui = session.ui
+        tasks.spawn { [weak self] in
             let outcome = await ignored.unignore(user, capabilities: capabilities)
             if outcome != .recorded {
                 Log.ui.notice("an unblock was not recorded: \(cases: outcome)")
+                PressRecording.refused(.unblock, inform: { ui.inform($0, on: self?.details.sheetWindow ?? self?.window) })
             }
         }
     }

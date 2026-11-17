@@ -16,7 +16,7 @@ final class GalleryItem: NSCollectionViewItem {
     /// The picture.
     private let picture = NSImageView()
     /// The name under the picture.
-    private let nameLabel = NSTextField(labelWithString: "")
+    let nameLabel = NSTextField(labelWithString: "")
     /// The entry shown.
     private(set) var entry: GalleryEntry?
     /// What opening the entry does.
@@ -56,7 +56,7 @@ final class GalleryItem: NSCollectionViewItem {
         loadViewIfNeeded()
         self.entry = entry
         self.onOpen = onOpen
-        let name = entry.name.revealForDisplay()
+        let name = entry.shownName
         nameLabel.stringValue = name
         picture.image = Self.symbol(of: entry.kind)
         view.setAccessibilityLabel(entry.spokenDescription)

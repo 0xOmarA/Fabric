@@ -121,13 +121,37 @@ struct StateSections {
             }
             return senders?.contains { $0.rawValue.utf8.elementsEqual(item.stateKey.rawValue.utf8) } ?? true
         }
+        return timelineStateOutsideBlock(where: deciding)
+    }
+
+    /// `state_after` rooms only: the timeline's last event of each other state key (every type but members and
+    /// `m.room.history_visibility`: power levels, name, topic, canonical alias, join rules, encryption, a successor's
+    /// tombstone and any custom type) while the block carries another event of that key or none, in timeline order.
+    ///
+    /// The same lag as `keyDecidingStateOutsideBlock`'s: tuwunel 1.9.3 answers a long poll between appending a state
+    /// event and moving the room's current state to it, for these types as for members, so the block holds the state
+    /// before the change. No later batch repeats the event, so without a read of the room's state the old levels, name or
+    /// alias would stay for good (found by the second test-strength audit, B23). None of these keys decides who gets the
+    /// room's keys, so the room's sends do not wait for the read.
+    func otherStateOutsideBlock() -> [StateItem] {
+        guard blockIsStateAfter else {
+            return []
+        }
+        return timelineStateOutsideBlock { item in
+            !item.isMember && !(item.type.rawValue == StateTypes.historyVisibility && item.stateKey.rawValue.isEmpty)
+        }
+    }
+
+    /// The timeline's last event of each key `selected` admits whose block carries another event of that key or none, in
+    /// timeline order.
+    private func timelineStateOutsideBlock(where selected: (StateItem) -> Bool) -> [StateItem] {
         var held: [StateKeyOfType: EventId] = [:]
-        for item in block where deciding(item) {
+        for item in block where selected(item) {
             held[StateKeyOfType(item)] = item.eventId
         }
         var seen = Set<StateKeyOfType>()
         var outside: [StateItem] = []
-        for item in timeline.reversed() where deciding(item) && seen.insert(StateKeyOfType(item)).inserted {
+        for item in timeline.reversed() where selected(item) && seen.insert(StateKeyOfType(item)).inserted {
             if held[StateKeyOfType(item)] != item.eventId {
                 outside.append(item)
             }

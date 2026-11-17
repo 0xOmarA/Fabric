@@ -232,6 +232,22 @@ struct CallRig {
         throw CallRigFailure.sessionEnded("\(count) readable remote frames, \(counters.count) arrived")
     }
 
+    /// The remote candidate types of `media`'s selected candidate pairs at the first remote video frame at which none is
+    /// `prflx` (an address WebRTC learnt only from the peer's checks), or at the `frames`th frame: read once per frame the
+    /// peer delivers, never on a timer, so a call whose signalled candidates never reach WebRTC answers `prflx` after a
+    /// bounded number of frames; the session ending first fails the wait.
+    func signalledRemoteCandidateTypes(of media: MediaSessionID, withinFrames frames: Int) async throws -> [String] {
+        var seen = 0
+        for await _ in try await engine.remoteVideoFrames(of: media) {
+            seen += 1
+            let types = try await engine.statistics(of: media).selectedRemoteCandidateTypes
+            if (!types.isEmpty && !types.contains("prflx")) || seen >= frames {
+                return types
+            }
+        }
+        throw CallRigFailure.sessionEnded("the selected candidate pair after \(seen) frames")
+    }
+
     /// Fabric's inbound audio of `media` at the first remote video frame at which it reports packets and a level above
     /// zero: the statistics are read once per frame the peer delivers, never on a timer; the session ending first fails
     /// the wait.

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -256,51 +257,25 @@ class Oracle(Lines):
         return self.request({"cmd": command, "args": args}, timeout)
 
 
-class NioHost(Lines):
-    """One nio peer host for the row (Tests/Peers/nio/peer_host.py) with the EI and sync extensions and this row's own."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with EI, sync and this row's own session extension."""
 
     def __init__(self, t: Row):
-        super().__init__(t, [str(PEERS / "nio" / "peer_host.py")], "nio-host")
-        self.extensions = [str(EI), str(PEERS / "sync"), str(self._own(t))]
-        self.count = 0
-
-    @staticmethod
-    def _own(t: Row) -> Path:
         folder = t.folder / "nio-d7"
         folder.mkdir(exist_ok=True)
         (folder / "ext_d7_sessions.py").write_text(NIO_SESSIONS)
-        return folder
-
-    def open(self, user: matrix.User, device_name: str) -> "NioPeer":
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer", "args": {"extensions": self.extensions}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.sync()
-        peer.call("ext_ei_verify_drain")
-        return peer
+        super().__init__(t, (nio_peers.EI, nio_peers.SYNC, folder), peer_class=NioPeer)
 
 
-class NioPeer:
-    """One nio device; its sync is driven by the row, never by nio's own loop (the EI extension syncs by itself)."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user = host, name, user
-        self.device_id = ""
+
+class NioPeer(nio_peers.NioPeer):
+    """The shared device (`nio_peers`); this row's restores and key requests take up to 120 s an answer."""
 
     def call(self, command: str, timeout: float = 120, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+        return super().call(command, timeout, **args)
 
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
 
-    def decrypted(self, room: str) -> Dict[str, str]:
-        """event id -> body of the room messages this peer's syncs delivered and nio decrypted."""
-        with self.host.lock:
-            return {e["data"]["event_id"]: e["data"].get("body") for e in self.host.events
-                    if e.get("peer") == self.name and e.get("event") == "room_message"
-                    and e["data"].get("room_id") == room and e["data"].get("decrypted")}
 
 
 # MARK: The server's view
@@ -487,7 +462,7 @@ def close_settings(t: Row, app: kit.App) -> None:
         return
     inner = inside(app.tree(), window)
     button = next((n for n in inner if n["subrole"] == "AXCloseButton"), None) or \
-        next((n for n in inner if n["role"] == "AXButton" and n.get("description") == "Close"
+        next((n for n in inner if n["role"] == "AXButton" and kit.named(n, "Close")
               and n["path"].count("/") <= 2), None)
     if button is None:
         raise Fail("the Settings window has no close button through Accessibility")
@@ -775,6 +750,13 @@ def d7(t: Row) -> None:
     fabric_key = made.strip()
     secret_words += key_forms(fabric_key)
     t.note("Settings > Set Up Recovery… showed a recovery key of 12 groups of 4 (not quoted here)")
+    # Fabric keeps the key until the person confirms they saved it: its last group, then I Saved It (DESIGN 3.14).
+    field = t.wait("the last-group field under the key",
+                   lambda: next((n for n in settings_nodes(second) if n["role"] == "AXTextField"
+                                 and "Last group of the key" in (n.get("title"), n.get("description"), n.get("label"))), None), 30)
+    second.set(f"path={field['path']}", fabric_key.split()[-1])
+    press_in_settings(t, second, "I Saved It", 30)
+    t.wait("Settings to say “Your recovery key is saved.”", lambda: "Your recovery key is saved." in settings_texts(second), 30)
     press_in_settings(t, second, "Done", 30)
     if "Message keys are backed up to your server." not in settings_texts(second):
         press_in_settings(t, second, "Back up message keys", 30)

@@ -92,6 +92,33 @@ struct AskFirstToolTests {
         }
     }
 
+    /// With the invitation and joining asks off but "Ask before messaging someone new" on, accepting bob's invitation
+    /// still asks: an accept is about all three (`AskRules`), and the import gate refuses one that skipped an ask its
+    /// grant holds, so the tool asks first rather than queue a command that would only be refused. Refused, nothing
+    /// reaches the server; allowed, bob sees alice join.
+    @Test func acceptAsksWhileMessagingSomeoneNewIsAsked() async throws {
+        try await MCPScenario.with { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend, asks: AskChoices(notAsked: [.invitations, .joining]))
+            let alice = kit.world.alice.user.userID
+            var rooms: [RoomId] = []
+            try await kit.atServerForTheOwner {
+                rooms.append(try await kit.createRoom(by: kit.world.bob, ["invite": [.string(alice.rawValue)]]))
+            }
+            let room = try #require(rooms.first)
+
+            // Act
+            let run = try await Self.askRefuseThenAllow(kit, client, "respond_to_invite", ["conversation": .string(room.rawValue), "response": "accept"])
+            let bobSees = try await kit.membership(of: alice, in: room, as: kit.world.bob)
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            try Self.expectAskedThenRefused(run)
+            #expect(bobSees == "join")
+        }
+    }
+
     /// `rename_conversation` asks; refused, bob sees no new name; allowed, he does.
     @Test func renameAsksBeforeRenaming() async throws {
         try await MCPScenario.with { kit in

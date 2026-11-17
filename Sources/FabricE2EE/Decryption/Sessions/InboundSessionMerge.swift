@@ -12,8 +12,9 @@ internal import os
 /// | No row | Insert. |
 /// | Another room, another creating device or owner, or another signing key | Reject, `fault` (two sessions under one ID is forgery). |
 /// | Lower first index whose ratchet, advanced to the stored first index, equals the stored ratchet | Replace ratchet, first index and capability; the backup mark resets. |
-/// | Lower first index that does not connect | Reject, `fault`. |
+/// | Lower first index that does not connect | Reject, `fault`; but a direct copy over an unauthenticated held copy replaces it (below). |
 /// | Equal or higher first index | Keep the ratchet (a worse copy never replaces a better one, hydrogen-web#116). |
+/// | A direct copy whose ratchet does not meet an unauthenticated held copy (from the backup, a forward, a history bundle or an import) | Replace the held ratchet, first index, capability, claimed signing key and provenance with the direct copy's, `fault` log; the session's decrypted events are decrypted again with it, and lose what the replaced copy gave them. |
 /// | Provenance | Upgrades only to an authenticated copy (`direct`, `ownOutbound`) whose ratchet connects with the stored one; never downgrades (element-web#14323). |
 /// | `shared_history` | An authenticated copy's flag wins; otherwise the flag of the copy that gave the capability. |
 ///
@@ -76,9 +77,10 @@ extension DecryptionService {
             return .rejected(.otherSigningKey)
         }
         let heldProvenance = try SessionProvenance(stored: stored.provenance)
+        let replacesHeld = Self.replacesDisjoint(copy.provenance, held: heldProvenance)
         if copy.state.firstKnownIndex < stored.state.firstKnownIndex {
             guard case .connects = Megolm.connection(from: copy.state, to: stored.state) else {
-                return .rejected(.disjointRatchet)
+                return replacesHeld ? try replace(held: heldProvenance, with: copy, in: &txn) : .rejected(.disjointRatchet)
             }
             try InboundMegolmStore.replaceRatchet(copy.state, capability: copy.provenance.kind, in: &txn)
             if copy.provenance.isAuthenticated, !heldProvenance.isAuthenticated {
@@ -92,11 +94,82 @@ extension DecryptionService {
             return .unchanged
         }
         guard case .connects = Megolm.connection(from: stored.state, to: copy.state) else {
-            return .rejected(.disjointRatchet)
+            return replacesHeld ? try replace(held: heldProvenance, with: copy, in: &txn) : .rejected(.disjointRatchet)
         }
         try InboundSessionWrites.authenticate(copy, in: &txn)
         return .authenticated
     }
+
+    /// Whether `copy` replaces a held copy its ratchet does not meet: only a copy that came directly from the session's
+    /// creator over the authenticated channel (`direct`), and only over a copy that nothing authenticated. A backup entry,
+    /// a forward or an import can be forged by the server (the session's ID and signing key are on every message), so one
+    /// that arrives first must not block the creator's own key for good; an authenticated held copy is never replaced.
+    private static func replacesDisjoint(_ copy: SessionProvenance, held: SessionProvenance) -> Bool {
+        guard case .direct = copy, !held.isAuthenticated else {
+            return false
+        }
+        return true
+    }
+
+    /// Replaces the unauthenticated held copy (`held`) of a session with the creator's direct `copy` whose ratchet does not
+    /// meet it, and decrypts the session's decrypted events again with it: an event the replaced copy decrypted either
+    /// decrypts again with the creator's ratchet, or waits for its key, and keeps nothing the replaced copy gave it.
+    private func replace(held: SessionProvenance, with copy: InboundCopy, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> MergeOutcome
+    {
+        let text = try SessionText.of(copy.state.sessionId)
+        Log.crypto.fault(
+            "session copy from \(held.stored.kind.rawValue, privacy: .public) does not meet its creator's direct key; replaced by it for \(text.rawValue, privacy: .private(mask: .hash))"
+        )
+        try InboundMegolmStore.replaceRatchet(copy.state, capability: copy.provenance.kind, in: &txn)
+        try txn.execute(
+            ClaimedKeyUpdate.update, Parameters(copy.sender.claimedEd25519.bytes, copy.state.sessionId.value), effect: .bookkeeping)
+        try InboundSessionWrites.authenticate(copy, in: &txn)
+        try decryptAgain(text, room: copy.room, sender: copy.sender.user, in: &txn)
+        return .improved
+    }
+
+    /// Turns every event of `session` back into one waiting for its key: the decrypted ones, their index use released, and
+    /// the undecryptable ones whatever the replaced copy made of them, so the caller's waiting lookup decrypts them again
+    /// with the session's new ratchet in this transaction (or `e2ee.redecrypt` later).
+    private func decryptAgain(_ session: FabricCore.MegolmSessionId, room: RoomNid, sender: UserNid, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        try UndecryptableStore.awaitKeyAgain(session, in: &txn)
+        let decrypted = try DecryptedEventStore.senders(of: session, in: txn).map(\.event)
+        guard !decrypted.isEmpty else {
+            return
+        }
+        for stored in try sources.events.encryptedEvents(decrypted, in: txn) {
+            let event = stored.event
+            for use in try DecryptedEventStore.indexUse(of: event.nid, in: txn) {
+                try ReplayGuard.release(session: session, index: use.index, in: &txn)
+            }
+            let scope = DirtyScope.event(stored.room, event.id)
+            try DecryptedEventStore.delete(event.nid, effect: .changes([.decryption: [scope]]), in: &txn)
+            try UndecryptableStore.record(
+                NewUndecryptable(
+                    event: event.nid, room: room, session: session, sender: try txn.intern(event.sender), reason: .keyNotYetReceived,
+                    priority: .background),
+                scope: scope, in: &txn)
+        }
+        Log.crypto.notice("\(decrypted.count, privacy: .public) events of a replaced session copy are decrypted again")
+    }
+}
+
+/// Sets one session's claimed signing key.
+private enum ClaimedKeyUpdate: StoreStatement {
+    /// The update.
+    case update
+
+    /// The key and the session ID.
+    typealias Bindings = Parameters<[UInt8], String>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE inbound_megolm SET claimed_ed25519 = ?1 WHERE session_id = ?2" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
 }
 
 /// A copy of an inbound Megolm session as one delivery path received it. Unloggable: it holds the ratchet.

@@ -8,7 +8,8 @@ internal import Synchronization
 
 /// The agent host's standing (PN 1.2.4 as the host models it, PN-S56; agent access 2.3, 2.4, CR-W12-59): the same
 /// `ServingStanding` the agent role runs, over a source without the registration stamp, re-read at start and on every
-/// `agentStatusChanged` or `accountsChanged`, and told the demanded accounts by the test-only `setAccessDemand` line.
+/// `agentStatusChanged` or `accountsChanged`, and told the demanded accounts by agent access's own `AccessDemand`
+/// (`HostDemandSink`), as the agent's lifecycle is.
 ///
 /// | Plan | Before the runtime runs | While it runs |
 /// |---|---|---|
@@ -21,7 +22,7 @@ internal import Synchronization
 /// host with background delivery on and no account runs so a `provision` line can sign one in. A host started while
 /// both preferences say not wanted is the agent "started by hand": its self-unregistration would remove no job of its
 /// own, so it idles dormant instead of ending. The `dormant` event names the reason once per dormancy. With delivery off
-/// and agent access on it serves on demand, owning only what `setAccessDemand` names, silently.
+/// and agent access on it serves on demand, owning only what `AccessDemand` demands, silently.
 ///
 /// ```
 /// ← {"event": "dormant", "data": {"reason": "userTurnedOff", "at": 40}}
@@ -31,7 +32,7 @@ struct HostStanding: Sendable {
     let serving: ServingStanding
     /// The other hosts' signals as they arrive.
     let platform: any ProcessSignals
-    /// The accounts `setAccessDemand` names.
+    /// The accounts agent access demands.
     let demand: HostDemand
     /// Where events go.
     let output: HostOutput
@@ -200,8 +201,9 @@ struct HostStandingSource: AgentStandingSource {
     }
 }
 
-/// The accounts the test-only `setAccessDemand` line names (agent access 17.3): the host's stand-in for agent access's
-/// `AccessDemand` (W12.7b), which W12.7e wires.
+/// The accounts agent work demands, as agent access's own `AccessDemand` publishes them (`HostDemandSink`, agent access
+/// 2.4): the host's counterpart of the agent lifecycle's `demandChanged` input, which its standing loop applies to the
+/// same `ServingStanding`. Nothing else fills it, so the set a host's standing serves is always the app's rule's.
 final class HostDemand: Sendable {
     /// The demanded set and the wakes of its readers.
     private let state = Mutex(Set<AccountKey>())

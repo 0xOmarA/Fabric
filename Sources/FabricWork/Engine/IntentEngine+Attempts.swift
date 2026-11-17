@@ -4,8 +4,11 @@ internal import os
 
 /// Attempt resets of `IntentEngine` (backbone 4.6, attack R1-P11).
 extension IntentEngine {
-    /// Resets the attempts of live intents (acquisition: all; path recovery and wake: those not reset in the
-    /// last 60 s) in one bookkeeping transaction, and cuts their retry delays short; `.ownershipLost` when fenced.
+    /// Resets the attempts of live intents (acquisition: all; path recovery, a change of the primary interface and wake:
+    /// those not reset in the last 60 s) in one bookkeeping transaction, and cuts their retry delays short, the pause
+    /// after a connection failure on a satisfied path included, whose count is the local attempt (L-2: a message, a key
+    /// share or a receipt waiting up to 60 or 300 s for a server that was out of reach goes at once when the network
+    /// returns or changes, once, then falls back to its pace); `.ownershipLost` when fenced.
     /// Both triggers read the live rows from a snapshot: the engine keeps no copy of them between reconciles, since
     /// with thousands of live intents that copy stayed alive beside the next reconcile's rows (backbone 9.1).
     func resetAttempts(_ trigger: AttemptResetTrigger) async -> LoopProgress {
@@ -57,8 +60,12 @@ extension IntentEngine {
         for id in eligible {
             var entry = tracking[id] ?? IntentTracking()
             entry.lastReset = .at(now)
-            if case .retrying(_, let action) = entry.activity, resetIDs.contains(id) {
+            if case .retrying(_, let action) = entry.activity, resetIDs.contains(id) || entry.connectionWait {
                 entry.activity = .due(action)
+                if entry.connectionWait {
+                    entry.localAttempt = .first
+                    entry.connectionWait = false
+                }
             }
             tracking[id] = entry
         }

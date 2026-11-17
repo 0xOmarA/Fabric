@@ -5,15 +5,17 @@ internal import FabricStore
 /// for every member row and recomputed only for names that may collide with a changed member.
 ///
 /// The name of a member follows the spec ("Calculating the display name for a user"): the raw user ID when
-/// the member event has no usable `displayname`, the display name when no other joined or invited member uses
-/// it, and otherwise `name (user id)`. Display names are compared byte for byte, as SQLite compares them, so
-/// the incremental path, the chunked rebuild and the audit's recomputation agree on canonically equivalent
-/// spellings.
+/// the member event has no usable `displayname`, the display name when no other joined or invited member has one
+/// that looks like it, and otherwise `name (user id)`. A name is drawn as `DisplayNames.visible` gives it (nothing
+/// invisible or directional in it), and two names collide when their `DisplayNames.key`s are equal (hostile-input A8:
+/// "Alice", "Alice\u{200B}" and a Cyrillic "Аlice" each show their user ID), which is stricter than the specification's
+/// exact comparison, as it allows. The key is stored as `room_member.name_fold` and compared byte for byte, as SQLite
+/// compares it, so the incremental path, the chunked rebuild and the audit's recomputation agree.
 ///
-/// A change can only alter the names of members who share the changed member's old or new display name, so
+/// A change can only alter the names of members who share the changed member's old or new key, so
 /// `update` costs what the commit changed (Law 11): one read of the commit's member keys
-/// (`room_state_by_commit`) with their stored names, one read of the members sharing an affected name
-/// (`room_member_by_name`) with theirs, and a write per name that differs. It never reads the whole room.
+/// (`room_state_by_commit`) with their stored names, one read of the members sharing an affected key
+/// (`room_member_by_fold`) with theirs, and a write per name that differs. It never reads the whole room.
 /// `rebuildChunk` rewrites a room's names in bounded batches for a repair (DC 6.9).
 ///
 /// ```swift
@@ -27,10 +29,10 @@ enum MemberDisplay {
     /// The names of `members`, by member.
     static func names(of members: [MemberNameInput]) -> [UserNid: String] {
         let present = members.filter(\.isPresent)
-        let counts = Dictionary(grouping: present.compactMap(\.displayName).map(ExactName.init), by: { $0 }).mapValues(\.count)
+        let counts = Dictionary(grouping: present.compactMap(\.displayName).compactMap(MemberNameKey.of), by: { $0 }).mapValues(\.count)
         return Dictionary(
             uniqueKeysWithValues: members.map { member in
-                (member.user, name(of: member, sharedBy: member.displayName.flatMap { counts[ExactName($0)] } ?? 0))
+                (member.user, name(of: member, sharedBy: member.displayName.flatMap(MemberNameKey.of).flatMap { counts[$0] } ?? 0))
             })
     }
 
@@ -46,7 +48,7 @@ enum MemberDisplay {
         let affected = Set(
             changed.flatMap { member in
                 [member.current?.displayName, member.stored.map { baseName(of: $0, user: member.id) }].compactMap { $0 }
-            }.map(ExactName.init))
+            }.compactMap(MemberNameKey.of))
         let sharing = affected.isEmpty ? [] : try txn.query(MemberNameInputQuery.named, Parameters(room, DisplayNameSet(affected)))
         let present = changed.compactMap { member in member.current.map { MemberNameState(input: $0, stored: member.stored) } }
         let members = Dictionary((present + sharing).map { ($0.input.user, $0) }, uniquingKeysWith: { first, _ in first })
@@ -147,8 +149,18 @@ enum MemberNamesProgress: Sendable, Equatable {
     case finished
 }
 
-/// A display name compared by its exact UTF-8 bytes, as SQLite's `BINARY` collation compares it (Swift's
-/// `String` equality would merge canonically equivalent spellings that SQLite keeps apart).
+/// The look-alike key of a member's display name as `room_member.name_fold` stores it: `DisplayNames.key` of the name,
+/// none for a name with nothing visible in it.
+enum MemberNameKey {
+    /// The key of `displayName` (the stored or the visible name: the key removes what is invisible itself).
+    static func of(_ displayName: String) -> ExactName? {
+        let key = DisplayNames.key(displayName)
+        return key.isEmpty ? nil : ExactName(key)
+    }
+}
+
+/// A text compared by its exact UTF-8 bytes, as SQLite's `BINARY` collation compares it (Swift's `String` equality
+/// would merge canonically equivalent spellings that SQLite keeps apart).
 struct ExactName: Sendable, Hashable {
     /// The bytes.
     private let bytes: [UInt8]
@@ -170,7 +182,7 @@ struct MemberNameInput: Sendable, Equatable {
     let user: UserNid
     /// The member's ID.
     let id: UserId
-    /// The `displayname` of the member event, when present and not blank.
+    /// The `displayname` of the member event as drawn (`DisplayNames.visible`), when present and not blank.
     let displayName: String?
     /// The membership the member event states.
     let membership: Membership
@@ -193,7 +205,7 @@ struct MemberNameState: Sendable, Equatable {
 }
 
 /// One member of a rebuild batch with the number of present members (itself included when present) whose
-/// display name is exactly its own.
+/// display name's key is its own.
 struct MemberNameCount: Sendable, Equatable {
     /// The member and its stored name.
     let state: MemberNameState

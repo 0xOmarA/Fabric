@@ -78,6 +78,7 @@ extension SeededQuery {
         case .commonTerm: "search.firstPage"
         case .twoTerms: "search.firstPage.twoTerms"
         case .quietRoom: "search.roomScopedCommonTerm"
+        case .typedWord: "search.firstPage.typedWord"
         }
     }
 }

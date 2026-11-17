@@ -112,8 +112,9 @@ import Testing
         #expect(opened == [facts.room])
     }
 
-    /// The window's duration counts from when the call connected on the coordinator's clock, keeps counting through a
-    /// reconnection, and starts again for a call that connects anew.
+    /// The window's duration counts from when the call connected on the coordinator's clock, is held while the call
+    /// reconnects (the window says "Reconnecting…" and the in-call item keeps the duration it had), goes on from there
+    /// once the connection is back, and starts again for a call that connects anew.
     @Test func durationCountsFromTheConnectionOnTheCoordinatorsClock() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -126,15 +127,22 @@ import Testing
         coordinator.apply(CallFacts.test(.connected(.good), media: .voice, room: "duration"))
         await time.advance(by: .seconds(65))
         coordinator.apply(CallFacts.test(.reconnecting(.good), media: .voice, room: "duration"))
+        await time.advance(by: .seconds(10))
+        let reconnecting = (status: coordinator.window(for: room)?.callViewController.statusText, item: coordinator.inCallItem?.title)
         coordinator.apply(CallFacts.test(.connected(.good), media: .voice, room: "duration"))
         let counted = coordinator.window(for: room)?.callViewController.statusText
+        await time.advance(by: .seconds(1))
+        let goesOn = coordinator.window(for: room)?.callViewController.statusText
         coordinator.apply(CallFacts.test(.connecting, media: .voice, room: "duration"))
         coordinator.apply(CallFacts.test(.connected(.good), media: .voice, room: "duration"))
         let restarted = coordinator.window(for: room)?.callViewController.statusText
 
         // Assert
         #expect(coordinator.connectedFor(in: room) == .zero)
+        #expect(reconnecting.status == "Reconnecting\u{2026}")
+        #expect(reconnecting.item == "1:05")
         #expect(counted == "1:05")
+        #expect(goesOn == "1:06")
         #expect(restarted == "0:00")
     }
 

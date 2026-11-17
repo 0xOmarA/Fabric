@@ -151,7 +151,8 @@ struct SetupPagesTests {
         let notices: [SignInNotice] = [
             .wrongCredentials, .wrongCredentialsForNumber(UserNameHint(entry: "12345", serverName: "example.org")), .phoneRegionNeeded, .signInCodeRejected,
             .accountDeactivated, .accountRestricted(.locked), .weakPassword, .methodNotOffered, .browserUnavailable, .browserFailed(code: 1), .callbackInvalid,
-            .denied, .deviceMismatch, .codeExpired, .accountCreationNotOffered, .connection(.offline), .registrationAbandoned(.unsupported([])), .internalFault,
+            .declined, .refusedByServer(.invalidScope), .authorizationServerTrouble, .answerNotForThisSignIn, .browserSignInExpired, .deviceMismatch,
+            .codeExpired, .accountCreationNotOffered, .connection(.offline), .registrationAbandoned(.unsupported([])), .internalFault,
         ]
         let shortfall = try #require(PasswordShortfall([.digit]))
         let problems: [RegistrationProblem] = [
@@ -551,6 +552,34 @@ struct SetupPagesTests {
         window.close()
     }
 
+    /// The "sign in with another device" page shows the address where the code is typed (audit once-and-order-4, B-10;
+    /// RFC 8628 3.3): under the code, "Or enter the code at" the `verification_uri`, for a signed-in device without a
+    /// camera; and VoiceOver's label of the picture names that address too. The picture still carries the complete URI.
+    @Test func theDeviceGrantPageShowsWhereTheCodeIsTyped() throws {
+        // Arrange
+        let grant = DeviceGrantPrompt(
+            DeviceAuthorizationResponse(
+                deviceCode: DeviceCode("device"), userCode: "482913", verificationURI: "https://auth.example.org/device",
+                verificationURIComplete: "https://auth.example.org/device?user_code=482913", expiresIn: 600))
+
+        // Act
+        let page = SetupPages.page(for: .showingDeviceGrant(Self.everyMethod(), grant), context: Self.named)
+        let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
+        view.frame = NSRect(x: 0, y: 0, width: 560, height: 720)
+        view.layoutSubtreeIfNeeded()
+        let labels = Self.descendants(of: view).compactMap { $0 as? NSImageView }.compactMap { $0.accessibilityLabel() }
+
+        // Assert
+        #expect(Self.kinds(page) == ["qr", "code", "line:Or enter the code at https://auth.example.org/device", "notice:\(SetupCopy.waiting)"])
+        guard case .qrCode(let payload, let address) = page.parts.first else {
+            Issue.record("the page does not start with the picture")
+            return
+        }
+        #expect(payload == "https://auth.example.org/device?user_code=482913")
+        #expect(address == "https://auth.example.org/device")
+        #expect(labels.contains { $0.contains("https://auth.example.org/device") })
+    }
+
     /// The page fits its column wherever Fabric shows it: the setup window's 560 pt and the main window from its least
     /// 760 pt (the page covers the window while no account is signed in). The column keeps its 400 pt; every view of the
     /// column (fields, the region pop-up, method buttons, Create Account… with its lead-in, a weather line with Try
@@ -755,7 +784,7 @@ struct SetupPagesTests {
         }
 
         // Act
-        let checkEmail = page(.followingLink(email))
+        let checkEmail = page(.followingLink(email, nil))
         let early = page(.choosingPassword(email, .followTheLinkFirst)).notice
         let expired = page(.askingContact(.sessionExpired)).notice
         let untrusted = page(.askingContact(.untrustedServer), .phone).notice

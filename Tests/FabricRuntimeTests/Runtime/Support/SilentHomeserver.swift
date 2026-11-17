@@ -12,8 +12,8 @@ import Synchronization
 /// control and byte counts, recording what the runtime asked of them.
 ///
 /// A server made with `facts: .answering` makes one exception, so the owner's server facts refresh (ES 1.2.5) can
-/// finish: it answers `/versions` from its script and counts those requests, and refuses the other three facts reads
-/// at once as unreachable, which keeps what was known of them. It counts the backup version reads it holds
+/// finish: it answers `/versions` from its script and counts those requests, and answers the other three facts reads
+/// at once that it does not serve them (`M_UNRECOGNIZED`), so they settle and no retry follows. It counts the backup version reads it holds
 /// (`GET /room_keys/version`, EI 1.27), so a test can see the owner ask for one.
 ///
 /// A server made with `upgrade: .refusing` answers the start of a guest's upgrade (EI 1.36): the first `whoami` names a
@@ -182,7 +182,7 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
             return try await silence(scope, request: endpoint is Sync ? .sync(sender) : .other)
         }
         guard endpoint is GetVersions else {
-            throw .connectivity(.noPath)
+            throw .rejected(.unrecognized, status: 404)
         }
         let versions = state.withLock { state -> [String] in
             state.versionRequests += 1
@@ -346,7 +346,7 @@ enum SilentFacts: Sendable {
     /// Nothing: they wait for cancellation like every other request.
     case silent
     /// `/versions` lists `first` for the first request and `later` for every one after; the other three reads are
-    /// refused at once as unreachable.
+    /// answered at once as not served (`M_UNRECOGNIZED`).
     case answering(first: [String], later: [String])
 }
 

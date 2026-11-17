@@ -83,17 +83,6 @@ extension HostController {
         return [:]
     }
 
-    /// Test-only (agent access 17.3): replaces the accounts agent work demands with `accounts`, which an agent host
-    /// serving on demand then owns, silently, as `AccessDemand` makes the agent do; an empty list ends every demand
-    /// (each account lingers 120 s of the host's clock).
-    func setAccessDemand(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
-        guard case .agent = environment.options.role else {
-            throw .hostFailure("setAccessDemand drives an agent host's standing")
-        }
-        demand.set(Set(try arguments.required([AccountKey].self, "accounts", of: "setAccessDemand")))
-        return [:]
-    }
-
     /// Makes this host's notification center fail every later add (`unavailable` or `refused`) until `none` clears it.
     func presenterFailure(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let text = try arguments.required(String.self, "adds", of: "presenterFailure")

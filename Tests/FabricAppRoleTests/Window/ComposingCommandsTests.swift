@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -43,6 +44,48 @@ struct ComposingCommandsTests {
         #expect(composer.signalSink === open.session.composing)
         #expect(state == .typing)
         #expect(kinds.contains("sync.typing"))
+    }
+
+    /// Typing in the composer of a conversation shown only as a search result's preview announces nothing (DESIGN.md
+    /// 3.6.5, the rule that nothing another person sees follows from looking): the keystroke records no typing state and
+    /// queues no `sync.typing`. Return on the result makes it the window's conversation, and the next keystroke there
+    /// records the room as typing, so the silence before is the preview's and not a composer that sends nothing. The
+    /// typing state is read once every typing command the keystroke queued went to the inbox (`recorded()`), so a notice
+    /// on its way is not missed.
+    @Test func typingInAPreviewedSearchResultRecordsNoTypingState() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3)
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { search.results.content?.cards.count == 6 }
+        search.results.choose(tab: .messages)
+        let card = try #require(search.results.content?.cards.first { $0.hit.room == open.rooms[1] })
+        await open.scene.settled { search.results.choose(card.hit.event) }
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        let previewed = open.rooms[1]
+        let account = open.account.key
+        let composer = try #require(controller.pane.composer)
+
+        // Act
+        await open.scene.settled { composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        await open.session.composing.recorded()
+        let whilePreviewed = try await open.scene.recordedTypingState(of: previewed, account: account)
+        let kindsWhilePreviewed = try await open.scene.intentKinds(of: account)
+        await open.scene.settled { search.results.insertNewline(nil) }
+        await open.scene.settle { !search.isOpen && open.session.shownRoom == previewed }
+        let opened = try #require(controller.pane.composer)
+        opened.textView.insertText("i", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let afterOpening = try await open.scene.waitForTypingState(.typing, of: previewed, account: account, feed: open.session.surface.feed)
+        await open.close()
+
+        // Assert
+        #expect(whilePreviewed == nil)
+        #expect(!kindsWhilePreviewed.contains("sync.typing"))
+        #expect(afterOpening == .typing)
     }
 
     /// Return pressed right after the first keystroke sends the message and records the room's typing state as

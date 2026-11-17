@@ -55,12 +55,20 @@ package actor CommandImporter {
     private let wallClock: IntentWallClock
     /// Notified as each `importPending()` call ends; its generation is the number of calls that ended.
     package nonisolated let passEnds = WakeSignal()
+    /// What decides whether a connected program's command may still be imported; `nil` imports every one.
+    private let agentGate: (any AgentCommandGate)?
+    /// The account, which the gate reads grants for.
+    private let account: AccountKey?
 
-    /// An importer for one owned account.
+    /// An importer for one owned account; with `agentGate`, a program's command the gate refuses is dropped unimported
+    /// and one it cannot judge yet stays in the inbox.
     package init(
         inbox: any CommandInbox, writer: FencedWriter, handlers: CommandHandlerRegistry, time: TimeSource,
-        pageSize: ImportPageSize = .standard, context: WriteContextSource = .withoutAttention, wallClock: IntentWallClock? = nil
+        pageSize: ImportPageSize = .standard, context: WriteContextSource = .withoutAttention, wallClock: IntentWallClock? = nil,
+        agentGate: (any AgentCommandGate)? = nil, account: AccountKey? = nil
     ) {
+        self.agentGate = agentGate
+        self.account = account
         self.inbox = inbox
         self.writer = writer
         self.handlers = handlers
@@ -96,8 +104,10 @@ package actor CommandImporter {
                 case .reachedEnd: .prune(keeping: progress.readIDs)
                 case .continuesAfter: .deferred
                 }
-            let onPage = withdrawals.intersection(entries.map(\.commandID))
-            let pass = try await importPass(entries, blockedLanes: progress.blockedLanes, pruning: pruning, withdrawing: onPage)
+            let gated = await gateVerdicts(entries)
+            let onPage = withdrawals.intersection(entries.map(\.commandID)).union(gated.refused)
+            let pass = try await importPass(
+                entries, blockedLanes: progress.blockedLanes, pruning: pruning, withdrawing: onPage, deferring: gated.later)
             report.absorb(pass)
             progress.blockedLanes = pass.blockedLanes
             let finished = pass.imported + pass.alreadyImported
@@ -188,15 +198,50 @@ package actor CommandImporter {
         return targets
     }
 
+    /// The gate's verdicts on the page's program commands: those it refuses, which are dropped as withdrawn ones are,
+    /// and those it cannot judge yet, which wait. Without a gate, none.
+    private func gateVerdicts(_ entries: [InboxEntry]) async -> (refused: Set<CommandID>, later: Set<CommandID>) {
+        guard let agentGate, let account else {
+            return ([], [])
+        }
+        var commands: [GatedCommand] = []
+        for case .readable(let row) in entries where row.kind.rawValue != WithdrawCommand.kind.rawValue {
+            guard let envelope = try? CommandEnvelope.decode(row.envelope), case .agentAccess(let origin) = envelope.origin,
+                let payload = try? envelope.payload.value()
+            else {
+                continue
+            }
+            commands.append(GatedCommand(id: row.id, kind: CommandKindID(row.kind.rawValue), payload: payload, origin: origin))
+        }
+        guard !commands.isEmpty else {
+            return ([], [])
+        }
+        let verdicts = await agentGate.verdicts(commands, account: account)
+        var refused: Set<CommandID> = []
+        var later: Set<CommandID> = []
+        for (id, verdict) in verdicts {
+            switch verdict {
+            case .admit: break
+            case .refuse: refused.insert(id)
+            case .later: later.insert(id)
+            }
+        }
+        if !refused.isEmpty {
+            Log.intents.notice("\(refused.count, privacy: .public) program command(s) refused at import: they lack the approval their grant asks for")
+        }
+        return (refused, later)
+    }
+
     /// One import transaction over one page; `blockedLanes` are the lanes earlier pages of the call left
-    /// waiting, and `withdrawing` the withdrawal targets among the page's rows, which the transaction drops (tombstone
-    /// and marker, unless already imported) before it imports anything.
-    private func importPass(_ entries: [InboxEntry], blockedLanes: Set<String>, pruning: TombstonePruning, withdrawing: Set<CommandID>)
-        async throws(StoreFailure) -> ImportPass
-    {
+    /// waiting, `withdrawing` the withdrawal targets and the gate's refusals among the page's rows, which the
+    /// transaction drops (tombstone and marker, unless already imported) before it imports anything, and `deferring` the
+    /// rows the gate cannot judge yet, which wait.
+    private func importPass(
+        _ entries: [InboxEntry], blockedLanes: Set<String>, pruning: TombstonePruning, withdrawing: Set<CommandID>, deferring: Set<CommandID> = []
+    ) async throws(StoreFailure) -> ImportPass {
         let handlers = handlers
         let trace = TraceID.random()
-        let wallNow = wallClock.now()
+        let wallNow = wallClock.reading()
         return try await writer.write(.commandImport(trace), context: context.context(on: time)) { txn throws(StoreFailure) in
             var tombstoned = Set(try txn.query(TombstoneQuery.all, NoBindings()))
             for target in withdrawing where !tombstoned.contains(target.bytes) {
@@ -221,6 +266,11 @@ package actor CommandImporter {
                     Log.intents.fault(
                         "command \(id, privacy: .public) is unreadable at \(location.column, privacy: .public); left in the inbox")
                     pass.unreadable.append(id)
+                case .readable(let row) where deferring.contains(row.id) && !tombstoned.contains(row.id.bytes):
+                    pass.record(.waiting, for: row.id)
+                    if case .serial(let lane) = row.lane {
+                        pass.blockedLanes.insert(lane)
+                    }
                 case .readable(let row):
                     let outcome = try Self.importRow(
                         row, tombstoned: tombstoned, blockedLanes: pass.blockedLanes, handlers: handlers, wallNow: wallNow, in: &txn)
@@ -235,10 +285,10 @@ package actor CommandImporter {
     }
 
     /// Imports one readable row, or reports why it stays in the inbox; its handler runs with `wallNow` as
-    /// `IntentWallTime.now`, so a bound it creates or restarts runs from the import.
+    /// `IntentWallTime.reading`, so a bound it creates or restarts runs from the import.
     private static func importRow(
         _ row: InboxRow, tombstoned: Set<[UInt8]>, blockedLanes: Set<String>, handlers: CommandHandlerRegistry,
-        wallNow: ServerInstant, in txn: inout WriteTransaction
+        wallNow: BoundReading, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RowImport {
         if case .serial(let lane) = row.lane, blockedLanes.contains(lane) {
             return .waiting
@@ -271,7 +321,7 @@ package actor CommandImporter {
             return try txn.isolated(.account) { txn throws(StoreFailure) -> RowImport in
                 let end: ImportEnd
                 do throws(CommandHandlingFailure) {
-                    let handled = IntentWallTime.$now.withValue(wallNow) { () -> Result<ImportEnd, CommandHandlingFailure> in
+                    let handled = IntentWallTime.$reading.withValue(wallNow) { () -> Result<ImportEnd, CommandHandlingFailure> in
                         do throws(CommandHandlingFailure) {
                             return .success(
                                 try handler.box.handle(context: context, payload: envelope.payload, version: row.payloadVersion, in: &txn))

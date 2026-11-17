@@ -634,6 +634,9 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     package var onChange: ((String) -> Void)?
     /// Called on Return.
     package var onReturn: (() -> Void)?
+    /// Called on ↓ (a page's search field moves keyboard focus to its first row, DESIGN.md 3.16.6); answers whether it
+    /// did something, otherwise the field moves its insertion point as usual.
+    package var onDown: (() -> Bool)?
     /// Whether the field is being edited (draws the focus look).
     package private(set) var isEditing = false {
         didSet {
@@ -669,6 +672,10 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         // field's action: it does what Return does. Return itself is taken in `doCommandBy`, so it never sends both.
         field.target = self
         field.action = #selector(confirmed(_:))
+        // Only Return and an Accessibility confirm act, never the end of editing: Tab or a click elsewhere leaving the
+        // field must not run a page's search again (dropping its rows and the keyboard focus on them) or open the room an
+        // address field names (3.16.6).
+        field.cell?.sendsActionOnEndEditing = false
         field.translatesAutoresizingMaskIntoConstraints = false
         if lines > 1 {
             field.cell?.wraps = true
@@ -751,6 +758,9 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
 
     /// Return presses the form's default action.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(NSResponder.moveDown(_:)), let onDown {
+            return onDown()
+        }
         guard selector == #selector(NSResponder.insertNewline(_:)), let onReturn else {
             return false
         }

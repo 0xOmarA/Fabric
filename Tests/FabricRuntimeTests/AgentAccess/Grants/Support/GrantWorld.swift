@@ -44,10 +44,10 @@ struct GrantWorld {
         try await make(at: FabricPaths(root: try TestScratch.newFolder(named: name)), hidden: hidden)
     }
 
-    /// A world over the data root `paths`, whose registry may already exist (an upgrade test's older file).
-    static func make(at paths: FabricPaths, hidden: Set<RoomId> = []) async throws -> GrantWorld {
+    /// A world over the data root `paths`, whose registry may already exist (an upgrade test's older file), with
+    /// `anchor` (an older build's item, for such a file).
+    static func make(at paths: FabricPaths, hidden: Set<RoomId> = [], anchor: MemoryGrantAnchor = MemoryGrantAnchor()) async throws -> GrantWorld {
         let registry = try await AgentAccessRegistry.open(paths, profile: .host)
-        let anchor = MemoryGrantAnchor()
         let sealing = TestSealing(accounts: [alice, bob])
         let signals = RecordedSignals()
         return GrantWorld(
@@ -163,6 +163,11 @@ actor MemoryGrantAnchor: GrantAnchorWriting {
     private(set) var writes = 0
     /// Whether reads answer `unavailable`, as while the login Keychain is locked.
     private var locked = false
+
+    /// An anchor holding `value` (`nil`: missing), as an older build left the item.
+    init(value: [UInt8]? = nil) {
+        self.value = value
+    }
 
     /// Locks or unlocks reads of the item.
     func lock(_ isLocked: Bool) {

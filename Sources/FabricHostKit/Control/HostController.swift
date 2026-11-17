@@ -36,7 +36,7 @@ internal import Foundation
 /// | `start` | | starts a runtime held by `--runtime held` |
 /// | `logout` | `account` | the user confirms "Sign out": the account enters the logout journal |
 /// | `notificationSettings` | `account` and `deviceDelivery`, or `backgroundDelivery`, or `agentAccess` | "Notifications on this Mac" (owner), or background delivery or agent access (app) |
-/// | `setAccessDemand` | `accounts` | test-only: the accounts agent work demands, which an agent host serving on demand owns (agent access 2.4, 17.3) |
+/// | `receiptSwitch` | `account`, `room`, `send` (`true`, `false` or `null`) | a conversation's Send Read Receipts switch in its details (DESIGN.md 3.13.2), which the gate's receipts read through the app's rule; `null` is never turned |
 /// | `approveAgentClient`, `denyAgentClient`, `setAgentClientScope`, `setAgentGrantOptions`, `revokeAgentClient`, `reviewAgentClient`, `clearAgentActivity`, `setAgentAccess`, `answerAgentStep`, `editAgentRequest`, `deleteGrantAnchor`, `writeGrantAnchor` | see `HostController+AgentAccess` | Settings > Agents through `AccessGrantWriter` (app), and `agent.sqlite` and the anchor item as another process changes them (agent access 17.3) |
 /// | `answerParkedIntent`, `answerUIA`, `answerNeedsUser`, `writeAccountData`, `swapStepBodies` | see `HostController+AgentAccessAnswers` | what waits for the user, through the writers the sheets call, and account data through the engine's writer (agent access 17.3) |
 /// | `presenterFailure` | `adds` | this host's notification center fails every later add (`unavailable`, `refused`) or none |
@@ -63,7 +63,8 @@ struct HostController: Sendable {
     let quit: @Sendable () async -> Void
     /// Starts a held runtime.
     let start: @Sendable () -> Void
-    /// The accounts `setAccessDemand` names, which an agent host's standing owns on demand (agent access 17.3).
+    /// The accounts agent access's `AccessDemand` publishes (`HostDemandSink`), which an agent host's standing owns on
+    /// demand and the `accessDemand` probe reads (agent access 2.4, 17.3).
     let demand: HostDemand
     /// The agent host's standing, whose last plan the `servingPlan` probe reads; absent in an app host.
     let standing: HostStanding?
@@ -164,7 +165,7 @@ struct HostController: Sendable {
         case "exportKeys": return try await exportKeys(arguments)
         case "importKeys": return try await importKeys(arguments)
         case "logCanary": return try logCanary(arguments)
-        case "setAccessDemand": return try setAccessDemand(arguments)
+        case "receiptSwitch": return try receiptSwitch(arguments)
         default:
             guard let answer = try await agentAccessLine(request.command, arguments) else {
                 throw .unknownCommand(request.command)

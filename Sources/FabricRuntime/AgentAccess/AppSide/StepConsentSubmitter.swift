@@ -5,7 +5,7 @@ package import FabricWork
 /// Submits the allowed steps of kinds registered `needsConsent` (agent access 4.7): a kind whose engine command needs a
 /// `DestructiveConsent` (EI E5, deleting a device among them) is submitted by the app, never by the agent, so no
 /// agent-process code can build a consent. The step sheet's Allow (W14.9) and the app host's `answerAgentStep` line both
-/// call `allow(_:on:)`, which keeps one path.
+/// call `allow(_:)`, which keeps one path.
 ///
 /// It records the answer as any step answer is recorded, then runs `StepAllowCheck` and, only if that passes, builds the
 /// consent from the sealed command's kind under the production consent rule and submits that very command: its
@@ -19,7 +19,7 @@ package import FabricWork
 /// `FabricAgentRole` or `FabricPlatform` names this type (lint L36, AA-L6).
 ///
 /// ```swift
-/// switch try await writer.stepConsentSubmitter.allow(step, on: account) {
+/// switch try await writer.stepConsentSubmitter.allow(StepAnswerTerms(row: shownRow)) {
 /// case .submitted(let command): log(command)
 /// case .answerRecorded, .withdrawn: break
 /// }
@@ -48,12 +48,15 @@ package struct StepConsentSubmitter: Sendable {
         self.inbox = inbox
     }
 
-    /// The user's Allow on step `step` of `account`: records it, and for a `needsConsent` kind runs the allow check and
-    /// submits the sealed command with its consent.
-    package func allow(_ step: StepID, on account: AccountKey) async throws(StepConsentFailure) -> StepConsentOutcome {
+    /// The user's Allow on the step row `shown` describes, the one the sheet showed: records it, and for a
+    /// `needsConsent` kind runs the allow check and submits the sealed command with its consent. A row that no longer
+    /// matches what was shown (stored again under the same step id with other arguments or another lapse) is
+    /// `changed` and nothing is recorded.
+    package func allow(_ shown: StepAnswerTerms) async throws(StepConsentFailure) -> StepConsentOutcome {
+        let account = shown.account
         let found: OpenedStep?
         do {
-            found = try await steps.step(step)
+            found = try await steps.step(shown.step)
         } catch {
             throw .storage
         }
@@ -63,8 +66,11 @@ package struct StepConsentSubmitter: Sendable {
         guard opened.row.account == account, case .opened(let body) = opened.body else {
             throw .damaged
         }
+        guard StepAnswerTerms(row: opened.row) == shown else {
+            throw .changed
+        }
         do {
-            try await answers.record(.allowed, to: step, on: account)
+            try await answers.record(.allowed, to: StepAnswerTerms(row: opened.row))
         } catch {
             throw .storage
         }
@@ -103,6 +109,8 @@ package enum StepConsentOutcome: Sendable, Hashable {
 package enum StepConsentFailure: Error, Sendable, Equatable {
     /// No step of that id.
     case unknownStep
+    /// The step row under that id is not the one the person was shown: nothing was recorded.
+    case changed
     /// The step's body did not open with its own associated data, or the step is another account's: "This request is
     /// damaged." with Close only.
     case damaged

@@ -2,6 +2,7 @@ package import Foundation
 package import FabricMedia
 package import FabricPresentation
 internal import FabricCore
+package import FabricProtocol
 
 /// The part of the media repository the viewers use: one subscription per open, the user's download request and
 /// the file other frameworks may read.
@@ -17,6 +18,8 @@ nonisolated package protocol MediaFiles: Sendable {
     func requestDownload(_ key: MediaResourceKey) async
     /// A readable local file of cached bytes, for AVFoundation or Quick Look.
     func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext
+    /// That file under `name` with the extension of the type its bytes are, alone in a folder of its own.
+    func open(_ media: CachedMedia, named name: SafeFileName) async throws(MediaFailure) -> Plaintext
 }
 
 /// The account's media repository serves the viewers.
@@ -65,6 +68,11 @@ nonisolated package enum MediaOpenFailure: Error, Sendable, Equatable {
     case interrupted
     /// The repository returned bytes in memory, which no viewer can read as a file.
     case notAFile
+    /// The file could not be marked as received (its quarantine mark), so it is handed to nobody.
+    case unmarked
+    /// The file is web content (SVG, HTML and the like), which no viewer is given: Quick Look would render it with a web
+    /// engine.
+    case webContent
 }
 
 /// What to tell the user about a failure to open: one text per distinct cause, so a network error never reads as a
@@ -75,7 +83,8 @@ nonisolated extension MediaOpenFailure {
         switch self {
         case .noSource: MediaStrings.openNoFile
         case .undecryptable: MediaStrings.openCannotDecrypt
-        case .interrupted, .notAFile: MediaStrings.openFailed
+        case .interrupted, .notAFile, .unmarked: MediaStrings.openFailed
+        case .webContent: MediaStrings.openWebContent
         case .unavailable(let failure): Self.explanation(of: failure)
         }
     }
@@ -99,20 +108,39 @@ nonisolated extension MediaOpenFailure {
 /// a readable local file.
 ///
 /// ```swift
-/// let opener = MediaOpener(files: repository)
+/// let opener = MediaOpener(files: repository, mark: ReceivedFileMark(server: server, clock: { echoClock.now() }))
 /// let file = try await opener.open(entry)
 /// ```
+///
+/// Every file it hands out carries the received-file mark (`ReceivedFileMark`), written before anyone reads it: Quick
+/// Look's Open With and a copy made from it (Save…, a drag, a share) give another app nothing unmarked. A file that
+/// cannot be marked is handed to nobody.
 package struct MediaOpener: Sendable {
     /// The repository.
     private let files: any MediaFiles
+    /// The mark every handed-out file carries.
+    package let mark: ReceivedFileMark
 
-    /// An opener over `files`.
-    package init(files: any MediaFiles) {
+    /// An opener over `files` whose files carry `mark`.
+    package init(files: any MediaFiles, mark: ReceivedFileMark) {
         self.files = files
+        self.mark = mark
     }
 
-    /// The local file of `entry`'s original; the caller closes it when done.
-    package func open(_ entry: GalleryEntry) async throws(MediaOpenFailure) -> OpenedFile {
+    /// The local file of `entry`'s original for a viewer (Quick Look, the player): `open(_:)`, refusing web content
+    /// (SVG, HTML and the like sent as an image or a file), which a viewer would render with a web engine.
+    package func openToView(_ entry: GalleryEntry, progress: @escaping @MainActor (MediaViewerProgress) -> Void = { _ in }) async throws(MediaOpenFailure) -> OpenedFile {
+        let file = try await open(entry, progress: progress)
+        guard let url = file.url, !WebContentCheck.isWebContent(url, name: entry.fileName, declared: entry.media.info?.mimeType ?? .absent) else {
+            file.close()
+            throw .webContent
+        }
+        return file
+    }
+
+    /// The local file of `entry`'s original, marked as received; the caller closes it when done. `progress` hears how far
+    /// the fetch has come (the media viewer's bar, DESIGN.md C71).
+    package func open(_ entry: GalleryEntry, progress: @escaping @MainActor (MediaViewerProgress) -> Void = { _ in }) async throws(MediaOpenFailure) -> OpenedFile {
         let request: MediaRequest
         switch GalleryMediaRequests.original(of: entry) {
         case .request(let planned): request = planned
@@ -120,7 +148,7 @@ package struct MediaOpener: Sendable {
         case .undecryptable(let failure): throw .undecryptable(failure)
         }
         let subscription = await files.subscribe(request, for: MediaConsumer())
-        let cached = await settle(subscription, key: request.key)
+        let cached = await settle(subscription, key: request.key, progress: progress)
         await files.release(subscription)
         let media: CachedMedia
         switch cached {
@@ -129,14 +157,26 @@ package struct MediaOpener: Sendable {
         }
         let plaintext: Plaintext
         do {
-            plaintext = try await files.open(media)
+            plaintext = try await files.open(media, named: entry.fileName)
         } catch {
             throw .unavailable(error)
         }
-        let file = OpenedFile(kind: entry.kind, title: entry.name.revealForDisplay(), plaintext: plaintext)
-        guard file.url != nil else {
+        // The title is the name of the file the system was handed, with the extension of what its bytes are.
+        let handed: String? =
+            switch plaintext {
+            case .temporary(let file): file.url.lastPathComponent
+            case .cacheFile, .memory: nil
+            }
+        let file = OpenedFile(kind: entry.kind, title: handed ?? entry.saveName, plaintext: plaintext)
+        guard let url = file.url else {
             file.close()
             throw .notAFile
+        }
+        do throws(MediaStorageFailure) {
+            try mark.apply(to: url)
+        } catch {
+            file.close()
+            throw .unmarked
         }
         return file
     }
@@ -144,8 +184,13 @@ package struct MediaOpener: Sendable {
     /// The first state of the subscription that settles it: the cached file or a failure. A resource that waits
     /// for the user is the user's request already, so the opener asks for its bytes the first time it reports
     /// waiting, which is the order the repository's state machine expects: the request follows the waiting state.
-    private func settle(_ subscription: MediaSubscription, key: MediaResourceKey) async -> Result<CachedMedia, MediaOpenFailure> {
+    private func settle(
+        _ subscription: MediaSubscription, key: MediaResourceKey, progress: @escaping @MainActor (MediaViewerProgress) -> Void
+    ) async -> Result<CachedMedia, MediaOpenFailure> {
         var asked = false
+        // Whether this open has seen the fetch move: a failure before it is one the repository kept from an earlier
+        // attempt (it keeps a released failure), which the person's open, Try Again included, asks again past.
+        var moved = false
         for await state in subscription.states {
             switch state {
             case .ready(.file(let media)):
@@ -157,8 +202,22 @@ package struct MediaOpener: Sendable {
                 asked = true
                 await files.requestDownload(key)
             case .failed(let failure, _):
-                return .failure(.unavailable(failure))
-            case .ready(.still), .ready(.animated), .idle, .queued, .downloading, .verifying, .decoding:
+                guard !asked, !moved else {
+                    return .failure(.unavailable(failure))
+                }
+                asked = true
+                await files.requestDownload(key)
+            case .idle, .queued:
+                moved = true
+                progress(.waiting)
+            case .downloading:
+                moved = true
+                // The bytes' count is on the transfer coordinator's board, which the repository does not hand out yet.
+                progress(.downloading(nil))
+            case .verifying, .decoding:
+                moved = true
+                progress(.finishing)
+            case .ready(.still), .ready(.animated):
                 continue
             }
         }

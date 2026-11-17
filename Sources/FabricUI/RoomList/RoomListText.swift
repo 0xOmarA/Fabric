@@ -31,10 +31,12 @@ nonisolated package enum RoomListText {
         case .text(let text): text.revealForDisplay()
         case .undecryptable: L10n.timelineUndecryptable()
         case .fromUnverifiedDevice(let sender): L10n.roomPreviewFromUnverifiedDevice(sender: sender)
+        case .notEncrypted(.text(let text)): L10n.roomPreviewNotEncrypted(preview: text)
+        case .notEncrypted(.media): L10n.roomPreviewNotEncrypted(preview: UserText(L10n.roomPreviewAttachment()))
         case .redacted: L10n.timelineRedacted()
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()
-        case .invitation(let inviter): L10n.roomPreviewInvitation(inviter: inviter)
+        case .invitation(let inviter): InviterText.invitedYou(inviter)
         case .requestSent: L10n.listRowRequestSent()
         case .event(let line): Self.line(line)
         case .none: ""
@@ -80,9 +82,15 @@ nonisolated package enum RoomListText {
         }
     }
 
-    /// What VoiceOver reads for a row: name, counts, state, preview.
-    package static func accessibilityLabel(of item: RoomListItem, locale: Locale) -> String {
+    /// What VoiceOver reads for a row: name, the person's presence where the row draws its mark ("Online", "Away", the
+    /// words the member list reads), counts, state, preview.
+    package static func accessibilityLabel(of item: RoomListItem, presence: PresenceMark? = nil, locale: Locale) -> String {
         var parts = [title(item.title, locale: locale)]
+        switch presence {
+        case .online: parts.append(L10n.detailsOnline())
+        case .away: parts.append(L10n.detailsAway())
+        case nil: break
+        }
         switch item.badge {
         case .highlight(let count): parts.append(mentionCount(count))
         case .notify(let count): parts.append(L10n.a11yUnreadCount(count: CountFormatter.text(of: count, locale: locale)))
@@ -119,6 +127,16 @@ nonisolated package enum RoomListText {
         case .held(.removed): L10n.listRowRemoved()
         case .held(.banned): L10n.listRowBanned()
         }
+    }
+
+    /// The grey text after a compact invitation row's name: the inviter's user ID, which the standard row's preview
+    /// line gives beside their name and a compact row, without that line, gives here (hostile-input A6); nil for any
+    /// other row.
+    package static func inviterSuffix(of item: RoomListItem) -> String? {
+        guard case .invitation(let inviter) = item.preview else {
+            return nil
+        }
+        return inviter.user.rawValue
     }
 
     /// A standard row's time, as Slack's list with previews writes it (sidebar/009): the time today ("5:41 PM"),

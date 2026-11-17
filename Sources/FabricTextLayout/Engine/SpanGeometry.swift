@@ -1,3 +1,5 @@
+internal import FabricRichText
+
 /// Interactive regions and decorations from the spans and paragraph frames of a typeset text.
 enum SpanGeometry {
     /// The formulas of `spans` (W12.6): each one's source, range, rectangles and presentation, and the typeset ones
@@ -38,6 +40,9 @@ enum SpanGeometry {
             let target: RegionTarget? =
                 switch span.kind {
                 case .link(let link): .link(link)
+                // `@room` names everyone in the conversation, not a place: it is drawn as a pill but is no link, so
+                // it shows the arrow, takes no press and is no link to VoiceOver (DESIGN C41).
+                case .mention(.roomNotification, _): nil
                 case .mention(let mention, let action): .mention(mention, action: action)
                 case .spoiler(let id): .spoiler(id)
                 case .disclosure(let id): .disclosure(id)

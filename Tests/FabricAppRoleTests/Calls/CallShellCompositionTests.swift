@@ -53,7 +53,8 @@ struct CallShellCompositionTests {
     /// A share in the call window that fails says so (3.25.5, 3.25.6): with the picker unable to show, and with the
     /// chosen window's capture failing, the window's title reads "Couldn't share your screen" for 3 s on the scene's
     /// clock, then "Call with …" again; VoiceOver hears each failure once through the window's poster; no alert is asked
-    /// for, and the control is enabled again.
+    /// for, and the control is enabled again. The failure text comes as the share ends and the control's availability
+    /// follows the call's negotiation, which reports apart from it, so the wait after the second share covers both.
     @Test func failedShareSaysCouldntShareYourScreen() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -77,8 +78,9 @@ struct CallShellCompositionTests {
         await open.scene.settle { controller.failureText == nil }
         let afterThree = controller.nameCapsuleText
         control.performClick(nil)
-        await open.scene.settle { controller.failureText != nil }
-        let captureFailed = (text: controller.nameCapsuleText, enabled: controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled)
+        let enabledAgain = { controller.content.state(of: .screenShare)?.isEnabled == true && control.isEnabled }
+        await open.scene.settle { controller.failureText != nil && enabledAgain() }
+        let captureFailed = (text: controller.nameCapsuleText, enabled: enabledAgain())
         let spoken = open.scene.announcements.spoken.filter { $0 == "Couldn't share your screen" }.count
         await calls.registry.hangUp(in: room)
         await open.close()
@@ -230,8 +232,8 @@ struct CallShellCompositionTests {
         let room = open.rooms[0]
         var first: [CallControl] = []
         var second: [CallControl] = []
-        let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:fabric.test"), duration: "1:02")
-        let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .defaultAvatar(userID: "@ben:fabric.test"), duration: "0:12")
+        let ava = CallCapsuleContent(room: room, name: UserText("Ava Chen"), face: .person("@ava:fabric.test"), duration: "1:02")
+        let ben = CallCapsuleContent(room: room, name: UserText("Ben Ortiz"), face: .person("@ben:fabric.test"), duration: "0:12")
         window.showCallBar(ava) { first.append($0) }
 
         // Act
@@ -367,7 +369,7 @@ struct CallShellCompositionTests {
         let list = open.window.shell.split.view.convert(open.window.shell.split.view.bounds, to: nil)
         let top = lines > 0 ? footer.convert(footer.bounds, to: nil).maxY : list.minY
         await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: open.account.key)
-        _ = await open.scene.rest()
+        await open.scene.settle { open.session.health.lastRead == .degraded(.loginItemNeedsApproval) }
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { footer.lines.count > lines }
         open.window.shell.view.layoutSubtreeIfNeeded()
@@ -384,6 +386,46 @@ struct CallShellCompositionTests {
         #expect(movedLines > lines && movedTop > top)
         #expect(moved.y == movedTop + 8)
         #expect(panel.panel.frame.size == RingMirrorView.size)
+    }
+
+    /// The footer's new height reaches the window after the change of its lines was drawn (AppKit lays the list pane's
+    /// accessory out on its own pass, and a line can rewrap there): the ring mirror is placed again 8 pt above the
+    /// footer's new top line, not left over it. The footer's lines are changed here (one row to two, or two to one)
+    /// without the health refresh that places the mirror, so only the footer's height reaching the window can move it.
+    @Test func ringMirrorFollowsTheFootersHeightWhenItArrivesLater() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let window = try #require(open.window.window)
+        let footer = open.window.windowHealth.footer
+        await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle { calls.coordinator.ringPanel(for: room) != nil }
+        let panel = try #require(calls.coordinator.ringPanel(for: room))
+        await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: open.account.key)
+        await open.scene.settle { open.session.health.lastRead == .degraded(.loginItemNeedsApproval) }
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        await open.scene.settle { !footer.lines.isEmpty }
+        open.window.shell.view.layoutSubtreeIfNeeded()
+        let before = footer.convert(footer.bounds, to: nil).maxY
+
+        let first = try #require(footer.lines.first)
+        let other = footer.lines.count >= 2 ? [first] : [first, first]
+
+        // Act
+        footer.show(other)
+        open.window.shell.view.layoutSubtreeIfNeeded()
+        let changed = footer.convert(footer.bounds, to: nil).maxY
+        await open.scene.settle { window.convertPoint(fromScreen: panel.panel.frame.origin).y == footer.convert(footer.bounds, to: nil).maxY + 8 }
+        let placed = window.convertPoint(fromScreen: panel.panel.frame.origin).y
+        let top = footer.convert(footer.bounds, to: nil).maxY
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(changed != before, "the footer's height changed: \(before) to \(changed)")
+        #expect(placed == top + 8)
     }
 
     /// In a right-to-left language the rail runs along the window's right edge and the list pane lies to its left, so

@@ -23,7 +23,7 @@ internal import Foundation
 /// | `revokeAgentClient` | `client` | Remove: the client and every grant of it |
 /// | `clearAgentActivity` | | Clear Activity: every activity row of the registered accounts up to the newest one now |
 /// | `setAgentAccess` | `value` (`on`, `off`) | Settings > Agents' main switch |
-/// | `answerAgentStep` | `step` (hex), `account`, `allow` | Allow or Don't Allow on a step's sheet, recorded with its MAC through `AccessGrantWriter.record` |
+/// | `answerAgentStep` | `step` (hex), `account`, `allow` | Allow or Don't Allow on a step's sheet through `AccessGrantWriter.answer`: recorded with its MAC while the step waits; answers `{"outcome": "recorded"|"withdrawn"|"lapsed"|"answered"}` |
 /// | `editAgentRequest` | `client`, `name` | rewrites a request row's display name in `agent.sqlite` and keeps its MACs, as a file-level change would (AA-S4) |
 /// | `deleteGrantAnchor` | | deletes the anchor item, as another process would |
 /// | `reviewAgentClient`, `answerParkedIntent`, `answerUIA`, `answerNeedsUser`, `writeAccountData`, `swapStepBodies` | see `HostController+AgentAccessAnswers` | |
@@ -186,13 +186,35 @@ extension HostController {
         let account = try arguments.required(AccountKey.self, "account", of: "answerAgentStep")
         let allow = try arguments.required(Bool.self, "allow", of: "answerAgentStep")
         await ensureSealingKey(of: account)
+        let terms = try await storedStepTerms(step, on: account)
         let writer = try await grantWriter()
+        let outcome: StepAnswerOutcome
         do throws(StoreFailure) {
-            try await writer.record(allow ? .allowed : .refused, to: step, on: account)
+            outcome = try await writer.answer(allow ? .allowed : .refused, to: terms, steps: environment.agentStore)
         } catch {
             throw .hostFailure("answerAgentStep could not record the answer: \(error)")
         }
-        return [:]
+        switch outcome {
+        case .recorded: return ["outcome": "recorded"]
+        case .notWaiting(let ended): return ["outcome": .string(ended.rawValue)]
+        case .unknown: throw .badRequest("answerAgentStep names a step that changed while it was answered")
+        }
+    }
+
+    /// The answer terms of the step `step` of `account` as `agent.sqlite` holds it now, in whatever state, which the
+    /// line answers as the card answers the row it drew (4.7): the card may still show an ask the program has just
+    /// withdrawn, so the line answers it too and says what became of the answer. A step no row holds is refused.
+    private func storedStepTerms(_ step: StepID, on account: AccountKey) async throws(ControlFailure) -> StepAnswerTerms {
+        let row: AccessStepRow?
+        do throws(StoreFailure) {
+            row = try await environment.agentStore.accessStep(step)
+        } catch {
+            throw .hostFailure("answerAgentStep could not read the steps: \(error)")
+        }
+        guard let row, row.account == account else {
+            throw .badRequest("answerAgentStep names no step of that account")
+        }
+        return StepAnswerTerms(row: row)
     }
 
     /// Rewrites the display name of the request row of the client `client` names in `agent.sqlite`, keeping its MACs,

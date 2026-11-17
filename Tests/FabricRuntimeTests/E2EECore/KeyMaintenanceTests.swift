@@ -124,8 +124,8 @@ struct KeyMaintenanceTests {
         let kind = UploadKeysKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody())
         let fallbackOnly: JSONValue = ["fallback_keys": ["signed_curve25519:AAAAAQ": "key"]]
         let withKeys: JSONValue = ["one_time_keys": ["signed_curve25519:AAAAAg": "key"], "fallback_keys": ["signed_curve25519:AAAAAQ": "key"]]
-        let low = UploadKeysOutcome(signedCount: 0, serverDate: .known(ServerInstant(milliseconds: 1)))
-        let enough = UploadKeysOutcome(signedCount: 30, serverDate: .known(ServerInstant(milliseconds: 1)))
+        let low = UploadKeysAnswer.stored(UploadKeysOutcome(signedCount: 0, serverDate: .known(ServerInstant(milliseconds: 1))))
+        let enough = UploadKeysAnswer.stored(UploadKeysOutcome(signedCount: 30, serverDate: .known(ServerInstant(milliseconds: 1))))
         let rotation = Self.frozen(.replenish(.rotate), body: fallbackOnly)
         let confirmation = Self.frozen(.confirmCount, body: [:])
         let topUp = Self.frozen(.replenish(.asNeeded), body: withKeys)

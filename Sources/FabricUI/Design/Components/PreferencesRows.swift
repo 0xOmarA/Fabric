@@ -47,7 +47,12 @@ package struct PrefsSection<Content: View>: View {
                 if let description {
                     PrefsText(description, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.top, 4)
                 }
-                content.padding(.top, 12)
+                // One stack, padded once: padding a `@ViewBuilder` content of several rows pads each row, which set
+                // checkbox rows 38 pt apart instead of Slack's 26 (`preferences/003`).
+                VStack(alignment: .leading, spacing: 0) {
+                    content
+                }
+                .padding(.top, 12)
             }
             .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
             .accessibilityElement(children: .contain)
@@ -399,16 +404,28 @@ package struct PrefsListCard<Row: View>: View {
     let add: PrefsButton?
     /// One row's view.
     let row: (String) -> Row
+    /// Where the hairline between rows starts, from the card's leading edge: at the rows' text.
+    let dividerInset: CGFloat
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// A list card.
-    package init(rows: [String], empty: String, removal: PrefsRowRemoval? = nil, add: PrefsButton? = nil, @ViewBuilder row: @escaping (String) -> Row) {
+    /// A list card; `dividerInset` puts the hairline between rows under the rows' text when they lead with a tile
+    /// (the Devices card's 28 pt tile and 10 pt gap: 50 pt), as Slack's lists start it at the text.
+    package init(
+        rows: [String], empty: String, removal: PrefsRowRemoval? = nil, add: PrefsButton? = nil, dividerInset: CGFloat = Self.rowInset,
+        @ViewBuilder row: @escaping (String) -> Row
+    ) {
         self.rows = rows
         self.empty = empty
         self.removal = removal
         self.add = add
+        self.dividerInset = dividerInset
         self.row = row
+    }
+
+    /// The rows' leading inset in the card.
+    package static var rowInset: CGFloat {
+        12
     }
 
     /// The remove button's target side (C69).
@@ -450,10 +467,10 @@ package struct PrefsListCard<Row: View>: View {
                             removeButton(for: title, removal: removal)
                         }
                     }
-                    .padding(.leading, 12).padding(.trailing, removal == nil ? 12 : 6)
+                    .padding(.leading, Self.rowInset).padding(.trailing, removal == nil ? 12 : 6)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                     if index < rows.count - 1 {
-                        Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, 12)
+                        Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, dividerInset)
                     }
                 }
             }

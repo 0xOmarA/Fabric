@@ -54,6 +54,18 @@ extension UndecryptableReason {
     }
 }
 
+extension UndecryptableReason {
+    /// Whether the sender's withheld notice names this recorded reason when the row is shown (`UndecryptableStore`): every
+    /// reason of a message that waits for its key. A held copy that starts too late, a replayed or damaged message and an
+    /// unknown algorithm keep their own reason, which says more than the notice.
+    var namedByWithheldNotice: Bool {
+        switch self {
+        case .keyNotYetReceived, .sentBeforeThisDevice, .sentBeforeJoin, .awaitingBackup, .backupCopyUnusable, .olmChannelBroken, .unknown: true
+        case .withheld, .ratchetedPastIndex, .duplicateIndex, .invalid, .unsupportedAlgorithm, .askingOtherDevices: false
+        }
+    }
+}
+
 /// How a ciphertext or decrypted payload failed validation (EI 1.20).
 package enum DecryptionInvalidity: Int64, Error, Sendable, Hashable, CaseIterable {
     /// The Megolm message bytes do not parse.

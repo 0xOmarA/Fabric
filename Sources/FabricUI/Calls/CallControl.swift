@@ -95,21 +95,28 @@ nonisolated package enum UnavailableReason: Sendable, Equatable {
     case notConnected
     /// Either side holds the call.
     case held
+    /// This side's hold or resume is waiting for the other side's answer.
+    case holdChanging(HoldProgress)
     /// Another call of the account rings, connects or is under way: the ended window's Call Back would place nothing.
     case anotherCall
     /// The share the control started is being added to the call (3.25.6).
     case startingShare
     /// The share the control stopped is being removed from the call (3.25.6).
     case stoppingShare
+    /// The account is offline: a ringing call's Join answers nothing then (3.25.3).
+    case offline
 
     /// The help text.
     package var help: String {
         switch self {
         case .notConnected: CallStrings.availableOnConnect
         case .held: CallStrings.heldReason
+        case .holdChanging(.holding): CallStrings.holding
+        case .holdChanging(.resuming): CallStrings.resuming
         case .anotherCall: CallStrings.anotherCallReason
         case .startingShare: CallStrings.shareStarting
         case .stoppingShare: CallStrings.shareStopping
+        case .offline: CallStrings.offlineReason
         }
     }
 }

@@ -200,7 +200,8 @@ struct SendSteps {
         guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
             return .failed(.localFault)
         }
-        switch EncryptionDecision.of(try context.facts.encryption(of: payload.room, in: txn), eventType: payload.eventType) {
+        let content = try Self.frozenContent(of: record, payload, in: txn)
+        switch EncryptionDecision.of(try context.facts.encryption(of: payload.room, in: txn), eventType: payload.eventType, content: content) {
         case .plaintext, .serverReadable:
             break
         case .encrypt, .awaitState, .refuse:
@@ -209,7 +210,6 @@ struct SendSteps {
         if case .files(let uploads) = payload.media, uploads.mode != .plaintext {
             return .next(.awaitPrerequisites, payload.at(.fresh))
         }
-        let content = try Self.frozenContent(of: record, payload, in: txn)
         try OutgoingRows.setPhase(.sending, of: record, in: &txn)
         return .next(.transmit, payload.at(.frozen(FrozenEvent(wireType: payload.eventType, content: content, custody: .none))))
     }

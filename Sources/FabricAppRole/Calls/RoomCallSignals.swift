@@ -156,9 +156,9 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         case (.transmitting, .delivered(let event)):
             drop(signal.transaction)
             await signal.reporter.report(.delivered(event))
-        case (_, .failed):
+        case (_, .failed(let failure)):
             drop(signal.transaction)
-            await signal.reporter.report(.failed(.refused))
+            await signal.reporter.report(.failed(failure))
         case (_, .waiting), (.transmitting, .transmitting):
             break
         }
@@ -219,7 +219,7 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             }
             return .delivered(event)
         case .failed:
-            return .failed
+            return .failed(row.failure)
         case .queued, .waiting, .uploading, .blocked:
             return .waiting
         }
@@ -262,8 +262,8 @@ nonisolated private enum SendState: Sendable, Equatable {
     case transmitting
     /// The homeserver accepted it as this event.
     case delivered(EventId)
-    /// It failed for good.
-    case failed
+    /// It failed for good: the server refused it, or never answered it.
+    case failed(CallSignalFailure)
 }
 
 /// The phase of a send's `outgoing` row with its event once sent.
@@ -277,7 +277,7 @@ nonisolated private enum OutgoingPhaseQuery: StoreQuery {
     typealias Row = OutgoingPhaseRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT phase, event_nid FROM outgoing WHERE txn_id = ?1" }
+    var sql: StaticString { "SELECT phase, event_nid, failure FROM outgoing WHERE txn_id = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
@@ -304,6 +304,9 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
     let phase: SendPhase
     /// The event, once sent.
     let event: EventNid?
+    /// How a failed send failed, for the call: the server's refusal (a rejection with a code, a limit, the user no
+    /// longer a member, an encryption Fabric cannot do), or a send the server never answered or this Mac never got out.
+    let failure: CallSignalFailure
 
     /// Decodes `phase, event_nid`; an unknown phase code is a corrupt row.
     init(row: borrowing RowCursor) throws(StoreFailure) {
@@ -311,6 +314,7 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
             throw row.failure(0, .outOfRange)
         }
         self.phase = phase
+        failure = Self.callFailure(of: try row.optionalText(2))
         guard let value = try row.optionalInt64(1) else {
             event = nil
             return
@@ -319,6 +323,21 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
             event = try EventNid(value)
         } catch {
             throw row.failure(1, .outOfRange)
+        }
+    }
+
+    /// The call's reading of a failed send's stored detail; one that does not decode reads as unanswered, the wording
+    /// that claims nothing of the server.
+    private static func callFailure(of detail: String?) -> CallSignalFailure {
+        guard let detail, let document = try? JSONDocument.parse(Array(detail.utf8)),
+            let failure = try? SendFailure(json: document.root)
+        else {
+            return .unanswered
+        }
+        switch failure {
+        case .rejected, .userLimited, .resourceLimited, .notJoined, .encryptionUnsupported: return .refused
+        case .noAnswer, .serverNotAnswering, .identityUnconfirmed, .attachmentUnreadable, .targetGone, .localFault:
+            return .unanswered
         }
     }
 }

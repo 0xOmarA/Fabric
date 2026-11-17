@@ -93,12 +93,22 @@ struct SyncEngineBootstrapResumeTests {
             let job = BootstrapJob(parts: owner.parts(time: jobClocks.timeSource), stop: SyncStopSwitch())
 
             // Act
-            let task = Task { try await job.drain() }
+            let finished = WakeSignal()
+            let task = Task {
+                defer { finished.notify() }
+                return try await job.drain()
+            }
             var requestsAtBackoff: [Int] = []
             for _ in 1...outages {
-                await jobClocks.continuous.sleepers(atLeast: 1)
+                guard case .slept = await JobNext.of(finished: finished, clocks: jobClocks) else {
+                    break
+                }
                 requestsAtBackoff.append(try await fixture.initialRequests() - requestsBefore)
                 await jobClocks.advance(by: .seconds(3_600))
+            }
+            let afterTheOutages = await JobNext.of(finished: finished, clocks: jobClocks)
+            if afterTheOutages == .slept {
+                task.cancel()
             }
             let report = try await task.value
             let requests = try await fixture.initialRequests() - requestsBefore
@@ -106,6 +116,7 @@ struct SyncEngineBootstrapResumeTests {
 
             // Assert
             #expect(requestsAtBackoff == Array(1...outages))
+            #expect(afterTheOutages == .ended)
             #expect(report.failedChunks == outages)
             #expect(report.rooms == plan.count)
             #expect(requests == outages + 1)
@@ -138,10 +149,16 @@ struct SyncEngineBootstrapResumeTests {
             let job = BootstrapJob(parts: owner.parts(time: jobClocks.timeSource), stop: SyncStopSwitch())
 
             // Act
-            let task = Task { try await job.drain() }
+            let finished = WakeSignal()
+            let task = Task {
+                defer { finished.notify() }
+                return try await job.drain()
+            }
             var requestsAtBackoff: [Int] = []
             for _ in 1...limit {
-                await jobClocks.continuous.sleepers(atLeast: 1)
+                guard case .slept = await JobNext.of(finished: finished, clocks: jobClocks) else {
+                    break
+                }
                 requestsAtBackoff.append(try await fixture.initialRequests() - requestsBefore)
                 await jobClocks.advance(by: .seconds(3_600))
             }
@@ -214,6 +231,37 @@ enum JobAfterLastBackoff: Sendable, Equatable {
             }
             if first == .backedOffAgain {
                 task.cancel()
+            }
+            group.cancelAll()
+            return first
+        }
+    }
+}
+
+/// What a job on a test clock did next: slept on the clock (a backoff) or ended. A wait for the job's next backoff races
+/// its end, so a job that stops backing off sooner than the test expects ends the wait instead of leaving it parked.
+enum JobNext: Sendable, Equatable {
+    /// It slept on its clock.
+    case slept
+    /// It returned or threw.
+    case ended
+
+    /// Races `finished`, notified when the job's task ends, against a sleeper on `clocks`.
+    static func of(finished: WakeSignal, clocks: TestTimeSource) async -> JobNext {
+        await withTaskGroup(of: JobNext?.self, returning: JobNext.self) { group in
+            group.addTask {
+                await finished.wait(since: 0)
+                return Task.isCancelled ? nil : .ended
+            }
+            group.addTask {
+                await clocks.continuous.sleepers(atLeast: 1) == .reached ? .slept : nil
+            }
+            var first = JobNext.ended
+            for await outcome in group {
+                if let outcome {
+                    first = outcome
+                    break
+                }
             }
             group.cancelAll()
             return first

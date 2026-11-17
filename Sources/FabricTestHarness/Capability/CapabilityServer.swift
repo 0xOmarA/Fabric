@@ -76,7 +76,7 @@ package final class CapabilityServer: Sendable {
     /// requests, so a shared listener would never let either settle. A listener whose host has ended (the app quit) may
     /// be joined again, by the agent that goes on using the homeserver the app signed in to.
     package func join(_ host: any TimelineHost, through listener: FaultProxy) async throws(CapabilityServerFailure) {
-        try listeners.withLock { (opened: inout [OpenedListener]) throws(CapabilityServerFailure) -> Void in
+        let earlier = try listeners.withLock { (opened: inout [OpenedListener]) throws(CapabilityServerFailure) -> TimelineMember? in
             guard let index = opened.firstIndex(where: { $0.proxy.url == listener.url }) else {
                 throw .notThisServers(listener.url)
             }
@@ -84,8 +84,21 @@ package final class CapabilityServer: Sendable {
                 throw .listenerShared(listener.url, joined: joined.name, joining: host.name)
             }
             opened[index].host = host
+            return opened[index].member
         }
-        _ = await timeline.join(host, through: listener)
+        // A listener whose host ended (the app quit) is joined again as the same clock: joined as a new member's own, the
+        // timeline would move it once per member, twice as fast as every other clock.
+        let member: TimelineMember
+        if let earlier, let shared = try? await timeline.join(host, sharingListenerOf: earlier) {
+            member = shared
+        } else {
+            member = await timeline.join(host, through: listener)
+        }
+        listeners.withLock { opened in
+            if let index = opened.firstIndex(where: { $0.proxy.url == listener.url }) {
+                opened[index].member = member
+            }
+        }
     }
 
     /// Closes `listener` (one `openListener()` opened) now: every request it still handles, held, black-holed or parked,
@@ -179,6 +192,43 @@ package final class CapabilityServer: Sendable {
             for event in page.0 {
                 collected.append(try CapabilityEvent(json: event))
             }
+            from = page.0.isEmpty ? nil : page.1
+        } while from != nil
+        return collected.reversed()
+    }
+
+    /// Every event of `room` the server serves `reader`, oldest first, as the server stores it (its type, sender and whole
+    /// content), paged as `history(of:as:pageLimit:)` pages: the oracle of a test that must see everything the server can
+    /// read of an event, not only its body.
+    package func storedEvents(of room: RoomId, as reader: TestAccount, pageLimit: Int = historyPageLimit) async throws(HarnessFailure)
+        -> [CapabilityStoredEvent]
+    {
+        let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/messages"
+        var collected: [CapabilityStoredEvent] = []
+        var from: String?
+        var pages = 0
+        repeat {
+            if pages == pageLimit {
+                throw .pagedPast(what: "the stored events of \(room.rawValue)", pages: pages, token: from ?? "")
+            }
+            pages += 1
+            var query = ["dir": "b", "limit": "100"]
+            if let from {
+                query["from"] = from
+            }
+            let response = try await tenant.request(RawAdminRequest(method: .get, path: path, query: query), as: reader)
+                .requiring(status: 200..<300, path: path)
+            let root = try response.document().root
+            let page = try Self.decoded("the /messages page") { () throws(JSONDecodingError) in
+                (
+                    try root.member("chunk").elements().map { event throws(JSONDecodingError) in
+                        CapabilityStoredEvent(
+                            sender: try event.decode(UserId.self, at: "sender"), type: try event.decode(String.self, at: "type"),
+                            stateKey: try event.decodeIfPresent(String.self, at: "state_key"), content: try event.member("content").value())
+                    }, try root.decodeIfPresent(String.self, at: "end")
+                )
+            }
+            collected += page.0
             from = page.0.isEmpty ? nil : page.1
         } while from != nil
         return collected.reversed()
@@ -318,6 +368,18 @@ package struct CapabilityEvent: Sendable, Equatable {
     }
 }
 
+/// One event as the server stores it (`CapabilityServer.storedEvents(of:as:)`).
+package struct CapabilityStoredEvent: Sendable, Equatable {
+    /// Its sender.
+    package let sender: UserId
+    /// Its type.
+    package let type: String
+    /// Its state key, for a state event.
+    package let stateKey: String?
+    /// Its whole content.
+    package let content: JSONValue
+}
+
 /// Why a capability server refused a join or failed to close.
 package enum CapabilityServerFailure: Error, Sendable, Equatable {
     /// The listeners refused this many requests that carried another tenant's access token.
@@ -336,6 +398,8 @@ private struct OpenedListener: Sendable {
     let proxy: FaultProxy
     /// The host that joined the timeline through it last.
     var host: (any TimelineHost)?
+    /// The timeline member that host joined as.
+    var member: TimelineMember?
     /// How it closed, once it did.
     var closed: ListenerClose?
 }

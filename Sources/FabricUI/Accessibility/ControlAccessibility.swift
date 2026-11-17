@@ -82,8 +82,6 @@ extension NSView {
 nonisolated package enum VoiceOverStandIn: String, Sendable, CaseIterable {
     /// A custom action of the row it sits in does what it does, by the same name (a failed message's Retry and Delete).
     case rowAction
-    /// A table row that only separates others (a hairline): nothing selects it and it says nothing.
-    case separator
     /// A loading placeholder (a search's skeleton cards) standing for rows still coming: nothing selects it and it has
     /// nothing to say; the result count announced once the rows arrive speaks for it (DESIGN.md 3.32.6).
     case loading

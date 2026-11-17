@@ -92,6 +92,7 @@ class FilesThumbnailItem: NSCollectionViewItem {
         self.entry = entry
         self.onOpen = onOpen
         drawsThumbnail = false
+        drawnThumbnail = nil
         view.setAccessibilityLabel(entry.spokenDescription)
         guard let target = try? TargetPixels(pixels), case .request(let request) = GalleryMediaRequests.thumbnail(of: entry, pixels: target, automaticLimit: limit)
         else {
@@ -114,11 +115,14 @@ class FilesThumbnailItem: NSCollectionViewItem {
             return
         }
         draw(image)
+        drawnThumbnail = image
         drawsThumbnail = true
     }
 
     /// Whether the item draws a thumbnail it was given, not its kind's symbol or glyph (tests and renders).
     private(set) var drawsThumbnail = false
+    /// The thumbnail the item draws, which the media viewer shows at once while the original loads (DESIGN.md C71).
+    private(set) var drawnThumbnail: CGImage?
 
     /// Draws `image`; each kind of item places it its own way.
     func draw(_ image: CGImage) {}
@@ -319,7 +323,7 @@ final class FilesDocumentItem: FilesThumbnailItem {
     /// Shows `entry`, shared on `day`.
     func configure(_ entry: GalleryEntry, day: String, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
-        let name = entry.name.revealForDisplay()
+        let name = entry.shownName
         nameLabel.stringValue = name
         nameLabel.toolTip = name
         let sender: String =

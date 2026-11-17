@@ -23,8 +23,15 @@ struct FailurePolicy {
     private var positionRejections = 0
     /// Consecutive failures of other kinds, for their backoff.
     private var other = 0
-    /// Consecutive connectivity failures that returned within a second, which would otherwise spin.
-    private var fastConnectivity = 0
+    /// Consecutive connection failures (a refusal, a reset, DNS, TLS, a connection lost before the answer) that ended
+    /// before the request's first-byte deadline, however long each took (one that waited out the whole deadline is paced
+    /// by it and counts as a first byte that never came): the first `immediateConnectionRetries` are retried at once, so the coordinator
+    /// counts two in a row and the "Can't reach" line shows as soon as before (ES 1.3.7); from then on each waits the
+    /// central policy's growing pause. Before 2026-11-16 only failures that returned within a second counted, so a server
+    /// that refused or failed its certificate after a second or two got a request every second or two, for ever.
+    private var connection = 0
+    /// The recoveries that started the connection streak again (`retryRequested(at:)`).
+    private var resets = RecoveryResets()
 
     /// The answer of a request, read: every counter resets.
     mutating func succeeded() {
@@ -32,7 +39,7 @@ struct FailurePolicy {
         unreadable = 0
         positionRejections = 0
         other = 0
-        fastConnectivity = 0
+        connection = 0
     }
 
     /// A `/sync` answer arrived and its document was indexed, before any of its units commits: the server answered
@@ -42,7 +49,21 @@ struct FailurePolicy {
     mutating func answerIndexed() {
         trouble = 0
         positionRejections = 0
-        fastConnectivity = 0
+        connection = 0
+    }
+
+    /// The runtime asked for a retry at `now`, a reading of the engine's continuous clock (`SyncStopSwitch.retrySoon()`:
+    /// the path returned or changed, the Mac woke, or the person brought Fabric forward). Returns whether it was
+    /// admitted: then the connection streak starts again and a pause after connection failures ends. At most one is
+    /// admitted per `RetryPolicy.attemptResetInterval` (`RecoveryResets`, the rule every retry of the app follows,
+    /// backbone 4.6, attack R1-P11), so a flapping path or a person switching windows costs at most one extra request a
+    /// minute and cannot hold the pause at its first step.
+    mutating func retryRequested(at now: Duration) -> Bool {
+        guard resets.admit(at: now) else {
+            return false
+        }
+        connection = 0
+        return true
     }
 
     /// The decision for a request that failed with `failure` after `elapsed`, having received bytes or not.
@@ -50,14 +71,17 @@ struct FailurePolicy {
         switch failure {
         case .connectivity(.networkChanged):
             return .retryNow(.connectivityRegained)
-        case .connectivity(.lostAfterSend) where !receivedBytes && elapsed >= plan.profile.firstByteDeadline:
+        case .connectivity where !receivedBytes && elapsed >= plan.profile.firstByteDeadline:
+            /* The request waited out its whole first-byte deadline (a long poll the server never answered, a connect
+               that never completed): that wait is the pace, and the next request's deadline grows, so it is asked again
+               at once and not counted toward the pause (2026-11-16: counting it paused a held long poll's successor). */
             return .retryNow(.firstByteTimedOut)
         case .connectivity:
-            fastConnectivity = elapsed < .seconds(1) ? fastConnectivity + 1 : 0
-            guard fastConnectivity >= Self.spinLimit else {
+            connection += 1
+            guard connection > Self.immediateConnectionRetries else {
                 return .retryNow(.connectivityRegained)
             }
-            return backoff(.connectivity, profile: .userVisible, counter: .spinning, jitter: jitter, blocker: .offline)
+            return backoff(.connectivity, profile: .userVisible, counter: .connection, jitter: jitter, blocker: .offline)
         case .outcomeUnknown:
             /* A write's lost answer; `/sync` is a read, whose lost answer is `connectivity(.lostAfterSend)`
                (FailureClassifier), so this is no answer of the server's to count. */
@@ -136,7 +160,7 @@ struct FailurePolicy {
     }
 
     /// A backoff under `profile`, counting the attempt in `counter`. Only a `trouble` attempt reports
-    /// `serverTrouble`, from the third in a row: a backoff of another kind (storage, credentials, a spinning connection)
+    /// `serverTrouble`, from the third in a row: a backoff of another kind (storage, credentials, a failing connection)
     /// says nothing about the server's answers, so it carries no health but its own (before CR-W13-169 every backoff
     /// carried the server's once its streak had reached three, so a storage fault after the server answered again
     /// reported it once more).
@@ -150,8 +174,8 @@ struct FailurePolicy {
             trouble += 1
             count = trouble
             reported = health ?? (trouble >= Self.troubleLimit ? .serverTrouble : nil)
-        case .spinning:
-            count = fastConnectivity - Self.spinLimit + 1
+        case .connection:
+            count = connection - Self.immediateConnectionRetries
             reported = health
         case .other:
             other += 1
@@ -179,16 +203,17 @@ struct FailurePolicy {
     static let unreadableLimit = 5
     /// Consecutive rejections of the position that make a continuity loss.
     static let positionRejectionLimit = 3
-    /// Consecutive sub-second connectivity failures after which retries back off.
-    static let spinLimit = 3
+    /// Connection failures in a row that are retried at once; the next ones wait `userVisible`'s pause, 2 s doubling to
+    /// 60 s.
+    static let immediateConnectionRetries = 2
 }
 
 /// Which attempt counter a backoff counts in.
 private enum FailureCounter {
     /// Answers that refused the request for the server's own reasons; they report `serverTrouble`.
     case trouble
-    /// Connectivity failures returning within a second, past the spin limit; counted by `fastConnectivity`.
-    case spinning
+    /// Connection failures past the immediate retries; counted by `connection`.
+    case connection
     /// Every other kind.
     case other
 }
@@ -209,7 +234,7 @@ enum FailureDecision: Equatable {
 
 /// Why a request is issued again at once.
 enum ImmediateRetry: Equatable {
-    /// A network epoch, a refused connection or the path's return: the next request does not wait.
+    /// A network epoch, or one of the first connection failures in a row: the next request does not wait.
     case connectivityRegained
     /// The first byte did not arrive within the deadline: the same class with a longer one.
     case firstByteTimedOut

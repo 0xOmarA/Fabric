@@ -62,7 +62,7 @@ struct RepairDriver {
             state = .succeeded
         case .failed(let reason):
             state = .failed(reason)
-        case .awaitObservation, .park:
+        case .nextAfter, .awaitObservation, .park:
             state = .failed(.localFault)
         }
     }

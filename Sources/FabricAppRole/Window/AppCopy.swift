@@ -18,6 +18,11 @@ nonisolated package enum AppCopy {
     package static let quitWithSheetTitle = "Quit Fabric?"
     /// The button of that question that quits.
     package static let quitWithSheetQuit = "Quit"
+    /// What quitting while an act the person confirmed is still being saved risks (`QuitPreparing.confirmedActsBeingSaved`).
+    package static let quitLosesConfirmedAct =
+        "Something you just confirmed is still being saved on this Mac. If you quit now, it may be lost and not sent. To keep it, cancel and quit again in a moment."
+    /// The button of that question that quits all the same.
+    package static let quitAnyway = "Quit Anyway"
 
     /// What that question says about New Room's sheet.
     package static let quitLosesNewRoom = "The room you were setting up has not been created. If you quit, it is lost."
@@ -158,10 +163,15 @@ nonisolated package enum AppCopy {
             reads.map { "Its address begins with \($0), which is not where it goes." } ?? "Its address is written to look like another site's."
         return Confirmation(message: "This link goes to \(real).", detail: detail, confirmTitle: "Open Link", defaultButton: .cancel)
     }
+    /// What a pressed link that opened nothing says (DESIGN 3.0: no press ends without a word).
+    package static func linkRefused(_ refusal: LinkRefusal) -> String {
+        switch refusal {
+        case .unreadable: "Fabric can't open this link. It doesn't name a person, conversation or message that Fabric can show."
+        case .noAccount: "Sign in to Fabric to open this link."
+        }
+    }
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
-    /// The question of a link to a room the account has not joined.
-    package static let joinQuestion = "Join this room?"
     /// What joining a linked room does.
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
@@ -222,6 +232,19 @@ nonisolated package enum AppCopy {
         }
     }
 
+    /// The question before opening `name`, a received file `warning` describes (hostile-input audit A5): what kind of file
+    /// it is, and that opening it can run it.
+    package static func openReceivedFileQuestion(_ name: String, _ warning: ReceivedFileWarning) -> Confirmation {
+        let detail: String =
+            switch warning {
+            case .runs(let kind):
+                "“\(name)” is \(kind), which can run commands or install software on this Mac. Open it only if you trust the person who sent it."
+            case .typeDiffers(let kind, let declared):
+                "“\(name)” was sent as \(declared), but its name makes it \(kind). Open it only if you trust the person who sent it."
+            }
+        return Confirmation(message: "Open “\(name)”?", detail: detail, confirmTitle: "Open")
+    }
+
     /// The Appearance pane's text size label.
     package static let textSizeLabel = "Text size:"
     /// A text size in points.
@@ -265,11 +288,21 @@ nonisolated package enum AppCopy {
         }
     }
 
-    /// The sign-out question's sentences about the message keys it loses.
+    /// The warning card of Sign Out of All Devices? (DESIGN 3.30.5, Y-38): the keys-at-risk sentence when this Mac holds
+    /// message keys no trusted backup has, and also when the backup's state could not be read (`risk` nil), since not
+    /// knowing is not safe; no card only when every key is known to be backed up or there are none.
+    package static func signOutEverywhereKeys(_ risk: SignOutRisk?) -> String? {
+        guard let risk else {
+            return keysLost(nil)
+        }
+        return risk.keysAtRisk > 0 ? keysLost(risk) : nil
+    }
+
+    /// The sign-out question's sentences about the message keys it loses; when the backup's state could not be read
+    /// (`risk` nil) it says so and what is at stake, never that nothing is.
     static func keysLost(_ risk: SignOutRisk?) -> String {
         guard let risk else {
-            return "Fabric couldn't check whether your message keys are backed up. Any that aren't can't be read again after you sign out "
-                + "unless another device has them."
+            return "Fabric couldn't check whether your message keys are backed up. If they are not, you will lose access to your encrypted messages."
         }
         let keys = risk.keysAtRisk == 1 ? "1 message key" : "\(risk.keysAtRisk) message keys"
         switch (risk.trustedBackup, risk.keysAtRisk) {
@@ -312,7 +345,7 @@ nonisolated package enum AppCopy {
     /// A guest removal that could not start.
     package static let removeGuestFailed = "Fabric couldn't remove this guest account. Try again."
     /// The Media pane's automatic download label.
-    package static let automaticDownloadLabel = "Download encrypted pictures automatically:"
+    package static let automaticDownloadLabel = "Download pictures automatically:"
     /// An automatic download limit.
     package static func automaticDownload(_ bytes: Int64) -> String {
         bytes == 0 ? "Never" : "Up to \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))"

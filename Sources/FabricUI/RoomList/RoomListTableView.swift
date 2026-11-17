@@ -20,6 +20,8 @@ package final class RoomListTableView: NSTableView {
     /// The context menu of the row at an index (DESIGN.md 3.4.5): a secondary click, a Control-click or a two-finger
     /// click on a row opens it; nil where the row has none.
     package var rowMenu: (Int) -> NSMenu? = { _ in nil }
+    /// Told when a drag leaves the table, so the list's drop look goes with it (DESIGN.md 3.4.7).
+    package var onDragExit: () -> Void = {}
     /// Whether the table holds keyboard focus, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
 
@@ -63,6 +65,12 @@ package final class RoomListTableView: NSTableView {
             return nil
         }
         return rowMenu(row)
+    }
+
+    /// A drag left the table: its drop look goes.
+    package override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        super.draggingExited(sender)
+        onDragExit()
     }
 
     /// A row or a section header takes a plain click itself while the window is not the key window, where the table's

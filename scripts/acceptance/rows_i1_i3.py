@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -276,7 +277,6 @@ class SignpostWatch(kit.LogWatch):
 
 def log_us(stamp: str) -> int:
     """Microseconds since the epoch of a `log` ndjson timestamp ("2026-11-13 10:51:13.385929-0800")."""
-    from datetime import datetime
     return int(datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S.%f%z").timestamp() * 1_000_000)
 
 
@@ -362,8 +362,12 @@ def window_rooms(app: kit.App) -> int:
 class FirstSync:
     """Signs the large account's main user in on an empty data root, through `proxy`, and times the first sync."""
 
-    def __init__(self, t: Row, server_url: str, manifest: Dict[str, Any], proxy: CountingProxy, report: Path):
+    def __init__(self, t: Row, server_url: str, manifest: Dict[str, Any], proxy: CountingProxy, report: Path,
+                 watch_frames: bool = False):
         self.t, self.manifest, self.proxy, self.report = t, manifest, proxy, report
+        # With `watch_frames` the copy times every refresh of its window's display (`FABRIC_SUITE_FRAMES=watched`,
+        # FrameWatch.swift) and logs a tally every two seconds: row I2's frame time.
+        self.watch_frames = watch_frames
         self.user = main_user(server_url, manifest)
         self.app: Optional[kit.App] = None
         self.marks: Dict[str, float] = {}
@@ -371,7 +375,10 @@ class FirstSync:
 
     def run(self, window_rows: int = 10, timeout: float = 1200) -> kit.App:
         t = self.t
-        app = t.launch(agent=False, extra_env={"FABRIC_APP_REPORT": str(self.report), "FABRIC_SIGNPOSTS": "on"})
+        extra = {"FABRIC_APP_REPORT": str(self.report), "FABRIC_SIGNPOSTS": "on"}
+        if self.watch_frames:
+            extra["FABRIC_SUITE_FRAMES"] = "watched"
+        app = t.launch(agent=False, extra_env=extra)
         self.app = app
         # The clock starts when the server lists the new device, before the first-run pages, which a person clicks
         # through while the first sync runs: the store's marks are read by a poller of their own meanwhile.
@@ -568,7 +575,7 @@ def i2(t: Row) -> None:
     watch = SignpostWatch()
     t.watches.append(watch)
     try:
-        sync = FirstSync(t, server.url, manifest, proxy, t.folder / "report.jsonl")
+        sync = FirstSync(t, server.url, manifest, proxy, t.folder / "report.jsonl", watch_frames=True)
         app = sync.run()
         app.select(f"role=AXCell;label={BIG_ROOM}")
         app.wait_for(f"the composer of “{BIG_ROOM}”", 60, role="AXTextArea", label="Message")
@@ -579,6 +586,7 @@ def i2(t: Row) -> None:
         scroller = TranscriptScroller(t, app)
         table = scroller.found["table"]
         started, since, mark = time.monotonic(), uptime_ns(), time.time() * 1_000_000
+        paging_from = datetime.now()
         rss = [resident_mb(app.pid)]
         rows_seen: List[Tuple[int, int]] = [table_rows(app, table)]
         state = {"oldest": opened, "presses": 0, "stored": big_room_stored(t), "changed": time.monotonic(),
@@ -622,6 +630,13 @@ def i2(t: Row) -> None:
 
         try:
             t.wait(f"the window to page back to message {goal:05d}", paged_back, 240, interval=0.1)
+        except subprocess.TimeoutExpired:
+            # The app answered no read of its window for the driver's 60 s while it paged back (row I2, 2026-11-17):
+            # what its own frame watch saw meanwhile tells a main thread that stalled from a slow walk of a long table.
+            report_frames(t, app, paging_from)
+            raise Fail(f"the app answered no read of its window through Accessibility for 60 s while paging back "
+                       f"({progress()}; the app is {'running' if app.alive() else 'gone'}); the frame watch's longest "
+                       f"interval is in the note above: seconds there are a main thread that stalled") from None
         except Fail as failure:
             raise Fail(f"{failure}; {progress()}") from None
         t.note(f"paging: {progress()}")
@@ -645,6 +660,7 @@ def i2(t: Row) -> None:
                    f"{against(max(apply), 50, 'ms')} (ES-B16's longest main-thread interval); {QUIET}")
         else:
             t.note("the unified log carried no ui.apply interval of the app while paging")
+        report_frames(t, app, paging_from)
         layout = [i["ms"] for i in watch.intervals("timeline.layout", app.pid) if i["start"] >= mark]
         if layout:
             t.note(f"timeline layout while paging (timeline.layout): {len(layout)} intervals, longest "
@@ -698,11 +714,47 @@ def i2(t: Row) -> None:
         t.check(1 in visible_numbers(app), f"the permalink to message 00001 showed it "
                                            f"{time.monotonic() - pressed:.1f} s after the link was pressed")
         t.note("left out: paging through all 10,000 one screen at a time (paging is shown working across "
-               f"{BACK} messages and {len(history)} requests; 00001 is reached by its permalink), and frame time "
-               "(ES-B4: p99 under 8.3 ms, none over 16.7 ms), which no outside reader can measure today: a suite bundle "
-               "reports no frame statistics")
+               f"{BACK} messages and {len(history)} requests; 00001 is reached by its permalink)")
     finally:
         proxy.close()
+
+
+FRAME_LINE = re.compile(r"frame watch: (\d+) intervals in (\d+) ms, period (\d+) µs, (\d+) late, (\d+) over "
+                        r"16\.7 ms, longest (\d+) µs")
+
+
+def frame_lines(entries: List[Dict[str, Any]]) -> List[Tuple[int, int, int, int, int, int]]:
+    """The tallies of the copy's frame watch (FrameWatch.swift) in `entries` of the unified log: (intervals, span ms,
+    period µs, late, over 16.7 ms, longest µs)."""
+    found = []
+    for entry in entries:
+        match = FRAME_LINE.search(entry.get("eventMessage", ""))
+        if match:
+            found.append(tuple(int(g) for g in match.groups()))
+    return found
+
+
+def report_frames(t: Row, app: kit.App, since: datetime) -> None:
+    """Reports, never gating, the frame time of the window's display while the row paged (ES-B4: p99 under 8.3 ms,
+    none over 16.7 ms), from the frame watch's lines of the app's process: a refresh is late when it came over one and a
+    half of the display's periods after the one before, which is a frame the main thread missed. At 120 Hz a p99 under
+    8.3 ms means fewer than one interval in a hundred late."""
+    lines = frame_lines(t.log(f'processIdentifier == {app.pid} AND eventMessage BEGINSWITH "frame watch: "', since))
+    if not lines:
+        t.note("frame time: the app logged no frame watch tally while paging (a copy without FABRIC_SUITE_FRAMES=watched "
+               "or an older build); not measured")
+        return
+    intervals = sum(line[0] for line in lines)
+    late = sum(line[3] for line in lines)
+    over = sum(line[4] for line in lines)
+    longest = max(line[5] for line in lines) / 1000
+    periods = sorted({line[2] for line in lines})
+    share = late / intervals if intervals else 0.0
+    t.note(f"frame time while paging (the copy's own frame watch, never gating; {QUIET}): {intervals} refresh "
+           f"intervals over {sum(line[1] for line in lines) / 1000:.0f} s of display time at periods "
+           f"{', '.join(f'{p / 1000:.2f} ms' for p in periods)}; {late} late ({share:.2%}, ES-B4's p99 under 8.3 ms "
+           f"allows under 1%): {'within' if share < 0.01 else 'OVER'}; {over} over 16.7 ms (ES-B4 allows none): "
+           f"{'within' if over == 0 else 'OVER'}; longest {longest:.1f} ms")
 
 
 class TranscriptScroller:

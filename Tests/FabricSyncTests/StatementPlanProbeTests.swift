@@ -9,6 +9,26 @@ import Testing
 /// The probe behind `StatementPlanTests` (DC 2.2, lint L11).
 @Suite(.scratchDirectory)
 struct StatementPlanProbeTests {
+    /// A migration step that rebuilds a table (`DROP TABLE` then the same `CREATE TABLE` its module's creation holds,
+    /// with an `UPDATE` of another table) builds into one table with the step's columns, whatever the order the literals
+    /// were found in; a statement over the rebuilt table prepares.
+    @Test func aRebuiltTableIsCreatedOnceAndItsDropIsNotRun() throws {
+        // Arrange
+        let table = "CREATE TABLE notice (session TEXT NOT NULL, sender INTEGER NOT NULL, PRIMARY KEY (session, sender)) STRICT, WITHOUT ROWID"
+        let ddl = [
+            "CREATE TABLE other (id INTEGER PRIMARY KEY, reason INTEGER NOT NULL) STRICT", table,
+            "DROP TABLE IF EXISTS notice", table, "UPDATE other SET reason = 1 WHERE reason = 4",
+        ]
+
+        // Act
+        let probe = try StatementPlanProbe(at: try TestScratch.newFolder(named: "probe").appending(path: "probe.sqlite"), creating: ddl)
+        defer { probe.close() }
+        let read = probe.prepare("SELECT session FROM notice WHERE session = ?1 AND sender = ?2")
+
+        // Assert
+        #expect(read == .prepared)
+    }
+
     /// Full scans written through aliases, with and without `AS` and in a comma join, are attributed to their
     /// tables, while an indexed lookup scans nothing.
     @Test func aliasedScansAreAttributedToTheirTables() throws {

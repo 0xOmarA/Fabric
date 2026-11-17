@@ -83,6 +83,8 @@ package enum ToolError: Error, Sendable, Hashable {
     case confirmationDeclined
     /// `too_large`: the file is over the limit, in bytes (7.7).
     case tooLarge(bytes: Int64)
+    /// `too_large`: an attachment a media read would return is over `AccessLimits.mediaRead`, with its size in bytes (9).
+    case attachmentTooLarge(bytes: Int64)
     /// `file_not_allowed`: the path is in a refused location; the rule is named, never the path (7.7).
     case fileNotAllowed(FileLocationRule)
     /// `file_unreadable`: the bridge could not read the file, with its closed reason (7.7).
@@ -134,7 +136,7 @@ package enum ToolError: Error, Sendable, Hashable {
         case .notCancellable: "not_cancellable"
         case .confirmationRequired: "confirmation_required"
         case .confirmationDeclined: "confirmation_declined"
-        case .tooLarge: "too_large"
+        case .tooLarge, .attachmentTooLarge: "too_large"
         case .fileNotAllowed: "file_not_allowed"
         case .fileUnreadable: "file_unreadable"
         case .fileNotPrepared: "file_not_prepared"
@@ -154,7 +156,7 @@ package enum ToolError: Error, Sendable, Hashable {
         case .invalidArgument, .accountRequired, .accountNotFound, .conversationNotFound, .notInConversation, .eventNotFound,
             .personNotFound, .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
             .scopeInsufficient, .clientDenied, .clientUnidentifiable, .cursorInvalid, .cursorExpired, .resultTooLarge, .internalFault,
-            .serverRefused, .requestIdConflict, .notCancellable, .confirmationDeclined, .tooLarge, .fileNotAllowed, .fileNotPrepared,
+            .serverRefused, .requestIdConflict, .notCancellable, .confirmationDeclined, .tooLarge, .attachmentTooLarge, .fileNotAllowed, .fileNotPrepared,
             .fileUnreadable(.notFound), .fileUnreadable(.notPermitted), .fileUnreadable(.notRegular):
             false
         case .domain(let failure):

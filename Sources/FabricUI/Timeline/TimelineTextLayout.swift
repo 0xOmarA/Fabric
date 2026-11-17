@@ -30,8 +30,8 @@ package final class TimelineTextLayout {
     private let heights: HeightCache
     /// Prepared lines of the five most recent rooms.
     private let prepared: PreparedTextCache
-    /// The names pills show.
-    private let names: any MentionNameLookup
+    /// The names pills show, which the timelines teach as conversations show.
+    package let names: TimelineMentionNames
     /// The text size and appearance.
     package private(set) var style: StyleSheet
     /// Where its layout work is counted.
@@ -43,7 +43,8 @@ package final class TimelineTextLayout {
 
     /// A layout over the shared caches, styled by `style`, counting its work on `meter` (nothing in production).
     package init(
-        heights: HeightCache, prepared: PreparedTextCache, names: any MentionNameLookup, style: StyleSheet, meter: any LayoutWorkMeter = UnmeteredLayout()
+        heights: HeightCache, prepared: PreparedTextCache, names: TimelineMentionNames = TimelineMentionNames(), style: StyleSheet,
+        meter: any LayoutWorkMeter = UnmeteredLayout()
     ) {
         self.heights = heights
         self.prepared = prepared
@@ -88,6 +89,12 @@ package final class TimelineTextLayout {
             identity = id
             document = message.document
         case (.item(let id), .outgoing(let echo)):
+            if let act = echo.heldAct {
+                // A held room act: what the person did, as the row's text.
+                identity = id
+                document = RichContent.document(plainBody: HeldActWords.text(of: act))
+                break
+            }
             guard let body = echo.body, echo.media != .file else {
                 return nil
             }

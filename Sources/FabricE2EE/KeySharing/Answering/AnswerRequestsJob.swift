@@ -101,7 +101,7 @@ package struct AnswerRequestsJob: DeferredJob {
             return .refused
         case .trusted:
             let withheld: WithheldCode? =
-                switch try WithheldNoticeStore.notice(for: session, in: txn) {
+                switch try WithheldNoticeStore.notice(for: session, sentBy: stored.sender.user, in: txn) {
                 case .found(let code): code
                 case .confirmedAbsent: nil
                 }

@@ -873,6 +873,12 @@ package final class CallViewController: NSViewController {
         }
     }
 
+    /// Returns once every press the window started has returned and the window answered it, so a test reads the window
+    /// after a press without a clock.
+    package func pressesSettled() async {
+        await tasks.settled()
+    }
+
     /// How long a failure text shows.
     package static let failureShown = Duration.seconds(3)
 
@@ -902,14 +908,31 @@ package final class CallViewController: NSViewController {
         showKeypad()
     }
 
-    /// The more menu's hold item: holds or resumes the call.
+    /// The more menu's hold item: holds or resumes the call, and says so when the other side's answer did not come or the
+    /// call no longer offered the change (3.25.8): a hold that did not work left the call as it was, so the other side
+    /// hears this side again, and the window must not leave the person believing otherwise.
     @objc private func holdChosen(_ sender: Any?) {
         guard let hold = content.holdItem else {
             return
         }
         let room = content.facts.room
         let actions = actions
-        tasks.spawn { await actions.setHold(!hold.resumes, in: room) }
+        let holding = !hold.resumes
+        tasks.spawn { [weak self] in
+            let outcome = await actions.setHold(holding, in: room)
+            self?.holdEnded(outcome, holding: holding)
+        }
+    }
+
+    /// The hold or resume the more menu asked for ended: anything but a change the other side answered, or a call that
+    /// ended first (the ended window says why), shows "Couldn't put the call on hold" or "Couldn't resume the call".
+    private func holdEnded(_ outcome: MediaChangeOutcome, holding: Bool) {
+        switch outcome {
+        case .changed, .failed(.callEnded):
+            return
+        case .unavailable, .failed(.negotiationFailed), .failed(.capture):
+            showFailure(holding ? CallStrings.holdFailed : CallStrings.resumeFailed)
+        }
     }
 
     /// The screen share control as the content draws it, disabled with its action's text while a share it started or

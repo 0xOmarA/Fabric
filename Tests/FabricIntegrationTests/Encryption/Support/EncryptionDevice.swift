@@ -62,15 +62,23 @@ final class EncryptionDevice: Sendable {
         let own = OwnDevice(user: user, device: device, account: account)
         let store = try await E2EEStore.create(account: account)
         let custody = ImmediateCustody()
-        var kinds = IntentKindRegistry()
-        try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
-        try kinds.register(QueryKeysKind(device: own, sender: sender))
-        try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
-        try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: store.readers))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         let clock = ObservedHomeserverClock(continuous: time.continuous)
-        let context = EncryptionContext(device: own, facts: DCRoomFacts(account: user), policy: policy, homeserverClock: clock, time: time.timeSource)
-        try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
+        let context = EncryptionContext(device: own, facts: DataCoreRoomFacts(account: user), policy: policy, homeserverClock: clock, time: time.timeSource)
+        // Built twice, as the owner builds its kinds: every kind's creator, the device-list answers' late-share wake
+        // (`DeferredShareWake`, which the owner registers) included, sees the whole registry of the first pass.
+        let register = { (creators: IntentKindRegistry) throws -> IntentKindRegistry in
+            var kinds = IntentKindRegistry()
+            let creator = IntentCreator(kinds: creators)
+            try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
+            try kinds.register(QueryKeysKind(device: own, sender: sender, changes: .serverChanges, answers: DeferredShareWake(creator: creator), clock: clock))
+            try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody, opened: OwedShareWake(creator: creator)))
+            try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: store.readers))
+            try kinds.register(CompleteSharesKind(context: context, creator: creator))
+            // A repaired channel queues the late-key completion of the keys it owes, through this creator.
+            try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: creator))
+            return kinds
+        }
+        let kinds = try register(try register(IntentKindRegistry()))
         let creator = IntentCreator(kinds: kinds)
         let created = EncryptionDevice(
             own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: creator, sources: .detached),

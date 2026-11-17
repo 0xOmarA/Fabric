@@ -334,4 +334,33 @@ import Testing
         #expect(failure == .subMillisecond(.microseconds(1_500)))
         #expect(log.calls == [])
     }
+
+    /// The agent alone after the app quit joins through the app's listener (`join(_:sharingListenerOf:)`): an advance of
+    /// 20 s moves that listener 20 s, as it moves the agent's clock, not once for each member that ever used it.
+    @Test func aListenerSharedWithAnEndedHostMovesOncePerStep() async throws {
+        // Arrange
+        let log = TimelineCallLog()
+        let app = ScriptedHost("app", log: log)
+        let agent = ScriptedHost("agent", log: log, deadlines: [.seconds(5), .seconds(12)])
+        let timeline = Timeline()
+        let first = await timeline.join(app, through: ScriptedListener("app-listener", log: log, deadlines: [.seconds(8)]))
+        app.end()
+        _ = try await timeline.join(agent, sharingListenerOf: first)
+
+        // Act
+        try await timeline.advance(by: .seconds(20))
+        let listenerMoved = Self.moved(log.calls(startingWith: "app-listener.advance("))
+        let agentMoved = Self.moved(log.calls(startingWith: "agent.advance") + log.calls(startingWith: "agent.alone"))
+
+        // Assert
+        #expect(listenerMoved == 20_000, "\(log.calls)")
+        #expect(agentMoved == 20_000, "\(log.calls)")
+    }
+
+    /// The milliseconds the logged `advance(...)` lines moved in all.
+    static func moved(_ lines: [String]) -> Int {
+        lines.compactMap { line in
+            line.split(separator: "(").last.flatMap { Int($0.prefix { $0.isNumber }) }
+        }.reduce(0, +)
+    }
 }

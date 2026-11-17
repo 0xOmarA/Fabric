@@ -118,6 +118,33 @@ nonisolated package enum IdentityServerAction: Sendable, Hashable {
     case agreeTerms
     /// The terms sheet's Not Now or close ×.
     case declineTerms
+    /// The question before leaving an identity server that finds the account: Continue, stopping people from finding the
+    /// account by each of these addresses there first, then switching as chosen.
+    case leave(stopping: [String])
+    /// The question's Cancel or close ×: nothing is stopped and the identity server stays.
+    case stay
+}
+
+/// The question before the account leaves an identity server that may find it by its addresses (DESIGN 3.24.4): None,
+/// the suggestion or Other… would leave the person findable there, with the boxes that stop it gone once another server
+/// is chosen, so Fabric asks first and offers to stop each.
+nonisolated package struct IdentityServerLeaveState: Sendable, Hashable {
+    /// The server the account leaves.
+    package let server: String
+    /// The addresses it may find the account by, in the account's order.
+    package let addresses: [String]
+    /// Whether the stops run.
+    package var stopping: Bool
+    /// What went wrong with the last stop, when one failed: nothing was switched.
+    package var problem: String?
+
+    /// A question about `addresses` at `server`.
+    package init(server: String, addresses: [String], stopping: Bool = false, problem: String? = nil) {
+        self.server = server
+        self.addresses = addresses
+        self.stopping = stopping
+        self.problem = problem
+    }
 }
 
 /// Where the identity server sheet stands.
@@ -286,7 +313,9 @@ struct IdentityServerSheets: View {
 
     /// The sheet.
     var body: some View {
-        if let terms = model.termsSheet {
+        if let leave = model.identityServerLeave {
+            IdentityServerLeaveSheet(model: model, state: leave)
+        } else if let terms = model.termsSheet {
             IdentityTermsSheet(
                 terms: terms, agree: { model.perform(.identityServer(.agreeTerms)) }, decline: { model.perform(.identityServer(.declineTerms)) }
             )
@@ -294,5 +323,56 @@ struct IdentityServerSheets: View {
         } else {
             IdentityServerSheet(model: model)
         }
+    }
+}
+
+/// The question before leaving an identity server that may find the account (3.24.4, [C67], 420 pt): the addresses it
+/// may find the account by, each with a box, checked, that stops it there first; Continue stops the checked ones, then
+/// switches; a stop that fails says so and nothing switches; Cancel changes nothing.
+struct IdentityServerLeaveSheet: View {
+    /// The form.
+    let model: AccountFormModel
+    /// The question.
+    let state: IdentityServerLeaveState
+    /// The addresses whose box the person unchecked.
+    @State private var kept: Set<String> = []
+
+    /// The sheet.
+    var body: some View {
+        PrefsSheet(L10n.identityServerLeaveTitle(), width: IdentityServerSheet.width, leading: state.stopping ? AnyView(SlackSpinner()) : nil, close: close) {
+            PrefsText(L10n.identityServerLeaveBody(server: state.server), role: .prefsBody, colour: .fixed(.bodyText))
+            VStack(alignment: .leading, spacing: PrefsRadioGroup.spacing) {
+                ForEach(state.addresses, id: \.self) { address in
+                    PrefsChoiceLine(
+                        kind: .checkbox, title: L10n.identityServerLeaveStop(address: address), help: nil, isOn: !kept.contains(address),
+                        titleColour: .fixed(.bodyText), helpColour: .fixed(.metaText)
+                    ) { toggle(address) }
+                }
+            }
+            .disabled(state.stopping)
+            if let problem = state.problem {
+                PrefsErrorLine(problem)
+            }
+        } footer: {
+            Button(AccountFormCopy.cancel, action: close).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(AccountFormCopy.cancel).disabled(state.stopping)
+            Button(AccountFormCopy.continueTitle) { model.perform(.identityServer(.leave(stopping: state.addresses.filter { !kept.contains($0) }))) }
+                .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
+                .accessibilityLabel(AccountFormCopy.continueTitle).disabled(state.stopping)
+        }
+    }
+
+    /// Checks or unchecks `address`'s box.
+    private func toggle(_ address: String) {
+        if kept.contains(address) {
+            kept.remove(address)
+        } else {
+            kept.insert(address)
+        }
+    }
+
+    /// Cancel: nothing changes.
+    private func close() {
+        model.perform(.identityServer(.stay))
     }
 }

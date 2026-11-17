@@ -421,7 +421,7 @@ enum SetupRenderPages {
             ("reset-either-refused", SetupResetPages.page(.askingContact(.contactEmpty), media: .emailAndPhone, server: server, context: named, mismatch: false)),
             ("reset-phone", SetupResetPages.page(.askingContact(nil), media: .phone, server: server, context: phoneTyped, mismatch: false)),
             ("reset-not-found", SetupResetPages.page(.askingContact(.contactNotFound), media: .email, server: server, context: typed, mismatch: false)),
-            ("reset-check-email", SetupResetPages.page(.followingLink(email), media: .email, server: server, context: named, mismatch: false)),
+            ("reset-check-email", SetupResetPages.page(.followingLink(email, nil), media: .email, server: server, context: named, mismatch: false)),
             ("reset-wrong-code", SetupResetPages.page(.enteringCode(phone, .wrongCode), media: .phone, server: server, context: named, mismatch: false)),
             ("reset-new-password", SetupResetPages.page(.choosingPassword(email, nil), media: .email, server: server, context: differing, mismatch: true)),
             ("reset-open-link-first", SetupResetPages.page(.choosingPassword(email, .followTheLinkFirst), media: .email, server: server, context: matching, mismatch: false)),
@@ -507,7 +507,7 @@ enum SetupSheetRenders {
 /// A re-authentication backend that refuses the password, as a server answers a wrong one.
 struct RefusingReauthentication: ReauthenticationBackend {
     /// Refuses.
-    func reauthenticate(with method: ReauthMethod) async throws(ReauthFailure) -> ReauthOutcome {
+    func reauthenticate(with method: ReauthMethod, observer: any SignInFinishObserver) async throws(ReauthFailure) -> ReauthOutcome {
         throw .signIn(.wrongCredentials)
     }
 }

@@ -3,9 +3,11 @@ package import FabricCore
 package import FabricSearch
 package import FabricStore
 
-/// The local and server searches of one account as the window uses them (DC 14.5, 14.6; SEARCH-05, SEARCH-06): message
-/// search, the room and people directories, and people search merging the local people with the server's user
-/// directory (`POST /user_directory/search`) and a typed user ID's profile, all reporting FTS5 damage to one sink.
+/// The local and server searches of one account as the window uses them (DC 14.6; SEARCH-06): the room and people
+/// directories, and people search merging the local people with the server's user directory
+/// (`POST /user_directory/search`) and a typed user ID's profile, all reporting FTS5 damage to one sink. Message search
+/// is not here: it comes from the process's engines (`RuntimeEnvironment.search`), the seam behind which today's engine
+/// and the search file both stand (`docs/research/search-spec-proposal.md#the-search-engine-contract`).
 ///
 /// Built here, once per account, so the quick switcher, the search pane, the invite form and a profile view cannot
 /// drift apart: each of them used to compose its own search, and the people search and the room directory reported
@@ -19,6 +21,8 @@ package import FabricStore
 package struct AccountSearches: Sendable {
     /// The account's reader pool, which every local query reads.
     private let readers: ReaderPool
+    /// The account's user, which never names an unnamed room in the room directory.
+    private let user: UserId
     /// Where every search reports FTS5 damage.
     private let damage: any SearchDamageSink
     /// The server side of people search.
@@ -29,23 +33,18 @@ package struct AccountSearches: Sendable {
     package init(account: AccountKey, user: UserId, readers: ReaderPool, sender: any RequestSender, damage: any SearchDamageSink) {
         self.readers = readers
         self.damage = damage
+        self.user = user
         profiles = ServerPeopleDirectory(account: account, user: user, sender: sender)
     }
 
     /// Room and people search over the local directories (the quick switcher's rooms).
     package var directory: DirectorySearch {
-        DirectorySearch(readers: readers, damage: damage)
+        DirectorySearch(readers: readers, damage: damage, account: user)
     }
 
     /// People search: the local people first, then the server's user directory, and a typed user ID through its
     /// profile (DC 14.6), as the invite form suggests people.
     package var people: PeopleSearch {
         PeopleSearch(directory: directory, server: profiles)
-    }
-
-    /// A new message search session of one view; a session keeps the newest query's sequence, so each view has its
-    /// own (DC 14.5).
-    package func messageSession() -> SearchSession {
-        SearchSession(readers: readers, damage: damage)
     }
 }

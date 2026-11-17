@@ -20,7 +20,7 @@ internal import os
 /// | Response | Effect |
 /// |---|---|
 /// | click, Verify | open the destination |
-/// | Reply | DC's send in the room, in the notification's thread (N19) |
+/// | Reply | DC's send in the room, in the notification's thread (N19); one that cannot be recorded goes back into the conversation's message box |
 /// | Mark as Read | DC's mark-read at the notified event, or the whole room for a summary, with `userAction` evidence |
 /// | Accept / Decline invite | DC's join or leave |
 /// | Answer call, Call Back | open the call destination |
@@ -68,7 +68,8 @@ package final class NotificationResponseRouter {
     }
 
     /// The effect of `response` (PN 1.8.7's table): a command when the store resolves its target, otherwise the
-    /// destination is opened so the user can act there; nothing is ever silently dropped.
+    /// destination is opened so the user can act there; nothing is ever silently dropped. A Reply that cannot be
+    /// recorded keeps its text (`keepReply`), which the UI role puts back into the conversation's message box.
     package static func effect(
         of response: NotificationResponse, identifier: NotificationIdentifier, resolver: any DestinationResolving
     ) async -> ResponseEffect {
@@ -77,13 +78,18 @@ package final class NotificationResponseRouter {
         case .open(let destination), .call(let destination, .answer), .callBack(let destination):
             return .activate(.url(ActivationURL(.notification(destination))))
         case .reply(let destination, let text):
+            // A reply that cannot be recorded is never dropped: its text goes back into the conversation (`keepReply`).
+            let reply = UnsentReply(destination: destination, text: text)
             guard let target = await timeline(of: destination, resolver: resolver), let messageType = try? EventType("m.room.message") else {
-                return opening(destination)
+                return .keepReply(reply)
             }
             let send = SendRoomEventCommand(
                 room: target.room, transaction: .generate(), eventType: messageType, content: ReplyContent.text(text, in: target.thread),
                 thread: target.thread.sendThread)
-            return command(send, lane: send.queue, origin: origin, fallback: destination)
+            guard let command = try? Command(send, lane: send.queue, origin: origin) else {
+                return .keepReply(reply)
+            }
+            return .submitReply(command, reply)
         case .markRead(let destination, let scope):
             // The conversation's Send Read Receipts switch is kept where a notification's process cannot read it yet, so
             // the rule makes this receipt private whatever the account chose (`ReceiptKindRule`).
@@ -152,6 +158,43 @@ package final class NotificationResponseRouter {
             return await submit(command, then: .none)
         case .submitThenActivate(let command, let target):
             return await submit(command, then: .some(target))
+        case .submitReply(let command, let reply):
+            guard await record(command) else {
+                return await keep(reply)
+            }
+            return .submitted(command.kind)
+        case .keepReply(let reply):
+            return await keep(reply)
+        }
+    }
+
+    /// Puts a reply that was not recorded back into its conversation: the UI role opens it with the text in its message
+    /// box and says it was not sent. The headless role has nowhere safe to keep the text (the UI it launches reads only
+    /// the activation row, which holds no message text), so it opens the conversation as before and says so in its log.
+    private func keep(_ reply: UnsentReply) async -> ResponseOutcome {
+        switch routing {
+        case .ui(let handler):
+            await handler.keep(reply)
+            return .replyKept(reply.target)
+        case .headless(let relay):
+            Log.notifications.error("a notification reply could not be recorded in the background part; its conversation opens")
+            await relay.relay(reply.target)
+            return .activated(reply.target)
+        }
+    }
+
+    /// Records `command` in its account's inbox; false when there is no inbox for it or it refused the command.
+    private func record(_ command: Command) async -> Bool {
+        guard let account = Self.account(of: command), case .submitter(let submitter) = await submitters.submitter(for: account) else {
+            Log.notifications.error("a notification response found no inbox for its account")
+            return false
+        }
+        do {
+            _ = try await submitter.submit(command)
+            return true
+        } catch {
+            Log.notifications.error("a notification response could not be recorded: \(cases: error)")
+            return false
         }
     }
 
@@ -265,6 +308,8 @@ package enum ResponseOutcome: Sendable, Equatable {
     case submitted(CommandKindID)
     /// Recorded a command, then opened the UI.
     case submittedThenActivated(CommandKindID, ActivationTarget)
+    /// A Reply that could not be recorded went back into its conversation's message box.
+    case replyKept(ActivationTarget)
 
     /// The outcome as a log line shows it (backbone 7.2, 7.3): the case and the command's kind, never the destination,
     /// whose URL holds account keys, room and event identifiers and, for agent access, a step's secret token.
@@ -274,6 +319,7 @@ package enum ResponseOutcome: Sendable, Equatable {
         case .activated(let target): "activated(\(target.logName))"
         case .submitted(let kind): "submitted(\(kind.rawValue))"
         case .submittedThenActivated(let kind, let target): "submittedThenActivated(\(kind.rawValue), \(target.logName))"
+        case .replyKept(let target): "replyKept(\(target.logName))"
         }
     }
 }
@@ -292,6 +338,15 @@ extension ActivationTarget {
 package protocol ActivationHandler: Sendable {
     /// Navigates to `target` and activates the UI.
     func navigate(to target: ActivationTarget) async
+    /// Opens `reply`'s conversation with its text in the message box, saying it was not sent.
+    func keep(_ reply: UnsentReply) async
+}
+
+extension ActivationHandler {
+    /// A handler with no message box opens the conversation.
+    package func keep(_ reply: UnsentReply) async {
+        await navigate(to: reply.target)
+    }
 }
 
 /// Each account's inbox as the router reaches it.

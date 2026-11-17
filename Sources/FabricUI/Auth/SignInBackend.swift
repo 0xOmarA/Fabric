@@ -57,8 +57,12 @@ nonisolated package protocol SignInBackend: Sendable {
     /// provider, read from `homeserver` without an access token. Never throws: a failure draws the name alone.
     func identityProviderIcon(_ icon: MxcUri, on homeserver: HomeserverURL) async -> IdentityProviderIconFetch
 
-    /// "Forgot Password?": asks the homeserver of `hosts` to send a reset link or code to `contact`.
-    func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest
+    /// "Forgot Password?": asks the homeserver of `hosts` to send a reset link or code to `contact`, with the client secret
+    /// and attempt `send` (a fresh pair opens a new session; the same pair again is a retry without a second message).
+    func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts, send: ResetSend) async throws(NetworkFailure) -> PasswordResetRequest
+
+    /// Resend Email and Resend Code: another message for `session`, which keeps its validation session.
+    func resendPasswordReset(_ session: PasswordResetSession) async throws(NetworkFailure) -> PasswordResetRequest
 
     /// Submits the reset code the user typed to the `submit_url` of `session`'s token request.
     func submitPasswordResetCode(_ code: ValidationCode, for session: PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission

@@ -159,7 +159,7 @@ struct PipelineOwner: Sendable {
                 device: own, creator: IntentCreator(kinds: kinds), clock: homeserver, room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(
                     context: EncryptionContext(
-                        device: own, facts: DCRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserver,
+                        device: own, facts: DataCoreRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserver,
                         time: time.timeSource),
                     kinds: kinds)),
             kinds: kinds, user: me, role: .app, time: time.timeSource, observer: SilentSyncObserver(), jitter: .none, machine: machine,

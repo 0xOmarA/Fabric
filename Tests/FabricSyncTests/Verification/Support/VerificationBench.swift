@@ -69,7 +69,7 @@ struct VerificationBench {
         let clock = SettableHomeserverClock(start)
         let transport = VerificationRoomSends(account: SendHarness.me, creator: creator)
         let release = BlockedSendRelease(
-            context: EncryptionContext(device: own, facts: SyncRoomFacts(account: SendHarness.me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: time.timeSource),
+            context: EncryptionContext(device: own, facts: DataCoreRoomFacts(account: SendHarness.me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: time.timeSource),
             kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: transport, release: release)
         let queryKeys = QueryKeysKind(device: own, sender: harness.server, changes: .serverChanges, answers: service)
@@ -188,6 +188,11 @@ struct VerificationBench {
             }
             return sends
         }
+    }
+
+    /// The intents of `kind` the store holds, oldest first.
+    func intents(ofKind kind: IntentKindID) async throws -> [IntentID] {
+        try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(BenchIntents.ofKind, kind.rawValue).map(\.id) }
     }
 
     /// The room-event send intents queued so far, oldest first.

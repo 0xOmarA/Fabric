@@ -255,7 +255,7 @@ package final class ThreadCardController: NSViewController {
             self?.view.needsLayout = true
         }
         editor.onDeleteRequested = { [weak self] event in
-            guard let self, let model = self.timeline.model, let item = self.timeline.displayed.first(where: { $0.id == .item(.event(event)) }) else {
+            guard let self, let model = self.timeline.model, let item = self.timeline.displayed.row(.item(.event(event))) else {
                 return
             }
             self.fallback?.perform(.delete, on: item, in: model.key)
@@ -337,7 +337,7 @@ package final class ThreadCardController: NSViewController {
     /// A row action of the card's timeline: Reply and Reply in Thread answer within the thread in the card's composer,
     /// Edit loads the message there; the rest go to the window.
     fileprivate func perform(_ action: TimelineRowAction, on item: TimelineItem, in key: TimelineKey) {
-        guard let composer, let content, case .item(.event(let event)) = item.id else {
+        guard let composer, let content, let event = item.shownEvent else {
             fallback?.perform(action, on: item, in: key)
             return
         }
@@ -351,7 +351,7 @@ package final class ThreadCardController: NSViewController {
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator,
-            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
             fallback?.perform(action, on: item, in: key)
         }
     }
@@ -469,6 +469,12 @@ private final class ThreadActionRelay: TimelineActionHandling, ComposerHost {
     /// A link activation.
     func open(_ target: RegionTarget, in timeline: TimelineKey) {
         card?.open(target, in: timeline)
+    }
+
+    /// Return or Space on a selected picture, video or file: the row's Open, which the window takes (the media viewer for
+    /// a picture or a video, DESIGN.md C71), as a click on it does.
+    func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
+        card?.perform(.open, on: item, in: timeline)
     }
 
     /// A row interaction.

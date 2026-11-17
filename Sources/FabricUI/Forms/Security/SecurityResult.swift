@@ -9,6 +9,10 @@ nonisolated package enum SecurityCompletion: Sendable, Equatable {
     case done
     /// Recovery is set up; a random key is shown once, a passphrase-derived key shows nothing.
     case recoveryKeyCreated(RecoveryKeyText?)
+    /// The recovery key this Mac made and keeps until the person confirms they saved it, shown again.
+    case keptRecoveryKey(RecoveryKeyText)
+    /// The person confirmed they saved the recovery key, which this Mac no longer keeps.
+    case recoveryKeyConfirmed
     /// The recovery input unlocked the secrets.
     case recoveryUnlocked
     /// The recovery input was the key backup's own decryption key: it opens the current backup, which is now trusted and
@@ -46,6 +50,8 @@ nonisolated package enum SecurityRefusal: Sendable, Equatable {
     /// This Mac's new cross-signing identity was not published within the wait Set Up Recovery gives it
     /// (`SecurityGateway.identityWait`): recovery protects that identity's keys, so it cannot be made before them.
     case identityStillPublishing
+    /// This Mac keeps no recovery key to show: the person confirmed it, or a newer key replaced it.
+    case noKeptRecoveryKey
     /// The account is not offered the action (a guest's cross-signing, recovery and backup, ES 1.4.7); nothing ran.
     case needsFullAccount(AccountAction)
 }
@@ -92,6 +98,14 @@ nonisolated package enum SecurityResult: Sendable, Equatable {
             return .completed(.done)
         }
         return self
+    }
+
+    /// Whether the result holds a recovery key for the user to see: one just made, or the one this Mac keeps until they confirm it.
+    package var showsRecoveryKey: Bool {
+        switch normalised {
+        case .completed(.recoveryKeyCreated(.some)), .completed(.keptRecoveryKey): true
+        default: false
+        }
     }
 
     /// Whether the action changed what it was asked to change.

@@ -2,7 +2,7 @@
 import FabricCore
 import FabricJSON
 import FabricTestScratchTesting
-import FabricVoIP
+@testable import FabricVoIP
 import Testing
 
 /// Fabric's session machine and WebRTC engine against the aiortc call peer, an independent implementation of the
@@ -170,6 +170,69 @@ import Testing
         #expect(outcome.peerEndReason == "user_hangup")
     }
 
+    /// aiortc trickles its candidates the way a client that trickles does (v1.19 `m.call.candidates`): its invite or
+    /// answer carries no `a=candidate` line, and its candidates follow in `m.call.candidates` events after it. Fabric as
+    /// callee holds the caller's candidates while the invite rings and adds them once its answer is made; as caller it
+    /// adds the callee's candidates that arrive after the answer. Fabric answers only once the invite's candidates are
+    /// held, so the held ones are what its answer adds. Media flows both ways, and the remote candidate of
+    /// Fabric's selected pair is one aiortc signalled (`host`), not one WebRTC learnt only from aiortc's connectivity
+    /// checks (`prflx`), which is what a call reaches when Fabric drops the trickled candidates: the checks alone still
+    /// connect two hosts on one Mac, but a caller behind a NAT would never be reached.
+    @Test(arguments: TrickleSide.allCases)
+    func trickledCandidatesFromThePeerAreAddedAndMediaFlows(fabricSide: TrickleSide) async throws {
+        let outcome = try await CallRig.run { rig in
+            // Arrange
+            _ = try await rig.peer.send("configure", ["auto_answer": true, "send_video": true, "trickle": true])
+
+            // Act
+            let media: MediaSessionID
+            switch fabricSide {
+            case .callee:
+                _ = try await rig.peer.send(
+                    "call", ["room": .string(CallRig.roomText), "video": true, "invitee": .string(CallRig.fabricUser)])
+                let invite = try await rig.session { phase in
+                    guard case .incoming(let incoming) = phase else {
+                        return false
+                    }
+                    return !incoming.buffered.isEmpty
+                }
+                await rig.registry.answer(in: rig.room, capture: Self.syntheticVideo)
+                media = try await rig.mediaSession(of: invite.call)
+            case .caller:
+                let call = try await rig.registry.startCall(
+                    in: rig.room, target: .anyMember, media: .video, capture: Self.syntheticVideo)
+                media = try await rig.mediaSession(of: call)
+            }
+            let fabricFrames = try await rig.readableFrames(10, of: media)
+            let peerFrames = try await rig.peer.send("expect_video_frames", ["count": 10])
+            let candidateTypes = try await rig.signalledRemoteCandidateTypes(of: media, withinFrames: 50)
+            let peerDescription = try await rig.peer.waitForEvent(named: "signal") { data in
+                let type = try? data.decode(String.self, at: "type")
+                return type == "m.call.invite" || type == "m.call.answer"
+            }
+            let peerCandidateEvents = try await rig.peer.waitForEvent(named: "signal") {
+                (try? $0.decode(String.self, at: "type")) == "m.call.candidates"
+            }
+            return TrickleOutcome(
+                fabricFrames: fabricFrames.count, peerFrames: try peerFrames.decode([Int64].self, at: "counters").count,
+                candidateTypes: candidateTypes,
+                peerDescriptionHasCandidates: Self.text(of: peerDescription).contains("a=candidate:"),
+                peerTrickled: Self.text(of: peerCandidateEvents).contains("candidate:"))
+        }
+
+        // Assert
+        #expect(outcome.peerDescriptionHasCandidates == false)
+        #expect(outcome.peerTrickled)
+        #expect(outcome.fabricFrames == 10)
+        #expect(outcome.peerFrames == 10)
+        #expect(outcome.candidateTypes == ["host"])
+    }
+
+    /// The raw JSON text of `view`.
+    private static func text(of view: JSONView) -> String {
+        String(decoding: view.raw.bytes, as: UTF8.self)
+    }
+
     /// The `call_id` of an event content.
     private static func callID(of content: JSONValue) throws -> String {
         try JSONDocument.parse(content.encoded()).root.decode(String.self, at: "call_id")
@@ -236,6 +299,28 @@ private struct ReleaseOutcome: Sendable {
     let assertionsAfter: [String]
     /// Why aiortc's call ended.
     let peerEndReason: String
+}
+
+/// Which side of a call Fabric takes against a peer that trickles.
+enum TrickleSide: String, CaseIterable, Sendable {
+    /// aiortc invites and trickles after its invite.
+    case callee
+    /// Fabric invites and aiortc trickles after its answer.
+    case caller
+}
+
+/// What the trickle test observed.
+private struct TrickleOutcome: Sendable {
+    /// Readable frames Fabric decoded.
+    let fabricFrames: Int
+    /// Counters aiortc decoded.
+    let peerFrames: Int
+    /// The remote candidate types of Fabric's selected pairs.
+    let candidateTypes: [String]
+    /// Whether aiortc's invite or answer still carried a candidate.
+    let peerDescriptionHasCandidates: Bool
+    /// Whether aiortc sent a candidate in `m.call.candidates`.
+    let peerTrickled: Bool
 }
 
 /// What the two-way media test observed.

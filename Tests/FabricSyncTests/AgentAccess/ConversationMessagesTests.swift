@@ -390,6 +390,34 @@ struct ConversationMessagesTests {
         #expect(senders == [UnreadFixture.alice, UnreadFixture.bob])
     }
 
+    /// A clear message after the room's encryption event carries `notEncrypted` for a program (`ClearArrival`); one from
+    /// before encryption was turned on does not.
+    @Test func aClearMessageAfterEncryptionIsMarkedForAProgram() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        let encryption = UnreadEvent(
+            id: try EventId("$encryption"), sender: UnreadFixture.alice, type: "m.room.encryption", stateKey: "",
+            content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#, unsigned: nil)
+        let encryptionId = try EventId("$encryption")
+        try await Self.place(
+            SendHarness.room, [UnreadEvent.message("$early", body: "before"), encryption, UnreadEvent.message("$late", body: "after")],
+            edges: try UnreadEdges.first(), in: harness
+        ) { txn throws(StoreFailure) in
+            guard case .interned(let reference) = try txn.lookup(encryptionId), case .interned(let room) = try txn.lookup(SendHarness.room) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the encryption event is not stored"))
+            }
+            let settings = EncryptionSettings(content: RoomEncryptionContent(algorithm: .megolmV1), event: reference.nid)
+            try RoomEncryptionStore.observe(.validEvent(settings), evidence: .streamStateEvent, room: SendHarness.room, nid: room, in: &txn)
+        }
+
+        // Act
+        let window = try #require(try await Self.messages(SendHarness.room, harness).window(.latest, limit: 10, events: false))
+
+        // Assert
+        #expect(window.messages.map(\.id.rawValue) == ["$early", "$late"])
+        #expect(window.messages.map(\.clear) == [.unmarked, .notEncrypted])
+    }
+
     /// The messages of `room` in `harness`'s store, every room shown.
     static func messages(_ room: RoomId, _ harness: SendHarness) -> ConversationMessages {
         ConversationMessages(scope: AccountReadScope(account: harness.schema.store.account, readers: harness.readers, migrations: .empty, rooms: .everyRoom), room: VisibleRoom(resolvedByGrant: room))

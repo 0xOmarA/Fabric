@@ -228,3 +228,49 @@ enum CurrentStateWrite: StoreStatement {
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
+
+/// Writes the items of a room's main sequence one by one, each at an order key the caller gives (`SearchStore.setMain`).
+enum MainItemWrite: StoreStatement {
+    /// An event item: sequence (the room's integer), order key, event.
+    case event
+    /// A gap item: sequence, order key, gap ID.
+    case gapItem
+    /// A boundary item: sequence, order key, boundary code (1 room start, 2 visibility limit).
+    case boundary
+
+    /// sequence, order key, the item's integer.
+    typealias Bindings = Parameters<RoomNid, [UInt8], Int64>
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .event:
+            "INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit) VALUES (?1, ?2, 1, ?3, NULL, NULL, 1)"
+        case .gapItem:
+            "INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit) VALUES (?1, ?2, 2, NULL, ?3, NULL, 1)"
+        case .boundary:
+            "INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit) VALUES (?1, ?2, 3, NULL, NULL, ?3, 1)"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Writes one gap row of a room's main sequence.
+enum MainGapWrite: StoreStatement {
+    /// The insert (a repeated `setMain` replaces the row): gap ID, sequence (the room's integer).
+    case insert
+
+    /// gap ID, sequence.
+    typealias Bindings = Parameters<Int64, RoomNid>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT OR REPLACE INTO timeline_gap (gap_id, sequence_id, backward_token, forward_token, cause, fill, attempts, last_failure, created_commit)
+        VALUES (?1, ?2, 'token', NULL, 7, 1, 0, NULL, 1)
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}

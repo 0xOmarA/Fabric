@@ -53,6 +53,8 @@ final class ScriptedSyncServer: RequestSender {
     private let memberState = Mutex<ScriptedMemberState>(.unscripted)
     /// The member state reads received, answered or failed.
     private let memberStateReads = Mutex(0)
+    /// Failures the next member state reads answer, in order, before `memberState` answers.
+    private let memberStateFailures = Mutex<[NetworkFailure]>([])
     /// Global account-data documents by decoded request path.
     private let documents = Mutex<[String: JSONObject]>([:])
     /// The account-data requests, as `METHOD path`.
@@ -171,6 +173,11 @@ final class ScriptedSyncServer: RequestSender {
         joinedRooms.withLock { $0 = Array("{\"joined_rooms\":[\(listed)]}".utf8) }
     }
 
+    /// Fails the next member state reads with `failures`, one each, before `answerMemberState(_:)`'s answer.
+    func failMemberStateReads(with failures: [NetworkFailure]) {
+        memberStateFailures.withLock { $0 += failures }
+    }
+
     /// Answers every member state read with `content` (a member event's content), or with 404 when it is `nil`.
     func answerMemberState(_ content: String?) {
         memberState.withLock { $0 = content.map { .content(Array($0.utf8)) } ?? .notFound }
@@ -235,6 +242,9 @@ final class ScriptedSyncServer: RequestSender {
             answer = .body(chunk(named ? rooms : (rooms + unplannedRooms.withLock { $0 }).reversed()))
         } else if endpoint is GetRoomStateWithKey {
             memberStateReads.withLock { $0 += 1 }
+            if let failure = memberStateFailures.withLock({ failures in failures.isEmpty ? nil : failures.removeFirst() }) {
+                throw failure
+            }
             switch memberState.withLock({ $0 }) {
             case .unscripted: answer = nil
             case .content(let bytes): answer = .body(bytes)

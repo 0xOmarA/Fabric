@@ -57,7 +57,7 @@ final class E2EEDevice: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: store.readers))
         let creator = IntentCreator(kinds: kinds)
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: creator))
         let full = IntentCreator(kinds: kinds)
         let created = E2EEDevice(
             own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: full, sources: .detached), creator: full, sender: sender)

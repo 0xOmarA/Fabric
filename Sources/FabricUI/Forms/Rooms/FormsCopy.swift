@@ -240,6 +240,9 @@ nonisolated package enum FormsCopy {
 
     /// Join All.
     package static let joinAll = "Join All"
+    /// New Group or Room's step 3 once the server has not answered the creation in time: it is still on its way.
+    package static let creationStillOnItsWay =
+        "Your server hasn't answered yet. Fabric keeps creating the room, and it appears in your list once it's made."
     /// Join All's question: who sees the joins.
     package static let joinAllSeen = "People in these rooms will see you join."
     /// Join All's card while the space's remaining pages load: nothing is joined meanwhile.

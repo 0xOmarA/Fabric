@@ -240,7 +240,7 @@ struct TranscriptSendingTests {
         #expect(!afterwards.marks.contains { Self.fill($0) == .accent })
         #expect(card.lines.contains { $0.style == .fileTitle && $0.text == "Hi" })
         #expect(card.marks.first { Self.fill($0) == .accent && $0.frame.height == 3 }?.frame.maxY == fileHeight - TimelineRowMetrics.runBottom)
-        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
         #expect(layout.textRow(for: file, width: try LayoutWidth(points: 600)) == nil)
         #expect(layout.textRow(for: uploading, width: try LayoutWidth(points: 600)) != nil)
     }

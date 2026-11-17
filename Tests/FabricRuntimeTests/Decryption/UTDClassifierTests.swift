@@ -26,7 +26,7 @@ struct UTDClassifierTests {
         var parts = FactParts()
         change(&parts)
         return UTDFacts(
-            session: parts.session, withheld: parts.withheld, membership: parts.membership, deviceSince: parts.deviceSince,
+            session: parts.session, membership: parts.membership, deviceSince: parts.deviceSince,
             sentAt: parts.sentAt, backup: parts.backup, channel: parts.channel)
     }
 
@@ -34,9 +34,8 @@ struct UTDClassifierTests {
     static let cases: [Case] = [
         Case(name: "visible new event", facts: facts { _ in }, reason: .keyNotYetReceived),
         Case(
-            name: "held copy starts too late, even with a notice", facts: facts { $0.session = .ratchetedPast(MessageIndex(4)); $0.withheld = .unverified },
+            name: "held copy starts too late, even with a pending fetch", facts: facts { $0.session = .ratchetedPast(MessageIndex(4)); $0.backup = .fetchPending },
             reason: .ratchetedPastIndex(firstKnown: MessageIndex(4))),
-        Case(name: "withheld before membership", facts: facts { $0.withheld = .unverified; $0.membership = .known(.notVisible) }, reason: .withheld(.unverified)),
         Case(name: "pending backup fetch", facts: facts { $0.backup = .fetchPending }, reason: .awaitingBackup),
         Case(
             name: "unusable backup copy", facts: facts { $0.backup = .copyUnusable(.decryptionFailed) },
@@ -66,8 +65,6 @@ struct UTDClassifierTests {
 struct FactParts {
     /// No copy held.
     var session = HeldSession.absent
-    /// No notice.
-    var withheld: WithheldCode?
     /// Visible.
     var membership = Knowledge<MembershipAtEvent>.known(.visible)
     /// The device started at 1,000 ms.

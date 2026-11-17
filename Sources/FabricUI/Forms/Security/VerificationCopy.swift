@@ -119,6 +119,11 @@ nonisolated package enum VerificationCopy {
         }
     }
 
+    /// Why a request to verify was refused before any flow began, as the window says it.
+    package static func refusal(_ failure: VerificationFailure) -> String {
+        failureText(failure)
+    }
+
     /// Why a flow failed without a code of its own.
     private static func failureText(_ failure: VerificationFailure) -> String {
         switch failure {

@@ -34,8 +34,8 @@ struct DockCompositionTests {
     /// set on the tile. The menu
     /// lists the conversations with highlight records newest first, one outside the window's space scope included, and
     /// not the newer record of a room whose rule only notifies. With the window closed, Show All Mentions activates
-    /// Fabric, brings the window forward and chooses the rail's Mentions tab; on return to Home the space scope is as it
-    /// was, and so is Unread when it was on.
+    /// Fabric, brings the window forward and chooses the rail's Mentions tab; on return to Home the list shows the whole
+    /// account (3.5.1: Home lights Home, never the space it was scoped to), and Unread is kept when it was on (3.5.6).
     @Test func dockShowAllMentionsOpensTheMentionsList() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, unreadIn: [0, 1], space: "Design", spaceChildren: [0]) { scene, account in
@@ -64,7 +64,7 @@ struct DockCompositionTests {
         let sent = NSApplication.shared.sendAction(try #require(showAll.action), to: showAll.target, from: showAll)
         let chosen = open.window.shell.rail.chosenTab
         Self.chooseHome(in: open)
-        let backInSpace = session.listModel.filter
+        let backHome = (filter: session.listModel.filter, tab: open.window.shell.rail.chosenTab, ring: session.rail.chosen)
         session.listModel.setFilter(.unread)
         let again = dock.menu().items.first { $0.title == "Show All Mentions" }
         if let again, let action = again.action {
@@ -85,16 +85,17 @@ struct DockCompositionTests {
         #expect(open.scene.activations.count == activations + 2)
         #expect(broughtForward == 2)
         #expect(scoped == .space(Self.space))
-        #expect(backInSpace == .space(Self.space))
+        #expect(backHome.filter == .all && backHome.tab == .home && backHome.ring == nil, "\(backHome)")
         #expect(backUnread == .unread)
     }
 
-    /// The rail's views keep the Home view's scope (3.5.1, 3.5.6). DMs shows the people and marks DMs; a space chosen
-    /// there becomes Home's scope and shows the Home view, no tab marked; Mentions keeps the list; Home gives the space
-    /// back, and Home chosen while shown returns to every conversation. Unread stays when Home is chosen while shown and
-    /// comes back after DMs, and Go › Space while Mentions is shown scopes Home as a tile does. Mentions is chosen as
-    /// the Dock's Show All Mentions chooses it, since a click on the tab waits for W14.4's view.
-    @Test func homeKeepsItsScopeAcrossTheRailsViews() async throws {
+    /// Home shows the whole account from every view and keeps its filter (3.5.1, 3.5.6), and exactly one rail tile is lit,
+    /// the one the window shows. DMs shows the people and marks DMs; a space chosen there shows the Home view in that
+    /// space, the space lit and no tab; Mentions marks Mentions and lights no space; Home from there shows every
+    /// conversation and marks Home, as Home chosen while shown does. Unread stays when Home is chosen while shown and
+    /// comes back after DMs, Home marked; Go › Space while Mentions is shown scopes Home as a tile does, and Home after
+    /// DMs shows the whole account again. Mentions is chosen as the Dock's Show All Mentions chooses it.
+    @Test func homeShowsTheWholeAccountAndKeepsItsFilterAcrossTheRailsViews() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
         let session = open.session
@@ -102,7 +103,11 @@ struct DockCompositionTests {
         let account = open.account.key
         await open.scene.settle { !session.rail.displayed.isEmpty }
         var steps: [RailStep] = []
-        let step = { steps.append(RailStep(filter: session.listModel.filter, tab: rail.chosenTab)) }
+        var rings: [RoomId?] = []
+        let step = {
+            steps.append(RailStep(filter: session.listModel.filter, tab: rail.chosenTab))
+            rings.append(session.rail.chosen)
+        }
 
         // Act
         rail.onTab(.directMessages)
@@ -133,13 +138,15 @@ struct DockCompositionTests {
         #expect(
             steps == [
                 RailStep(filter: .people, tab: .directMessages), RailStep(filter: space, tab: nil), RailStep(filter: space, tab: .mentions),
-                RailStep(filter: space, tab: nil), RailStep(filter: .all, tab: .home), RailStep(filter: .unread, tab: nil),
-                RailStep(filter: .unread, tab: nil), RailStep(filter: space, tab: nil),
+                RailStep(filter: .all, tab: .home), RailStep(filter: .all, tab: .home), RailStep(filter: .unread, tab: .home),
+                RailStep(filter: .unread, tab: .home), RailStep(filter: .all, tab: .home),
             ])
+        #expect(rings == [nil, Self.space, nil, nil, nil, nil, nil, nil], "\(rings)")
     }
 
     /// View › Home (⌃⌘1) is the third way back to the whole account (3.5.1, 3.5.9): from DMs or Mentions over a chosen
-    /// space it shows every conversation and marks Home, while the Home tab gives the space back (3.5.6).
+    /// space it shows every conversation and marks Home, and the Home tab does the same (3.5.1: Home lights Home, never the
+    /// space it was scoped to).
     @Test func viewHomeShowsTheWholeAccountFromAnyView() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
@@ -160,19 +167,21 @@ struct DockCompositionTests {
         rail.onTab(.directMessages)
         rail.onTab(.home)
         let byTab = RailStep(filter: session.listModel.filter, tab: rail.chosenTab)
+        let byTabRing = session.rail.chosen
         await open.close()
 
         // Assert
         #expect(delivered == .delivered)
         #expect(fromDirect == RailStep(filter: .all, tab: .home))
         #expect(fromMentions == RailStep(filter: .all, tab: .home))
-        #expect(byTab == RailStep(filter: .space(Self.space), tab: nil))
+        #expect(byTab == RailStep(filter: .all, tab: .home))
+        #expect(byTabRing == nil)
     }
 
-    /// The chosen space tile keeps its ring in every view, since it is still the Home view's scope (3.5.1): DMs and
-    /// Mentions both leave it ringed, a click on it there acts as a click on the chosen tile (every conversation), and
-    /// View › Home clears it.
-    @Test func chosenSpaceKeepsItsRingInEveryView() async throws {
+    /// A space tile is lit only while the window shows that space (3.5.1: exactly one tile lit, the one whose content
+    /// shows): DMs and Mentions light their tab and no space; a click on the space there shows that space again, lit;
+    /// a click on it while it is shown goes back to every conversation, Home lit; View › Home clears it too.
+    @Test func spaceIsLitOnlyWhileItIsShown() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
         let session = open.session
@@ -181,23 +190,28 @@ struct DockCompositionTests {
         session.rail.click(Self.space)
 
         // Act
+        let shownSpace = (ring: session.rail.chosen, tab: rail.chosenTab)
         rail.onTab(.directMessages)
-        let inDirect = session.rail.chosen
+        let inDirect = (ring: session.rail.chosen, tab: rail.chosenTab)
         open.window.showMentions(of: open.account.key)
-        let inMentions = session.rail.chosen
+        let inMentions = (ring: session.rail.chosen, tab: rail.chosenTab)
         rail.onTab(.directMessages)
         session.rail.click(Self.space)
-        let clickedAgain = (ring: session.rail.chosen, filter: session.listModel.filter)
+        let clickedFromDirect = (ring: session.rail.chosen, tab: rail.chosenTab, filter: session.listModel.filter)
+        session.rail.click(Self.space)
+        let clickedAgain = (ring: session.rail.chosen, tab: rail.chosenTab, filter: session.listModel.filter)
         session.rail.click(Self.space)
         open.window.router.perform(.showMessagesScope, sender: nil)
-        let afterHome = session.rail.chosen
+        let afterHome = (ring: session.rail.chosen, tab: rail.chosenTab)
         await open.close()
 
         // Assert
-        #expect(inDirect == Self.space)
-        #expect(inMentions == Self.space)
-        #expect(clickedAgain.ring == nil && clickedAgain.filter == .all)
-        #expect(afterHome == nil)
+        #expect(shownSpace.ring == Self.space && shownSpace.tab == nil)
+        #expect(inDirect.ring == nil && inDirect.tab == .directMessages)
+        #expect(inMentions.ring == nil && inMentions.tab == .mentions)
+        #expect(clickedFromDirect.ring == Self.space && clickedFromDirect.tab == nil && clickedFromDirect.filter == .space(Self.space))
+        #expect(clickedAgain.ring == nil && clickedAgain.tab == .home && clickedAgain.filter == .all)
+        #expect(afterHome.ring == nil && afterHome.tab == .home)
     }
 
     /// A pending invite counts on the badge and the user's own knock does not, though the list holds both in its

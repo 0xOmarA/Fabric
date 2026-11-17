@@ -1,10 +1,23 @@
-"""B7. Scroll back to the beginning of a room, jump to a date, open a permalink."""
+"""B7. Scroll back to the beginning of a room, jump to a date, open a permalink.
+
+Jump to a date: Conversation › Jump to Date… in a room whose first sync held only its newest messages. Its calendar
+("Day to jump to") opens on today and offers no later day; the row chooses yesterday in it as VoiceOver does, by
+setting the control's value through Accessibility (`axdrive set-date`: no keystroke, no click), and presses Jump. The
+app signs in through a recording proxy of the row's, so the row reads that the app asked the server's
+`/timestamp_to_event` for the start of that chosen day (in the Mac's time zone, forward), and the transcript must then
+show the first message the server holds on or after it, and not the newest. A calendar that takes no date through
+Accessibility, or a jump to another day than the one chosen, fails the row naming the app's fault.
+"""
 
 from __future__ import annotations
 
+import http.client
+import http.server
 import json
 import secrets
+import threading
 import time
+from datetime import datetime, timedelta
 import urllib.parse
 import uuid
 from typing import Dict, List, Optional
@@ -18,6 +31,11 @@ from kit import Row, row
 HISTORY = 300
 # The transcript's first row once the start of the room is loaded (L10n timelineRoomStart).
 ROOM_START = "Beginning of the conversation"
+# The Jump to Date sheet's words (L10n jumpToDateTitle, jumpToDateConfirm, jumpToDateCalendar, jumpToDateNothingAfter).
+JUMP_MENU = "Conversation/Jump to Date…"
+JUMP_BUTTON = "Jump"
+JUMP_CALENDAR = "Day to jump to"
+JUMP_NOTHING = "There are no messages on or after that day."
 
 
 def seeded_room(t: Row, owner: matrix.User, member: matrix.User, name: str, prefix: str) -> Dict[str, object]:
@@ -54,9 +72,11 @@ def permalink(room: str, event: str) -> str:
 
 
 def send_link(sender: matrix.User, room: str, href: str, words: str) -> str:
-    """Sends a message whose only link is `href`, shown as `words`."""
+    """Sends a message whose only link is `href`, its text `words` both before the link and as the link's own words.
+    Since join-link-confirms (555ac6d6f) a link to a conversation reads the name this Mac knows for it (or its bare ID),
+    never the sender's words, so the words outside the link are what the transcript shows of the sender's text."""
     content = {"msgtype": "m.text", "body": f"{words}: {href}", "format": "org.matrix.custom.html",
-               "formatted_body": f'<a href="{href}">{words}</a>'}
+               "formatted_body": f'{words}: <a href="{href}">{words}</a>'}
     return sender.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}",
                        content)["event_id"]
 
@@ -129,22 +149,84 @@ def b7(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     tag = secrets.token_hex(2)
-    names = {key: f"{key.title()} {tag}" for key in ("history", "vault", "links")}
+    names = {key: f"{key.title()} {tag}" for key in ("history", "vault", "links", "calendar")}
     history = seeded_room(t, bob, alice, names["history"], f"history {tag}")
     vault = seeded_room(t, bob, alice, names["vault"], f"vault {tag}")
+    calendar = seeded_room(t, bob, alice, names["calendar"], f"calendar {tag}")
     links = bob.create_room(names["links"], invite=[alice.user_id])
     alice.join(links)
+    proxy = Recorder(t, server.port)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, server, alice)
+    steps.sign_in(t, app, Through(proxy.url), alice)
     try:
         scroll_back(t, app, bob, tag, names, history)
+        jump_to_date(t, app, alice, tag, names, calendar, proxy)
         open_permalink(t, app, bob, tag, names, vault, links)
     except kit.Fail as failure:
         raise kit.Fail(f"{failure} (the window's tree then: {dump_tree(t, app, 'failure')})") from None
-    # The row's title promises a jump to a date, and the app has Conversation › Jump to Date… (FabricMenuActions,
-    # PromptSheet's calendar); until a part drives it, the row cannot pass on the other two.
-    raise kit.Fail("jump to a date: not automated (Conversation › Jump to Date… and its calendar exist in the app; "
-                   "scrolling back and the permalink passed)")
+
+
+class Through:
+    """The address the app types at sign-in: the row's recording proxy."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+
+class Recorder:
+    """A reverse proxy on the instance's port base + 6 in front of the row's server: forwards every request and keeps
+    each one's method, path and query, so the row reads what the app asked."""
+
+    def __init__(self, t: Row, upstream_port: int):
+        self.port = t.instance.port_base + 6
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.seen: List[str] = []
+        self.lock = threading.Lock()
+        recorder = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args: object) -> None:
+                return
+
+            def _forward(self) -> None:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length else b""
+                with recorder.lock:
+                    recorder.seen.append(f"{self.command} {self.path}")
+                upstream = http.client.HTTPConnection("127.0.0.1", upstream_port, timeout=120)
+                headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection")}
+                upstream.request(self.command, self.path, body=body or None, headers=headers)
+                answer = upstream.getresponse()
+                data = answer.read()
+                self.send_response(answer.status)
+                for key, value in answer.getheaders():
+                    if key.lower() not in ("transfer-encoding", "connection", "content-length"):
+                        self.send_header(key, value)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                upstream.close()
+
+            do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _forward
+
+        class Quiet(http.server.ThreadingHTTPServer):
+            def handle_error(self, request: object, client_address: object) -> None:
+                return  # a long poll the app drops is not the row's evidence
+
+        self.server = Quiet(("127.0.0.1", self.port), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        t.watches.append(self)
+
+    def asked(self, fragment: str, since: int = 0) -> List[str]:
+        with self.lock:
+            return [line for line in self.seen[since:] if fragment in line]
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
 
 
 def scroll_back(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict[str, str],
@@ -192,7 +274,8 @@ def scroll_back(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict[st
 def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict[str, str],
                    vault: Dict[str, object], links: str) -> None:
     """Presses a permalink posted in a message, to message 40 of another 300-message room the window never opened
-    (260 newer messages lie between it and what the app's first sync of that room held)."""
+    (260 newer messages lie between it and what the app's first sync of that room held). The link reads the vault
+    room's name, which this Mac knows (alice is a member), not the sender's words."""
     target = 40
     vault_body = vault["bodies"][target - 1]
     words = f"old vault message {tag}"
@@ -220,6 +303,11 @@ def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict
     except kit.Fail as failure:
         raise kit.Fail(f"{failure}: the message's row exposes no child for its link to the vault message, so the "
                        f"link cannot be pressed through Accessibility") from None
+    read = steps.plain_name(link.get("description") or link.get("title") or "")
+    t.check(read == names["vault"], f"the link in the message reads “{read}”, the name this Mac knows for the vault "
+                                    f"room (“{names['vault']}”), not the sender's words “{words}”")
+    # The transcript may lay out again between the read and the press: the link is found again for the press.
+    link = t.wait(f"the link inside the message “{words}”", link_element, 30)
     app.press(f"path={link['path']}")
     started = time.monotonic()
     prefix = f"vault {tag}"
@@ -228,3 +316,69 @@ def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict
     t.check(max(shown) < HISTORY,
             f"pressing the link “{link.get('description') or link.get('title')}” showed “{vault_body}” "
             f"{time.monotonic() - started:.1f} s later, with vault messages {span(shown)} around it, not the newest")
+
+
+def start_of_day(days_ago: int) -> datetime:
+    """The start of the day `days_ago` days before today, in this Mac's time zone, the test copy's."""
+    now = datetime.now().astimezone()
+    return (now - timedelta(days=days_ago)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def jump_to_date(t: Row, app: kit.App, alice: matrix.User, tag: str, names: Dict[str, str],
+                 calendar: Dict[str, object], proxy: Recorder) -> None:
+    """Conversation › Jump to Date…, yesterday chosen in its calendar, Jump, in a room the window opened at its newest
+    messages."""
+    room = calendar["room"]
+    prefix = f"calendar {tag}"
+    day = start_of_day(1)
+    day_ms = int(day.timestamp() * 1000)
+    answer = alice.call("GET", f"/_matrix/client/v1/rooms/{matrix.quote(room)}/timestamp_to_event?ts={day_ms}&dir=f")
+    after = [e for e in oldest_events(alice, room)
+             if e.get("type") == "m.room.message" and e.get("origin_server_ts", 0) >= day_ms]
+    first = after[0]
+    target = numbers_in([first["content"]["body"]], prefix)[0]
+    t.note(f"the server's /timestamp_to_event for the start of yesterday, {day:%Y-%m-%d} ({day_ms}), names "
+           f"{answer.get('event_id')}; the first message on or after it is “{first['content']['body']}”")
+    open_room(t, app, names["calendar"])
+    t.wait(f"the newest messages of “{names['calendar']}” in the transcript",
+           lambda: numbers_in(transcript_texts(app), prefix), 60)
+    opened = numbers_in(transcript_texts(app), prefix)
+    t.check(target not in opened and min(opened) > target,
+            f"before the jump the transcript shows calendar {span(opened)}, not “{first['content']['body']}”")
+    app.menu(JUMP_MENU)
+    app.wait_for("the Jump to date sheet's Jump", 20, role="AXButton", exact=JUMP_BUTTON)
+    picker = t.wait(f"the calendar “{JUMP_CALENDAR}” in the sheet", lambda: next(
+        (n for n in app.tree() if JUMP_CALENDAR in (n.get("title"), n.get("description"))), None), 15)
+    before = picker.get("value")
+    noon = day + timedelta(hours=12)
+    chosen = app.ax("set-date", f"path={picker['path']}", f"{noon.timestamp():.0f}", check=False)
+    after_set = next((n for n in app.tree() if n["path"] == picker["path"]), {})
+    if chosen.returncode != 0:
+        raise kit.Fail(f"the calendar “{JUMP_CALENDAR}” ({picker['role']}, value {before!r}) takes no date through "
+                       f"Accessibility ({chosen.stderr.strip()[:200]}): a VoiceOver user cannot choose a day to jump to")
+    t.note(f"{JUMP_MENU.replace('/', ' › ')} opened its sheet; its calendar “{JUMP_CALENDAR}” ({picker['role']}) read "
+           f"{before!r} and, after yesterday ({noon:%Y-%m-%d %H:%M}) was set through Accessibility, reads "
+           f"{after_set.get('value')!r}")
+    mark = len(proxy.seen)
+    started = time.monotonic()
+    app.press(f"role=AXButton;exact={JUMP_BUTTON}")
+    asked = t.wait("the app's /timestamp_to_event request after Jump", lambda: proxy.asked("/timestamp_to_event", mark), 30)
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(asked[0].split(" ", 1)[1]).query)
+    asked_ts = int((query.get("ts") or ["0"])[0])
+    t.check(asked_ts == day_ms and (query.get("dir") or [""])[0] == "f",
+            f"Jump asked the server {asked[0][:160]}: the start of the chosen day, {day:%Y-%m-%d} ({day_ms}), forward"
+            + ("" if asked_ts == day_ms else f"; it asked {datetime.fromtimestamp(asked_ts / 1000).astimezone():%Y-%m-%d %H:%M} "
+               f"instead: the day chosen in the calendar did not reach the jump"))
+
+    def landed() -> bool:
+        if steps.shows_anywhere(app, JUMP_NOTHING):
+            raise kit.Fail(f"the window said “{JUMP_NOTHING}” although the server holds "
+                           f"“{first['content']['body']}” after the chosen day's start")
+        return target in numbers_in(transcript_texts(app), prefix)
+
+    t.wait(f"the transcript to show “{first['content']['body']}” after Jump", landed, 30)
+    shown = numbers_in(transcript_texts(app), prefix)
+    t.check(max(shown) < len(calendar["bodies"]),
+            f"Jump showed “{first['content']['body']}”, the first message on or after the chosen day, "
+            f"{time.monotonic() - started:.1f} s after the press, with calendar messages {span(shown)} around it, not "
+            f"the newest")

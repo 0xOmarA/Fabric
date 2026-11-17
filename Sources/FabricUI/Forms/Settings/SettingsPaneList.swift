@@ -4,7 +4,9 @@ package import FabricPresentation
 internal import SwiftUI
 
 /// A row of the Settings pane list (DESIGN.md 3.24): the account rows, a notice for each account signed out of this Mac
-/// whose session the server still lists, Add Account…, the hairline, then the eight panes.
+/// whose session the server still lists, Add Account… with the hairline drawn at its foot, then the eight panes. The
+/// hairline is no row: AppKit lists every table row to an assistive application out of process as a row and a cell, so
+/// a hairline row read as an empty row and cell (row K6).
 nonisolated package enum SettingsListRow: Sendable, Hashable {
     /// A signed-in account's row.
     case account(AccountKey)
@@ -14,10 +16,8 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     /// The notice of an account signed out of this Mac whose session the server still lists while Fabric keeps trying to
     /// end it (H-4): a line of text, never selected.
     case unendedSession(UserId)
-    /// The Add Account… command row, never selected.
+    /// The Add Account… command row, never selected, with the hairline between the accounts and the panes at its foot.
     case addAccount
-    /// The hairline between the accounts and the panes.
-    case separator
     /// One of the eight panes.
     case pane(SettingsPaneKind)
 
@@ -25,27 +25,27 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     /// read, `readable` false), the notice of each user of `unended`, then the fixed panes (`settingsPaneListOrderIsFixed`).
     package static func rows(accounts: [SettingsAccount], readable: Bool = true, unended: [UserId] = []) -> [SettingsListRow] {
         accounts.map { .account($0.key) } + (readable ? [] : [.accountsUnreadable]) + unended.map { .unendedSession($0) }
-            + [.addAccount, .separator] + SettingsPaneKind.allCases.map { .pane($0) }
+            + [.addAccount] + SettingsPaneKind.allCases.map { .pane($0) }
     }
 
     /// The row's height: 44 pt for the unreadable line, 112 pt for a notice (the address and the sentence's six lines
-    /// at the list's 173 pt measure), 17 pt for the hairline (8, 1, 8) and Slack's 32 pt row pitch for every other row,
-    /// accounts included.
+    /// at the list's 173 pt measure), Slack's 32 pt row pitch for every other row, accounts included, and for Add
+    /// Account… the hairline's 17 pt (8, 1, 8) under its 32.
     package var height: CGFloat {
         switch self {
         case .unendedSession: 112
         case .accountsUnreadable: 44
-        case .separator: 17
-        case .account, .addAccount, .pane: SettingsListMetrics.rowHeight
+        case .addAccount: SettingsListMetrics.rowHeight + SettingsListMetrics.hairlineBand
+        case .account, .pane: SettingsListMetrics.rowHeight
         }
     }
 
-    /// The pane-list row this row selects, or nothing for a command row, the unreadable line or the hairline.
+    /// The pane-list row this row selects, or nothing for a command row or a line of text.
     package var selectable: SettingsPaneRow? {
         switch self {
         case .account(let key): .account(key)
         case .pane(let kind): .pane(kind)
-        case .addAccount, .separator, .accountsUnreadable, .unendedSession: nil
+        case .addAccount, .accountsUnreadable, .unendedSession: nil
         }
     }
 }
@@ -60,8 +60,10 @@ nonisolated package enum SettingsListMetrics {
     /// The space between the modal header's hairline and the first row: Slack's first selection starts 16 pt under it,
     /// and a row's selection sits 2 pt inside the row.
     package static let top: CGFloat = 14
-    /// Every row's height but the hairline's: Slack's 32 pt pitch.
+    /// A row's height: Slack's 32 pt pitch.
     package static let rowHeight: CGFloat = 32
+    /// The band under Add Account… that holds the hairline between the accounts and the panes: 8 pt, the 1 pt line, 8 pt.
+    package static let hairlineBand: CGFloat = 17
     /// The selection's inset from the list's leading edge: Slack's 16 pt. Its trailing end is the list's own.
     package static let selectionInset: CGFloat = 16
     /// The selection's vertical inset inside a row, so the 28 pt selections of neighbouring rows sit 4 pt apart.
@@ -214,10 +216,16 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         }
     }
 
-    /// A click on Add Account… opens sign-in and keeps the selection.
+    /// A click on Add Account… opens sign-in and keeps the selection; a click on the hairline at its foot does nothing.
     @objc private func clicked(_ sender: Any?) {
         guard rows.indices.contains(table.clickedRow), rows[table.clickedRow] == .addAccount else {
             return
+        }
+        if let event = NSApplication.shared.currentEvent, event.type == .leftMouseUp || event.type == .leftMouseDown {
+            let point = table.convert(event.locationInWindow, from: nil)
+            guard point.y < table.rect(ofRow: table.clickedRow).minY + SettingsListMetrics.rowHeight else {
+                return
+            }
         }
         addAccount()
     }
@@ -266,8 +274,6 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             return SettingsNoteCell(text: SettingsCopy.unendedSession(of: user.rawValue), lines: 7)
         case .addAccount:
             return SettingsAddAccountCell()
-        case .separator:
-            return SettingsSeparatorCell()
         case .pane(let kind):
             return SettingsPaneCell(title: SettingsCopy.title(kind), symbol: SettingsCopy.symbol(kind), badge: badges.badge(of: kind))
         }
@@ -280,7 +286,6 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         case .accountsUnreadable: SettingsCopy.accountsUnreadable
         case .unendedSession(let user): SettingsCopy.unendedSession(of: user.rawValue)
         case .addAccount: SettingsCopy.addAccount
-        case .separator: ""
         case .pane(let kind): SettingsCopy.accessibilityLabel(kind, badge: badges.badge(of: kind))
         }
     }
@@ -296,8 +301,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     }
 }
 
-/// The pane list's table: Up and Down move the selection to the previous or next account or pane row, passing over the
-/// hairline, and stop on Add Account…, a command row the keyboard rests on without choosing it (the selection stays and
+/// The pane list's table: Up and Down move the selection to the previous or next account or pane row, and stop on Add Account…, a command row the keyboard rests on without choosing it (the selection stays and
 /// the ring moves there), where Return or Space opens sign-in; its keyboard focus shows as a ring on the chosen row once
 /// the keyboard brought it there (Tab into the list, or an arrow key), never after a click; VoiceOver reads it as a list,
 /// "Settings sections", with one row per account, Add Account… and each pane. Its Accessibility children are AppKit's
@@ -435,7 +439,7 @@ package final class SettingsPaneTable: NSTableView {
     }
 
     /// The element that reads row `index` to an assistive application (`SettingsRowElement`), once AppKit has loaded
-    /// the row; nothing for the hairline.
+    /// the row.
     package func element(ofRow index: Int) -> NSView? {
         (view(atColumn: 0, row: index, makeIfNecessary: false) as? SettingsRowCell)?.element
     }
@@ -451,8 +455,8 @@ final class SettingsPaneRowView: NSTableRowView {
     private var hovering = false {
         didSet { needsDisplay = true }
     }
-    /// The row it draws, so the hairline's row never fills or reads.
-    private var row = SettingsListRow.separator
+    /// The row it draws; none before the list hands it one, which neither fills nor reads.
+    private var row: SettingsListRow?
     /// The table the row is in, for its keyboard focus and Add Account…'s press.
     weak var table: SettingsPaneTable?
 
@@ -460,11 +464,11 @@ final class SettingsPaneRowView: NSTableRowView {
     let cursor = PointerCursor()
 
     /// Whether a click on the row acts: an account, Add Account… and a pane do; the line under accounts that cannot be
-    /// read and the hairline take none, so they neither light nor show the hand.
+    /// read and a notice take none, so they neither light nor show the hand.
     var takesClick: Bool {
         switch row {
-        case .account, .addAccount, .pane: true
-        case .accountsUnreadable, .unendedSession, .separator: false
+        case .account?, .addAccount?, .pane?: true
+        case .accountsUnreadable?, .unendedSession?, nil: false
         }
     }
 
@@ -472,7 +476,8 @@ final class SettingsPaneRowView: NSTableRowView {
     var pill: NSRect {
         let inset = SettingsListMetrics.selectionInset
         return NSRect(
-            x: inset, y: SettingsListMetrics.selectionGap, width: max(0, bounds.width - inset), height: max(0, bounds.height - 2 * SettingsListMetrics.selectionGap))
+            x: inset, y: SettingsListMetrics.selectionGap, width: max(0, bounds.width - inset),
+            height: max(0, min(bounds.height, SettingsListMetrics.rowHeight) - 2 * SettingsListMetrics.selectionGap))
     }
 
     /// The window's key state, which the list hands every row: the selection is `prefsNavSelected` while the window is
@@ -540,15 +545,11 @@ final class SettingsPaneRowView: NSTableRowView {
         super.willRemoveSubview(subview)
     }
 
-    /// Reads as `label`: an account or pane row, or Add Account…, which VoiceOver presses; the hairline is not read.
+    /// Reads as `label`: an account or pane row, or Add Account…, which VoiceOver presses.
     /// The row view itself is no element (AppKit would never show it); its cell's element reads this.
     func read(as row: SettingsListRow, label: String) {
         self.row = row
-        if row == .separator {
-            hideFromVoiceOver(because: .separator)
-        } else {
-            setAccessibilityElement(false)
-        }
+        setAccessibilityElement(false)
         spoken = label
     }
 
@@ -557,13 +558,13 @@ final class SettingsPaneRowView: NSTableRowView {
     private(set) var spoken = ""
 
     /// What an assistive application reads the row as: a list row it chooses (account, pane), a command it presses (Add
-    /// Account…) or a line of text (accounts unreadable); the hairline is not read.
+    /// Account…) or a line of text (accounts unreadable, a notice); a row view not yet given a row is not read.
     var reading: SettingsRowReading {
         switch row {
-        case .account, .pane: .choice
-        case .addAccount: .command
-        case .accountsUnreadable, .unendedSession: .text
-        case .separator: .none
+        case .account?, .pane?: .choice
+        case .addAccount?: .command
+        case .accountsUnreadable?, .unendedSession?: .text
+        case nil: .none
         }
     }
 
@@ -624,6 +625,15 @@ final class SettingsPaneRowView: NSTableRowView {
             FabricColor.color(.prefsNavHover).setFill()
             NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
         }
+        if row == .addAccount {
+            // The 1 pt `hairline` between the accounts and the panes, in the band at the row's foot, inset 16 pt at the
+            // leading end as the selection is.
+            FabricColor.color(.hairline).setFill()
+            let band = SettingsListMetrics.hairlineBand
+            let top = isFlipped ? SettingsListMetrics.rowHeight + (band - 1) / 2 : (band - 1) / 2
+            let inset = SettingsListMetrics.selectionInset
+            NSRect(x: inset, y: top, width: max(0, bounds.width - inset), height: 1).fill()
+        }
         if showsCommandRing {
             Self.drawFocusLook(round: pill)
         }
@@ -654,7 +664,11 @@ final class SettingsPaneRowView: NSTableRowView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
+        // Over the row's 32 pt only: the hairline's band under Add Account… takes no click, so it neither lights nor shows
+        // the hand.
+        let height = min(bounds.height, SettingsListMetrics.rowHeight)
+        let rect = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - height, width: bounds.width, height: height)
+        addTrackingArea(NSTrackingArea(rect: rect, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow], owner: self))
     }
 
     /// The pointer entered.
@@ -683,7 +697,7 @@ enum SettingsRowReading: Equatable {
     case command
     /// A line it reads: the accounts cannot be read.
     case text
-    /// Not read: the hairline.
+    /// Not read: a row view not yet given its row.
     case none
 }
 
@@ -717,7 +731,7 @@ final class SettingsRowElement: NSView {
         nil
     }
 
-    /// The row is read only while it says something: never the hairline.
+    /// The row is read only while it says something.
     override func isAccessibilityElement() -> Bool {
         (row?.reading ?? .none) != .none
     }
@@ -947,7 +961,7 @@ final class SettingsAccountCell: SettingsRowCell {
         let named = SettingsCopy.name(of: account) != account.userId.rawValue
         detailText = account.isGuest || (named && sharesName) ? SettingsCopy.detail(of: account) : nil
         super.init(frame: .zero)
-        avatar.show(.defaultAvatar(userID: account.userId.rawValue))
+        avatar.show(.defaultAvatar(userID: account.userId))
         title.lineBreakMode = named ? .byTruncatingTail : .byTruncatingMiddle
         detail.lineBreakMode = account.isGuest ? .byTruncatingTail : .byTruncatingMiddle
         detail.maximumNumberOfLines = 1
@@ -1094,21 +1108,6 @@ final class SettingsNoteCell: SettingsRowCell {
         let width = max(0, textTrailing - left)
         let height = min(line.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height, bounds.height)
         line.frame = NSRect(x: left, y: (bounds.height - height) / 2, width: width, height: height)
-    }
-}
-
-/// The 1 pt `hairline` between the account rows and the panes, inset 16 pt at each end.
-final class SettingsSeparatorCell: NSTableCellView {
-    /// The hairline is drawn, not a view.
-    override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.hairline).setFill()
-        let inset = SettingsListMetrics.selectionInset
-        NSRect(x: inset, y: (bounds.height - 1) / 2, width: bounds.width - inset, height: 1).fill()
-    }
-
-    /// The hairline draws flat.
-    override var allowsVibrancy: Bool {
-        false
     }
 }
 

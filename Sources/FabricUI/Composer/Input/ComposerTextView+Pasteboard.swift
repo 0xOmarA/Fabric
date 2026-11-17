@@ -124,7 +124,10 @@ nonisolated package enum PasteContent: Equatable {
 package enum ComposerPasteboard {
     /// The richest content of `pasteboard`: files, then images without text, then Fabric's type, HTML, RTF, text.
     package static func content(of pasteboard: NSPasteboard) -> PasteContent {
-        let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        // A folder cannot be sent as a file (a drop leaves folders out too), so it never becomes a chip.
+        let files = ((pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []).filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true
+        }
         if !files.isEmpty {
             return .attachments(files.map(ComposerAttachment.file))
         }

@@ -26,9 +26,11 @@ package struct AnswerCollection: Sendable {
 
     /// Reports the answer `status`, `headers` and `body` of the request for `url` to `observer`, as URL loading reports
     /// a response it collected into `destination`: the head, the body in deliveries of at most `deliveryBytes`, one
-    /// completion.
+    /// completion. Once `cancelled` says the exchange was cancelled (its last caller left, a deadline, a bound), no
+    /// further delivery comes and the task ends as cancelled, as a cancelled URL-loading task ends.
     package func report(
-        status: Int, headers: ResponseHeaders, body: [UInt8], url: URL, destination: BodyDestination, to observer: any TransportObserver
+        status: Int, headers: ResponseHeaders, body: [UInt8], url: URL, destination: BodyDestination, to observer: any TransportObserver,
+        cancelled: () -> Bool = { false }
     ) {
         let collector = ResponseCollector(observer: observer, destination: destination, meters: meters)
         let fields = Dictionary(headers.fields.map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
@@ -40,6 +42,10 @@ package struct AnswerCollection: Sendable {
         collector.received(head: head)
         var offset = 0
         while offset < body.count {
+            guard !cancelled() else {
+                collector.finished(error: URLError(.cancelled))
+                return
+            }
             let end = offset &+ min(Self.deliveryBytes, body.count &- offset)
             collector.received(data: Data(body[offset..<end]))
             offset = end

@@ -119,7 +119,7 @@ struct CorpusSceneRenders {
             try await scene.settle("the denied permission on the board", untilAsync: {
                 await board.health(of: key) == .degraded(.notificationsNotAuthorized(.denied))
             })
-            await scene.advance(by: DeliveryNoticeHold.settle)
+            await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
             try await scene.settle("the notifications tier") { session.health.selection == expected }
             let banner = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
             var outputs: [RenderOutput] = []
@@ -163,7 +163,7 @@ struct CorpusSceneRenders {
             let board = try #require(scene.composition.process?.environment.board)
             let key = corpus.session.surface.key
             try await scene.settle("the catch-up on the board", untilAsync: { await board.catchUp(of: key) != nil })
-            await scene.advance(by: DeliveryNoticeHold.settle)
+            await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
                 let key = try RenderKey(surface: "s4", state: "row-19-catch-up", appearance: appearance)

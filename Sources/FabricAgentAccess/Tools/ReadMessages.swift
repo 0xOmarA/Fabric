@@ -1,6 +1,7 @@
 internal import FabricCore
 internal import FabricJSON
 internal import FabricMCP
+internal import FabricProtocol
 internal import FabricStore
 package import FabricSync
 internal import os
@@ -103,6 +104,7 @@ enum ReadMessages: QueryTool {
         let account = try context.account()
         let room = try await account.visibleRoom(input.conversation, in: [.joined, .left])
         let tokens = try await context.tokens()
+        let media = MediaIssue(grant: account.grant, tokens: tokens, clock: context.media)
         let anchor: MessageAnchor
         if let before = input.before {
             anchor = .before(try open(before, room: room.id, tokens: tokens))
@@ -153,10 +155,11 @@ enum ReadMessages: QueryTool {
             case .around(let event): .farthestFrom(event)
             }
         let fitted = try Self.fitted(window.messages, trimming: end) { kept, olderTrimmed, newerTrimmed throws(ToolError) in
-            let page = try Self.output(label, kept, window: window, olderTrimmed: olderTrimmed, newerTrimmed: newerTrimmed, room: room.id, tokens: tokens)
+            let page = try Self.output(label, kept, window: window, olderTrimmed: olderTrimmed, newerTrimmed: newerTrimmed, room: room.id, tokens: tokens, media: media)
             return String(decoding: Output.shape.encode(page).encoded(), as: UTF8.self).count <= ResultBudget.maximumCharacters
         }
-        return try Self.output(label, fitted.messages, window: window, olderTrimmed: fitted.olderTrimmed, newerTrimmed: fitted.newerTrimmed, room: room.id, tokens: tokens)
+        return try Self.output(
+            label, fitted.messages, window: window, olderTrimmed: fitted.olderTrimmed, newerTrimmed: fitted.newerTrimmed, room: room.id, tokens: tokens, media: media)
     }
 
     /// How long a read at a gap waits for its fill before answering what is stored with `loading` (6.4).
@@ -187,12 +190,12 @@ enum ReadMessages: QueryTool {
     /// fill), an end the result budget trimmed having its cursor at the message kept there and reading `more`.
     private static func output(
         _ label: ConversationLabel, _ messages: ArraySlice<ConversationMessage>, window: ConversationMessageWindow, olderTrimmed: Bool, newerTrimmed: Bool,
-        room: RoomId, tokens: AccessTokens
+        room: RoomId, tokens: AccessTokens, media: MediaIssue
     ) throws(ToolError) -> Output {
         let older = olderTrimmed ? messages.first?.cursor : window.olderCursor ?? messages.first?.cursor
         let newer = newerTrimmed ? messages.last?.cursor : window.newerCursor ?? messages.last?.cursor
         return Output(
-            conversation: label, messages: messages.map(item),
+            conversation: label, messages: try messages.map { message throws(ToolError) in try item(message, media: media) },
             olderCursor: try older.map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
             newerCursor: try newer.map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
             older: olderTrimmed ? .more : OlderValue(window.older), newer: newerTrimmed ? .more : NewerValue(window.newer))
@@ -236,14 +239,20 @@ enum ReadMessages: QueryTool {
     }
 
     /// One message as the result shows it.
-    private static func item(_ message: ConversationMessage) -> MessageItem {
+    private static func item(_ message: ConversationMessage, media issue: MediaIssue) throws(ToolError) -> MessageItem {
         let cut = message.text.map { UntrustedText.cut($0, to: textCharacters) }
+        let media = try message.media.map { attachment throws(ToolError) in try MediaFacts(attachment, of: message.id, issue: issue) }
         return MessageItem(
             id: message.id, sender: message.sender, at: message.at.milliseconds, kind: MessageKindValueWire(message.kind), text: cut?.text,
-            textTruncated: cut?.cut == true ? true : nil, media: message.media.map { MediaFacts(name: UntrustedText.nonEmpty($0.name)) },
+            textTruncated: cut?.cut == true ? true : nil, media: media,
             replyTo: message.replyTo, threadRoot: message.threadRoot, threadReplyCount: message.threadReplies, edited: message.edited,
             reactions: message.reactions.map { ReactionItem(key: UntrustedText($0.key), count: $0.count, includesYou: $0.includesYou) },
-            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init))
+            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init), notEncrypted: notEncrypted(of: message))
+    }
+
+    /// `not_encrypted` of `message`: true when it arrived in clear in an encrypted conversation, absent otherwise.
+    static func notEncrypted(of message: ConversationMessage) -> Bool? {
+        message.clear == .notEncrypted ? true : nil
     }
 
     /// `cursor` sealed to this client, the account and `room`.
@@ -335,11 +344,13 @@ struct MessageItem: ToolOutput, Hashable {
     let mentionsYou: Bool
     /// Why it has no text.
     let decryption: DecryptionValue?
+    /// True when it arrived in clear in an encrypted conversation (`ClearArrival`); absent otherwise.
+    let notEncrypted: Bool?
 
     /// The shape.
     static let shape = ObjectShape(
         MessageItem.init(
-            id:sender:at:kind:text:textTruncated:media:replyTo:threadRoot:threadReplyCount:edited:reactions:mentionsYou:decryption:),
+            id:sender:at:kind:text:textTruncated:media:replyTo:threadRoot:threadReplyCount:edited:reactions:mentionsYou:decryption:notEncrypted:),
         Field("id", \.id, doc: "The message's event ID."), Field("sender", \.sender, doc: "Who sent it."),
         Field("at", \.at, doc: "When it was sent, in milliseconds since 1970."),
         Field("kind", \.kind, doc: "text, emote, notice, image, video, audio, file, location, sticker, poll, event, deleted or unsupported."),
@@ -352,7 +363,8 @@ struct MessageItem: ToolOutput, Hashable {
         Field("mentions_you", \.mentionsYou, doc: "Whether it mentions the user, as Fabric marks a mention: by name, @room or a keyword."),
         Field(
             "decryption", \.decryption,
-            doc: "pending or failed when the message cannot be read, unverified_device when it was sent from a device its owner has not verified; it then has no text."))
+            doc: "pending or failed when the message cannot be read, unverified_device when it was sent from a device its owner has not verified; it then has no text."),
+        Field("not_encrypted", \.notEncrypted, doc: "true when it arrived without encryption in a conversation that is encrypted: This message was sent without encryption."))
 }
 
 /// A message's kind on the wire.
@@ -390,13 +402,66 @@ package enum MessageKindValueWire: String, SchemaEnumValue {
     }
 }
 
-/// An attachment's facts.
+/// An attachment's facts and the resource its bytes are read from (agent access 9, 15.4).
 struct MediaFacts: ToolOutput, Hashable {
+    /// `fabric://media/{handle}`, absent when the message names no file Fabric can fetch.
+    let uri: MediaURIText?
+    /// Its declared MIME type.
+    let mimeType: UntrustedText?
+    /// Its declared size in bytes.
+    let sizeBytes: Int64?
     /// Its file name.
     let name: UntrustedText?
+    /// Its declared width in pixels.
+    let width: Int64?
+    /// Its declared height in pixels.
+    let height: Int64?
 
     /// The shape.
-    static let shape = ObjectShape(MediaFacts.init(name:), Field("name", \.name, doc: "The attachment's file name."))
+    static let shape = ObjectShape(
+        MediaFacts.init(uri:mimeType:sizeBytes:name:width:height:),
+        Field(
+            "uri", \.uri,
+            doc: "Read this resource to get the file's bytes, for an hour after this answer; it works for this app only. Files over 4 MiB are not read."),
+        Field("mime_type", \.mimeType, doc: "The file's type, as its sender declared it."),
+        Field("size_bytes", \.sizeBytes, doc: "The file's size in bytes, as its sender declared it."), Field("name", \.name, doc: "The attachment's file name."),
+        Field("width", \.width, doc: "A picture's or video's width in pixels."), Field("height", \.height, doc: "A picture's or video's height in pixels."))
+
+    /// The facts of `media`, the attachment of `event`, with a handle issued for this client and approval.
+    init(_ media: MessageMedia, of event: EventId, issue: MediaIssue) throws(ToolError) {
+        uri = media.source == nil ? nil : MediaURIText(try issue.handle(of: event))
+        mimeType = media.mimeType.map { UntrustedText(UserText($0)) }
+        sizeBytes = media.sizeBytes
+        name = UntrustedText.nonEmpty(media.name)
+        width = media.pixels.map { Int64($0.width) }
+        height = media.pixels.map { Int64($0.height) }
+    }
+
+    /// Facts from their parts (the kit decodes outputs).
+    init(uri: MediaURIText?, mimeType: UntrustedText?, sizeBytes: Int64?, name: UntrustedText?, width: Int64?, height: Int64?) {
+        self.uri = uri
+        self.mimeType = mimeType
+        self.sizeBytes = sizeBytes
+        self.name = name
+        self.width = width
+        self.height = height
+    }
+}
+
+/// What a `read_messages` answer issues media handles with (agent access 4.8): the resolved grant, this client's tokens
+/// on its account, and the agent start's clock.
+struct MediaIssue: Sendable {
+    /// The grant the call resolved.
+    let grant: AccessGrant
+    /// This client's tokens on the grant's account.
+    let tokens: AccessTokens
+    /// The agent start's clock.
+    let clock: MediaHandleClock
+
+    /// The handle of `event`'s attachment.
+    func handle(of event: EventId) throws(ToolError) -> String {
+        try MediaHandle.issue(event, file: .main, grant: grant, tokens: tokens, clock: clock)
+    }
 }
 
 /// One reaction key.

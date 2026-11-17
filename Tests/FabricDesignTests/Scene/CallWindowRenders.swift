@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricProtocol
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -56,6 +57,12 @@ struct CallWindowRenders {
                 name: "audio-held", facts: facts(.connected(.good), media: .voice, streams: CallMediaFacts(hold: .remote, negotiated: Self.offered))),
             Shown(name: "ended-call-back", facts: facts(.ended(.remoteHangup(.leftRoom)), media: .voice, streams: .none), callBack: true),
             Shown(name: "ended", facts: facts(.ended(.remoteHangup(.leftRoom)), media: .voice, streams: .none)),
+            Shown(
+                name: "audio-reconnecting", facts: facts(.reconnecting(.poor), media: .voice, streams: CallMediaFacts(negotiated: Self.offered))),
+            Shown(name: "ended-connection-failed", facts: facts(.ended(.remoteHangup(.hangup(.iceTimeout))), media: .voice, streams: .none)),
+            Shown(name: "ended-peer-media-failed", facts: facts(.ended(.remoteHangup(.hangup(.userMediaFailed))), media: .voice, streams: .none)),
+            Shown(name: "ended-server-refused", facts: facts(.ended(.signallingRefused), media: .voice, streams: .none)),
+            Shown(name: "ended-slept-through", facts: facts(.ended(.asleep), media: .voice, streams: .none)),
         ]
     }
 
@@ -180,7 +187,7 @@ enum RingMirrorBackdrop {
         let root = ListPaneSwatch(frame: NSRect(x: 0, y: 0, width: size.width, height: size.height))
         window.contentView = root
         let mirror = RingMirrorView(
-            content: content, name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org")) { _ in }
+            content: content, name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
         mirror.frame = NSRect(origin: NSPoint(x: 8, y: 8), size: RingMirrorView.size)
         mirror.appearance = NSAppearance(named: .darkAqua)
         root.addSubview(mirror)

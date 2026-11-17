@@ -19,7 +19,14 @@ package struct StatementPlanProbe {
     private let connection: SQLiteConnection
 
     /// Creates the database at `url` with the schema catalog and `ddl`; table creation runs before indexes, so
-    /// the order of modules does not matter.
+    /// the order of modules does not matter. A migration step that rebuilds a table (drops it and creates it again in the
+    /// text its module's creation also holds) leaves one table: the same creation text runs once, and a `DROP TABLE` of a
+    /// table some statement creates is not run.
+    ///
+    /// The connection carries the FTS5 bridge (`registerFabricText`), so the search file's `search_text` over the
+    /// tokenizer `fabric` is created like any table, and the file is attached to itself as `search`, so statements
+    /// that name the attached search file (`search.search_meta`, `PRAGMA search.wal_checkpoint`) prepare against the
+    /// same tables (search engine options 4.3).
     ///
     /// The statements run in one transaction, so building the probe commits once: the connection is a power-safe
     /// writer, on which every autocommitted statement would be a full sync of the log (about two hundred for the
@@ -31,9 +38,18 @@ package struct StatementPlanProbe {
         } catch {
             throw .open(error)
         }
-        let ordered = ddl.filter(Self.createsTable) + ddl.filter { !Self.createsTable($0) }
+        do {
+            try connection.registerFabricText()
+        } catch {
+            connection.close()
+            throw .schema(statement: "registerFabricText", failure: error)
+        }
+        let ordered = Self.ordered(ddl)
         do {
             try Self.run(["BEGIN IMMEDIATE", SchemaCatalog.creation] + ordered + ["COMMIT"], on: connection)
+            let path = url.path(percentEncoded: false).split(separator: "'", omittingEmptySubsequences: false)
+                .joined(separator: "''")
+            try Self.run(["ATTACH DATABASE '\(path)' AS search"], on: connection)
         } catch {
             try? connection.execute("ROLLBACK")
             connection.close()
@@ -97,6 +113,38 @@ package struct StatementPlanProbe {
     /// Closes the scratch connection.
     package func close() {
         connection.close()
+    }
+
+    /// `ddl` in the order the probe runs it: each table creation once, then everything else but the drops of a table a
+    /// creation makes.
+    private static func ordered(_ ddl: [String]) -> [String] {
+        var seen: Set<String> = []
+        let creations = ddl.filter(createsTable).filter { seen.insert($0.trimmingCharacters(in: .whitespacesAndNewlines)).inserted }
+        let created = Set(creations.compactMap { table(named: $0, after: ["CREATE", "TABLE"]) })
+        let rest = ddl.filter { statement in
+            guard !createsTable(statement) else {
+                return false
+            }
+            guard let dropped = table(named: statement, after: ["DROP", "TABLE"]) else {
+                return true
+            }
+            return !created.contains(dropped)
+        }
+        return creations + rest
+    }
+
+    /// The table `statement` names after `introducer` (and an `IF [NOT] EXISTS`), lowercased; nil when it does not start
+    /// with `introducer`.
+    private static func table(named statement: String, after introducer: [String]) -> String? {
+        var words = statement.split(whereSeparator: \.isWhitespace).map { $0.uppercased() }
+        guard words.starts(with: introducer) else {
+            return nil
+        }
+        words.removeFirst(introducer.count)
+        for skipped in [["IF", "NOT", "EXISTS"], ["IF", "EXISTS"]] where words.starts(with: skipped) {
+            words.removeFirst(skipped.count)
+        }
+        return words.first.map { $0.lowercased().split(separator: "(").first.map(String.init) ?? $0.lowercased() }
     }
 
     /// Whether a DDL statement creates a table (ordinary or virtual).

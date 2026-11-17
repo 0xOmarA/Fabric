@@ -9,6 +9,7 @@ import FabricSync
 import FabricTestScratchTesting
 import FabricStrings
 import FabricTextLayout
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -219,13 +220,17 @@ struct PreviewScene {
     let settings: LinkPreviewSettingsSource
     /// The timeline's previews.
     let previews: TimelineLinkPreviews
+    /// The clock a failed link's retry waits on, which only the test moves.
+    let time: ManualTimeSource
 
     /// A window showing `messages` (after `state`) in `LinkPreviewTimelineTests.room`, whose links are answered from
     /// `answers` (a page titled "Page <n>" of the site "Example" for each link not in it, unless `answers` is given),
-    /// with hidden previews kept in `hidden`; `release` is an earlier scene's store, released first.
+    /// with hidden previews kept in `hidden`; `release` is an earlier scene's store, released first; `script` adjusts the
+    /// source before the window first asks.
     static func make(
         _ messages: [ListsMessage], state: [ListsMessage] = [], answers: [String: LinkPreviewOutcome]? = nil,
-        hidden: MemoryHiddenLinkPreviewStore = MemoryHiddenLinkPreviewStore(), release earlier: ListsStore? = nil
+        hidden: MemoryHiddenLinkPreviewStore = MemoryHiddenLinkPreviewStore(), release earlier: ListsStore? = nil,
+        before script: (ScriptedLinkPreviews) -> Void = { _ in }
     ) async throws -> PreviewScene {
         if let earlier {
             await earlier.release()
@@ -237,12 +242,19 @@ struct PreviewScene {
         } else {
             try await store.sync(messages, state: state)
         }
-        let source = ScriptedLinkPreviews(answers: answers)
+        let time = ManualTimeSource()
+        let source = ScriptedLinkPreviews(answers: answers, time: time)
+        script(source)
         let settings = LinkPreviewSettingsSource()
-        let previews = TimelineLinkPreviews(source: source, settings: settings, hidden: HiddenLinkPreviews(store: hidden))
+        let previews = TimelineLinkPreviews(
+            source: source, settings: settings, hidden: HiddenLinkPreviews(store: hidden), clock: time.timeSource.continuous)
         let window = TimelineWindow(store: store, previews: previews)
         _ = await window.show(LinkPreviewTimelineTests.room)
-        return PreviewScene(store: store, window: window, source: source, settings: settings, previews: previews)
+        // The rows ask for previews only once the room's encryption is known, from a read of the room's rules of its own
+        // that lands after the rows (RoomCapabilitiesModel); until then `previews.untilSettled()` finds no fetch and
+        // returns. Frames run until the rows were configured with the rules read, so the fetches a test waits for started.
+        await window.run { window.timeline.roomRulesRead }
+        return PreviewScene(store: store, window: window, source: source, settings: settings, previews: previews, time: time)
     }
 
     /// Scrolls the timeline so `y` is the viewport's top.
@@ -269,14 +281,20 @@ struct PreviewScene {
     }
 }
 
-/// A preview source that answers from a script and records what it was asked, optionally holding every answer until
-/// the test releases them.
+/// A preview source that answers from a script and records what it was asked and when, optionally holding every answer
+/// until the test releases them, and optionally failing a link's first asks.
 @MainActor
 final class ScriptedLinkPreviews: LinkPreviewSource {
     /// The answers by URL; nil answers every link with a page titled after its last path component.
     private let answers: [String: LinkPreviewOutcome]?
+    /// The clock asks are stamped on.
+    private let time: ManualTimeSource
     /// The URLs asked for, in order.
     private(set) var asked: [String] = []
+    /// When each ask came, in order.
+    private(set) var askedAt: [ContinuousClock.Instant] = []
+    /// Failures still to answer per URL before the script answers, with the failure.
+    private var failing: [String: (count: Int, outcome: LinkPreviewOutcome)] = [:]
     /// Whether answers wait for `release()`.
     var holding = false
     /// The asks waiting.
@@ -284,20 +302,31 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
     /// The test waiting for a number of asks, with that number.
     private var askWaiter: (count: Int, continuation: CheckedContinuation<Void, Never>)?
 
-    /// A source answering from `answers`.
-    init(answers: [String: LinkPreviewOutcome]?) {
+    /// A source answering from `answers`, stamping asks on `time`.
+    init(answers: [String: LinkPreviewOutcome]?, time: ManualTimeSource) {
         self.answers = answers
+        self.time = time
+    }
+
+    /// Answers the next `count` asks of `url` with `outcome` before the script answers.
+    func fail(_ url: String, times count: Int, with outcome: LinkPreviewOutcome) {
+        failing[url] = (count, outcome)
     }
 
     /// Answers `permit`'s link, after `release()` while holding.
     func preview(_ permit: PreviewPermit) async -> LinkPreviewOutcome {
         asked.append(permit.url.text)
+        askedAt.append(time.timeSource.continuousNow)
         if let askWaiter, asked.count >= askWaiter.count {
             self.askWaiter = nil
             askWaiter.continuation.resume()
         }
         if holding {
             await withCheckedContinuation { waiting.append($0) }
+        }
+        if let failure = failing[permit.url.text], failure.count > 0 {
+            failing[permit.url.text] = (failure.count - 1, failure.outcome)
+            return failure.outcome
         }
         if let answers {
             return answers[permit.url.text] ?? .unavailable(.empty)
@@ -315,9 +344,12 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
         await withCheckedContinuation { askWaiter = (count, $0) }
     }
 
-    /// No images.
+    /// The image every page's `og:image` decodes to; none unless a test gives one.
+    var picture: CGImage?
+
+    /// The test's picture, or none.
     func image(of image: PreviewImage) async -> CGImage? {
-        nil
+        picture
     }
 
     /// Lets every held answer go.

@@ -16,7 +16,7 @@ package import AppKit
 /// named radio or tab group; a list (a table, an outline) is named; no control ends its label with a key equivalent; and
 /// every control and row that shows is reachable, unless it was hidden on purpose for one of `VoiceOverStandIn`'s named
 /// reasons. SwiftUI's hosting views are left out: SwiftUI builds their elements only for a connected assistive
-/// application, so the in-process walk cannot see them (`swiftUIFormsPassAccessibilityAudit` is the XCUI suite's).
+/// application, so this walk cannot see them; `SwiftUIFormsAccessibilityTests` announces a client and walks them as one.
 ///
 /// ```swift
 /// let report = AccessibilityAudit.audit(window.contentView)

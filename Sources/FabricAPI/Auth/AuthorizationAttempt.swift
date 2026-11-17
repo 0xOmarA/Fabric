@@ -18,21 +18,21 @@ package struct AuthorizationAttempt: ~Copyable, Sendable {
     /// The redirect URI the callback must come back to.
     package let redirectURI: String
 
-    /// Starts an attempt with fresh random values from the system generator.
+    /// Starts an attempt with fresh random values from the system generator, asking for the scope tokens in `scopeNames`.
     package static func begin(
         metadata: AuthServerMetadata, clientId: String, redirectURI: String, deviceId: DeviceId,
-        intent: AuthorizationIntent
+        intent: AuthorizationIntent, scopeNames: MatrixScopeNames = .stable
     ) throws(AuthorizationAttemptError) -> AuthorizationAttempt {
         var generator = SystemRandomNumberGenerator()
         return try begin(
             metadata: metadata, clientId: clientId, redirectURI: redirectURI, deviceId: deviceId, intent: intent,
-            using: &generator)
+            scopeNames: scopeNames, using: &generator)
     }
 
     /// Starts an attempt drawing `state` and the verifier from `generator`, so tests can fix them.
     package static func begin(
         metadata: AuthServerMetadata, clientId: String, redirectURI: String, deviceId: DeviceId,
-        intent: AuthorizationIntent, using generator: inout some RandomNumberGenerator
+        intent: AuthorizationIntent, scopeNames: MatrixScopeNames = .stable, using generator: inout some RandomNumberGenerator
     ) throws(AuthorizationAttemptError) -> AuthorizationAttempt {
         if intent == .signUp && !metadata.supportsRegistrationPrompt {
             throw .signUpNotOffered
@@ -41,7 +41,7 @@ package struct AuthorizationAttempt: ~Copyable, Sendable {
         guard let verifier = PKCEVerifier(URLSafeText.random(count: 64, using: &generator)) else {
             throw .unbuildableURL
         }
-        let scope = OAuthScope.matrix(deviceId: deviceId)
+        let scope = OAuthScope.matrix(deviceId: deviceId, names: scopeNames)
         let items: [QueryItem] =
             [
                 QueryItem(name: "response_type", value: "code"),
@@ -140,10 +140,34 @@ package enum AuthorizationCallback: Sendable, Equatable {
 
 /// The scope strings of the Matrix OAuth profile.
 package enum OAuthScope {
-    /// `urn:matrix:client:api:* urn:matrix:client:device:<id>`: no `openid`, so the local clock is never
-    /// consulted during sign-in (A6).
-    package static func matrix(deviceId: DeviceId) -> String {
-        "urn:matrix:client:api:* urn:matrix:client:device:\(deviceId.rawValue)"
+    /// `urn:matrix:client:api:* urn:matrix:client:device:<id>` in the stable names, or the same two tokens in MSC2967's
+    /// unstable names: no `openid`, so the local clock is never consulted during sign-in (A6). There is exactly one
+    /// device token, as the specification requires.
+    package static func matrix(deviceId: DeviceId, names: MatrixScopeNames = .stable) -> String {
+        switch names {
+        case .stable: "urn:matrix:client:api:* urn:matrix:client:device:\(deviceId.rawValue)"
+        case .msc2967: "urn:matrix:org.matrix.msc2967.client:api:* urn:matrix:org.matrix.msc2967.client:device:\(deviceId.rawValue)"
+        }
+    }
+}
+
+/// Which names of the Matrix scope tokens a server understands (audit test-strength-3, B21).
+///
+/// The OAuth 2.0 API and its `urn:matrix:client:` scope tokens are part of the specification from v1.15 ("OAuth 2.0
+/// API", added in v1.15). A server that offers OAuth but advertises no version from v1.15 on implements the proposal it
+/// came from (MSC2967), whose tokens are `urn:matrix:org.matrix.msc2967.client:api:*` and
+/// `urn:matrix:org.matrix.msc2967.client:device:<id>`, as older authentication servers (MAS before the specification)
+/// know only those. The specification's own rule for unstable names (the "Scope token format" note: an unstable
+/// subdivision while in development) is that fallback.
+package enum MatrixScopeNames: Sendable, Equatable {
+    /// `urn:matrix:client:api:*` and `urn:matrix:client:device:<id>`.
+    case stable
+    /// MSC2967's `urn:matrix:org.matrix.msc2967.client:` names.
+    case msc2967
+
+    /// The names to ask a server for that advertises `versions`: the stable ones from v1.15 on, else MSC2967's.
+    package static func asked(of versions: SupportedVersions) -> MatrixScopeNames {
+        versions.advertises(atLeast: MatrixVersion(major: 1, minor: 15)) ? .stable : .msc2967
     }
 }
 

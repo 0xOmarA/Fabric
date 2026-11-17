@@ -54,6 +54,8 @@ package enum CallSignalFailure: Error, Sendable, Equatable {
     case notSubmitted
     /// The homeserver refused the event.
     case refused
+    /// The homeserver never answered the send before the send queue gave up on it.
+    case unanswered
     /// The send was cancelled.
     case cancelled
 }

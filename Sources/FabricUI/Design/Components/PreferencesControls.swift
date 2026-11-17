@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 package import SwiftUI
 
 /// Slack's Preferences choice marks (C69, `preferences/003`, `004`, `040`, `059`): a 13 pt checkbox of radius 2 and a
@@ -471,9 +472,34 @@ package struct PrefsTextInput: View {
         _text = text
     }
 
+    /// The field: AppKit's text field inside Slack's chrome (`PrefsTextField`), since SwiftUI's `TextField` never hands
+    /// a value an assistive application sets (a password manager's fill, VoiceOver, Voice Control) to its binding.
+    package var body: some View {
+        PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused).prefsField(focused: focused)
+    }
+}
+
+/// A text field in Slack's input chrome whose text an assistive application can fill: an `AccessibleTextField`, so a value
+/// set through Accessibility (Voice Control, a password manager's fill, the acceptance runner) reaches `text` as typing
+/// does, which SwiftUI's own `TextField` does not promise. For short codes a person types to confirm something, such as a
+/// recovery key's last group.
+package struct PrefsFillableInput: View {
+    /// The accessibility label.
+    let label: String
+    /// The text.
+    @Binding var text: String
+    /// Whether the field has focus.
+    @FocusState private var focused: Bool
+
+    /// A field for `text`, labelled `label`.
+    package init(_ label: String, text: Binding<String>) {
+        self.label = label
+        _text = text
+    }
+
     /// The field.
     package var body: some View {
-        TextField(label, text: $text).labelsHidden().focused($focused).prefsField(focused: focused).accessibilityLabel(label)
+        PrefsSecureField(label: label, text: $text, content: nil, limit: nil, focused: $focused, secure: false).prefsField(focused: focused)
     }
 }
 
@@ -521,9 +547,7 @@ package struct PrefsTextArea: View {
     /// The area.
     package var body: some View {
         let shape = RoundedRectangle(cornerRadius: PrefsFieldChrome.radius, style: .circular)
-        TextField(label, text: $text, axis: .vertical).labelsHidden().textFieldStyle(.plain).focusEffectDisabled().focused($focused)
-            .lineLimit(lines...maxLines)
-            .font(Font(FabricFont.font(.prefsBody))).foregroundStyle(colour(.bodyText))
+        PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused, lines: lines...maxLines, submit: commit)
             .padding(.horizontal, Self.sideInset).padding(.vertical, Self.verticalInset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(shape.fill(colour(.cardBackground)))
@@ -531,7 +555,6 @@ package struct PrefsTextArea: View {
             .background(
                 RoundedRectangle(cornerRadius: PrefsFieldChrome.radius + SlackFocus.halo, style: .circular)
                     .fill(colour(.link).opacity(focused ? SlackFocus.haloOpacity : 0)).padding(-SlackFocus.halo))
-            .onSubmit(commit)
             .onChange(of: focused) { _, isFocused in
                 if !isFocused {
                     commit()
@@ -596,25 +619,35 @@ struct PrefsSecureField: NSViewRepresentable {
     /// Whether the field is being edited, which draws the chrome's focus look.
     var focused: FocusState<Bool>.Binding
 
+    /// Whether the text shows as bullets; false draws it in the clear, in the chrome's body font.
+    var secure = true
+
     /// The field.
-    func makeNSView(context: Context) -> AccessibleSecureField {
-        let field = AccessibleSecureField()
+    func makeNSView(context: Context) -> NSTextField {
+        let field: NSTextField
+        if secure {
+            let secret = AccessibleSecureField()
+            secret.entryLimit = limit
+            secret.font = Self.secretFont
+            field = secret
+        } else {
+            field = AccessibleTextField()
+            field.font = FabricFont.font(.prefsBody)
+        }
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = Self.secretFont
         field.textColor = FabricColor.color(.bodyText)
         field.contentType = content
         field.cell?.isScrollable = true
         field.setVoiceOverLabel(label)
         field.delegate = context.coordinator
-        field.entryLimit = limit
         field.stringValue = text
         return field
     }
 
     /// Follows `text` when the sheet changes it (a cleared field after a failure).
-    func updateNSView(_ field: AccessibleSecureField, context: Context) {
+    func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
         if field.stringValue != text {
             field.stringValue = text
@@ -643,6 +676,11 @@ struct PrefsSecureField: NSViewRepresentable {
                 return
             }
             parent.text = field.stringValue
+            if field.stringValue.isEmpty {
+                Log.ui.debug("secure field: the form heard a change, now empty")
+            } else {
+                Log.ui.debug("secure field: the form heard a change, not empty")
+            }
         }
 
         /// The edit began.
@@ -653,6 +691,164 @@ struct PrefsSecureField: NSViewRepresentable {
         /// The edit ended.
         func controlTextDidEndEditing(_ notification: Notification) {
             parent.focused.wrappedValue = false
+        }
+    }
+}
+
+/// The text field of Settings' text inputs (`PrefsTextInput`, `PrefsTextArea`, a Preferences row's field, the status,
+/// a device's new name): an `AccessibleTextField`, borderless, in the chrome's font and ink, whose typed text and the
+/// text an assistive application sets or inserts reach `text` alike (`AccessibleTextFieldCell`), whose editing reaches
+/// `focused`, whose Return runs `submit` and whose Escape runs `exit`. With `lines` it wraps and grows from the
+/// range's lower bound to its upper bound of lines; Option-Return puts a new line in it.
+package struct PrefsTextField: NSViewRepresentable {
+    /// What VoiceOver reads it as.
+    let label: String
+    /// What it shows while empty.
+    let placeholder: String
+    /// The text.
+    @Binding var text: String
+    /// Whether the field is being edited, which draws the chrome's focus look; nil when nothing reads it.
+    let focused: FocusState<Bool>.Binding?
+    /// The lines a wrapping field shows; nil for one line.
+    let lines: ClosedRange<Int>?
+    /// What Return does; nil leaves Return to the field.
+    let submit: (() -> Void)?
+    /// What Escape does; nil leaves Escape to the window.
+    let exit: (() -> Void)?
+
+    /// A field for `text`, read as `label`, showing `placeholder` while empty.
+    package init(
+        label: String, placeholder: String, text: Binding<String>, focused: FocusState<Bool>.Binding? = nil, lines: ClosedRange<Int>? = nil,
+        submit: (() -> Void)? = nil, exit: (() -> Void)? = nil
+    ) {
+        self.label = label
+        self.placeholder = placeholder
+        _text = text
+        self.focused = focused
+        self.lines = lines
+        self.submit = submit
+        self.exit = exit
+    }
+
+    /// The font, the chrome's.
+    static var font: NSFont { FabricFont.font(.prefsBody) }
+
+    /// The field: a one-line field draws its resting text on the field editor's line (`SetupTextInput`), so a click
+    /// moves neither the text nor the placeholder (the centring of 3.22.2); a wrapping one is a plain field.
+    package func makeNSView(context: Context) -> AccessibleTextField {
+        let field: AccessibleTextField = lines == nil ? SetupTextInput() : AccessibleTextField()
+        field.stringValue = text
+        field.isEditable = true
+        field.isSelectable = true
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = Self.font
+        field.textColor = FabricColor.color(.bodyText)
+        field.placeholderAttributedString = NSAttributedString(
+            string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.placeholder)])
+        if lines != nil {
+            field.usesSingleLineMode = false
+            field.cell?.wraps = true
+            field.cell?.isScrollable = false
+            field.lineBreakMode = .byWordWrapping
+            field.maximumNumberOfLines = 0
+        } else {
+            field.usesSingleLineMode = true
+            field.cell?.wraps = false
+            field.cell?.isScrollable = true
+        }
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setVoiceOverLabel(label)
+        field.delegate = context.coordinator
+        // The field's action is its Return: an assistive tool that confirms the field, or anything that sends the action
+        // while it is edited, saves as Return does. Ending the edit sends nothing: leaving the field keeps the draft.
+        field.target = context.coordinator
+        field.action = #selector(Coordinator.confirmed(_:))
+        field.cell?.sendsActionOnEndEditing = false
+        return field
+    }
+
+    /// Follows `text` when the form changes it (a revert, a cleared field) and the environment's enabled state.
+    package func updateNSView(_ field: AccessibleTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text {
+            field.stringValue = text
+        }
+        field.isEnabled = context.environment.isEnabled
+    }
+
+    /// A wrapping field's height: its text's lines within `lines`; one line's for a single-line field.
+    package func sizeThatFits(_ proposal: ProposedViewSize, nsView field: AccessibleTextField, context: Context) -> CGSize? {
+        let width = proposal.width ?? field.intrinsicContentSize.width
+        let line = NSLayoutManager().defaultLineHeight(for: Self.font).rounded(.up)
+        guard let lines, let cell = field.cell else {
+            return CGSize(width: width, height: line)
+        }
+        let needed = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: max(width, 1), height: .greatestFiniteMagnitude)).height
+        let shown = min(max((needed / line).rounded(.up), CGFloat(lines.lowerBound)), CGFloat(lines.upperBound))
+        return CGSize(width: width, height: shown * line)
+    }
+
+    /// The field's delegate, which hands its edits, editing state, Return and Escape to the SwiftUI side.
+    package func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    /// Hands the field's edits and editing state to the SwiftUI side.
+    @MainActor
+    package final class Coordinator: NSObject, NSTextFieldDelegate {
+        /// The representable, kept current by `updateNSView`.
+        var parent: PrefsTextField
+
+        /// A delegate for `parent`.
+        init(_ parent: PrefsTextField) {
+            self.parent = parent
+        }
+
+        /// A typed change, or text an assistive application set or inserted.
+        package func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else {
+                return
+            }
+            parent.text = field.stringValue
+        }
+
+        /// The edit began.
+        package func controlTextDidBeginEditing(_ notification: Notification) {
+            parent.focused?.wrappedValue = true
+        }
+
+        /// The edit ended.
+        package func controlTextDidEndEditing(_ notification: Notification) {
+            parent.focused?.wrappedValue = false
+        }
+
+        /// The field's action (an Accessibility confirm, a sent action): what Return does.
+        @objc package func confirmed(_ sender: Any?) {
+            parent.submit?()
+        }
+
+        /// Return runs `submit` and Escape `exit`, where the field has them; anything else is the field's.
+        package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                guard let submit = parent.submit else {
+                    return false
+                }
+                submit()
+                return true
+            case #selector(NSResponder.cancelOperation(_:)):
+                guard let exit = parent.exit else {
+                    return false
+                }
+                exit()
+                return true
+            default:
+                return false
+            }
         }
     }
 }
@@ -701,19 +897,21 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
     package static var closeTarget: CGFloat { 28 }
     /// The close ×'s trailing inset.
     package static var closeInset: CGFloat { 22 }
+    /// The sheet's leading and trailing padding, as every other sheet's (`FormSheet`).
+    package static var sides: CGFloat { 24 }
 
     /// The sheet.
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                PrefsText(title, role: .prefsPaneTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
+                PrefsText(title, role: .sheetTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button(action: close) {
                     Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
                         .foregroundStyle(colour(.metaText)).frame(width: Self.closeTarget, height: Self.closeTarget).contentShape(Rectangle())
                 }
                 .buttonStyle(PrefsPlainButtonStyle()).accessibilityLabel(PrefsSheetCopy.close).help(PrefsSheetCopy.close)
-                .padding(.trailing, Self.closeInset - 28)
+                .padding(.trailing, Self.closeInset - Self.sides)
             }
             VStack(alignment: .leading, spacing: 12) { content }.padding(.top, 20)
             HStack(spacing: 12) {
@@ -725,7 +923,7 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
             }
             .padding(.top, 24)
         }
-        .padding(.horizontal, 28).padding(.vertical, 24).frame(width: width)
+        .padding(.horizontal, Self.sides).padding(.vertical, 24).frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(colour(.cardBackground))
         .ignoresSafeArea()

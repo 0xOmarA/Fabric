@@ -64,7 +64,7 @@ struct LatestEventReading {
                 content.map { view in
                     LatestEvent.candidacy(of: outgoingInput(view, kind: row.kind, serverNotices: serverNotices), words: words).preview ?? .none
                 } ?? .none
-            case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification: .none
+            case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification, .pollResponse, .pollEnd: .none
             }
         return LatestOutgoing(transaction: row.transaction, preview: preview)
     }
@@ -144,7 +144,7 @@ struct LatestEventReading {
         let type =
             switch kind {
             case .poll: "m.poll.start"
-            case .message, .media, .location, .sticker, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification: "m.room.message"
+            case .message, .media, .location, .sticker, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification, .pollResponse, .pollEnd: "m.room.message"
             }
         return LatestEventInput(
             redaction: .none, timeline: .main, stateKey: nil, payload: .readable(type: type, content: content), relation: .notReplacement,

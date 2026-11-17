@@ -49,7 +49,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
             addAccount: { [weak panes] in panes?.addAccount() })
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        let modal = SettingsModalController(columns: columns) { [weak window] in window?.close() }
+        let modal = SettingsModalController(columns: columns) { [weak window] in window?.performClose(nil) }
         window.contentViewController = modal
         Self.configure(window)
         super.init(window: window)
@@ -60,6 +60,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         }
         followTitle()
         window.delegate = self
+        model.beforeLeaving = { [weak panes] _ in
+            // Another pane or tab takes the place of a shown recovery key: the key's text leaves the window and memory.
+            // That is never "I saved it": this Mac keeps the key sealed until the person confirms, the Recovery row
+            // and the window's foot keep reminding, and Show Recovery Key… brings it back.
+            panes?.dropShownRecoveryKeys()
+            return false
+        }
     }
 
     /// The window became key: the pane list's selection takes `prefsNavSelected`, and the agent requests are read again,
@@ -74,8 +81,10 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         columns.list.keyState = .notKey
     }
 
-    /// The window closed.
+    /// The window closed: a recovery key still shown (a quit, an account leaving) is dropped with it, never kept in
+    /// memory for a window nobody sees.
     package func windowWillClose(_ notification: Notification) {
+        panes.dropShownRecoveryKeys()
         model.close()
     }
 
@@ -193,7 +202,10 @@ package final class SettingsPanes {
     /// Each account store's own report (the space it uses, the encrypted share, the retention and the budget), read from
     /// its store when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is
     /// recorded.
-    private var retention: [AccountKey: ObservedValue<StorageRetentionFacts?>] = [:]
+    private var retention: [AccountKey: ObservedValue<StorageFigure>] = [:]
+    /// The newest report read started for each account: an older read that ends later never replaces a newer one's
+    /// answer (a read started before a repair would otherwise say "couldn't measure" after Try Again measured it).
+    private var retentionReads: [AccountKey: Int] = [:]
     /// The agent reads started, so only the newest one's answer is shown.
     private var agentReads = 0
     /// The approval sheets (by `AgentApproval.code`) whose answer is being written: a second answer meanwhile (an
@@ -420,7 +432,13 @@ package final class SettingsPanes {
         case .appearance:
             return SettingsPaneViews.appearance(local)
         case .messagesAndMedia:
-            return SettingsPaneViews.messagesAndMedia(local)
+            guard window.activityLinesOffered else {
+                return SettingsPaneViews.messagesAndMedia(local, activity: .notOffered, settings: settings)
+            }
+            guard let account = settings.chosenAccount, case .ready(let models) = paneState(of: account.key) else {
+                return SettingsPaneViews.messagesAndMedia(local, activity: .noAccount, settings: settings)
+            }
+            return SettingsPaneViews.messagesAndMedia(local, activity: .account(models.activityLines), settings: settings)
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:
@@ -434,9 +452,9 @@ package final class SettingsPanes {
         case .agents:
             return SettingsPaneViews.agents(agents)
         case .storage:
-            return SettingsPaneViews.storage(storage(), accounts: storageFigures()) { [weak self] key, keep in
-                self?.keepAllEncryptedHistory(keep, for: key)
-            }
+            return SettingsPaneViews.storage(
+                storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
+                remeasure: { [weak self] key in self?.remeasure(key) })
         case .advanced:
             return SettingsPaneViews.advanced(logs: logExport(), chooser: window.chooser)
         }
@@ -444,18 +462,19 @@ package final class SettingsPanes {
 
     /// Storage's figures: each listed account with its store's own report (`StorageReport`: the space the store uses and
     /// its encrypted history), once read; an account whose store cannot be opened says so (3.24.11,
-    /// `storageFiguresComeFromTheStore`).
+    /// `storageFiguresComeFromTheStore`), one whose report could not be read says so with Try Again, and a "Keep all
+    /// encrypted history" choice that could not be recorded says so under its checkbox.
     package func storageFigures() -> [StorageAccountFigures] {
         settings.accounts.map { account in
-            StorageAccountFigures(account: account, store: storeReading(of: account.key))
+            StorageAccountFigures(account: account, store: storeReading(of: account.key), keepFailed: retention[account.key]?.value.keepFailed ?? false)
         }
     }
 
-    /// What Storage shows of `key`'s store: its report once read, measuring until then, unavailable when its session
-    /// could not be opened.
+    /// What Storage shows of `key`'s store: its report once read, measuring until then, unmeasured when the read failed,
+    /// unavailable when its session could not be opened.
     private func storeReading(of key: AccountKey) -> StorageStoreReading {
-        if let facts = retentionFacts(of: key) {
-            return .measured(facts)
+        if let figure = figure(of: key) {
+            return figure.reading
         }
         _ = sessionsOpened.value
         return unopenable.contains(key) ? .unavailable : .measuring
@@ -463,29 +482,39 @@ package final class SettingsPanes {
 
     /// Turns "Keep all encrypted history on this Mac" on or off for `key`'s account (DC 16, 3.24.11): the checkbox
     /// shows the choice at once and `sync.setStorageSettings` carries it, with the store's budget, through the account's
-    /// inbox, for that account only; a choice that could not be recorded gives way to the stored one.
+    /// inbox, for that account only. A choice that could not be recorded gives way to the stored one and says so under the
+    /// checkbox; a recorded one is read back from the store once its import commits (`StorageChoiceReadBack`), so the
+    /// checkbox ends on what the store holds.
     package func keepAllEncryptedHistory(_ keep: Bool, for key: AccountKey) {
-        guard let session = openSessions().first(where: { $0.surface.key == key }), let figure = retention[key], let facts = figure.value,
-            facts.keepsAll != keep
+        guard let session = openSessions().first(where: { $0.surface.key == key }), let figure = retention[key],
+            case .measured(let facts) = figure.value.reading, facts.keepsAll != keep
         else {
             return
         }
-        figure.value = facts.keeping(keep)
+        figure.value = StorageFigure(reading: .measured(facts.keeping(keep)), keepFailed: false)
         let commands = session.surface.commands
+        let readBack = StorageChoiceReadBack(readers: session.surface.readers, feed: session.surface.feed)
         tasks.spawn {
-            do {
+            let submit: @Sendable () async throws -> Void = {
                 let settings = StorageSettings(budget: try StoreBytes(facts.budgetBytes), encryptedHistory: keep ? .keptAll : .evictable)
                 _ = try await commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
-            } catch {
-                Log.ui.error("the encrypted history choice could not be recorded: \(cases: error)")
-                figure.value = facts
             }
+            figure.value = await readBack.record(keep, previous: facts, submit: submit)
         }
     }
 
-    /// `key`'s store's encrypted history as last read: read the first time Storage lists the account, once its session
-    /// is open (it is opened for this, as for any of its panes), and drawn again when the facts arrive.
-    private func retentionFacts(of key: AccountKey) -> StorageRetentionFacts? {
+    /// Try Again under a report that could not be read: measures `key`'s store again.
+    package func remeasure(_ key: AccountKey) {
+        guard let figure = retention[key], let session = openSessions().first(where: { $0.surface.key == key }) else {
+            return
+        }
+        figure.value = StorageFigure(reading: .measuring, keepFailed: false)
+        reread(retentionOf: session, into: figure)
+    }
+
+    /// `key`'s store's figure as last read: read the first time Storage lists the account, once its session is open (it
+    /// is opened for this, as for any of its panes), and drawn again when the facts arrive.
+    private func figure(of key: AccountKey) -> StorageFigure? {
         if let figure = retention[key] {
             return figure.value
         }
@@ -494,23 +523,28 @@ package final class SettingsPanes {
             open(key)
             return nil
         }
-        let figure = ObservedValue<StorageRetentionFacts?>(nil)
+        let figure = ObservedValue(StorageFigure(reading: .measuring, keepFailed: false))
         retention[key] = figure
         reread(retentionOf: session, into: figure)
-        return nil
+        return figure.value
     }
 
-    /// Reads `session`'s store's report into `figure`, off the main actor.
-    private func reread(retentionOf session: AccountSession, into figure: ObservedValue<StorageRetentionFacts?>) {
+    /// Reads `session`'s store's report into `figure`, off the main actor; a report that cannot be read is said, with Try
+    /// Again, never left "Measuring…" for good.
+    private func reread(retentionOf session: AccountSession, into figure: ObservedValue<StorageFigure>) {
         let readers = session.surface.readers
-        tasks.spawn {
-            do {
-                let report = try await readers.read { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }.value
-                figure.value = StorageRetentionFacts(
-                    usedBytes: report.space.live.value, encryptedBytes: report.encryptedEventBytes.value,
-                    keepsAll: report.record.settings.encryptedHistory == .keptAll, budgetBytes: report.record.settings.budget.value)
-            } catch {
-                Log.ui.error("the storage report could not be read: \(cases: error)")
+        let key = session.surface.key
+        let mine = (retentionReads[key] ?? 0) + 1
+        retentionReads[key] = mine
+        tasks.spawn { [weak self] in
+            let measured = await StorageChoiceReadBack.report(readers)
+            guard self?.retentionReads[key] == mine else {
+                return
+            }
+            let keepFailed = figure.value.keepFailed
+            switch measured {
+            case .some(let facts): figure.value = StorageFigure(reading: .measured(facts), keepFailed: keepFailed)
+            case .none: figure.value = StorageFigure(reading: .unmeasured, keepFailed: keepFailed)
             }
         }
     }
@@ -558,6 +592,7 @@ package final class SettingsPanes {
         accounts[key] = nil
         openedForPanes[key] = nil
         retention[key] = nil
+        retentionReads[key] = nil
         opening.remove(key)
         unopenable.remove(key)
         rows?.removeAll { $0.key == key }
@@ -615,9 +650,17 @@ package final class SettingsPanes {
         if let logs {
             return logs
         }
-        let model = LogExportModel(exporter: window.exporter, time: window.time)
+        let model = LogExportModel(exporter: window.exporter, time: window.time, poster: window.poster, screenReader: window.screenReader)
         logs = model
         return model
+    }
+
+    /// Drops every shown recovery key's text (the window closes, or another pane shows), as Later does: the key stays
+    /// sealed on this Mac until the person confirms they saved it.
+    package func dropShownRecoveryKeys() {
+        for models in accounts.values {
+            models.session.settings.dropShownRecoveryKey()
+        }
     }
 
     /// Clear Media Cache…: asks first, then clears every opened account's cache and reads the figures again.
@@ -909,20 +952,29 @@ package final class SettingsPanes {
         }
     }
 
-    /// Allow or Don't Allow on an ask (AA 4.7): the answer is recorded with its MAC; the card then reads the asks again,
-    /// so an answered one leaves it, and says so when the answer could not be written.
+    /// Allow or Don't Allow on an ask (AA 4.7): the answer is recorded with its MAC while the ask waits; the card then reads
+    /// the asks again, so an answered one leaves it, and says so when the answer could not be written, or did nothing
+    /// because the app withdrew the ask, it lapsed or it was answered already.
     private func answerStep(_ step: String, account: String, allow: Bool) {
         guard let key = try? AccountKey(account) else {
             return
         }
         let parts = window.agents
-        showAgents { $0.stepAnswerFailed = false }
+        showAgents {
+            $0.stepAnswerFailed = false
+            $0.stepAnswerEnded = nil
+        }
         tasks.spawn { [weak self] in
-            let kept = await parts.answerStep(step, key, allow)
+            let answered = await parts.answerStep(step, key, allow)
             guard let self else {
                 return
             }
-            showAgents { $0.stepAnswerFailed = !kept }
+            showAgents {
+                $0.stepAnswerFailed = answered == .failed
+                if case .ended(let ended) = answered {
+                    $0.stepAnswerEnded = ended
+                }
+            }
             readAgents()
         }
     }

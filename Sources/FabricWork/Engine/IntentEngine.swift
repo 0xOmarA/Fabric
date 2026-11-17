@@ -64,6 +64,11 @@ package actor IntentEngine {
     var tracking: [IntentID: IntentTracking] = [:]
     /// The network path as last reported.
     var path: PathStatus
+    /// When this engine started, on the bound's clock: a `drop`-bound intent made before it is never sent (`ConnectivityBound`).
+    let startedAt: BoundReading
+    /// Since when the connection is known to work, on the bound's clock (`ConnectionEvidence`): a `hold`-bound intent whose
+    /// hour passed while it worked waited for something else and is not held.
+    var connection: ConnectionEvidence
     /// The credential generation as last reported.
     var credentials: CredentialEpoch
     /// Intents this process has seen live.
@@ -114,6 +119,10 @@ package actor IntentEngine {
             time: time)
         path = conditions.current().path
         credentials = conditions.current().credentials
+        /// The engine's start on the bound's clock: a connection already working counts from here.
+        let started = self.wallClock.reading()
+        startedAt = started
+        connection = path == .satisfied ? .since(started) : .down
     }
 
     /// Runs until the task is cancelled or ownership is lost; open handles then resolve `engineStopped`. An
@@ -161,6 +170,7 @@ package actor IntentEngine {
     /// Takes the conditions read when the loop starts as the engine's own. Nothing is tracked before the loop starts, so
     /// no waiting intent is made due here; the loop's acquisition reset covers every live intent, as a recovery would.
     private func adopt(_ snapshot: WorkConditionSnapshot) {
+        noteConnection(snapshot.path == .satisfied ? .working : .lost)
         path = snapshot.path
         credentials = snapshot.credentials
     }
@@ -338,6 +348,7 @@ package actor IntentEngine {
             }
         case .condition(.path(let status)):
             let recovered = path == .unsatisfied && status == .satisfied
+            noteConnection(status == .satisfied ? .working : .lost)
             path = status
             if case .satisfied = status {
                 makeDue { activity in
@@ -354,7 +365,7 @@ package actor IntentEngine {
                 guard case .waitingForCredentials(let observed, let action) = activity, observed != epoch else { return nil }
                 return action
             }
-        case .condition(.wake):
+        case .condition(.wake), .condition(.networkChanged):
             return await resetAttempts(.recovery)
         case .poke:
             break
@@ -366,8 +377,21 @@ package actor IntentEngine {
     func finished(
         _ id: IntentID, _ completion: StepCompletion, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) -> LoopProgress {
+        let remote: Bool = if case .running(.remote) = tracking[id]?.activity { true } else { false }
         tracking[id]?.origin = completion.remoteOrigin
         tracking[id]?.stepStop = nil
+        tracking[id]?.connectionWait = false
+        switch completion {
+        case .waitForPath, .waitForConnectivity:
+            noteConnection(.lost)
+        case .advanced, .awaitingObservation, .retry, .settled, .notObserved, .superseded:
+            // A remote step that got an answer shows the connection works.
+            if remote, path == .satisfied {
+                noteConnection(.working)
+            }
+        case .localRetry, .waitForCredentials, .ownershipLost:
+            break
+        }
         switch completion {
         case .advanced, .awaitingObservation:
             // The intent moved on by itself: its next step follows without meeting the bound again.
@@ -400,6 +424,7 @@ package actor IntentEngine {
             let next = (tracking[id]?.localAttempt ?? .first).next
             tracking[id]?.localAttempt = next
             startTimer(id, after: backoff, then: action, mailbox: mailbox, group: &group)
+            tracking[id]?.connectionWait = true
         case .waitForCredentials(let epoch, let action):
             tracking[id]?.activity =
                 credentials == epoch ? .waitingForCredentials(after: epoch, then: action) : .due(action)

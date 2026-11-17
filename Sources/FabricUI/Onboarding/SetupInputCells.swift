@@ -67,8 +67,9 @@ package final class SetupLineLabel: NSTextField {
     }
 }
 
-/// The cell of `SetupTextInput` and `SetupLineLabel`.
-final class SetupInputCell: NSTextFieldCell {
+/// The cell of `SetupTextInput` and `SetupLineLabel`, which takes an assistive application's typing as
+/// `AccessibleTextFieldCell` does.
+final class SetupInputCell: AccessibleTextFieldCell {
     /// Draws the text, or the placeholder while there is none, on the field editor's line; while the field is being
     /// edited the field editor draws instead, as AppKit's cell leaves it to.
     override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
@@ -128,18 +129,20 @@ enum SetupFieldLine {
     }
 
     /// What a cell shows: `text`, or its placeholder while it holds nothing, with how far its line sits below the top
-    /// of the field's: a placeholder in the setup field font (`SetupText.fieldFont`) over a field of another font (a
-    /// secure field's system font, a code's monospaced one) has its own line, centred as the field's is.
+    /// of the field's: a placeholder in a font other than the field's (the setup field font, `SetupText.fieldFont`, over
+    /// a secure field's system font or a code's monospaced one) has its own line, centred as the field's is; one in the
+    /// field's own font (Settings' one-line input) sits on the field's line.
     static func shown(_ cell: NSTextFieldCell, text: NSAttributedString) -> (text: NSAttributedString, drop: CGFloat) {
         guard cell.stringValue.isEmpty else {
             return (text, 0)
         }
         let content = cell.font ?? SetupText.fieldFont
-        let drop = centre(of: content, secure: cell is NSSecureTextFieldCell) - centre(of: SetupText.fieldFont, secure: false)
-        if let placeholder = cell.placeholderAttributedString {
-            return (placeholder, drop)
-        }
-        return (NSAttributedString(string: cell.placeholderString ?? "", attributes: [.font: SetupText.fieldFont, .foregroundColor: FabricColor.color(.metaText)]), drop)
+        let placeholder = cell.placeholderAttributedString
+            ?? NSAttributedString(string: cell.placeholderString ?? "", attributes: [.font: SetupText.fieldFont, .foregroundColor: FabricColor.color(.metaText)])
+        let font = (placeholder.length > 0 ? placeholder.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont : nil)
+            ?? SetupText.fieldFont
+        let drop = centre(of: content, secure: cell is NSSecureTextFieldCell) - centre(of: font, secure: false)
+        return (placeholder, drop)
     }
 
     /// Draws `text` in `rect` on one line in `cell`'s alignment, a line longer than the rectangle clipped as the cell

@@ -11,7 +11,10 @@ package import FabricStore
 /// owner cross-signed receive keys, and every other device gets an `m.unverified` withheld notice, which also blocks
 /// device injection by a server (C64). The user may loosen it to `crossSignedOrIdentityless`, which also shares with
 /// every device of a user who publishes no cross-signing identity (clients without cross-signing, such as nio), or
-/// tighten it to `verifiedUsersOnly`, account-wide or for one room (`SharingPolicyCommand`, `StoredSharingPolicy`).
+/// tighten it to `verifiedUsersOnly`, account-wide or for one room (`SharingPolicyCommand`, `StoredSharingPolicy`), or open
+/// it to `allDevices`, every device of every member whether or not its owner verified it, which sends no `m.unverified`
+/// notice (a change of identity still blocks a send, C69). Widening the choice catches the refused devices up from the
+/// first message they were refused (`ShareCatchUp`).
 ///
 /// The stored code of each case (`sharing_policy_*.policy`) and its command name never change.
 ///
@@ -28,6 +31,9 @@ package enum SharingPolicy: Int64, PersistedCode, CaseIterable, Sendable, Hashab
     case crossSignedOnly = 2
     /// Only devices of users this account verified, cross-signed by them.
     case verifiedUsersOnly = 3
+    /// Every device of every member, verified or not (the most open choice, never the default): a device its owner did not
+    /// verify reads what is sent, and anyone who gets into a person's account can add such a device.
+    case allDevices = 4
 
     /// The policy of an account that never chose one, and of a room without an override in such an account (owner
     /// decision 15): the one place the default is named.
@@ -39,6 +45,7 @@ package enum SharingPolicy: Int64, PersistedCode, CaseIterable, Sendable, Hashab
         case .crossSignedOrIdentityless: "crossSignedOrIdentityless"
         case .crossSignedOnly: "crossSignedOnly"
         case .verifiedUsersOnly: "verifiedUsersOnly"
+        case .allDevices: "allDevices"
         }
     }
 
@@ -61,6 +68,8 @@ package enum SharingPolicy: Int64, PersistedCode, CaseIterable, Sendable, Hashab
         throws(Failure) -> DeviceVerdict
     {
         switch (self, identity) {
+        case (.allDevices, _):
+            return .share
         case (.crossSignedOrIdentityless, .noIdentity):
             return .share
         case (.crossSignedOrIdentityless, .publishes), (.crossSignedOnly, _), (.verifiedUsersOnly, .publishes(.verified)):

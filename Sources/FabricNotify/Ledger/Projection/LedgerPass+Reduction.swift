@@ -452,8 +452,15 @@ extension LedgerPass {
             return .suppressed(.deviceDeliveryOff)
         }
         let inviter = stripped.inviter
-        let inviterLabel: SenderLabel = stripped.inviterName.map(SenderLabel.name) ?? inviter.map(SenderLabel.userId) ?? .userId(configuration.account)
-        let roomLabel = RoomLabel(stripped.roomName.map(RoomDisplayName.named) ?? .invitedBy(stripped.inviterName ?? UserText(inviter?.rawValue ?? roomId.rawValue)))
+        // The inviter's name is theirs to choose and can copy anyone's, so the banner gives their user ID beside it, as
+        // the invitation's row and bar do; a direct-chat invitation is titled by its inviter, whatever name the room
+        // carries (hostile-input A6).
+        let named: SenderLabel? = stripped.inviterName.map { name in
+            inviter.map { .name(UserText("\(name.revealForDisplay()) (\($0.rawValue))")) } ?? .name(name)
+        }
+        let inviterLabel: SenderLabel = named ?? inviter.map(SenderLabel.userId) ?? .userId(configuration.account)
+        let byInviter = RoomDisplayName.invitedBy(stripped.inviterName ?? UserText(inviter?.rawValue ?? roomId.rawValue))
+        let roomLabel = RoomLabel(stripped.isDirect ? byInviter : stripped.roomName.map(RoomDisplayName.named) ?? byInviter)
         draft(
             try builder.invite(room: roomLabel, roomNid: room, membershipEpoch: epoch, inviter: inviterLabel), lane: .messages,
             claim: .live(presentation.highlight, presentation.sound))

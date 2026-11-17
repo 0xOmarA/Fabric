@@ -240,6 +240,10 @@ private struct ApprovalAndWidening: CrashScenario {
 private struct AnswerDenialAndRemoval: CrashScenario {
     /// The step answered.
     static let step = try! StepID(bytes: Array(repeating: 3, count: 16))
+    /// The terms of the row the answer is given for.
+    static let terms = StepAnswerTerms(
+        step: step, client: try! ClientKey(bytes: Array(repeating: 6, count: 16)), account: GrantWorld.alice, tool: try! CommandTag("send_message"),
+        arguments: try! ArgumentDigest(bytes: Array(repeating: 5, count: 32)), expiresAt: ServerInstant(milliseconds: 1_800_000_000_000))
 
     /// None: no write here changes a grant set, so the anchor is never written.
     var namedPoints: [String] { [] }
@@ -266,12 +270,12 @@ private struct AnswerDenialAndRemoval: CrashScenario {
         let removedKept = try await world.registry.snapshot().clients.contains { $0.identity.key == GrantWorld.script.key }
         return DecisionObservation(
             unanchoredBeforeRecovery: AnchoredWorld.isUnanchored(before), after: await AnchoredWorld.aliceGrant(world),
-            answer: try await world.grants.answer(to: Self.step, on: GrantWorld.alice), removedClientKept: removedKept)
+            answer: try await world.grants.answer(to: Self.terms), removedClientKept: removedKept)
     }
 
     /// Records the answer, denies the script client and removes it.
     private static func decide(_ world: GrantWorld) async throws {
-        try await world.writer.record(.allowed, to: step, on: GrantWorld.alice)
+        try await world.writer.record(.allowed, to: terms)
         try await world.writer.deny(try world.request(for: GrantWorld.script, verifiedFor: [GrantWorld.alice]))
         try await world.writer.remove(GrantWorld.script.key)
     }

@@ -70,12 +70,14 @@ package struct ControlRequest: Sendable, Hashable {
         self.macs = macs
     }
 
-    /// The message each account's control key authenticates (4.7, 11): a step answer covers (step id, answer); a clear
-    /// or forget covers (kind, request id, file, bound, module generation).
+    /// The message each account's control key authenticates for a clear or forget (11): (kind, request id, file,
+    /// bound, module generation). A step answer's MAC covers its terms, which the row does not hold
+    /// (`StepAnswerTerms.message(answering:)`, checked by `verifiesAnswer(to:under:)`); its message here names no terms,
+    /// no writer MACs it, and `verifies(for:)` refuses a step answer whatever it carries.
     package var message: [UInt8] {
         switch action {
         case .stepAnswer(let step, let answer):
-            Array("fabric.agentAccess.stepAnswer|\(step.hex)|\(answer.name)".utf8)
+            Array("fabric.agentAccess.stepAnswer.unbound|\(step.hex)|\(answer.name)".utf8)
         case .clearActivity(let file, let before):
             Array("fabric.agentAccess.control|clear_activity_before|\(GrantHex.text(id.bytes))|\(GrantHex.text(file.bytes))|\(before)|\(generation)".utf8)
         case .forgetAll(let file):
@@ -89,6 +91,9 @@ package struct ControlRequest: Sendable, Hashable {
     /// Whether the MAC of every account in `covered` is present and verifies (11: the agent acts on a request only
     /// when the MAC of every account it covers verifies). An account whose key cannot be read fails.
     package func verifies(for covered: [AccessKeyring]) -> Bool {
+        if case .stepAnswer = action {
+            return false
+        }
         let message = message
         for keys in covered {
             guard let mac = macs[keys.account], (try? keys.verifies(mac, .control, over: message)) == true else {
@@ -96,6 +101,15 @@ package struct ControlRequest: Sendable, Hashable {
             }
         }
         return true
+    }
+
+    /// Whether this is an answer to the step `terms` describe whose MAC verifies under `keys` (4.7): the answer covers
+    /// the step row the person was shown, so an answer recorded for another row of the same step id never verifies.
+    package func verifiesAnswer(to terms: StepAnswerTerms, under keys: AccessKeyring) -> Bool {
+        guard case .stepAnswer(let step, let answer) = action, step == terms.step, keys.account == terms.account, let mac = macs[keys.account] else {
+            return false
+        }
+        return (try? keys.verifies(mac, .control, over: terms.message(answering: answer))) == true
     }
 }
 

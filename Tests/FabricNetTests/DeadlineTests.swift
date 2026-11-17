@@ -87,7 +87,8 @@ struct DeadlineTests {
         #expect(repeatFailure == .connectivity(.lostAfterSend))
     }
 
-    /// Once bytes flow, only 60 s of silence cuts a computed response, however long it takes in total (C82).
+    /// Once bytes flow, only 60 s of silence cuts a computed response, however long it takes up to its total bound
+    /// (C82; `ResponseBounds`, the time its largest answer takes at 20 KiB/s after its first-byte deadline).
     @Test func flowingComputedResponseIsCutOnlyBySixtySecondsOfSilence() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()

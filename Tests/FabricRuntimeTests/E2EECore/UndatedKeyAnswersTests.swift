@@ -34,7 +34,7 @@ struct UndatedKeyAnswersTests {
         // Act
         try await unit.write { txn throws(StoreFailure) in
             _ = try kind.record(
-                .upload, UploadKeysOutcome(signedCount: 50, serverDate: .unknown(.notReportedByServer)),
+                .upload, .stored(UploadKeysOutcome(signedCount: 50, serverDate: .unknown(.notReportedByServer))),
                 UploadKeysPayload(purpose: .replenish(.rotate), stage: .frozen(FrozenUpload(batch: next, body: Self.fallbackBody, output: .noOutboundOutput))),
                 in: &txn)
         }

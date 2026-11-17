@@ -67,6 +67,58 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: silent.file.path(percentEncoded: false)))
     }
 
+    /// Bytes of a whole-body answer that offered ranges are kept whatever ended the exchange short of a refusal or a cut
+    /// for size (`answerCutAsTooLargeIsNeverContinued`): a timeout after the request was sent (the coordinator's idle or
+    /// first-byte deadline, a stall), a truncated body, a lost connection, a network change and a cancellation each leave
+    /// them for the next call, so a slow link never restarts a large file from its first byte; an answer that was not
+    /// 2xx wrote nothing worth continuing.
+    @Test func bytesOfAnAnswerThatOfferedRangesSurviveEveryEndButARefusal() throws {
+        // Arrange
+        let directory = try TestScratch.newFolder(named: "resume-unit")
+        let offered = ResponseHead(status: 200, headers: Self.headers(["Accept-Ranges": "bytes", "ETag": "\"v1\""]))
+        let ends: [NetworkFailure] = [
+            .outcomeUnknown(.timedOutAfterSend), .outcomeUnknown(.truncatedResponse), .outcomeUnknown(.connectionLostAfterSend),
+            .connectivity(.lostAfterSend), .connectivity(.networkChanged), .cancelled,
+        ]
+        let partials = try ends.indices.map { index in
+            let partial = PartialDownload(destination: directory.appending(path: "end-\(index).bin"), resource: "/media/end-\(index)")
+            try Data(repeating: 3, count: 600).write(to: partial.file)
+            return partial
+        }
+        let unavailable = PartialDownload(destination: directory.appending(path: "unavailable.bin"), resource: "/media/unavailable")
+        try Data("busy".utf8).write(to: unavailable.file)
+
+        // Act
+        for (partial, end) in zip(partials, ends) {
+            partial.settle(after: offered, start: .wholeBody, failure: end)
+        }
+        unavailable.settle(after: ResponseHead(status: 500, headers: Self.headers([:])), start: .wholeBody, failure: .serverUnavailable(status: 500))
+
+        // Assert
+        for (partial, end) in zip(partials, ends) {
+            #expect(partial.resumePoint() == .continuing(offset: 600, validator: .entityTag("\"v1\"")), "after \(end)")
+        }
+        #expect(unavailable.resumePoint() == .wholeBody)
+        #expect(!FileManager.default.fileExists(atPath: unavailable.file.path(percentEncoded: false)))
+    }
+
+    /// An answer cut for passing its bound (`ResponseBounds`) leaves nothing to continue, though it offered ranges: its
+    /// bytes are longer than any file the server holds, so continuing them would only fetch more of the same.
+    @Test func answerCutAsTooLargeIsNeverContinued() throws {
+        // Arrange
+        let directory = try TestScratch.newFolder(named: "resume-unit")
+        let partial = PartialDownload(destination: directory.appending(path: "large.bin"), resource: "/media/large")
+        try Data(repeating: 7, count: 600).write(to: partial.file)
+        let offered = ResponseHead(status: 200, headers: Self.headers(["Accept-Ranges": "bytes", "ETag": "\"v1\""]))
+
+        // Act
+        partial.settle(after: offered, start: .wholeBody, failure: .protocolViolation(.tooLarge(limit: 500)))
+
+        // Assert
+        #expect(partial.resumePoint() == .wholeBody)
+        #expect(!FileManager.default.fileExists(atPath: partial.file.path(percentEncoded: false)))
+    }
+
     /// A record of another request is never continued, and a definitive refusal deletes the bytes and the
     /// record; a continuation that failed before any answer keeps both.
     @Test func recordOfAnotherResourceOrRefusalIsNeverContinued() throws {

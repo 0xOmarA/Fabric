@@ -24,8 +24,8 @@ struct SettingsWindowTests {
             access: .member)
     }
 
-    /// The list holds the account rows in the registry's order, then Add Account…, the hairline and the eight panes with
-    /// Agents right after Privacy & Security (`settingsPaneListOrderIsFixed`).
+    /// The list holds the account rows in the registry's order, then Add Account… (with the hairline at its foot, no row of
+    /// its own) and the eight panes with Agents right after Privacy & Security (`settingsPaneListOrderIsFixed`).
     @Test func settingsPaneListOrderIsFixed() {
         // Arrange
         let accounts = [ben, ava]
@@ -36,11 +36,11 @@ struct SettingsWindowTests {
         // Assert
         #expect(
             rows == [
-                .account(ben.key), .account(ava.key), .addAccount, .separator, .pane(.notifications), .pane(.appearance),
+                .account(ben.key), .account(ava.key), .addAccount, .pane(.notifications), .pane(.appearance),
                 .pane(.messagesAndMedia), .pane(.calls), .pane(.privacyAndSecurity), .pane(.agents), .pane(.storage), .pane(.advanced),
             ])
-        #expect(rows.map(\.height) == [32, 32, 32, 17, 32, 32, 32, 32, 32, 32, 32, 32])
-        #expect(rows.filter { $0.selectable == nil } == [.addAccount, .separator])
+        #expect(rows.map(\.height) == [32, 32, 49, 32, 32, 32, 32, 32, 32, 32, 32])
+        #expect(rows.filter { $0.selectable == nil } == [.addAccount])
     }
 
     /// When the chosen account row's account signs out, the window chooses the first remaining account on the tab it
@@ -178,20 +178,19 @@ struct SettingsWindowTests {
         elsewhere.textScale = .size21
 
         // Act
-        model.change { $0.downloadLimit = 5_242_880 }
-        model.change { $0.downloadLimit = 5_242_880 }
+        model.change { $0.downloadLimit = 20_971_520 }
+        model.change { $0.downloadLimit = 20_971_520 }
         let shownAtOnce = model.values.downloadLimit
         model.show(elsewhere)
 
         // Assert
         #expect(written.map(\.0.downloadLimit) == [SettingsPreferenceValues.standard.downloadLimit])
-        #expect(written.map(\.1.downloadLimit) == [5_242_880])
+        #expect(written.map(\.1.downloadLimit) == [20_971_520])
         #expect(model.values.textScale == .size21)
-        #expect(shownAtOnce == 5_242_880)
+        #expect(shownAtOnce == 20_971_520)
     }
 
-    /// The pane list shows the model's rows with the chosen row selected, and Add Account… and the hairline are never
-    /// selected.
+    /// The pane list shows the model's rows with the chosen row selected, and Add Account… is never selected.
     @Test func paneListSelectsTheChosenRowOnly() {
         // Arrange
         let model = SettingsModel()
@@ -206,7 +205,7 @@ struct SettingsWindowTests {
         let selectable = (0..<list.rows.count).filter { list.tableView(list.table, shouldSelectRow: $0) }
 
         // Assert
-        #expect(list.table.numberOfRows == 11)
+        #expect(list.table.numberOfRows == 10)
         #expect(list.rows[list.table.selectedRow] == .pane(.agents))
         #expect(selectable.map { list.rows[$0] }.contains(.addAccount) == false)
         #expect(selectable.count == 9)

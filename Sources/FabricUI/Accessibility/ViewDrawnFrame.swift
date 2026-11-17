@@ -52,3 +52,32 @@ package nonisolated final class DrawnImageElement: NSAccessibilityElement {
         true
     }
 }
+
+/// A part of a row that a view draws and Accessibility shows as one group (a failed message's line), framed where the
+/// view draws it now (`ViewDrawnFrame`). A frame handed over in a flipped parent's space was read from the parent's
+/// bottom: the line's frame lay over the message's words, so VoiceOver outlined the wrong place and a click at the line
+/// met the text instead of Try Again.
+package nonisolated final class DrawnGroupElement: NSAccessibilityElement {
+    /// The view that draws the part.
+    private weak var view: NSView?
+    /// Where the view draws the part now, in its own coordinates, read from the view.
+    private let rect: @MainActor (NSView) -> NSRect
+
+    /// The part of `view` at `rect`, read from the view when asked.
+    package init(view: NSView, rect: @escaping @MainActor (NSView) -> NSRect) {
+        self.view = view
+        self.rect = rect
+        super.init()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+    }
+
+    /// Where the view draws the part now.
+    override package func accessibilityFrame() -> NSRect {
+        let view = view
+        let rect = rect
+        return MainActor.assumeIsolated {
+            ViewDrawnFrame.onScreen(view.map(rect) ?? .zero, of: view)
+        }
+    }
+}

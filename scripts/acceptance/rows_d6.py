@@ -27,9 +27,10 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -40,114 +41,18 @@ NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync", Path(__file__).resolve().parent 
 NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
 
-class NioHost:
-    """One nio peer host process for the row; every peer of the row lives on it. It stops with the row: it adds itself
-    to the row's watches, which `Row.clean` stops. Every request is bounded: one that never answers fails the row."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
 
     def __init__(self, t: Row):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.t = t
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.count = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def open(self, user: matrix.User, device_name: str = "nio peer") -> "NioPeer":
-        """A nio peer signed in with `user`'s password as a new device of its own, its keys uploaded."""
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer",
-                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.call("ext_d6_ignore_nio_sas")  # D6: nio's own SAS crashes on the Mac's verification messages
-        peer.sync()
-        peer.call("ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
-        return peer
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
+        super().__init__(t, NIO_EXTENSIONS)
 
 
-class NioPeer:
-    """One nio device. Its sync is driven by the row (`sync`, or `wait_message`, which syncs while it waits), never by
-    nio's own loop, because the EI and sync extensions sync by themselves and two syncs of one client corrupt it."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+NioPeer = nio_peers.NioPeer
 
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
 
-    def messages(self, room: str) -> List[Dict[str, Any]]:
-        """Room messages this peer's syncs delivered in `room`, oldest first: {event_id, sender, body, decrypted}."""
-        with self.host.lock:
-            return [e["data"] for e in self.host.events if e.get("peer") == self.name and e["event"] == "room_message"
-                    and e["data"].get("room_id") == room]
-
-    def wait_message(self, t: Row, room: str, match: Callable[[Dict[str, Any]], bool], what: str,
-                     timeout: float = 60) -> Dict[str, Any]:
-        def found() -> Optional[Dict[str, Any]]:
-            hit = next((m for m in self.messages(room) if match(m)), None)
-            if hit is None:
-                self.sync()
-                hit = next((m for m in self.messages(room) if match(m)), None)
-            return hit
-        return t.wait(what, found, timeout, interval=0.5)
 
 
 def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
@@ -242,6 +147,21 @@ def warned_cells(app: kit.App) -> List[str]:
     "Hidden: sent from a device bob hasn't verified." and never its text."""
     return [f"{n['role']}: {label(n).strip()}" for n in transcript_nodes(app)
             if n["role"] in ("AXRow", "AXCell") and WARNING.search(label(n))]
+
+
+def newest_row_clear_of_strip(app: kit.App, text: str) -> Tuple[Optional[List[float]], Optional[List[float]]]:
+    """The screen frames of the transcript row that carries `text` and of the composer's sentence about unverified
+    devices (outside the transcript and the room list), in one read; None for either not found. The owner's report of
+    2026-11-16: the newest message must lie wholly above that strip."""
+    tree = app.tree()
+    table = steps.conversation(app, tree).table
+    base = room_list_path(tree)
+    inside = [n for n in tree if table is not None and n["path"].startswith(table + "/")]
+    rows = [n for n in inside if n["role"] in ("AXRow", "AXCell") and text in label(n) and n.get("frame")]
+    strip = [n for n in tree if n.get("frame") and n["role"] == "AXStaticText" and WARNING.search(label(n))
+             and not (table is not None and n["path"].startswith(table + "/"))
+             and not (base and (n["path"] == base or n["path"].startswith(base + "/")))]
+    return (rows[-1]["frame"] if rows else None), (strip[-1]["frame"] if strip else None)
 
 
 def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
@@ -348,6 +268,9 @@ def verify_by_emoji(t: Row, app: kit.App, bob: NioPeer, identity: Dict[str, Any]
                                                     f"{ready.get('methods')}")
     press_in_sheet(t, app, "Compare Emoji")
     start = take(t, bob, unread, alice.user_id, txn, "m.key.verification.start")
+    # Bob's side speaks this flow itself (vodozemac through the EI driver); nio made a SAS of its own from the start it
+    # received and would assert on the Mac's MAC for a flow it never accepted (sas.py, receive_mac_event), so it drops it.
+    bob.call("ext_ei_nio_forget", txn=txn)
     own_key = bob.call("ext_ei_sas_create", txn=txn)["key"]
     commitment = bob.call("ext_ei_sas_commitment", txn=txn, start=start)["commitment"]
     send_event("m.key.verification.accept", {
@@ -470,6 +393,16 @@ def d6(t: Row) -> None:
         statement = []
     e.expect(bool(statement), "bad case: once the Mac knows bob's unsigned phone (it withheld a key from it), the "
                               f"conversation says it holds a device its owner has not verified: {statement[:2] or 'nothing'}")
+    # The conversation's end under that strip (owner's report 2026-11-16): the newest message, the Mac's own probe,
+    # lies wholly above the strip, its frame and the strip's apart.
+    try:
+        newest, strip = t.wait("the newest message's row and the strip's sentence, both with frames",
+                               lambda: (lambda pair: pair if pair[0] and pair[1] else None)(newest_row_clear_of_strip(app, probe)), 30)
+    except Fail:
+        newest, strip = None, None
+    e.expect(bool(newest and strip) and newest[1] + newest[3] <= strip[1],
+             f"the newest message's row {newest} ends above the strip about unverified devices {strip} "
+             f"(screen frames, x, y, width, height): nothing of it lies behind the strip")
 
     # The message mark: bob's unsigned phone sends.
     bad = f"from bob's unsigned phone {secrets.token_hex(3)}"

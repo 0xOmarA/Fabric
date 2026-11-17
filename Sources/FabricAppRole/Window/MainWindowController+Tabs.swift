@@ -101,11 +101,13 @@ extension MainWindowController {
         pane.showTabContent(threads)
     }
 
-    /// The Files tab (DESIGN.md 3.13.8): the shown room's photos, videos and documents from the gallery query, opened
-    /// in Quick Look over the tab's items through the path a message's photo group takes. An item's Save… goes through
+    /// The Files tab (DESIGN.md 3.13.8): the shown room's photos, videos and documents from the gallery query, a photo or
+    /// a video opened in the media viewer (C71), a document in Quick Look over the tab's documents. An item's Save… goes through
     /// the save panel as a message's does, Copy Image and Copy Link write the window's pasteboard as the message menu's
     /// do, Forward… asks for a conversation as the message menu's does and is offered while the account's forward reach
-    /// says one qualifies, and Show in Conversation shows the message as a pin does. Showing it reads the store and asks
+    /// says one qualifies, Share offers the system's services over the original, fetched and decrypted only when one asks
+    /// for it, Show in Conversation shows the message as a pin does, and a file dragged out is written where the drop
+    /// asks, fetched and decrypted only then. Showing it reads the store and asks
     /// for history; the timeline is set aside meanwhile, so no read receipt goes out for the messages its files came
     /// from.
     private func showFilesTab() {
@@ -123,13 +125,20 @@ extension MainWindowController {
             scheduler: scheduler, pagination: surface.pagination, eviction: surface.media.repository, formatter: formatter)
         let reach = session.forwardReach()
         let actions = FilesTabActions(
-            open: { [weak self] entries, index in self?.openQuickLook(entries, at: index, account: account) },
+            open: { [weak self] entries, index in self?.openFilesTabItem(entries, at: index, room: room, account: account) },
+            shareItem: { [weak self] entry in self?.shareMenuItem(for: entry, account: account) },
             save: { [weak self] entry in self?.saveMedia(entry, account: account) },
             forward: { [weak self] entry in self?.forwardEvent(entry.id, in: TimelineKey(account: account, room: room, thread: .main)) },
             show: { [weak self] entry in self?.showPinnedMessage(entry.id, in: room, of: account) },
             copyImage: { [weak self] entry in self?.copyImage(entry, account: account) },
             copyLink: { [weak self] entry in self?.pane.copyLink(to: entry.id, in: room) },
-            canForward: { reach.map { $0.current != .unreachable } ?? false })
+            canForward: { reach.map { $0.current != .unreachable } ?? false },
+            writeFile: { [weak self] entry, destination, finished in
+                guard let self else {
+                    return finished(.failed)
+                }
+                self.writeMedia(entry, account: account, to: destination, finished: finished)
+            })
         let files = FilesTabViewController(
             model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
             formatter: formatter, clock: parts.clock, actions: actions)

@@ -51,7 +51,7 @@ struct ServerSide: Sendable {
 
     /// The user's own public `m.read` receipts in `room` as a full `/sync` of this client shows them: for each event a
     /// receipt names, its `thread_id` (`unthreaded` when the receipt carries none).
-    func ownReadReceipts(in room: RoomId) async throws -> [EventId: ServedThread] {
+    func ownReadReceipts(in room: RoomId, type: String = "m.read") async throws -> [EventId: ServedThread] {
         let answer = try await http.send(
             RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: ["timeout": "0"]), bearer: account.accessToken
         ).requiring(status: 200..<300, path: "sync")
@@ -62,7 +62,7 @@ struct ServerSide: Sendable {
         var found: [EventId: ServedThread] = [:]
         for event in try entry.value.member("ephemeral").member("events").elements() where try event.decode(String.self, at: "type") == "m.receipt" {
             for receipted in try event.member("content").members() {
-                guard let read = try receipted.value.members().first(where: { $0.key == "m.read" }),
+                guard let read = try receipted.value.members().first(where: { $0.key == JSONKey(type) }),
                     let own = try read.value.members().first(where: { $0.key == JSONKey(account.userID.rawValue) })
                 else {
                     continue

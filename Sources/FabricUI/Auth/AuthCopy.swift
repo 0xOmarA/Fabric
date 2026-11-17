@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricAccount
 internal import FabricCore
+internal import FabricStrings
 
 /// The sentences of the sign-in, registration, interactive-authentication and re-authentication sheets.
 ///
@@ -135,7 +136,12 @@ nonisolated package enum AuthCopy {
         case .browserUnavailable: "The sign-in window could not be opened."
         case .browserFailed(let code): "The sign-in window failed (code \(code))."
         case .callbackInvalid: "The browser returned something Fabric could not use. Try again."
-        case .denied: "The sign-in was not allowed."
+        case .answerNotForThisSignIn: "The browser came back with an answer meant for another sign-in. Try again."
+        case .declined: "You declined the sign-in."
+        case .refusedByServer(let code): "The server refused this sign-in (\(code.wireValue)). Ask the server's administrator."
+        case .authorizationServerTrouble: "The sign-in server is having trouble right now. Try again in a moment."
+        case .browserSignInExpired: "That sign-in took too long. Sign in again."
+        case .signInMayHaveFinished: L10n.signInMayHaveFinished()
         case .deviceMismatch: "The server created a different device than the one Fabric asked for."
         case .codeExpired: "The code expired before it was approved. Start again."
         case .accountCreationNotOffered: "This server does not let you create an account here."

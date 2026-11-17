@@ -26,8 +26,8 @@ internal import SwiftUI
 // and its rows' Try Again, Create Room's Create and its Try Again, the confirming button of a prompt whose confirm others
 // see (Leave, Remove, Forward, a role's or an address's Save Changes), a failed message's inline fix where it sends
 // (Try Again, Send as File, and whatever else is not on `TimelineRowAction.takesFirstClick`'s list), Delete in Delete
-// Message, a quick reaction on the bar over a message, a details row that joins, verifies or places a conversation, and
-// the ended call window's Call Back.
+// Message, a quick reaction on the bar over a message, a poll's answer (`PollOptionButton`, a vote), a details row that
+// joins, verifies or places a conversation, and the ended call window's Call Back.
 //
 // Two exceptions, decided by the lead: the incoming call's Join and Not Now act on the first click, as AppKit's buttons
 // do; and in a live call's window, Mute, Camera, Share Screen, More and Leave act on it too, as in Slack and FaceTime,
@@ -111,6 +111,14 @@ extension FormButton {
     }
 }
 
+extension LinkButton {
+    /// A Room Settings link that changes the room for others at once (Unblock) only brings the window forward on the
+    /// first click; the other links (Edit, Copy, Set…, which open a question or copy) take it.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        !refusesFirstClick
+    }
+}
+
 extension DetailsCheckbox {
     /// A details checkbox saves at once: Room Settings' Allow Guests writes the room's guest access, which every member
     /// sees, and the details' Send Read Receipts changes what others are told. Its first click only brings the window
@@ -151,9 +159,18 @@ extension TimelineRowAction {
     /// Anyway, and any act added later, such as a held message's Send Now) sends something, and refuses it.
     package var takesFirstClick: Bool {
         switch self {
-        case .learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings: true
+        case .learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable: true
         default: false
         }
+    }
+}
+
+/// A picture tile's Load and Try Again (DESIGN C42): each fetches the picture, so a click that only brings Fabric forward
+/// from another app loads nothing; the next click does.
+package final class MediaTileButton: KeyStopButton {
+    /// Refuses the first click.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
     }
 }
 

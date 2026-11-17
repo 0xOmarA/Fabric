@@ -70,6 +70,10 @@ nonisolated package struct RoomActions: Sendable {
     private let follower: IntentFollower
     /// Removes a refused leave or decline from the room's lane once the window said why.
     private let dismissal: FailedIntentDismissal
+    /// Try Again and Delete of held room acts.
+    private let heldActs: HeldActAnswers
+    /// The account's inbox, which tells a Delete's follower its command was imported; nil when it could not be opened.
+    private let inbox: InboxWriter?
     /// The account's outgoing items not yet in the store (this process's submissions, the inbox) with the store's rows.
     private let echoes: any EchoSource
     /// A conversation's own Send Read Receipts switch on this Mac, nil where it was never turned.
@@ -80,7 +84,7 @@ nonisolated package struct RoomActions: Sendable {
     /// conversation's own Send Read Receipts switch, which Mark as Read follows before the account's choice.
     package init(
         user: UserId, readers: ReaderPool, echoes: any EchoSource, feed: ChangeFeed, commands: any CommandSubmitter, sends: SendSubmitter,
-        owner: OwnerAccess, conversationReceipts: @escaping @Sendable (RoomId) -> Bool? = { _ in nil }
+        owner: OwnerAccess, inbox: InboxWriter? = nil, conversationReceipts: @escaping @Sendable (RoomId) -> Bool? = { _ in nil }
     ) {
         self.conversationReceipts = conversationReceipts
         self.user = user
@@ -90,6 +94,8 @@ nonisolated package struct RoomActions: Sendable {
         self.sends = sends
         follower = IntentFollower(readers: readers, feed: feed)
         dismissal = FailedIntentDismissal(owner: owner)
+        heldActs = HeldActAnswers(owner: owner)
+        self.inbox = inbox
     }
 
     /// Room › Mark as Read: one receipt at the room's newest event, private where the conversation's Send Read
@@ -143,6 +149,19 @@ nonisolated package struct RoomActions: Sendable {
     /// Remove from Low Priority: removes `m.lowpriority`.
     package func removeFromLowPriority(_ room: RoomId) async throws(CommandSubmitFailure) {
         try await edit(room, [.remove(.lowPriority)])
+    }
+
+    /// A drag between the sidebar's sections (DESIGN.md 3.4.7): `patches` of `room`'s tags in order, each on the tag
+    /// document's lane, as the menu's tag edits are.
+    package func editTags(_ room: RoomId, _ patches: [TagPatch]) async throws(CommandSubmitFailure) {
+        try await edit(room, patches)
+    }
+
+    /// Remove from List… on a removed or banned row where Forget is not offered (DESIGN.md 3.4.6, DC 10.5): drops the
+    /// held room from the list with no request to the server and schedules its history for the forgotten-room
+    /// compaction. Submitted only after the person confirmed the remove alert.
+    package func removeFromList(_ room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(RemoveHeldRoomCommand(room: room), lane: .independent))
     }
 
     /// The standing bar's Accept: joins the room the account is invited to, by room ID (a guest's join can carry no
@@ -256,8 +275,17 @@ nonisolated package struct RoomActions: Sendable {
     /// Delete Message on an unsent message ([S12]): the item and its echo go (`sync.cancelOutgoing`, DC 12.7), and the room's
     /// later items move up; it also dismisses a refused redaction (CR-W14-20). An item whose bytes may have reached the
     /// server is left for a redaction.
-    package func discardOutgoing(_ item: TransactionId, in room: RoomId) async throws(CommandSubmitFailure) {
-        _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: room, item: item), lane: .independent))
+    @discardableResult
+    package func discardOutgoing(_ item: TransactionId, in room: RoomId) async throws(CommandSubmitFailure) -> DiscardEnd {
+        let receipt = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: room, item: item), lane: .independent))
+        return await follower.discard(receipt.id, of: item, inbox: inbox)
+    }
+
+    /// Try Again or Delete on a room act held for want of a connection (DESIGN 3.12.3): Try Again reopens it with a new
+    /// hour, unless its time passed for another reason (the account is no longer in the room as the act needs), when only
+    /// Delete is offered; Delete removes it, and it is never done.
+    package func answerHeldAct(_ intent: IntentID, _ choice: HeldActChoice) async {
+        await heldActs.answer(intent, choice)
     }
 
     /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, C69): each of `users`, the people whose
@@ -330,6 +358,19 @@ nonisolated package struct RoomActions: Sendable {
             content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: .object(relation))]), kind: .reaction,
             target: .event(event))
         _ = try await sends.submit(send, origin: .ui)
+    }
+
+    /// A vote in the poll `poll` of `room`: the response with `selections`, the whole vote as it stands (empty takes it
+    /// back), on the room's lane like any message (MSC3381; `SendRoomEventCommand.pollResponse`). The poll shows it at
+    /// once as the account's vote, marked as being sent until the server has it, and says so if its send fails.
+    package func vote(in poll: EventId, of room: RoomId, selections: [String]) async throws(CommandSubmitFailure) {
+        _ = try await sends.submit(try SendRoomEventCommand.pollResponse(room: room, poll: poll, selections: selections), origin: .ui)
+    }
+
+    /// Ends the poll `poll` of `room` for everyone (`SendRoomEventCommand.pollEnd`), with `fallback` for apps that do
+    /// not show polls.
+    package func endPoll(_ poll: EventId, of room: RoomId, fallback: String) async throws(CommandSubmitFailure) {
+        _ = try await sends.submit(try SendRoomEventCommand.pollEnd(room: room, poll: poll, fallback: fallback), origin: .ui)
     }
 
     /// Queues the redaction of `target` on the room's lane without a reason.

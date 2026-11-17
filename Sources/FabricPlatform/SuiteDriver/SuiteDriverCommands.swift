@@ -16,6 +16,10 @@ internal import Foundation
 /// | `popup-items <pid> <query>` | the items of the menu the element carries (`MenuCapture`), one JSON line each: path, title, enabled, state, separator, submenu, hidden, alternate; validated by the app, never shown |
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
+/// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, and each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box |
+/// | `drop <pid> <query> <x,y\|middle> <file>...` | in-app only: a drop of the files (absolute paths of regular files) at a point of the element (its middle, or x,y from its top left), handed to the view AppKit would hand a drag from Finder there, through the same dragging-destination calls with a stand-in dragging info on a pasteboard of the drop's own (`SuiteDrop`): one JSON line with the window, the destination and each call's answer; no drag session, never the general or the drag pasteboard |
+/// | `rows <pid>` | in-app only: every row the windows draw now that a view stands for (`SuiteRows`, the timeline's messages): one JSON line each with its row view's identity and configure count, label, cell kind, whether it draws text, its frame in its window and whether its list shows it; then one line per table with how many of its loaded row views are off their rows' rectangles and by how much at most (no "label" key) |
+/// | `rows-record <pid> start\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`; `stop` answers one JSON line per tick (number, seconds since the start, rows) and stops; a recording ends by itself after a minute |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `log-marker <pid> <text>` | in-app only: logs `text` once at debug level as a private value under the platform category, the marker a leak check of the real-app rows reads back before it trusts a log read that found no secret (`scripts/acceptance/kit.py`, `LeakScan`) |
@@ -89,9 +93,29 @@ package enum SuiteDriverCommands {
         case "popup-items", "popup-pick":
             guard let query = rest.first else { return usage(command) }
             return popup(command, query: query, arguments: Array(rest.dropFirst()), application: application)
+        case "drawn":
+            guard let query = rest.first else { return usage(command) }
+            guard let node = find(Query(query), in: application) else {
+                return Outcome(answer: noMatch(query, application), then: nil)
+            }
+            guard let line = SuiteDrawnState.read(node.element.object, in: application.windows) else {
+                return Outcome(answer: .failed(3, "the element \(query) matches is drawn by no view"), then: nil)
+            }
+            return Outcome(answer: .done(json(line) + "\n"), then: nil)
         case "first-click":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
+        case "drop":
+            guard let query = rest.first else { return usage(command) }
+            return Outcome(answer: drop(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
+        case "rows":
+            /// The app's windows.
+            let windows = application.windows
+            /// The rows' lines, then one placement line a table.
+            let lines = SuiteRows.rows(in: windows) + SuiteRows.placements(in: windows)
+            return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
+        case "rows-record":
+            return Outcome(answer: SuiteRows.record(rest.first) { NSApplication.shared.windows }, then: nil)
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)
@@ -134,7 +158,10 @@ package enum SuiteDriverCommands {
 
     /// The commands that read or act on the accessibility tree, the only ones that tell the application a client reads
     /// it: `attention` and `onscreen` read nothing of the tree.
-    nonisolated package static let treeCommands: Set<String> = ["tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick", "first-click"]
+    nonisolated package static let treeCommands: Set<String> = [
+        "tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick", "first-click", "drop",
+        "drawn",
+    ]
 
     /// The most main-queue turns the request that announces the client waits for SwiftUI's tree.
     static let treeTurns = 200
@@ -587,6 +614,46 @@ package enum SuiteDriverCommands {
         let lines = firstClick(at: window.convertPoint(fromScreen: point), in: window, appActive: application.isActive)
         return .done(lines.map { json($0) + "\n" }.joined())
     }
+
+    /// The `drop` command: the files after the point, each an absolute path of a regular file, dropped at the point of the
+    /// element `query` matches (its middle, or x,y from its top left) in the frontmost visible window that holds it.
+    static func drop(query: String, arguments: [String], application: NSApplication) -> Answer {
+        guard arguments.count >= 2 else {
+            return .failed(64, "usage: axdrive drop <pid> <query> <x,y|middle> <file>...")
+        }
+        let files = arguments.dropFirst().map { URL(filePath: $0, directoryHint: .notDirectory) }
+        for (path, file) in zip(arguments.dropFirst(), files) {
+            let values = try? file.resourceValues(forKeys: [.isRegularFileKey])
+            guard path.hasPrefix("/"), values?.isRegularFile == true else {
+                return .failed(64, "drop: \(path) is not an absolute path of a regular file")
+            }
+        }
+        guard let node = find(Query(query), in: application) else {
+            return noMatch(query, application)
+        }
+        guard let frame = node.element.frame, !frame.isEmpty else {
+            return .failed(3, "the element \(query) matches has no frame")
+        }
+        var offset = NSPoint(x: frame.width / 2, y: frame.height / 2)
+        if arguments[0] != "middle" {
+            let numbers = arguments[0].split(separator: ",").compactMap { Double($0) }
+            guard numbers.count == 2 else {
+                return .failed(64, "usage: axdrive drop <pid> <query> <x,y|middle> <file>...")
+            }
+            offset = NSPoint(x: numbers[0], y: numbers[1])
+        }
+        // Accessibility frames are in screen coordinates from the bottom left; the offset is from the element's top left.
+        let point = NSPoint(x: frame.minX + offset.x, y: frame.maxY - offset.y)
+        guard let window = windowList(of: application).first(where: { $0.isVisible && $0.frame.contains(point) }) else {
+            return .failed(2, "no window of the app holds the point \(Int(point.x)),\(Int(point.y))")
+        }
+        dropSequence += 1
+        let line = SuiteDrop.drop(files: files, at: window.convertPoint(fromScreen: point), in: window, sequence: dropSequence)
+        return .done(json(line) + "\n")
+    }
+
+    /// The number of the last drop step, so each drop reads as a new drag.
+    static var dropSequence = 0
 
     /// What a left click at `point` (window coordinates) in `window` meets, as AppKit decides it for a mouse-down in a
     /// window that is not key: the window's own hit test (from the view that holds the content view, as `sendEvent:`

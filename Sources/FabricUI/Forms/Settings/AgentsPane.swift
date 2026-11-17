@@ -402,6 +402,8 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     package var steps: [AgentPendingStep]
     /// Whether the last answer to an ask could not be written.
     package var stepAnswerFailed: Bool
+    /// Why the last answer to an ask did nothing, when the ask no longer waited (withdrawn, lapsed, answered).
+    package var stepAnswerEnded: AgentAskEnded? = nil
 
     /// Facts of their parts.
     package init(
@@ -714,9 +716,9 @@ struct AgentsPane: View {
                 }
             }
             Group {
-                if !facts.steps.isEmpty {
+                if !facts.steps.isEmpty || facts.stepAnswerEnded != nil {
                     PrefsSectionDivider()
-                    AgentStepsSection(steps: facts.steps, failed: facts.stepAnswerFailed, perform: model.perform)
+                    AgentStepsSection(steps: facts.steps, failed: facts.stepAnswerFailed, ended: facts.stepAnswerEnded, perform: model.perform)
                 }
                 PrefsSectionDivider()
                 PrefsSection(AgentsCopy.setUp) {

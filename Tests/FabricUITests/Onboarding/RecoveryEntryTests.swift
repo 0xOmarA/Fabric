@@ -72,17 +72,20 @@ struct RecoveryEntryTests {
     }
 
     /// An exported keys file pasted into first run's recovery key field is named for what it is, with where it goes;
-    /// one short enough to fit is not sent as a key when Continue is pressed, and the page says the same.
+    /// one short enough to fit is not sent as a key when Continue is pressed, and the page says the same. The page's
+    /// handler records every call: Continue hands the key over within `perform`, so once it returned, a key that was
+    /// sent is in the record (2026-11-15 audit, B12: the page had no handler, so a send could not be seen).
     @Test func anExportedKeysFileIsNamedAndNeverSentAsAKey() throws {
         // Arrange
-        let (controller, window, field, editor) = try Self.recoveryPage()
+        let (controller, window, _, editor) = try Self.recoveryPage()
+        let handler = RecordingFirstRun()
+        controller.handler = handler
 
         // Act
         Self.paste(Self.exportedKeys(40_000), into: editor)
         let large = Self.refusal(on: controller.page)
+        editor.selectAll(nil)
         Self.paste(Self.exportedKeys(200), into: editor)
-        field.stringValue = editor.string
-        field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
         controller.perform(.submitRecoveryKey)
         let small = controller.page
         window.close()
@@ -91,6 +94,26 @@ struct RecoveryEntryTests {
         #expect(large == L10n.recoveryEntryExportedKeys())
         #expect(Self.refusal(on: small) == L10n.recoveryEntryExportedKeys())
         #expect(!small.parts.contains(.notice(.status(L10n.firstRunRecoveryChecking()))))
+        #expect(handler.calls.isEmpty, "the exported keys file was not sent as a key")
+    }
+
+    /// The control of the test above: a recovery key pasted the same way and Continue pressed the same way reaches the
+    /// handler once, so the empty record above means nothing was sent, not that nothing could be seen.
+    @Test func aRecoveryKeyPastedTheSameWayIsSent() throws {
+        // Arrange
+        let (controller, window, _, editor) = try Self.recoveryPage()
+        let handler = RecordingFirstRun()
+        controller.handler = handler
+
+        // Act
+        Self.paste("EsT1 ABCD EFGH JKLM NPQR STUV WXYZ abcd efgh ijkm nopq rstu", into: editor)
+        controller.perform(.submitRecoveryKey)
+        let page = controller.page
+        window.close()
+
+        // Assert
+        #expect(handler.calls == ["enterRecovery"])
+        #expect(page.parts.contains(.notice(.status(L10n.firstRunRecoveryChecking()))))
     }
 
     /// A recovery key and a passphrase still fit: 59 characters with the key's spaces, and a long sentence.

@@ -47,6 +47,10 @@ nonisolated package enum SecurityCopy {
     package static let working = "Working…"
     /// Label of the passphrase field.
     package static let passphraseField = "Passphrase"
+    /// The second field of a passphrase being made (recovery, a key export), which must hold the same text.
+    package static let repeatPassphraseField = "Repeat passphrase"
+    /// Under the second field while it holds other text than the first.
+    package static let passphrasesDiffer = "The passphrases don't match."
     /// Label of the recovery key field.
     package static let recoveryKeyField = "Recovery key"
     /// Label of the field for the older recovery key a repair may need.
@@ -58,7 +62,15 @@ nonisolated package enum SecurityCopy {
     /// Label of the choice of a passphrase.
     package static let passphraseChoice = "Use a passphrase"
     /// Explanation shown with a recovery key that is shown once.
-    package static let recoveryKeyOnce = "Keep this recovery key somewhere safe. It is shown only now, and it is the only way to recover your encrypted messages if you lose all your devices."
+    package static let recoveryKeyOnce = "Keep this recovery key somewhere safe. It is the only way to recover your encrypted messages if you lose all your devices. Type its last group to confirm you saved it; until then this Mac keeps it and reminds you."
+    /// The button beside a shown recovery key that copies it, as a secret the pasteboard keeps a minute and a half.
+    package static let copyRecoveryKey = "Copy"
+    /// The field under a shown recovery key in which the person types its last group to confirm they saved it.
+    package static let recoveryKeyLastGroup = "Last group of the key"
+    /// Confirms the shown recovery key was saved; on once the field holds its last group.
+    package static let recoveryKeySaved = "I Saved It"
+    /// Leaves the shown recovery key unconfirmed: this Mac keeps it and the reminders go on.
+    package static let later = "Later"
 
     /// What the user loses, named on the confirmation.
     package static func consequence(_ consequence: SecurityConsequence) -> String {
@@ -86,7 +98,7 @@ nonisolated package enum SecurityCopy {
         case .removeOtherCopies: "Remove the other copies?"
         case .disableBackup: "Turn off key backup?"
         case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .exportKeys, .importKeys,
-            .startVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault:
+            .startVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault, .showKeptRecoveryKey, .confirmRecoveryKeySaved:
             "Continue?"
         }
     }
@@ -111,6 +123,8 @@ nonisolated package enum SecurityCopy {
         case .done: "Done."
         case .recoveryKeyCreated(.some): "Recovery is set up."
         case .recoveryKeyCreated(.none): "Recovery is set up with your passphrase."
+        case .keptRecoveryKey: "Recovery is set up. Save your recovery key, then confirm it."
+        case .recoveryKeyConfirmed: "Your recovery key is saved."
         case .recoveryUnlocked: "Your recovery key was accepted."
         case .backupKeyAccepted: "Your backup key was accepted. Fabric is restoring your messages from the key backup."
         case .exported(let count): "Exported \(count) room keys."
@@ -183,6 +197,7 @@ nonisolated package enum SecurityCopy {
         case .peerUnknown: "Fabric does not know that device yet. Try again in a moment."
         case .keyFileRejected: "That file is not a key export, or the passphrase is wrong."
         case .noIdentity: "Your account has no identity yet."
+        case .noKeptRecoveryKey: "There is no recovery key to show: it was confirmed or replaced."
         case .identityStillPublishing:
             "This Mac is still setting up its encryption keys, which recovery protects. Nothing was changed; try again in a minute. If this keeps happening, check the connection to your server."
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)

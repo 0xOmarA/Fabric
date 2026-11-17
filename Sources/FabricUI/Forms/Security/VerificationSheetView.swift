@@ -96,27 +96,27 @@ struct VerificationSheetView: View {
                     if index > 0 {
                         Spacer()
                     }
-                    button(VerificationCopy.label(of: answer), style: answer == .accept ? .green : .outlined) { model.perform(answer.action) }
+                    button(VerificationCopy.label(of: answer), style: answer == .accept ? .green : .outlined, reach: .others) { model.perform(answer.action) }
                 }
             case .choosingMethod(let choices):
-                button(VerificationCopy.cancel, style: .outlined) { model.perform(.cancel) }
+                button(VerificationCopy.cancel, style: .outlined, reach: .others) { model.perform(.cancel) }
                 Spacer()
                 if choices.canScan {
                     button(VerificationCopy.scan, style: .outlined) { model.openCamera() }
                 }
                 if choices.canCompare {
-                    button(VerificationCopy.compare, style: .outlined) { model.perform(.startSas) }
+                    button(VerificationCopy.compare, style: .outlined, reach: .others) { model.perform(.startSas) }
                 }
             case .comparing:
-                button(VerificationCopy.mismatch, style: .outlined) { model.perform(.rejectSas) }
+                button(VerificationCopy.mismatch, style: .outlined, reach: .others) { model.perform(.rejectSas) }
                 Spacer()
-                button(VerificationCopy.match, style: .green) { model.perform(.confirmSas) }
+                button(VerificationCopy.match, style: .green, reach: .others) { model.perform(.confirmSas) }
             case .peerScanned:
-                button(VerificationCopy.cancel, style: .outlined) { model.perform(.cancel) }
+                button(VerificationCopy.cancel, style: .outlined, reach: .others) { model.perform(.cancel) }
                 Spacer()
-                button(VerificationCopy.scanned, style: .green) { model.perform(.confirmQRScanned) }
+                button(VerificationCopy.scanned, style: .green, reach: .others) { model.perform(.confirmQRScanned) }
             case .waitingForPeer, .negotiating, .waitingForPeerToConfirm, .finishing:
-                button(VerificationCopy.cancel, style: .outlined) { model.perform(.cancel) }
+                button(VerificationCopy.cancel, style: .outlined, reach: .others) { model.perform(.cancel) }
                 Spacer()
             case .finished(let result):
                 finishedButtons(result)
@@ -136,9 +136,11 @@ struct VerificationSheetView: View {
     }
 
     /// A content button reading `title` in `style`, doing `action`; a new title is a new button, as AppKit's button is
-    /// made with its title.
-    private func button(_ title: String, style: ContentButtonStyle, action: @escaping () -> Void) -> some View {
-        VerificationButton(title: title, style: style, action: action)
+    /// made with its title. `reach` says whom its press reaches: every answer the other side sees (Accept, Decline,
+    /// Compare Emoji, They Match, They Don't Match, Yes, They Saw It, and Cancel, which they see as "cancelled") refuses a
+    /// click that only brings Fabric forward; Scan Their Code, Try Again (this account's own devices) and Done take it.
+    private func button(_ title: String, style: ContentButtonStyle, reach: FirstClickReach = .onlyHere, action: @escaping () -> Void) -> some View {
+        VerificationButton(title: title, style: style, reach: reach, action: action)
             .fixedSize()
             .id(title)
     }
@@ -152,12 +154,15 @@ private struct VerificationButton: NSViewRepresentable {
     let title: String
     /// The style.
     let style: ContentButtonStyle
+    /// Whom its press reaches, which decides whether it acts on the first click.
+    let reach: FirstClickReach
     /// What a press does.
     let action: () -> Void
 
     /// The button.
     func makeNSView(context: Context) -> FormButton {
         let button = FormButton(title: title, style: style)
+        button.refusesFirstClick = reach == .others
         button.target = context.coordinator
         button.action = #selector(VerificationButtonTarget.pressed)
         return button

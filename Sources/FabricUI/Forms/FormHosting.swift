@@ -1,7 +1,9 @@
+package import FabricCore
 package import AppKit
 package import Foundation
 package import FabricPresentation
 package import SwiftUI
+internal import FabricStrings
 
 /// Hosts every form of FabricUI in a view controller (ES 1.8.1: forms are SwiftUI inside `NSHostingController`, the
 /// window chrome, sheets and split views stay AppKit).
@@ -70,7 +72,7 @@ package enum FormHosting {
 
     /// Settings → Storage.
     package static func storage(_ model: StorageSettingsModel) -> NSViewController {
-        NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }).padding(32))
+        NSHostingController(rootView: StoragePane(model: model, accounts: [], keepAll: { _, _ in }, remeasure: { _ in }).padding(32))
     }
 
     /// Settings → Advanced.
@@ -112,10 +114,13 @@ package enum FormHosting {
         return page
     }
 
-    /// The space browser of the space named `spaceName` with `topic`, in a sheet of its own; its close button and
-    /// Escape call `close`.
-    package static func spaceExplorer(_ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, close: @escaping () -> Void) -> NSViewController {
+    /// The space browser of the space named `spaceName` with `topic`, in a sheet of its own; Return on a joined child's
+    /// row hands it to `open`, and its close button and Escape call `close`.
+    package static func spaceExplorer(
+        _ model: SpaceExplorerModel, spaceName: String = "", topic: String? = nil, open: ((RoomId) -> Void)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
         let page = SpaceBrowserPageController(model: model, spaceName: spaceName, topic: topic, placement: .window(CGSize(width: 820, height: 640)))
+        page.openJoined = open
         page.close = close
         return page
     }
@@ -123,6 +128,11 @@ package enum FormHosting {
     /// The report form, a Slack dialog in a window titled "Report" whose titlebar shows no second title.
     package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
         SlackDialogHostingController(rootView: ReportView(model: model, close: close), title: RoomCopy.reportTitle)
+    }
+
+    /// A conversation's Activity sheet (DESIGN 3.8.8.5).
+    package static func activityLines(_ model: ConversationActivityModel, close: @escaping () -> Void) -> NSViewController {
+        SlackDialogHostingController(rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle())
     }
 }
 

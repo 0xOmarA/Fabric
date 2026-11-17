@@ -72,6 +72,8 @@ package actor TokenRefresher {
     var pace = RefreshPace.clear
     /// Schedule changes, for the proactive timer.
     private let scheduleUpdates = Broadcast<TokenSchedule>()
+    /// Notified each time a caller joins the refresh in flight instead of starting one (`callersJoined()`).
+    package nonisolated let joinChanges = WakeSignal()
 
     /// Reads the account's `credentials` row through `writer` (a fenced read) and its registry stage, and builds
     /// the refresher over them. A soft-logged-out or revoked account starts ended, so a new owner never replays
@@ -244,6 +246,15 @@ package actor TokenRefresher {
         return .due
     }
 
+    /// How many callers wait on the refresh in flight, beside the one running it; none while no refresh runs. A test reads
+    /// it with `joinChanges` to know every concurrent caller joined the flight before it lets the flight end.
+    package func callersJoined() -> Int {
+        guard case .refreshing(let flight) = activity else {
+            return 0
+        }
+        return flight.parked
+    }
+
     /// Schedule changes from now on: a new pair's schedule after each commit.
     package nonisolated func scheduleChanges() -> TrackedStream<TokenSchedule> {
         scheduleUpdates.subscribe()
@@ -343,7 +354,7 @@ package actor TokenRefresher {
             if case .until(let end, _, let failure) = pace, clock.now < end {
                 return .retryLater(failure)
             }
-            let flight = RefreshFlight()
+            let flight = RefreshFlight(joined: joinChanges)
             activity = .refreshing(flight)
             let clock = clock
             let outcome = await abortable(flight) {

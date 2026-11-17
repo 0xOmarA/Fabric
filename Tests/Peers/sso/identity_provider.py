@@ -32,9 +32,10 @@ Standard input carries commands, standard output answers and events, standard er
     -> {"id": 2, "cmd": "add_client", "args": {"issuer": "google", "client_id": "c", "client_secret": "s"}}
     -> {"id": 3, "cmd": "add_account", "args": {"issuer": "google", "sub": "1", "email": "ada@example.test",
                                                  "name": "Ada Lovelace", "given_name": "Ada", "family_name": "Lovelace"}}
-    -> {"id": 4, "cmd": "log", "args": {"since": 0}}
+    -> {"id": 4, "cmd": "answer_authorize", "args": {"issuer": "refusing", "error": "temporarily_unavailable"}}
     -> {"id": 5, "cmd": "issued", "args": {}}       (every request id and code it handed out, for a log leak check)
-    <- {"id": 4, "ok": true, "result": {"entries": [{"method": "GET", "issuer": "google", "endpoint": "authorize",
+    -> {"id": 6, "cmd": "log", "args": {"since": 0}}
+    <- {"id": 6, "ok": true, "result": {"entries": [{"method": "GET", "issuer": "google", "endpoint": "authorize",
                                                      "status": 200, "error": null}], "next": 1}}
 
 The process exits when standard input closes (the harness's lifeline) or on ``shutdown``.
@@ -78,6 +79,9 @@ class Issuer:
         self.requests = {}
         self.codes = {}
         self.tokens = {}
+        # An authorisation server's refusal this issuer answers every authorization request with (``answer_authorize``),
+        # or None: {"error": ..., "description": ...}.
+        self.authorize_error = None
 
     def configuration(self):
         """The discovery document (OpenID Connect Discovery 1.0, section 3)."""
@@ -267,6 +271,21 @@ class Handler(BaseHTTPRequestHandler):
         with PROVIDER.lock:
             client = issuer.clients.get(client_id or "")
             accounts = list(issuer.accounts.values())
+            refusal = issuer.authorize_error
+        if refusal is not None:
+            # An authorisation server that refuses the request sends the browser back to the client with the error and
+            # the request's own state (RFC 6749 4.1.2.1), as MAS does for access_denied, server_error and the like; this
+            # is what a client's own authorisation request meets, so it answers any client and redirect URI.
+            if not redirect_uri:
+                return self.answer_page(400, page("Error", "<h1>No redirect</h1>"), "GET", issuer.name, "authorize",
+                                        "invalid_request")
+            state = one("state")
+            pairs = [("error", refusal["error"])]
+            if refusal.get("description"):
+                pairs.append(("error_description", refusal["description"]))
+            if state is not None:
+                pairs.append(("state", state))
+            return self.redirect(with_query(redirect_uri, pairs), "GET", issuer.name, "authorize", refusal["error"])
         if client is None:
             return self.answer_page(400, page("Error", "<h1>Unknown client</h1>"), "GET", issuer.name, "authorize",
                                     "unknown_client")
@@ -431,6 +450,12 @@ def run_command(name, arguments):
         account.setdefault("email_verified", True)
         with PROVIDER.lock:
             PROVIDER.issuers[arguments["issuer"]].accounts[account["sub"]] = account
+        return {}
+    if name == "answer_authorize":
+        with PROVIDER.lock:
+            issuer = PROVIDER.issuers[arguments["issuer"]]
+            error = arguments.get("error")
+            issuer.authorize_error = None if error is None else {"error": error, "description": arguments.get("description")}
         return {}
     if name == "log":
         since = int(arguments.get("since", 0))

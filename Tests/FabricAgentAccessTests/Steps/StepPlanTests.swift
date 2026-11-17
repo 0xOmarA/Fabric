@@ -139,7 +139,7 @@ struct StepPlanTests {
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
         let handle = try #require(first.handle)
         let row = try #require(await world.steps.store.all.first)
-        world.steps.answers.answer(row.id, .allowed)
+        world.steps.answers.answer(row, .allowed)
 
         // Act
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
@@ -154,6 +154,50 @@ struct StepPlanTests {
         await world.finish()
     }
 
+    /// An Allow covers the step row the person was shown (P-1): a step under `client_request_id` X is allowed and
+    /// sent; its row then goes (trimmed, `agent.sqlite` recreated, or deleted) and the inbox no longer holds its command
+    /// (intent retention passed). A call with X and other arguments derives the same step id and stores a new row; the
+    /// old Allow does not answer it, so it waits and nothing is sent. The same arguments after the row went ask again
+    /// too, since the new row lapses at another instant. Only an Allow for the new row sends it (the breach: the stored
+    /// Allow named only the step id, so the second call was sent with no ask).
+    @Test(arguments: ["b", "a"])
+    func allowForOneRowNeverAnswersAnotherStoredUnderTheSameRequestID(label: String) async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        world.steps.clock.set(.known(ServerInstant(milliseconds: 1_800_000_000_000)))
+        _ = await server.callTool(try AccessWorld.call("step_probe", Self.requested("X", label: "a")), for: AccessWorld.peer())
+        let allowed = try #require(await world.steps.store.all.first)
+        world.steps.answers.answer(allowed, .allowed)
+        try await server.settleSteps()
+        let sentBefore = world.alice.submitted.map(\.id)
+        await world.steps.store.remove(allowed.id)
+        world.alice.forget(allowed.command)
+        world.steps.clock.advance(by: .seconds(8 * 24 * 60 * 60))
+
+        // Act
+        _ = await server.callTool(try AccessWorld.call("step_probe", Self.requested("X", label: label)), for: AccessWorld.peer())
+        try await server.settleSteps()
+        let again = try #require(await world.steps.store.all.first)
+        let sentWithoutAnAsk = world.alice.submitted.map(\.id)
+        world.steps.answers.answer(again, .allowed)
+        try await server.settleSteps()
+
+        // Assert
+        #expect(sentBefore == [allowed.command])
+        #expect(again.id == allowed.id)
+        #expect(again.state == .pending)
+        #expect(sentWithoutAnAsk == [allowed.command])
+        #expect(world.alice.submitted.map(\.id) == [allowed.command, again.command])
+        #expect(await world.steps.store.all.map(\.state) == [.done])
+        await world.finish()
+    }
+
+    /// The arguments of a step probe over `converse` under `client_request_id` `request`.
+    private static func requested(_ request: String, label: String) -> String {
+        #"{"payload":"converse","label":"\#(label)","client_request_id":"\#(request)","wait_seconds":0}"#
+    }
+
     /// An Allow given while no call waits is acted on by the step runner's pass: the command is submitted once and the
     /// step is done, and a second pass submits nothing more.
     @Test func stepRunnerSubmitsAnAllowedStepWithNoCallWaiting() async throws {
@@ -162,7 +206,7 @@ struct StepPlanTests {
         let server = try Self.server(world)
         _ = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
         let row = try #require(await world.steps.store.all.first)
-        world.steps.answers.answer(row.id, .allowed)
+        world.steps.answers.answer(row, .allowed)
 
         // Act
         try await server.settleSteps()
@@ -181,7 +225,7 @@ struct StepPlanTests {
         let server = try Self.server(world)
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
         let handle = try #require(first.handle)
-        world.steps.answers.answer(try #require(await world.steps.store.all.first).id, .refused)
+        world.steps.answers.answer(try #require(await world.steps.store.all.first), .refused)
 
         // Act
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
@@ -211,7 +255,7 @@ struct StepPlanTests {
                 .granted(StepGrantView(scope: .read, consentedClasses: [.read], generation: 2)), client: AccessWorld.client, account: AccessWorld.aliceKey)
         default: world.steps.grants.set(.anchorUnverified, client: AccessWorld.client, account: AccessWorld.aliceKey)
         }
-        world.steps.answers.answer(row.id, .allowed)
+        world.steps.answers.answer(row, .allowed)
 
         // Act
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
@@ -236,7 +280,7 @@ struct StepPlanTests {
         // Act
         try await server.accessChanged()
         let states = await world.steps.store.all.map(\.state)
-        world.steps.answers.answer(try #require(await world.steps.store.all.first).id, .allowed)
+        world.steps.answers.answer(try #require(await world.steps.store.all.first), .allowed)
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
         // Assert
@@ -257,7 +301,7 @@ struct StepPlanTests {
 
         // Act
         let cancelled = await server.callTool(try AccessWorld.call("cancel_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
-        world.steps.answers.answer(try #require(await world.steps.store.all.first).id, .allowed)
+        world.steps.answers.answer(try #require(await world.steps.store.all.first), .allowed)
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
 
         // Assert
@@ -277,7 +321,7 @@ struct StepPlanTests {
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("consented")), for: AccessWorld.peer())
         let handle = try #require(first.handle)
         let row = try #require(await world.steps.store.all.first)
-        world.steps.answers.answer(row.id, .allowed)
+        world.steps.answers.answer(row, .allowed)
 
         // Act
         let waiting = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
@@ -306,7 +350,7 @@ struct StepPlanTests {
         let first = await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse")), for: AccessWorld.peer())
         let handle = try #require(first.handle)
         world.steps.clock.advance(by: .seconds(24 * 60 * 60))
-        world.steps.answers.answer(try #require(await world.steps.store.all.first).id, .allowed)
+        world.steps.answers.answer(try #require(await world.steps.store.all.first), .allowed)
 
         // Act
         let read = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
@@ -339,7 +383,7 @@ struct StepPlanTests {
                 try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.modernEliciting, line: 2, requestState: state, responses: accept),
                 for: AccessWorld.peer())
         }
-        world.steps.answers.answer(row.id, .refused)
+        world.steps.answers.answer(row, .refused)
         let refused = try await StepTrace.$current.withValue(world.trace) {
             await server.callTool(
                 try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.modernEliciting, line: 3, requestState: state, responses: accept),
@@ -503,10 +547,10 @@ struct StepPlanTests {
         let handle = OperationHandle(row.command).text
         switch ending {
         case .allowedThenRead:
-            world.steps.answers.answer(row.id, .allowed)
+            world.steps.answers.answer(row, .allowed)
             _ = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
         case .refusedThenRead:
-            world.steps.answers.answer(row.id, .refused)
+            world.steps.answers.answer(row, .refused)
             _ = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
         case .cancelled:
             _ = await server.callTool(try AccessWorld.call("cancel_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())

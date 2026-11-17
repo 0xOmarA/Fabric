@@ -117,10 +117,26 @@ nonisolated package struct RefusedRequest: Sendable, Equatable {
 
 /// An invite as its bar shows it.
 nonisolated package enum InviteStanding: Sendable, Equatable {
-    /// Nothing was tried, or the last Accept still runs.
-    case open
+    /// Nothing was tried, or the last Accept still runs; with who sent the invitation, when it names them.
+    case open(InvitationParty?)
     /// The last Accept failed; the invite stays, and Decline settles the failure with it.
     case acceptRefused(JoinRefusal)
+}
+
+/// Who sent a pending invitation and what the account knows of them, for the bar that answers it (hostile-input A6):
+/// the inviter as the invitation names them, whether the account shares a conversation with them, and someone else the
+/// account knows whose name or picture they carry.
+nonisolated package struct InvitationParty: Sendable, Equatable {
+    /// The inviter.
+    package let inviter: InvitingPerson
+    /// What the account knows of them.
+    package let standing: InviterStanding
+
+    /// A party from its parts.
+    package init(inviter: InvitingPerson, standing: InviterStanding) {
+        self.inviter = inviter
+        self.standing = standing
+    }
 }
 
 /// A join the server refused, with the reason the account's access words it by (ES 1.4.7).
@@ -164,7 +180,9 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
     package init() {}
 
     /// Membership (the own membership and member events), outgoing (intent changes on the room's lane) and room state
-    /// (the guest access a refusal is worded by, the join rule a refused request's Ask Again reads).
+    /// (the guest access a refusal is worded by, the join rule a refused request's Ask Again reads). An invitation's
+    /// inviter standing (a shared conversation, someone they resemble) is read again with these; a conversation joined
+    /// elsewhere meanwhile shows at the room's next change or the next time it is shown.
     package var interest: Set<InputKind> {
         [.membership, .outgoing, .roomState]
     }
@@ -181,7 +199,11 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
             return try Self.joinedStanding(parameters, in: snapshot)
         case .known(.invited):
             guard case .failed(let failed) = try FailedJoins.newest(in: parameters.room, in: snapshot) else {
-                return .invited(.open)
+                let facts = RoomFacts(account: parameters.own)
+                let party = try facts.invitingPerson(of: parameters.room, in: snapshot).map { person throws(StoreFailure) in
+                    InvitationParty(inviter: person, standing: try facts.standing(of: person, in: snapshot))
+                }
+                return .invited(.open(party))
             }
             return .invited(
                 .acceptRefused(

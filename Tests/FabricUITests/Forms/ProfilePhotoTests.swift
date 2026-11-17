@@ -186,17 +186,17 @@ struct ProfilePhotoTests {
         window.showing = true
         model.showPhotoSheet(draft)
         host.layoutSubtreeIfNeeded()
-        await Self.mainQueueTurn()
+        await Self.turns { !window.held.isEmpty }
         window.showing = false
         let sheets = Set(window.held.map(ObjectIdentifier.init))
         let sheet = try #require(window.held.first)
         let content = try #require(sheet.contentView)
         content.layoutSubtreeIfNeeded()
         let escaped = content.performKeyEquivalent(with: try Self.key("\u{1b}", code: 53))
-        await Self.mainQueueTurn()
+        await Self.turns { performed.count >= 1 }
         let afterEscape = performed
         let returned = content.performKeyEquivalent(with: try Self.key("\r", code: 36))
-        await Self.mainQueueTurn()
+        await Self.turns { performed.count >= 2 }
         model.showPhotoSheet(nil)
         host.layoutSubtreeIfNeeded()
         await Self.mainQueueTurn()
@@ -225,6 +225,24 @@ struct ProfilePhotoTests {
             DispatchQueue.main.async {
                 continuation.resume()
             }
+        }
+    }
+
+    /// Runs main-queue turns until `reached` holds, at most `bound` of them: the effect a SwiftUI act asks for (a sheet
+    /// begun, a button's action run) comes a turn or more after it, and a test that counts turns fails or passes early
+    /// when SwiftUI's schedule changes. Records an issue when the bound passes first, so the test fails instead of
+    /// hanging.
+    static func turns(
+        until reached: () -> Bool, bound: Int = 50, sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        for _ in 0..<bound {
+            if reached() {
+                return
+            }
+            await mainQueueTurn()
+        }
+        if !reached() {
+            Issue.record("the effect did not come within \(bound) main-queue turns", sourceLocation: sourceLocation)
         }
     }
 

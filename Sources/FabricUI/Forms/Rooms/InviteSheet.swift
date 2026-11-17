@@ -281,7 +281,7 @@ private final class InviteResultRow: NSView {
         switch invitee {
         case .user(let user):
             let view = AvatarView(side: 28, surface: .card)
-            view.show(.defaultAvatar(userID: user.rawValue))
+            view.show(.defaultAvatar(userID: user))
             avatar = view
         case .email:
             avatar = FormKit.symbol(.envelope, size: 16, weight: .regular, ink: .metaText)

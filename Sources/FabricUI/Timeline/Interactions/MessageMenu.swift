@@ -30,7 +30,7 @@ nonisolated package enum MessageMenu {
     /// The groups of `actions`, in the menu's order; empty groups are left out.
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
         let order: [[TimelineRowAction]] = [
-            [.showMessage, .openEncryptionSettings], [.edit], [.react, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin],
+            [.showMessage, .openEncryptionSettings], [.edit], [.react, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin], [.endPoll],
             [.viewSource], [.report], [.cancelUpload], [.delete, .deleteUnsent],
         ]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
@@ -60,12 +60,16 @@ nonisolated package enum MessageMenu {
         case .cancelUpload: Entry(action: action, title: L10n.actionCancelUpload(), symbol: .xmark, key: "", modifiers: [], destructive: true)
         case .saveToFile: Entry(action: action, title: L10n.actionSaveToFile(), symbol: .squareAndArrowDown, key: "", modifiers: [], destructive: false)
         case .openInMaps: Entry(action: action, title: L10n.actionOpenInMaps(), symbol: .locationFill, key: "", modifiers: [], destructive: false)
+        case .endPoll: Entry(action: action, title: L10n.actionEndPoll(), symbol: .chartBarXaxis, key: "", modifiers: [], destructive: false)
         case .open:
             // Opening is a double click or Space on the row, as in Slack, never a menu item; VoiceOver offers it.
             Entry(action: action, title: L10n.actionOpen(), symbol: .eye, key: "", modifiers: [], destructive: false)
         case .deleteUnsent:
             // A message still waiting to be sent: it goes from the queue at once, and nothing reaches the server.
             Entry(action: action, title: L10n.messageMenuDeleteUnsent(), symbol: .trash, key: "\u{8}", modifiers: [], destructive: true)
+        case .explainUnreadable:
+            // Why? opens over the row's own link, never from the menu.
+            Entry(action: action, title: action.title, symbol: .xmarkShield, key: "", modifiers: [], destructive: false)
         case .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .dismissNotice:
             // An unsent message's fixes sit in its own fix menu, never in the message menu's groups.
             Entry(action: action, title: action.title, symbol: .exclamationmarkCircle, key: "", modifiers: [], destructive: false)

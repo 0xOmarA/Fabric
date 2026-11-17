@@ -193,14 +193,14 @@ package final class AccountFreshness: Sendable {
 /// process's network path.
 ///
 /// The engine sees neither the path nor the homeserver's reach: with no satisfied path its request waits at the
-/// coordinator's connectivity gate (ES 1.3.1) without failing, and a request that fails at the connection is retried at
-/// once. The coordinator's connectivity model sees both, for every request of the homeserver (ES 1.3.7):
+/// coordinator's connectivity gate (ES 1.3.1) without failing, and the first two requests in a row that fail at the
+/// connection are retried at once. The coordinator's connectivity model sees both, for every request of the homeserver (ES 1.3.7):
 /// `pathUnsatisfied` while the path is down, `unknown` once it returns until an answer arrives (STARTUP-10),
 /// `serverUnreachable` after two connection-level failures in a row while it is up, and `online` at any HTTP answer, a
 /// 5xx or a rate limit included. So the stream is offline with no satisfied path, from the coordinator's
 /// `pathUnsatisfied` until its next answer (the reconnect: the network epoch 2 s after the path returns, then the
 /// engine's immediate request), and while the coordinator says `serverUnreachable`; the engine's own `offline` (it
-/// backs off from failures that return within a second) is an unreachable homeserver too, since a missing path holds
+/// backs off from the third connection failure in a row) is an unreachable homeserver too, since a missing path holds
 /// requests instead, and any later sign of an answer ends it. An answer that is an error proves the homeserver
 /// reachable: three in a row are server trouble beside the engine's last report, never offline
 /// (`SyncHealth.serverTrouble`), and unreadable responses and a resource limit are the health surfaces' (ES 1.8.11).

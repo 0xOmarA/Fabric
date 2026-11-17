@@ -31,6 +31,10 @@ nonisolated package enum StorageCopy {
     package static let measuring = "Measuring…"
     /// The checkbox of DC 16's retention.
     package static let keepAllEncryptedHistory = "Keep all encrypted history on this Mac"
+    /// An account whose store's report could not be read.
+    package static let unmeasured = "Fabric couldn't measure this account's storage."
+    /// A retention choice that could not be recorded.
+    package static let keepFailed = "Fabric couldn't save this choice. The checkbox shows what is kept now."
 
     /// The server part of a user ID ("example.org" of "@ava:example.org").
     package static func server(of userID: String) -> String {
@@ -98,11 +102,14 @@ nonisolated package struct StorageAccountFigures: Sendable, Equatable {
     package let account: SettingsAccount
     /// Its store's report.
     package let store: StorageStoreReading
+    /// Whether the last "Keep all encrypted history" choice could not be recorded.
+    package let keepFailed: Bool
 
     /// Figures of their parts.
-    package init(account: SettingsAccount, store: StorageStoreReading) {
+    package init(account: SettingsAccount, store: StorageStoreReading, keepFailed: Bool = false) {
         self.account = account
         self.store = store
+        self.keepFailed = keepFailed
     }
 
     /// The bytes its store uses, from the store's own report; nil until read.
@@ -127,6 +134,8 @@ nonisolated package enum StorageStoreReading: Sendable, Equatable {
     case measured(StorageRetentionFacts)
     /// The account's store cannot be opened on this Mac, so it reports nothing.
     case unavailable
+    /// The store's report could not be read: said, with Try Again, never left "Measuring…".
+    case unmeasured
 }
 
 /// One account store's own report (DC 16, 3.24.11): the space it uses (`StorageReport`'s live pages, the figure its
@@ -169,6 +178,8 @@ struct StoragePane: View {
     let accounts: [StorageAccountFigures]
     /// Turns "Keep all encrypted history on this Mac" on or off for an account.
     let keepAll: (AccountKey, Bool) -> Void
+    /// Measures an account's store again (Try Again under a report that could not be read).
+    let remeasure: (AccountKey) -> Void
 
     /// The pane.
     var body: some View {
@@ -179,7 +190,9 @@ struct StoragePane: View {
                 } else {
                     PrefsListCard(rows: accounts.map(\.account.key.rawValue), empty: SettingsCopy.signInFirst) { key in
                         if let figures = accounts.first(where: { $0.account.key.rawValue == key }) {
-                            StorageAccountRow(figures: figures) { keep in keepAll(figures.account.key, keep) }
+                            StorageAccountRow(figures: figures, keepAll: { keep in keepAll(figures.account.key, keep) }) {
+                                remeasure(figures.account.key)
+                            }
                         }
                     }
                 }
@@ -237,6 +250,8 @@ private struct StorageAccountRow: View {
     let figures: StorageAccountFigures
     /// Turns the checkbox on or off.
     let keepAll: (Bool) -> Void
+    /// Measures the store again.
+    let remeasure: () -> Void
 
     /// The block.
     var body: some View {
@@ -246,6 +261,9 @@ private struct StorageAccountRow: View {
                 PrefsText(SettingsCopy.accountUnavailable, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
                     .padding(.leading, 38).padding(.bottom, 8)
             }
+            if figures.store == .unmeasured {
+                PrefsErrorLine(StorageCopy.unmeasured, retry: remeasure).padding(.leading, 38).padding(.bottom, 8)
+            }
             if let retention = figures.retention {
                 VStack(alignment: .leading, spacing: 8) {
                     PrefsText(StorageCopy.encryptedShare(retention.encryptedBytes), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
@@ -253,6 +271,9 @@ private struct StorageAccountRow: View {
                         StorageCopy.keepAllEncryptedHistory,
                         help: StorageCopy.keepAllHelp(budget: retention.budgetBytes, server: StorageCopy.server(of: figures.account.userId.rawValue)),
                         isOn: Binding(get: { retention.keepsAll }, set: { keepAll($0) }))
+                    if figures.keepFailed {
+                        PrefsErrorLine(StorageCopy.keepFailed)
+                    }
                 }
                 .padding(.leading, 38).padding(.bottom, 8)
             }
@@ -264,7 +285,7 @@ private struct StorageAccountRow: View {
         let account = figures.account
         return HStack(spacing: 10) {
             Image(
-                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: account.userId.rawValue), side: 28)
+                nsImage: AvatarContent.defaultAvatar(userID: account.userId).image(side: 28)
             )
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
@@ -273,7 +294,7 @@ private struct StorageAccountRow: View {
                 PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
-            if figures.store != .unavailable {
+            if figures.store == .measuring || figures.used != nil {
                 PrefsText(figures.used.map { StorageCopy.bytes($0) } ?? StorageCopy.measuring, role: .prefsBody, colour: .fixed(figures.used == nil ? .metaText : .bodyText))
                     .monospacedDigit()
             }

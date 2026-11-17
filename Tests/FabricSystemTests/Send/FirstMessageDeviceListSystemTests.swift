@@ -49,6 +49,46 @@ struct FirstMessageDeviceListSystemTests {
             }
         }
     }
+
+    /// The key owed to carol survives a change of owner: the `sender` sends the first message while carol's list is
+    /// past the send's wait, gets out of the way (the app quits and the background part takes over, or the app opens
+    /// beside the background part that sent), and the next owner, which learns carol's device from its own query, sends
+    /// her the key; carol reads the message, sent once.
+    @Test(arguments: [HostRoleArgument.app, .agent])
+    func theNextOwnerSendsTheKeyOwedToAnInviteeWhoseListArrivesAfterTheHandover(sender: HostRoleArgument) async throws {
+        try await ProcessRig.with { rig in
+            try await DirectPeer.with(in: rig, prefix: "carol", extensions: [DirectPeer.trustExtensions]) { carol in
+                // Arrange
+                let owner = try await rig.launch(sender)
+                let account = try await rig.signIn("alice", through: owner, sharingPolicy: "default")
+                let first = try await owner.waitForOwning(account.key)
+                try await rig.deviceKeysPublished(of: account)
+                try await DirectPeer.crossSign(carol)
+                try await rig.settle()
+                try await DeviceQueryAnswer.afterTheWait.arm(at: owner.listener)
+                let room = try await rig.openDirectChat(with: carol, account: account, through: owner)
+                try await owner.submitText("first words", to: room, account: account.key)
+                try await rig.settle()
+                try await rig.advance(by: .seconds(10))
+                try await rig.settle()
+                let sentBefore = try await owner.listener.log().filter { $0.path.contains("/send/m.room.encrypted/") }.count
+
+                // Act
+                let next = try await rig.nextOwner(after: owner, generation: first, account: account)
+                try await rig.settle()
+                try await carol.join(room)
+                try await carol.syncOnce()
+                let received = carol.peer.events(named: "room_message").filter { (try? $0.data.decode(String.self, at: "body")) == "first words" }
+                let sentAfter = try await next.listener.log().filter { $0.path.contains("/send/m.room.encrypted/") }.count
+
+                // Assert
+                #expect(sentBefore == 1)
+                #expect(sentAfter == 0)
+                #expect(received.map { try? $0.data.decode(Bool.self, at: "decrypted") } == [true])
+                #expect(carol.peer.events(named: "undecryptable").isEmpty)
+            }
+        }
+    }
 }
 
 /// What the app's first `POST /keys/query` after the chat's creation meets at its listener.

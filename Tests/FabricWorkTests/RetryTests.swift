@@ -193,6 +193,91 @@ import Testing
         #expect(await server.requests(of: .send).count == 3)
     }
 
+    /// A send waiting its uncounted pause after refused connections goes at once when the Mac wakes, and its pace starts
+    /// again (L-2). The engine's start resets attempts at 0 s, so the wake comes a minute later: refused at 0, 2, 6, 14,
+    /// 30 and 62 s, the send waits 60 s; the wake at 62 s sends it at once and the refusal after that waits 2 s. A change
+    /// of the network's interface at the same moment, within 60 s of the wake, sends nothing. The refusal at 64 s waits
+    /// 4 s, and the send after it is delivered.
+    @Test func aWakeEndsTheConnectionPauseOnceAMinuteAndThePaceStartsAgain() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.send, Array(repeating: .refuseConnection, count: 8))
+        let time = ManualTimeSource()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
+        let send = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "after the wake", txnId: .generate()))
+        _ = try await harness.insert(send)
+        let engine = harness.engine()
+        let inTheMinutePause = try await Self.refuseForAMinute(send, engine: engine, harness: harness, server: server, time: time)
+
+        // Act
+        harness.conditions.wake()
+        await time.settle()
+        let afterTheWake = try await RetryReading.read(send, harness: harness, server: server, time: time)
+        harness.conditions.networkChanged()
+        await time.settle()
+        let afterTheChange = await server.requests(of: .send).count
+        await time.advance(by: .seconds(2))
+        await time.settle()
+        let afterThePause = await server.requests(of: .send).count
+        await time.advance(by: .seconds(4) - .nanoseconds(1))
+        await time.settle()
+        let justBeforeTheNextPauseEnds = await server.requests(of: .send).count
+        await time.advance(by: .nanoseconds(1))
+        await time.settle()
+        let row = try await harness.owner.header(send.id)
+        await engine.stop()
+
+        // Assert
+        #expect(inTheMinutePause == RetryReading(attempts: 0, requests: 6, nextRetry: .seconds(60)))
+        #expect(afterTheWake == RetryReading(attempts: 0, requests: 7, nextRetry: .seconds(2)))
+        #expect(afterTheChange == 7)
+        #expect(afterThePause == 8)
+        #expect(justBeforeTheNextPauseEnds == 8)
+        #expect(row == .noRow)
+        #expect(await server.requests(of: .send).count == 9)
+    }
+
+    /// A change of the network's interface (a VPN connecting) ends the connection pause as a wake does: in the 60 s
+    /// pause at 62 s, the change sends the message at once, and it is delivered with the clock still at 62 s.
+    @Test func aNetworkChangeEndsTheConnectionPause() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.send, Array(repeating: .refuseConnection, count: 6))
+        let time = ManualTimeSource()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
+        let send = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "over the VPN", txnId: .generate()))
+        _ = try await harness.insert(send)
+        let engine = harness.engine()
+        let inTheMinutePause = try await Self.refuseForAMinute(send, engine: engine, harness: harness, server: server, time: time)
+
+        // Act
+        harness.conditions.networkChanged()
+        await time.settle()
+        let row = try await harness.owner.header(send.id)
+        await engine.stop()
+
+        // Assert
+        #expect(inTheMinutePause == RetryReading(attempts: 0, requests: 6, nextRetry: .seconds(60)))
+        #expect(row == .noRow)
+        #expect(await server.requests(of: .send).count == 7)
+        #expect(time.continuous.now.offset == .seconds(62))
+    }
+
+    /// Runs `engine` and moves the clock through the pauses of six refused connections, 2, 4, 8, 16 and
+    /// 32 s, to 62 s, where the send waits its sixth pause; returns the reading there.
+    static func refuseForAMinute(
+        _ send: NewIntent<SendKind>, engine: IntentEngine, harness: EngineHarness, server: FakeServer, time: ManualTimeSource
+    ) async throws -> RetryReading {
+        _ = try await engine.runUntilQuiescent()
+        for pause in [2, 4, 8, 16, 32] {
+            await time.advance(by: .seconds(pause))
+            await time.settle()
+        }
+        return try await RetryReading.read(send, harness: harness, server: server, time: time)
+    }
+
     /// A `mustSucceedFirst` dependent of an intent that fails for good parks with `dependencyFailed` and never
     /// runs (DC 5.1).
     @Test func mustSucceedFirstDependentParksWhenItsDependencyFails() async throws {

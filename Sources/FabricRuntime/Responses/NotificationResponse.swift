@@ -55,8 +55,32 @@ package enum ResponseEffect: Sendable, Equatable {
     case submit(Command)
     /// Both, command first.
     case submitThenActivate(Command, ActivationTarget)
+    /// Submit a Reply's send; when the inbox cannot take it, keep the reply (`keepReply`).
+    case submitReply(Command, UnsentReply)
+    /// A Reply that cannot be recorded: its text goes back into the conversation's message box, which says it was not
+    /// sent, so nothing typed is lost.
+    case keepReply(UnsentReply)
     /// Nothing (a dismissal: the reconciler learns it from the delivered list).
     case none
+}
+
+/// The text typed into a notification's Reply that was not recorded, and the conversation it answered.
+package struct UnsentReply: Sendable, Equatable {
+    /// The notification's conversation (and thread).
+    package let destination: NotificationDestination
+    /// What the person typed.
+    package let text: UserText
+
+    /// A reply of `text` to `destination`.
+    package init(destination: NotificationDestination, text: UserText) {
+        self.destination = destination
+        self.text = text
+    }
+
+    /// Where the conversation opens.
+    package var target: ActivationTarget {
+        .url(ActivationURL(.notification(destination)))
+    }
 }
 
 /// Where an activation opens the UI.
@@ -169,6 +193,10 @@ extension NotificationResponse {
         case .defaultClick, .action(.open), .action(.verify), .action(.reply):
             return .response(.open(destination))
         case .reply(let text):
+            // A reply with nothing in it is no message: it opens the conversation instead of sending an empty one.
+            guard !ReplyContent.isBlank(text) else {
+                return .response(.open(destination))
+            }
             return .response(.reply(destination, text))
         case .action(.markRead):
             return .response(.markRead(destination, category == .summary ? .room : .event))

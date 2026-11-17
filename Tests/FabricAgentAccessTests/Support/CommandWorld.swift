@@ -274,6 +274,11 @@ final class MemoryOperations: AccountOperations {
         state.withLock { $0.senders[event] = sender }
     }
 
+    /// Forgets the inbox's record of `id`, as intent retention does once its days have passed.
+    func forget(_ id: CommandID) {
+        state.withLock { $0.records[id] = nil }
+    }
+
     /// Makes the next `count` lookups read `.unknown`, as if another call's submission of the same name committed just
     /// after each of them read.
     func hideLookups(_ count: Int) {
@@ -532,9 +537,13 @@ struct CommandWorld {
     /// Step 2's unapproved half.
     let unapproved: UnapprovedCalls
 
-    /// A world on `time`.
-    init(time: ManualTimeSource = ManualTimeSource()) {
+    /// What bodies read through `AccountReads`: nothing by default (a framework test's tool reads no store).
+    let reads: any AccountReadSource
+
+    /// A world on `time` whose bodies read through `reads`.
+    init(time: ManualTimeSource = ManualTimeSource(), reads: any AccountReadSource = NoStoreReads()) {
         self.time = time
+        self.reads = reads
         alice = MemoryOperations(trace: trace)
         aliceWork = MemoryOperations(trace: trace)
         bob = MemoryOperations(trace: trace)
@@ -552,7 +561,7 @@ struct CommandWorld {
         CommandGateway(
             operations: MemoryOperationsSource(accounts: [AccessWorld.aliceKey: alice, AccessWorld.aliceWorkKey: aliceWork, AccessWorld.bobKey: bob]),
             index: index, keys: FixedKeys(), limiter: limiter, time: time.timeSource, cancels: .production, steps: steps.services, quotas: quotas,
-            reads: NoStoreReads(), notices: notices)
+            reads: reads, notices: notices)
     }
 
     /// A server over `catalog` with `standings` by principal name, the given facts (traced), and the world's services.

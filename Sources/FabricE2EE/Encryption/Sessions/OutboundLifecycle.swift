@@ -18,8 +18,11 @@ internal import os
 /// state `encrypt` checks is the same whatever the trigger was; the triggers no other transaction marks (the
 /// period, the `shared_history` boundary, a recipient that no longer qualifies) are also observed by `encrypt`
 /// itself through `PreparedSessionCheck`, so a send held between `prepareShares` and `encrypt` never uses a
-/// session one of them invalidated. Replacement discards the row with its shares and
-/// deferred recipients and creates a new session: the index-0 key is stored for late shares, the own inbound
+/// session one of them invalidated. Replacement discards the row and creates a new session; the replaced session's
+/// shares and deferred recipients go with it unless a device is still owed its key (a share `pending`, or
+/// `withheldRetrying` after an `m.no_olm`) or a recipient is deferred, in which case the session is kept in
+/// `retired_outbound` with those rows until they are delivered, at most a week (`RetiredOutboundStore`, the audit's
+/// A-1). The new session's index-0 key is stored for late shares, the own inbound
 /// copy is inserted with provenance `ownOutbound` and the room's shared-history flag, and the custody watermark
 /// advances (EI 1.7).
 ///
@@ -46,11 +49,43 @@ struct OutboundLifecycle {
             Log.crypto.notice("outbound session of a room rotates: \(trigger.name, privacy: .public)")
             try OutboundMegolmStore.markRetiring(room: roomNid, in: &txn)
             try OutboundMegolmStore.discard(room: roomNid, in: &txn)
-            try KeyShareStore.deleteSession(id, room: room, in: &txn)
-            try DeferredRecipientStore.deleteSession(id, room: room, in: &txn)
+            try Self.retire(stored, id: id, rows: rows, room: room, now: aging.now, in: &txn)
         }
         return EnsuredSession(
             session: try create(room: room, nid: roomNid, settings: settings, history: history, aging: aging, in: &txn), origin: .created)
+    }
+
+    /// Retires the replaced session `stored`: when a device is still owed its key (a share `pending`, or `withheldRetrying`
+    /// after an `m.no_olm` that said the key follows), a device refused as unverified may still qualify (`mayCatchUp`, EI
+    /// 1.18), or a recipient is deferred, the session is kept in
+    /// `retired_outbound` with those rows, so a late share can still give each its key from its recorded index (the
+    /// audit's A-1); every other row of it goes. Retired sessions of the room older than `RetiredOutboundStore.bound` go,
+    /// with their rows.
+    private static func retire(
+        _ stored: StoredOutboundSession, id: FabricCore.MegolmSessionId, rows: [KeyShareRow], room: RoomId, now: ServerInstant, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        for old in try RetiredOutboundStore.sessions(of: stored.room, in: txn) where old.retiredAt.advanced(by: RetiredOutboundStore.bound) <= now {
+            Log.crypto.notice("a retired outbound session's owed keys expired undelivered")
+            try RetiredOutboundStore.discard(old.session, room: room, in: &txn)
+        }
+        let owed = rows.filter(\.progress.isOwed)
+        let refused = rows.filter(\.progress.mayCatchUp)
+        let deferred = try DeferredRecipientStore.recipients(of: id, in: txn)
+        guard !owed.isEmpty || !refused.isEmpty || !deferred.isEmpty else {
+            try KeyShareStore.deleteSession(id, room: room, in: &txn)
+            try DeferredRecipientStore.deleteSession(id, room: room, in: &txn)
+            return
+        }
+        for row in rows where !row.progress.isOwed && !row.progress.mayCatchUp {
+            try KeyShareStore.delete(user: row.user, device: row.device, session: id, room: room, in: &txn)
+        }
+        try RetiredOutboundStore.keep(stored, retiredAt: now, in: &txn)
+        // A device refused here may have qualified while the key was only marked for replacement, when its late share found
+        // nothing to do: now that the session is a kept replaced one, its people are marked again for the catch-up (EI 1.18).
+        try ShareCatchUp.mark(Array(Set(refused.map(\.user))), in: &txn)
+        Log.crypto.notice(
+            "a replaced outbound session is kept for \(owed.count, privacy: .public) owed devices, \(refused.count, privacy: .public) refused devices that may qualify and \(deferred.count, privacy: .public) deferred users"
+        )
     }
 
     /// The trigger the stored row itself shows, if any.

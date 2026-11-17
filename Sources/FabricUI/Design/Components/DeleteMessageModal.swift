@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import FabricStrings
 
 /// What a delete confirmation shows of the message it deletes: Slack's bordered preview card (`message-actions/036`).
@@ -30,6 +31,12 @@ nonisolated package struct MessagePreview: Sendable, Equatable {
 /// The modal holds the keyboard while it shows, as a sheet would: Delete has it first, Tab and Shift-Tab move it between
 /// ✕, Cancel and Delete and never to the window behind, Return and Space press the button that has it, and no other key
 /// reaches the window behind (menu shortcuts still do). Closing gives the keyboard back to the view that had it.
+///
+/// VoiceOver reads the card as the dialog "Delete message", then its question and the message it is about (sender,
+/// time and text), then ✕, Cancel and Delete. While the modal shows over the main window's field, the field lists only
+/// the dim layer and its card to assistive applications (`FieldView.accessibilityChildren()`), so VoiceOver cannot
+/// wander into the conversation behind it and press something there; once the scrim leaves, the field lists its own
+/// children again.
 ///
 /// ```swift
 /// DeleteMessageModal.show(preview, in: window) { confirmed in if confirmed { redact() } }
@@ -172,6 +179,10 @@ package final class DeleteMessageCardView: NSView {
     private let avatar = AvatarView(side: 20, surface: .card)
     /// Hears the answer.
     var onAnswer: (Bool) -> Void = { _ in }
+    /// The question, as VoiceOver reads it.
+    package private(set) var sentenceElement: NSAccessibilityElement?
+    /// The message the question is about, as VoiceOver reads it: its sender, time and text.
+    package private(set) var previewElement: NSAccessibilityElement?
 
     /// A card for `preview`.
     package init(preview: MessagePreview) {
@@ -200,7 +211,7 @@ package final class DeleteMessageCardView: NSView {
         closeButton.action = #selector(cancel(_:))
         closeButton.setVoiceOverLabel(L10n.deleteModalClose())
         closeButton.toolTip = L10n.deleteModalClose()
-        avatar.show(.defaultAvatar(userID: preview.senderID))
+        avatar.show((try? UserId(preview.senderID)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
         for view in [deleteButton, cancelButton, closeButton, avatar] as [NSView] {
             addSubview(view)
         }
@@ -208,6 +219,9 @@ package final class DeleteMessageCardView: NSView {
         setAccessibilityRole(.group)
         setAccessibilitySubrole(.dialog)
         setAccessibilityLabel(L10n.deleteModalTitle())
+        setAccessibilityModal(true)
+        sentenceElement = CardTextElement(text: L10n.deleteModalSentence(), card: self) { $0.parts.sentence }
+        previewElement = CardTextElement(text: [preview.sender, preview.time, preview.text].joined(separator: ", "), card: self) { $0.parts.preview }
         setFrameSize(fittingSize)
     }
 
@@ -356,9 +370,46 @@ package final class DeleteMessageCardView: NSView {
         onAnswer(false)
     }
 
-    /// The card's texts and parts for VoiceOver.
+    /// The card's texts and parts for VoiceOver, in the order they are drawn: ✕ beside the title, the question, the
+    /// message it is about, Cancel and Delete.
     package override func accessibilityChildren() -> [Any]? {
-        [closeButton, cancelButton, deleteButton]
+        [closeButton] + [sentenceElement, previewElement].compactMap(\.self) + [cancelButton, deleteButton]
+    }
+}
+
+/// A text the card draws, as static text VoiceOver reads: framed where the card draws it now (`ViewDrawnFrame`).
+/// `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call it on
+/// the main thread.
+private nonisolated final class CardTextElement: NSAccessibilityElement {
+    /// The card that draws the text.
+    private weak var card: DeleteMessageCardView?
+    /// Where in the card the text is drawn.
+    private let place: @MainActor (DeleteMessageCardView) -> NSRect
+
+    /// `text`, drawn by `card` at `place`.
+    @MainActor
+    init(text: String, card: DeleteMessageCardView, place: @escaping @MainActor (DeleteMessageCardView) -> NSRect) {
+        self.card = card
+        self.place = place
+        super.init()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityValue(text)
+        setAccessibilityParent(card)
+    }
+
+    /// Where the card draws the text now.
+    override func accessibilityFrame() -> NSRect {
+        let card = card
+        let place = place
+        return MainActor.assumeIsolated {
+            card.map { ViewDrawnFrame.onScreen(place($0), of: $0) } ?? .zero
+        }
+    }
+
+    /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed".
+    override func isAccessibilityEnabled() -> Bool {
+        true
     }
 }
 

@@ -118,18 +118,19 @@ package actor AgentAccessGrants: StepGrantReading, StepAnswerReading, AgentClien
 
     // MARK: - StepAnswerReading
 
-    /// The newest answer to `step` whose MAC verifies under `account`'s control key; an answer with a missing or
-    /// wrong MAC is never returned (4.7).
-    package func answer(to step: StepID, on account: AccountKey) async throws(StoreFailure) -> StepAnswer? {
-        let keys = AccessKeyring(account: account, source: sealing)
-        for request in try await registry.stepAnswers(step) {
-            guard case .stepAnswer(let answered, let answer) = request.action, answered == step else {
+    /// The newest answer to the step row `terms` describe whose MAC verifies under its account's control key over
+    /// those terms; an answer with a missing or wrong MAC, or one recorded for another row of the same step id (other
+    /// arguments, another lapse, another program or tool), is never returned (4.7).
+    package func answer(to terms: StepAnswerTerms) async throws(StoreFailure) -> StepAnswer? {
+        let keys = AccessKeyring(account: terms.account, source: sealing)
+        for request in try await registry.stepAnswers(terms.step) {
+            guard case .stepAnswer(let answered, let answer) = request.action, answered == terms.step else {
                 continue
             }
-            if request.verifies(for: [keys]) {
+            if request.verifiesAnswer(to: terms, under: keys) {
                 return answer
             }
-            Log.agentAccess.fault("a step answer's MAC did not verify; it is ignored")
+            Log.agentAccess.notice("a step answer does not cover this step's terms; it is ignored")
         }
         return nil
     }

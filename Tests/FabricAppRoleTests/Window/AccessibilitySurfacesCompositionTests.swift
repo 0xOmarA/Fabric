@@ -14,7 +14,7 @@ import Testing
 /// search's results, a person's profile and the conversation's details beside it, File › New Room's sheet and every
 /// Settings pane each pass `AccessibilityAudit` (roles, labels and tooltips, named images and
 /// lists, grouped radio buttons, no key in a label, every control reachable), the system's own window widgets aside.
-/// SwiftUI's forms build no in-process tree; the XCUI suite's `swiftUIFormsPassAccessibilityAudit` covers them.
+/// SwiftUI's forms build no in-process tree until a client is announced; `SwiftUIFormsAccessibilityTests` covers them.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AccessibilitySurfacesCompositionTests {

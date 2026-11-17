@@ -37,6 +37,8 @@ struct PreparedRequest: Sendable {
     let pathRule: PathRule
     /// Where the body of the answer goes.
     let destination: DestinationRule
+    /// The most its answer may hold and the longest it may take (`ResponseBounds`).
+    let bound: ResponseBound
     /// The transfer the request moves, if it is one.
     let transfer: TransferTarget?
     /// Headers the request sends besides `Content-Type` and `Authorization`: a download's range and encoding
@@ -75,6 +77,9 @@ struct PreparedRequest: Sendable {
         default: pathRule = .anyPath
         }
         destination = E.rateClass == .sync ? .spillSync : .memory
+        bound = ResponseBounds.bound(
+            profile: endpoint.timeout, destination: destination, download: nil, sent: Self.sentBytes(of: body), effect: E.effect,
+            caller: options.answerLimit)
         transfer = nil
         extraHeaders = []
         guestAdmission = GuestAdmission.of(endpoint)
@@ -98,9 +103,19 @@ struct PreparedRequest: Sendable {
         sharing = .exclusive
         pathRule = .anyPath
         destination = .file(plan)
+        bound = ResponseBounds.bound(profile: .transfer, destination: destination, download: download.limit, caller: download.options.answerLimit)
         self.transfer = transfer
         extraHeaders = headers
         guestAdmission = GuestAdmission.of(operation: operation, auth: auth, effect: .read, profileField: nil)
+    }
+
+    /// The bytes `body` sends, which an exchange's total bound gives time for (`ResponseBounds`).
+    private static func sentBytes(of body: TransportBody) -> Int {
+        switch body {
+        case .none: 0
+        case .bytes(let bytes): bytes.count
+        case .file(let file): Int(clamping: file.byteCount)
+        }
     }
 
     /// Where a request at `location` goes in `scope`: an identity family path goes to the identity server of an
@@ -206,6 +221,7 @@ struct PreparedRequest: Sendable {
         sharing = other.sharing
         pathRule = other.pathRule
         destination = other.destination
+        bound = other.bound
         self.transfer = transfer
         extraHeaders = other.extraHeaders
         guestAdmission = other.guestAdmission

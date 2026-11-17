@@ -11,8 +11,9 @@ nonisolated package enum PasswordResetState: Sendable, Equatable {
     /// The server is asked to send the link or code.
     case requesting
     /// The server sent a link to follow (an email, or a text message with no `submit_url`): the page says where it went,
-    /// and the user follows it, then continues (DESIGN 3.22.8 step 2, "Check Your Email").
-    case followingLink(PasswordResetSession)
+    /// and the user follows it, then continues (DESIGN 3.22.8 step 2, "Check Your Email"); with why the last step here did
+    /// not go on, or that an earlier email no longer works.
+    case followingLink(PasswordResetSession, PasswordResetNotice?)
     /// The server sent a code to submit (`submit_url`); the user types it.
     case enteringCode(PasswordResetSession, PasswordResetNotice?)
     /// The code is being submitted.
@@ -59,6 +60,12 @@ nonisolated package enum PasswordResetNotice: Sendable, Equatable {
     case weakPassword
     /// A request failed.
     case connection(ConnectionNotice)
+    /// A new validation session replaced one whose email or code was already sent (the address or number changed): the
+    /// earlier message no longer works, and the page says so.
+    case earlierNoLongerWorks
+    /// The answer to the password change was lost after the request left: the password may already be changed (and the
+    /// other sessions signed out). The page says so and offers to sign in with the new password.
+    case answerLost
 }
 
 /// The model of the "Forgot Password?" sheet of a signed-out user (ES 1.4.3; `PasswordReset` in FabricAccount):
@@ -85,6 +92,11 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
     private var attempt = 0
     /// How many results were thrown away because their attempt was stale (tests and diagnostics).
     package private(set) var discardedResults = 0
+    /// The contact of the last token request, the client secret and attempt it went with, and whether the server sent
+    /// its message: a request for the same contact again keeps the session (the same pair after a failure, a retry the
+    /// server answers without a second message; the next attempt after a send, a resend), so an earlier email or code
+    /// stays good (audit once-and-order-3, N-2).
+    private var earlier: EarlierRequest?
 
     /// A sheet resetting through `backend` on the server of `offer`.
     package init(backend: any SignInBackend, offer: PasswordResetOffer) {
@@ -163,7 +175,7 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
     /// The user followed the link the server sent and continues to the new password. The server checks the link only
     /// when the password is set: one not yet opened then shows `followTheLinkFirst` on the new-password page.
     package func continueAfterLink() {
-        guard case .followingLink(let session) = state else {
+        guard case .followingLink(let session, _) = state else {
             return
         }
         move(to: .choosingPassword(session, nil))
@@ -191,6 +203,8 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         run(.resetting(session), cancelled: .choosingPassword(session, nil)) {
             do throws(NetworkFailure) {
                 return Self.state(after: try await backend.resetPassword(session, to: password, otherSessions: otherSessions), session: session)
+            } catch .outcomeUnknown {
+                return .choosingPassword(session, .answerLost)
             } catch {
                 return .choosingPassword(session, Self.notice(error))
             }
@@ -211,6 +225,36 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         move(to: back)
     }
 
+    /// Resend Email and Resend Code: asks the server for another message of the session on screen, with the same client
+    /// secret and the next attempt, so the session and the earlier message stay good; the page it was asked from comes
+    /// back with the session the server answered, or with why it did not.
+    package func resend() {
+        let session: PasswordResetSession
+        let back: PasswordResetState
+        switch state {
+        case .followingLink(let shown, _):
+            session = shown
+            back = .followingLink(shown, nil)
+        case .enteringCode(let shown, _):
+            session = shown
+            back = .enteringCode(shown, nil)
+        case .askingContact, .requesting, .submittingCode, .choosingPassword, .resetting, .changed:
+            return
+        }
+        earlier = EarlierRequest(contact: session.contact, send: session.send.next(), sent: false)
+        let backend = backend
+        run(.requesting, cancelled: back) {
+            do throws(NetworkFailure) {
+                return Self.state(after: try await backend.resendPasswordReset(session), replacing: false)
+            } catch {
+                switch back {
+                case .enteringCode: return .enteringCode(session, Self.notice(error))
+                default: return .followingLink(session, Self.notice(error))
+                }
+            }
+        }
+    }
+
     /// Drops the session and asks for the address or number again (another contact, or a new link or code).
     package func startOver() {
         attempt += 1
@@ -226,16 +270,28 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         move(to: .askingContact(notice))
     }
 
-    /// Requests a link or code for `contact`.
+    /// Requests a link or code for `contact`: for the contact of the last request with its client secret (the same
+    /// attempt when that request was not answered, a retry that sends no second message; the next one after it was sent),
+    /// for another contact with a fresh secret, whose page then says that the earlier message no longer works.
     private func request(_ contact: ResetContact) {
         guard case .askingContact = state else {
             return
         }
+        let send: ResetSend
+        let replacing: Bool
+        if let earlier, earlier.contact == contact {
+            send = earlier.sent ? earlier.send.next() : earlier.send
+            replacing = false
+        } else {
+            send = .fresh()
+            replacing = earlier?.sent == true
+        }
+        earlier = EarlierRequest(contact: contact, send: send, sent: false)
         let backend = backend
         let hosts = offer.hosts
         run(.requesting, cancelled: .askingContact(nil)) {
             do throws(NetworkFailure) {
-                return Self.state(after: try await backend.requestPasswordReset(contact, hosts: hosts))
+                return Self.state(after: try await backend.requestPasswordReset(contact, hosts: hosts, send: send), replacing: replacing)
             } catch {
                 return .askingContact(Self.notice(error))
             }
@@ -262,16 +318,24 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
             discardedResults += 1
             return
         }
+        switch next {
+        case .followingLink(let session, _), .enteringCode(let session, _):
+            let sent = earlier.flatMap { $0.contact == session.contact ? $0.send : nil } ?? session.send
+            earlier = EarlierRequest(contact: session.contact, send: sent, sent: true)
+        default:
+            break
+        }
         move(to: next)
     }
 
-    /// The screen after a token request.
-    nonisolated private static func state(after request: PasswordResetRequest) -> PasswordResetState {
-        switch request {
+    /// The screen after a token request; `replacing` says the new session replaced one whose message was sent.
+    nonisolated private static func state(after request: PasswordResetRequest, replacing: Bool) -> PasswordResetState {
+        let notice: PasswordResetNotice? = replacing ? .earlierNoLongerWorks : nil
+        return switch request {
         case .sent(let session):
             switch session.proof {
-            case .enterCode: .enteringCode(session, nil)
-            case .followLink: .followingLink(session)
+            case .enterCode: .enteringCode(session, notice)
+            case .followLink: .followingLink(session, notice)
             }
         case .contactNotFound: .askingContact(.contactNotFound)
         case .contactRefused: .askingContact(.contactRefused)
@@ -305,4 +369,15 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
     nonisolated private static func notice(_ failure: NetworkFailure) -> PasswordResetNotice {
         .connection(ConnectionNotice(failure))
     }
+}
+
+/// The last token request of a reset sheet: its contact, the client secret and attempt it went with, and whether the
+/// server sent its message.
+private struct EarlierRequest: Sendable {
+    /// The address or number.
+    let contact: ResetContact
+    /// The client secret and attempt.
+    let send: ResetSend
+    /// Whether the server answered that it sent the message.
+    let sent: Bool
 }

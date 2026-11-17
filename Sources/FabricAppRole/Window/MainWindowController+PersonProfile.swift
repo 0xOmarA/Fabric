@@ -171,7 +171,7 @@ extension MainWindowController {
             closeDetails()
             openDirectMessage(with: user, in: session)
         case .verify:
-            verify(user, in: session)
+            verify(user, name: details.panelPerson.map { $0.user == user ? $0.name : user.rawValue } ?? user.rawValue, in: session)
         default:
             if let room = details.room {
                 handleDetails(command, room: room, person: user)
@@ -243,7 +243,7 @@ extension MainWindowController {
             let photo = stored?.photo.uri
             let presence = Self.presenceMark(of: report, guest: guest)
             let content = ProfileCardContent(
-                name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user.rawValue), isVerified: trust.isVerified, presence: presence,
+                name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user), isVerified: trust.isVerified, presence: presence,
                 status: guest ? nil : report?.statusMessage, localTime: nil,
                 offersMessage: user != me && account.availability(of: .startDirectChat) == .offered, isYou: user == me)
             let card = ProfileCardController(content: content) { [weak self, weak session] command in

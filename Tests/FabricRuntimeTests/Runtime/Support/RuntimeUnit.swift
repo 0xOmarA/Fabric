@@ -7,7 +7,7 @@ import FabricNotify
 import FabricRichText
 import FabricRuntime
 import FabricStore
-import FabricStrings
+import FabricStringsBase
 import FabricSync
 import FabricTestScratch
 import FabricTestStore
@@ -45,7 +45,8 @@ final class RuntimeUnit: Sendable {
 
     /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime, custodian and
     /// permission monitor run on `time` (awake time on its suspending clock, backoff and deadlines on its continuous
-    /// one, tracked tasks in its activity; a fresh manual source nothing advances unless the test passes its own),
+    /// one, tracked tasks in its activity; a fresh manual source nothing advances unless the test passes its own), hears
+    /// the operating system's events from `systemEvents` (none unless a test passes its own),
     /// holds `activity` around its batches and passes, tells `safetyPasses` of each safety pass, registers `migrations`,
     /// reads its account set as `accountSet` says, posts and hears its process signals as `signals` says (its registry
     /// posts through them too), and whose
@@ -65,7 +66,8 @@ final class RuntimeUnit: Sendable {
         sender: (any RequestSender)? = nil, transfers: (any TransferSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
         syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(),
         host: any HostIdentitySource = FixedHost(), signals unitSignals: UnitSignals = .loopback,
-        bindings: any BindingSource = StoreBindingReader(profile: .host)
+        bindings: any BindingSource = StoreBindingReader(profile: .host), systemEvents: any SystemEvents = NoSystemEvents(),
+        grantPresence: any AgentGrantPresence = NoAgentGrants()
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -110,7 +112,7 @@ final class RuntimeUnit: Sendable {
         let environment = RuntimeEnvironment(
             role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: transfers ?? server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: host,
-            bindings: bindings, signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
+            bindings: bindings, signals: signals, systemEvents: systemEvents, presenter: environmentPresenter,
             authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: time, sink: board),
             board: board, attention: attention, time: time, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
@@ -118,7 +120,7 @@ final class RuntimeUnit: Sendable {
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
             safetyPasses: safetyPasses, migrations: migrations,
-            accountSet: reading, creationRecoveries: creationRecoveries, syncJitter: syncJitter)
+            accountSet: reading, creationRecoveries: creationRecoveries, syncJitter: syncJitter, grantPresence: grantPresence)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
             logouts: try await PendingServerLogouts.open(paths, profile: .host), platform: platform, server: server, presenter: presenter,

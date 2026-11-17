@@ -98,6 +98,8 @@ extension ToolError {
             "The confirmation was declined, so nothing was done."
         case .tooLarge(let bytes):
             "The file is larger than Fabric can send (\(bytes) bytes at most)."
+        case .attachmentTooLarge(let bytes):
+            "The attachment is \(bytes) bytes, larger than the \(AccessLimits.mediaRead) bytes (4 MiB) Fabric reads for a client. Nothing was read."
         case .fileNotAllowed(let rule):
             "Fabric does not send files from this location (\(rule.rawValue)). Choose a file in an ordinary folder of the home folder."
         case .fileUnreadable(.changed):
@@ -152,6 +154,10 @@ extension ToolError {
         }
         if case .tooLarge(let bytes) = self {
             object["limit_bytes"] = .number(JSONNumber(bytes))
+        }
+        if case .attachmentTooLarge(let bytes) = self {
+            object["size_bytes"] = .number(JSONNumber(bytes))
+            object["limit_bytes"] = .number(JSONNumber(Int64(AccessLimits.mediaRead)))
         }
         if case .fileNotAllowed(let rule) = self {
             object["rule"] = .string(rule.rawValue)
@@ -208,7 +214,7 @@ extension ToolError {
         case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
             .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .notCancellable, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
             .refused
-        case .resultTooLarge, .tooLarge:
+        case .resultTooLarge, .tooLarge, .attachmentTooLarge:
             .tooLarge
         case .cursorExpired:
             .cursorExpired

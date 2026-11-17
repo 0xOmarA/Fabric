@@ -42,7 +42,8 @@ package struct MemoryHomeserverSender: RequestSender {
         case .refused: throw .cancelled
         }
         guard (200..<300).contains(delivered.status) else {
-            throw ServerAnswerClassification.failure(status: delivered.status, body: delivered.body)
+            throw ServerAnswerClassification.failure(
+                status: delivered.status, headers: delivered.headers, body: delivered.body, family: EndpointFamily.of(endpoint))
         }
         let value: E.Response
         do throws(ResponseDecodingError) {

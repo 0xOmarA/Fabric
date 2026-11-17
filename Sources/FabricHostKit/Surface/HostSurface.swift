@@ -23,17 +23,21 @@ final class HostSurface {
     private let receipts: ReceiptGateDriver?
     /// The publications of facts so far, shared with the gate's sink.
     private let publications: GatePublications
+    /// The conversations' Send Read Receipts switches the receipts read (the `receiptSwitch` line).
+    nonisolated let receiptSwitches: HostReceiptSwitches
 
     /// The surface of a host with `routing`, whose attention facts drive a receipt gate when it is an app, judged on the
     /// host's continuous clock (the clock of its commit contexts and attention facts, CR-W6-4).
     init(routing: ResponseRouting, accounts: ProcessAccess, role: HostRole, idle: HostInputIdle, time: TimeSource, output: HostOutput) {
+        let switches = HostReceiptSwitches()
+        receiptSwitches = switches
         router = NotificationResponseRouter(routing: routing, resolver: StoreDestinationResolver(readers: accounts), submitters: accounts)
         let publications = GatePublications()
         self.publications = publications
         switch role {
         case .app:
             receipts = ReceiptGateDriver(
-                idle: idle, clock: TimeSourceInstantClock(time), sink: HostReceipts(accounts: accounts, output: output, publications: publications))
+                idle: idle, clock: TimeSourceInstantClock(time), sink: HostReceipts(accounts: accounts, output: output, publications: publications, switches: switches))
         case .agent:
             receipts = nil
         }
@@ -112,41 +116,32 @@ struct HostReceipts: ReceiptSink {
     let output: HostOutput
     /// The publications of facts so far.
     let publications: GatePublications
+    /// The conversations' Send Read Receipts switches.
+    let switches: HostReceiptSwitches
 
-    /// Submits one evaluation's decision. The publication number is read first: the driver calls this nonisolated
-    /// (nonsending) method on its main actor right after it read the facts, with no suspension in between, and facts
-    /// are published on that actor too, so no publication can come between the facts the evaluation judged and this
-    /// reading.
+    /// Submits one evaluation's decision through the app's own submission (`GateSubmission`), the conversations' Send
+    /// Read Receipts switches read from `switches` (the `receiptSwitch` line), and reports each command as an event. The
+    /// publication number is read first: the driver calls this nonisolated (nonsending) method on its main actor right
+    /// after it read the facts, with no suspension in between, and facts are published on that actor too, so no
+    /// publication can come between the facts the evaluation judged and this reading.
     func gateDecided(_ decision: GateDecision) async {
         let publication = publications.current
-        if let opened = decision.openedRoom {
-            await submit(SetMarkedUnreadCommand(room: opened.room, flag: .no), account: opened.account)
-            await submit(RoomOpenedCommand(room: opened.room), account: opened.account)
-            output.event(
-                "roomOpened",
-                JSONObject(members: [
-                    JSONObject.Member(key: "account", value: .string(opened.account.rawValue)),
-                    JSONObject.Member(key: "room", value: .string(opened.room.rawValue)),
-                ]))
-        }
-        let resolver = StoreDestinationResolver(readers: accounts)
-        for target in decision.receipts {
-            let thread: MarkerThread =
-                switch target.thread {
-                case .main: .main
-                case .thread(let root): .thread(root: root)
-                }
-            // The host stands in for the app's receipt sink (`InboxReceipts`), which decides the type when the read is made:
-            // a host shows no conversation's switch, so every conversation reads as never turned and the account's choice
-            // decides, private when it cannot be read (`ReceiptKindRule`). The type travels with the held read.
-            let receipt = ReceiptKindRule.kind(conversation: .untouched, account: await resolver.receiptKind(of: target.account))
-            let mark = MarkReadCommand(room: target.event.room, event: target.event.event, thread: thread, receipt: receipt, evidence: target.evidence)
-            await submit(mark, account: target.account)
-            output.event("receipt", Self.describe(target.account, target.event))
-        }
-        for move in decision.readMarkers {
-            await submit(SetFullyReadCommand(room: move.event.room, event: move.event.event), account: move.account)
-            output.event("readMarker", Self.describe(move.account, move.event))
+        let switches = switches
+        let output = output
+        await GateSubmission(accounts: accounts) { room, account in switches.value(of: room, account: account) }.submit(decision) { write in
+            switch write {
+            case .roomOpened(let account, let room):
+                output.event(
+                    "roomOpened",
+                    JSONObject(members: [
+                        JSONObject.Member(key: "account", value: .string(account.rawValue)),
+                        JSONObject.Member(key: "room", value: .string(room.rawValue)),
+                    ]))
+            case .receipt(let account, let event, let kind):
+                output.event("receipt", Self.describe(account, event, kind: kind))
+            case .readMarker(let account, let event):
+                output.event("readMarker", Self.describe(account, event))
+            }
         }
         output.event(
             "gate",
@@ -157,21 +152,51 @@ struct HostReceipts: ReceiptSink {
             ]))
     }
 
-    /// Writes `payload` to `account`'s inbox on an independent lane.
-    private func submit<Payload: CommandPayload>(_ payload: Payload, account: AccountKey) async {
-        guard let command = try? Command(payload, lane: .independent, origin: .ui), case .submitter(let submitter) = await accounts.submitter(for: account)
-        else {
-            return
-        }
-        _ = try? await submitter.submit(command)
-    }
-
-    /// The event data of a receipt or a marker move.
-    private static func describe(_ account: AccountKey, _ event: EventKey) -> JSONObject {
-        JSONObject(members: [
+    /// The event data of a receipt (with its type, `read` or `readPrivate`) or a marker move.
+    private static func describe(_ account: AccountKey, _ event: EventKey, kind: OwnReceiptKind? = nil) -> JSONObject {
+        var members = [
             JSONObject.Member(key: "account", value: .string(account.rawValue)), JSONObject.Member(key: "room", value: .string(event.room.rawValue)),
             JSONObject.Member(key: "event", value: .string(event.event.rawValue)),
-        ])
+        ]
+        if let kind {
+            let name =
+                switch kind {
+                case .read: "read"
+                case .readPrivate: "readPrivate"
+                }
+            members.append(JSONObject.Member(key: "kind", value: .string(name)))
+        }
+        return JSONObject(members: members)
+    }
+}
+
+/// Each conversation's Send Read Receipts switch in a host, as the `receiptSwitch` line sets it: the host has no window,
+/// so a test turns the switch that the app's details would (DESIGN.md 3.13.2), and the gate's receipts read it through
+/// the app's own rule (`GateSubmission`, `ReceiptKindRule`).
+final class HostReceiptSwitches: Sendable {
+    /// The turned switches, by account and room.
+    private let values = Mutex<[String: Bool]>([:])
+
+    /// No switch turned.
+    init() {}
+
+    /// Turns `room`'s switch of `account` on or off, or back to never turned (`nil`).
+    func set(_ value: Bool?, of room: RoomId, account: AccountKey) {
+        values.withLock { $0[Self.key(room, account)] = value }
+    }
+
+    /// The switch as the rule reads it.
+    func value(of room: RoomId, account: AccountKey) -> ConversationReceiptSwitch {
+        switch values.withLock({ $0[Self.key(room, account)] }) {
+        case true?: .on
+        case false?: .off
+        case nil: .untouched
+        }
+    }
+
+    /// The table key.
+    private static func key(_ room: RoomId, _ account: AccountKey) -> String {
+        account.rawValue + "|" + room.rawValue
     }
 }
 

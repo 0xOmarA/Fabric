@@ -113,6 +113,38 @@ struct AccessibilityValueTests {
         #expect(byInsertions == "Abcdef1!")
     }
 
+    /// The route row A7 measured in the real app (2026-11-16): the field being edited, a client's text inserted through
+    /// the field's selected-text setter, and the field editor taking it without reporting a change. The form is told all
+    /// the same, as typing tells it, and its binding holds the text.
+    @Test func anInsertionTheEditorDoesNotReportReachesTheForm() throws {
+        // Arrange
+        final class Box {
+            var text = ""
+        }
+        let box = Box()
+        let binding = Binding(get: { box.text }, set: { box.text = $0 })
+        let host = NSHostingView(rootView: PrefsSecureInput("New password", text: binding, content: .newPassword).frame(width: 300))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(CGSize(width: 320, height: 80))
+        host.layoutSubtreeIfNeeded()
+        let field = try #require(Self.views(AccessibleSecureField.self, under: host).first, "no AppKit secure field in the input")
+        window.makeFirstResponder(field)
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        let delegate = editor.delegate
+        editor.delegate = nil
+
+        // Act
+        field.setAccessibilitySelectedText("Chosen-pw-1!")
+        let held = box.text
+        editor.delegate = delegate
+        window.close()
+
+        // Assert
+        #expect(held == "Chosen-pw-1!")
+    }
+
     @Test func setupSecureFieldTakesAnInsertionWithinItsLimit() throws {
         // Arrange
         final class Heard: NSObject, NSTextFieldDelegate {

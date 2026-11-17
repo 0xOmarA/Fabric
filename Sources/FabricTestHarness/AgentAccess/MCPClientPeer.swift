@@ -99,9 +99,15 @@ package struct MCPClientPeer: Sendable {
         try await peer.send("await_call", ["handle": .string(handle)])
     }
 
-    /// Reads a resource; blobs come back as their size and SHA-256.
+    /// Reads a resource; blobs come back as their size, SHA-256, MIME type and `_meta`.
     package func readResource(_ uri: String) async throws(HarnessFailure) -> JSONView {
         try await peer.send("read_resource", ["uri": .string(uri)])
+    }
+
+    /// Reads a resource as `readResource` does, and answers a JSON-RPC error as `{"error": {code, message, data}}`
+    /// instead of failing, so a test reads the error's code and Fabric's error object.
+    package func readResourceAnswer(_ uri: String) async throws(HarnessFailure) -> JSONView {
+        try await peer.send("read_resource", ["uri": .string(uri), "report_errors": true])
     }
 
     /// Disconnects; the SDK stops the server process.

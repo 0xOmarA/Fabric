@@ -31,6 +31,22 @@ package struct SecretStorageKey: Sendable, CustomReflectable {
         secret = try RecoveryKeyCodec.decode(recoveryKey)
     }
 
+    /// Whether `recoveryKey` encodes this key (whitespace ignored), compared in constant time; a text that is not a
+    /// well-formed recovery key encodes none.
+    package func isEncoded(by recoveryKey: RecoveryKeyText) -> Bool {
+        guard let other = try? RecoveryKeyCodec.decode(recoveryKey) else {
+            return false
+        }
+        return secret.withSecretBytes { mine in
+            other.withSecretBytes { theirs in
+                guard mine.count == theirs.count else {
+                    return false
+                }
+                return zip(mine, theirs).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
+            }
+        }
+    }
+
     /// A fresh 32-byte key from the system CSPRNG.
     package static func generate() -> SecretStorageKey {
         var generator = SystemRandomNumberGenerator()

@@ -71,7 +71,7 @@ struct EngineOwner: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: readers))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
         let sources = DecryptionSources(
             events: StoredEncryptedEvents(), membership: membership, relevance: relevance, backup: NoKeyBackup())
         return EngineOwner(
@@ -116,7 +116,7 @@ struct EngineOwner: Sendable {
             verification: VerificationService(
                 device: own, creator: IntentCreator(kinds: kinds), clock: homeserverClock, room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(
-                    context: EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserverClock,
+                    context: EncryptionContext(device: own, facts: DataCoreRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserverClock,
                         time: fixture.net.clocks.timeSource), kinds: kinds)),
             kinds: kinds, user: fixture.alice, role: role,
             time: time ?? fixture.net.clocks.timeSource, observer: observer, ephemeral: ephemeral, jitter: .none, budget: budget,

@@ -8,7 +8,8 @@ internal import os
 
 /// Repairs one Olm channel (`e2ee.repairChannel`, EI 1.15, 1.34, C37): finds the peer's device, claims a key,
 /// creates a new session, sends `m.dummy` over it and resets the device's shares of active outbound sessions
-/// to `pending`, so the keys it missed are shared again over the new channel.
+/// to `pending`; once the dummy is delivered it queues a share completion of each of those sessions, so the keys it
+/// missed go out over the new channel without waiting for this account to write in the room again.
 ///
 /// `ChannelRepair.trigger` creates it at most once per peer per hour; the `olm_repair` row names it, and it
 /// counts as in flight while its intent is live. A peer whose device is not in any stored list has its user's
@@ -16,7 +17,7 @@ internal import os
 /// failed. Either way the next undecryptable message after the hour starts another.
 ///
 /// ```swift
-/// try kinds.register(RepairChannelKind(device: own, sender: coordinator, custody: mirror, tracker: tracker))
+/// try kinds.register(RepairChannelKind(device: own, sender: coordinator, custody: mirror, creator: creator))
 /// ```
 package struct RepairChannelKind: IntentKind {
     /// `e2ee.repairChannel`.
@@ -42,13 +43,17 @@ package struct RepairChannelKind: IntentKind {
     private let custody: any OutboundCustody
     /// Marks an unknown peer's list dirty.
     private let tracker: DeviceTracker
+    /// Creates the share completions that follow a repair; its registry holds `CompleteSharesKind` and `QueryKeysKind`.
+    private let creator: IntentCreator
 
-    /// A kind repairing channels of `device` through `sender`, gated by `custody`.
-    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody, tracker: DeviceTracker) {
+    /// A kind repairing channels of `device` through `sender`, gated by `custody`, creating its follow-up work through
+    /// `creator`.
+    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody, creator: IntentCreator) {
         self.device = device
         self.sender = sender
         self.custody = custody
-        self.tracker = tracker
+        self.creator = creator
+        tracker = DeviceTracker(creator: creator)
     }
 
     /// Where each step runs.
@@ -130,10 +135,13 @@ package struct RepairChannelKind: IntentKind {
             Log.crypto.notice("olm channel repair ended: the peer device has no keys available")
             try ChannelRepair.finish(peer: payload.peer, in: &txn)
             return .succeeded
-        case (.delivered, _):
-            Log.crypto.notice("olm channel repaired: new session and m.dummy delivered")
+        case (.delivered, .frozen(let recipient, _)):
+            let queued = try ChannelRepair.queueResetShares(of: recipient, creator: creator, in: &txn)
+            Log.crypto.notice("olm channel repaired: new session and m.dummy delivered; \(queued, privacy: .public) sessions' keys follow")
             try ChannelRepair.finish(peer: payload.peer, in: &txn)
             return .succeeded
+        case (.delivered, _):
+            return .failed(.localFault)
         case (.claimed(.key), _):
             return .failed(.localFault)
         }

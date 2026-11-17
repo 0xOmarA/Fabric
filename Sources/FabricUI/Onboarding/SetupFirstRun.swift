@@ -25,13 +25,23 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
     package let hasRecovery: Bool
     /// Whether the account is a guest.
     package let isGuest: Bool
+    /// Whether another device of the account can verify this one: Use Another Device is offered only then.
+    package let canAskAnotherDevice: Bool
+    /// Whether Set Up Recovery can work here: this Mac holds the identity, is making it, or verifies first on Verify This
+    /// Mac. Keep Your Messages Safe is offered only then; elsewhere it could only fail.
+    package let canSetUpRecovery: Bool
 
     /// A plan for `user`.
-    package init(user: String, hasIdentityWithOtherDevices: Bool, hasRecovery: Bool, isGuest: Bool = false) {
+    package init(
+        user: String, hasIdentityWithOtherDevices: Bool, hasRecovery: Bool, isGuest: Bool = false, canAskAnotherDevice: Bool = true,
+        canSetUpRecovery: Bool = true
+    ) {
         self.user = user
         self.hasIdentityWithOtherDevices = hasIdentityWithOtherDevices
         self.hasRecovery = hasRecovery
         self.isGuest = isGuest
+        self.canAskAnotherDevice = canAskAnotherDevice
+        self.canSetUpRecovery = canSetUpRecovery
     }
 
     /// The numbered pages this account gets, in order: the ones the kicker counts. Get Notified and its Login Items half
@@ -44,7 +54,7 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
         if hasIdentityWithOtherDevices {
             steps.append(.verify)
         }
-        if !hasRecovery {
+        if !hasRecovery && canSetUpRecovery {
             steps.append(.keepSafe)
         }
         return steps + [.notify]
@@ -70,9 +80,10 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
         let kicker = kicker(for: step)
         switch step {
         case .verify:
-            var parts: [SetupPart] = [
-                .method(SetupMethod(SetupCopy.useAnotherDevice, image: .symbol(.laptopcomputerAndIphone), action: .verifyWithAnotherDevice))
-            ]
+            var parts: [SetupPart] = []
+            if canAskAnotherDevice {
+                parts.append(.method(SetupMethod(SetupCopy.useAnotherDevice, image: .symbol(.laptopcomputerAndIphone), action: .verifyWithAnotherDevice)))
+            }
             if hasRecovery {
                 parts.append(.method(SetupMethod(SetupCopy.useRecoveryKey, image: .symbol(.keyFill), action: .verifyWithRecoveryKey)))
             }

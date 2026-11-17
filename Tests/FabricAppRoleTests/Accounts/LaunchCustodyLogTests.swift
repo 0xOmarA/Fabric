@@ -23,14 +23,15 @@ struct LaunchCustodyLogTests {
         let account = try await scene.signIn()
         let process = try await AppProcess.open(scene.system)
         let row = try #require(await process.listedAccounts().accounts?.first { $0.key == account.key })
+        let own = CrashScope(world: try TestScratch.newFolder(named: "custody-lines"))
 
         // Act
         let lines = await LogTap.listen { tap in
-            let opening = await AccountSurface.open(row, process: process)
+            let opening = await CrashPoints.withScope(own) { await AccountSurface.open(row, process: process) }
             if case .unavailable = opening {
                 Issue.record("the surface did not open")
             }
-            return tap.records.filter { $0.category == .launch && $0.text.hasPrefix("launch custody check:") }
+            return tap.records.filter { $0.origin == .crashWorld(own.world) && $0.category == .launch && $0.text.hasPrefix("launch custody check:") }
         }
 
         // Assert

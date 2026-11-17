@@ -84,6 +84,29 @@ package actor DraftStore: DraftStoring {
         return .saved(RichContent.document(html: String(decoding: html, as: UTF8.self)))
     }
 
+    /// Deletes every draft of every account but `accounts` (the accounts signed in or signing in on this Mac): a draft
+    /// names its room in clear, so nothing of an account that left stays in `ui.sqlite`. Returns how many accounts' drafts
+    /// went.
+    @discardableResult
+    package func keepOnly(_ accounts: Set<AccountKey>) async throws(StoreFailure) -> Int {
+        let kept = Set(accounts.map { Array($0.rawValue.utf8) })
+        return try await database.write { txn throws(StoreFailure) in
+            let departed = try txn.query(DraftAccountsQuery.all, NoBindings()).map(\.account).filter { !kept.contains($0) }
+            for account in departed {
+                try txn.execute(DraftAccountStatement.deleteAll, DraftAccountBinding(account: account))
+            }
+            return departed.count
+        }
+    }
+
+    /// The accounts that have drafts (tests and diagnostics); a row whose account does not decode is left out.
+    package func accountsWithDrafts() async throws(StoreFailure) -> Set<AccountKey> {
+        let rows = try await database.read { txn throws(StoreFailure) in
+            try txn.query(DraftAccountsQuery.all, NoBindings())
+        }
+        return Set(rows.compactMap { try? AccountKey(String(decoding: $0.account, as: UTF8.self)) })
+    }
+
     /// Deletes the draft of `key`.
     package func delete(_ key: DraftKey) async throws(StoreFailure) {
         let row = key.row
@@ -101,6 +124,21 @@ nonisolated package protocol DraftStoring: Sendable {
     func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead
     /// Deletes the draft of `key`.
     func delete(_ key: DraftKey) async throws(StoreFailure)
+    /// Takes `document` as the draft of `key` now, in memory, and saves it, trying again at a growing pace on `time`'s
+    /// clock while it cannot be saved: a composer about to be let go (another conversation shown, the window closed,
+    /// the account handed over) hands its text here, so nothing typed goes with it (`DraftKeeper`). A store that keeps
+    /// nothing in memory ignores it.
+    @MainActor func hold(_ document: RichDocument, for key: DraftKey, retryingOn time: TimeSource)
+    /// Calls `body` once the draft of `key` that could not be saved is saved; never for a store that does not retry.
+    @MainActor func whenSaved(_ key: DraftKey, _ body: @escaping @MainActor () -> Void)
+}
+
+extension DraftStoring {
+    /// A store that keeps nothing in memory: nothing is held.
+    @MainActor package func hold(_ document: RichDocument, for key: DraftKey, retryingOn time: TimeSource) {}
+
+    /// A store that does not retry never reports a late save.
+    @MainActor package func whenSaved(_ key: DraftKey, _ body: @escaping @MainActor () -> Void) {}
 }
 
 /// The sealing key of each account's drafts (ES 1.8.14): a draft is sealed and opened with the key of the account it
@@ -158,6 +196,8 @@ nonisolated package enum DraftRead: Sendable, Equatable {
     case none
     /// The saved document.
     case saved(RichDocument)
+    /// A document kept in memory that could not be saved yet (`DraftKeeper`): the composer shows it and says so.
+    case unsaved(RichDocument)
 }
 
 /// Why a draft was not saved.

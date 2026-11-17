@@ -1,9 +1,10 @@
 package import FabricCore
 package import FabricStore
 
-/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). Results
-/// are always newest message first (DC 14.3 document key): `detail=none` keeps no term frequencies, so FTS5's
-/// `bm25()` is 0.0 for every row (D23) and Fabric offers no relevance order.
+/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). Results come
+/// in two groups (DC 14.5 "Order"): the messages in which every term is a whole word, then those in which a term only
+/// begins a word, each newest message first (DC 14.3 document key). `detail=none` keeps no term frequencies, so FTS5's
+/// `bm25()` is 0.0 for every row (D23) and Fabric has no finer relevance order.
 package struct SearchQuery: Sendable, Equatable {
     /// The user's text, never interpreted as FTS syntax.
     package let text: UserText
@@ -55,7 +56,7 @@ package enum SearchScopeError: Error, Sendable, Equatable {
 
 /// A page of results with per-room coverage.
 package struct SearchPage: Sendable {
-    /// Hits in order, newest message first.
+    /// Hits in order: whole-word hits newest first, then word-beginning hits newest first.
     package let hits: [SearchHit]
     /// For each room searched, what the local index covers.
     package let coverage: [RoomId: SearchCoverage]
@@ -136,9 +137,12 @@ package enum SearchContinuation: Sendable, Equatable {
     case end
 }
 
-/// Where the next page starts: below the last candidate the previous page examined.
+/// Where the next page starts: in the result group the previous page ended in, below the last candidate it examined
+/// there (DC 14.5 "Order"); a group the previous page finished is never read again.
 package struct SearchCursor: Sendable, Equatable {
-    /// The smallest document key already examined; the next page reads only smaller keys.
+    /// The group the next page reads first.
+    let group: ResultGroup
+    /// The smallest document key of `group` already examined; the next page reads only smaller keys of that group.
     let below: SearchDocKey
 }
 

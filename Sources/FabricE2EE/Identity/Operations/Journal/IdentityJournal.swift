@@ -1,3 +1,4 @@
+internal import FabricCrypto
 package import FabricStore
 
 /// The repository of `identity_operation` (EI 1.5, 1.28): one row per identity operation, keyed by its intent
@@ -40,8 +41,47 @@ enum IdentityJournal {
         try txn.execute(JournalStepUpdate.step, Parameters(step.rawValue, operation.bytes), effect: Self.effect)
     }
 
-    /// Ends the operation: drops the material (EI 1.28 step 13) and records how it ended.
-    static func end(_ operation: IntentID, _ end: IdentityOperationEnd, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Ends the operation: drops the material (EI 1.28 step 13) and records how it ended. An operation that succeeded
+    /// after making a random recovery key keeps that key alone, sealed, until the person confirms they saved it
+    /// (`keeping`, `confirmKeptKey`): the key is shown once, and a page left before it arrived, a quit or an action's
+    /// deadline must not leave recovery set up with a key nobody holds. Any operation that changes the recovery key or
+    /// re-encrypts under it and succeeds forgets the key an earlier operation kept: it no longer opens recovery, or the
+    /// person just entered it.
+    static func end(_ operation: IntentID, _ end: IdentityOperationEnd, keeping kept: SecretStorageKey? = nil, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        if end == .succeeded, case .row(let kind, _) = try status(of: operation, in: txn), kind.keepsMadeKey {
+            for earlier in try keptKeys(in: txn) where earlier.operation != operation {
+                try confirmKeptKey(earlier.operation, in: &txn)
+            }
+        }
+        let material: OperationMaterial = kept.map { .secretStorageKey($0) } ?? .empty
+        let sealed = try CryptoStateCodec.seal(material, at: location(of: operation), in: txn)
+        try txn.execute(
+            JournalEndUpdate.ended, Parameters(JournalStepCode.ended(end).rawValue, sealed, operation.bytes), effect: Self.effect)
+    }
+
+    /// The recovery keys ended operations keep until the person confirms them, oldest operation first: at most one
+    /// while every end goes through `end(_:_:keeping:in:)`.
+    static func keptKeys<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> [KeptKey] {
+        var kept: [KeptKey] = []
+        for row in try source.query(JournalAllRead.all, NoBindings()) where row.kind.keepsMadeKey {
+            guard case .ended(.succeeded) = try JournalStepCode(stored: row.step), let id = try? IntentID(bytes: row.operation),
+                case .secretStorageKey(let key) = try material(of: id, in: source)
+            else {
+                continue
+            }
+            kept.append(KeptKey(operation: id, key: key))
+        }
+        return kept
+    }
+
+    /// Forgets the key `operation` kept: its material becomes empty, as every other ended operation's is. A row that
+    /// kept nothing, or is gone, is left as it is.
+    static func confirmKeptKey(_ operation: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .row(_, .ended(let end)) = try status(of: operation, in: txn) else {
+            return
+        }
         let sealed = try CryptoStateCodec.seal(OperationMaterial.empty, at: location(of: operation), in: txn)
         try txn.execute(
             JournalEndUpdate.ended, Parameters(JournalStepCode.ended(end).rawValue, sealed, operation.bytes), effect: Self.effect)
@@ -134,6 +174,24 @@ enum JournalStatus: Sendable, Equatable {
     case noRow
     /// The row's kind and step.
     case row(IdentityOperationCode, JournalStepCode)
+}
+
+/// A recovery key an ended operation keeps until the person confirms they saved it.
+struct KeptKey: Sendable {
+    /// The operation that made it.
+    let operation: IntentID
+    /// The key.
+    let key: SecretStorageKey
+}
+
+extension IdentityOperationCode {
+    /// Whether an operation of this kind may keep the key it made after it ended (`IdentityJournal.end`).
+    fileprivate var keepsMadeKey: Bool {
+        switch self {
+        case .setupRecovery, .changeRecoveryKey, .resetIdentity: true
+        case .bootstrapCrossSigning, .adoptIdentity, .adoptBackupKey, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies: false
+        }
+    }
 }
 
 /// Whether an operation holds generated cross-signing keys that are not confirmed published.

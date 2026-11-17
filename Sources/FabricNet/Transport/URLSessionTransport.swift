@@ -24,14 +24,19 @@ package final class URLSessionTransport: HTTPTransport {
     /// The meters each response collector counts the body bytes it holds and the body files it has open in (backbone
     /// 6.4), taken from the census when the transport is built.
     private let meters: CollectorMeters
+    /// Which certificate authorities both sessions trust: the system's in every production process.
+    private let trust: ServerTrust
 
     /// A transport whose sessions identify as `Fabric/<version> (macOS <version>)`, counting in `census`, where its
-    /// `net.responseBody` and `files.open` meters are made now, so they show at zero before the first request.
-    package init(appVersion: String, census: ResourceCensus = .standalone()) {
+    /// `net.responseBody` and `files.open` meters are made now, so they show at zero before the first request, and
+    /// trusting servers' certificates as `trust` says (the system's settings alone unless a test copy was given an
+    /// authority of its own, `ServerTrust`).
+    package init(appVersion: String, census: ResourceCensus = .standalone(), trust: ServerTrust = .system) {
         meters = CollectorMeters(in: census)
+        self.trust = trust
         let system = ProcessInfo.processInfo.operatingSystemVersion
         userAgent = "Fabric/\(appVersion) (macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion))"
-        api = SessionPair(configuration: Self.configuration(maximumConnections: 6, userAgent: userAgent))
+        api = SessionPair(configuration: Self.configuration(maximumConnections: 6, userAgent: userAgent), trust: trust)
     }
 
     /// A session retains its delegate until it is invalidated, so the transport that owns the sessions ends
@@ -88,7 +93,7 @@ package final class URLSessionTransport: HTTPTransport {
                 if let existing = transfer {
                     return existing
                 }
-                let created = SessionPair(configuration: Self.configuration(maximumConnections: 4, userAgent: userAgent))
+                let created = SessionPair(configuration: Self.configuration(maximumConnections: 4, userAgent: userAgent), trust: trust)
                 transfer = created
                 return created
             }
@@ -129,9 +134,9 @@ private struct SessionPair: Sendable {
     /// Its delegate, which routes callbacks to collectors.
     let delegate: SessionDelegate
 
-    /// A session over `configuration` with a fresh delegate.
-    init(configuration: URLSessionConfiguration) {
-        let delegate = SessionDelegate()
+    /// A session over `configuration` with a fresh delegate trusting as `trust` says.
+    init(configuration: URLSessionConfiguration, trust: ServerTrust) {
+        let delegate = SessionDelegate(trust: trust)
         self.delegate = delegate
         session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
@@ -166,6 +171,31 @@ private struct URLTaskHandle: TransportHandle {
 final class SessionDelegate: NSObject, URLSessionTaskDelegate, Sendable {
     /// Collectors by task identifier.
     private let collectors = Mutex<[Int: ResponseCollector]>([:])
+    /// Which certificate authorities the session trusts.
+    private let trust: ServerTrust
+
+    /// A delegate trusting servers' certificates as `trust` says.
+    init(trust: ServerTrust = .system) {
+        self.trust = trust
+    }
+
+    /// A server trust challenge: the system's default handling, the same as a delegate that answers no challenge,
+    /// unless a test copy's trust names an authority for a loopback server (`ServerTrust.answer`). Every other challenge
+    /// gets the default handling too.
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust, let presented = space.serverTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        switch trust.answer(host: space.host, presented: presented) {
+        case .systemDecides: completionHandler(.performDefaultHandling, nil)
+        case .trusted(let evaluated): completionHandler(.useCredential, URLCredential(trust: evaluated))
+        }
+    }
 
     /// Registers the collector of `task` before it is resumed.
     func register(_ collector: ResponseCollector, for task: URLSessionTask) {

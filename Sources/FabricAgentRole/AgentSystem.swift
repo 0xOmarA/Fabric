@@ -119,7 +119,8 @@ package struct AgentSystem: Sendable {
         let listener = XPCAccessListener(service: service, requirement: XPCAccessListener.helperRequirement(service: service))
         return AgentSystem(
             options: options, builds: builds, own: BundlePath(bundle.bundleURL), appVersion: appVersion, presenter: presenter,
-            responses: PresenterResponses(presenter: presenter), platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(),
+            responses: PresenterResponses(presenter: presenter), platformSignals: DistributedProcessSignals(namespace: options.signalNamespace),
+            systemEvents: WorkspaceSystemEvents(sources: SystemEventSources.system.adding(options.systemEvents)),
             episodes: .production(appVersion: appVersion, keychain: keychain),
             registration: options.agentJob.registration(bundle: bundle, environment: ProcessInfo.processInfo.environment),
             launcher: ApplicationLauncher(time: options.time, handsOver: .none), access: AgentAccessEndpoint(listener: listener) { listener.start() },

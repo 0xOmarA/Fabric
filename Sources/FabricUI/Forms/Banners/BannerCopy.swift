@@ -34,6 +34,7 @@ nonisolated package enum BannerCopy {
             }
         case .thisMacUnverified: L10n.bannerThisMacUnverified()
         case .recoveryNotSetUp: L10n.bannerRecoveryNotSetUp()
+        case .recoveryKeyNotSaved: L10n.bannerRecoveryKeyNotSaved()
         }
     }
 
@@ -61,6 +62,7 @@ nonisolated package enum BannerCopy {
         case .showNotice: "Show Notice"
         case .verifyThisMac: L10n.bannerVerifyThisMac()
         case .setUpRecovery: L10n.bannerSetUpRecovery()
+        case .showRecoveryKey: L10n.bannerShowRecoveryKey()
         }
     }
 

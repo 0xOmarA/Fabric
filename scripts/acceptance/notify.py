@@ -158,8 +158,27 @@ def int_frontmost() -> int:
     return int(kit.run([str(kit.AXDRIVE), "frontmost"]).stdout.strip() or "0")
 
 
+def forward_refusal() -> Optional[str]:
+    """Why the test copy may not come to the front now, or None when it may: the runner was started with
+    --may-come-forward (only the lead passes it, when the owner said this Mac is free) and the Mac had
+    kit.FORWARD_IDLE seconds without input. A copy that comes forward takes the person's menu bar and keystrokes."""
+    if not kit.MAY_COME_FORWARD:
+        return ("NOT RUN: the copy may not come forward on this Mac (the runner was started without "
+                "--may-come-forward, which only the lead passes when the owner said the Mac is free)")
+    idle = idle_seconds()
+    if idle < kit.FORWARD_IDLE:
+        return (f"NOT RUN: the copy may not come forward now: the Mac was used {idle:.0f} s ago, and it must have had "
+                f"{kit.FORWARD_IDLE:.0f} s without input")
+    return None
+
+
 def raise_app(pid: int) -> int:
-    """Brings `pid` to the front with its main window key; returns the pid that was frontmost before, to give back."""
+    """Brings `pid` to the front with its main window key; returns the pid that was frontmost before, to give back.
+    The ONE way a row brings a process forward, and closed by default: raises kit.MayNotComeForward, having done
+    nothing, unless `forward_refusal` allows it (rowcheck refuses a rows file that runs the driver's raise itself)."""
+    refusal = forward_refusal()
+    if refusal:
+        raise kit.MayNotComeForward(refusal)
     before = int_frontmost()
     kit.run([str(kit.AXDRIVE), "raise", str(pid)], check=False)
     return before
@@ -178,75 +197,33 @@ def idle_seconds() -> float:
 
 
 class NioPeer:
-    """One matrix-nio user on a device of its own, hosted by Tests/Peers/nio/peer_host.py: it encrypts and decrypts
+    """One matrix-nio user on a device of its own (`nio_peers`, the rows' one other client): it encrypts and decrypts
     with its own Olm and Megolm (vodozemac's predecessors, written by others), so an encrypted room's messages reach
     the app only as ciphertext."""
 
     def __init__(self, t: kit.Row, user, name: str = "nio"):
-        python = kit.TOOLS / "venv" / "bin" / "python3"
-        host = kit.REPO / "Tests" / "Peers" / "nio" / "peer_host.py"
-        self.log = open(t.folder / f"{name}-peer.log", "w")
-        self.process = subprocess.Popen([str(python), str(host)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                        stderr=self.log, text=True, cwd=str(host.parent))
-        self.answers: "queue.Queue[dict]" = queue.Queue()
-        self.events: List[dict] = []
-        self.next_id = 0
+        import nio_peers  # the rows' peer module; imported here, as notify is loaded before the rows
         self.user = user
-        threading.Thread(target=self._read, daemon=True).start()
-        t.cleanups.append(self.close)
-        self.call("open_peer", {})
-        self.call("login", {"homeserver": user.base, "user_id": user.user_id, "password": user.password,
-                            "device_name": "nio peer"})
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if "event" in message:
-                self.events.append(message)
-            else:
-                self.answers.put(message)
+        self.host = nio_peers.NioHost(t, extensions=(), name=f"{name}-peer")
+        self.device = self.host.open(user)
 
     def call(self, command: str, args: Dict[str, Any], timeout: float = 60) -> Dict[str, Any]:
-        self.next_id += 1
-        ident = self.next_id
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps({"id": ident, "peer": "p", "cmd": command, "args": args}) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        while True:
-            try:
-                answer = self.answers.get(timeout=max(0.1, deadline - time.monotonic()))
-            except queue.Empty:
-                raise kit.Fail(f"the nio peer did not answer {command} within {timeout:g} s") from None
-            if answer.get("id") != ident:
-                continue
-            if not answer.get("ok"):
-                raise kit.Fail(f"the nio peer refused {command}: {answer.get('error')}")
-            return answer.get("result", {})
+        return self.device.call(command, timeout, **args)
 
     def create_room(self, name: str, invite: List[str], encrypted: bool = True, direct: bool = False) -> str:
         return self.call("create_room", {"name": name, "invite": invite, "encrypted": encrypted, "is_direct": direct})["room_id"]
 
     def sync(self) -> None:
-        self.call("sync_once", {})
+        self.device.sync()
 
     def send_text(self, room: str, body: str) -> str:
         self.sync()
         return self.call("send_text", {"room": room, "body": body})["event_id"]
 
     def close(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(10)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
-        self.log.close()
+        self.host.stop()
+
+
 
 
 class CuttableLink:

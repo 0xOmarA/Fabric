@@ -7,7 +7,10 @@ internal import os
 /// Only jobs whose `DrainPolicy` admits the drain's role run (`appOnly` jobs never run in the agent, so it stays
 /// light, backbone 10.3). After every committed chunk the drain starts again from the most urgent job, so a
 /// job with work never waits behind a less urgent one. A chunk whose work fails is retried under the
-/// `maintenance` profile's backoff (backbone 4.6); a fenced writer ends the drain.
+/// `maintenance` profile's backoff (backbone 4.6), up to an hour; a recovery the runtime requests (`recoveries`: the
+/// network path returned or changed, the Mac woke) ends every job's backoff at the next drain, at most once a minute
+/// (`RecoveryResets`), so each job is tried once at once and a failure after that waits the first step again. A fenced
+/// writer ends the drain.
 ///
 /// The run loop's waits (its wakeups, a backoff) are tracked waits of `time`'s activity and its children are tracked
 /// tasks (backbone 3.7), so a test on a manual clock advances exactly a backoff to see the retried chunk.
@@ -35,12 +38,22 @@ package actor JobDrain {
     private let context: WriteContextSource
     /// Jobs waiting out a backoff after a failed chunk.
     private var backoffs: [JobName: JobBackoff] = [:]
+    /// The runtime's recovery requests; the caller wakes the drain after each.
+    private let recoveries: RecoveryRequests
+    /// How many of them the drain has taken.
+    private var recoveriesSeen: Int
+    /// The recoveries that ended the backoffs, at most one a minute.
+    private var resets = RecoveryResets()
 
-    /// A drain for one owned account.
+    /// A drain for one owned account, whose backoffs end at the recoveries of `recoveries` (none unless the owner passes
+    /// its own).
     package init(
         writer: FencedWriter, readers: ReaderPool, jobs: DeferredJobRegistry, role: DrainRole,
-        time: TimeSource, jitter: JitterSource = .random, context: WriteContextSource = .withoutAttention
+        time: TimeSource, jitter: JitterSource = .random, context: WriteContextSource = .withoutAttention,
+        recoveries: RecoveryRequests = RecoveryRequests()
     ) {
+        self.recoveries = recoveries
+        recoveriesSeen = recoveries.current
         self.writer = writer
         self.readers = readers
         self.jobs = jobs
@@ -56,6 +69,7 @@ package actor JobDrain {
     /// starts no other, so a yielding owner's teardown never waits for the rest of the backlog (backbone 3.3, 9.1);
     /// the marks stay for the next owner.
     package func drainAvailable() async throws(WorkStop) -> DrainReport {
+        takeRecoveries()
         var report = DrainReport()
         var settled: Set<JobName> = []
         var staleRuns: [JobName: Int] = [:]
@@ -131,6 +145,18 @@ package actor JobDrain {
 
     /// Consecutive stale chunks after which a job waits for the next wakeup.
     private static let staleLimit = 3
+
+    /// Ends every backoff when a recovery arrived since the last drain and the drain admits it (`RecoveryResets`).
+    private func takeRecoveries() {
+        let requested = recoveries.current
+        guard requested != recoveriesSeen else {
+            return
+        }
+        recoveriesSeen = requested
+        if resets.admit(at: clock.elapsed()) {
+            backoffs.removeAll()
+        }
+    }
 
     /// Whether a job is waiting out a backoff now.
     private func isBackingOff(_ name: JobName) -> Bool {

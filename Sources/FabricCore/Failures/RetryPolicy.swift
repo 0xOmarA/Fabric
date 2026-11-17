@@ -1,3 +1,5 @@
+internal import Synchronization
+
 /// The one function that decides what follows a classified failure (backbone 4.6, B5).
 ///
 /// The intent engine, the sync engine and the coordinator's idempotent reads all call `decide`; no other
@@ -216,4 +218,57 @@ package enum RetryValueError: Error, Sendable, Equatable {
     case attemptBelowOne(Int)
     /// A jitter factor outside (0, 1].
     case jitterOutOfRange(Double)
+}
+
+/// When a loop that paces itself after failures last started its attempts again on a recovery (the network path
+/// returned or changed, the Mac woke, the person brought Fabric forward): at most once per
+/// `RetryPolicy.attemptResetInterval` (backbone 4.6, attack R1-P11). A recovery it admits ends the loop's pause and
+/// starts its count again, so the loop tries once at once and falls back to its growing pause if that fails; one it
+/// refuses changes nothing, so a burst of recoveries (a VPN flapping, a person switching windows) costs each loop at
+/// most one extra try per minute.
+///
+/// ```swift
+/// var resets = RecoveryResets()
+/// if resets.admit(at: clock.elapsed()) { attempt = .first }
+/// ```
+package struct RecoveryResets: Sendable, Equatable {
+    /// The reading of the loop's continuous clock at the last admitted recovery.
+    private var last: Duration?
+
+    /// No recovery admitted yet.
+    package init() {}
+
+    /// Whether a recovery at `now`, a reading of the loop's continuous clock, starts the attempts again; records it when
+    /// it does.
+    package mutating func admit(at now: Duration) -> Bool {
+        if let last, now - last < RetryPolicy.attemptResetInterval {
+            return false
+        }
+        last = now
+        return true
+    }
+}
+
+/// The runtime's requests that loops pacing themselves after failures try again now, counted, so a loop reads how many
+/// arrived since it last looked (`current`) whatever it was doing when they came, and a recovery is never lost between
+/// two reads. Each loop decides through its own `RecoveryResets` whether one starts its attempts again.
+package final class RecoveryRequests: Sendable {
+    /// The requests so far.
+    private let count = Mutex(0)
+    /// Notified at every request, so a loop's wait for one is a tracked wait.
+    package let requested = WakeSignal()
+
+    /// No request yet.
+    package init() {}
+
+    /// Records one request and wakes the loops waiting for one.
+    package func request() {
+        count.withLock { $0 += 1 }
+        requested.notify()
+    }
+
+    /// The requests so far.
+    package var current: Int {
+        count.withLock { $0 }
+    }
 }

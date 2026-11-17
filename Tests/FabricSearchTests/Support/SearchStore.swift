@@ -220,12 +220,40 @@ struct SearchStore {
         }
     }
 
+    /// Replaces `room`'s main sequence with `items`, oldest first, each at its own order key; the events must be stored
+    /// already. Gap IDs are the room's integer times 1,000 plus the item's place, so rooms never share one.
+    func setMain(_ items: [MainItem], of room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            try txn.execute(TimelineWrite.clearItems, roomNid, effect: .changes([.timeline: [.room(room)]]))
+            try txn.execute(TimelineWrite.mainSequence, roomNid, effect: .changes([.timeline: [.room(room)]]))
+            for (place, item) in items.enumerated() {
+                let key: [UInt8] = [UInt8(truncatingIfNeeded: place >> 8), UInt8(truncatingIfNeeded: place), 0x80]
+                switch item {
+                case .event(let event):
+                    guard case .interned(let reference) = try txn.lookup(event.id) else {
+                        throw .constraint(ConstraintName(kind: .storeInvariant, detail: "setMain: store the event first"))
+                    }
+                    try txn.execute(MainItemWrite.event, Parameters(roomNid, key, reference.nid.value), effect: .changes([.timeline: [.room(room)]]))
+                case .gap:
+                    let gap = roomNid.value * 1_000 + Int64(place)
+                    try txn.execute(MainGapWrite.insert, Parameters(gap, roomNid), effect: .changes([.timeline: [.room(room)]]))
+                    try txn.execute(MainItemWrite.gapItem, Parameters(roomNid, key, gap), effect: .changes([.timeline: [.room(room)]]))
+                case .roomStart:
+                    try txn.execute(MainItemWrite.boundary, Parameters(roomNid, key, Int64(1)), effect: .changes([.timeline: [.room(room)]]))
+                case .visibilityLimit:
+                    try txn.execute(MainItemWrite.boundary, Parameters(roomNid, key, Int64(2)), effect: .changes([.timeline: [.room(room)]]))
+                }
+            }
+        }
+    }
+
     /// Records the account's membership and the room's members, as the state writer does.
     func setRoom(
-        _ room: RoomId, own: OwnMembership, name: String? = nil, topic: String? = nil, members: [TestMember] = []
+        _ room: RoomId, own: OwnMembership, name: String? = nil, alias: String? = nil, topic: String? = nil, members: [TestMember] = []
     ) async throws {
         try await write { txn throws(StoreFailure) in
-            try Self.record(room, own: own, name: name, topic: topic, members: members, in: &txn)
+            try Self.record(room, own: own, name: name, alias: alias, topic: topic, members: members, in: &txn)
         }
     }
 
@@ -233,20 +261,23 @@ struct SearchStore {
     func setRooms(named rooms: [(room: RoomId, name: String)]) async throws {
         try await write { txn throws(StoreFailure) in
             for entry in rooms {
-                try Self.record(entry.room, own: .joined, name: entry.name, topic: nil, members: [], in: &txn)
+                try Self.record(entry.room, own: .joined, name: entry.name, alias: nil, topic: nil, members: [], in: &txn)
             }
         }
     }
 
     /// The writes of `setRoom`.
     private static func record(
-        _ room: RoomId, own: OwnMembership, name: String?, topic: String?, members: [TestMember], in txn: inout WriteTransaction
+        _ room: RoomId, own: OwnMembership, name: String?, alias: String?, topic: String?, members: [TestMember], in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let roomNid = try txn.intern(room)
         try txn.execute(RoomMetaWrite.meta, Parameters(roomNid, own.rawValue), effect: .changes([.membership: [.room(room)]]))
         var stateEvents: [(type: String, key: String, content: JSONValue)] = []
         if let name {
             stateEvents.append(("m.room.name", "", ["name": .string(name)]))
+        }
+        if let alias {
+            stateEvents.append(("m.room.canonical_alias", "", ["alias": .string(alias)]))
         }
         if let topic {
             stateEvents.append(("m.room.topic", "", ["topic": .string(topic)]))
@@ -372,6 +403,18 @@ struct SearchStore {
 /// The first item of a room's main sequence.
 enum TopItem: Sendable {
     /// A gap: older history may exist.
+    case gap
+    /// The room-start boundary.
+    case roomStart
+    /// The visibility-limit boundary.
+    case visibilityLimit
+}
+
+/// One item of a room's main sequence, for `SearchStore.setMain`.
+enum MainItem: Sendable {
+    /// A stored event.
+    case event(TestEvent)
+    /// A gap.
     case gap
     /// The room-start boundary.
     case roomStart

@@ -114,6 +114,8 @@ package final class MainWindowController: NSWindowController {
     package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
     var searchNamings = 0
+    /// Each account's recent searches for the new suggestions panel, in memory until their store step (O6, V4).
+    var panelRecentSearches: [AccountKey: InMemoryRecentSearches] = [:]
     /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
     private var fullScreenObservation: NotificationObservation?
     /// Follows every menu's tracking, so each menu the window opens is registered with the scope of the accounts it may
@@ -192,6 +194,9 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var quitSheet: QuitSheetModel?
     /// The quit alert while it asks (DESIGN.md 3.30.4).
     package internal(set) var quitAlert: QuitAlert?
+    /// The drafts of every composer of the window, held in memory until the file has them, made over the first store the
+    /// window's sessions are given (`DraftKeeper`).
+    package internal(set) var draftKeeper: DraftKeeper?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The window or sheet the verification sheet is on, while one shows.
@@ -260,6 +265,11 @@ package final class MainWindowController: NSWindowController {
     /// Told when the window is about to show an account's session: the composition no longer waits for the accounts to
     /// read. Opening a session, or refusing one, changes nothing.
     package var accountShown: (AccountKey) -> Void = { _ in }
+    /// Opens the text of a link to a message, a conversation or a person that came in through the window (File › Open
+    /// Link…, the search field's "Go to message"): the composition hands it to the activation queue's `open(urls:)`,
+    /// the call `application(_:open:)` makes for a `matrix:` URI from another app, so it lands the same way. Nothing by
+    /// default (tests that do not open links).
+    package var openLink: (String) async -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
@@ -268,10 +278,14 @@ package final class MainWindowController: NSWindowController {
     private var appearanceObservation: NSKeyValueObservation?
     /// The Quick Look windows search opened over a series of files, kept until the user closes them.
     var quickLooks: [QuickLookSeriesWindowController] = []
+    /// What the window gives the media viewer showing now (DESIGN.md C71), kept while it shows.
+    var mediaViewerSource: WindowMediaViewerSource?
     /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
     let tasks: ModelTasks
+    /// The secrets the window put on its pasteboard, each taken off after its time or when Fabric quits.
+    package let secretCopies = SecretCopies()
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
@@ -288,6 +302,8 @@ package final class MainWindowController: NSWindowController {
         host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// The names the timeline's pills show (`TimelineMentionNames`), taught by the conversations and the room list shown.
+    let mentionNames = TimelineMentionNames()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
     /// being handled: nil reads that event (the app); a test gives the point its click would have.
     package var personClick: (@MainActor () -> CGPoint?)?
@@ -347,7 +363,7 @@ package final class MainWindowController: NSWindowController {
         let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
-            heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
+            heights: HeightCache(), prepared: PreparedTextCache(), names: mentionNames,
             style: .transcript(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
         textLayout = layout
         let actions = TimelineActionRelay()
@@ -365,7 +381,7 @@ package final class MainWindowController: NSWindowController {
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
                 today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions,
-                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
+                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census)))
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
@@ -388,7 +404,7 @@ package final class MainWindowController: NSWindowController {
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
                     reactions: reactions, options: parts.displayOptions, slot: .thread,
-                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
+                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, clock: parts.time.continuous, census: census)))
         }
         threadCard.composerSurface.choose = pane.composerSurface.choose
         conversationCard = ConversationCardController(pane: pane)
@@ -440,6 +456,7 @@ package final class MainWindowController: NSWindowController {
             self?.fillShownTags(menu)
         }
         focus.register(toolbar.searchField, as: .searchField, in: window)
+        searchField.band = toolbar.band
         searchField.attach(to: window, host: shell.field)
         shell.contentLeadingChanged = { [weak self] leading, width in
             self?.toolbar.band.contentLeading = leading
@@ -512,6 +529,9 @@ package final class MainWindowController: NSWindowController {
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
+        pane.endPoll = { [weak self] event, timeline in
+            self?.endPoll(event, in: timeline)
+        }
         pane.forward = { [weak self] event, timeline in
             self?.forwardEvent(event, in: timeline)
         }
@@ -532,6 +552,12 @@ package final class MainWindowController: NSWindowController {
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }
+        pane.retryHeldAct = { [weak self] intent, timeline in
+            self?.heldAct(intent, in: timeline, .tryAgain)
+        }
+        pane.dropHeldAct = { [weak self] intent, timeline in
+            self?.heldAct(intent, in: timeline, .drop)
+        }
         pane.discardOutgoing = { [weak self] transaction, timeline in
             self?.discardOutgoing(transaction, in: timeline)
         }
@@ -551,6 +577,12 @@ package final class MainWindowController: NSWindowController {
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
         }
+        pane.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
+        }
+        threadCard.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
+        }
         pane.threadCardTimeline = { [weak self] composer in
             guard let self, composer === self.threadCard.composer else {
                 return nil
@@ -566,6 +598,7 @@ package final class MainWindowController: NSWindowController {
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)
         }
+        pane.conversations = parts.conversations
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }
@@ -634,13 +667,15 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// The parts every account session of this window uses.
-    package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
-        SessionServices(
+    package func services(drafts store: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
+        let drafts = draftKeeper ?? DraftKeeper(store: store)
+        draftKeeper = drafts
+        return SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, screenReader: parts.screenReader, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer, attention: parts.attention)
+            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -668,6 +703,12 @@ package final class MainWindowController: NSWindowController {
             toolbar.apply(.shown)
         }
         followCallCapability(of: session)
+        session.list.heldStrip.onOpen = { [weak self, weak session] index in
+            guard let self, let session, self.session === session, session.heldConversations.indices.contains(index) else {
+                return
+            }
+            self.openHeldConversation(session.heldConversations[index], in: session)
+        }
         session.callPeerChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
@@ -713,6 +754,15 @@ package final class MainWindowController: NSWindowController {
         session.list.rowMenu = { [weak self] row in
             self?.sidebarMenu(for: row)
         }
+        session.list.rowSwipes = { [weak self] row in
+            self?.sidebarSwipes(for: row) ?? []
+        }
+        session.list.rowsMayMove = { [weak self] in
+            self?.sidebarRowsMayMove() ?? false
+        }
+        session.list.onDrop = { [weak self] drop in
+            self?.performDrop(drop)
+        }
         showRail(of: session)
         configureSearch(for: session)
         clearInspector()
@@ -748,6 +798,7 @@ package final class MainWindowController: NSWindowController {
         }
         leaving.composing.releaseAll()
         stopRecentEmoji()
+        closeViewer()
     }
 
     /// The launch's first frame is drawn (the composition says so once, as it starts the sessions' watching): the shown
@@ -930,7 +981,9 @@ package final class MainWindowController: NSWindowController {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter, time: parts.time), chooser: parts.chooser) { [weak self] sheet in
+        let sheet = ExportLogsSheet(
+            model: LogExportModel(exporter: parts.exporter, time: parts.time, poster: parts.poster, screenReader: parts.screenReader), chooser: parts.chooser
+        ) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet
@@ -982,19 +1035,30 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
-    /// default browser, a test copy's recorder, an in-process window's presentation recorder).
-    func open(_ resolution: LinkResolution) {
+    /// default browser, a test copy's recorder, an in-process window's presentation recorder). A link Fabric cannot open
+    /// says so on `sheetWindow`, the window it was pressed in (the details sheet's, else this window), never ending
+    /// without a word.
+    func open(_ resolution: LinkResolution, on sheetWindow: NSWindow? = nil) {
         switch resolution {
         case .destination(let destination):
             navigate(to: destination)
         case .external(let url):
             guard let target = URL(string: url.rawValue) else {
+                Log.ui.info("a web link the system cannot read was activated")
+                sayRefused(.unreadable, on: sheetWindow ?? window)
                 return
             }
             openExternal(target)
         case .unsupported:
             Log.ui.info("a link to something Fabric cannot open was activated")
+            sayRefused(.unreadable, on: sheetWindow ?? window)
         }
+    }
+
+    /// Says on `window` why a link opened nothing.
+    private func sayRefused(_ refusal: LinkRefusal, on window: NSWindow?) {
+        statistics.refusedLinks += 1
+        parts.prompts.inform(AppCopy.linkRefused(refusal), on: window)
     }
 }
 
@@ -1032,6 +1096,12 @@ extension MainWindowController: DestinationNavigating {
         case .chat(let account, let user):
             openChat(with: user, of: account)
         }
+    }
+
+    /// Brings the window forward and says on it why a link opened from outside Fabric opened nothing.
+    package func refuse(_ refusal: LinkRefusal) {
+        bringForward()
+        sayRefused(refusal, on: window)
     }
 
     /// Brings the main window forward for `destination` (`bringForward()`, placed first on the display the run asks
@@ -1374,8 +1444,12 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var verificationSheets = 0
     /// Account-management links opened.
     package var externalLinksOpened = 0
+    /// Questions an `action=join` link asked over its preview (DESIGN 3.15.5).
+    package var joinLinkSheets = 0
     /// Links whose text shows another address, asked about before opening.
     package var mismatchedLinksAsked = 0
+    /// Pressed links that opened nothing and said why.
+    package var refusedLinks = 0
     /// Authentication sheets shown.
     package var authenticationSheets = 0
     /// Re-authentication sheets shown.
@@ -1386,6 +1460,12 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaOpens = 0
     /// Media originals saved where the user chose (Save to File…).
     package var mediaSaved = 0
+    /// Media originals written for a sharing service that asked for them (Share).
+    package var mediaShared = 0
+    /// Media originals written where a drop of the Files tab's file promise asked.
+    package var mediaDraggedOut = 0
+    /// Questions asked before opening a received file macOS would run or whose type differs from its name's.
+    package var openQuestions = 0
     /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.
     package var quickLookSeries: [QuickLookSeries] = []
     /// The people whose profile card a click opened, in order.
@@ -1419,6 +1499,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
+    /// Drops of a sidebar row between sections whose tag edits were submitted (3.4.7).
+    package var dropsRecorded = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

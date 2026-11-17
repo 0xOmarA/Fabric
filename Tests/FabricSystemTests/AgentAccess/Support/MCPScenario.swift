@@ -412,11 +412,17 @@ final class MCPScenario: Sendable {
 
     /// Answers the step `step` on alice's account as the step sheet's Allow (`allow`) or Don't Allow does, through the
     /// app host's `answerAgentStep` line (the app's writer), and settles.
-    func answerStep(_ step: String, allow: Bool) async throws {
+    /// It answers what became of the answer, as the card says it: `recorded`, or `withdrawn`, `lapsed` or `answered` for
+    /// an ask that no longer waited.
+    @discardableResult
+    func answerStep(_ step: String, allow: Bool) async throws -> String {
+        let outcome = Mutex("")
         try await withApp { app in
-            try await Self.answer(step, allow: allow, on: world.alice.key, through: app)
+            let answered = try await Self.answer(step, allow: allow, on: world.alice.key, through: app)
+            outcome.withLock { $0 = answered }
         }
         try await rig.settle()
+        return outcome.withLock { $0 }
     }
 
     /// Answers `step` as `answerStep(_:allow:)` does, under `.app`, and returns once the app host consumed the news the
@@ -549,9 +555,11 @@ final class MCPScenario: Sendable {
         return running
     }
 
-    /// The `answerAgentStep` line.
-    private static func answer(_ step: String, allow: Bool, on account: AccountKey, through app: ProcessRigHost) async throws {
-        _ = try await app.command("answerAgentStep", ["step": .string(step), "account": .string(account.rawValue), "allow": .bool(allow)])
+    /// The `answerAgentStep` line, answering what became of the answer.
+    @discardableResult
+    private static func answer(_ step: String, allow: Bool, on account: AccountKey, through app: ProcessRigHost) async throws -> String {
+        let answer = try await app.command("answerAgentStep", ["step": .string(step), "account": .string(account.rawValue), "allow": .bool(allow)])
+        return (try? answer.decode(String.self, at: "outcome")) ?? ""
     }
 
     /// Writes this Mac's background-delivery preference into the rig's `registry.sqlite` as the app's Settings pane does.

@@ -27,11 +27,13 @@ import secrets
 import subprocess
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
+import rows_c2 as c2
+import rows_d3 as d3
 import steps
 from kit import Fail, Row, row
 
@@ -66,6 +68,7 @@ class Context:
     room_name: str = ""
     plain: str = ""
     thread_root: str = ""
+    files: List[str] = field(default_factory=list)
     seen: Dict[Tuple[str, str], str] = field(default_factory=dict)
     report: Dict[str, List[str]] = field(default_factory=dict)
     flow: List[str] = field(default_factory=list)
@@ -88,8 +91,8 @@ TRANSIENT = ("no windows", "no menu bar")
 WINDOW_BUTTONS = {"AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton", "AXIncrementPage",
                   "AXDecrementPage", "AXIncrementArrow", "AXDecrementArrow"}
 # Commands that act on "the window in front" are dropped while a test copy is not the frontmost application, which it
-# never is (the shared app until branch `suite-seams` lands); a surface reached only through one says so.
-NOT_FRONTMOST = "a test copy is never frontmost, so commands for the window in front are dropped (suite-seams)"
+# never is; a surface reached only through one says so (Edit › Find › Search).
+NOT_FRONTMOST = "a test copy is never frontmost, so commands for the window in front are dropped"
 
 
 def drive(ctx: "Context", *arguments: str, timeout: float = 30) -> subprocess.CompletedProcess:
@@ -462,12 +465,84 @@ def close_search(ctx: "Context") -> None:
                                                          "role=AXButton;exact=Back"], {"title": ctx.room_name})
 
 
+# The Files tab's grid as VoiceOver reads it: one group named "Files" listing every file of the tab (DESIGN 3.13.8).
+FILES_GRID = {"role": "AXGroup", "exact": "Files"}
+# More pictures than the tab shows at once at the window's size, so some are below the fold.
+FILES_COUNT = 40
+
+
+def files_in_grid(ctx: "Context") -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+    """The Files group and the buttons it lists, in its order."""
+    nodes = audit(ctx)
+    grid = next((n for n in nodes if matches(n, **FILES_GRID)), None)
+    if grid is None:
+        return None, []
+    return grid, [n for n in nodes if n["path"].rsplit("/", 1)[0] == grid["path"] and n["role"] == "AXButton"]
+
+
+def open_files_tab(ctx: "Context") -> None:
+    """Bob shares FILES_COUNT small pictures in the room, more than the Files tab shows at once; then the header's Files
+    tab is pressed, and the tab counts as open once its group lists every one of them."""
+    for index in range(FILES_COUNT):
+        name = f"reach-{index:02d}.png"
+        data = c2.png(8, 6)
+        mxc = c2.upload(ctx.bob, data, "image/png", name)
+        c2.send_media(ctx.bob, ctx.room, "m.image", name, mxc, {"mimetype": "image/png", "w": 8, "h": 6, "size": len(data)})
+        ctx.files.append(name)
+    press_button("Files", FILES_GRID)(ctx)
+    ctx.t.wait(f"the Files group to list the {FILES_COUNT} pictures bob shared", lambda: len(files_in_grid(ctx)[1]) >= FILES_COUNT,
+               90, 1)
+
+
+def check_files_tab(ctx: "Context") -> None:
+    """Reads the Files group from outside as VoiceOver walks it: every picture bob shared is a button named by its file,
+    newest first; one laid out below the group's visible frame is pressed, which must scroll to it and open it in
+    Fabric's own viewer inside the window (C2's `viewer_parts`; no Quick Look window). Then the viewer's Close closes it
+    and the Messages tab is chosen again."""
+    lines = ctx.report.setdefault("Files tab", [])
+    grid, items = files_in_grid(ctx)
+    named = [next((f for f in ctx.files if f in name_of(item)), None) for item in items]
+    expected = list(reversed(ctx.files))
+    if named != expected:
+        lines.append(f"the Files group does not name every picture newest first: read {named[:6]}… of {len(items)} buttons, "
+                     f"expected {expected[:6]}… of {len(expected)}")
+    below = [(item, name) for item, name in zip(items, named) if name and not visible(item, grid["frame"] if grid else None)]
+    if not below:
+        lines.append("no picture was below the fold, so reaching one off screen was not checked")
+    else:
+        item, name = below[-1]
+        pressed = answer(drive(ctx, "press", f"path={item['path']};role=AXButton"))
+        # Since image-viewer (544cb646b) a picture opens in Fabric's own viewer inside the window, as C2 checks: a group
+        # named "<file>, image viewer" holding the picture and its Close; never a Quick Look window for it.
+        try:
+            viewer = ctx.t.wait(f"Fabric's viewer showing {name}", lambda: (lambda v: v if v and v["picture"] else None)(
+                c2.viewer_parts(ctx.app, name)), 30, 0.5)
+            quick_look = [n.get("title") for n in ctx.app.tree(0) if n["role"] == "AXWindow" and n.get("title") == name]
+            if quick_look:
+                ctx.flow.append(f"FAILED: pressing {name}, below the fold of the Files tab ({pressed}), opened a Quick "
+                                f"Look window besides Fabric's viewer")
+            else:
+                ctx.flow.append(f"pressed {name}, below the fold of the Files tab ({pressed}): Fabric's viewer opened "
+                                f"inside the window, showing the picture “{c2.plain(viewer['picture'].get('description') or '')}”")
+            close = (c2.viewer_parts(ctx.app, name) or viewer)["close"]
+            if close is None:
+                ctx.flow.append(f"FAILED: Fabric's viewer of {name} offers no Close to an outside client")
+            else:
+                drive(ctx, "press", f"path={close['path']};role=AXButton")
+                ctx.t.wait(f"Fabric's viewer of {name} to close", lambda: c2.viewer_parts(ctx.app, name) is None, 20, 0.5)
+        except Fail as failure:
+            ctx.flow.append(f"FAILED: pressing {name}, below the fold of the Files tab ({pressed}), opened no viewer "
+                            f"showing it: {failure}")
+    press_button("Messages", {"role": "AXTextArea", "label": "Message"})(ctx)
+
+
 def open_settings(ctx: "Context") -> None:
     drive(ctx, "menu", "Fabric/Settings…")
 
 
-# The Settings section list: the account rows (one here), Add Account…, the hairline, then the panes (DESIGN 3.24).
-FIRST_PANE_ROW = 3
+# The Settings section list: the account rows (one here), Add Account… (the hairline drawn at its foot), then the panes
+# (DESIGN 3.24).
+FIRST_PANE_ROW = 2
 
 
 def settings_pane(name: str, outcome: Optional[Dict[str, Any]] = None,
@@ -519,16 +594,25 @@ def close_settings(ctx: "Context") -> None:
     ctx.t.wait("the Settings window to close", lambda: not shown(ctx, label="Settings sections"), 20)
 
 
+# The call window's Leave: its words read "Leave" and its tooltip "Leave Call"; its identifier names it in any language.
+CALL_WINDOW = {"role": "AXButton", "label": "hangUp"}
+
+
 def start_voice_call(ctx: "Context") -> None:
+    """Presses the header's Start Voice Call with bob as VoiceOver does; when no call window comes, the failure names
+    what the app's call log said after the press, so the cause is read, not guessed."""
     close_settings(ctx)
+    pressed = datetime.now() - timedelta(seconds=1)
     try:
-        press_until(ctx, "the call window", ["role=AXButton;label=Start Voice Call"], {"exact": "Leave Call"}, 30)
+        press_until(ctx, "the call window", ["role=AXButton;label=Start Voice Call with"], CALL_WINDOW, 30)
     except Fail as failure:
-        raise Fail(f"{failure}; {NOT_FRONTMOST}") from None
+        lines = [e.get("eventMessage", "")[:200] for e in ctx.t.log(
+            f'processID == {ctx.app.pid} AND category == "voip"', since=pressed)]
+        raise Fail(f"{failure}; the app's call log after the press: {'; '.join(lines[-6:]) or 'nothing'}") from None
 
 
 def leave_call(ctx: "Context") -> None:
-    drive(ctx, "press", "role=AXButton;exact=Leave Call")
+    drive(ctx, "press", "role=AXButton;id=hangUp")
 
 
 PANES = ["Notifications", "Appearance", "Messages & media", "Calls", "Privacy & security", "Agents", "Storage",
@@ -545,6 +629,7 @@ SURFACES: List[Surface] = [
     Surface("room details", open_details, {"exact": "About"}),
     Surface("member list", open_members, {"label": "Find members"}),
     Surface("search", search_for_message, {"label": "Search results"}, close_search),
+    Surface("Files tab", open_files_tab, FILES_GRID, check_files_tab),
     Surface("Settings", open_settings, {"label": "Settings sections"}),
     *[Surface(f"Settings: {pane}", settings_pane(pane), {"title": pane}) for pane in PANES],
     Surface("Settings: account", lambda ctx: settings_pane("alice", {"label": "Account information"}, 0)(ctx),
@@ -557,10 +642,11 @@ SURFACES: List[Surface] = [
     Surface("recovery sheet", lambda ctx: (settings_pane("Privacy & security")(ctx),
                                            press_button("Set Up Recovery…", {"text": "Set up recovery"})(ctx)),
             {"text": "Set up recovery"}, cancel_sheet),
-    # A fresh account with one device shows no Verify This Device; Conversation › Verify… is a front-window command.
-    Surface("verification sheet", press_button("Verify This Device", {"text": "Verify"}), {"text": "Verify"},
+    # Privacy & security offers Verify This Mac… only while another device of the account can verify this one: alice's
+    # phone, which holds the account's cross-signing identity (`k6`). The recovery sheet left the pane showing.
+    Surface("verification sheet", press_button("Verify This Mac…", {"text": "Verify"}), {"text": "Verify"},
             cancel_sheet),
-    Surface("call window", start_voice_call, {"exact": "Leave Call"}, leave_call),
+    Surface("call window", start_voice_call, CALL_WINDOW, leave_call),
 ]
 
 
@@ -618,7 +704,14 @@ def send_and_react(ctx: "Context") -> None:
 @row("K6", "VoiceOver reaches and operates every screen", unlocked=True)
 def k6(t: Row) -> None:
     server = t.server()
-    ctx = Context(t, t.launch(agent=False), server, server.register("alice"), server.register("bob"))
+    alice, bob = server.register("alice"), server.register("bob")
+    # Alice's phone (a matrix-nio device) publishes the account's cross-signing identity and signs itself, as the owner's
+    # account is set up, so this Mac can be verified by it: the app offers Verify this Mac on the first-run page (skipped)
+    # and Verify This Mac… in Settings, which the verification sheet's surface presses.
+    phone = d3.NioHost(t).open(alice, "alice's phone")
+    phone.call("ext_ei_verify_identity", password=alice.password)
+    t.note(f"outside the app: alice's phone {phone.device_id} published a cross-signing identity and signed itself")
+    ctx = Context(t, t.launch(agent=False), server, alice, bob)
     for surface in SURFACES:
         if surface.name == "thread":
             send_and_react(ctx)

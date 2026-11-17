@@ -37,7 +37,7 @@ package struct SettingsAgentParts {
     /// The asks waiting for the person on the signed-in accounts (AA 4.7).
     package let steps: ([RegisteredAccount]) async -> [AgentPendingStep]
     /// Allow or Don't Allow on an ask, by its step id and account: whether the answer was recorded.
-    package let answerStep: (String, AccountKey, Bool) async -> Bool
+    package let answerStep: (String, AccountKey, Bool) async -> AgentAskAnswer
     /// Remove… on a decided app, by its key, for the signed-in accounts: whether its row and grants were deleted and the
     /// agent asked to delete its request.
     package let remove: (String, [AccountKey]) async -> Bool
@@ -59,7 +59,7 @@ package struct SettingsAgentParts {
         setPushes: @escaping (String, AgentPushes) async -> Bool = { _, _ in false },
         setAsk: @escaping (String, AgentAsk, Bool) async -> Bool = { _, _, _ in false },
         steps: @escaping ([RegisteredAccount]) async -> [AgentPendingStep] = { _ in [] },
-        answerStep: @escaping (String, AccountKey, Bool) async -> Bool = { _, _, _ in false },
+        answerStep: @escaping (String, AccountKey, Bool) async -> AgentAskAnswer = { _, _, _ in .failed },
         remove: @escaping (String, [AccountKey]) async -> Bool = { _, _ in false }, forgetAll: @escaping ([AccountKey]) async -> Bool = { _ in false },
         clearActivity: @escaping ([AccountKey]) async -> Bool = { _ in false },
         activity: @escaping (AgentActivityRequest, [RegisteredAccount]) async -> AgentActivityPage? = { _, _ in nil }
@@ -122,7 +122,7 @@ package struct SettingsAgentParts {
             setPushes: { client, pushes in await approvals?.setPushes(of: client, to: pushes) ?? false },
             setAsk: { client, kind, on in await approvals?.setAsk(of: client, kind: kind, to: on) ?? false },
             steps: { accounts in await approvals?.pendingSteps(accounts: accounts) ?? [] },
-            answerStep: { step, account, allow in await approvals?.answerStep(step, account: account, allow: allow) ?? false },
+            answerStep: { step, account, allow in await approvals?.answerStep(step, account: account, allow: allow) ?? .failed },
             remove: { client, accounts in await approvals?.remove(client, accounts: accounts) ?? false },
             forgetAll: { accounts in await approvals?.forgetAll(accounts: accounts) ?? false },
             clearActivity: { accounts in await approvals?.clearActivity(accounts: accounts) ?? false },

@@ -54,7 +54,7 @@ struct HealthRenders {
 
             process.restrictions.apply(.restricted(key, .suspended, reason: UserText(Self.reason)))
             await process.environment.board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
-            await scene.advance(by: DeliveryNoticeHold.settle)
+            await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
             try await scene.settle("the suspension's card") { health.card.card?.fact == .health(.session(.restricted(.suspended))) && health.footer.lines.count == 2 }
             cards.append(health.card.card)
             lines.append(health.footer.lines.map(\.text))
@@ -127,7 +127,7 @@ struct HealthRenders {
 
             let mailto = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("Monthly active user limit exceeded"))
             await board.report(.problem(.resourceLimited(mailto, retry: .awaitingUser)), from: .requests, account: key)
-            await scene.advance(by: DeliveryNoticeHold.settle)
+            await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
             try await scene.settle("the resource limit's card") { health.card.card?.dismissible == true }
             cards.append(health.card.card)
             outputs += try await Self.renders("resource-limit", in: scene, into: folder)

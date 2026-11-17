@@ -91,11 +91,11 @@ struct SecuritySettingsSlotsTests {
             SecurityRepairOffer(CryptoConfigurationVerdict.secretEncryptedWithNonDefaultKey(.crossSigningMaster, older).repair))
 
         // Act
-        let changeKey = SecurityInputSheetView.action(of: .changeRecoveryKey, secret: "", older: "", randomKey: true, file: nil)
-        let reset = SecurityInputSheetView.action(of: .resetBackup, secret: "current words", older: "", randomKey: true, file: nil)
-        let resetUntyped = SecurityInputSheetView.action(of: .resetBackup, secret: "", older: "", randomKey: true, file: nil)
-        let withOlder = SecurityInputSheetView.action(of: reencrypt, secret: "current words", older: "older words", randomKey: true, file: nil)
-        let empty = SecurityInputSheetView.action(of: .repair(.storeHeldSecrets), secret: "", older: "", randomKey: true, file: nil)
+        let changeKey = SecurityInputSheetView.action(of: .changeRecoveryKey, secret: "", repeated: "", older: "", randomKey: true, file: nil)
+        let reset = SecurityInputSheetView.action(of: .resetBackup, secret: "current words", repeated: "", older: "", randomKey: true, file: nil)
+        let resetUntyped = SecurityInputSheetView.action(of: .resetBackup, secret: "", repeated: "", older: "", randomKey: true, file: nil)
+        let withOlder = SecurityInputSheetView.action(of: reencrypt, secret: "current words", repeated: "", older: "older words", randomKey: true, file: nil)
+        let empty = SecurityInputSheetView.action(of: .repair(.storeHeldSecrets), secret: "", repeated: "", older: "", randomKey: true, file: nil)
 
         // Assert
         #expect(changeKey == .changeRecoveryKey(.randomKey))

@@ -20,7 +20,8 @@ internal import Synchronization
 /// every answer goes through FabricNet's own response collection (`AnswerCollection`), in deliveries of at most 64 KiB,
 /// so a `/sync` body above the spill threshold spills to its account's file and the census meters of the composition
 /// the transport serves move as they move for URL loading (CR-W13-133); the head and bytes a paced answer already
-/// reported are not reported twice. `HostRig` builds each member's transport so. An upload whose body the server lets
+/// reported are not reported twice, and a body still being delivered when the exchange is cancelled stops there.
+/// `HostRig` builds each member's transport so. An upload whose body the server lets
 /// flow under the test's control (`MemoryHomeserver.flowBodies(of:)`) reports each move as body bytes sent, as URL
 /// loading reports a body leaving. Cancelling the handle withdraws a parked request, or cuts a body still flowing. A
 /// host with no server fails as a name that does not resolve.
@@ -66,6 +67,7 @@ package final class MemoryTransport: HTTPTransport {
         let collection = collection
         let url = request.url
         let streamed = StreamedParts()
+        let cut = Mutex(false)
         let held = held
         // Counted before the server sees it, so a reply on arrival (inside `receive`) never takes the count below zero.
         held.received()
@@ -88,12 +90,15 @@ package final class MemoryTransport: HTTPTransport {
                 if case .answered(let response) = reply, case .urlLoading(let loading) = collection {
                     loading.report(
                         status: response.status, headers: response.headers, body: response.body, url: url, destination: destination,
-                        to: UnstreamedRemainder(observer: observer, streamed: streamed.reading))
+                        to: UnstreamedRemainder(observer: observer, streamed: streamed.reading), cancelled: { cut.withLock { $0 } || observer.cancelling })
                     return
                 }
                 Self.report(reply, destination: destination, streamed: streamed, to: observer)
             })
-        return MemoryExchangeHandle(withdraw: { server.withdraw(ticket) })
+        return MemoryExchangeHandle(withdraw: {
+            cut.withLock { $0 = true }
+            server.withdraw(ticket)
+        })
     }
 
     /// Nothing is pooled.
@@ -272,6 +277,11 @@ private final class UnstreamedRemainder: TransportObserver {
     /// Passes the completion on.
     func transportFinished(_ completion: TransportCompletion) {
         observer.transportFinished(completion)
+    }
+
+    /// Whether the exchange's own observer is being cancelled.
+    var cancelling: Bool {
+        observer.cancelling
     }
 }
 

@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricCrypto
+internal import FabricProtocol
 package import FabricStore
 
 /// The repository of `undecryptable` (EI 1.5, 1.20): the undecryptable index, one row per encrypted event that
@@ -23,19 +24,39 @@ package enum UndecryptableStore {
             effect: .changes([.decryption: [scope]]))
     }
 
-    /// The recorded reason of `event`.
+    /// The reason `event` shows: the recorded one, or `withheld` with the code of the notice its own sender sent about its
+    /// session (`WithheldNoticeStore`'s order) while it waits for a key. The notice only names the reason: the recorded
+    /// one keeps deciding what is asked for, and a held copy that starts too late, or a message that is itself at fault,
+    /// keeps its own reason.
     package static func reason<Source: CryptoStateSource & ~Copyable>(of event: EventNid, in source: borrowing Source)
         throws(StoreFailure) -> UndecryptableLookup
     {
         guard let row = try source.query(UndecryptableByEvent.read, event).first else {
             return .confirmedAbsent
         }
-        return .found(try row.reason())
+        let recorded = try row.reason()
+        guard let code = row.notice, recorded.namedByWithheldNotice else {
+            return .found(recorded)
+        }
+        return .found(.withheld(WithheldCode(wireValue: code)))
+    }
+
+    /// Whether `session` has a row of an event another user than `user` sent.
+    static func hasRows<Source: CryptoStateSource & ~Copyable>(
+        of session: FabricCore.MegolmSessionId, fromOtherThan user: UserNid, in source: borrowing Source
+    ) throws(StoreFailure) -> Bool {
+        try !source.query(OtherSenderQuery.bySession, Parameters(session.rawValue, user)).isEmpty
     }
 
     /// Deletes the row of `event`; `effect` states what the deletion changes.
     static func delete(_ event: EventNid, effect: StatementEffect, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(UndecryptableDelete.one, event, effect: effect)
+    }
+
+    /// Makes every undecryptable event of `session` wait for its key again, whatever its reason: the session's held copy
+    /// was replaced by one whose ratchet does not meet it (EI 1.21), so what the old copy made of them says nothing.
+    static func awaitKeyAgain(_ session: FabricCore.MegolmSessionId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(AwaitAgain.bySession, session.rawValue, effect: .bookkeeping)
     }
 
     /// The events of `session` a copy starting at `heldFrom` can change, most urgent first, at most `limit`:
@@ -49,16 +70,15 @@ package enum UndecryptableStore {
             Parameters(session.rawValue, StoredReason.indexBytes(heldFrom), StoredReason.ratchetedPastIndexCode, Int64(limit)))
     }
 
-    /// The events of `session` still waiting for its key (any reason that waits), for re-classification by a
-    /// withheld notice.
+    /// The events of `sender` of `session` still waiting for its key (any reason that waits), whose rows a withheld notice
+    /// of that sender relabels.
     static func awaitingKey<Source: CryptoStateSource & ~Copyable>(
         for session: FabricCore.MegolmSessionId, sentBy sender: UserNid, in source: borrowing Source
     ) throws(StoreFailure) -> [WaitingEvent] {
         try source.query(AwaitingKeyQuery.bySessionAndSender, Parameters(session.rawValue, sender))
     }
 
-    /// Replaces the reason of `event`, keeping its session, priority and first commit (a withheld notice
-    /// re-classifies without decrypting, EI 1.20).
+    /// Replaces the reason of `event`, keeping its session, priority and first commit (EI 1.20).
     static func reclassify(_ event: EventNid, as reason: UndecryptableReason, scope: DirtyScope, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
@@ -138,17 +158,20 @@ private enum ReasonUpdate: StoreStatement {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// One row's reason columns.
+/// One row's reason columns, with the code of its sender's withheld notice about its session.
 private struct ReasonRow: SQLRowDecodable, Sendable {
     /// `reason`.
     let code: Int64
     /// `reason_detail`.
     let detail: [UInt8]?
+    /// The code of the sender's notice, if one arrived.
+    let notice: String?
 
-    /// Decodes `reason, reason_detail`.
+    /// Decodes `reason, reason_detail, notice code`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         code = try row.int64(0)
         detail = try row.optionalBlob(1)
+        notice = try row.optionalText(2)
     }
 
     /// The decoded reason.
@@ -190,11 +213,35 @@ private enum UndecryptableByEvent: StoreQuery {
     /// The reason columns.
     typealias Row = ReasonRow
 
-    /// The SQL.
-    var sql: StaticString { "SELECT reason, reason_detail FROM undecryptable WHERE event_nid = ?" }
+    /// The SQL: the notice is the one `WithheldNoticeStore` reads for the row's session and sender. Both are seeks: the event
+    /// by its row id, the notice by its primary key's first two columns, at most one row per channel
+    /// (`StatementPlanTests.undecryptableReasonReadSeeksTheEventAndItsNotice`).
+    var sql: StaticString {
+        """
+        SELECT u.reason, u.reason_detail,
+          (SELECT w.code FROM withheld_notice AS w WHERE w.session_id = u.session_id AND w.sender_nid = u.sender_nid
+           ORDER BY w.via DESC LIMIT 1)
+        FROM undecryptable AS u WHERE u.event_nid = ?
+        """
+    }
 
     /// Read for every rendered undecryptable event.
     var heat: StatementHeat { .hot }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Sets every row of one session back to waiting for its key.
+private enum AwaitAgain: StoreStatement {
+    /// By session.
+    case bySession
+
+    /// The session.
+    typealias Bindings = String
+
+    /// The SQL; 1 is `keyNotYetReceived`.
+    var sql: StaticString { "UPDATE undecryptable SET reason = 1, reason_detail = NULL WHERE session_id = ?" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
@@ -278,6 +325,23 @@ private enum CountQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM undecryptable WHERE session_id = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Whether another sender has a row of one session.
+private enum OtherSenderQuery: StoreQuery {
+    /// By session and the sender to leave out.
+    case bySession
+
+    /// The session and the sender.
+    typealias Bindings = Parameters<String, UserNid>
+    /// A one.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT 1 FROM undecryptable WHERE session_id = ?1 AND sender_nid <> ?2 LIMIT 1" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

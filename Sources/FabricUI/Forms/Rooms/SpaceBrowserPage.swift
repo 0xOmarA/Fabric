@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 internal import FabricStrings
 
 /// The space browser (DESIGN.md 3.16.3): a page titled "Conversations in Fabric Design" with the space's topic in the
@@ -24,6 +24,15 @@ package final class SpaceBrowserPageController: NSViewController {
     package let placement: DirectoryPlacement
     /// Closes the page.
     package var close: (() -> Void)?
+    /// Opens a joined child's conversation: Return on its row (3.16.6, a click on the row in 3.16.1); nil while the
+    /// window has no way to, and Return on a joined row does nothing.
+    package var openJoined: ((RoomId) -> Void)?
+    /// The group's header drawn now, a keyboard stop.
+    private(set) var groupHeaderView: GroupHeaderView?
+    /// The rows drawn, top to bottom: ↑ and ↓ move keyboard focus between the header and them (3.16.6).
+    package private(set) var roomRows: [RoomRowView] = []
+    /// The stops the page linked last, in a window of its own.
+    private var linkedStops: [NSView] = []
     /// Takes a child out of the space (3.16.5): each row's context menu offers Remove from Space while it is set, which
     /// the window does only for people whose power allows `m.space.child` in the space.
     package var remove: ((SpaceChild) -> Void)? {
@@ -153,10 +162,28 @@ package final class SpaceBrowserPageController: NSViewController {
         super.updateViewConstraints()
     }
 
-    /// Decides the rows' hover again for the laid-out rows.
+    /// Decides the rows' hover again for the laid-out rows and, in a window of its own, links the key-view loop over
+    /// the views the page now draws.
     override package func viewDidLayout() {
         super.viewDidLayout()
         hover.laidOut()
+        if placement != .page {
+            linkedStops = PageKeyViews.link(view, replacing: linkedStops)
+        }
+    }
+
+    /// ↑ or ↓ from the group header or a row: between the header and the rows, top to bottom.
+    private func step(_ step: RowStep, from view: NSView) -> Bool {
+        let stops: [NSView] = (groupHeaderView.map { [$0] } ?? []) + roomRows
+        guard let index = stops.firstIndex(where: { $0 === view }), let window = FormKit.window(of: self.view) else {
+            return false
+        }
+        let next = step == .down ? index + 1 : index - 1
+        guard stops.indices.contains(next) else {
+            return false
+        }
+        stops[next].scrollToVisible(stops[next].bounds)
+        return window.makeFirstResponder(stops[next])
     }
 
     /// The header's second row: the topic, else the space's main address, else nothing (DESIGN.md 3.16.3).
@@ -206,10 +233,15 @@ package final class SpaceBrowserPageController: NSViewController {
             return
         }
         drawn = state
+        // Taken before the old rows leave the window, which hands their focus to the window.
+        let keyFocus = RoomRowsKeyFocus(holder: roomRows, in: view)
+        defer { keyFocus.restore(on: roomRows) }
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         var views: [NSView] = []
         var hoverable: [any RoomRowsHoverable] = []
         defer { hover.show(hoverable) }
+        groupHeaderView = nil
+        roomRows = []
         let joinable = model.joinable
         if state.activity == .loading && state.children.isEmpty {
             views.append(DirectoryPageController.container(rows: (0..<6).map { _ in SkeletonRowView() }))
@@ -228,9 +260,25 @@ package final class SpaceBrowserPageController: NSViewController {
             let header = groupHeader(spaceName.isEmpty ? FormsCopy.conversationsTitle : spaceName, count: state.children.count)
             views.append(header)
             hoverable.append(header)
+            groupHeaderView = header
+            header.onStep = { [weak self, weak header] step in
+                guard let self, let header else {
+                    return false
+                }
+                return self.step(step, from: header)
+            }
             if !collapsed {
                 let roomRows = state.children.map { row($0, state: state) }
                 hoverable += roomRows
+                self.roomRows = roomRows
+                for row in roomRows {
+                    row.onStep = { [weak self, weak row] step in
+                        guard let self, let row else {
+                            return false
+                        }
+                        return self.step(step, from: row)
+                    }
+                }
                 var rows: [NSView] = roomRows
                 if state.activity == .loading {
                     rows += (0..<3).map { _ in SkeletonRowView() }
@@ -322,13 +370,20 @@ package final class SpaceBrowserPageController: NSViewController {
         let label = FormKit.label(title, font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .bodyText)
         let row = FormKit.row([chevron, label], spacing: 6)
         let button = GroupHeaderView(row: row, title: title)
-        button.onClick = { [weak self] in
+        button.isCollapsed = collapsed
+        button.onClick = { [weak self, weak button] in
             guard let self else {
                 return
             }
+            // The header is drawn anew: keyboard focus that was on it stays on the new one.
+            let window = FormKit.window(of: self.view)
+            let focused = button != nil && window?.firstResponder === button
             self.collapsed.toggle()
             self.drawn = nil
             self.draw(self.model.state)
+            if focused, let header = self.groupHeaderView {
+                window?.makeFirstResponder(header)
+            }
         }
         button.setAccessibilityLabel("\(title), \(collapsed ? "collapsed" : "expanded")")
         return button
@@ -362,6 +417,11 @@ package final class SpaceBrowserPageController: NSViewController {
             RoomRowContent(
                 id: child.id.rawValue, name: name, glyph: JoinRuleGlyph.of(child.joinRule), memberCount: child.memberCount,
                 topic: child.topic?.revealForDisplay(), joined: joined, caption: caption, trailing: trailing + lit, litWithRow: lit))
+        // Return on a joined child's row opens its conversation (3.16.6); on any other row it does nothing.
+        if joined, let open = openJoined {
+            let id = child.id
+            row.onActivate = { open(id) }
+        }
         if remove != nil {
             let menu = NSMenu()
             let item = NSMenuItem(title: L10n.spaceRemoveFromSpace(), action: #selector(removePressed(_:)), keyEquivalent: "")
@@ -430,6 +490,16 @@ package final class SpaceBrowserPageController: NSViewController {
 private final class SpaceRowButton: FormButton {
     /// The child it joins.
     var child: SpaceChild?
+
+    /// Return and Enter on the focused button press it, as Space does (3.16.6); Join All is no default button, so
+    /// Return never joins on its own.
+    override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, [.carriageReturn, .enter].contains(event.specialKey) {
+            performClick(nil)
+            return
+        }
+        super.keyDown(with: event)
+    }
 }
 
 /// A group's header (3.16.3, [C33]): the chevron and the space's name, 28 pt; a click collapses or expands the group.
@@ -444,6 +514,12 @@ final class GroupHeaderView: NSView, RoomRowsHoverable {
     let pointerHand = PointerHand()
     /// Whether the header shows its pill.
     private(set) var isHovered = false
+    /// Whether its group is collapsed: ← collapses an expanded group and → expands a collapsed one.
+    var isCollapsed = false
+    /// ↑ and ↓ on the header: the page moves keyboard focus and answers whether it did.
+    var onStep: ((RowStep) -> Bool)?
+    /// The 2 pt `focusRing` ring along the header's pill, shown while it holds keyboard focus (3.16.6).
+    let focusRing = KeyFocusRingView(radius: 6)
 
     /// A header holding `row`, the header of the group titled `title`.
     init(row: NSView, title: String) {
@@ -462,6 +538,63 @@ final class GroupHeaderView: NSView, RoomRowsHoverable {
         pointerHand.install(on: self) { [weak self] in self?.onClick != nil }
         setAccessibilityElement(true)
         setAccessibilityRole(.disclosureTriangle)
+        addSubview(focusRing)
+    }
+
+    /// The ring along the pill.
+    override func layout() {
+        super.layout()
+        focusRing.frame = bounds
+    }
+
+    /// The header is a keyboard stop (3.16.6).
+    override var acceptsFirstResponder: Bool {
+        onClick != nil
+    }
+
+    /// Keyboard focus arrived: the ring shows.
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted {
+            focusRing.isHidden = false
+        }
+        return accepted
+    }
+
+    /// Keyboard focus left: the ring goes.
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted {
+            focusRing.isHidden = true
+        }
+        return accepted
+    }
+
+    /// Space, Return and Enter collapse or expand the group, ← collapses and → expands it, ↑ and ↓ move to the rows.
+    override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            let toggles =
+                switch event.specialKey {
+                case .carriageReturn?, .enter?: true
+                case .leftArrow?: !isCollapsed
+                case .rightArrow?: isCollapsed
+                default: event.charactersIgnoringModifiers == " "
+                }
+            if toggles, let onClick {
+                onClick()
+                return
+            }
+            if event.specialKey == .upArrow, onStep?(.up) == true {
+                return
+            }
+            if event.specialKey == .downArrow, onStep?(.down) == true {
+                return
+            }
+            if [.leftArrow, .rightArrow].contains(event.specialKey) {
+                return
+            }
+        }
+        super.keyDown(with: event)
     }
 
     /// Headers are built in code only.
