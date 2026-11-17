@@ -2621,12 +2621,13 @@ package enum ParkReason: Sendable, Hashable {
     /// decode (C22 forbids writing then; DC 13.2).
     case documentNeedsAttention(SharedDocumentKey)
     /// A kind with a connectivity bound (`IntentKind.connectivityBound`: the room's sends and redactions, one hour)
-    /// waited past it, on the wall clock from the act (`intent_bound`, DC 5.1), without going out: it is held until the
+    /// waited past it from the act, on the machine's continuous clock carried across restarts (`intent_bound`, DC 5.1;
+    /// never the homeserver's clock or a wall clock that can be set), without going out: it is held until the
     /// user chooses Send Now (a reopen, which starts a new hour) or Delete (a cancel, under the transmission marker's
     /// rule). The engine gates every remote step of a bounded intent that comes out of a wait (its first look, the path
     /// returning, a retry's backoff ending), never a step that follows its own progress, and holds an intent that waits
-    /// for the path with a timer at the deadline. Kinds bounded so: room sends and redactions, membership, room
-    /// creation, room state and picture, room administration, and edits of a room's state documents (by lane key,
+    /// for the path with a timer when the rest of its bound has run. Kinds bounded so: room sends and redactions,
+    /// membership, room creation, room state and picture, room administration, and edits of a room's state documents (by lane key,
     /// `IntentKind.connectivityBound(onKey:)`); not profile edits or the profile picture yet, whose lane
     /// (`accountSecurity`) a held head would block for every later security operation with no line to show it. An
     /// intent whose hour passed while the engine knew the connection to work (it waited behind a held one, a slow
@@ -3765,7 +3766,7 @@ another run-17 package still owes names that package until its test lands (CR-W1
 | Headless role of the bundled executable | dirty memory attributed to WebRTC and UI frameworks under 3 MB; idle footprint under 25 MB | No instance of a WebRTC, AVFoundation, AVKit, QuickLookUI, SwiftUI hosting or window class and no WebRTC, media or render thread (BB-A28) | PN-P7 |
 | Agent idle wakeups | one long poll per owned account per poll period, one safety pass per 5 minutes, and per account the access-token refresh at EI 1.10's schedule (`refresh_due_at`, at most once per half token lifetime: a 5-minute OAuth token costs one refresh every 2.5 minutes, a non-expiring token none); no other timer (the projection audit and search verification are app-only; compaction and backup upload are triggered by commit counts and new sessions, never by time) | Exact counts on the manual clock: one safety pass per `ProcessRuntime.safetyInterval` (`AgentRuntimesTests.safetyPassOfAStartedEpisodeReachesTheLifecycleFeed`), the refresh decision and loop (`ProactiveRefreshDecisionTests`, `ProactiveRefreshLoopTests`), and exactly one long poll per period, the refreshes of a 5-minute token and nothing else, none from the standing-by process, with tuwunel's presence re-send as a second face (`IdleRequestsSystemTests/idleRequestsAreExactlyOneLongPollPerPeriod`, CR-W13-129) | `AgentSoakReportTests` (idle requests) |
 | App physical footprint, 1,000 rooms, 100,000 cached events, one room open, idle | under 200 MB | The idle list holds its first page of 60 rooms, the timeline one page of 100 items, the models a fixed set of tasks and subscriptions, equally for accounts of 62 and 186 rooms (`TimelineIdleHoldingTests`, CR-W13-85) | ES-B13 `app.memory` |
-| Timeline window | at most 400 materialised items, pages of 100 (DC 7.8 and ES 1.8.5 agree) | DC, ES tests (counts) | |
+| Timeline window | at most 400 materialised items, pages of 100, counted in drawn rows; at most 10,000 stored rows when stored rows draw nothing or fold into one line (DC 7.8 and ES 1.8.5 agree) | DC, ES tests (counts) | |
 | Room switch warm / cold (100,000-event room) | p95 16 ms / p95 60 ms | Warm: the rows at the first refresh with every read held and no layout work; cold: two reads (the window of at most 100 rows and the room's capabilities) and the same layout work at 120 and 1,200 messages (`TimelineWorkTests`, `LayoutWorkMeter`, CR-W13-141) | ES-B2, ES-B3 |
 | Message search first page, 1,000,000 indexed events, account-wide and scoped to one quiet room with a term common in the account | 100 ms each | Counted work at 10,000 and 100,000 documents (`firstPageStepsAreEqualAtTenAndHundredThousandDocuments`, CR-W13-51) | DC 17 (`SearchFirstPageReportTests`: `search.firstPage`, `search.roomScopedCommonTerm`) |
 | Store size per event, search excluded / search index per event | at most 3× raw bytes / about 390 B (400 MB per million events, attack X3) | none: a storage figure, not work | DC storage report |

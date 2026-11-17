@@ -64,9 +64,9 @@ package actor IntentEngine {
     var tracking: [IntentID: IntentTracking] = [:]
     /// The network path as last reported.
     var path: PathStatus
-    /// When this engine started, on its wall clock: a `drop`-bound intent made before it is never sent (`ConnectivityBound`).
-    let startedAt: ServerInstant
-    /// Since when the connection is known to work, on the wall clock (`ConnectionEvidence`): a `hold`-bound intent whose
+    /// When this engine started, on the bound's clock: a `drop`-bound intent made before it is never sent (`ConnectivityBound`).
+    let startedAt: BoundReading
+    /// Since when the connection is known to work, on the bound's clock (`ConnectionEvidence`): a `hold`-bound intent whose
     /// hour passed while it worked waited for something else and is not held.
     var connection: ConnectionEvidence
     /// The credential generation as last reported.
@@ -119,8 +119,8 @@ package actor IntentEngine {
             time: time)
         path = conditions.current().path
         credentials = conditions.current().credentials
-        /// The engine's start on the wall clock: a connection already working counts from here.
-        let started = self.wallClock.now()
+        /// The engine's start on the bound's clock: a connection already working counts from here.
+        let started = self.wallClock.reading()
         startedAt = started
         connection = path == .satisfied ? .since(started) : .down
     }

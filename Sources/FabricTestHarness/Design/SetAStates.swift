@@ -112,6 +112,7 @@ package enum SetAStates {
             "loading-values", "no-account-signed-in", "background-delivery-needs-approval", "notification-permission-denied",
             "agent-access-off", "no-apps-yet", "a-pending-agent-request", "this-mac-unverified", "recovery-key-not-saved", "server-facts-not-read-yet", "offline",
             "account-restricted",
+            "name-or-status-edited-not-saved", "removing-the-display-name",
         ]),
         StateTableKeys(section: "3.25.1", states: [
             "none-ringing-connecting-live-or-held", "a-call-in-this-conversation-rings-for-the-user-1",

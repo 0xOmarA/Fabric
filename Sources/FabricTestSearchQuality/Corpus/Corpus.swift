@@ -55,6 +55,11 @@ package struct Corpus: Sendable {
     package func conversation(_ id: ConversationID) -> Conversation {
         conversations[id.index]
     }
+
+    /// Whether `message` is in a direct conversation (the spec's `is:dm`).
+    package func isDirect(_ message: Message) -> Bool {
+        conversation(message.conversation).kind == .direct
+    }
 }
 
 /// A person, by position in `Corpus.people`.
@@ -147,7 +152,8 @@ package enum MessageHistory: Sendable, Hashable {
     case deleted(previous: String)
 }
 
-/// One message.
+/// One message, with every fact a filter runs on as data (not only as words of its text): sender, conversation (whose
+/// `kind` says whether it is direct), time, thread, attachments and their kinds, links, mentions, reactions, pin.
 package struct Message: Sendable, Hashable {
     /// Its stable name.
     package let id: MessageID
@@ -161,17 +167,26 @@ package struct Message: Sendable, Hashable {
     package let text: String
     /// The thread's first message when this is a reply in a thread.
     package let threadRoot: MessageID?
-    /// The names of the files it carries.
-    package let files: [String]
+    /// How many replies its thread has, when it is a thread's first message (0 otherwise).
+    package let replyCount: Int
+    /// The files it carries.
+    package let attachments: [Attachment]
+    /// The links in its text, as written (`https://...`).
+    package let links: [String]
     /// The people it mentions with `@`.
     package let mentions: [PersonID]
+    /// Its reactions.
+    package let reactions: [Reaction]
+    /// Whether it is pinned in its conversation now.
+    package let isPinned: Bool
     /// Edits and deletion.
     package let history: MessageHistory
 
-    /// A message of these parts.
+    /// A message of these parts; its links are read from `text`.
     package init(
         id: MessageID, conversation: ConversationID, sender: PersonID, time: Int64, text: String, threadRoot: MessageID? = nil,
-        files: [String] = [], mentions: [PersonID] = [], history: MessageHistory = .original
+        replyCount: Int = 0, attachments: [Attachment] = [], mentions: [PersonID] = [], reactions: [Reaction] = [], isPinned: Bool = false,
+        history: MessageHistory = .original
     ) {
         self.id = id
         self.conversation = conversation
@@ -179,11 +194,71 @@ package struct Message: Sendable, Hashable {
         self.time = time
         self.text = text
         self.threadRoot = threadRoot
-        self.files = files
+        self.replyCount = replyCount
+        self.attachments = attachments
+        links = text.split(whereSeparator: \.isWhitespace).filter { $0.hasPrefix("https://") || $0.hasPrefix("http://") }.map(String.init)
         self.mentions = mentions
+        self.reactions = reactions
+        self.isPinned = isPinned
         self.history = history
     }
 
+    /// This message with `replyCount` replies.
+    package func withReplies(_ replyCount: Int) -> Message {
+        Message(
+            id: id, conversation: conversation, sender: sender, time: time, text: text, threadRoot: threadRoot, replyCount: replyCount,
+            attachments: attachments, mentions: mentions, reactions: reactions, isPinned: isPinned, history: history)
+    }
+
     /// Whether it carries a link.
-    package var hasLink: Bool { text.contains("https://") || text.contains("http://") }
+    package var hasLink: Bool { !links.isEmpty }
+    /// Whether it is in a thread: a reply, or a first message with replies (the spec's `is:thread`).
+    package var isInThread: Bool { threadRoot != nil || replyCount > 0 }
+}
+
+/// A file a message carries.
+package struct Attachment: Sendable, Hashable {
+    /// Its name.
+    package let name: String
+    /// What it is.
+    package let kind: AttachmentKind
+
+    /// The file `name`, its kind read from its extension.
+    package init(name: String) {
+        self.name = name
+        let ext = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
+        kind =
+            switch ext {
+            case "png", "jpg", "jpeg", "gif", "heic": .image
+            case "mp4", "mov": .video
+            case "m4a", "mp3", "wav": .audio
+            default: .document
+            }
+    }
+}
+
+/// The kinds of attachment the spec's `has:` and `type:` tell apart.
+package enum AttachmentKind: Sendable, Hashable {
+    /// A picture.
+    case image
+    /// A video.
+    case video
+    /// A recording.
+    case audio
+    /// Any other file.
+    case document
+}
+
+/// One reaction: an emoji and who reacted with it.
+package struct Reaction: Sendable, Hashable {
+    /// The emoji.
+    package let emoji: String
+    /// Who reacted.
+    package let people: [PersonID]
+
+    /// A reaction of these parts.
+    package init(emoji: String, people: [PersonID]) {
+        self.emoji = emoji
+        self.people = people
+    }
 }

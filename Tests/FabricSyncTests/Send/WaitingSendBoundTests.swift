@@ -63,9 +63,9 @@ struct WaitingSendBoundTests {
         #expect(after.isHeld)
     }
 
-    /// The app quits 30 minutes after the act and opens again 59 minutes 59 seconds after it, still offline: the act is
-    /// not held yet, and one second later it is. The hour runs from the instant the store kept at the act, not from the
-    /// relaunch.
+    /// The app quits 30 minutes after the act and opens again 59 minutes 59 seconds after it, still offline, in the same
+    /// boot: the act is not held yet, and one second later it is. The wait runs on the machine's continuous clock from the
+    /// act the store marked, through the time the app was closed, not from the relaunch.
     @Test(arguments: HeldAct.allCases)
     func aQuitAndRelaunchKeepTheHour(_ act: HeldAct) async throws {
         // Arrange
@@ -75,12 +75,12 @@ struct WaitingSendBoundTests {
         await harness.time.advance(by: .seconds(1_800))
         try await first.settle()
         await first.stop()
-        let relaunched = ManualTimeSource(macStart: MacClock.reference.advanced(by: .seconds(3_599)))
+        await harness.time.advance(by: .seconds(1_799))
 
         // Act
-        let second = try await PathRun.start(harness, time: relaunched)
+        let second = try await PathRun.start(harness)
         let afterRelaunch = try await harness.intent(submitted.intent)
-        await relaunched.advance(by: .seconds(1))
+        await harness.time.advance(by: .seconds(1))
         try await second.settle()
         let atTheHour = try await harness.intent(submitted.intent)
         await second.stop()
@@ -353,9 +353,8 @@ struct WaitingSendBoundTests {
             room: SendHarness.room, transaction: .generate(), eventType: try EventType("m.reaction"),
             content: ["m.relates_to": ["rel_type": "m.annotation", "key": "👍"]], kind: .reaction, target: .pending(message.transaction))
         let reactionIntent = try await harness.submit(reaction)
-        let relaunched = ManualTimeSource(macStart: MacClock.reference.advanced(by: .seconds(7_200)))
-        let run = try await PathRun.start(harness, time: relaunched, path: .satisfied)
         await harness.time.advance(by: .seconds(7_200))
+        let run = try await PathRun.start(harness, path: .satisfied)
 
         // Act
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: message.transaction))
@@ -410,6 +409,46 @@ struct WaitingSendBoundTests {
                 return nil
             }
             return summary.sendQueue
+        }
+    }
+
+    /// A message made offline whose path returns at 59 minutes 58 seconds of its own wait, the wall clock set a day forward
+    /// (or back) at that moment; its first send meets a transient error and its retry comes after the hour: the
+    /// connection was known to work before the message had waited its hour, so it goes and is never held, whatever the wall
+    /// clock read: the server sees two sends, the one that met the error and its retry. "Before the hour" is the
+    /// message's wait when the connection came up, never a wall instant. One that stays offline for 61 minutes is held.
+    @Test(arguments: [ConnectionCase.upAt59ClockADayOn, .upAt59ClockADayBack, .offlineTo61])
+    func theConnectionBeforeTheHourIsJudgedOnTheActsOwnWait(_ connection: ConnectionCase) async throws {
+        // Arrange
+        let harness = try await HeldAct.harness()
+        let submitted = try await HeldAct.message.submit(to: harness)
+        let run = try await PathRun.start(harness)
+        harness.server.failTransiently(1)
+
+        // Act
+        switch connection {
+        case .upAt59ClockADayOn, .upAt59ClockADayBack:
+            await harness.time.advance(by: .seconds(3_598))
+            try await run.settle()
+            harness.bound.setWall(by: connection == .upAt59ClockADayOn ? .seconds(86_400) : .seconds(-86_400))
+            try await run.online()
+            await harness.time.advance(by: .seconds(60))
+            try await run.settle()
+        case .offlineTo61:
+            await harness.time.advance(by: .seconds(3_660))
+            try await run.settle()
+        }
+        let after = try await harness.intent(submitted.intent)
+        await run.stop()
+
+        // Assert
+        switch connection {
+        case .upAt59ClockADayOn, .upAt59ClockADayBack:
+            #expect(!after.isHeld)
+            #expect(HeldAct.message.reached(harness, submitted) == 2)
+        case .offlineTo61:
+            #expect(after.isHeld)
+            #expect(HeldAct.message.reached(harness, submitted) == 0)
         }
     }
 
@@ -515,13 +554,13 @@ struct PathRun {
     /// The server whose held requests `stop()` releases.
     let server: ScriptedSendServer
 
-    /// Starts an engine on `time` (the harness's own clocks by default) with no network path, and returns once it has
-    /// nothing left to do.
+    /// Starts an engine on `time` (the harness's own clocks by default) with no network path, its bounds judged on the
+    /// harness's bound clock, and returns once it has nothing left to do.
     static func start(_ harness: SendHarness, time: ManualTimeSource? = nil, path initial: PathStatus = .unsatisfied) async throws -> PathRun {
         let path = SwitchedPath(initial)
         let engine = IntentEngine(
             writer: harness.writer, readers: harness.readers, feed: harness.feed, kinds: harness.kinds, conditions: path,
-            time: (time ?? harness.time).timeSource, jitter: .none)
+            time: (time ?? harness.time).timeSource, jitter: .none, wallClock: harness.bound.clock)
         _ = try await engine.runUntilQuiescent()
         return PathRun(engine: engine, path: path, server: harness.server)
     }
@@ -610,4 +649,17 @@ enum BoundSinceProbe: StoreQuery {
     var sql: StaticString { "SELECT since_ms FROM intent_bound WHERE intent_id = ?" }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
+}
+
+/// When the connection came back for a message waiting offline, and what the wall clock did then.
+enum ConnectionCase: String, Sendable, CustomTestStringConvertible {
+    /// The path returns at 59 minutes 58 seconds of the message's wait, the wall clock set a day forward then.
+    case upAt59ClockADayOn
+    /// The same, the wall clock set a day back.
+    case upAt59ClockADayBack
+    /// No path for 61 minutes.
+    case offlineTo61
+
+    /// The name in the test's arguments.
+    var testDescription: String { rawValue }
 }

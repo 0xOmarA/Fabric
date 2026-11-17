@@ -25,6 +25,9 @@ FabricIntegrationTests.RealKillParityChild/childRunsItsWorkloadUntilItsParentKil
 FabricInteropTests.BackupRestoreReportTests/restoreOfTenThousandSessions(creators:)	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricPlatformTests.PlatformChildProcess/childEchoesTheSignalsItReceives()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
 FabricRuntimeTests.EISchemaFixtureTests/missingEIFixturesAreGeneratedOnRequest()	a tool: writes missing fixtures only when its variable asks for it (`generateVariable`), never in a check
+FabricSearchQualityTests.LargerCorpusTests/theTruthIsTheSameAtTheLargerSize(_:)	the search yardstick's 100,000 and 1,000,000 corpora run only when `FABRIC_SEARCH_YARDSTICK_SIZES` asks (`100k` in the lead's check, `1m` on request); the 10,000 corpus runs in every check
+FabricSearchQualityTests.LargerCorpusTests/todaysFirstPageWorkDoesNotGrowWithTheCorpus(_:)	the search yardstick's 100,000 and 1,000,000 corpora run only when `FABRIC_SEARCH_YARDSTICK_SIZES` asks (`100k` in the lead's check, `1m` on request); the 10,000 corpus runs in every check
+FabricSearchQualityTests.TodaysSearchTests/writeTheBaselineReport()	a tool a builder runs by hand (`FABRIC_SEARCH_YARDSTICK_REPORT=<file>`) to write the search yardstick's report; no gating test
 FabricSearchTests.SearchFirstPageReportTests/firstPageOverAMillionDocumentsReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSyncTests.FixtureMigrationTests/missingFixturesAreGeneratedOnRequest()	a tool: writes missing fixtures only when its variable asks for it (`generateVariable`), never in a check
 FabricSyncTests.MergeSweepTool/mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus()	a tool: the merge sweep runs only when its variable asks for it (`MergeSweepTool.variable`), never in a check

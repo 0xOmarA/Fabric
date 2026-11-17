@@ -75,6 +75,27 @@ struct StaleTypingTests {
         #expect(left.isEmpty)
     }
 
+    /// A notice queued two seconds before the owner started is never sent, though the Mac's clock was set back an hour
+    /// in between, so the wall clock reads the notice as made after the start: "made before this engine started" is judged
+    /// on the notice's mark on the continuous clock, never on a wall instant.
+    @Test func aTypingNoticeFromBeforeARelaunchIsNeverSentWhenTheClockWasSetBack() async throws {
+        // Arrange
+        let harness = try await EphemeralHarness.make(room: Self.room)
+        try await harness.submitThenImport([SetTypingCommand(room: Self.room, typing: .typing)])
+        let bound = TestBoundClock(time: harness.time.timeSource)
+        await harness.time.advance(by: .seconds(2))
+        bound.setWall(by: .seconds(-3_600))
+
+        // Act
+        let engine = try await harness.startEngine(conditions: TypingPath(.satisfied), time: harness.time, wallClock: bound.clock)
+        let left = try await harness.intents()
+        await engine.stop()
+
+        // Assert
+        #expect(harness.server.typing.isEmpty)
+        #expect(left.isEmpty)
+    }
+
     /// The person typed, then stopped, offline; ten seconds later the path returns: the stop is sent, the start never.
     @Test func aLateStopIsStillSent() async throws {
         // Arrange
