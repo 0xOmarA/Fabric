@@ -108,6 +108,17 @@ extension OwnershipCoordinator {
         }
     }
 
+    /// Ends the waits of wipes that asked while an attempt was acquiring, when the attempt ended without a runtime: it
+    /// released the lock, so each wipe takes it as for an account this process does not own (B-7).
+    func endWipeWaits(of slot: AccountSlot) {
+        let waiters = slot.wipeWaiters
+        slot.wipeWaiters = []
+        slot.pendingYield = nil
+        for waiter in waiters {
+            waiter.resume(returning: .none)
+        }
+    }
+
     /// Hands a lease's end to the waiting wipe, if any.
     func deliver(_ end: AccountRunEnd, to slot: AccountSlot) {
         let waiters = slot.wipeWaiters
@@ -144,6 +155,10 @@ final class AccountSlot {
     var state = OwnershipState.observing(.lowerPriority)
     /// The runtime of the current lease.
     var runtime: AccountRuntime?
+    /// A yield asked for while the slot had no runtime yet: the acquisition was between its stage check and its runtime's
+    /// start (B-7), when there was nothing to tear down. It is applied the moment the runtime exists; each acquisition
+    /// starts without one, since its stage check under the lock already sees what an earlier yield was about.
+    var pendingYield: TeardownRequest?
     /// Woken by every change the loop may wait on.
     let changed = WakeSignal()
     /// Woken by a change of the plan or the registry, which ends the agent's wait for the app (`waitForApp`) so the

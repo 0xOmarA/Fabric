@@ -34,6 +34,8 @@ FabricSyncTests.MergeSweepTool/mergeSweepNamesFailingSeedsAndPrintsACoveringCorp
 FabricSystemTests.AgentAccessGuiReportTests/bundledAgentIdleWithAndWithoutAccessReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessGuiReportTests/bundledBridgeFootprintRoundTripAndExitReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessGuiTests/quittingTheAppKeepsAgentAccessServing()	not run yet: under the machine queue the launched copy, asked to quit through its own quit path, answers AppKit "terminate later" and never ends (2026-11-16, under investigation); row F1 checks agent access with the app quit and open
+FabricSystemTests.AgentAccessLoadReportTests/footprintUnderLoadReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
+FabricSystemTests.AgentAccessLoadReportTests/pendingWaitsReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessReportTests/connectedIdleClientsReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessReportTests/idleAgentWithAndWithoutAccessReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessReportTests/residentAgentWithoutAccountsReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check

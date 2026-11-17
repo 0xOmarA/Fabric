@@ -1,4 +1,3 @@
-package import AppKit
 package import FabricPresentation
 package import FabricUI
 
@@ -30,7 +29,7 @@ package final class WindowMediaInterest: MediaInterestSource {
     }
 
     /// Registers `media` with the shown account's source; without an account the token stands for nothing.
-    package func subscribe(_ media: MediaItem, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+    package func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
         guard let current else {
@@ -61,6 +60,14 @@ package final class WindowMediaInterest: MediaInterestSource {
         }
         interest.source.release(interest.token)
         statistics.released += 1
+    }
+
+    /// Passes the person's Try Again or Load to the source that issued `token`.
+    package func retry(_ token: MediaInterestToken) {
+        guard let interest = issued[token] else {
+            return
+        }
+        interest.source.retry(interest.token)
     }
 
     /// The interests registered and not yet released.
