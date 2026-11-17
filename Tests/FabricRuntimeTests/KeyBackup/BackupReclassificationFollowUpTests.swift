@@ -2,6 +2,7 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
