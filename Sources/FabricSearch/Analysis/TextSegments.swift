@@ -35,18 +35,28 @@ struct TextSegments {
     let units: [Unit]
     /// The number of positions used.
     let positionCount: Int32
+    /// Whether the units stopped at the position limit, leaving the rest of the text out.
+    let stoppedAtPositionLimit: Bool
 
-    /// The segments of `text`, counting each character and unit visited in `work`.
-    init(_ text: String, work: inout AnalysisWork) {
+    /// The segments of `text`, at most `positionLimit` positions, counting each character and unit visited in `work`.
+    init(_ text: String, positionLimit: Int, work: inout AnalysisWork) {
+        let limit = Int32(clamping: positionLimit)
+        var stopped = false
         let pieces = Self.pieces(of: text, work: &work)
         var units: [Unit] = []
         units.reserveCapacity(pieces.count + 4)
         var position: Int32 = 0
         var index = 0
         while index < pieces.count {
+            guard position < limit else {
+                stopped = true
+                break
+            }
             switch pieces[index] {
             case .hanOrKana(let run):
-                let characters = AnalysisFolding.folded(text[run]).map(String.init)
+                let all = AnalysisFolding.folded(text[run]).map(String.init)
+                let characters = Array(all.prefix(Int(limit - position)))
+                stopped = stopped || characters.count < all.count
                 work.count(characters.count)
                 if !characters.isEmpty {
                     units.append(.hanOrKana(position: position, characters: characters))
@@ -70,6 +80,10 @@ struct TextSegments {
                     units.append(.compound(position: position, range: start..<end))
                 }
                 for case .word(let part) in pieces[index...last] {
+                    guard position < limit else {
+                        stopped = true
+                        break
+                    }
                     units.append(.word(position: position, range: part, inCompound: isCompound))
                     position = Self.advance(position, by: 1)
                 }
@@ -78,6 +92,7 @@ struct TextSegments {
         }
         self.units = units
         self.positionCount = position
+        self.stoppedAtPositionLimit = stopped || (index < pieces.count)
     }
 
     /// A piece before compounds are found.

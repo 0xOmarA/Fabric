@@ -48,7 +48,14 @@ package struct SearchAnalyzer: SearchAnalyzing {
 
     /// The index tokens of a message's effective text, in position order.
     package func document(_ text: UserText) -> [IndexToken] {
-        document(text.searchCharacters)
+        analyzedDocument(text).tokens
+    }
+
+    /// The index tokens of a message's effective text and where `AnalysisLimits` cut it, if anywhere: the writer keeps
+    /// the cut with the record, so the search page can say that a message was searched only to a point.
+    package func analyzedDocument(_ text: UserText) -> AnalyzedDocument {
+        var work = AnalysisWork()
+        return analyzed(text.searchCharacters, work: &work)
     }
 
     /// What a typed query term may match; `beginning` for `term*` and the suggestions' last term.
@@ -59,18 +66,27 @@ package struct SearchAnalyzer: SearchAnalyzing {
     /// The index tokens of `text`, in position order.
     func document(_ text: String) -> [IndexToken] {
         var work = AnalysisWork()
-        return document(text, work: &work)
+        return analyzed(text, work: &work).tokens
     }
 
-    /// `document(_:)`, counting its steps in `work`.
-    func document(_ text: String, work: inout AnalysisWork) -> [IndexToken] {
-        let segments = TextSegments(text, work: &work)
+    /// `document(_:)` with its cut, counting its steps in `work`. The text is cut to `AnalysisLimits.textBytes` before
+    /// the system's splitter and tagger see it, positions stop at `positions`, tokens at `tokens`, and a token longer
+    /// than `tokenBytes` keeps its beginning; so work and memory are linear in the text's length and bounded whatever
+    /// the text holds.
+    func analyzed(_ whole: String, work: inout AnalysisWork) -> AnalyzedDocument {
+        var cut: Set<DocumentCut> = []
+        let text = AnalysisLimits.prefix(of: whole, utf8Bytes: AnalysisLimits.textBytes)
+        if text.utf8.count < whole.utf8.count {
+            cut.insert(.textTooLong)
+        }
+        let segments = TextSegments(text, positionLimit: AnalysisLimits.positions, work: &work)
+        if segments.stoppedAtPositionLimit {
+            cut.insert(.tooManyWords)
+        }
         let formsByRange = Self.formsByRange(forms.forms(in: text))
-        var tokens: [IndexToken] = []
-        tokens.reserveCapacity(Int(segments.positionCount) * 2)
-        var emitter = TokenEmitter(tokens: tokens)
+        var emitter = TokenEmitter(tokens: [])
         var cache = FoldCache()
-        for unit in segments.units {
+        for unit in segments.units where !emitter.full {
             switch unit {
             case .compound:
                 // A compound is the phrase of its words (each a word with a part mark beside it), not a token.
@@ -89,6 +105,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
                 if inCompound {
                     emitter.emit(position, .part, folded)
                 }
+                for start in folded.indices.dropFirst() where folded.distance(from: start, to: folded.endIndex) >= 3 { emitter.emit(position, .part, String(folded[start...])) }
                 for part in CamelCase.parts(of: word) {
                     emitter.emit(position, .part, cache.folded(part), unless: folded)
                 }
@@ -107,7 +124,13 @@ package struct SearchAnalyzer: SearchAnalyzing {
             }
         }
         work.count(emitter.tokens.count)
-        return Self.dense(emitter.tokens)
+        if emitter.full {
+            cut.insert(.tooManyTokens)
+        }
+        if emitter.shortened {
+            cut.insert(.tokensShortened)
+        }
+        return AnalyzedDocument(tokens: Self.dense(emitter.tokens), cut: cut)
     }
 
     /// `tokens` with their positions renumbered 0, 1, 2… in order, so a position whose word folded to nothing (a lone
@@ -129,9 +152,10 @@ package struct SearchAnalyzer: SearchAnalyzing {
     /// (M15 for `term*`, M16 for the last term while typing); one or two letters never match a beginning (M17). A term of
     /// one word is its alternatives; a compound, several words, or Chinese or Japanese of three characters or more is
     /// the phrase of its parts (M9, M20); two Chinese or Japanese characters are their pair.
-    func term(_ typed: String, beginning: Bool) -> AnalyzedTerm {
+    func term(_ wholeTyped: String, beginning: Bool) -> AnalyzedTerm {
         var work = AnalysisWork()
-        let segments = TextSegments(typed, work: &work)
+        let typed = AnalysisLimits.prefix(of: wholeTyped, utf8Bytes: AnalysisLimits.textBytes)
+        let segments = TextSegments(typed, positionLimit: AnalysisLimits.positions, work: &work)
         let formsByRange = Self.formsByRange(forms.forms(in: typed))
         var elements: [[TermAlternative]] = []
         for unit in segments.units {
@@ -158,7 +182,8 @@ package struct SearchAnalyzer: SearchAnalyzing {
 
     /// One alternative: the token to look for, whether its beginning is enough, and the grade it earns.
     private static func alternative(_ text: String, _ mark: TokenMark, _ grade: MatchGrade, beginning: Bool = false) -> TermAlternative {
-        TermAlternative(token: IndexToken(position: 0, mark: mark, text: text), beginning: beginning, grade: grade)
+        let token = AnalysisLimits.prefix(of: text, utf8Bytes: AnalysisLimits.tokenBytes)
+        return TermAlternative(token: IndexToken(position: 0, mark: mark, text: token), beginning: beginning, grade: grade)
     }
 
     /// The alternatives of one typed word (M3, M9, M11, M12, M15 to M18): as written; its accented spelling; its form
@@ -174,6 +199,12 @@ package struct SearchAnalyzer: SearchAnalyzing {
         let accented = AnalysisFolding.accented(word)
         if accented != folded, !accented.isEmpty {
             alternatives.insert(alternative(accented, .accented, .accented), at: 0)
+        } else {
+            // Typed without accents: a message word written the same way is the same word with the same accents
+            // (R4, 10), and the probe finds an accented spelling at the word's position, which caps it at 9 there,
+            // so "cafe" outranks "café" for a typed "cafe". An accent within the first two letters is not caught.
+            alternatives[0] = alternative(folded, .word, .accented)
+            alternatives.append(alternative(String(folded.prefix(2)), .accented, .folded, beginning: true))
         }
         if let form {
             let foldedForm = AnalysisFolding.folded(form[...])
@@ -263,11 +294,21 @@ private struct AlternativeKey: Hashable {
 private struct TokenEmitter {
     /// The tokens so far, in order.
     var tokens: [IndexToken]
+    /// Whether a token was cut to `AnalysisLimits.tokenBytes`.
+    private(set) var shortened = false
 
-    /// Adds a token unless its text is empty, equals `same`, or repeats the last token.
-    mutating func emit(_ position: Int32, _ mark: TokenMark, _ text: String, unless same: String? = nil) {
-        guard !text.isEmpty, text != same else {
+    /// Whether `AnalysisLimits.tokens` tokens are made; no more are added.
+    var full: Bool { tokens.count >= AnalysisLimits.tokens }
+
+    /// Adds a token unless its text is empty, equals `same`, or repeats the last token, or the limit is reached; a
+    /// token longer than `AnalysisLimits.tokenBytes` keeps its beginning.
+    mutating func emit(_ position: Int32, _ mark: TokenMark, _ whole: String, unless same: String? = nil) {
+        guard !whole.isEmpty, whole != same, !full else {
             return
+        }
+        let text = AnalysisLimits.prefix(of: whole, utf8Bytes: AnalysisLimits.tokenBytes)
+        if text.utf8.count < whole.utf8.count {
+            shortened = true
         }
         if let last = tokens.last, last.position == position, last.mark == mark, last.text == text {
             return
@@ -318,6 +359,7 @@ enum CamelCase {
         guard word.dropFirst().contains(where: \.isUppercase) else {
             return []
         }
+        let limit = AnalysisLimits.camelParts
         let characters = Array(word.indices)
         guard characters.count > 1 else {
             return []
@@ -331,6 +373,9 @@ enum CamelCase {
                 breaks.append(characters[offset])
             } else if previous.isUppercase, current.isUppercase, let next, next.isLowercase {
                 breaks.append(characters[offset])
+            }
+            if breaks.count + 1 >= limit {
+                break
             }
         }
         guard !breaks.isEmpty else {

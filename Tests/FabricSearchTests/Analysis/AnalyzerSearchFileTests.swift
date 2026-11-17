@@ -88,8 +88,8 @@ struct AnalyzerSearchFileTests {
         #expect(refused.isEmpty, "\(refused.prefix(3).map(\.debugDescription))")
     }
 
-    /// The owner's first report end to end: `search` finds "Search results" and never "the research is done", typed
-    /// whole or while typing. Fails if the index or the plan matched inside a word.
+    /// The owner's first report end to end: `search` finds "Search results" (as written, 10) and never "the research is
+    /// done", typed whole or while typing. Fails if the index or the plan matched inside a word.
     @Test func searchNeverFindsResearchInTheSearchFile() throws {
         // Arrange
         let file = try Self.searchFile()
@@ -99,11 +99,11 @@ struct AnalyzerSearchFileTests {
         let typing = try Self.found("search", beginning: true, in: file)
 
         // Assert
-        #expect(whole == [2: .folded])
-        #expect(typing == [2: .folded])
+        #expect(whole == [2: .accented])
+        #expect(typing == [2: .accented])
     }
 
-    /// M9, M11 end to end: `snake` finds the standalone word at 9 and the compound's part at 8; `snake_case` typed whole
+    /// M9, M11 end to end: `snake` finds the standalone word as written at 10 and the compound's part at 8; `snake_case` typed whole
     /// finds the compound at 9 as the phrase of its words. Fails if the part mark did not cap the grade or the compound
     /// were not the phrase of its words.
     @Test func compoundPartsAndWholeCompoundsInTheSearchFile() throws {
@@ -115,11 +115,11 @@ struct AnalyzerSearchFileTests {
         let compound = try Self.found("snake_case", in: file)
 
         // Assert
-        #expect(part == [3: .part, 4: .folded])
+        #expect(part == [3: .part, 4: .accented])
         #expect(compound == [3: .folded])
     }
 
-    /// M12 and the either-side rule end to end: `deploy` finds itself at 9 and "deploying" at 7; `Haus` finds "Häuser"
+    /// M12 and the either-side rule end to end: `deploy` finds itself as written at 10 and "deploying" at 7; `Haus` finds "Häuser"
     /// through the message word's form although the forms read `Haus` alone as "Hau". Fails if forms sat at a position
     /// of their own or were compared form against form only.
     @Test func formsMatchEitherSideInTheSearchFile() throws {
@@ -131,7 +131,7 @@ struct AnalyzerSearchFileTests {
         let house = try Self.found("Haus", in: file)
 
         // Assert
-        #expect(deploy == [8: .folded, 9: .form])
+        #expect(deploy == [8: .accented, 9: .form])
         #expect(house == [5: .form])
     }
 

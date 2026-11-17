@@ -43,7 +43,7 @@ struct AnalyzerTermTests {
             Case("search", in: "the research is done", nil), Case("search", in: "the research is done", beginning: true, nil),
             Case("search", in: "researcher notes", nil), Case("search", in: "researcher notes", beginning: true, nil),
             Case("search", in: "searchlight", nil), Case("search", in: "searchlight", beginning: true, .beginning),
-            Case("search", in: "Search results", .folded), Case("search", in: "we search, daily", .folded),
+            Case("search", in: "Search results", .accented), Case("search", in: "we search, daily", .accented),
         ]
 
         // Act
@@ -59,7 +59,7 @@ struct AnalyzerTermTests {
         // Arrange
         let letters = ["s", "a", "x", "5"]
         let cases = [
-            Case("s", in: "searching sessions", beginning: true, nil), Case("a", in: "a plan", .folded),
+            Case("s", in: "searching sessions", beginning: true, nil), Case("a", in: "a plan", .accented),
             Case("x", in: "an x-ray", .part),
         ]
 
@@ -99,7 +99,7 @@ struct AnalyzerTermTests {
         let cases = [
             Case("snake", in: "use snake_case", .part), Case("user", in: "call getUserName", .part),
             Case("1234", in: "PR-1234", .part), Case("acme", in: "https://github.com/acme/api/pull/1234", .part),
-            Case("snake", in: "a snake", .folded),
+            Case("snake", in: "a snake", .accented),
         ]
 
         // Act
@@ -142,17 +142,19 @@ struct AnalyzerTermTests {
         #expect(wrong == [])
     }
 
-    /// A word the forms do not know is matched as written, and only so. Fails if it gets an invented form.
+    /// A word the forms do not know is matched as written, and only so (besides the accent probe of its first two
+    /// letters). Fails if it gets an invented form.
     @Test func unknownWordIsMatchedAsWritten() {
         // Arrange
         let typed = "flurbing"
 
         // Act
         let term = analyzer.term(typed, beginning: false)
-        let wrong = mismatches([Case(typed, in: "we were flurbing", .folded)])
+        let wrong = mismatches([Case(typed, in: "we were flurbing", .accented)])
 
         // Assert
-        #expect(term.alternatives.map(\.token.text).allSatisfy { $0 == "flurbing" })
+        let asWritten = term.alternatives.filter { !($0.token.mark == .accented && $0.beginning) }
+        #expect(asWritten.map(\.token.text).allSatisfy { $0 == "flurbing" })
         #expect(wrong == [])
     }
 
@@ -173,13 +175,14 @@ struct AnalyzerTermTests {
         #expect(wrong == [])
     }
 
-    /// M18, R4: a term with accents finds the accented spelling with the best grade and the unaccented one folded; a
-    /// term without accents finds both folded. Fails if accents decide a match.
+    /// M18, R4: a term finds the spelling it was typed in with the best grade and the other spelling folded, both ways:
+    /// `café` finds "café" at 10 and "cafe" at 9; `cafe` finds "cafe" at 10 and "café" at 9 (the accent probe). Fails if
+    /// accents decide a match, or the spelling as typed cannot outrank the other.
     @Test func m18AccentsNeverDecideButRank() {
         // Arrange
         let cases = [
             Case("café", in: "un café", .accented), Case("café", in: "a cafe", .folded), Case("cafe", in: "un café", .folded),
-            Case("strasse", in: "Straße", .folded),
+            Case("cafe", in: "a cafe", .accented), Case("strasse", in: "Straße", .accented),
         ]
 
         // Act
@@ -193,7 +196,7 @@ struct AnalyzerTermTests {
     /// M19: case never decides.
     @Test func m19CaseNeverDecides() {
         // Arrange
-        let cases = [Case("SEARCH", in: "search", .folded), Case("search", in: "SEARCH", .folded)]
+        let cases = [Case("SEARCH", in: "search", .accented), Case("search", in: "SEARCH", .accented)]
 
         // Act
         let wrong = mismatches(cases)
@@ -206,8 +209,8 @@ struct AnalyzerTermTests {
     @Test func m3NumbersMatchWithAndWithoutSeparators() {
         // Arrange
         let cases = [
-            Case("1000", in: "costs 1,000", .folded), Case("1,000", in: "costs 1,000", .folded), Case("1,000", in: "costs 1000", .folded),
-            Case("3.14", in: "pi is 3.14", .folded), Case("314", in: "pi is 3.14", nil),
+            Case("1000", in: "costs 1,000", .folded), Case("1,000", in: "costs 1,000", .accented), Case("1,000", in: "costs 1000", .folded),
+            Case("3.14", in: "pi is 3.14", .accented), Case("314", in: "pi is 3.14", nil),
         ]
 
         // Act
@@ -232,10 +235,10 @@ struct AnalyzerTermTests {
         #expect(wrong == [])
     }
 
-    /// M6: an emoji finds the same emoji with any skin tone.
+    /// M6: an emoji finds the same emoji with any skin tone (a skin tone is not an accent: both grade as written).
     @Test func m6EmojiMatchesAnySkinTone() {
         // Arrange
-        let cases = [Case("👍", in: "👍🏽", .folded), Case("👍🏿", in: "👍", .folded)]
+        let cases = [Case("👍", in: "👍🏽", .accented), Case("👍🏿", in: "👍", .accented)]
 
         // Act
         let wrong = mismatches(cases)
@@ -263,7 +266,7 @@ struct AnalyzerTermTests {
     /// M21: a Latin word typed alone finds it between Japanese characters.
     @Test func m21LatinFoundInsideJapanese() {
         // Arrange
-        let cases = [Case("Slack", in: "Slackで検索", .folded)]
+        let cases = [Case("Slack", in: "Slackで検索", .accented)]
 
         // Act
         let wrong = mismatches(cases)
@@ -276,7 +279,7 @@ struct AnalyzerTermTests {
     @Test func m22KoreanMatchesAWordsBeginning() {
         // Arrange
         let cases = [
-            Case("학교", in: "학교에서 공부해요", .part), Case("학교", in: "대학교", nil), Case("학교에서", in: "학교에서 공부해요", .folded),
+            Case("학교", in: "학교에서 공부해요", .part), Case("학교", in: "대학교", nil), Case("학교에서", in: "학교에서 공부해요", .accented),
         ]
 
         // Act

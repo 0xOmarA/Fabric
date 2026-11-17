@@ -93,37 +93,85 @@ struct AnalyzerPropertyTests {
         #expect(failures.isEmpty, "\(failures.prefix(5))")
     }
 
-    /// The work of one megabyte stays within a bound linear in its length, for the shapes that could blow up: one huge
-    /// word, a megabyte of joined parts, of camelCase, of Korean, of Chinese, of emoji and of ordinary words. Counted
-    /// in the analyser's own steps (characters and units visited, tokens made), never by a clock. The word forms are an
-    /// empty table here: the forms' own pass is the system's, and this test bounds the analyser's. Fails on any
-    /// quadratic step.
-    @Test func aMegabyteFinishesWithinLinearWork() {
+    /// Hostile text, a megabyte of each shape that could make analysis run away: one character, combining marks on one
+    /// letter, zero-width joiners between emoji, one very long word, alternating scripts, emoji sequences, text with no
+    /// break opportunity (word joiners between letters), Thai with no spaces, camelCase, joined parts, Korean, Chinese.
+    /// For every shape: the work stays within a bound linear in the analysed length (counted in the analyser's own
+    /// steps, never by a clock), the tokens stay within `AnalysisLimits`, and the analyser says it cut the text. Fails
+    /// on any step that grows faster than the text, or on a token or token count past its limit.
+    @Test func hostileTextStaysWithinLinearWorkAndTheLimits() {
         // Arrange
         let size = 1 << 20
         let shapes: [(String, String)] = [
-            ("one word", String(repeating: "a", count: size)),
-            ("joined parts", String(repeating: "a.", count: size / 2)),
+            ("one character", String(repeating: "a", count: size)),
+            ("combining marks", "a" + String(repeating: "\u{301}", count: size / 2)),
+            ("zero-width joiners", String(repeating: "👨\u{200D}", count: size / 7)),
+            ("one long word", String((0..<size).map { "abcdefghijklmnopqrstuvwxyz".randomElementFixed($0) })),
+            ("alternating scripts", String(repeating: "aあb한c中dи", count: size / 16)),
+            ("emoji sequences", String(repeating: "👍🏽", count: size / 8)),
+            ("no break opportunity", String(repeating: "a\u{2060}", count: size / 4)),
+            ("Thai without spaces", String(repeating: "ภาษาไทยไม่มีช่องว่าง", count: size / 57)),
             ("camelCase", String(repeating: "aB", count: size / 2)),
-            ("Korean", String(repeating: "학교에서 ", count: size / 5)),
-            ("Chinese", String(repeating: "検", count: size)),
-            ("emoji", String(repeating: "👍🏽 ", count: size / 3)),
-            ("words", String(repeating: "Searching PR-1234 café ", count: size / 23)),
+            ("joined parts", String(repeating: "a.", count: size / 2)),
+            ("Korean", String(repeating: "학교에서 ", count: size / 13)),
+            ("Chinese", String(repeating: "検", count: size / 3)),
         ]
-
         let analyzer = SearchAnalyzer(forms: TableWordForms(table: [:]))
 
         // Act
         let results = shapes.map { name, text in
             var work = AnalysisWork()
-            _ = analyzer.document(text, work: &work)
-            return (name, text.count, work.steps)
+            let document = analyzer.analyzed(text, work: &work)
+            return (name, min(text.utf8.count, AnalysisLimits.textBytes), work.steps, document)
         }
 
         // Assert
-        for (name, length, steps) in results {
-            #expect(steps <= 16 * length + 1_000, "\(name): \(steps) steps for \(length) characters")
-            #expect(steps >= length / 2, "\(name): the text is visited")
+        for (name, analysedBytes, steps, document) in results {
+            #expect(steps <= 4 * analysedBytes + 1_000, "\(name): \(steps) steps for \(analysedBytes) bytes")
+            #expect(document.tokens.count <= AnalysisLimits.tokens, "\(name)")
+            #expect(document.tokens.allSatisfy { $0.text.utf8.count <= AnalysisLimits.tokenBytes }, "\(name)")
+            #expect(document.tokens.allSatisfy { $0.position < Int32(AnalysisLimits.positions) }, "\(name)")
+            #expect(document.cut.contains(.textTooLong), "\(name): \(document.cut)")
         }
+    }
+
+    /// Each limit cuts where it says and is reported: 50,000 one-letter words stop at 40,000 positions; a 300-byte word
+    /// keeps its first 256 bytes; a word of twelve camelCase parts gives eight; 50,000 words of four tokens each stop at
+    /// 120,000 tokens; an ordinary message is whole. Fails if a
+    /// limit is off by one, not applied, or not reported.
+    @Test func eachLimitCutsWhereItSaysAndIsReported() {
+        // Arrange
+        let analyzer = SearchAnalyzer(forms: TableWordForms(table: [:]))
+        let manyWords = String(repeating: "a ", count: 50_000)
+        let longWord = String(repeating: "é", count: 150)
+        let camel = "oneTwoThreeFourFiveSixSevenEightNineTenElevenTwelve"
+        let manyTokens = String(repeating: "aÉ ", count: 50_000)
+        var work = AnalysisWork()
+
+        // Act
+        let words = analyzer.analyzed(manyWords, work: &work)
+        let long = analyzer.analyzed(longWord, work: &work)
+        let parts = analyzer.analyzed(camel, work: &work)
+        let ordinary = analyzer.analyzed("Searching PR-1234 café", work: &work)
+        let tokens = analyzer.analyzed(manyTokens, work: &work)
+
+        // Assert
+        #expect(words.cut == [.tooManyWords])
+        #expect(Set(words.tokens.map(\.position)).count == AnalysisLimits.positions)
+        #expect(long.cut == [.tokensShortened])
+        #expect(long.tokens.allSatisfy { $0.text.utf8.count <= AnalysisLimits.tokenBytes })
+        #expect(long.tokens.contains { $0.mark == .accented && $0.text.utf8.count == AnalysisLimits.tokenBytes })
+        #expect(parts.tokens.filter { $0.mark == .part }.count == AnalysisLimits.camelParts)
+        #expect(ordinary.cut.isEmpty)
+        #expect(tokens.cut.contains(.tooManyTokens))
+        #expect(tokens.tokens.count == AnalysisLimits.tokens)
+    }
+}
+
+extension String {
+    /// A character of `self` picked by `index`, the same every run.
+    fileprivate func randomElementFixed(_ index: Int) -> Character {
+        let characters = Array(self)
+        return characters[Int(UInt(bitPattern: index &* 2_654_435_761) % UInt(characters.count))]
     }
 }

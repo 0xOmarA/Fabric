@@ -35,7 +35,9 @@ struct TableWordForms: WordForms {
 /// a term finds a document and with what grade. It follows the search file's match plan (`MatchPlan`, branch
 /// `search-store-v3`): any alternative matches, the best grade at a position counts, and a match of a part mark at a
 /// position caps the grade there at `.part` (M11); a `.beginning` alternative matches a token's beginning; `parts` match
-/// as a phrase at consecutive positions at grade `.folded` (M9). One difference, reported to the lead: the plan builds
+/// as a phrase at consecutive positions at grade `.folded` (M9). Two differences, reported to the lead: an `.accented`
+/// beginning alternative (the analyser's accent probe for a word typed without accents) caps the grade at its position
+/// at `.folded` and never matches by itself, a rule the plan does not have yet; and the plan builds
 /// its phrase from each part's `.word` alternative only, and this matcher takes each part's first alternative of any
 /// mark when it has no `.word` one, so a Chinese or Japanese term of three characters or more (M20) can match.
 enum TermMatch {
@@ -48,9 +50,12 @@ enum TermMatch {
     private static func single(_ alternatives: [TermAlternative], in tokens: [IndexToken]) -> MatchGrade? {
         var best: [Int32: MatchGrade] = [:]
         var partMarked: Set<Int32> = []
+        var accentCapped: Set<Int32> = []
         for alternative in alternatives {
             for token in tokens where matches(alternative, token) {
-                if alternative.token.mark == .part {
+                if alternative.token.mark == .accented, alternative.beginning {
+                    accentCapped.insert(token.position)
+                } else if alternative.token.mark == .part {
                     partMarked.insert(token.position)
                 } else {
                     best[token.position] = max(best[token.position] ?? alternative.grade, alternative.grade)
@@ -60,7 +65,8 @@ enum TermMatch {
         let positions = Set(best.keys).union(partMarked)
         return positions.map { position in
             let grade = best[position] ?? .part
-            return partMarked.contains(position) ? min(grade, .part) : grade
+            let accentCap = accentCapped.contains(position) ? min(grade, .folded) : grade
+            return partMarked.contains(position) ? min(accentCap, .part) : accentCap
         }.max()
     }
 
