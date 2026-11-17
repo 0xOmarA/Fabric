@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricProtocol
@@ -50,6 +51,65 @@ struct SeenMemberNamesTests {
         #expect(carol.picture == "mxc://example.org/carol")
     }
 
+    /// Mallory is known only from a page, under a name that looks like Alice's, a member's (a zero-width space after
+    /// it): her rows show her user ID after the name, as the room tells look-alike members apart (DESIGN C11,
+    /// hostile-input A8), and keep that name when the members arrive with her among them.
+    @Test func aLookAlikeOfAMembersNameShowsTheUserIDAndKeepsItWhenTheMembersArrive() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("alike")
+        try await fixture.join(room, state: try SummaryState.room(room, members: [TestMember("@alice:example.org", "join", name: "Alice")]))
+        try await Self.see(#"{"membership":"join","displayname":"Alice\u200b"}"#, of: "@mallory:example.org", in: room, fixture: fixture)
+
+        // Act
+        let paged = try await Self.shown("@mallory:example.org", in: room, fixture: fixture)
+        try await fixture.state(room, [try SummaryState.member(TestMember("@mallory:example.org", "join", name: "Alice\u{200B}"), in: room)])
+        let loaded = try await Self.shown("@mallory:example.org", in: room, fixture: fixture)
+
+        // Assert
+        #expect(paged.name == "Alice (@mallory:example.org)")
+        #expect(loaded.name == paged.name)
+    }
+
+    /// Pages carry each sender's member event as it stood then: Bob's newer one, from a later page, is kept when an
+    /// older page comes after it, and replaced by a still newer one; a lookup of his member event now is kept against
+    /// any page.
+    @Test func anOlderPageNeverReplacesANewerNameOrPicture() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("pages")
+        try await fixture.join(room, state: try SummaryState.room(room, members: [TestMember("@alice:example.org", "join", name: "Alice")]))
+        try await Self.page(Hoisted.robert, of: "@bob:example.org", at: 2_000, in: room, fixture: fixture)
+
+        // Act
+        try await Self.page(Hoisted.bobby, of: "@bob:example.org", at: 1_000, in: room, fixture: fixture)
+        let afterOlder = try await Self.shown("@bob:example.org", in: room, fixture: fixture)
+        try await Self.page(Hoisted.rob, of: "@bob:example.org", at: 3_000, in: room, fixture: fixture)
+        let afterNewer = try await Self.shown("@bob:example.org", in: room, fixture: fixture)
+        try await Self.see(Hoisted.carolNow, of: "@carol:example.org", in: room, fixture: fixture)
+        try await Self.page(Hoisted.carolThen, of: "@carol:example.org", at: 4_000, in: room, fixture: fixture)
+        let carol = try await Self.shown("@carol:example.org", in: room, fixture: fixture)
+
+        // Assert
+        #expect(afterOlder.name == "Robert" && afterOlder.picture == "mxc://example.org/robert")
+        #expect(afterNewer.name == "Rob" && afterNewer.picture == "mxc://example.org/rob")
+        #expect(carol.name == "Carol Now")
+    }
+
+    /// Stores `content` as `user`'s member event sent at `timestamp` (milliseconds after 1 700 000 000 000) in the
+    /// `state` of a page of `room`, through the settlement every page goes through.
+    static func page(_ content: String, of user: String, at timestamp: Int64, in room: RoomId, fixture: SummaryFixture) async throws {
+        let json = """
+            {"event_id":"$member-\(user.dropFirst())-\(timestamp)","type":"m.room.member","state_key":"\(user)","sender":"\(user)",\
+            "origin_server_ts":\(1_700_000_000_000 + timestamp),"content":\(content)}
+            """
+        let received = ReceivedEvent(event: try RoomEvents.decode(json, in: room))
+        let settlement = FetchedEventSettlement(account: SummaryFixture.me, payloads: NoStoredPayloads())
+        _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            try settlement.storeUnplaced(ReceivedRoomEvents([], room: room, wireOrder: .oldestFirst, arrival: .pagination), members: [received], in: &txn)
+        }
+    }
+
     /// Stores `content` as the member event of `user` that a page or a context answer carried (`member_profile_seen`).
     static func see(_ content: String, of user: String, in room: RoomId, fixture: SummaryFixture) async throws {
         let id = try UserId(user)
@@ -91,4 +151,18 @@ enum SeenProfileWrite: StoreStatement {
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// The member contents of the page tests.
+private enum Hoisted {
+    /// Bob as a page of last month carried him.
+    static let robert = #"{"membership":"join","displayname":"Robert","avatar_url":"mxc://example.org/robert"}"#
+    /// Bob as a page of three months ago carried him.
+    static let bobby = #"{"membership":"join","displayname":"Bobby","avatar_url":"mxc://example.org/bobby"}"#
+    /// Bob as a page of this week carried him.
+    static let rob = #"{"membership":"join","displayname":"Rob","avatar_url":"mxc://example.org/rob"}"#
+    /// Carol as a lookup of her member event now answered.
+    static let carolNow = #"{"membership":"join","displayname":"Carol Now"}"#
+    /// Carol as a page carried her.
+    static let carolThen = #"{"membership":"join","displayname":"Carol Then"}"#
 }

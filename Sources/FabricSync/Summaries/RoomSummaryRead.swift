@@ -27,9 +27,11 @@ package enum RoomSummaryRead {
     /// The disambiguated name of `user` in `room` (DC 9.3), `nil` when the projection has not named the member. A person
     /// the room's current members do not hold (members are loaded lazily: the sender of an older page, of a message
     /// reached by a link, in a large room whose list was never fetched) is named by the member event this Mac stored
-    /// for display (`member_profile_seen`, the members a page or a context answer carried, or a sender's lookup), as
-    /// the server named them there: without it such a person showed as their Matrix ID in their messages, the replies
-    /// to them and the mentions of them, while their profile card, which asks the server, showed their name.
+    /// for display (`member_profile_seen`, the newest member event a page or a context answer carried, or a sender's
+    /// lookup), as the server named them there: without it such a person showed as their Matrix ID in their messages,
+    /// the replies to them and the mentions of them, while their profile card, which asks the server, showed their
+    /// name. That name is told apart from the present members' as the room tells theirs apart (`MemberDisplay`): when a
+    /// joined or invited member's name looks like it (`DisplayNames.key`), it shows with the user ID after it.
     package static func memberName(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> MemberNameLookup
     {
@@ -39,17 +41,24 @@ package enum RoomSummaryRead {
         if let name = try snapshot.query(MemberDisplayQuery.name, Parameters(roomNid, userNid)).first {
             return .named(UserText(name))
         }
-        guard try snapshot.query(MemberRowProbe.exists, Parameters(roomNid, userNid)).isEmpty,
-            let name = try seenProfile(of: userNid, in: roomNid, snapshot: snapshot)?.name
+        guard try snapshot.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty,
+            let name = try seenProfile(of: user, nid: userNid, in: roomNid, snapshot: snapshot)?.name
         else {
             return .notNamed
         }
-        return .named(UserText(name))
+        guard let key = MemberNameKey.of(name),
+            try snapshot.query(PresentLookAlikeQuery.sharing, Parameters(roomNid, key.text, userNid)).first != nil
+        else {
+            return .named(UserText(name))
+        }
+        return .named(UserText("\(name) (\(user.rawValue))"))
     }
 
     /// The `mxc:` avatar of `user`'s member event in `room`, `nil` when the member has none or the store holds no
     /// member event for them (DC 9.3): the picture a transcript row, a replies bar and a Seen by list show for them. A
-    /// person the room's current members do not hold has the picture of the member event this Mac stored for display
+    /// person who left, was removed or was banned has the picture of their last membership in the room (their leave
+    /// usually carries none), as their rows carry their last name (`DepartedMemberName`); a person the room's current
+    /// members do not hold has the picture of the member event this Mac stored for display
     /// (`memberName(of:in:snapshot:)`).
     package static func memberAvatar(of user: UserId, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
         guard case .interned(let roomNid) = try snapshot.lookup(room), case .interned(let userNid) = try snapshot.lookup(user) else {
@@ -58,49 +67,91 @@ package enum RoomSummaryRead {
         if let text = try snapshot.query(MemberAvatarQuery.avatar, Parameters(roomNid, userNid)).first {
             return try? MxcUri(text)
         }
-        guard try snapshot.query(MemberRowProbe.exists, Parameters(roomNid, userNid)).isEmpty else {
+        guard let code = try snapshot.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).first else {
+            return try seenProfile(of: user, nid: userNid, in: roomNid, snapshot: snapshot)?.avatar
+        }
+        guard let membership = Membership(rawValue: code), membership == .leave || membership == .ban else {
             return nil
         }
-        return try seenProfile(of: userNid, in: roomNid, snapshot: snapshot)?.avatar
+        return try LastMemberProfile.read(of: user, in: roomNid, snapshot: snapshot)?.avatar
     }
 
-    /// The name and picture of the member event stored for display of `user` in `room`, when there is one.
-    private static func seenProfile(of user: UserNid, in room: RoomNid, snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> SeenMemberProfile?
+    /// The name and picture of the member event stored for display of `user` in `room`, when there is one; when it is
+    /// a leave or a ban (a page carried the person's departure), those of their last membership before it.
+    private static func seenProfile(of user: UserId, nid: UserNid, in room: RoomNid, snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> MemberProfileFacts?
     {
-        guard let content = try snapshot.query(SeenMemberProfileQuery.content, Parameters(room, user)).first,
+        guard let content = try snapshot.query(SeenMemberProfileQuery.content, Parameters(room, nid)).first,
             let root = try? JSONDocument.parse(content).root
         else {
             return nil
         }
-        let name = (try? root.member("displayname").string()).flatMap { text -> String? in
-            text.contains { !$0.isWhitespace } ? text : nil
+        if let profile = MemberProfileFacts(present: root) {
+            return profile
         }
-        let avatar = (try? root.member("avatar_url").string()).flatMap { try? MxcUri($0) }
-        return SeenMemberProfile(name: name, avatar: avatar)
+        return try LastMemberProfile.read(of: user, in: room, snapshot: snapshot)
     }
 }
 
-/// The name and picture a member event stored for display carries.
-private struct SeenMemberProfile {
-    /// Its `displayname`, when it has a visible one.
+/// The name and picture a member event's content carries.
+struct MemberProfileFacts {
+    /// Its `displayname` as drawn (`DisplayNames.visible`), when something visible is left.
     let name: String?
     /// Its `avatar_url`, when it is an `mxc:` URI.
     let avatar: MxcUri?
+
+    /// The profile of `content` when it states a membership that shows a person (`join` or `invite`); nil for a leave,
+    /// a ban, a knock or a content without a membership.
+    init?(present content: JSONView) {
+        guard let membership = try? content["membership"]?.string(), membership == "join" || membership == "invite" else {
+            return nil
+        }
+        name = (try? content["displayname"]?.string()).map(DisplayNames.visible).flatMap { text -> String? in
+            text.contains { !$0.isWhitespace } ? text : nil
+        }
+        avatar = (try? content["avatar_url"]?.string()).flatMap { try? MxcUri($0) }
+    }
 }
 
-/// Whether the room's current members hold a row of a person.
-enum MemberRowProbe: StoreQuery {
-    /// By room and user.
-    case exists
+/// The profile of a person's last membership in a room that showed them (a join or an invite): the newest of their
+/// stored member events that is one, or whose previous content (`unsigned.prev_content`, what a leave, a removal or
+/// a ban replaced) is one. A profile they changed before leaving is the one kept: a picture they removed stays removed.
+enum LastMemberProfile {
+    /// The profile of `user`'s last membership in `room`, nil when none of their newest member events
+    /// (`DepartedMemberName.searched`) shows one.
+    static func read(of user: UserId, in room: RoomNid, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberProfileFacts? {
+        for raw in try snapshot.query(MemberEventsQuery.newestFirst, Parameters(room, user.rawValue, DepartedMemberName.searched)) {
+            guard let root = (try? JSONDocument.parse(raw))?.root else {
+                continue
+            }
+            for content in [root["content"], root["unsigned"]?["prev_content"]] {
+                if let content, let profile = MemberProfileFacts(present: content) {
+                    return profile
+                }
+            }
+        }
+        return nil
+    }
+}
 
-    /// The room and the member.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// Any value.
+/// Whether a member other than one user, joined or invited now, has a display name that looks like a given one (hot:
+/// per sender of a page the members do not name), through `room_member_by_fold`.
+enum PresentLookAlikeQuery: StoreQuery {
+    /// Any one such member.
+    case sharing
+
+    /// The room, the look-alike key (`DisplayNames.key`, as `name_fold` stores it) and the user left out.
+    typealias Bindings = Parameters<RoomNid, String, UserNid>
+    /// The member.
     typealias Row = Int64
 
-    /// The SQL; `room_member`'s primary key.
-    var sql: StaticString { "SELECT 1 FROM room_member WHERE room_nid = ? AND user_nid = ?" }
+    /// The SQL; `membership` codes 1 and 2 are `join` and `invite`.
+    var sql: StaticString {
+        """
+        SELECT user_nid FROM room_member WHERE room_nid = ?1 AND name_fold = ?2 AND membership IN (1, 2) AND user_nid <> ?3
+        LIMIT 1
+        """
+    }
     /// `sync`.
     var module: SchemaModuleID { .sync }
     /// Per sender of a page the members do not name.
