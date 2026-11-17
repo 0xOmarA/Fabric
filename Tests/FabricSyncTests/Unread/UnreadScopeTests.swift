@@ -116,6 +116,26 @@ struct UnreadScopeTests {
         #expect(after.total.unread == .exact(1))
     }
 
+    /// A mention makes the user follow the thread, read or unread (R18, Slack's rule): Alice mentions the user in her
+    /// thread, the user reads it, and Alice's next reply there counts in the room's total.
+    @Test func aThreadTheUserWasMentionedInStaysFollowedOnceRead() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let root = try EventId("$root")
+        try await fixture.sync(Self.room, [.message("$root"), UnreadRuleRevisionTests.mentioningReply("$t1", root: root)], edges: try UnreadEdges.first())
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$t1"))
+
+        // Act
+        try await fixture.sync(Self.room, [.threadReply("$t2", root: root)], edges: try UnreadEdges.next(since: 1, limit: 20))
+        guard case .counted(let after) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Assert
+        #expect(after.total.unread == .exact(1))
+    }
+
     /// More than 1,000 counted events stop the count at 1,000 as a lower bound with no other cause; a further
     /// message keeps it there (DC 11.4).
     @Test func scopeOverTheCapReportsAtLeastAThousand() async throws {
