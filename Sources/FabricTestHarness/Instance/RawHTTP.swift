@@ -96,11 +96,13 @@ package struct RawJSONResponse: Sendable, Equatable {
 
 /// The HTTP client of the harness, bound to one server.
 ///
-/// Every request goes on a connection of its own, never on one an earlier request left open: tuwunel closes a
-/// kept-alive connection that carries no request for 30 seconds (hyper's header-read timeout), and a pooled connection
-/// taken at that moment is lost under the request, which the system's client does not send again when it is a `POST`
-/// (2026-11-15: about twenty registrations of one integration run failed with -1005 together). A request has a session
-/// of its own, ended once it is answered. Fabric's own networking is not this client and keeps its connections.
+/// Its requests take turns on a few kept-alive connections per server and client shape (`HarnessSessions`), each
+/// session taking new requests for 15 s, well under the 30 s after which tuwunel closes an idle connection. Until
+/// 2026-11-16 every request went on a connection of its own, against that idle close (a pooled connection taken just as
+/// tuwunel closed it lost a `POST`); but each such connection left a local port in TIME_WAIT for 30 s, and the test
+/// processes of the Mac together ran out of its 16,384 short-lived ports (EADDRNOTAVAIL, -1004 "Could not connect" and
+/// "Can't assign requested address" in two system suites). Fabric's own networking is not this client and keeps its
+/// connections.
 package struct HarnessHTTP: Sendable {
     /// The server the paths of requests are resolved against.
     package let baseURL: URL
@@ -108,26 +110,18 @@ package struct HarnessHTTP: Sendable {
     private let timeout: Duration
     /// The `User-Agent` that replaces the system's, if any.
     private let userAgent: String?
+    /// The sessions its requests go on.
+    private let sessions: HarnessSessions
 
     /// A client for `baseURL`; a request fails when nothing arrives for `timeout` (long polls and delayed answers
     /// need minutes, so the default is five). `userAgent` replaces the system's `User-Agent`, so a test can
-    /// present itself as another client to a proxy whose profiles are scoped by it (`ProfileClients`).
-    package init(baseURL: URL, timeout: Duration = .seconds(300), userAgent: String? = nil) {
+    /// present itself as another client to a proxy whose profiles are scoped by it (`ProfileClients`). Its requests go on
+    /// `sessions`, the process's own unless a test of the sessions passes its own.
+    package init(baseURL: URL, timeout: Duration = .seconds(300), userAgent: String? = nil, sessions: HarnessSessions = .shared) {
         self.baseURL = baseURL
         self.timeout = timeout
         self.userAgent = userAgent
-    }
-
-    /// A session for one request: ephemeral, so no cookies or caches leak between tests, and with a connection pool of
-    /// its own, so the request never goes on a connection another request left open.
-    private func oneRequestSession() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = timeout.fractionalSeconds
-        configuration.waitsForConnectivity = false
-        if let userAgent {
-            configuration.httpAdditionalHeaders = ["User-Agent": userAgent]
-        }
-        return URLSession(configuration: configuration)
+        self.sessions = sessions
     }
 
     /// Sends `request`, authenticated with `bearer` when given, and returns the answer whatever its status.
@@ -156,8 +150,7 @@ package struct HarnessHTTP: Sendable {
         }
         let data: Data
         let response: URLResponse
-        let session = oneRequestSession()
-        defer { session.finishTasksAndInvalidate() }
+        let session = sessions.session(for: baseURL, userAgent: userAgent, timeout: timeout)
         do {
             (data, response) = try await session.data(for: urlRequest)
         } catch {
