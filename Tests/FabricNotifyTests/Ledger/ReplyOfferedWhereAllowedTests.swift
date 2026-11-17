@@ -22,8 +22,8 @@ struct ReplyOfferedWhereAllowedTests {
         // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRooms([Self.announcements, Self.open], members: [Self.alice])
-        try await fixture.sync(Self.announcements, Self.state(messagesNeed: 50), origin: LedgerOrigins.live())
-        try await fixture.sync(Self.open, Self.state(messagesNeed: 0), origin: LedgerOrigins.live())
+        try await fixture.placeState(Self.announcements, Self.state(messagesNeed: 50))
+        try await fixture.placeState(Self.open, Self.state(messagesNeed: 0))
 
         // Act
         try await fixture.sync(Self.announcements, [.text("$a1", from: Self.alice, "maintenance tonight")], origin: LedgerOrigins.live())
