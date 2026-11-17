@@ -14,11 +14,12 @@ card's range; "about 550" is past its widest) and after the window is resized na
 changed by a real drag of the divider before it.
 
 B28. A room with 240 older messages and, newest, a two-line thread root with replies and a reaction sent by bob's
-matrix-nio device, which nobody verified, opened from another room: after real scroll-wheel events towards the end, the
-newest row's whole frame lies inside the transcript's visible frame and above the message box, and above the line about
-unverified devices when that line shows (since the choice to send keys to every device it may not show; it is read,
-never waited for). The newest row is the table's last row, whatever it reads (a message from a device nobody verified
-may show collapsed). Nobody has reproduced the fault; the row guards the fix.
+matrix-nio device, which his cross-signing identity signs (as row D1 sets it up), opened from another room: after real
+scroll-wheel events towards the end, the newest message, named by its text, lies whole inside the transcript's visible
+frame and above the message box. Then bob signs in on a second device his identity does not sign, so the strip about
+devices nobody verified shows above the message box, and the same holds with the strip: the newest message's bottom
+above the strip and the message box. The owner's report was the newest message cut off at the bottom of an encrypted
+conversation; the strip is one of the things that takes that space.
 
 C7. bob sends a picture in a plain room and matrix-nio sends one in an encrypted room; a third, in the plain room,
 whose thumbnail the server does not have (the row's proxy answers its thumbnail requests 404). From the moment each
@@ -110,11 +111,26 @@ def shown_view(app: kit.App, space_names: List[str]) -> str:
              for node in tree if node["role"] == "AXStaticText"}
     if "Direct messages" in texts:
         return "DMs"
-    if "Mentions" in texts:
+    # The Mentions pane: its header "Mentions" (a text) and its list, a table labelled "Mentions"
+    # (MentionsListViewController.swift).
+    if "Mentions" in texts or any(node["role"] in ("AXTable", "AXList", "AXOutline") and label(node) == "Mentions"
+                                  for node in tree):
         return "Mentions"
     if any(node["role"] == "AXMenuButton" for node in tree):
         return "Home"
     return "nothing recognisable"
+
+
+def window_summary(app: kit.App) -> List[str]:
+    """The window's headers, texts, tables and menu buttons by role and label, for a step that could not tell what the
+    window shows: what a person sees there, so the row's author can teach the row, or the lead can see an empty pane."""
+    seen = []
+    for node in app.tree():
+        if node["role"] in ("AXStaticText", "AXTable", "AXList", "AXOutline", "AXMenuButton", "AXHeading"):
+            words = label(node) or c2.plain(node.get("value") or "")
+            if words:
+                seen.append(f"{node['role']} “{words[:40]}”")
+    return list(dict.fromkeys(seen))[:30]
 
 
 def ax_chosen(node: Dict[str, Any]) -> Optional[bool]:
@@ -187,7 +203,8 @@ def k13(t: Row) -> None:
         try:
             t.wait(f"the window to show {expect} after a real click on {name}", lambda: shown_view(app, space_names) == expect, 10)
         except Fail:
-            problems.append(f"a real click on {name}: the window shows {shown_view(app, space_names)}, not {expect}")
+            problems.append(f"a real click on {name}: the window shows {shown_view(app, space_names)}, not {expect} "
+                            f"(what the window offers: {window_summary(app)})")
             return
         tiles = rail_tiles(app, space_names)
         by_ax = {n: ax_chosen(node) for n, node in tiles.items()}
@@ -327,17 +344,6 @@ def c6(t: Row) -> None:
 # MARK: B28
 
 
-def newest_row(app: kit.App) -> Optional[Dict[str, Any]]:
-    """The last row of the conversation's message table, whatever it reads: a message from a device nobody verified
-    may show collapsed ("Hidden: …"), and is still the newest row."""
-    table = transcript(app)
-    if table is None:
-        return None
-    rows = [n for n in app.tree() if n["path"].startswith(table["path"] + "/") and n["role"] == "AXRow"
-            and n["path"].count("/") == table["path"].count("/") + 1 and frame(n)]
-    return max(rows, key=lambda n: frame(n)[1]) if rows else None
-
-
 def transcript(app: kit.App) -> Optional[Dict[str, Any]]:
     """The conversation's message table ("Messages") and its scroll area."""
     return next((n for n in app.tree() if n["role"] in ("AXTable", "AXList", "AXOutline") and label(n) == "Messages"), None)
@@ -349,7 +355,67 @@ def scroll_area_of(app: kit.App, table: Dict[str, Any]) -> Optional[Dict[str, An
     return max(holders, key=lambda n: n["path"].count("/")) if holders else None
 
 
-@row("B28", "The end of a conversation can be reached: the newest message shows whole above the message box", unlocked=True)
+STRIP_WORDS = "haven't verified"
+
+
+def strip_node(app: kit.App) -> Optional[Dict[str, Any]]:
+    """The strip above the message box about a person's devices nobody verified, when it shows."""
+    return next((n for n in app.tree() if STRIP_WORDS in label(n) or STRIP_WORDS in (n.get("value") or "")), None)
+
+
+def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, strip_expected: bool) -> List[str]:
+    """Opens `name` from the other room, scrolls its transcript to the end by real scroll events, and returns what is
+    wrong: the newest message (named by its text, `first_line`) not whole inside the transcript's visible frame, or its
+    bottom below the strip or the message box; with `strip_expected`, the strip not showing."""
+    steps.wait_shows_anywhere(t, app, f"Other room", 30)
+    app.select(f"role=AXCell;label=Other room")
+    time.sleep(1)
+    app.select(f"role=AXCell;label={name}")
+    steps.wait_open(t, app, name, 30)
+    table = t.wait("the conversation's message table", lambda: transcript(app), 30)
+    t.wait(f"the newest message “{first_line}”", lambda: b6.message_row(app, first_line), 60)
+    strip = None
+    if strip_expected:
+        try:
+            strip = t.wait("the strip about bob's device nobody verified, above the message box", lambda: strip_node(app), 60)
+        except Fail:
+            return [f"{step}: bob has a cross-signing identity and a device it does not sign, and no strip about devices "
+                    f"nobody verified showed above the message box in 60 s"]
+    area = scroll_area_of(app, table) or table
+    last = None
+    for _ in range(8):
+        app.scroll(f"path={area['path']}", by=600, times=20)
+        time.sleep(1)
+        now = frame(b6.message_row(app, first_line))
+        if now and now == last:
+            break
+        last = now
+    row = b6.message_row(app, first_line)
+    row_box = frame(row)
+    area_box = frame(next((n for n in app.tree() if n["path"] == area["path"]), area))
+    composer_box = frame(app.find(role="AXTextArea", label=f"Message {name}") or app.find(role="AXTextArea", label="Message"))
+    strip = strip_node(app)
+    strip_box = frame(strip) if strip else None
+    t.note(f"{step}: after scrolling to the end the newest message “{label(row or {})[:80]}” is at {row_box}; the "
+           f"transcript's visible frame {area_box}; the strip {strip_box}; the message box {composer_box}")
+    problems = []
+    if not row_box or not area_box:
+        return [f"{step}: the newest message's row or the transcript has no frame ({row_box}, {area_box})"]
+    if not inside(row_box, area_box):
+        problems.append(f"{step}: the newest message reaches {row_box[1] + row_box[3] - (area_box[1] + area_box[3]):.0f} pt "
+                        f"below the transcript's visible end")
+    for what, box in (("the message box", composer_box), ("the strip about unverified devices", strip_box)):
+        if box and row_box[1] + row_box[3] > box[1] + 1:
+            problems.append(f"{step}: the newest message's bottom ({row_box[1] + row_box[3]:.0f}) lies "
+                            f"{row_box[1] + row_box[3] - box[1]:.0f} pt below the top of {what} ({box[1]:.0f})")
+    if not problems:
+        t.note(f"{step}: the newest message lies whole inside the transcript's visible frame and above the message box"
+               + (" and the strip" if strip_box else ""))
+    return problems
+
+
+@row("B28", "The end of a conversation can be reached: the newest message shows whole above the message box, without "
+            "and with the strip about unverified devices", unlocked=True)
 def b28(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -362,12 +428,19 @@ def b28(t: Row) -> None:
     alice.join(room)
     for i in range(240):
         bob.send_text(room, f"older message {i} of the deep room")
+    steps.open_room(t, app, alice, bob, f"Other room {tag}")
     host = nio_peers.NioHost(t)
+    problems: List[str] = []
     try:
+        # bob's nio device is cross-signed by his identity, as row D1 sets it up, so the Mac reads what it sends.
         nio = host.open(bob)
+        master = nio.call("ext_ei_verify_identity", password=bob.password)["master"]
+        t.note(f"bob's nio device {nio.device_id} is cross-signed by his identity (master {master[:8]}…)")
         bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.encryption/",
                  {"algorithm": "m.megolm.v1.aes-sha2"})
         nio.call("sync_once", timeout_ms=0)
+        t.wait("bob's nio to know the Mac's device",
+               lambda: device in nio.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
         first_line = f"the plan for the launch {tag}"
         root = nio.call("send_text", room=room, body=f"{first_line}\nsecond line of the newest message")["event_id"]
         for reply in ("first reply", "second reply"):
@@ -377,51 +450,16 @@ def b28(t: Row) -> None:
                                  "m.in_reply_to": {"event_id": root}}})
         nio.call("send_event", room=room, type="m.reaction",
                  content={"m.relates_to": {"rel_type": "m.annotation", "event_id": root, "key": "👍"}})
+        # Step 1: no strip (bob's only device is verified by his identity).
+        problems += end_problems(t, app, name, first_line, "without the strip", strip_expected=False)
+        # Step 2: bob signs in on a second device his identity does not sign; the strip about it shows.
+        stray = host.open(bob, device_name="unsigned nio device")
+        t.note(f"bob signed in on a second device {stray.device_id} his identity does not sign")
+        problems += end_problems(t, app, name, first_line, "with the strip", strip_expected=True)
     finally:
         host.stop()
-    steps.open_room(t, app, alice, bob, f"Other room {tag}")
-    steps.wait_shows_anywhere(t, app, name, 60)
-    app.select(f"role=AXCell;label={name}")
-    steps.wait_open(t, app, name, 30)
-    table = t.wait("the conversation's message table", lambda: transcript(app), 30)
-    t.wait("the newest message's row (the thread root bob's nio device sent)", lambda: newest_row(app), 60)
-    area = scroll_area_of(app, table) or table
-    last = None
-    for attempt in range(8):
-        app.scroll(f"path={area['path']}", by=600, times=20)
-        time.sleep(1)
-        now = frame(newest_row(app))
-        if now and now == last:
-            break
-        last = now
-    newest = newest_row(app)
-    row_box = frame(newest)
-    t.note(f"the newest row reads “{label(newest or {})[:120]}”")
-    # The line about unverified devices shows above the message box where the sharing choice leaves a member's device
-    # without the keys; since the choice to send keys to every device (2026-11-17) it may not, so it is read when it
-    # shows and never waited for.
-    notice = next((n for n in app.tree() if "haven't verified" in label(n) or "haven't verified" in (n.get("value") or "")), None)
-    area_box = frame(next((n for n in app.tree() if n["path"] == area["path"]), area))
-    composer = app.find(role="AXTextArea", label=f"Message {name}") or app.find(role="AXTextArea", label="Message")
-    composer_box = frame(composer)
-    notice_box = frame(notice) if notice else None
-    t.note(f"after scrolling to the end: the newest row {row_box}, the transcript's visible frame {area_box}, the line "
-           f"{notice_box}, the message box {composer_box}")
-    problems = []
-    if not row_box or not area_box:
-        problems.append(f"the newest message's row or the transcript has no frame ({row_box}, {area_box})")
-    else:
-        if not inside(row_box, area_box):
-            problems.append(f"the newest message reaches {row_box[1] + row_box[3] - (area_box[1] + area_box[3]):.0f} pt "
-                            f"below the transcript's visible end")
-        for what, box in (("the message box", composer_box), ("the line about devices", notice_box)):
-            if box and row_box[1] + row_box[3] > box[1] + 1:
-                problems.append(f"the newest message's bottom ({row_box[1] + row_box[3]:.0f}) lies "
-                                f"{row_box[1] + row_box[3] - box[1]:.0f} pt below the top of {what} ({box[1]:.0f})")
     if problems:
         raise Fail(" | ".join(problems))
-    t.note("the newest message lies whole inside the transcript's visible frame and above the message box"
-           + (" and the line about unverified devices" if notice else " (no line about unverified devices showed)"))
 
 
 # MARK: C7
