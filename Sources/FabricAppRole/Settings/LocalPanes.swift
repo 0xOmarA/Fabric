@@ -52,6 +52,18 @@ package final class SettingsAccountModels {
     private var photoSubscription: (photo: MxcUri, token: MediaInterestToken)?
     /// Privacy & Security, once built.
     private var builtPrivacy: PrivacyPaneModel?
+    /// Messages & media's activity section, once built.
+    private var builtActivityLines: ActivityLinesSettingsPane?
+
+    /// Messages & media's activity section of the account (DESIGN 3.8.8.4).
+    package var activityLines: ActivityLinesSettingsModel {
+        if let builtActivityLines {
+            return builtActivityLines.model
+        }
+        let made = ActivityLinesSettingsPane(session: session, tasks: tasks)
+        builtActivityLines = made
+        return made.model
+    }
     /// Server Settings' identity server section, once built.
     private var builtIdentityServer: IdentityServerPane?
 
@@ -1180,6 +1192,8 @@ package struct SettingsWindowParts {
     package let prompts: any WindowPrompting
     /// The Settings window, which the panes' questions are asked on.
     package let settingsWindow: () -> NSWindow?
+    /// Whether Messages & media offers the activity section (`InterfaceParts.activityLinesOffered`).
+    package var activityLinesOffered = false
     /// The open and save panels.
     package let chooser: any FileChoosing
     /// Opens a web page (an account-management link) in the default browser.

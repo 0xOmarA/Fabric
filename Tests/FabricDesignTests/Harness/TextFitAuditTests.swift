@@ -193,6 +193,40 @@ struct TextFitAuditTests {
         #expect(findings.count == 2, "\(findings)")
     }
 
+    /// Hosted texts in a scroll view (a Settings pane longer than its window): one below the fold, which scrolling shows,
+    /// is no finding; one cut off at the scroll view's side, which scrolling up and down never shows, is; one under
+    /// another inside the scrolled content still overlaps; and one cut off by an ancestor that does not scroll, past the
+    /// window's edge, is found as before.
+    @Test func hostedTextBelowAScrollViewsFoldIsShownAndEveryOtherCutStillIsNot() throws {
+        // Arrange
+        DrawnTextReader.enable()
+        let window = FixtureWindows.make(size: DesignSize(width: 400, height: 300))
+        let scroll = NSScrollView(frame: NSRect(x: 20, y: 180, width: 200, height: 100))
+        let document = NSHostingView(rootView: ScrolledHostedTexts())
+        document.frame = NSRect(x: 0, y: 0, width: 200, height: 400)
+        scroll.documentView = document
+        let clip = NSView(frame: NSRect(x: 250, y: 0, width: 140, height: 60))
+        clip.clipsToBounds = true
+        let unscrolled = NSHostingView(rootView: UnscrolledHostedText())
+        unscrolled.frame = NSRect(x: 0, y: -100, width: 140, height: 160)
+        clip.addSubview(unscrolled)
+        window.contentView?.addSubview(scroll)
+        window.contentView?.addSubview(clip)
+        WindowRenderer.settle(window, try #require(FrameView.of(window)))
+
+        // Act
+        let findings = TextFitAudit.findings(in: window)
+        let hosted = DrawnTextReader.texts(of: window).map(\.text)
+        window.close()
+
+        // Assert
+        let outside = findings.filter { if case .drawnOutside = $0.kind { true } else { false } }
+        #expect(Set(hosted).isSuperset(of: ["Oben", "Unten", "Seitlich abgeschnitten", "Abgeschnitten"]), "\(hosted)")
+        #expect(Set(outside.map(\.text)) == ["Seitlich abgeschnitten", "Abgeschnitten"], "\(findings)")
+        #expect(Self.overlaps(in: findings) == ["Darunter | Über"], "\(findings)")
+        #expect(findings.count == 3, "\(findings)")
+    }
+
     /// Each overlap in `findings` as its two texts in order, joined by " | ".
     static func overlaps(in findings: [TextFitFinding]) -> [String] {
         findings.compactMap { finding -> String? in
@@ -251,5 +285,36 @@ private struct OverlappingHostedTexts: View {
         }
         .font(.system(size: 13))
         .frame(width: 400, height: 200, alignment: .topLeading)
+    }
+}
+
+/// The content of a scroll view 200 by 100 pt over a document 400 pt tall, from the top left: "Oben" in view, "Unten"
+/// below the fold, "Seitlich abgeschnitten" starting near the document's right edge and running past it, and "Über"
+/// drawn over "Darunter".
+private struct ScrolledHostedTexts: View {
+    /// The texts.
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Text("Oben").padding(.leading, 10).padding(.top, 10)
+            Text("Unten").padding(.leading, 10).padding(.top, 300)
+            Text("Seitlich abgeschnitten").fixedSize().padding(.leading, 170).padding(.top, 40)
+            Text("Darunter").padding(.leading, 10).padding(.top, 60)
+            Text("Über").padding(.leading, 14).padding(.top, 62)
+        }
+        .font(.system(size: 13))
+        .frame(width: 200, height: 400, alignment: .topLeading)
+    }
+}
+
+/// A text 120 pt down a hosting view 160 pt tall, which the test places so that its lower part, the text included,
+/// lies past the window's bottom edge inside a clipping view that does not scroll.
+private struct UnscrolledHostedText: View {
+    /// The text.
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Text("Abgeschnitten").padding(.leading, 10).padding(.top, 120)
+        }
+        .font(.system(size: 13))
+        .frame(width: 140, height: 160, alignment: .topLeading)
     }
 }

@@ -59,12 +59,21 @@ enum AppBundleRig {
         configuration.createsNewApplicationInstance = true
         configuration.activates = false
         configuration.addsToRecentItems = false
-        configuration.arguments = ["--no-agent-registration"] + quitSheetSilenced + arguments
+        let suite = try suiteLaunchArguments()
+        configuration.arguments = ["--no-agent-registration"] + quitSheetSilenced + suite + arguments
         configuration.environment = try launchEnvironment(root: root, keychainRun: keychainRun, report: report).merging(environment) { _, added in added }
         if urls.isEmpty {
             return try await NSWorkspace.shared.openApplication(at: bundle.app, configuration: configuration)
         }
         return try await NSWorkspace.shared.open(urls, withApplicationAt: bundle.app, configuration: configuration)
+    }
+
+    /// The arguments every launch of a test copy passes (`scripts/suite-launch-arguments`, one per line, `#` lines left
+    /// out): AutoFill off, as real launch arguments AppKit reads as the process's own defaults.
+    static func suiteLaunchArguments() throws -> [String] {
+        let file = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/suite-launch-arguments")
+        return try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") }
     }
 
     /// The quit sheet's reasons about the background agent and the notification permission (PN 1.10.4), silenced for a
