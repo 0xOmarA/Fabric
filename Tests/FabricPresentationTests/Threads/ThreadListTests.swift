@@ -203,6 +203,39 @@ struct ThreadListTests {
         await store.release()
     }
 
+    /// The Threads tab's card names who took part (R8): the root's sender, each replier once in the order of their
+    /// first reply, the account last. Alice roots; the account replies, then Bob, then Alice: the card's people are
+    /// Alice, Bob, then the account.
+    @Test func aCardNamesItsPeopleWithTheAccountLast() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice, PresentationStore.bob])
+        let relation = #""m.relates_to":{"rel_type":"m.thread","event_id":"$root","is_falling_back":true,"m.in_reply_to":{"event_id":"$root"}}"#
+        try await store.sync([
+            TestMessage("$root", in: Self.room, body: "shall we meet?", at: 1_700_000_100_000),
+            TestMessage("$mine", in: Self.room, from: PresentationStore.me, content: #"{"msgtype":"m.text","body":"tuesday",\#(relation)}"#, at: 1_700_000_200_000),
+            TestMessage("$bobs", in: Self.room, from: PresentationStore.bob, content: #"{"msgtype":"m.text","body":"works",\#(relation)}"#, at: 1_700_000_300_000),
+            Self.reply("$alices", body: "great", at: 1_700_000_400_000),
+        ])
+        let frames = TestFrames()
+        let context = store.timelineContext(frames: frames)
+
+        // Act
+        let threads = ThreadListModel(
+            room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
+            history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches(), clock: ManualClock(), cardReplies: 1)
+        await frames.run { threads.statistics.applications == 1 }
+        guard case .loaded(let list) = threads.content else {
+            Issue.record("the thread list did not load")
+            await store.release()
+            return
+        }
+
+        // Assert
+        #expect(list.cards.map(\.people) == [[PresentationStore.alice, PresentationStore.bob, PresentationStore.me]])
+        await store.release()
+    }
+
     /// A thread reply of `$root`.
     static func reply(_ id: String, body: String, at timestamp: Int64) -> TestMessage {
         TestMessage(

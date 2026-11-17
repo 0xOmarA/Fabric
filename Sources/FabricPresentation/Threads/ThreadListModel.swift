@@ -242,6 +242,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             let timelines = TimelineSnapshot(own: own)
             for root in roots {
                 page.threads[root.id] = try timelines.read(parameters.cardTimeline(of: root.id), in: snapshot)
+                page.people[root.id] = try ThreadParticipants.of(root: root.id, own: account, in: snapshot)
             }
         }
         return page
@@ -274,7 +275,8 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 return ThreadsTabCard(thread: item, root: nil, replies: [])
             }
             let output = timelines.build(thread, parameters: parameters.cardTimeline(of: item.id), prior: .nothingShown)
-            return ThreadsTabCard(thread: item, root: output.threadRoot, replies: output.items.filter(ThreadsTabCard.showsInCard))
+            return ThreadsTabCard(
+                thread: item, root: output.threadRoot, replies: output.items.filter(ThreadsTabCard.showsInCard), people: page.people[item.id] ?? [])
         }
         return ThreadListOutput(items: items, diff: diff, cards: cards)
     }
@@ -316,6 +318,8 @@ nonisolated package struct ThreadListPage: Sendable {
     package let serverNotices: ServerNoticeRoom
     /// Each listed thread's newest rows and root, read in the same snapshot, when the parameters ask for cards.
     package var threads: [EventId: TimelinePage] = [:]
+    /// Each listed thread's people (`ThreadParticipants`), read in the same snapshot, when the parameters ask for cards.
+    package var people: [EventId: [UserId]] = [:]
 }
 
 /// A root whose thread shows, with its summary without ignored users and the place it was read at.
