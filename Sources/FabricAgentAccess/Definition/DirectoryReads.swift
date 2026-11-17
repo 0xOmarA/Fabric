@@ -6,7 +6,7 @@ package import FabricMCP
 package import FabricProtocol
 package import FabricRuntime
 package import FabricSearch
-internal import FabricStore
+package import FabricStore
 package import FabricSync
 internal import os
 internal import Synchronization
