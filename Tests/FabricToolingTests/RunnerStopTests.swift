@@ -16,11 +16,13 @@ import Testing
 /// in a process group of its own, sends SIGTERM to that group once the helper runs, and reports what it saw.
 @Suite(.scratchDirectory)
 struct RunnerStopTests {
-    /// The stand-in test helper.
+    /// The stand-in test helper. Its wait for the driver's word opens the FIFO again until a read succeeds: the stop also
+    /// ends its background `sleep`, whose SIGCHLD can interrupt the open, and a wait that gave up there let the stand-in
+    /// end before the driver looked (6 runs in 20 under load on 2026-11-17, the candidate's failure of 2026-11-16).
     static let helper = """
         #!/bin/bash
         echo $$ > "$PROBE/helper.pid"
-        trap 'echo term > "$PROBE/term"; read -r word < "$PROBE/release"; if [ -d "$TMPDIR" ]; then echo present; else echo gone; fi > "$PROBE/folder"; exit 143' TERM
+        trap 'echo term > "$PROBE/term"; until read -r word < "$PROBE/release"; do :; done; if [ -d "$TMPDIR" ]; then echo present; else echo gone; fi > "$PROBE/folder"; exit 143' TERM
         while :; do sleep 1 & wait $!; done
 
         """
