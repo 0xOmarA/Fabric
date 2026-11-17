@@ -22,6 +22,10 @@ struct TimelineMediaInterestTests {
         private(set) var deliveries: [TimelineRowID: (MediaTileState) -> Void] = [:]
         /// The last token of each row.
         private(set) var tokens: [TimelineRowID: MediaInterestToken] = [:]
+        /// Where each interest's tile states go, by token.
+        private(set) var deliveriesByToken: [MediaInterestToken: (MediaTileState) -> Void] = [:]
+        /// The URL of every plain picture subscribed, in order.
+        private(set) var urls: [String] = []
         /// The number of the last token.
         private var last: UInt64 = 0
 
@@ -37,6 +41,10 @@ struct TimelineMediaInterestTests {
             subscribed.append(row)
             deliveries[row] = deliver
             tokens[row] = token
+            deliveriesByToken[token] = deliver
+            if let url = media.media.url {
+                urls.append(url.rawValue)
+            }
             return token
         }
 
