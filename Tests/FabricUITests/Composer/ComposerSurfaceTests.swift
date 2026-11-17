@@ -151,6 +151,19 @@ struct ComposerPlaceholderTests {
         #expect(Self.plain(message.spoken) == "Message design-review")
     }
 
+    /// A conversation not named yet (its facts are being read and the list does not show it) gets "Message" alone: no
+    /// glyph before a name that is not there.
+    @Test func anUnnamedConversationGetsTheLeadAlone() {
+        // Arrange
+        let unnamed = ComposerSubject(name: "", glyph: .number, notEncrypted: false)
+
+        // Act
+        let message = ComposerPlaceholder(subject: unnamed, purpose: .message)
+
+        // Assert
+        #expect(message == ComposerPlaceholder(lead: "Message", glyph: nil, name: nil, suffix: nil))
+    }
+
     /// The glyph is the room row's: `number` for a room anyone can join, `lock` for one people must be invited to,
     /// none for a person; the "Not encrypted" fact is the header's.
     @Test func placeholderGlyphMatchesTheRoomRow() {
