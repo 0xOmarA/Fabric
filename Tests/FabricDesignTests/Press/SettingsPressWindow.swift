@@ -9,12 +9,15 @@ import SwiftUI
 final class SettingsPressWindow {
     /// The window.
     let window: NSWindow
+    /// The window's navigation.
+    let settings: SettingsModel
     /// Its content.
     private let modal: SettingsModalController
 
     /// A window on `pane` of `account`, its rows from `rows`.
     init(account: SettingsAccount, pane: SettingsPane, rows: @escaping (SettingsModel) -> AnyView) {
         let settings = SettingsModel()
+        self.settings = settings
         settings.showAccounts([account])
         settings.select(pane)
         let content = SettingsColumnContent { _ in rows(settings) }

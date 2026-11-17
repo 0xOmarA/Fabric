@@ -182,6 +182,8 @@ package final class MainWindowController: NSWindowController {
     }
     /// The form sheet shown (New Room, Join Room), if any.
     package internal(set) var form: PresentedForm?
+    /// An operation's password sheet waiting for the form shown, which holds what the person typed, to close (S-B1).
+    package internal(set) var heldStage: HeldStage?
     /// The New Message pane over the conversation card, while it shows (3.17.1).
     package internal(set) var newMessage: NewMessagePresence?
     /// The Help window, once opened.
@@ -407,6 +409,9 @@ package final class MainWindowController: NSWindowController {
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
+        settingsModel.showMainWindow = { [weak self] in
+            self?.bringForward()
+        }
         pane.hostWindow = window
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
@@ -1412,6 +1417,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var helpOpened = 0
     /// Form sheets presented (New Room, Join Room).
     package var formsPresented = 0
+    /// Password sheets that waited for a form holding what the person typed to close (S-B1).
+    package var stagesHeldForForms = 0
     /// Verification sheets shown.
     package var verificationSheets = 0
     /// Account-management links opened.
