@@ -91,6 +91,9 @@ nonisolated package enum StorageCopy {
         case .failed(.notADatabase): return "That file is too damaged to read. It is kept."
         case .failed(.cannotRead): return "That file could not be read. It is kept."
         case .failed(.cannotRemove): return "That file could not be removed. It is kept."
+        case .timedOut(.listing): return "Looking for damaged interface data took too long. Open Storage again to look again."
+        case .timedOut(.recovering(let name)):
+            return "Recovering drafts from \(name) is taking too long. Drafts it already recovered are back; it may still finish."
         }
     }
 }

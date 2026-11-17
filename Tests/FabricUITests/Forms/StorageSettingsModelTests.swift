@@ -1,12 +1,14 @@
 import FabricCore
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
 
 @testable import FabricUI
 
-/// Settings › Storage's damaged interface data when the folder misbehaves (third audit ST3): a removal that worked is
-/// said and its file leaves the list even when the folder cannot be listed again.
+/// Settings › Storage's damaged interface data when the folder misbehaves (third audit ST3, ST4): a removal that worked
+/// is said and its file leaves the list even when the folder cannot be listed again, and a listing or a recovery that
+/// hangs ends at its limit with a sentence, the pane taking presses again.
 @MainActor
 struct StorageSettingsModelTests {
     /// The first kept file.
@@ -19,7 +21,7 @@ struct StorageSettingsModelTests {
     @Test func aRemovalThatWorkedIsSaidWhenTheListCannotBeReadAgain() async {
         // Arrange
         let access = ScriptedDamagedAccess(listings: [.success([Self.first, Self.second]), .failure(.cannotList)])
-        let model = StorageSettingsModel(access: access, drafts: NoRestorer())
+        let model = StorageSettingsModel(access: access, drafts: NoRestorer(), time: ManualTimeSource().timeSource)
         model.load()
         await model.settled()
 
@@ -34,6 +36,61 @@ struct StorageSettingsModelTests {
         #expect(state.notice == .removed(file: Self.first.name))
         #expect(state.files == [Self.second])
         #expect(state.activity == .idle)
+    }
+
+    /// A listing that never answers ends at its limit, not a second before: the pane says it took too long and lists
+    /// nothing, and the late answer changes nothing.
+    @Test func aListingThatHangsEndsAtItsLimit() async {
+        // Arrange
+        let release = Gate()
+        let time = ManualTimeSource()
+        let access = ScriptedDamagedAccess(listings: [.success([Self.first])], listingGate: release)
+        let model = StorageSettingsModel(access: access, drafts: NoRestorer(), time: time.timeSource)
+        model.load()
+        await model.awaitHeld(at: release)
+        await time.settle()
+
+        // Act
+        await time.advance(by: StorageSettingsModel.listLimit - .seconds(1))
+        let before = model.state
+        await time.advance(by: .seconds(1))
+        let timedOut = model.state
+        release.open()
+        await model.settled()
+
+        // Assert
+        #expect(before.activity == .loading)
+        #expect(timedOut == StorageState(files: [], activity: .idle, notice: .timedOut(.listing)))
+        #expect(model.state == timedOut)
+    }
+
+    /// Recover Drafts on a file whose read never answers ends at its limit: the pane says so, keeps the file listed and
+    /// takes another press.
+    @Test func aRecoveryThatHangsEndsAtItsLimit() async {
+        // Arrange
+        let release = Gate()
+        let time = ManualTimeSource()
+        let access = ScriptedDamagedAccess(listings: [.success([Self.first])], salvageGate: release)
+        let model = StorageSettingsModel(access: access, drafts: NoRestorer(), time: time.timeSource)
+        model.load()
+        await model.settled()
+        model.recoverDrafts(from: Self.first)
+        await model.awaitHeld(at: release)
+        await time.settle()
+
+        // Act
+        await time.advance(by: StorageSettingsModel.recoveryLimit - .seconds(1))
+        let before = model.state
+        await time.advance(by: .seconds(1))
+        let timedOut = model.state
+        release.open()
+        await model.settled()
+
+        // Assert
+        #expect(before.activity == .recovering(Self.first))
+        #expect(timedOut == StorageState(files: [Self.first], activity: .idle, notice: .timedOut(.recovering(file: Self.first.name))))
+        #expect(model.state == timedOut)
+        #expect(StorageCopy.notice(.timedOut(.recovering(file: Self.first.name))).contains(Self.first.name))
     }
 }
 
