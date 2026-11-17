@@ -65,7 +65,7 @@ struct LinkDropTests {
         let drags = [
             ScriptedDrag(text: "hello"), ScriptedDrag(text: "https://example.org/page"),
             ScriptedDrag(text: Self.message + "&pad=" + String(repeating: "a", count: 1 << 20)),
-            ScriptedDrag(files: [URL(filePath: "/tmp/plans.txt")]),
+            ScriptedDrag(files: [URL(filePath: "/Users/example/plans.txt")]),
         ]
 
         // Act
