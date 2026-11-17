@@ -849,6 +849,8 @@ package final class AccountSession {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
+        // Where the person reads the window now, before anything of the next conversation replaces it: Back returns there.
+        let leaving = services.readingPlaces()
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
             churn: services.churn(of: room, account: surface.key))
@@ -879,7 +881,6 @@ package final class AccountSession {
             }
             return (id: item.id, alias: nil, name: name)
         })
-        let leaving = services.readingPlaces()
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
         let bar = standingBar(for: room)

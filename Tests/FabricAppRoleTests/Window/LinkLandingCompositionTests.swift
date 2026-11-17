@@ -145,8 +145,10 @@ struct LinkLandingCompositionTests {
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
 
         // Act
+        let syncs = open.scene.transport.count(.get, RoomLinksCompositionTests.syncPath)
         open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: Self.arrivals(in: open.rooms[0], count: 6))
-        await open.scene.settle { controller.timeline.model?.room == open.rooms[1] && Self.preview(of: open.rooms[0], in: open).contains("arrived 5") }
+        await time.advance(by: .seconds(31))
+        await open.scene.settle { open.scene.transport.count(.get, RoomLinksCompositionTests.syncPath) >= syncs + 2 }
         controller.perform(.back)
         await open.scene.settle { open.session.shownRoom == open.rooms[0] && controller.timeline.readingPlace()?.anchors.first?.row == before.row }
         let after = try #require(controller.timeline.readingPlace()?.anchors.first)
@@ -219,11 +221,6 @@ struct LinkLandingCompositionTests {
             #"{"event_id":"$arrived\#(index):fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":\#(1_700_009_000_000 + index),"content":{"msgtype":"m.text","body":"arrived \#(index)"}}"#
         }
         return #"{"next_batch":"s-arrivals","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(events.joined(separator: ","))],"limited":false}}}}}"#
-    }
-
-    /// The sidebar's line of `room`, as text.
-    static func preview(of room: RoomId, in open: OpenWindow) -> String {
-        open.session.listModel.content.items.first { $0.id == room }.map { String(describing: $0.preview) } ?? ""
     }
 
     /// The row view the timeline shows for `event`, if the table made one.
