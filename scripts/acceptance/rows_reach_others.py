@@ -20,7 +20,8 @@ the field's own button does). The field is left the way Tab leaves it, by moving
 through Accessibility (`axdrive focus`); a keystroke is never posted.
 
 B25: a first click on a details row's label: "Join Earlier Conversation" in the details of a conversation that
-replaced one alice never joined. The label is text inside the row; the click must not join the earlier conversation.
+replaced one alice never joined. The row is one button to VoiceOver, its label drawn inside it; the click must not join
+the earlier conversation, and the same button pressed through Accessibility then joins it.
 """
 
 from __future__ import annotations
@@ -470,9 +471,11 @@ def open_details(t: Row, app: App, name: str, ready: Callable[[], Any], what: st
     try:
         t.wait(f"the details of “{name}” after pressing its name in the conversation header", pressed, 30, interval=1.0)
     except Fail as failure:
-        header = app.find(role="AXGroup", exact="Conversation header")
-        raise Fail(f"{failure}; the window {'has' if header else 'has no'} conversation header, and the details show "
-                   f"no {what}") from None
+        tree = app.tree()
+        header = kit.find_named(tree, "AXGroup", "Conversation header")
+        buttons = [kit.name_of(n) for n in tree if n["role"] == "AXButton" and kit.name_of(n)]
+        raise Fail(f"{failure}; the window {'has' if header else 'has no'} conversation header, and shows no {what}; "
+                   f"its buttons: {buttons[-25:]}") from None
     return t.wait(what, ready, 30)
 
 
@@ -493,9 +496,11 @@ def b25(t: Row) -> None:
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     b12.open_conversation(t, app, f"After {name}")
+
     def join_label() -> Optional[Dict[str, Any]]:
-        return next((n for n in app.tree() if n["role"] == "AXStaticText"
-                     and "Join Earlier Conversation" in (n.get("value"), n.get("title"), n.get("description"))), None)
+        # The details' action row is one element to VoiceOver, a button named by its description with its inner text
+        # hidden (DetailsCardView, `configureAccessibility`, `.action`): its label is clicked through it.
+        return kit.find_named(app.tree(), "AXButton", "Join Earlier Conversation")
 
     open_details(t, app, f"After {name}", join_label, "the details' Join Earlier Conversation")
 
@@ -508,3 +513,10 @@ def b25(t: Row) -> None:
     refused(t, app, query, "the label “Join Earlier Conversation” in the details", joined)
     t.note(f"where that click went: {a16.what_the_click_met(app, query)}")
     t.note("the earlier conversation's members saw nothing: alice is not in it")
+    # The same control pressed through Accessibility, as the person's second click: it joins, so the first click was
+    # aimed at it. Found again for the press.
+    label = t.wait("the details' Join Earlier Conversation", join_label, 30)
+    app.press(f"path={label['path']};role=AXButton")
+    t.wait("alice in the earlier conversation after Join Earlier Conversation was pressed", joined, 60)
+    t.note("Join Earlier Conversation pressed through Accessibility: the server shows alice joined the earlier "
+           "conversation")
