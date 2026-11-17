@@ -264,7 +264,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
 
     /// The thread timeline a card's rows belong to, whose text caches the thread card shares.
     private func timeline(of root: EventId) -> TimelineKey {
-        TimelineKey(account: services.account, room: model?.room ?? services.room(of: root), thread: .thread(root: root))
+        TimelineKey(account: services.account, room: model?.room ?? services.room(root), thread: .thread(root: root))
     }
 
     /// Prepares the text of the rows not yet prepared, then configures their views again.
