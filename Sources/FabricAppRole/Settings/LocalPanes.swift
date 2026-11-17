@@ -1291,15 +1291,19 @@ enum SettingsDeparture {
 /// Clear Media Cache… once the person confirmed it (3.24.7): only that confirmation constructs the consent the deletion
 /// takes (ES 1.5.3, backbone 5.4).
 enum SettingsMediaCache {
-    /// Deletes every cached file of `caches`.
-    static func clear(_ caches: [DiskMediaCache]) async {
+    /// Deletes every cached file of `caches`; the sentence Settings says when one could not be cleared, nil when all
+    /// were.
+    static func clear(_ caches: [DiskMediaCache]) async -> String? {
         let consent = DestructiveConsent(confirming: .mediaCache)
+        var cleared = true
         for cache in caches {
             do {
                 try await cache.clear(consent)
             } catch {
                 Log.media.error("a media cache could not be cleared: \(cases: error)")
+                cleared = false
             }
         }
+        return cleared ? nil : L10n.settingsMediaCacheNotCleared()
     }
 }

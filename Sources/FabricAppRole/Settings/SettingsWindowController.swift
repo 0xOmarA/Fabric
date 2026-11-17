@@ -646,7 +646,8 @@ package final class SettingsPanes {
         return model
     }
 
-    /// Clear Media Cache…: asks first, then clears every opened account's cache and reads the figures again.
+    /// Clear Media Cache…: asks first, then clears every opened account's cache and reads the figures again, saying so
+    /// when a cache's files could not all be deleted.
     func clearMediaCache() {
         window.prompts.confirm(AppCopy.clearMediaCacheQuestion, on: window.settingsWindow()) { [weak self] answer in
             guard case .confirmed = answer, let self else {
@@ -654,9 +655,15 @@ package final class SettingsPanes {
             }
             let caches = window.mediaCaches()
             tasks.spawn { [weak self] in
-                await SettingsMediaCache.clear(caches)
-                self?.measure()
-                self?.rereadStoreReports()
+                let failure = await SettingsMediaCache.clear(caches)
+                guard let self else {
+                    return
+                }
+                measure()
+                rereadStoreReports()
+                if let failure {
+                    _ = window.prompts.inform(failure, on: window.settingsWindow())
+                }
             }
         }
     }

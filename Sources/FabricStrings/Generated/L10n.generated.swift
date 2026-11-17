@@ -4563,6 +4563,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the button that clears downloaded media, after asking.
     case settingsClearMediaCache
 
+    /// Settings › Messages & Media: said after Clear Media Cache… when some cached files could not be deleted (the launch sweep deletes them).
+    case settingsMediaCacheNotCleared
+
     /// The setup window's first sign-in page: its title.
     case setupSignInTitle
 
@@ -11463,6 +11466,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsClearMediaCache:
             L10nTemplate(segments: [
                 .literal("Clear Media Cache…"),
+            ])
+        case .settingsMediaCacheNotCleared:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't delete some downloaded media. It will try again the next time it opens."),
             ])
         case .setupSignInTitle:
             L10nTemplate(segments: [
@@ -24840,6 +24847,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsClearMediaCache(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsClearMediaCache, arguments: [])
+    }
+
+    /// Settings › Messages & Media: said after Clear Media Cache… when some cached files could not be deleted (the launch sweep deletes them).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMediaCacheNotCleared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMediaCacheNotCleared, arguments: [])
     }
 
     /// The setup window's first sign-in page: its title.
