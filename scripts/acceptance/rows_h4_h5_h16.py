@@ -17,6 +17,7 @@ as the lead's interim for the next build lists them (O1), and is named in the ev
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import string
@@ -303,6 +304,28 @@ def h16(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
+    try:
+        h16_body(t, app, server, alice, bob)
+    except Fail as failure:
+        # What the window showed at the failure, kept with the row's folder: on 2026-11-17 H16 failed waiting for bob's
+        # message with search open and no tree was kept, so nobody could tell whether it was drawn.
+        raise Fail(f"{failure} (the window's tree then: {keep_tree(t, app, 'failure')})") from None
+
+
+def keep_tree(t: Row, app: kit.App, name: str) -> str:
+    """Writes what the window exposes, and what the open conversation's header and transcript read, into the row's
+    folder (kept with --keep); returns where, or why it could not."""
+    try:
+        nodes = app.tree()
+        seen = steps.conversation(app, nodes).describe()
+    except (Fail, kit.ReadFailed) as unread:
+        return f"not kept: {unread}"
+    path = t.folder / f"tree-{name}.jsonl"
+    path.write_text("\n".join(json.dumps(node, ensure_ascii=False) for node in nodes) + "\n")
+    return f"{path}; {seen}"
+
+
+def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
     h.ready(t, app, server, alice)
     tag = "".join(secrets.choice("bcdfghjkmnpqrstvwxz") for _ in range(5))
     first, second = f"glacier{tag}", f"iceberg{tag}"
