@@ -1,6 +1,7 @@
 import AppKit
 import FabricRuntime
 import FabricStrings
+import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -13,7 +14,7 @@ import Testing
 @Suite struct HeldConversationsStripTests {
     /// Two held conversations show two rows under the header, top first, and the list starts under them; pressing the
     /// second row opens the second conversation.
-    @Test func heldConversationsShowAsRowsOverTheListAndOpenOnAPress() {
+    @Test func heldConversationsShowAsRowsOverTheListAndOpenOnAPress() throws {
         // Arrange
         let list = Self.list()
         let bare = list.listFrame
@@ -35,7 +36,7 @@ import Testing
         #expect(strip.maxY == bare.maxY)
         #expect(shifted.maxY == strip.minY)
         #expect(shifted.minY == bare.minY)
-        #expect(rows.count == 2 && rows[0].minY > rows[1].minY)
+        #expect(try rows.count == 2 && checked(0, of: rows, "the strip's rows").minY > checked(1, of: rows, "the strip's rows").minY)
         #expect(opened == [1])
     }
 

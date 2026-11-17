@@ -63,7 +63,7 @@ struct MediaViewerModelTests {
         let rows = try ["$a", "$b", "$c"].map { try Self.row($0, .image) }
         let middle = try #require(MediaViewerSequence.conversation(rows, opening: try EventId("$b")))
         let last = try #require(MediaViewerSequence.conversation(rows, opening: try EventId("$c")))
-        let single = try #require(MediaViewerSequence.conversation([rows[0]], opening: try EventId("$a")))
+        let single = try #require(MediaViewerSequence.conversation(Array(rows.prefix(1)), opening: try EventId("$a")))
 
         // Act
         let afterMiddle = middle.removing(try EventId("$b"))
