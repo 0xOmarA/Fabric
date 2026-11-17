@@ -72,18 +72,28 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         guard let picture = followed[token] else {
             return
         }
-        let sources = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes, priority: picture.priority)
-        Self.logSources(sources, limit: limit.bytes)
+        let automaticLimit = limit.bytes
+        let candidates = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: automaticLimit, priority: picture.priority)
         let deliver = picture.deliver
-        guard !sources.isEmpty else {
+        guard !candidates.isEmpty else {
+            Self.logSources(candidates, limit: automaticLimit)
             deliver(.failed(.unavailable))
             return
         }
         let generation = picture.generation
+        let media = picture.media
+        let target = picture.target
+        let priority = picture.priority
         subscriptions[token] = .pending
         let repository = repository
         let consumer = consumer
         tasks.spawn { [weak self] in
+            // A server before v1.11 gives no animated thumbnail: a picture that may move plays from its original there.
+            let sources =
+                await repository.endpointGeneration == .legacy
+                ? TimelineImageSources.sources(of: media, pixels: target, automaticLimit: automaticLimit, priority: priority, animatedThumbnails: false)
+                : candidates
+            Self.logSources(sources, limit: automaticLimit)
             var shown: MediaTileState?
             for (index, request) in sources.enumerated() {
                 // A follow the limit replaced before it reached the repository asks for nothing.

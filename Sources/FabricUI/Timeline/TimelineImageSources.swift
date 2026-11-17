@@ -91,14 +91,30 @@ nonisolated package enum TimelineImageSources {
     /// The requests of `media`'s picture at `pixels`, in the order they are tried; empty when the message names no usable
     /// source. `automaticLimit` is the automatic download limit of originals in either kind of room (Settings › Media); a
     /// thumbnail is fetched whatever it says.
-    package static func sources(of media: MediaItem, pixels: TargetPixels, automaticLimit: Int64, priority: RequestPriority = .visible) -> [MediaRequest] {
+    ///
+    /// `animatedThumbnails` says whether the server can give an animated thumbnail (v1.11 or later, or not yet known). On a
+    /// server that cannot, a picture that may move asks its original first, which plays when it is within the automatic
+    /// limit or already on this Mac (DESIGN C42); otherwise it hands over to the still thumbnails at once and the tile is
+    /// an ordinary still picture, with no play circle, whose viewer plays it. The original is asked again last, so a
+    /// picture whose thumbnails fail still offers Load.
+    package static func sources(
+        of media: MediaItem, pixels: TargetPixels, automaticLimit: Int64, priority: RequestPriority = .visible, animatedThumbnails: Bool = true
+    ) -> [MediaRequest] {
         let message = media.media
         let declared = message.info?.byteCount ?? .absent
         var requests: [MediaRequest] = []
         switch message.source {
         case .plain(let uri)?:
             let bucket = ThumbnailBucket.fitting(pixels, role: .content)
-            let animation = Self.animation(of: message.info)
+            let mayMove = Self.animation(of: message.info) == .animatedIfAvailable
+            var original: MediaRequest?
+            if let key = try? MediaResourceKey(source: .plain(uri), variant: .original), let limit = try? ByteCount(automaticLimit) {
+                original = request(key, pixels: pixels, priority: priority, demand: .automaticUpTo(limit, declared: declared))
+            }
+            if mayMove, !animatedThumbnails, let original {
+                requests.append(original)
+            }
+            let animation: ThumbnailAnimation = mayMove && animatedThumbnails ? .animatedIfAvailable : .still
             if let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(bucket, animation)) {
                 requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
             }
@@ -107,8 +123,8 @@ nonisolated package enum TimelineImageSources {
             {
                 requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
             }
-            if let key = try? MediaResourceKey(source: .plain(uri), variant: .original), let limit = try? ByteCount(automaticLimit) {
-                requests.append(request(key, pixels: pixels, priority: priority, demand: .automaticUpTo(limit, declared: declared)))
+            if let original {
+                requests.append(original)
             }
         case .encrypted(let file)?:
             if case .encrypted(let thumbnail)? = message.info?.thumbnailSource, let reference = try? EncryptedFileRef(thumbnail),
