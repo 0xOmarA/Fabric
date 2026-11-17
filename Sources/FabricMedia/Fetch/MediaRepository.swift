@@ -109,8 +109,9 @@ package actor MediaRepository {
             record.targets[removed.request.target] = nil
         }
         guard record.interest == 0 else {
+            // The views that stay may allow what the one that left did not: the record is looked at again.
             records[key] = record
-            publish(key)
+            advance(key)
             return
         }
         switch record.phase {
