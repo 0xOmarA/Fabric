@@ -10,6 +10,20 @@ package protocol SuiteDrawnRow: NSView {
     var suiteRowState: SuiteRowState? { get }
 }
 
+/// One text or mark a row draws, with its frame in the window.
+package struct SuiteDrawnPart: Sendable, Equatable {
+    /// The text drawn, or the mark's shape (its kind and parameters, as Swift describes them: "rounded(…)", "symbol(…)").
+    package let name: String
+    /// Where it is drawn, in the window's coordinates.
+    package let frame: NSRect
+
+    /// A part from its name and frame.
+    package init(name: String, frame: NSRect) {
+        self.name = name
+        self.frame = frame
+    }
+}
+
 /// One row as the driver reads it.
 package struct SuiteRowState: Sendable, Equatable {
     /// The row view's identity in this process: the same while the table keeps that view for the row, another once the
@@ -23,14 +37,23 @@ package struct SuiteRowState: Sendable, Equatable {
     package let kind: String
     /// Whether it draws text lines.
     package let textDrawn: Bool
+    /// The lines the row draws outside its message text (a quiet row's sentence, a removed message's sentence, names
+    /// and times), in the window.
+    package let lines: [SuiteDrawnPart]
+    /// The marks the row draws (tiles, symbols, fills), in the window.
+    package let marks: [SuiteDrawnPart]
 
     /// A row's state from its parts.
-    package init(view: String, configurations: Int, label: String, kind: String, textDrawn: Bool) {
+    package init(
+        view: String, configurations: Int, label: String, kind: String, textDrawn: Bool, lines: [SuiteDrawnPart] = [], marks: [SuiteDrawnPart] = []
+    ) {
         self.view = view
         self.configurations = configurations
         self.label = label
         self.kind = kind
         self.textDrawn = textDrawn
+        self.lines = lines
+        self.marks = marks
     }
 }
 
@@ -39,7 +62,10 @@ package struct SuiteRowState: Sendable, Equatable {
 /// a test copy's timer frames, `FABRIC_SUITE_FRAMES=timer`), and `rows-record <pid> stop` answers the reads, one JSON
 /// line per tick with the tick's number, its time since the start in seconds and its rows, and stops. A recording ends
 /// by itself after `limit` ticks. Each row: the view's identity and configure count, its label, its cell kind, whether
-/// it draws text, its frame in its window (x, y, width, height) and whether its list shows it.
+/// it draws text, its frame in its window (x, y, width, height), whether its list shows it, and the lines and marks it
+/// draws with their frames in the window (`lines`: text and frame; `marks`: shape and frame), so a row can judge where a
+/// drawn part sits against another (the owner's report of 2026-11-17: a removed message's sentence at the top of its
+/// tile, not centred beside it).
 ///
 /// A real-app row reads from it that a send leaves every other row's view, configuration and frame alone in every
 /// frame, and that the sent message is one row with its text drawn throughout (owner 2026-11-17).
@@ -156,8 +182,23 @@ package enum SuiteRows {
         return [
             "view": state.view, "configurations": state.configurations, "label": state.label, "kind": state.kind, "text": state.textDrawn,
             "frame": [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }, "shown": shown,
-            "window": window.windowNumber,
+            "window": window.windowNumber, "lines": state.lines.map { part(text: $0) }, "marks": state.marks.map { part(shape: $0) },
         ]
+    }
+
+    /// A drawn line's JSON object.
+    private static func part(text part: SuiteDrawnPart) -> [String: Any] {
+        ["text": part.name, "frame": rounded(part.frame)]
+    }
+
+    /// A drawn mark's JSON object.
+    private static func part(shape part: SuiteDrawnPart) -> [String: Any] {
+        ["shape": part.name, "frame": rounded(part.frame)]
+    }
+
+    /// `frame` as x, y, width and height to a tenth of a point.
+    private static func rounded(_ frame: NSRect) -> [Double] {
+        [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }
     }
 
     /// `rows-record start` and `stop`.
