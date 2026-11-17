@@ -13,10 +13,12 @@ the card's frame and keeps its proportions, with the card at its narrowest and i
 card's range; "about 550" is past its widest) and after the window is resized narrower and wider. The card's width is
 changed by a real drag of the divider before it.
 
-B28. A room where a line about unverified devices shows above the message box (bob's matrix-nio device is not
-verified), with 240 older messages and, newest, a two-line thread root with replies and a reaction, opened from another
-room: after real scroll-wheel events towards the end, the newest message's whole frame lies inside the transcript's
-visible frame and above the message box and the line. Nobody has reproduced the fault; the row guards the fix.
+B28. A room with 240 older messages and, newest, a two-line thread root with replies and a reaction sent by bob's
+matrix-nio device, which nobody verified, opened from another room: after real scroll-wheel events towards the end, the
+newest row's whole frame lies inside the transcript's visible frame and above the message box, and above the line about
+unverified devices when that line shows (since the choice to send keys to every device it may not show; it is read,
+never waited for). The newest row is the table's last row, whatever it reads (a message from a device nobody verified
+may show collapsed). Nobody has reproduced the fault; the row guards the fix.
 
 C7. bob sends a picture in a plain room and matrix-nio sends one in an encrypted room; a third, in the plain room,
 whose thumbnail the server does not have (the row's proxy answers its thumbnail requests 404). From the moment each
@@ -51,6 +53,8 @@ import steps
 from kit import Fail, Row, row
 
 TABS = ("Home", "DMs", "Mentions")
+# How far left of a card's frame its divider may lie: the 8 pt gutter the cards float in, and some slack.
+CARD_GUTTER_SLACK = 20.0
 # How long a picture may take from its row appearing to its drawn picture (seconds).
 LOAD_BOUND = 10.0
 
@@ -78,8 +82,9 @@ def rail_tiles(app: kit.App, space_names: List[str]) -> Dict[str, Dict[str, Any]
     found: Dict[str, Dict[str, Any]] = {}
     for node in app.tree():
         words = label(node)
-        if node["role"] == "AXRadioButton" and words in TABS:
-            found[words] = node
+        tab = next((name for name in TABS if words == name or words.startswith(name + ",")), None)
+        if node["role"] == "AXRadioButton" and tab:
+            found[tab] = node
         for name in space_names:
             if node["role"] in ("AXButton", "AXRadioButton") and (words == name or words.startswith(name + ",")):
                 found[name] = node
@@ -200,17 +205,23 @@ def k13(t: Row) -> None:
 
 
 def splitter_left_of(app: kit.App, card: Tuple[float, ...]) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
-    """The divider just left of the card, and the split group holding it."""
+    """The divider nearest the card's leading edge and at most CARD_GUTTER_SLACK points left of it (the cards float
+    inside their split items, 8 pt from the divider), and the split group holding it; none when no splitter is there."""
     tree = app.tree()
-    best = None
+    found = []
     for node in tree:
         box = frame(node)
-        if node["role"] == "AXSplitter" and box and abs(box[0] + box[2] - card[0]) <= 3:
+        if node["role"] == "AXSplitter" and box and 0 <= card[0] - (box[0] + box[2]) <= CARD_GUTTER_SLACK:
             group = next((g for g in tree if g["role"] == "AXSplitGroup" and node["path"].startswith(g["path"] + "/")
                           and node["path"].count("/") == g["path"].count("/") + 1), None)
             if group:
-                best = (node, group)
-    return best
+                found.append((card[0] - (box[0] + box[2]), node, group))
+    return min(found, key=lambda f: f[0])[1:] if found else None
+
+
+def splitters(app: kit.App) -> List[str]:
+    """Every splitter the window offers assistive tools, with its frame: the evidence when none is beside the card."""
+    return [f"{n['path']} at {frame(n)}" for n in app.tree() if n["role"] == "AXSplitter"]
 
 
 def picture_in_card(app: kit.App, name: str) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
@@ -262,7 +273,8 @@ def c6(t: Row) -> None:
         card = frame(t.wait("the thread card", lambda: b6.thread_card(app), 10))
         found = splitter_left_of(app, card)
         if not found:
-            problems.append(f"{when}: no divider beside the thread card to drag")
+            problems.append(f"{when}: no divider within {CARD_GUTTER_SLACK:.0f} pt left of the thread card (card at x "
+                            f"{card[0]:.0f}); the window offers these splitters: {splitters(app) or 'none'}")
             return
         divider, group = found
         box, outer = frame(divider), frame(group)
@@ -287,6 +299,17 @@ def c6(t: Row) -> None:
 
 
 # MARK: B28
+
+
+def newest_row(app: kit.App) -> Optional[Dict[str, Any]]:
+    """The last row of the conversation's message table, whatever it reads: a message from a device nobody verified
+    may show collapsed ("Hidden: …"), and is still the newest row."""
+    table = transcript(app)
+    if table is None:
+        return None
+    rows = [n for n in app.tree() if n["path"].startswith(table["path"] + "/") and n["role"] == "AXRow"
+            and n["path"].count("/") == table["path"].count("/") + 1 and frame(n)]
+    return max(rows, key=lambda n: frame(n)[1]) if rows else None
 
 
 def transcript(app: kit.App) -> Optional[Dict[str, Any]]:
@@ -334,24 +357,28 @@ def b28(t: Row) -> None:
     steps.wait_shows_anywhere(t, app, name, 60)
     app.select(f"role=AXCell;label={name}")
     steps.wait_open(t, app, name, 30)
-    notice = t.wait("the line about devices nobody verified above the message box", lambda: next(
-        (n for n in app.tree() if "haven't verified" in label(n) or "haven't verified" in (n.get("value") or "")), None), 60)
-    newest = t.wait("the newest message's row", lambda: b6.message_row(app, first_line), 60)
-    table = t.wait("the conversation's message table", lambda: transcript(app), 10)
+    table = t.wait("the conversation's message table", lambda: transcript(app), 30)
+    t.wait("the newest message's row (the thread root bob's nio device sent)", lambda: newest_row(app), 60)
     area = scroll_area_of(app, table) or table
     last = None
     for attempt in range(8):
         app.scroll(f"path={area['path']}", by=600, times=20)
         time.sleep(1)
-        now = frame(b6.message_row(app, first_line))
+        now = frame(newest_row(app))
         if now and now == last:
             break
         last = now
-    row_box = frame(b6.message_row(app, first_line))
+    newest = newest_row(app)
+    row_box = frame(newest)
+    t.note(f"the newest row reads “{label(newest or {})[:120]}”")
+    # The line about unverified devices shows above the message box where the sharing choice leaves a member's device
+    # without the keys; since the choice to send keys to every device (2026-11-17) it may not, so it is read when it
+    # shows and never waited for.
+    notice = next((n for n in app.tree() if "haven't verified" in label(n) or "haven't verified" in (n.get("value") or "")), None)
     area_box = frame(next((n for n in app.tree() if n["path"] == area["path"]), area))
     composer = app.find(role="AXTextArea", label=f"Message {name}") or app.find(role="AXTextArea", label="Message")
     composer_box = frame(composer)
-    notice_box = frame(next((n for n in app.tree() if n["path"] == notice["path"]), notice))
+    notice_box = frame(notice) if notice else None
     t.note(f"after scrolling to the end: the newest row {row_box}, the transcript's visible frame {area_box}, the line "
            f"{notice_box}, the message box {composer_box}")
     problems = []
@@ -367,7 +394,8 @@ def b28(t: Row) -> None:
                                 f"{row_box[1] + row_box[3] - box[1]:.0f} pt below the top of {what} ({box[1]:.0f})")
     if problems:
         raise Fail(" | ".join(problems))
-    t.note("the newest message lies whole inside the transcript's visible frame and above the line and the message box")
+    t.note("the newest message lies whole inside the transcript's visible frame and above the message box"
+           + (" and the line about unverified devices" if notice else " (no line about unverified devices showed)"))
 
 
 # MARK: C7
