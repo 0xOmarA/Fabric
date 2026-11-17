@@ -19,6 +19,11 @@ struct GetMessageToolTests {
             let world = kit.world
             let body = kit.rig.tenant.name("Linked message")
             var posted: EventId?
+            // Two messages, so the latest page of one stops at a message before the gap ahead of Alice's join (a page
+            // that reached it would wait for a fill on the agent's manual clock, which nothing moves here).
+            try await kit.atServer {
+                _ = try await kit.rig.post(kit.rig.tenant.name("Earlier message"), to: world.plainRoom, as: world.bob, transaction: "link-0")
+            }
             try await kit.atServer {
                 posted = try await kit.rig.post(body, to: world.plainRoom, as: world.bob, transaction: "link-1")
             }
