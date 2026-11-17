@@ -1,4 +1,5 @@
 package import AppKit
+internal import CoreImage
 internal import Foundation
 
 /// A view that draws a person's or a conversation's picture, which the in-app driver reads as drawn (`pictures`).
@@ -39,6 +40,21 @@ package enum SuitePictures {
     /// Where in the square the colour is read, as fractions of its width and height from its top leading corner: above
     /// the figure of a generated picture, inside the rounded corners.
     static let sample = CGPoint(x: 0.5, y: 0.12)
+    /// The most pixels a look reads for its mean colour; a larger view is read on an even grid.
+    static let lookSamples = 4_096
+    /// The Core Image context blank bitmaps come from: one, on the CPU, without colour management (a clear image needs
+    /// none), as the design gallery makes its bitmaps without raw pointers.
+    private static let blankContext = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .useSoftwareRenderer: true])
+
+    /// A view on the walk, with the label of the list it is in and of the nearest labelled view above it.
+    private struct Visit {
+        /// The view.
+        let view: NSView
+        /// The accessibility label of the nearest table or outline above it, empty when none.
+        let table: String
+        /// The label of the nearest labelled view above it, empty when none.
+        let place: String
+    }
 
     /// The pictures `windows` draw now.
     static func pictures(in windows: [NSWindow]) -> [[String: Any]] {
@@ -48,148 +64,109 @@ package enum SuitePictures {
             guard let content = window.contentView else {
                 continue
             }
-            /// The views left to visit.
-            var pending: [NSView] = [content]
-            while let view = pending.popLast() {
-                if view.isHidden {
+            /// The views left to visit, each with what lies above it (read on the way down, never through `superview`).
+            var pending: [Visit] = [Visit(view: content, table: "", place: "")]
+            while let visit = pending.popLast() {
+                if visit.view.isHidden {
                     continue
                 }
-                if let drawn = view as? any SuiteDrawnPicture, let state = drawn.suitePicture, !state.view.isHiddenOrHasHiddenAncestor {
-                    found.append(entry(of: state, from: view, in: window))
+                if let drawn = visit.view as? any SuiteDrawnPicture, let state = drawn.suitePicture, !state.view.isHiddenOrHasHiddenAncestor {
+                    found.append(entry(of: state, from: visit, in: window))
                 }
-                pending.append(contentsOf: view.subviews)
+                /// The list the view's subviews are in.
+                let table = (visit.view as? NSTableView).map { $0.accessibilityLabel() ?? "" } ?? visit.table
+                /// The nearest labelled view above the subviews.
+                let place = visit.view.accessibilityLabel().flatMap { $0.isEmpty ? nil : $0 } ?? visit.place
+                for subview in visit.view.subviews {
+                    pending.append(Visit(view: subview, table: table, place: place))
+                }
             }
         }
         return found
     }
 
     /// One picture's JSON object.
-    private static func entry(of state: SuitePictureState, from source: NSView, in window: NSWindow) -> [String: Any] {
+    private static func entry(of state: SuitePictureState, from visit: Visit, in window: NSWindow) -> [String: Any] {
         /// The picture's frame in its window.
         let frame = state.view.convert(state.view.bounds, to: nil)
         return [
-            "owner": state.owner, "kind": state.kind, "source": String(describing: type(of: source)),
+            "owner": state.owner, "kind": state.kind, "source": String(describing: type(of: visit.view)),
             "frame": [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 },
-            "window": window.windowNumber, "table": table(of: state.view), "place": place(of: state.view),
+            "window": window.windowNumber, "table": visit.table, "place": visit.place,
             "colour": colour(of: state.view) ?? NSNull(),
         ]
     }
 
-    /// The accessibility label of the table or outline `view` is in, empty when none.
-    static func table(of view: NSView) -> String {
-        /// The ancestor being looked at.
-        var current = view.superview
-        while let ancestor = current {
-            if let table = ancestor as? NSTableView {
-                return table.accessibilityLabel() ?? ""
-            }
-            current = ancestor.superview
-        }
-        return ""
-    }
-
-    /// The label of the nearest enclosing view that has one (a row, a card, a pane), empty when none.
-    static func place(of view: NSView) -> String {
-        /// The ancestor being looked at.
-        var current = view.superview
-        while let ancestor = current {
-            if let label = ancestor.accessibilityLabel(), !label.isEmpty {
-                return label
-            }
-            current = ancestor.superview
-        }
-        return ""
-    }
-
-    /// How `view` looks now, from a render of its layers in the app (the `look` read): its size, a digest of the render's
-    /// bytes (two reads of an unchanged view give one digest) and the mean of its pixels' sRGB colours, so a row can
-    /// tell that a hover changed a control's look; nil when the view has no layer or no size.
+    /// How `view` looks now, from a render of it in the app (the `look` read): its size, a digest of the render (two reads
+    /// of an unchanged view give one digest) and the mean sRGB colour of its pixels, so a row can tell that a hover
+    /// changed a control's look; nil when the view has no size or cannot be drawn.
     static func look(of view: NSView) -> [String: Any]? {
-        guard let context = render(view) else {
+        guard let rep = render(view), let png = rep.representation(using: .png, properties: [:]) else {
             return nil
         }
-        guard let bytes = Self.bytes(of: context) else {
-            return nil
-        }
-        /// The FNV-1a digest of the bytes.
+        /// The FNV-1a digest of the render's PNG bytes.
         var digest: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in png {
+            digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3
+        }
+        /// The step between read pixels, so at most `lookSamples` are read.
+        let step = max(1, Int((Double(rep.pixelsWide * rep.pixelsHigh) / Double(lookSamples)).squareRoot().rounded(.up)))
         /// The sums of each component.
         var sums: [Double] = [0, 0, 0, 0]
-        for (index, byte) in bytes.enumerated() {
-            digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3
-            sums[index % 4] += Double(byte)
+        /// How many pixels were read.
+        var count = 0
+        for y in stride(from: 0, to: rep.pixelsHigh, by: step) {
+            for x in stride(from: 0, to: rep.pixelsWide, by: step) {
+                guard let colour = components(rep.colorAt(x: x, y: y)) else {
+                    continue
+                }
+                for index in 0..<4 {
+                    sums[index] += colour[index]
+                }
+                count += 1
+            }
         }
-        /// How many pixels were summed.
-        let pixels = Double(max(1, bytes.count / 4))
+        /// The number of pixels the sums are divided by.
+        let pixels = Double(max(1, count))
         return [
             "size": [Double(view.bounds.width), Double(view.bounds.height)], "digest": String(digest, radix: 16),
-            "mean": sums.map { (($0 / pixels / 255) * 1000).rounded() / 1000 },
+            "mean": sums.map { (($0 / pixels) * 1000).rounded() / 1000 },
         ]
     }
 
-    /// A render of `view`'s layers at two pixels a point, its rows from the top, in sRGB; nil when the view has no layer
-    /// or no size.
-    static func render(_ view: NSView) -> CGContext? {
-        guard let layer = view.layer, view.bounds.width >= 1, view.bounds.height >= 1 else {
+    /// `view` drawn into a bitmap at two pixels a point in sRGB (`cacheDisplay(in:to:)`, its layers included, as the
+    /// design gallery draws views); nil when the view has no size or no bitmap can be made.
+    static func render(_ view: NSView) -> NSBitmapImageRep? {
+        guard view.bounds.width >= 1, view.bounds.height >= 1, let srgb = CGColorSpace(name: CGColorSpace.sRGB) else {
             return nil
         }
-        /// The render's scale: two pixels a point, as on the Mac's screen.
-        let scale: CGFloat = 2
-        /// The render's width in pixels.
-        let width = Int(ceil(view.bounds.width * scale))
-        /// The render's height in pixels.
-        let height = Int(ceil(view.bounds.height * scale))
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else {
+        /// A clear image of the bitmap's size in pixels.
+        let clear = CIImage(color: .clear).cropped(to: CGRect(x: 0, y: 0, width: ceil(view.bounds.width * 2), height: ceil(view.bounds.height * 2)))
+        guard let pixels = blankContext.createCGImage(clear, from: clear.extent, format: .RGBA8, colorSpace: srgb) else {
             return nil
         }
-        context.scaleBy(x: scale, y: scale)
-        if !layer.isGeometryFlipped && !view.isFlipped {
-            // The layer's origin is its bottom: draw it so the context's rows run from the top, as the sample reads them.
-            context.translateBy(x: 0, y: view.bounds.height)
-            context.scaleBy(x: 1, y: -1)
-        }
-        layer.render(in: context)
-        return context
+        /// The bitmap drawn into.
+        let rep = NSBitmapImageRep(cgImage: pixels)
+        rep.size = view.bounds.size
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep
     }
 
-    /// A render's bytes, row after row from the top, four a pixel (red, green, blue, alpha), read through an image of the
-    /// render rather than its raw memory; nil when no image can be made of it.
-    static func bytes(of context: CGContext) -> Data? {
-        context.makeImage()?.dataProvider?.data.map { $0 as Data }
-    }
-
-    /// The sRGB colour (red, green, blue, alpha, to three places) at `sample` of a render of `view`'s layers, nil when the
-    /// view has no layer or no size.
+    /// The sRGB colour (red, green, blue, alpha, to three places) at `sample` of a render of `view`, nil when the view
+    /// has no size or cannot be drawn.
     static func colour(of view: NSView) -> [Double]? {
-        guard let context = render(view) else {
-            return nil
-        }
-        /// The render's width in pixels.
-        let width = context.width
-        /// The render's height in pixels.
-        let height = context.height
-        guard let bytes = Self.bytes(of: context) else {
+        guard let rep = render(view) else {
             return nil
         }
         /// The sampled pixel's column.
-        let column = min(width - 1, Int(CGFloat(width) * sample.x))
+        let column = min(rep.pixelsWide - 1, Int(CGFloat(rep.pixelsWide) * sample.x))
         /// The sampled pixel's row, counted from the top.
-        let row = min(height - 1, Int(CGFloat(height) * sample.y))
-        /// Where the pixel's four bytes start.
-        let start = bytes.startIndex + row * context.bytesPerRow + column * 4
-        /// The pixel's bytes: red, green, blue and alpha.
-        let pixel = Array(bytes[start..<start + 4])
-        /// The pixel's alpha, which the colour components are premultiplied by.
-        let alpha = Double(pixel[3]) / 255
-        guard alpha > 0 else {
-            return [0, 0, 0, 0]
-        }
-        return [Double(pixel[0]) / 255 / alpha, Double(pixel[1]) / 255 / alpha, Double(pixel[2]) / 255 / alpha, alpha].map {
-            (min($0, 1) * 1000).rounded() / 1000
-        }
+        let row = min(rep.pixelsHigh - 1, Int(CGFloat(rep.pixelsHigh) * sample.y))
+        return components(rep.colorAt(x: column, y: row)).map { colour in colour.map { ($0 * 1000).rounded() / 1000 } }
+    }
+
+    /// The sRGB components (red, green, blue, alpha) of `colour`, nil without one.
+    static func components(_ colour: NSColor?) -> [Double]? {
+        colour?.usingColorSpace(.sRGB).map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent), Double($0.alphaComponent)] }
     }
 }
