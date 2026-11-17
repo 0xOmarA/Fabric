@@ -129,7 +129,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             #expect(quietAtFirst.0 == .quiet)
             #expect(quietAtFirst.1 == nil)
             #expect(onePhone.unsigned.map(\.user) == [laptop.user])
-            #expect(onePhoneWords.contains("has a device they haven't verified"))
+            #expect(onePhoneWords.hasSuffix("has a device they haven't verified"))
             #expect(onePhoneHelp == "Those devices can't read what you send here. Only their owners can verify them.")
             #expect(cannotReadFirst.map(\.user) == [laptop.user])
             #expect(cannotReadFirst.map(\.reason) == [.unsignedDevices(1)])
