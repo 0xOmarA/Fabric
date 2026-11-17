@@ -365,6 +365,11 @@ final class GatedMediaFiles: FabricUI.MediaFiles, Sendable {
     func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext {
         try await repository.open(media)
     }
+
+    /// Opens under a name through the repository.
+    func open(_ media: CachedMedia, named name: SafeFileName) async throws(MediaFailure) -> Plaintext {
+        try await repository.open(media, named: name)
+    }
 }
 
 /// The calls a `GatedMediaFiles` holds.
