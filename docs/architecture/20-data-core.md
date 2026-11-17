@@ -4630,10 +4630,18 @@ labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
 the local people stay on screen, and the profile lookup carries the negative
 cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
 The invite form's suggestions are the first surface of this search. The window
-builds every message, room and people search of an account from one
-FabricRuntime `AccountSearches` (CR-W9-12), so the quick switcher, the search
-pane, the invite form and a profile view share the server side and the damage
-sink of 14.8.
+builds every room and people search of an account from one FabricRuntime
+`AccountSearches` (CR-W9-12), so the quick switcher, the search pane, the invite
+form and a profile view share the server side and the damage sink of 14.8.
+Message search comes from the process's engines instead (`RuntimeEnvironment.search`,
+FabricSearch's `Seam/`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): one
+`AccountMessageSearch` per account, reporting to the same damage sink, behind
+which today's index and the search file both stand. Which one answers is the
+switch `SearchEngineChoice`, read once at launch by the app's and the agent's
+launch options (a suite bundle's `FABRIC_SUITE_SEARCH_ENGINE`, given to the
+agent's job too; production uses `SearchEngineChoice.shipped`, today's index).
+`SearchSeamGuardTests` fails when a source outside the seam and the engines
+builds an engine or reads the switch.
 
 ### 14.7 Back-fill for coverage
 

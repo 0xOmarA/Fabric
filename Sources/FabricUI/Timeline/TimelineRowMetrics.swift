@@ -319,7 +319,9 @@ nonisolated package enum TimelineRowKind: Hashable {
     package var reuseIdentifier: NSUserInterfaceItemIdentifier {
         switch self {
         case .message: NSUserInterfaceItemIdentifier("timeline.message")
-        case .echo: NSUserInterfaceItemIdentifier("timeline.echo")
+        // A message on its way and the message sent are one row (DC 12.6): one cell, so the row keeps its view when the
+        // server's event takes the echo's place (owner 2026-11-17: the view made again drew an empty body for a frame).
+        case .echo: NSUserInterfaceItemIdentifier("timeline.message")
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
         case .file: NSUserInterfaceItemIdentifier("timeline.file")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")

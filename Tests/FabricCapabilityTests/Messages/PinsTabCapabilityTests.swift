@@ -59,7 +59,7 @@ struct PinsTabCapabilityTests {
     /// The events of the Pins tab's cards, in their shown order; empty while the tab does not show.
     static func events(in window: MainWindowController) -> [EventId] {
         (window.pinsTab?.shownCards ?? []).compactMap { card in
-            guard case .item(.event(let event))? = card.row.item?.id else {
+            guard let event = card.row.item?.shownEvent else {
                 return nil
             }
             return event

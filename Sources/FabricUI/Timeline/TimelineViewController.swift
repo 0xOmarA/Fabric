@@ -522,7 +522,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
-        let restyled = restyledVisibleRows(model: model)
+        // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
+        // their heights, and a height read before it is measured would be measured now, on the main actor.
+        let arriving = missing.isEmpty ? arrivingShownRows(of: target, width: width, model: model) : []
+        let restyled = restyledVisibleRows(model: model) + arriving
         guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {
@@ -621,6 +624,29 @@ package final class TimelineViewController: NSViewController, FrameClient {
             rows.append(item)
         }
         return rows
+    }
+
+    /// The rows of `target` an update inserts or changes where the person sees them: new or changed rows now on screen,
+    /// and, while the list follows its newest row, the new or changed rows of the screen at its end. Their lines are
+    /// typeset before the update applies, so a row that arrives or changes on screen never shows an empty body for a
+    /// frame (owner 2026-11-17: a sent message's row drew its name with no text, then its text). The rule this keeps:
+    /// an update changes only the rows whose content changed, and draws each in its new content at once.
+    private func arrivingShownRows(of target: [TimelineItem], width: LayoutWidth, model: TimelineModel) -> [TimelineItem] {
+        guard !showsNoWindowRow else {
+            return []
+        }
+        let shown = Dictionary(displayed.map { ($0.id, $0) }) { first, _ in first }
+        let changed = target.filter { shown[$0.id] != $0 }
+        guard !changed.isEmpty else {
+            return []
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: viewport)
+        var seen = Set((range.lowerBound..<range.upperBound).compactMap { displayed.indices.contains($0) ? displayed[$0].id : nil })
+        if followsLiveEdge {
+            seen.formUnion(firstScreen(of: target, width: width, model: model).map(\.id))
+        }
+        return changed.filter { seen.contains($0.id) }
     }
 
     /// Whether the shared text layout was restyled since the shown rows were laid out.
@@ -781,8 +807,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Looks for Show Original's `event` as `showOriginal(_:)` says, `asked` by the user or again after an update.
     func seekOriginal(_ event: EventId, asked: OriginalSeek) {
         let target = TimelineRowID.item(.event(event))
-        guard let index = displayed.firstIndex(where: { $0.id == target }) else {
-            let held = model?.rows.contains { $0.id == target } == true || threadRoot?.id == target
+        guard let index = displayed.firstIndex(ofRow: target) else {
+            let held = model?.rows.contains(row: target) == true || threadRoot?.answers(to: target) == true
             if held {
                 pendingOriginal = event
                 return
@@ -1075,7 +1101,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         view.textView.inlineImages = environment.inlineImages
         view.configure(configuration)
         view.dividerPillHidden = configuration.item.id == stuckSeparator
-        view.thread = openThreadRoot.map { configuration.item.id == .item(.event($0)) } == true ? .openBeside : .closed
+        view.thread = openThreadRoot.map { configuration.item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed
         view.tableKeyboardFocus = table.keyboardFocus
         showJump(in: view, item: configuration.item)
         view.inlineEditor = inlineEdit?.item == configuration.item.id ? inlineEdit?.cover.editor : nil
