@@ -4,6 +4,7 @@ import FabricAccount
 @testable import FabricAppRole
 import FabricCore
 import FabricRuntime
+import FabricTestTime
 import FabricTestScratchTesting
 import Foundation
 import Testing
