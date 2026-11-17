@@ -43,8 +43,12 @@ struct ThreadsTabRenders {
             let window = try #require(scene.composition.window)
             try await scene.settle("the Design Review header") { window.header.content?.conversation == room.rawValue }
             window.header.select(.threads)
-            try await scene.settle("the thread's card with its root and newest reply") {
-                (window.threadsTab?.rows.filter { $0.item != nil }.count ?? 0) >= 2
+            try await scene.settle("the thread's card with its root and newest reply drawn") {
+                guard let tab = window.threadsTab else {
+                    return false
+                }
+                let rows = tab.rows.indices.filter { tab.rows[$0].item != nil }.map { tab.table.rowView(atRow: $0, makeIfNecessary: false) as? TimelineRowView }
+                return rows.count >= 2 && rows.allSatisfy { !($0?.drawnLines.isEmpty ?? true) }
             }
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
