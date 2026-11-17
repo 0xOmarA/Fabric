@@ -227,4 +227,9 @@ package enum SearchKeptState: Int64, Sendable, Hashable {
     /// An edit of the evicted original arrived: `content_version` is the edit's, and a record at another version is
     /// not shown until the writer indexes the edit's text.
     case replaced = 2
+    /// Eviction took the message past the budget's allowance (`CompactionPolicy.waitAllowancePercent`) before the
+    /// search file held its record: no record cites it, so nothing is shown through it, and the conversation's search
+    /// coverage counts it as history search cannot reach (`SearchKeptRows.unreachableCount`) until a page brings the
+    /// message back, which deletes the row.
+    case notInFile = 3
 }

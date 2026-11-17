@@ -21,20 +21,26 @@ internal import os
 /// ```
 package enum SearchEviction {
     /// Writes the `search_kept` row of each evicted message, from its own type and content version
-    /// (`SearchKeptTrigger`), while its rows are still there: just before the chunk deletes the events. A forgotten
-    /// room's events keep none.
+    /// (`SearchKeptTrigger`), while its rows are still there: just before the chunk deletes the events. A message the
+    /// search file was still waited for (eviction is past the budget's allowance) gets a `notInFile` row, which the
+    /// conversation's coverage counts as unreachable. A forgotten room's events keep none.
     package static func eventsWillBeDeleted(
         _ events: [EventNid], roomNid: RoomNid, cause: SearchDeletionCause, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         guard case .evicted = cause else {
             return
         }
+        let waited = try SearchKeptTrigger.held(among: events, in: txn)
+        if !waited.isEmpty {
+            Log.search.notice("eviction took \(waited.count, privacy: .public) messages the search file did not hold yet")
+        }
         for event in events {
             guard let version = try SearchKeptTrigger.keptVersion(of: event, in: txn), case .interned(let id) = try txn.identifier(of: event)
             else {
                 continue
             }
-            try SearchKeptRows.keep(id, room: roomNid, version: version, in: &txn)
+            let state: SearchKeptState = waited.contains(event) ? .notInFile : .current
+            try SearchKeptRows.keep(id, room: roomNid, version: version, state: state, in: &txn)
         }
     }
 

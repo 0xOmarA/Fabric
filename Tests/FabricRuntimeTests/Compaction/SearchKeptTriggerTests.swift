@@ -65,6 +65,13 @@ struct SearchKeptTriggerTests {
         return versions
     }
 
+    /// The search coverage of the room, as a page reports it.
+    private static func coverage(_ store: CompactionStore) async throws -> SearchCoverage? {
+        try await store.read { snapshot throws(StoreFailure) in
+            try SearchCoverageReading.coverage(of: SearchRooms(single: Self.room), in: snapshot)[Self.room]
+        }
+    }
+
     /// Whether the store holds `id`'s event row.
     private static func isStored(_ store: CompactionStore, _ id: String) async throws -> Bool {
         try await store.read { snapshot throws(StoreFailure) in try !snapshot.query(StoredEventProbe.ofEvent, id).isEmpty }
@@ -196,6 +203,77 @@ struct SearchKeptTriggerTests {
         #expect(evicted)
         #expect(kept > 0)
         await store.release()
+    }
+}
+
+extension SearchKeptTriggerTests {
+    /// Eviction past the budget's allowance takes messages the search file did not hold yet, and the conversation's
+    /// coverage records each of them at once: it stops claiming completeness, while an ordinary eviction (no search
+    /// file waited) records none. Fails if such an eviction left the ordinary row, which no coverage counts (search
+    /// would miss those messages without saying so).
+    @Test func anEvictionPastTheAllowanceRecordsWhatSearchCannotReach() async throws {
+        // Arrange
+        let waited = try await Self.stored()
+        let ordinary = try await Self.stored()
+        try await waited.write { txn throws(StoreFailure) in
+            try txn.execute(SearchStateBlobWrite.value, Parameters(SearchStateKey.salt.rawValue, Array(repeating: UInt8(7), count: 16)), effect: .bookkeeping)
+        }
+
+        // Act
+        try await waited.drain(waited.job(policy: CompactionStore.policy(kept: 25, waitAllowancePercent: 25)))
+        try await ordinary.drain(ordinary.job(policy: CompactionStore.policy(kept: 25, waitAllowancePercent: 25)))
+        let waitedCoverage = try #require(try await Self.coverage(waited))
+        let ordinaryCoverage = try #require(try await Self.coverage(ordinary))
+        let waitedRows = try await waited.count(.keptRows)
+
+        // Assert
+        #expect(waitedCoverage.unreachable > 0)
+        #expect(waitedCoverage.unreachable == Int(waitedRows))
+        #expect(!waitedCoverage.isComplete)
+        #expect(ordinaryCoverage.unreachable == 0)
+        await waited.release()
+        await ordinary.release()
+    }
+
+    /// A page that brings the messages back closes what eviction left unreachable: once stored again they are indexed,
+    /// their rows go, and the coverage counts none. Fails if a message brought back kept its `notInFile` row (the
+    /// conversation would stay incomplete for good).
+    @Test func aPageThatBringsTheMessagesBackClosesTheGap() async throws {
+        // Arrange
+        let store = try await Self.stored()
+        try await store.write { txn throws(StoreFailure) in
+            try txn.execute(SearchStateBlobWrite.value, Parameters(SearchStateKey.salt.rawValue, Array(repeating: UInt8(7), count: 16)), effect: .bookkeeping)
+        }
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 25, waitAllowancePercent: 25)))
+        let before = try #require(try await Self.coverage(store)).unreachable
+        let gap = try #require(try await store.main(of: Self.room).first?.gap)
+        var returning: [TestEvent] = []
+        for index in (0..<40).reversed() where try await !Self.isStored(store, "$t\(index)") {
+            returning.append(TestEvent.message("$t\(index)", body: "t word\(index)", at: 1_700_000_100_000 + Int64(index)))
+        }
+
+        // Act
+        _ = try await store.page(returning, into: GapID(gap), end: "t-back", in: Self.room)
+        let after = try #require(try await Self.coverage(store)).unreachable
+
+        // Assert
+        #expect(before > 0)
+        #expect(after == 0)
+        await store.release()
+    }
+
+    /// A conversation is complete only when its history reaches the start, nothing waits, and eviction took no message
+    /// search cannot reach. Fails if `unreachable` were left out of the claim.
+    @Test func coverageWithUnreachableMessagesIsNeverComplete() {
+        // Arrange
+        let reaching = SearchCoverage(history: .reachesRoomStart, waitingForKeys: 0, indexing: 0, unindexable: 0)
+
+        // Act
+        let unreachable = SearchCoverage(history: .reachesRoomStart, waitingForKeys: 0, indexing: 0, unindexable: 0, unreachable: 1)
+
+        // Assert
+        #expect(reaching.isComplete)
+        #expect(!unreachable.isComplete)
     }
 }
 
