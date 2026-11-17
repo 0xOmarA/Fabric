@@ -199,12 +199,18 @@ struct SearchFileKeys: Sendable {
     /// The recorded files and their keys; a first file is recorded when there is none.
     static func read(in txn: inout WriteTransaction) throws(StoreFailure) -> SearchFileKeys {
         let current = try SearchFileGenerations.current(in: txn) ?? SearchFileGenerations.startNew(in: &txn)
-        let pending = try SearchFileGenerations.pending(in: txn)
-        let previous = try SearchFileGenerations.previous(in: txn)
+        var pending: SearchFileKey?
+        if let identity = try SearchFileGenerations.pending(in: txn) {
+            pending = SearchFileKey(identity: identity, key: try key(of: identity, in: txn))
+        }
+        var previous: SearchFileKey?
+        if let identity = try SearchFileGenerations.previous(in: txn) {
+            previous = SearchFileKey(identity: identity, key: try key(of: identity, in: txn))
+        }
         return SearchFileKeys(
             current: SearchFileKey(identity: current, key: try key(of: current, in: txn)),
-            pending: try pending.map { identity throws(StoreFailure) in SearchFileKey(identity: identity, key: try key(of: identity, in: txn)) },
-            previous: try previous.map { identity throws(StoreFailure) in SearchFileKey(identity: identity, key: try key(of: identity, in: txn)) },
+            pending: pending,
+            previous: previous,
             appliedCommit: try txn.query(SearchFileStateInteger.value, SearchStateKey.appliedCommit.rawValue).first ?? 0)
     }
 
