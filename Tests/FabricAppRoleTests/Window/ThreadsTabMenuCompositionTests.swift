@@ -1,0 +1,82 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// A Threads tab card's menu in the production window (R8): a secondary click on the card's top or its "Show N more
+/// replies" line offers View thread and Copy Link; a secondary click on one of its message rows does not offer the card's
+/// menu. Copy Link puts the root's permalink on the window's pasteboard; View thread opens the thread in the panel.
+/// Neither sends a receipt, a read marker or a typing notice. The click event is handed to the table, never posted.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ThreadsTabMenuCompositionTests {
+    @Test func aCardsMenuOffersViewThreadAndCopyLinkAndSendsNothing() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 3)
+        try await open.showRoomWithRows(open.rooms[0])
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
+        open.window.pane.pasteboard = pasteboard
+        open.window.perform(.threads)
+        let root = ThreadCardCompositionTests.root
+        await open.scene.settle { open.window.threadsTab?.rows.contains { $0.id.root == root && $0.id.place == .more } == true }
+        let tab = try #require(open.window.threadsTab)
+        tab.view.layoutSubtreeIfNeeded()
+        let top = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .top })
+        let more = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .more })
+        let message = try #require(tab.rows.firstIndex { $0.item != nil })
+        let sentBefore = Self.seenByOthers(in: open)
+
+        // Act
+        let onTop = tab.table.menu(for: try Self.secondaryClick(onRow: top, of: tab))
+        let onMore = tab.table.menu(for: try Self.secondaryClick(onRow: more, of: tab))
+        let onMessage = tab.table.menu(for: try Self.secondaryClick(onRow: message, of: tab))
+        let menu = try #require(onTop)
+        Self.choose(L10n.actionCopyLink(), in: menu)
+        await open.scene.settle { pasteboard.string(forType: .string) != nil }
+        let copied = pasteboard.string(forType: .string)
+        Self.choose(L10n.actionsViewThread(), in: menu)
+        await open.scene.settle { open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } }
+        let opened = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) }
+        let sentAfter = Self.seenByOthers(in: open)
+        await open.close()
+
+        // Assert
+        let titles = [L10n.actionsViewThread(), L10n.actionCopyLink()]
+        #expect(onTop?.items.map(\.title) == titles)
+        #expect(onMore?.items.map(\.title) == titles)
+        #expect(onMessage?.items.map(\.title) != titles)
+        #expect(copied?.contains(root.rawValue.replacingOccurrences(of: "$", with: "%24")) == true || copied?.contains(root.rawValue) == true, "\(String(describing: copied))")
+        #expect(opened)
+        #expect(sentAfter == sentBefore)
+    }
+
+    /// A secondary-click event at the middle of the table's row `row` (never posted).
+    static func secondaryClick(onRow row: Int, of tab: ThreadListViewController) throws -> NSEvent {
+        let rect = tab.table.rect(ofRow: row)
+        let point = tab.table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        return try #require(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: tab.view.window?.windowNumber ?? 0,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    /// Performs `menu`'s item titled `title`, as a person's pick does.
+    static func choose(_ title: String, in menu: NSMenu) {
+        guard let index = menu.items.firstIndex(where: { $0.title == title }) else {
+            Issue.record("no \(title) in \(menu.items.map(\.title))")
+            return
+        }
+        menu.performActionForItem(at: index)
+    }
+
+    /// What another person could see that the scene's server received: receipts, read markers and typing notices.
+    static func seenByOthers(in open: OpenWindow) -> [String] {
+        open.scene.transport.paths.filter { $0.contains("/receipt/") || $0.contains("/read_markers") || $0.contains("/typing/") }
+    }
+}

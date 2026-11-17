@@ -77,6 +77,9 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     package var didApply: () -> Void = {}
 
     /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, opening threads through `open`.
+    /// Copies a thread root's permalink (the card menu's Copy Link), as the message menu's Copy Link does.
+    package var copyLink: (EventId) -> Void = { _ in }
+
     package init(scheduler: any FrameScheduling, locale: Locale, rows: ThreadsTabRowServices, open: @escaping (EventId) -> Void) {
         self.scheduler = scheduler
         self.locale = locale
@@ -114,6 +117,9 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         }
         table.keyMove = { [weak self] move in
             self?.key(move) ?? false
+        }
+        table.cardMenu = { [weak self] row in
+            self?.cardMenu(atRow: row)
         }
         let container = NSView()
         container.addSubview(scrollView)
@@ -601,6 +607,14 @@ package final class ThreadsTabTable: NSTableView {
     static let cardRadius: CGFloat = 8
     /// Acts on a key of the Threads tab (`ThreadsTabKeyMove`); false lets the table handle it.
     var keyMove: (ThreadsTabKeyMove) -> Bool = { _ in false }
+    /// The card menu of a row (`ThreadListViewController.cardMenu(atRow:)`); nil for a message row and outside a card.
+    var cardMenu: (Int) -> NSMenu? = { _ in nil }
+
+    /// A secondary click on a card outside its message rows opens the card's menu.
+    package override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        return cardMenu(row) ?? super.menu(for: event)
+    }
 
     /// Return opens the selected row's thread, ⌥↓ and ⌥↑ move between cards; every other key as the table handles it.
     package override func keyDown(with event: NSEvent) {

@@ -93,6 +93,9 @@ extension MainWindowController {
         let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale, rows: services) { [weak self] root in
             self?.openThread(root, in: conversation)
         }
+        threads.copyLink = { [weak self] root in
+            self?.pane.copyLink(to: root, in: room)
+        }
         threads.show(
             ThreadListModel(
                 room: room,
