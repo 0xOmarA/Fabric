@@ -8,6 +8,7 @@ import FabricTextLayout
 import FabricTestTime
 @testable import FabricUI
 import Foundation
+import Testing
 
 /// A real window holding a timeline controller over a `ListsStore`, with every window service the timeline uses:
 /// a hand-driven frame scheduler, a manual clock, the attention publisher, the announcer, and recorders for posts
@@ -208,8 +209,16 @@ final class TimelineWindow {
         return offsets
     }
 
-    /// Closes the window.
-    func close() {
+    /// The transcript's alarms the test expects to fire (`TranscriptAlarm`); any other fails the test at `close()`.
+    var expectedAlarms: Set<TranscriptAlarm> = []
+
+    /// Closes the window, and fails the test when the transcript raised an alarm it did not expect: a guard repairs or
+    /// stops a fault the app should never have, and must never hide it from the tests.
+    func close(sourceLocation: SourceLocation = #_sourceLocation) {
+        let unexpected = timeline.alarms.filter { !expectedAlarms.contains($0) }
+        if !unexpected.isEmpty {
+            Issue.record("the transcript's guards fired: \(unexpected)", sourceLocation: sourceLocation)
+        }
         card?.clear()
         timeline.hide()
         window.close()

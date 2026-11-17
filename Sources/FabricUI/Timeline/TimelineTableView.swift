@@ -23,6 +23,8 @@ package final class TimelineTableView: NSTableView {
     package private(set) var pointer = PointerPress.idle
     /// Called each time the table has tiled its rows (a height or the width changed, rows came or went).
     package var onTile: () -> Void = {}
+    /// Told once when row views keep leaving their rows with no update (`rowViewsKeepLeaving`).
+    package var onRowViewsKeepLeaving: () -> Void = {}
 
     /// A configured, empty table.
     package init() {
@@ -211,6 +213,7 @@ package final class TimelineTableView: NSTableView {
             restlessPasses += 1
             if restlessPasses >= Self.restlessPassesBeforeAlarm, !rowViewsKeepLeaving {
                 rowViewsKeepLeaving = true
+                onRowViewsKeepLeaving()
                 Log.ui.notice("the timeline's row views keep leaving their rows with no update; they are put back each time")
             }
         }
