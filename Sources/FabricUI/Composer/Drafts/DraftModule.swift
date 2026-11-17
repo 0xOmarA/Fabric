@@ -142,3 +142,55 @@ nonisolated struct DraftRow: SQLRowDecodable, Sendable {
         document = try row.sealed(0)
     }
 }
+
+/// Deletes every draft of one account.
+nonisolated enum DraftAccountStatement: StoreStatement {
+    /// Deletes the account's drafts.
+    case deleteAll
+
+    /// The account key's bytes.
+    typealias Bindings = DraftAccountBinding
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM draft WHERE account = ?" }
+    /// `uiDraft`.
+    var module: SchemaModuleID { .uiDraft }
+}
+
+/// The accounts that have drafts.
+nonisolated enum DraftAccountsQuery: StoreQuery {
+    /// Each account once.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One account.
+    typealias Row = DraftAccountRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT DISTINCT account FROM draft" }
+    /// `uiDraft`.
+    var module: SchemaModuleID { .uiDraft }
+}
+
+/// An account key's bytes as the `account` column stores them.
+nonisolated struct DraftAccountBinding: SQLBindable {
+    /// The bytes.
+    let account: [UInt8]
+
+    /// Binds the one column.
+    func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
+        try account.bind(to: &cursor)
+    }
+}
+
+/// One account that has drafts.
+nonisolated struct DraftAccountRow: SQLRowDecodable, Sendable {
+    /// The account key's bytes.
+    let account: [UInt8]
+
+    /// The blob of column 0.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        account = try row.blob(0)
+    }
+}

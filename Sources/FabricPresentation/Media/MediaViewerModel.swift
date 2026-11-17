@@ -1,5 +1,5 @@
 package import FabricCore
-internal import FabricProtocol
+package import FabricProtocol
 
 /// One picture the media viewer shows (DESIGN.md C71): an image or a video of a conversation, with what its header
 /// says about it.
@@ -62,6 +62,18 @@ nonisolated package struct MediaViewerSize: Sendable, Equatable {
     package init(width: Double, height: Double) {
         self.width = width
         self.height = height
+    }
+}
+
+extension MediaItem {
+    /// A link preview's picture (`og:image`, stored by the server at `uri`, declared `size`) of the message `header`, as
+    /// the media viewer shows it (DESIGN.md C71): an image named `title`, sent by the message's sender at its time, which
+    /// the viewer fetches through the account's media like any picture. It is no message of the conversation, so it opens
+    /// alone.
+    package static func linkPicture(of header: EventHeader, uri: MxcUri, size: DeclaredSize, title: String) -> MediaItem {
+        MediaItem(
+            header: header, kind: .image, media: MediaMessage(url: uri, info: MediaInfo(size: size)), body: UserText(title), caption: nil,
+            reply: .none, mentionsOfYou: .unmentioned)
     }
 }
 

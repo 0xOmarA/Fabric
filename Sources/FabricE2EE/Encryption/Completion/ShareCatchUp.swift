@@ -6,7 +6,8 @@ internal import Synchronization
 
 /// Catching a refused device up (EI 1.18): a device whose share of a session was withheld with `m.unverified` (its owner
 /// had not cross-signed it, or the account's choice left it out) and that qualifies later, because the account widened its
-/// choice or the device's owner verified it, gets that session from the first message index it was refused, for every
+/// choice or the device's owner verified it, gets that session from the first message index it was refused (while the
+/// session is at most a week old, `ShareContext.reach`; never a message older than that), for every
 /// session this Mac still holds that refused it: the room's active session and the replaced ones `retired_outbound` keeps
 /// for it (seven days at most). The messages already sent become readable there without being sent again.
 ///
@@ -15,8 +16,11 @@ internal import Synchronization
 /// batch (`CryptoIngest.applyKeyMetadata`), `pass` queues one share completion (`e2ee.completeShares`, the late-share step
 /// a send and a repaired channel use) for at most `sessionsPerPass` sessions of the oldest marks; the completion plans as
 /// the room's next send does, so a device that left the room, or still does not qualify, gets nothing. A session is
-/// queued once per user and process, so a device that never qualifies is not asked about again in a loop; a mark goes once
-/// every session of its user was queued.
+/// queued once per mark and process, so a device that never qualifies is not asked about again in a loop; a mark goes once
+/// every session of its user was queued, and a new mark (a list answered, a choice changed, a key replaced while it
+/// refused the user's devices, `OutboundLifecycle`) looks again. A device's catch-up is done only once every session
+/// still held that refused it was shared to it or owes it nothing: a key marked for replacement, whose late share finds
+/// nothing to do, is caught up once the next send replaced it and it is a kept replaced session.
 ///
 /// ```swift
 /// try ShareCatchUp.mark([bob], in: &txn)                 // bob's devices may qualify now
@@ -28,7 +32,7 @@ package final class ShareCatchUp: Sendable {
     /// The marks one pass looks at.
     static let marksPerPass: Int64 = 50
 
-    /// The (user, session) pairs this process queued already.
+    /// The (user, mark, session) triples this process queued already.
     private let queued = Mutex<Set<String>>([])
 
     /// A catch-up with nothing queued yet.
@@ -60,7 +64,7 @@ package final class ShareCatchUp: Sendable {
         var budget = Self.sessionsPerPass
         for mark in marks {
             let candidates = try txn.query(CatchUpSessions.ofUser, mark.user)
-            let fresh = queued.withLock { queued in candidates.filter { !queued.contains(Self.pair(mark.user, $0.session)) } }
+            let fresh = queued.withLock { queued in candidates.filter { !queued.contains(Self.pair(mark, $0.session)) } }
             for candidate in fresh.prefix(budget) {
                 guard let session = try? MegolmSessionId(candidate.session), let room = try? RoomId(candidate.room) else {
                     continue
@@ -71,7 +75,7 @@ package final class ShareCatchUp: Sendable {
                         key: IdempotencyKey(kind: CompleteSharesKind.id, naturalText: "catchup|\(mark.user.value)|\(mark.seq)|" + candidate.session),
                         source: .internalWork, dependencies: [], trace: TraceID.random()),
                     in: &txn)
-                queued.withLock { _ = $0.insert(Self.pair(mark.user, candidate.session)) }
+                queued.withLock { _ = $0.insert(Self.pair(mark, candidate.session)) }
             }
             let taken = min(fresh.count, budget)
             budget -= taken
@@ -89,9 +93,9 @@ package final class ShareCatchUp: Sendable {
         return sent
     }
 
-    /// The memory key of one user's session.
-    private static func pair(_ user: UserNid, _ session: String) -> String {
-        "\(user.value)|\(session)"
+    /// The memory key of one mark's session.
+    private static func pair(_ mark: CatchUpMarkRow, _ session: String) -> String {
+        "\(mark.user.value)|\(mark.seq)|\(session)"
     }
 }
 

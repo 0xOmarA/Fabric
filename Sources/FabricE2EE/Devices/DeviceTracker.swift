@@ -60,6 +60,63 @@ package struct DeviceTracker: Sendable {
         return marked
     }
 
+    /// How long a list read is enough for a person the sync's changed list names again with one of their membership
+    /// events: one read a minute, however many syncs name them so (a server may name a person in every sync that carries
+    /// one of their membership events, a display name change included, the owner's report of 2026-11-17 06:01).
+    package static let restAfterAnswer: Int64 = 60_000
+
+    /// Marks the lists of tracked users among `users`, named in a sync's `device_lists.changed`, dirty, and reads them at
+    /// once, unless every one of them is a user one of the same response's membership events is about (`explained`) and
+    /// was answered within `restAfterAnswer` of `now`: a server may name a user for such an event alone, so those reads are
+    /// held back, and the next batch past the minute reads them (`readHeldBack`). A user named with no membership event of
+    /// theirs, a device added, removed or signed, is read at once. The dirty mark is made either way, so a send or a late
+    /// share that needs such a list reads it at once (`DeviceListReadiness`); only the background read waits.
+    @discardableResult
+    package func markChanged(
+        _ users: [UserId], explained: Set<UserId>, now: Knowledge<ServerInstant>, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> Int {
+        var marked = 0
+        var due = false
+        for user in users {
+            guard case .interned(let nid) = try txn.lookup(user) else {
+                continue
+            }
+            let answered: ListValidation =
+                switch try TrackedUserStore.user(nid, in: txn) {
+                case .found(let record): record.validation
+                case .confirmedAbsent: .never
+                }
+            switch try TrackedUserStore.markDirty(user, nid: nid, in: &txn) {
+            case .marked:
+                marked += 1
+                due = due || !explained.contains(user) || !Self.restsAfter(answered, now: now)
+            case .notTracked:
+                break
+            }
+        }
+        if due {
+            try requestQueries(in: &txn)
+        }
+        return marked
+    }
+
+    /// Reads the lists whose read `markChanged` held back once one of them is past `restAfterAnswer` at `now`.
+    package func readHeldBack(now: Knowledge<ServerInstant>, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .known(let now) = now, !(try txn.query(HeldBackQueryProbe.due, now.milliseconds - Self.restAfterAnswer)).isEmpty else {
+            return
+        }
+        try requestQueries(in: &txn)
+    }
+
+    /// Whether a list answered at `answered` is still within `restAfterAnswer` at `now`; an undated answer or an unknown
+    /// time is not, so it is read at once.
+    static func restsAfter(_ answered: ListValidation, now: Knowledge<ServerInstant>) -> Bool {
+        guard case .at(let at) = answered, case .known(let now) = now else {
+            return false
+        }
+        return now.milliseconds - at.milliseconds < restAfterAnswer
+    }
+
     /// Stops following `users` (`device_lists.left`).
     package func untrack(_ users: [UserId], in txn: inout WriteTransaction) throws(StoreFailure) {
         for user in users {
