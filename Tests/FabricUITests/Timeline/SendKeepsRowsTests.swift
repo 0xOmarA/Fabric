@@ -228,6 +228,9 @@ final class SendRig {
             window.timeline.show(model, history: window.pagination)
             await window.run { !window.timeline.displayed.isEmpty }
         }
+        // The room's rules are read by their own model after the rows: until they land, their arrival changes what every
+        // row offers and configures every row again, in whatever frame of a later moment it falls.
+        await window.run { window.timeline.roomRulesRead }
         let rig = SendRig(store: store, window: window, model: model, queue: queue, gate: gate)
         _ = await rig.drive("open") { true }
         return rig

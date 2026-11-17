@@ -1267,6 +1267,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// File menu item that opens the public room directory.
     case menuBrowsePublicRooms
 
+    /// File menu item that opens a sheet taking a pasted link to a message, a conversation or a person.
+    case menuOpenLink
+
+    /// Title of the Open Link sheet.
+    case openLinkTitle
+
+    /// The Open Link sheet's sentence before anything is pasted.
+    case openLinkDetail
+
+    /// The Open Link sheet's confirming button.
+    case openLinkConfirm
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a message.
+    case openLinkReadsMessage
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a conversation.
+    case openLinkReadsConversation
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a person.
+    case openLinkReadsPerson
+
+    /// The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable.
+    case openLinkUnreadable
+
     /// File menu item that prints the shown conversation.
     case menuPrint
 
@@ -2752,7 +2776,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message that cannot be decrypted.
     case timelineUndecryptable
 
-    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    /// Why? popover of an encrypted message whose key the sender's device has not shared with this Mac, after the wait for it ended.
     case timelineUndecryptableKeyNotReceived
 
     /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
@@ -2791,15 +2815,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know.
     case timelineUndecryptableWithheld
 
-    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
-    case timelineUndecryptableRestoring
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
-    case timelineUndecryptableAsking
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
-    case timelineUndecryptableAskingOrRecovery
-
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     case timelineUndecryptableBackupUnusable
 
@@ -2809,8 +2824,53 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage.
     case timelineUndecryptableLaterKeyOnlyBare
 
-    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
-    case timelineUndecryptableRepairing
+    /// An unreadable message's row whose reason Fabric cannot establish, after the shield (DESIGN 3.8.3).
+    case timelineUnableToDecrypt
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device has not shared the key with this Mac, and the first request to the user's other devices ran out.
+    case timelineUnreadableKeyNotReceived
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before this Mac signed in.
+    case timelineUnreadableBeforeThisMac
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before the user joined, or the conversation does not share earlier messages.
+    case timelineUnreadableBeforeJoin
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device chose not to share the key.
+    case timelineUnreadableNotShared
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device shares only with verified devices and this Mac is not verified.
+    case timelineUnreadableThisMacUnverified
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): this Mac holds the key only from a later message on.
+    case timelineUnreadableLaterOnly
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the key backup's copy cannot be used.
+    case timelineUnreadableBackupUnusable
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the message is damaged or reuses another message's key.
+    case timelineUnreadableDamaged
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): an encryption Fabric does not support.
+    case timelineUnreadableUnsupported
+
+    /// The link after an unreadable message's short reason, which opens a popover with the full sentence and its one fix (DESIGN 3.8.3); also its VoiceOver action.
+    case timelineUndecryptableWhy
+
+    /// Help of Why? on an unreadable message.
+    case timelineUndecryptableWhyHelp
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where the account's recovery key may restore keys from its key backup: opens Settings › Privacy & security (DESIGN 3.8.3).
+    case timelineRestoreFromRecoveryKey
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where verifying this Mac may bring the keys: opens Settings › Privacy & security (DESIGN 3.8.3).
+    case timelineVerifyThisMac
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys.
+    case timelineHistoryKeysInBackup
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
+    case timelineHistoryKeysVerify
 
     /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.
     case timelineUndecryptableReplayed
@@ -3118,7 +3178,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
     case composerTrustUnreadDevicesMany
 
-    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
+    /// The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     case composerTrustUnsignedOne
 
     /// The composer's trust row while one person has several devices they have not verified.
@@ -3127,8 +3187,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while two people have devices they have not verified.
     case composerTrustUnsignedTwo
 
-    /// The composer's trust row while three or more people have devices they have not verified.
+    /// The composer's one-line trust row while three people have devices they have not verified, in a conversation of up to ten people.
+    case composerTrustUnsignedThree
+
+    /// The composer's one-line trust row while four or more people have devices they have not verified, in a conversation of up to ten people: the first two named, then how many more.
     case composerTrustUnsignedMany
+
+    /// The tooltip and VoiceOver help of the composer's one-line row about devices their owners have not verified: what it means, and who can change it.
+    case composerTrustUnsignedHelp
+
+    /// The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears.
+    case composerTrustClose
 
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
     case actionsMenuUnreadableUnsignedOne
@@ -4179,6 +4248,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Suggestion that opens a room by its address.
     case searchOpenAddress
+
+    /// Suggestion, first in the search panel, when the field holds a link to a message: opens that message.
+    case searchGoToMessage
+
+    /// Suggestion, first in the search panel, when the field holds a link to a conversation: opens it.
+    case searchGoToConversation
+
+    /// Suggestion, first in the search panel, when the field holds a link to a person: opens their profile.
+    case searchGoToProfile
 
     /// Suggestion that messages a person by their user ID.
     case searchMessagePerson
@@ -7410,6 +7488,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Browse Public Rooms…"),
             ])
+        case .menuOpenLink:
+            L10nTemplate(segments: [
+                .literal("Open Link…"),
+            ])
+        case .openLinkTitle:
+            L10nTemplate(segments: [
+                .literal("Open a link"),
+            ])
+        case .openLinkDetail:
+            L10nTemplate(segments: [
+                .literal("Paste a link to a message, a conversation or a person."),
+            ])
+        case .openLinkConfirm:
+            L10nTemplate(segments: [
+                .literal("Open"),
+            ])
+        case .openLinkReadsMessage:
+            L10nTemplate(segments: [
+                .literal("This is a link to a message."),
+            ])
+        case .openLinkReadsConversation:
+            L10nTemplate(segments: [
+                .literal("This is a link to a conversation."),
+            ])
+        case .openLinkReadsPerson:
+            L10nTemplate(segments: [
+                .literal("This is a link to a person."),
+            ])
+        case .openLinkUnreadable:
+            L10nTemplate(segments: [
+                .literal("This isn't a link to a message, a conversation or a person."),
+            ])
         case .menuPrint:
             L10nTemplate(segments: [
                 .literal("Print…"),
@@ -9529,7 +9639,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineUndecryptableKeyNotReceived:
             L10nTemplate(segments: [
-                .literal("The sender's device hasn't shared the key to this message yet."),
+                .literal("The sender's device hasn't shared this message's key with this Mac. If one of your devices or the sender's sends it later, the message appears here."),
             ])
         case .timelineUndecryptableBeforeThisDevice:
             L10nTemplate(segments: [
@@ -9579,18 +9689,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("The sender's device didn't share the key to this message."),
             ])
-        case .timelineUndecryptableRestoring:
-            L10nTemplate(segments: [
-                .literal("Restoring this message from your key backup…"),
-            ])
-        case .timelineUndecryptableAsking:
-            L10nTemplate(segments: [
-                .literal("Asking your other devices for this message's key…"),
-            ])
-        case .timelineUndecryptableAskingOrRecovery:
-            L10nTemplate(segments: [
-                .literal("Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security."),
-            ])
         case .timelineUndecryptableBackupUnusable:
             L10nTemplate(segments: [
                 .literal("Your key backup's copy of this key can't be used. Enter your recovery key to try again."),
@@ -9603,9 +9701,69 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("This Mac has the key only for later messages."),
             ])
-        case .timelineUndecryptableRepairing:
+        case .timelineUnableToDecrypt:
             L10nTemplate(segments: [
-                .literal("Fabric is repairing the secure connection with the sender's device."),
+                .literal("Unable to decrypt"),
+            ])
+        case .timelineUnreadableKeyNotReceived:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Key not received"),
+            ])
+        case .timelineUnreadableBeforeThisMac:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Sent before this Mac"),
+            ])
+        case .timelineUnreadableBeforeJoin:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Sent before you joined"),
+            ])
+        case .timelineUnreadableNotShared:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Sender didn't share it"),
+            ])
+        case .timelineUnreadableThisMacUnverified:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · This Mac isn't verified"),
+            ])
+        case .timelineUnreadableLaterOnly:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Only later messages"),
+            ])
+        case .timelineUnreadableBackupUnusable:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Backup copy can't be used"),
+            ])
+        case .timelineUnreadableDamaged:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Damaged"),
+            ])
+        case .timelineUnreadableUnsupported:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Not supported"),
+            ])
+        case .timelineUndecryptableWhy:
+            L10nTemplate(segments: [
+                .literal("Why?"),
+            ])
+        case .timelineUndecryptableWhyHelp:
+            L10nTemplate(segments: [
+                .literal("Show why this message can't be read."),
+            ])
+        case .timelineRestoreFromRecoveryKey:
+            L10nTemplate(segments: [
+                .literal("Restore from Recovery Key…"),
+            ])
+        case .timelineVerifyThisMac:
+            L10nTemplate(segments: [
+                .literal("Verify This Mac…"),
+            ])
+        case .timelineHistoryKeysInBackup:
+            L10nTemplate(segments: [
+                .literal("Your key backup may have the keys for messages from before you signed in on this Mac."),
+            ])
+        case .timelineHistoryKeysVerify:
+            L10nTemplate(segments: [
+                .literal("Verify this Mac to read messages from before you signed in on it."),
             ])
         case .timelineUndecryptableReplayed:
             L10nTemplate(segments: [
@@ -10075,26 +10233,47 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerTrustUnsignedOne:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" has a device they haven't verified, so it can't read what you send here. Ask them to verify it."),
+                .literal(" has a device they haven't verified"),
             ])
         case .composerTrustUnsignedOneMany:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" has "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
-                .literal(" devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+                .literal(" devices they haven't verified"),
             ])
         case .composerTrustUnsignedTwo:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+                .literal(" have devices they haven't verified"),
+            ])
+        case .composerTrustUnsignedThree:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+                .literal(" have devices they haven't verified"),
             ])
         case .composerTrustUnsignedMany:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" people here have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                .literal(" others have devices they haven't verified"),
+            ])
+        case .composerTrustUnsignedHelp:
+            L10nTemplate(segments: [
+                .literal("Those devices can't read what you send here. Only their owners can verify them."),
+            ])
+        case .composerTrustClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
             ])
         case .actionsMenuUnreadableUnsignedOne:
             L10nTemplate(segments: [
@@ -11694,6 +11873,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Open "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchGoToMessage:
+            L10nTemplate(segments: [
+                .literal("Go to message"),
+            ])
+        case .searchGoToConversation:
+            L10nTemplate(segments: [
+                .literal("Go to conversation"),
+            ])
+        case .searchGoToProfile:
+            L10nTemplate(segments: [
+                .literal("Go to profile"),
             ])
         case .searchMessagePerson:
             L10nTemplate(segments: [
@@ -17667,6 +17858,70 @@ package enum L10n {
         resolver.render(.menuBrowsePublicRooms, arguments: [])
     }
 
+    /// File menu item that opens a sheet taking a pasted link to a message, a conversation or a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuOpenLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuOpenLink, arguments: [])
+    }
+
+    /// Title of the Open Link sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkTitle, arguments: [])
+    }
+
+    /// The Open Link sheet's sentence before anything is pasted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkDetail, arguments: [])
+    }
+
+    /// The Open Link sheet's confirming button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkConfirm, arguments: [])
+    }
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkReadsMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkReadsMessage, arguments: [])
+    }
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkReadsConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkReadsConversation, arguments: [])
+    }
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkReadsPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkReadsPerson, arguments: [])
+    }
+
+    /// The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkUnreadable, arguments: [])
+    }
+
     /// File menu item that prints the shown conversation.
     ///
     /// - Parameters:
@@ -21722,7 +21977,7 @@ package enum L10n {
         resolver.render(.timelineUndecryptable, arguments: [])
     }
 
-    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    /// Why? popover of an encrypted message whose key the sender's device has not shared with this Mac, after the wait for it ended.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -21826,30 +22081,6 @@ package enum L10n {
         resolver.render(.timelineUndecryptableWithheld, arguments: [])
     }
 
-    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableRestoring(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableRestoring, arguments: [])
-    }
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableAsking(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableAsking, arguments: [])
-    }
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableAskingOrRecovery(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableAskingOrRecovery, arguments: [])
-    }
-
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     ///
     /// - Parameters:
@@ -21874,12 +22105,132 @@ package enum L10n {
         resolver.render(.timelineUndecryptableLaterKeyOnlyBare, arguments: [])
     }
 
-    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
+    /// An unreadable message's row whose reason Fabric cannot establish, after the shield (DESIGN 3.8.3).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableRepairing(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableRepairing, arguments: [])
+    package static func timelineUnableToDecrypt(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnableToDecrypt, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device has not shared the key with this Mac, and the first request to the user's other devices ran out.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableKeyNotReceived(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableKeyNotReceived, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before this Mac signed in.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableBeforeThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableBeforeThisMac, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before the user joined, or the conversation does not share earlier messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableBeforeJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableBeforeJoin, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device chose not to share the key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableNotShared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableNotShared, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device shares only with verified devices and this Mac is not verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableThisMacUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableThisMacUnverified, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): this Mac holds the key only from a later message on.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableLaterOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableLaterOnly, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the key backup's copy cannot be used.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableBackupUnusable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableBackupUnusable, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the message is damaged or reuses another message's key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableDamaged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableDamaged, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): an encryption Fabric does not support.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableUnsupported, arguments: [])
+    }
+
+    /// The link after an unreadable message's short reason, which opens a popover with the full sentence and its one fix (DESIGN 3.8.3); also its VoiceOver action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWhy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWhy, arguments: [])
+    }
+
+    /// Help of Why? on an unreadable message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWhyHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWhyHelp, arguments: [])
+    }
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where the account's recovery key may restore keys from its key backup: opens Settings › Privacy & security (DESIGN 3.8.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRestoreFromRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRestoreFromRecoveryKey, arguments: [])
+    }
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where verifying this Mac may bring the keys: opens Settings › Privacy & security (DESIGN 3.8.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineVerifyThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineVerifyThisMac, arguments: [])
+    }
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHistoryKeysInBackup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHistoryKeysInBackup, arguments: [])
+    }
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHistoryKeysVerify(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHistoryKeysVerify, arguments: [])
     }
 
     /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.
@@ -22733,7 +23084,7 @@ package enum L10n {
         resolver.render(.composerTrustUnreadDevicesMany, arguments: [.integer(count)])
     }
 
-    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
+    /// The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     ///
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
@@ -22762,13 +23113,42 @@ package enum L10n {
         resolver.render(.composerTrustUnsignedTwo, arguments: [.user(first), .user(second)])
     }
 
-    /// The composer's trust row while three or more people have devices they have not verified.
+    /// The composer's one-line trust row while three people have devices they have not verified, in a conversation of up to ten people.
     ///
     /// - Parameters:
-    ///   - count: The integer for `%1$d`.
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - third: User text for `%3$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func composerTrustUnsignedMany(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.composerTrustUnsignedMany, arguments: [.integer(count)])
+    package static func composerTrustUnsignedThree(first: UserText, second: UserText, third: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedThree, arguments: [.user(first), .user(second), .user(third)])
+    }
+
+    /// The composer's one-line trust row while four or more people have devices they have not verified, in a conversation of up to ten people: the first two named, then how many more.
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedMany(first: UserText, second: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedMany, arguments: [.user(first), .user(second), .integer(count)])
+    }
+
+    /// The tooltip and VoiceOver help of the composer's one-line row about devices their owners have not verified: what it means, and who can change it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedHelp, arguments: [])
+    }
+
+    /// The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustClose, arguments: [])
     }
 
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
@@ -25741,6 +26121,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchOpenAddress(address: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.searchOpenAddress, arguments: [.plain(address)])
+    }
+
+    /// Suggestion, first in the search panel, when the field holds a link to a message: opens that message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchGoToMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchGoToMessage, arguments: [])
+    }
+
+    /// Suggestion, first in the search panel, when the field holds a link to a conversation: opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchGoToConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchGoToConversation, arguments: [])
+    }
+
+    /// Suggestion, first in the search panel, when the field holds a link to a person: opens their profile.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchGoToProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchGoToProfile, arguments: [])
     }
 
     /// Suggestion that messages a person by their user ID.

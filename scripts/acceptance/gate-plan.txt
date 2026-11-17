@@ -26,7 +26,6 @@ B4 | - | - | - | Formatted text, emotes, notices, mentions of people and of the 
 B5 | - | - | - | Edit, delete, reply, react and remove a reaction
 A8 | - | - | - | Quit from the menu ends the app and the background agent takes over
 ## 3.
-A14 | - | - | - | After Quit the Dock shows Fabric as not running, also when Fabric was opened from the Finder or the Dock while the agent
 A15 | - | - | - | Quit ends the app while the first-run pages show, also while Verify this Mac waits for another device, and the other dev
 A13 | - | - | - | Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric reaches only the app, a
 A9 | - | - | - | The engine starts although no display shows the window
@@ -140,3 +139,5 @@ E4 | - | PERMISSION | - | A click opens the room, also when only the agent runs:
 E5 | - | PERMISSION | - | Reply from the notification
 G6 | - | PERMISSION | - | An incoming call rings through the system's notification; one nobody answers leaves a missed call
 E13 | - | PERMISSION | - | A notification added and removed in quick succession leaves nothing behind
+## LAST.
+A14 | - | - | - | After Quit the Dock shows Fabric as not running, also when Fabric was opened from the Finder or the Dock while the agent
