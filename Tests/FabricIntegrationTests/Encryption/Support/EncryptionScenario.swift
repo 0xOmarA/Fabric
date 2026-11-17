@@ -6,6 +6,7 @@ import FabricNet
 import FabricTestHarness
 import FabricTestTime
 import Foundation
+import Synchronization
 
 /// A tenant of the test process's shared tuwunel (`ScenarioServer`) with the scenario's proxy listener in front of
 /// it, and one Fabric device of alice with the encryption service, DC's room state and the E2EE core; alice's requests
@@ -63,19 +64,42 @@ struct EncryptionScenario: Sendable {
     /// scenario's clocks has reached a wait or finished, and the exchanges the coordinator has on the wire are exactly
     /// the requests the proxy holds parked (a hold, a black hole) for a client still connected, with the proxy's reading
     /// unchanged across the round. A request on its way to the proxy counts at the coordinator only, an answer on its
-    /// way back counts there still; either ends without any clock moving, so the next round reads both sides again.
-    /// Nothing then happens until the test acts or advances `time`.
+    /// way back counts there still; either ends without any clock moving. A round whose two proxy readings agree but
+    /// whose sides do not waits for the next change on either side (the proxy's `awaitChange`, the coordinator's
+    /// `exchangeChange`) before it reads both again, so a request in transit costs one more round, not a loop that
+    /// asks the proxy as fast as it answers. Nothing then happens until the test acts or advances `time`.
     func settle() async throws {
         while true {
+            settleRounds.count()
             let before = try await proxy.awaitParked(.everyOpenRequest)
             await time.settle()
+            let generation = coordinator.exchangeChanges
             let exchanges = coordinator.exchangesInFlight
-            let after = try await proxy.pending()
+            let (after, mark) = try await proxy.pendingMarked()
             if after == before, after.parked == after.inFlight, exchanges == after.inFlight - after.abandoned {
                 return
             }
+            if after == before {
+                try await Self.firstChange(at: proxy, since: mark, or: coordinator, since: generation)
+            }
         }
     }
+
+    /// Returns once the proxy changed after `mark` or the coordinator's exchanges changed after `generation`,
+    /// whichever comes first.
+    private static func firstChange(
+        at proxy: FaultProxy, since mark: ProxyChangeMark, or coordinator: RequestCoordinator, since generation: Int
+    ) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { _ = try await proxy.awaitChange(since: mark) }
+            group.addTask { await coordinator.exchangeChange(since: generation) }
+            _ = try await group.next()
+            group.cancelAll()
+        }
+    }
+
+    /// The rounds every `settle()` of this scenario took, so a test can bound them.
+    let settleRounds = SettleRounds()
 
     /// Registers another user.
     func register(_ prefix: String) async throws -> TestAccount {
@@ -140,4 +164,20 @@ enum KeyPublication: Sendable {
     case beforeTest
     /// While the test body runs its engine, as right after a login.
     case duringTest
+}
+
+/// A count of `EncryptionScenario.settle()` rounds.
+final class SettleRounds: Sendable {
+    /// The rounds so far.
+    private let rounds = Mutex(0)
+
+    /// Counts one round.
+    func count() {
+        rounds.withLock { $0 += 1 }
+    }
+
+    /// The rounds so far.
+    var total: Int {
+        rounds.withLock { $0 }
+    }
 }
