@@ -123,7 +123,7 @@ K13 PASS
 C6 PASS
 B28 PASS
 B29 PASS pending registration
-B32 NOT-RUN pending registration
+B32 NOT-RUN
 B33 FAILS-FOR-THE-APP
 C7 PASS
 C8 PASS pending registration
