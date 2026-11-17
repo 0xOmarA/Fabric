@@ -1,18 +1,18 @@
-"""B26 and B27: activity lines (DESIGN.md 3.8.8). WAITING FOR THE BUILDERS: on 2026-11-17 only the design is on develop
-(branches `activity-lines-settings` and `activity-lines-filter` build it), so both rows fail at the first control the
-design names until those land. They are written against 3.8.8's names; where a builder names a control otherwise, the
-row follows the builder's name and says so.
+"""B27: activity lines in the transcript (DESIGN.md 3.8.8.7). WAITING FOR THE LIST PART: the choices are kept and set on
+branch `activity-lines-settings` (b2b9224ac, whose own row B26 checks the Settings section "Activity in conversations",
+the conversation's Activity row and its sheet's three states), and the message list honouring them is
+`activity-lines-filter`, not written yet. Until it lands this row fails at its first transcript check.
 
-B26: which activity shows is chosen per kind in Settings › Messages & media ("Activity in conversations", seven rows)
-and per conversation (its details' Activity row and the sheet "Activity in this conversation"), kept in the account's
-data on the server (`app.fabric.activity_lines`, global and room), and the choice follows the account to its other
-device: the runner's own session of alice (another device of the account) writes the same document and the window
-rebuilds.
+The choices are set here as the account's other device sets them (the runner's own session of alice writes
+`app.fabric.activity_lines`, `{"v": 1, "kinds": {...}}`: "hide" or "show" globally, "always_show" or "always_hide" in a
+conversation), so the row is about what the transcript and the list do with them, which B26 does not read.
 
 B27: a hidden kind leaves no trace. With joins and leaves, name and picture changes, removals and bans and conversation
 changes hidden, bob makes one of each in a conversation the window is not showing: its unread count, its place in the
 list and the Dock badge do not change; opened, its transcript shows none of them and no New line; showing them again
-brings every line back without a request to the server's history (`/messages`, `/context`, `/event`).
+brings every line back without a request to the server's history (`/messages`, `/context`, `/event`); and a
+conversation's own choice wins over Settings: with joins hidden in Settings, the conversation's "always_show" brings
+its join lines back in that conversation only, and taking it away hides them again.
 """
 
 from __future__ import annotations
@@ -26,23 +26,10 @@ from typing import Any, Dict, List, Optional
 import kit
 import matrix
 import rows_a10_b20 as b20
-import rows_reach_others as ro
 import steps
 from kit import Fail, Row, row
 
 TYPE = "app.fabric.activity_lines"
-# 3.8.8.1: (key, Settings row, conversation row), in the order of every list.
-KINDS = [
-    ("joins_and_leaves", "Show when people join or leave", "People joining and leaving"),
-    ("profile_changes", "Show when people change their name or picture", "Name and picture changes"),
-    ("removals_and_bans", "Show when people are removed or banned", "Removals and bans"),
-    ("conversation_changes", "Show changes to the conversation", "Conversation changes"),
-    ("pins", "Show when messages are pinned or unpinned", "Pinned messages"),
-    ("deleted_messages", "Show where messages were deleted", "Deleted messages"),
-    ("unsupported", "Show messages Fabric can't display", "Messages Fabric can't display"),
-]
-SECTION = "Activity in conversations"
-SHEET = "Activity in this conversation"
 # The words of today's lines (FabricStrings: memberJoinedRoom, memberProfileChanged, stateTopicChanged, memberRemoved).
 JOINED, PROFILE, TOPIC, REMOVED = " joined", " changed their profile", " changed the topic to ", " was removed"
 
@@ -77,85 +64,6 @@ def transcript(app: kit.App) -> List[str]:
 def shows_line(app: kit.App, name: str, anchor: str, words: str) -> bool:
     """Whether the open conversation `name`'s transcript shows a line holding `words`, in a read that shows `anchor`."""
     return bool(steps.transcript_shown_of(app, name, [words], anchor))
-
-
-def settings_boxes(app: kit.App) -> List[Dict[str, Any]]:
-    """The seven checkboxes of Messages & media's activity section, in the tree's order (title or description)."""
-    names = {k[1] for k in KINDS}
-    return [n for n in app.tree() if n["role"] == "AXCheckBox" and kit.name_of(n) in names]
-
-
-def checked(node: Dict[str, Any]) -> bool:
-    return str(node.get("value")) == "1"
-
-
-@row("B26", "Activity lines are chosen per kind in Settings and per conversation, and follow the account", unlocked=True)
-def b26(t: Row) -> None:
-    server = t.server()
-    alice, bob, carol = server.register("alice"), server.register("bob"), server.register("carol")
-    app = t.launch(agent=False)
-    steps.sign_in(t, app, server, alice)
-    name = f"Activity {secrets.token_hex(2)}"
-    room = steps.open_room(t, app, alice, bob, name)
-    anchor = f"before the activity {secrets.token_hex(3)}"
-    bob.send_text(room, anchor)
-    steps.wait_transcript_shows(t, app, name, anchor, 30)
-    bob.invite(room, carol.user_id)
-    carol.join(room)
-    bob.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(bob.user_id)}/displayname",
-             {"displayname": f"Bob renamed {secrets.token_hex(2)}"})
-    t.wait("carol's join and bob's profile change in the transcript", lambda: shows_line(app, name, anchor, JOINED)
-           and shows_line(app, name, anchor, PROFILE), 30)
-    t.check(read_doc(alice) is None, "before any choice the account holds no activity-lines document (absent is shown)")
-
-    # Settings › Messages & media: the section's seven rows in 3.8.8.1's order, all shown.
-    ro.open_settings_pane(t, app, "Messages & media")
-    t.wait(f"the section “{SECTION}”", lambda: steps.shows_anywhere(app, SECTION), 20)
-    boxes = t.wait("its seven checkboxes", lambda: (lambda b: b if len(b) == len(KINDS) else None)(settings_boxes(app)), 20)
-    order = [kit.name_of(b) for b in boxes]
-    t.check(order == [k[1] for k in KINDS] and all(checked(b) for b in boxes),
-            f"Messages & media lists {order}, each checked (shown), in DESIGN 3.8.8.1's order")
-
-    # Unchecking People joining and leaving writes "hide" to the account's data and hides carol's join at once.
-    joins = kit.find_named(app.tree(), "AXCheckBox", KINDS[0][1])
-    app.press(f"path={joins['path']};role=AXCheckBox")
-    t.wait("the server to hold joins_and_leaves: hide", lambda: kinds_of(alice).get("joins_and_leaves") == "hide", 30)
-    t.wait("carol's join gone from the transcript, bob's profile change still shown",
-           lambda: not shows_line(app, name, anchor, JOINED) and shows_line(app, name, anchor, PROFILE), 30)
-    t.note(f"Settings: unchecked “{KINDS[0][1]}”; the server holds {read_doc(alice)} and the transcript hides joins only")
-    joins = kit.find_named(app.tree(), "AXCheckBox", KINDS[0][1])
-    app.press(f"path={joins['path']};role=AXCheckBox")
-    t.wait("the server to hold joins_and_leaves shown again", lambda: kinds_of(alice).get("joins_and_leaves") in (None, "show"),
-           30)
-    t.wait("carol's join back in the transcript", lambda: shows_line(app, name, anchor, JOINED), 30)
-
-    # The conversation's own choice: Name and picture changes → Always Hide, saved as room account data.
-    def activity_row() -> Optional[Dict[str, Any]]:
-        return next((n for n in app.tree() if n["role"] == "AXButton" and kit.name_of(n).startswith("Activity")
-                     and "Same as Settings" in kit.name_of(n) + str(n.get("value") or "")), None)
-
-    ro.open_details(t, app, name, activity_row, "the details' Activity row (“Activity, Same as Settings”)")
-    app.press(f"path={activity_row()['path']};role=AXButton")
-    t.wait(f"the sheet “{SHEET}”", lambda: steps.shows_anywhere(app, SHEET), 20)
-    popup = t.wait(f"the pop-up “{KINDS[1][2]}”", lambda: kit.find_named(app.tree(), "AXPopUpButton", KINDS[1][2]), 20)
-    app.in_app_menu(f"path={popup['path']}", "Always Hide", f"the “{KINDS[1][2]}” pop-up")
-    save = t.wait("Save Changes, enabled", lambda: (lambda b: b if b and b.get("enabled") else None)(
-        kit.find_named(app.tree(), "AXButton", "Save Changes")), 15)
-    app.press(f"path={save['path']};role=AXButton")
-    t.wait("the room's document to hold profile_changes: always_hide",
-           lambda: kinds_of(alice, room).get("profile_changes") == "always_hide", 30)
-    t.wait("bob's profile change gone from the transcript, carol's join still shown",
-           lambda: not shows_line(app, name, anchor, PROFILE) and shows_line(app, name, anchor, JOINED), 30)
-    t.note(f"the conversation's Activity sheet: “{KINDS[1][2]}” Always Hide; the server holds {read_doc(alice, room)}")
-
-    # The account's other device: the runner's own session of alice writes the global document; the window follows.
-    write_doc(alice, {"joins_and_leaves": "hide"})
-    t.wait("carol's join hidden after the other device's choice arrived", lambda: not shows_line(app, name, anchor, JOINED),
-           60)
-    write_doc(alice, {}, room)
-    t.wait("bob's profile change shown again after the other device reset the conversation's choice",
-           lambda: shows_line(app, name, anchor, PROFILE), 60)
-    t.note("another device of the account wrote the global and the room documents; the window followed both")
 
 
 @row("B27", "A hidden activity kind leaves no trace, and showing it again asks the server for nothing", unlocked=True)
@@ -222,6 +130,19 @@ def b27(t: Row) -> None:
              and any(p in r["path"] for p in ("/messages", "/context/", "/event/"))]
     t.check(not asked, f"showing the kinds again brought every line back without asking the server's history "
                        f"({asked or 'no /messages, /context or /event request for the room'})")
+
+    # The conversation's own choice wins over Settings (3.8.8.3): joins hidden in Settings, always shown here.
+    write_doc(alice, {"joins_and_leaves": "hide"})
+    t.wait("the join lines hidden again under Settings' choice",
+           lambda: not steps.transcript_shown_of(app, watched, [JOINED], anchor), 60)
+    write_doc(alice, {"joins_and_leaves": "always_show"}, room)
+    t.wait("the join lines back in this conversation under its own Always Show",
+           lambda: steps.transcript_shown_of(app, watched, [JOINED], anchor), 60)
+    write_doc(alice, {}, room)
+    t.wait("the join lines hidden again once the conversation follows Settings",
+           lambda: not steps.transcript_shown_of(app, watched, [JOINED], anchor), 60)
+    t.note("with joins hidden in Settings, the conversation's always_show showed its join lines and following Settings "
+           "hid them again")
 
 
 def dock_badge(t: Row) -> Optional[str]:
