@@ -1,5 +1,6 @@
 import FabricCore
 import FabricCrypto
+import FabricProtocol
 @testable import FabricE2EE
 import FabricStore
 import FabricTestScratchTesting
