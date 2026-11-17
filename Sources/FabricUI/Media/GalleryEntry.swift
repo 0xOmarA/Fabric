@@ -71,15 +71,23 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
         media.fileName(body: name.revealForDisplay())
     }
 
-    /// The name Save offers for the entry's original before any byte is fetched: `fileName` with the extension of the
-    /// message's declared type when the name has none or names no particular type (`OpenedFileName.suggested`).
-    package var suggestedSaveName: String {
-        OpenedFileName.suggested(fileName, declared: media.info?.mimeType ?? .absent).value
+    /// The name the entry's original reaches the system under before any byte is fetched: `fileName` with the extension
+    /// of the message's declared type when the name has none or names no particular type (`OpenedFileName.suggested`), so
+    /// a picture sent as "IMG_0042" with `image/png` is saved, shared and dragged as "IMG_0042.png" (row C8). The window
+    /// and the viewer show `fileName`, the name as it was sent.
+    package var typedFileName: SafeFileName {
+        OpenedFileName.suggested(fileName, declared: media.info?.mimeType ?? .absent)
     }
 
-    /// The name a save panel offers for the entry's original: `fileName`.
+    /// The name Save offers for the entry's original (`typedFileName`).
+    package var suggestedSaveName: String {
+        typedFileName.value
+    }
+
+    /// The name every path that hands the entry's original to the system writes it under: Save, Share, a drag out of the
+    /// Files tab, the opened file's title (`typedFileName`).
     package var saveName: String {
-        fileName.value
+        typedFileName.value
     }
 
     /// What the file's name and declared type say about it: a file macOS would run, or a type that differs from the

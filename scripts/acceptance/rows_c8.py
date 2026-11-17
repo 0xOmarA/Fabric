@@ -5,8 +5,11 @@ a blank document with a question mark, because the file Fabric handed it had no 
 names already carry their extension; this row sends the two cases a person meets: a picture whose message name has no
 extension ("IMG_<tag>", as phones send) and a PDF named with a meaningless one ("report-<tag>.dat"). Each is opened and
 saved through the row's Accessibility actions; what the system got is read where it shows: the Quick Look window's
-title for the document, the name the window shows for the picture, and the saved file's name in the chooser folder,
-which must carry ".png" and ".pdf" and hold the bytes bob sent.
+title for the document, and the saved file's name in the chooser folder, which must carry ".png" and ".pdf" and hold the
+bytes bob sent. A picture opens in Fabric's own viewer (C71), whose title is the name as it was sent, as Slack's is: a
+label, not a file the system gets. What the viewer hands the system is checked instead: its Save… writes "IMG_<tag>.png"
+with bob's bytes. The viewer is closed with its Close button before the row is looked for again, by its words, never by
+a path remembered from before the viewer opened.
 """
 
 from __future__ import annotations
@@ -38,6 +41,46 @@ def texts_naming(app: Any, needle: str) -> List[str]:
             if needle in words:
                 found.append(f"{node['role']} {key} “{words[:120]}”")
     return found
+
+
+def viewer_control(app: Any, viewer: Dict[str, Any], label: str) -> Optional[Dict[str, Any]]:
+    """The control named `label` inside `viewer` that answers AXPress."""
+    inside = viewer["path"] + "/"
+    return next((n for n in app.tree() if n["path"].startswith(inside) and label in (n.get("title"), n.get("description"))
+                 and "AXPress" in n.get("actions", []) and n.get("enabled", True)), None)
+
+
+def save_from_viewer(t: Row, app: Any, findings: Any, sent: str, expected: str, data: bytes, chooser: Path) -> None:
+    """In the viewer the picture opened in: its name shows as sent; its Save… writes `expected` with `data` in the chooser
+    folder (removed after, so the row's own save is read afresh); its Close button closes it."""
+    label = f"{sent}, image viewer"
+    try:
+        viewer = t.wait(f"the viewer of “{sent}”", lambda: next((n for n in app.tree() if c2.plain(n.get("description") or "") == label), None), 30)
+        t.note(f"the viewer shows the picture as “{sent}” ({viewer['role']})")
+    except Fail as failure:
+        findings.check(False, f"{failure} (what names the picture: {texts_naming(app, sent)[:5] or 'nothing'})")
+        return
+    save = viewer_control(app, viewer, "Save…")
+    if save is None:
+        findings.check(False, "the viewer offers Save…")
+    else:
+        app.press(f"path={save['path']}")
+        target = chooser / expected
+        try:
+            t.wait(f"the viewer's Save… to write “{expected}”", lambda: target.exists() and target.stat().st_size == len(data), 60)
+            same = hashlib.sha256(target.read_bytes()).hexdigest() == hashlib.sha256(data).hexdigest()
+            findings.check(same, f"the viewer's Save… on “{sent}” wrote “{target.name}”, {target.stat().st_size} bytes, "
+                                 f"{'the bytes bob sent' if same else 'NOT the bytes bob sent'}")
+            target.unlink()
+        except Fail as failure:
+            others = sorted(p.name for p in chooser.iterdir()) if chooser.exists() else []
+            findings.check(False, f"{failure} (the chooser folder holds {others or 'nothing'})")
+    close = viewer_control(app, viewer, "Close")
+    if close is None:
+        findings.check(False, "the viewer offers Close")
+        return
+    app.press(f"path={close['path']}")
+    t.wait("the viewer closed", lambda: not any(c2.plain(n.get("description") or "") == label for n in app.tree()), 30)
 
 
 @row("C8", "A picture or a document opened or saved from Fabric reaches the system named with its type", unlocked=True)
@@ -92,14 +135,11 @@ def c8(t: Row) -> None:
                 except Fail as failure:
                     findings.check(False, f"{failure} (windows: {[n.get('title') for n in app.tree(0)]})")
             else:
-                try:
-                    shown = t.wait(f"the opened picture named “{expected}”", lambda: texts_naming(app, expected) or None, 30)
-                    findings.check(True, f"{opener} on the picture “{sent}” shows its name with its type: {shown[:3]}")
-                except Fail as failure:
-                    findings.check(False, f"{failure} (what names the picture: {texts_naming(app, sent)[:5] or 'nothing'})")
+                save_from_viewer(t, app, findings, sent, expected, data, chooser)
 
-        # Save: the chooser folder answers the save; the file must be named with its type and hold bob's bytes.
-        node = row_of(kind, sent) or node
+        # Save: the chooser folder answers the save; the file must be named with its type and hold bob's bytes. The row is
+        # found again by its words: a path read before the viewer opened no longer names it.
+        node = t.wait(f"the {kind} row “{sent}” in the transcript again", lambda: row_of(kind, sent), 30)
         saver = next((a for a in node.get("actions", []) if a.startswith("Name:Save to File")), None)
         if saver is None:
             findings.check(False, f"the {kind} row offers Save to File… (its actions: {actions or 'none'})")
