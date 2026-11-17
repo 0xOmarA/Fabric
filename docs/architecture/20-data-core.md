@@ -2156,8 +2156,9 @@ package enum TimelineItemID: Sendable, Hashable {
     case outgoing(TransactionId)
     /// A gap.
     case gap(GapID)
-    /// A boundary.
-    case boundary(SequenceID, Boundary)
+    /// A boundary at its place: a sequence may hold more than one `visibilityLimit` (7.3), so the order key keeps
+    /// two of them two rows.
+    case boundary(SequenceID, Boundary, OrderKey)
     /// A synthetic separator, derived deterministically from its neighbours.
     case dateSeparator(DayStamp, after: AnchorID)
 }

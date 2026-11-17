@@ -96,7 +96,8 @@ extension TimelineViewController {
             showJumpPill(adding: arrivals.count)
         }
         if loopAlarm.applied(rows: target.map(\.id), arrived: !arrivals.isEmpty) {
-            Log.ui.notice("the timeline's list swapped between two sets of rows with nothing arriving; it asks for no history until the person acts")
+            raise(.listSwapping)
+            Log.ui.notice("the timeline's list swapped between two sets of rows with nothing arriving; it asks for no history until the person acts or something arrives")
         }
         announce(arrivals)
         for notice in notices {
