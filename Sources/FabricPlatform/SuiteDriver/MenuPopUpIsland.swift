@@ -34,9 +34,13 @@ package enum MenuPopUpIsland {
 
     /// One replaced method: where it is, the implementation it had and the one `install` gave it.
     @unsafe private struct Replaced {
+        /// The method's selector.
         let name: Selector
+        /// Whether it is a class method of NSMenu.
         let isClassMethod: Bool
+        /// The implementation it had before `install`, which the replacement calls and `restore` puts back.
         let original: IMP
+        /// The implementation `install` gave it.
         let replacement: IMP
     }
 
