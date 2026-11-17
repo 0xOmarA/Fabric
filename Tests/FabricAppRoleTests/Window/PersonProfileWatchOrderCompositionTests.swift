@@ -19,7 +19,8 @@ struct PersonProfileWatchOrderCompositionTests {
     static let path = "/_matrix/client/v3/profile/@alice:fabric.test"
 
     /// The activation's read is held after the server answered Europe/Paris; Alice then moves to Asia/Tokyo and renames
-    /// herself, and the member change's read shows Tokyo; released, the activation's read shows nothing: Tokyo stays.
+    /// herself, and the member change's read shows Tokyo; released, the activation's read shows nothing: Tokyo stays. The
+    /// clock first passes the activation spacing in steps under the requests' 30-second deadline.
     @Test func anOlderReadThatEndsLastDoesNotShowItsTimeZone() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
@@ -42,7 +43,6 @@ struct PersonProfileWatchOrderCompositionTests {
             await gate.pass()
             heldEnded = true
         }
-        // Past the activation spacing, in steps under the requests' 30-second deadline.
         for _ in 0..<16 {
             await open.scene.time.advance(by: .seconds(20))
             _ = await open.scene.rest()
