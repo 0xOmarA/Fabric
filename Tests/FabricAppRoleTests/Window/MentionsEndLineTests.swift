@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricNotify
 @testable import FabricPresentation
 import FabricRuntime
+import FabricStore
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -90,6 +91,43 @@ struct MentionsEndLineTests {
         #expect(ended.asked == 1)
     }
 
+    /// Once the server has nothing older, or keeps no list, the end line says whether encrypted history is still to be
+    /// read here: an encrypted conversation whose older messages are not loaded, or one holding a message not decrypted,
+    /// says older encrypted messages are checked once this Mac can read them, in place of "No older mentions." or of no
+    /// line, and "No Mentions" does not show; a conversation in the clear with older messages not loaded changes nothing,
+    /// since the server lists its mentions.
+    @Test(arguments: UnreadHistory.allCases, [OlderMentionsResult.stored(OlderMentionsPage(reported: 0, added: 0, next: .end)), .failed(.unsupported)])
+    func theEndSaysWhenEncryptedHistoryIsStillToBeRead(_ history: UnreadHistory, _ answer: OlderMentionsResult) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, state: history.state) { scene, account in
+            try await history.store(in: scene, account: account.key)
+        }
+        let server = HeldOlderMentions()
+        let (list, host) = Self.host(over: open, asking: server)
+        await open.scene.settle { server.asked == 1 }
+
+        // Act
+        server.answer(answer)
+        await open.scene.settle { list.older == .none || list.older == .unsupported }
+        list.view.layoutSubtreeIfNeeded()
+        await open.scene.settle { true }
+        let ended = (empty: list.showsEmptyState, line: list.endLine, shown: list.endCell?.line.stringValue)
+        host.close()
+        await open.close()
+
+        // Assert
+        let finalLine: String? = if case .stored = answer { "No older mentions." } else { nil }
+        switch history {
+        case .encryptedNotLoaded, .encryptedNotDecrypted:
+            #expect(ended.line == "Older encrypted messages are checked for mentions once this Mac can read them.")
+            #expect(ended.shown == ended.line)
+            #expect(!ended.empty)
+        case .clearNotLoaded:
+            #expect(ended.line == finalLine)
+            #expect(ended.empty)
+        }
+    }
+
     /// A mention this Mac cannot decrypt reads as its row in the conversation reads, the remedy the window gives the
     /// timeline included: for an unverified Mac with key storage, "verify this Mac or enter your recovery key", not the
     /// bare sentence a row without the window's remedies would say.
@@ -132,6 +170,80 @@ struct MentionsEndLineTests {
                 formatter: TimeFormatter(calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_US")), older: server))
         return (list, window)
     }
+}
+
+/// History the window's one conversation holds that the list's end may speak of.
+enum UnreadHistory: CaseIterable, Sendable, CustomTestStringConvertible {
+    /// An encrypted conversation whose older messages are not loaded: its first sync was limited.
+    case encryptedNotLoaded
+    /// An encrypted conversation, loaded, that holds a message whose key this Mac never received.
+    case encryptedNotDecrypted
+    /// A conversation in the clear whose older messages are not loaded.
+    case clearNotLoaded
+
+    /// The conversation's state: encryption for the encrypted ones.
+    var state: [Int: [SceneState]] {
+        switch self {
+        case .encryptedNotLoaded, .encryptedNotDecrypted: [0: [SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)]]
+        case .clearNotLoaded: [:]
+        }
+    }
+
+    /// The messages its sync places.
+    var messages: [SceneMessage] {
+        let room = try! RoomId("!room0:fabric.test")
+        return switch self {
+        case .encryptedNotDecrypted: [SceneMessage.encrypted("$sealed:fabric.test", in: room, at: 1_700_000_100_000)]
+        case .encryptedNotLoaded, .clearNotLoaded: [SceneMessage.text("$m:fabric.test", in: room, body: "hello", at: 1_700_000_100_000)]
+        }
+    }
+
+    /// How its sync meets older history.
+    var gap: SceneSyncHistory {
+        switch self {
+        case .encryptedNotLoaded, .clearNotLoaded: .gapAbove("p_older")
+        case .encryptedNotDecrypted: .continuous
+        }
+    }
+
+    /// The name in the test's arguments.
+    var testDescription: String {
+        "\(self)"
+    }
+
+    /// Places the messages, and for a message not decrypted records it as the sync's decryption step records one whose key
+    /// this Mac never received (the scene places messages without that step).
+    func store(in scene: AppScene, account: AccountKey) async throws {
+        try await scene.sync(messages, in: account, history: gap)
+        guard case .encryptedNotDecrypted = self, let sealed = messages.first else {
+            return
+        }
+        let event = try EventId(sealed.id)
+        try await scene.writeAsOwner(of: account, projections: true) { txn throws(StoreFailure) in
+            try txn.execute(TestUndecryptableWrite.insert, event.rawValue, effect: .changes([.decryption: [.event(sealed.room, event)]]))
+        }
+    }
+}
+
+/// Records a stored message as undecryptable, its key never received (EI's `undecryptable` row, reason "sent before this
+/// device").
+enum TestUndecryptableWrite: StoreStatement {
+    /// By event ID.
+    case insert
+
+    /// The event ID.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO undecryptable (event_nid, room_nid, session_id, sender_nid, reason, reason_detail, priority, first_seq)
+        SELECT e.event_nid, e.room_nid, 'session-never-shared', e.sender_nid, 2, NULL, 4, 1
+        FROM event_ref AS r JOIN event AS e ON e.event_nid = r.event_nid WHERE r.event_id = ?1
+        """
+    }
+    /// EI's.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
 }
 
 /// A server whose answers the test gives one at a time: each request waits until `answer(_:)`.

@@ -2334,8 +2334,17 @@ post-orientation `w` and `h` for image and thumbnail.
   accepted.
 - Use: `AttachmentReader` decrypts with EI's streaming `AttachmentDecryptor`
   (EI 1.29) and uses plaintext only after `finish()` reports `.hashMatches`: into memory for images up to 16 MiB (then decode), else
-  into `TMPDIR/Fabric/<pid>/<random>` with mode 0600 for decode, Quick Look,
-  AVFoundation, Open With and save. Temporary plaintext is deleted when its
+  into `TMPDIR/Fabric/<pid>/<random>` with mode 0600 for decode. A plain file
+  opened for Quick Look, AVFoundation, Open With or save gets a hard link of its
+  cache file in the temporary area (a copy across volumes), so the cache's size
+  eviction removes only its own name while the viewer or the save reads the
+  bytes. A file handed to the system (the viewer, Quick Look, AVFoundation, Open
+  With, a save, a share) is `TMPDIR/Fabric/<pid>/<random>/<name>`, mode 0600 in
+  a 0700 folder of its own: the message's safe file name with the extension of
+  the type its bytes are when the name has none or names another
+  (`OpenedFileName`), so the system reads it as what it is, never a digest or a
+  random name without a type; the hard link or the decrypted file is moved
+  there. Temporary plaintext is deleted (a named file with its folder) when its
   consumer closes (a viewer window closing, a decode or a save ending). Each
   account's area (`TemporaryPlaintextArea`) keeps a ledger of the files it made
   that no consumer has closed, and deletes them all when the account's surface

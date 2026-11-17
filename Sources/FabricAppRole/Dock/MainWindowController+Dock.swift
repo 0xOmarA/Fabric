@@ -50,8 +50,13 @@ extension MainWindowController {
             navigate(to: .room(account, .room(room), via: []))
             return
         }
-        show(room, of: account, anchor: .liveEnd, thread: message.thread, record: .room(account, room)) { session in
-            session.scrollTo(undelivered: message.transaction, in: room)
+        switch message.target {
+        case .item(let transaction):
+            show(room, of: account, anchor: .liveEnd, thread: message.thread, record: .room(account, room)) { session in
+                session.scrollTo(undelivered: transaction, in: room)
+            }
+        case .event(let event):
+            show(room, of: account, anchor: .around(event), thread: message.thread, record: .room(account, room)) { _ in }
         }
     }
 

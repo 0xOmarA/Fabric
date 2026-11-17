@@ -214,6 +214,13 @@ def sheet_text(app: kit.App, button: str) -> str:
                           if n["path"].startswith(prefix) and n["role"] == "AXStaticText").strip())
 
 
+def names(node: dict, name: str) -> bool:
+    """Whether `node` is named `name` by its title or by its description: a SwiftUI button with an accessibility label
+    (Create an Account's Continue) has an empty AXTitle and the name as its AXDescription, an AppKit button the name as
+    its AXTitle, and VoiceOver reads either."""
+    return name in (node.get("title"), node.get("description"))
+
+
 def sheet_continue(app: kit.App) -> dict:
     """Create an Account's Continue: the Continue next to its password fields."""
     tree = app.tree()
@@ -221,7 +228,7 @@ def sheet_continue(app: kit.App) -> dict:
     if not field:
         return {}
     window = field["path"].split("/")[0] + "/"
-    return next((n for n in tree if n["role"] == "AXButton" and n.get("title") == "Continue" and n["path"].startswith(window)), {})
+    return next((n for n in tree if n["role"] == "AXButton" and names(n, "Continue") and n["path"].startswith(window)), {})
 
 
 def answer_token_stage(t: Row, app: kit.App) -> None:
@@ -230,7 +237,7 @@ def answer_token_stage(t: Row, app: kit.App) -> None:
     app.set(f"path={field['path']}", kit.REGISTRATION_TOKEN)
     window = field["path"].split("/")[0] + "/"
     button = t.wait("the token stage's Continue", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Continue" and n["path"].startswith(window)
+        (n for n in app.tree() if n["role"] == "AXButton" and names(n, "Continue") and n["path"].startswith(window)
          and n.get("enabled", True) and n["path"] != sheet_continue(app).get("path")), None), 15)
     app.press(f"path={button['path']}")
 
@@ -361,6 +368,9 @@ def guest_row(t: Row) -> None:
     app.wait_for("Create an Account", 20, subrole="AXSecureTextField", label="New password")
     words = sheet_text(app, "Continue")
     t.check(guest in words, f"Create an Account opened; it says “{words}”")
+    if not sheet_continue(app):
+        raise Fail("Create an Account shows no Continue beside its password fields (no AXButton titled or described "
+                   "“Continue” in the sheet's window)")
     empty = "enabled" if sheet_continue(app).get("enabled") else "disabled"
     for label in ("New password", "Verify password"):
         app.set(f"subrole=AXSecureTextField;label={label}", chosen)

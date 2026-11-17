@@ -1405,6 +1405,9 @@
 /* The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6). */
 "mentionsOlderNone" = "No older mentions.";
 
+/* The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6). */
+"mentionsOlderEncryptedUnread" = "Older encrypted messages are checked for mentions once this Mac can read them.";
+
 /* The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6). */
 "mentionsOlderFailed" = "Older mentions couldn't be loaded from the server.";
 
@@ -2835,11 +2838,82 @@
 /* A room form's notice when what it asked for waited an hour without a connection and was held: nothing was done, and nothing will be by itself (DESIGN 3.12.3). */
 "roomAdminHeldNoConnection" = "Not done. There was no connection for over an hour. Try again to do it now.";
 
+/* A row at the top of the conversation list for a new conversation held because it waited an hour without a connection; it opens New Message with the text (DESIGN 3.12.3). */
+/* @args names:text */
+"heldConversationRow" = "Not sent: a message to %1$@";
+
 /* New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3). */
 "newConversationHeldNoConnection" = "Not sent. There was no connection for over an hour. Press Send to send it now.";
 
 /* Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3). */
 "timelineNotSentNoConnection" = "Not sent. There was no connection for over an hour.";
+
+/* Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3). */
+"timelineNotDoneNoConnection" = "Not done. There was no connection for over an hour.";
+
+/* Failure line under a held room act whose request may already have reached the server before the connection went (DESIGN 3.12.3). */
+"timelineMaybeNotDoneNoConnection" = "May not be done. There was no connection for over an hour.";
+
+/* Failure line under a held room act that can no longer be done: the account left this conversation or was removed (DESIGN 3.12.3). */
+"timelineActNoLongerPossible" = "Not done, and it can't be done any more.";
+
+/* First, disabled item of the fix menu of a held room act (DESIGN 3.12.3). */
+"timelineReasonActNoConnection" = "Fabric held this. It's done only if you choose Try Again.";
+
+/* First, disabled item of the fix menu of a held room act that can no longer be done (DESIGN 3.12.3). */
+"timelineReasonActNoLongerPossible" = "You're no longer in this conversation as you were, so this can't be done. Delete it.";
+
+/* The VoiceOver name and menu title of the control that drops a held reaction, edit, deletion or room act (DESIGN 3.12.3). */
+"timelineFixDropHeld" = "Delete";
+
+/* What a held act was: joining the conversation (DESIGN 3.12.3). */
+"heldActJoin" = "Join this conversation";
+
+/* What a held act was: asking to join the conversation. */
+"heldActKnock" = "Ask to join this conversation";
+
+/* What a held act was: leaving the conversation. */
+"heldActLeave" = "Leave this conversation";
+
+/* What a held act was: forgetting the conversation. */
+"heldActForget" = "Forget this conversation";
+
+/* What a held act was: inviting a person; the argument is the person's Matrix ID. */
+/* @args person:text */
+"heldActInvite" = "Invite %1$@";
+
+/* What a held act was: removing a person; the argument is the person's Matrix ID. */
+/* @args person:text */
+"heldActRemove" = "Remove %1$@";
+
+/* What a held act was: banning a person; the argument is the person's Matrix ID. */
+/* @args person:text */
+"heldActBan" = "Ban %1$@";
+
+/* What a held act was: letting a banned person back; the argument is the person's Matrix ID. */
+/* @args person:text */
+"heldActUnban" = "Let %1$@ back in";
+
+/* What a held act was: renaming the conversation. */
+"heldActRename" = "Rename this conversation";
+
+/* What a held act was: changing the topic. */
+"heldActTopic" = "Change the topic";
+
+/* What a held act was: changing the conversation's picture. */
+"heldActPicture" = "Change this conversation's picture";
+
+/* What a held act was: any other change to the conversation's settings, addresses or listing. */
+"heldActSetting" = "Change this conversation's settings";
+
+/* Quiet line under a waiting message whose Delete came too late: a request of it may already have reached the server, so it stays and goes on (DESIGN 3.12.3). */
+"timelineDeleteRefused" = "Too late to delete: it may already have been sent.";
+
+/* Delivery row and VoiceOver state of an own message waiting in the queue behind one Fabric held after an hour without a connection; it goes once that one is sent or deleted (DESIGN 3.12.2). */
+"timelineWaitingBehindHeld" = "Waiting for the message before it";
+
+/* Delivery row and VoiceOver state of an own message waiting in the queue behind a room act Fabric held (an invitation, a setting); it goes once that act is done or deleted (DESIGN 3.12.2). */
+"timelineWaitingBehindHeldAct" = "Waiting for the change before it";
 
 /* Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
 "timelineReactionNotSentNoConnection" = "Reaction not sent. There was no connection for over an hour.";
@@ -4568,6 +4642,9 @@
 
 /* What sending keys only to verified people means. */
 "detailsKeysVerifiedPeopleEffect" = "Only people you've verified can read your new messages here.";
+
+/* Under every key sharing choice, in a conversation's details and in Settings: widening the choice also opens the earlier messages of the last week to the devices it lets in (EI 1.18's catch-up). */
+"detailsKeysWidening" = "If you let more devices in, devices that were left out will also be able to read your messages from the last 7 days.";
 
 /* Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first. */
 "privacyKeysEveryone" = "Everyone in the Conversation, on All Their Devices";

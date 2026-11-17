@@ -1159,7 +1159,8 @@ CREATE TABLE intent_transmission (      -- version 3: whether a request of a fro
 
 CREATE TABLE intent_bound (             -- version 4, 5: how long a live bounded intent has waited (IntentBoundMark)
   intent_id  BLOB    PRIMARY KEY,
-  since_ms   INTEGER NOT NULL,           -- this Mac's wall clock at the act or the last Send Now: the upper check across a restart
+  since_ms   INTEGER NOT NULL,           -- this Mac's wall clock at the act or the last Send Now: the upper check across a restart;
+                                         -- a typing notice's newest announced state
   waited_ms  INTEGER,                    -- v5: the wait at the mark, on the machine's continuous clock; NULL in a v4 row
   boot       BLOB,                       -- v5: kern.bootsessionuuid of mono_ms
   mono_ms    INTEGER,                    -- v5: the continuous clock since boot at the mark (counts sleep, never set)

@@ -2,7 +2,7 @@ package import Foundation
 package import FabricMedia
 package import FabricPresentation
 internal import FabricCore
-internal import FabricProtocol
+package import FabricProtocol
 
 /// The part of the media repository the viewers use: one subscription per open, the user's download request and
 /// the file other frameworks may read.
@@ -18,6 +18,8 @@ nonisolated package protocol MediaFiles: Sendable {
     func requestDownload(_ key: MediaResourceKey) async
     /// A readable local file of cached bytes, for AVFoundation or Quick Look.
     func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext
+    /// That file under `name` with the extension of the type its bytes are, alone in a folder of its own.
+    func open(_ media: CachedMedia, named name: SafeFileName) async throws(MediaFailure) -> Plaintext
 }
 
 /// The account's media repository serves the viewers.
@@ -155,11 +157,17 @@ package struct MediaOpener: Sendable {
         }
         let plaintext: Plaintext
         do {
-            plaintext = try await files.open(media)
+            plaintext = try await files.open(media, named: entry.fileName)
         } catch {
             throw .unavailable(error)
         }
-        let file = OpenedFile(kind: entry.kind, title: entry.saveName, plaintext: plaintext)
+        // The title is the name of the file the system was handed, with the extension of what its bytes are.
+        let handed: String? =
+            switch plaintext {
+            case .temporary(let file): file.url.lastPathComponent
+            case .cacheFile, .memory: nil
+            }
+        let file = OpenedFile(kind: entry.kind, title: handed ?? entry.saveName, plaintext: plaintext)
         guard let url = file.url else {
             file.close()
             throw .notAFile

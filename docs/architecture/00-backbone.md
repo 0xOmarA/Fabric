@@ -2626,7 +2626,14 @@ package enum ParkReason: Sendable, Hashable {
     /// user chooses Send Now (a reopen, which starts a new hour) or Delete (a cancel, under the transmission marker's
     /// rule). The engine gates every remote step of a bounded intent that comes out of a wait (its first look, the path
     /// returning, a retry's backoff ending), never a step that follows its own progress, and holds an intent that waits
-    /// for the path with a timer when the rest of its bound has run.
+    /// for the path with a timer when the rest of its bound has run. Kinds bounded so: room sends and redactions,
+    /// membership, room creation, room state and picture, room administration, and edits of a room's state documents (by lane key,
+    /// `IntentKind.connectivityBound(onKey:)`); not profile edits or the profile picture yet, whose lane
+    /// (`accountSecurity`) a held head would block for every later security operation with no line to show it. An
+    /// intent whose hour passed while the engine knew the connection to work (it waited behind a held one, a slow
+    /// server) is not held. A typing notice has a `drop` bound instead (`ConnectivityBound.drop`, 5 s): dropped, never
+    /// held, once its newest state is older or was made before the engine started, unless its kind keeps it
+    /// (`IntentKind.staleDisposal`: a stop is kept).
     case noConnection
 }
 
