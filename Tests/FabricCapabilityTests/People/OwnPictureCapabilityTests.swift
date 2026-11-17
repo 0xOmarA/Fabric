@@ -23,14 +23,17 @@ struct OwnPictureCapabilityTests {
     /// Alice's first picture was set by another client before she signed in: the rail's own avatar draws it, and the
     /// account menu's item and the profile menu's header show it. Another client then sets a second picture, which the
     /// server writes into her member event in the room she shares with Bob: the rail draws the second. Each picture is
-    /// one colour, the two chosen far from her monogram's and from each other.
+    /// one colour, the two chosen far from her monogram's and from each other. Synapse writes the member event in the
+    /// background after it answered the photo's write, so the test waits until the server serves Bob the member event
+    /// with the second photo before the app looks again; a test that looked before missed it on a loaded Mac
+    /// (2026-11-16: the app's parked long poll asked once at the write, found nothing new, and was never asked again).
     @Test(arguments: HomeserverKind.allCases) func ownPictureSetElsewhereShowsOnTheRailAndInTheMenus(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
-            let monogram = try Self.centre(of: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: alice.userID.rawValue), side: 36))
+            let monogram = try Self.centre(of: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: alice.userID), side: 36))
             let colours = Self.pictureColours(awayFrom: monogram)
             let firstFile = try Self.png(colours.first)
             let secondFile = try Self.png(colours.second)
@@ -51,6 +54,7 @@ struct OwnPictureCapabilityTests {
             let menus = (try Self.centre(of: accountItem), try Self.centre(of: profileHead))
             let secondPicture = try await scenario.server.upload(secondFile, contentType: "image/png", as: alice)
             try await scenario.server.setAvatar(secondPicture, of: alice)
+            try await scenario.server.untilMember(alice.userID, in: room, as: bob.account, hasAvatar: secondPicture)
             let session = try app.session
             do {
                 try await app.settle("the rail's own avatar to draw the new photo") {
@@ -104,7 +108,7 @@ struct OwnPictureCapabilityTests {
             let content = window.shell.rail.ownAvatarContent
 
             // Assert
-            #expect(content == .defaultAvatar(userID: alice.userID.rawValue))
+            #expect(content == .defaultAvatar(userID: alice.userID))
             #expect(window.statistics.ownPhotosShown == 0)
         }
     }

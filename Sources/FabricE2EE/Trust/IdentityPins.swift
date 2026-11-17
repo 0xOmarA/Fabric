@@ -77,6 +77,7 @@ package enum IdentityPins {
             return .refused
         }
         try write(StoredPin(masterKey: master.bytes, state: .verified, previousKey: nil), user: user, nid: nid, in: &txn)
+        try ShareCatchUp.mark([nid], in: &txn)
         return .written
     }
 

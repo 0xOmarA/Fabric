@@ -109,8 +109,9 @@ package actor MediaRepository {
             record.targets[removed.request.target] = nil
         }
         guard record.interest == 0 else {
+            // The views that stay may allow what the one that left did not: the record is looked at again.
             records[key] = record
-            publish(key)
+            advance(key)
             return
         }
         switch record.phase {
@@ -200,6 +201,17 @@ package actor MediaRepository {
             startFetch(key, &record)
         case .failed(_, .at(let instant)) where record.interest > 0 && instant <= awake.now:
             startFetch(key, &record)
+        case .failed(.awaitingUserAction, _) where record.interest > 0 && record.networkPermission == .allowed:
+            // A fetch that waited for the person starts as soon as someone who may fetch it wants it: a row whose limit
+            // rose, or a row allowed to fetch arriving after one that was not.
+            Log.media.notice("a waiting original starts: a subscription that may fetch it arrived")
+            record.phase = .idle
+            startFetch(key, &record)
+        case .failed(.awaitingUserAction(let shown), let retry) where record.interest > 0:
+            // Still waiting for the person: the size shown is the one the views now know, whichever came first.
+            if case .awaitingUser(let known) = record.networkPermission, known != shown {
+                record.phase = .failed(.awaitingUserAction(known), retry)
+            }
         case .cached(let media):
             startDecodes(media, &record)
         case .idle, .failed, .running, .deferred:
@@ -219,6 +231,12 @@ package actor MediaRepository {
 
     /// Starts a fetch of `key`.
     private func startFetch(_ key: MediaResourceKey, _ record: inout FetchRecord) {
+        if case .awaitingUser(let declared) = record.networkPermission {
+            let room = key.sourceKind == .encrypted ? "encrypted" : "plain"
+            let size = Self.describe(declared)
+            let limit = record.demand.limitDescription
+            Log.media.notice("a \(room, privacy: .public) original waits for the person (\(size, privacy: .public), \(limit, privacy: .public))")
+        }
         let token = FetchToken(value: nextValue())
         let cancellation = CancellationSwitch()
         record.phase = .running(RunningFetch(token: token, cancellation: cancellation, stage: .queued(record.priority)))
@@ -246,6 +264,15 @@ package actor MediaRepository {
                 jobInput.yield(
                     .decode(DecodeOrder(media: media, target: pixels, role: record.role, priority: record.priority, token: token)))
             }
+        }
+    }
+
+    /// A declared size as a log reads it: bytes, or why there are none.
+    static func describe(_ declared: DeclaredByteCount) -> String {
+        switch declared {
+        case .valid(let count): "\(count.value) bytes declared"
+        case .invalid: "an invalid size declared"
+        case .absent: "no size declared"
         }
     }
 

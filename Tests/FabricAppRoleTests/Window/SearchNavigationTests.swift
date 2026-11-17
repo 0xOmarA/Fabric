@@ -431,9 +431,9 @@ struct SearchNavigationTests {
     /// "photo-notes.pdf", where "photo" is a whole word, comes before the photos "photo0.png" to "photo2.png", where it
     /// only begins a word (DC 14.5 "Order", the interim of the search spec's O1), and draws the photos as a row of
     /// tiles; a click on a tile chooses that photo and shows its message beside the results with the tile marked, →
-    /// chooses the next photo, Space opens Quick Look over the tab's files (the document and the photos, in the list's
-    /// order) from the chosen one, and Return makes the chosen photo's message the window's conversation.
-    @Test func photoResultsOpenTheirMessageAndQuickLookOverTheTabsFiles() async throws {
+    /// chooses the next photo, Space opens the chosen photo in the media viewer (DESIGN.md C71) and the document in Quick
+    /// Look over the tab's documents, and Return makes the chosen photo's message the window's conversation.
+    @Test func photoResultsOpenTheirMessageTheViewerAndQuickLookForDocuments() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: (0..<3).map { Self.image($0) } + [Self.photoNotes()])
         let controller = open.window
@@ -460,7 +460,9 @@ struct SearchNavigationTests {
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: " ",
                 charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
         await open.scene.settled { search.results.table.keyDown(with: space) }
-        let photoLook = controller.statistics.quickLookSeries.last
+        let viewer = MediaViewer.showing(in: window)
+        let photoView = (viewer?.sequence.current.id, controller.statistics.quickLookSeries.isEmpty)
+        viewer?.close()
         await open.scene.settled { search.results.table.selectRowIndexes(IndexSet(integer: documentRow), byExtendingSelection: false) }
         await open.scene.settled { search.results.table.keyDown(with: space) }
         let documentLook = controller.statistics.quickLookSeries.last
@@ -478,19 +480,19 @@ struct SearchNavigationTests {
         #expect(clicked.2 == files[2].event)
         #expect(clicked.3)
         #expect(stepped == files[3].event)
-        #expect(photoLook?.entries.map(\.id) == files.map(\.event))
-        #expect(photoLook?.index == 3)
+        #expect(photoView.0 == files[3].event && photoView.1)
+        #expect(documentLook?.entries.map(\.id) == [files[0].event])
         #expect(documentLook?.index == 0)
         #expect(committed.0 == false)
         #expect(committed.1 == open.rooms[0])
         #expect(committed.2 == open.rooms[0])
     }
 
-    /// A double-click on a file opens Quick Look over the Files tab's files and leaves the results open, as Space does:
-    /// on the document row (first in the list: "photo" is a whole word of its name, DC 14.5 "Order"), on a photo tile
-    /// (its first click choosing it), and on the row of photos around its tiles (from the photo chosen there); none of
-    /// them makes the file's message the window's conversation.
-    @Test func doubleClickOnAFileOpensQuickLookNotItsMessage() async throws {
+    /// A double-click on a file opens it and leaves the results open, as Space does: the document row (first in the
+    /// list: "photo" is a whole word of its name, DC 14.5 "Order") in Quick Look over the tab's documents, a photo tile
+    /// (its first click choosing it) and the row of photos around its tiles (the photo chosen there) in the media viewer
+    /// (C71); none of them makes the file's message the window's conversation.
+    @Test func doubleClickOnAFileOpensItNotItsMessage() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: (0..<3).map { Self.image($0) } + [Self.photoNotes()])
         let controller = open.window
@@ -520,21 +522,23 @@ struct SearchNavigationTests {
         let second = try click(2)
         await open.scene.settled { tile.mouseDown(with: first) }
         await open.scene.settled { tile.mouseDown(with: second) }
-        let onTile = (controller.statistics.quickLookSeries.last?.index, search.isOpen, search.results.chosen)
+        let onTile = (MediaViewer.showing(in: window)?.sequence.current.id, search.isOpen, search.results.chosen)
+        MediaViewer.showing(in: window)?.close()
         await open.scene.settled { search.results.doubleClick(row: tilesRow) }
-        let onRow = (controller.statistics.quickLookSeries.last?.index, search.isOpen, controller.statistics.quickLookSeries.count)
+        let onRow = (MediaViewer.showing(in: window)?.sequence.current.id, search.isOpen, controller.statistics.quickLookSeries.count)
+        MediaViewer.showing(in: window)?.close()
         await open.close()
 
         // Assert
         #expect(onDocument.0 == 0)
         #expect(onDocument.1)
         #expect(onDocument.2 == open.rooms[1])
-        #expect(onTile.0 == 3)
+        #expect(onTile.0 == files[3].event)
         #expect(onTile.1)
         #expect(onTile.2 == files[3].event)
-        #expect(onRow.0 == 3)
+        #expect(onRow.0 == files[3].event)
         #expect(onRow.1)
-        #expect(onRow.2 == 3)
+        #expect(onRow.2 == 1)
     }
 
     /// The focused, empty field shows Recent Photos from the conversations opened last: one row of six of the eight

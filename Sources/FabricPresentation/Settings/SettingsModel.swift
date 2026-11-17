@@ -136,8 +136,23 @@ package final class SettingsModel: Observable {
         open(.account(account, tab: tab(of: account)), focus: focus)
     }
 
-    /// Shows `pane` in the open window. An account row chooses its account and keeps its tab for the next opening.
+    /// Asked before the shown pane gives way to another: true when it holds the change, which it makes later by calling
+    /// `proceed` once the person agreed (Settings asks before a recovery key shown only once leaves the screen); false to
+    /// let it go at once.
+    package var beforeLeaving: ((_ proceed: @escaping @MainActor () -> Void) -> Bool)?
+
+    /// Shows `pane` in the open window, once `beforeLeaving` lets the shown one go; meanwhile the pane list stays on the
+    /// shown pane. An account row chooses its account and keeps its tab for the next opening.
     package func select(_ pane: SettingsPane) {
+        if pane != storedPane, let hold = beforeLeaving, hold({ [weak self] in self?.show(pane) }) {
+            registrar.withMutation(of: self, keyPath: \.pane) {}
+            return
+        }
+        show(pane)
+    }
+
+    /// Shows `pane`.
+    private func show(_ pane: SettingsPane) {
         if case .account(let account, let tab) = pane {
             memory.remember(tab, of: account)
             choose(account)
@@ -363,6 +378,8 @@ package protocol SettingsMemory: AnyObject {
     func tab(of account: AccountKey) -> AccountSettingsTab?
     /// `account`'s form now shows `tab`.
     func remember(_ tab: AccountSettingsTab, of account: AccountKey)
+    /// Forgets the tab, and the chosen row, of every account but `accounts`: nothing of an account that left is kept.
+    func keepOnly(_ accounts: Set<AccountKey>)
 }
 
 /// The Settings memory of one process run, for tests and for a window without user defaults.
@@ -383,6 +400,14 @@ package final class MemorySettingsMemory: SettingsMemory {
     /// Keeps `tab` for `account`.
     package func remember(_ tab: AccountSettingsTab, of account: AccountKey) {
         tabs[account] = tab
+    }
+
+    /// Forgets every other account's tab and row.
+    package func keepOnly(_ accounts: Set<AccountKey>) {
+        tabs = tabs.filter { accounts.contains($0.key) }
+        if case .account(let account) = lastRow, !accounts.contains(account) {
+            lastRow = nil
+        }
     }
 }
 

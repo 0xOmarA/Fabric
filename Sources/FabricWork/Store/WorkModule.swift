@@ -19,7 +19,12 @@ package enum WorkModule: SchemaModule {
     /// (`IntentBound`, DESIGN 3.12.3): a send still waiting for a connection an hour after it was sent is held for the
     /// person. Owner-migrated as version 3; an intent created before the step has no row, and the engine starts its
     /// bound the first time it looks.
-    package static let currentVersion = SchemaVersion.fourth
+    /// Version 5: `intent_bound` keeps the wait itself on the machine's continuous clock (`IntentBoundMark`): the wait
+    /// accumulated at its mark, the boot session, the continuous clock's time since boot and the wall clock then, since
+    /// an instant on a clock that a skewed homeserver or a clock set by hand can move judged an act an hour old in its
+    /// first second. Owner-migrated as version 3; a version 4 row keeps its `since_ms` with the new columns `NULL`, and
+    /// the engine's first look gives it a wait once, short of the bound (`IntentBoundMark.upgradeMargin`).
+    package static let currentVersion = SchemaVersion.fifth
     /// Every build reads version 1.
     package static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes version 1; rows a build cannot interpret are protected by `payload_version`, not by
@@ -85,14 +90,15 @@ package enum WorkModule: SchemaModule {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX job_mark_order ON job_mark (job, priority, item)",
-    ] + versionTwo + versionThree + versionFour
+    ] + versionTwo + versionThree + versionFour + versionFive
     /// Version 1 to 2: the withdrawal markers' and the agent commands' tables, created empty; 2 to 3: the transmission
     /// markers' table, created empty (every intent frozen before it reads "may have left"); 3 to 4: the bounds' table,
-    /// created empty.
+    /// created empty; 4 to 5: the bounds' wait columns, `NULL` in the rows that exist.
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
         MigrationStep(from: .third, statements: versionFour, followUp: .schemaOnly),
+        MigrationStep(from: .fourth, statements: versionFive, followUp: .schemaOnly),
     ]
 
     /// What version 2 adds (agent access 6.3, 7.3): `withdrawn_command`, the commands `work.withdrawCommand` dropped
@@ -143,6 +149,16 @@ package enum WorkModule: SchemaModule {
           since_ms   INTEGER NOT NULL
         ) STRICT, WITHOUT ROWID
         """,
+    ]
+
+    /// What version 5 adds to `intent_bound` (`IntentBoundMark`): `waited_ms`, the wait accumulated at the mark; `boot`,
+    /// the boot session (`kern.bootsessionuuid`) of `mono_ms`, the machine's continuous clock since boot at the mark;
+    /// `read_ms`, this Mac's wall clock at the mark. `since_ms` stays the wall clock at the act.
+    private static let versionFive: [StaticString] = [
+        "ALTER TABLE intent_bound ADD COLUMN waited_ms INTEGER",
+        "ALTER TABLE intent_bound ADD COLUMN boot BLOB",
+        "ALTER TABLE intent_bound ADD COLUMN mono_ms INTEGER",
+        "ALTER TABLE intent_bound ADD COLUMN read_ms INTEGER",
     ]
 
     /// The sealed `intent.payload` column; the row key is the intent ID.

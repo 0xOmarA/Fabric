@@ -56,7 +56,8 @@ struct OutboundLifecycle {
     }
 
     /// Retires the replaced session `stored`: when a device is still owed its key (a share `pending`, or `withheldRetrying`
-    /// after an `m.no_olm` that said the key follows) or a recipient is deferred, the session is kept in
+    /// after an `m.no_olm` that said the key follows), a device refused as unverified may still qualify (`mayCatchUp`, EI
+    /// 1.18), or a recipient is deferred, the session is kept in
     /// `retired_outbound` with those rows, so a late share can still give each its key from its recorded index (the
     /// audit's A-1); every other row of it goes. Retired sessions of the room older than `RetiredOutboundStore.bound` go,
     /// with their rows.
@@ -68,17 +69,23 @@ struct OutboundLifecycle {
             try RetiredOutboundStore.discard(old.session, room: room, in: &txn)
         }
         let owed = rows.filter(\.progress.isOwed)
+        let refused = rows.filter(\.progress.mayCatchUp)
         let deferred = try DeferredRecipientStore.recipients(of: id, in: txn)
-        guard !owed.isEmpty || !deferred.isEmpty else {
+        guard !owed.isEmpty || !refused.isEmpty || !deferred.isEmpty else {
             try KeyShareStore.deleteSession(id, room: room, in: &txn)
             try DeferredRecipientStore.deleteSession(id, room: room, in: &txn)
             return
         }
-        for row in rows where !row.progress.isOwed {
+        for row in rows where !row.progress.isOwed && !row.progress.mayCatchUp {
             try KeyShareStore.delete(user: row.user, device: row.device, session: id, room: room, in: &txn)
         }
         try RetiredOutboundStore.keep(stored, retiredAt: now, in: &txn)
-        Log.crypto.notice("a replaced outbound session is kept for \(owed.count, privacy: .public) owed devices and \(deferred.count, privacy: .public) deferred users")
+        // A device refused here may have qualified while the key was only marked for replacement, when its late share found
+        // nothing to do: now that the session is a kept replaced one, its people are marked again for the catch-up (EI 1.18).
+        try ShareCatchUp.mark(Array(Set(refused.map(\.user))), in: &txn)
+        Log.crypto.notice(
+            "a replaced outbound session is kept for \(owed.count, privacy: .public) owed devices, \(refused.count, privacy: .public) refused devices that may qualify and \(deferred.count, privacy: .public) deferred users"
+        )
     }
 
     /// The trigger the stored row itself shows, if any.

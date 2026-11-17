@@ -85,6 +85,37 @@ struct ForgedStateLineTests {
         #expect(events == ["$after"], "an encrypted payload of \(line.type) shows no row")
     }
 
+    /// The same content as the payload of an encrypted envelope that carries a state key (encrypted state, which no room
+    /// version applies) draws no line either: only a state event in clear speaks for the room.
+    @Test(arguments: StateLineCase.all)
+    func encryptedStateEnvelopeOfAStateTypeDrawsNothing(_ line: StateLineCase) async throws {
+        // Arrange
+        let store = try await Self.store()
+        let crypto = PresentationCrypto(store: store)
+        let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
+        let initial = try Megolm.newOutbound()
+        var session = initial
+        let sealed = try PresentationCrypto.encrypted(
+            "$forged", in: Self.room, from: PresentationStore.alice, type: line.type, content: line.content, session: &session, at: 1_700_000_200_000)
+        let forged = TestMessage(
+            sealed.id, in: Self.room, from: sealed.sender, type: sealed.type, extra: #","state_key":"\#(line.key)""#, content: sealed.content,
+            at: sealed.timestamp)
+        let after = TestMessage("$after", in: Self.room, body: "after", at: 1_700_000_300_000)
+        try await crypto.deliver(initial, room: Self.room, creator: alice, provenance: alice.direct)
+        try await store.sync([forged, after])
+        try await crypto.decrypt([forged], in: Self.room)
+
+        // Act
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let lines = Self.stateLines(timeline)
+        let decrypted = timeline.events.contains("$forged") || lines > 0
+        await store.release()
+
+        // Assert
+        #expect(lines == 0, "an encrypted state envelope of \(line.type) draws no state line")
+        #expect(!decrypted, "an encrypted state envelope of \(line.type) shows no row")
+    }
+
     /// A store with the room joined by the account, Alice and Bob.
     static func store() async throws -> PresentationStore {
         let store = try await PresentationStore.make()

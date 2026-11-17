@@ -225,7 +225,7 @@ struct ConnectionWorkTests {
         // Arrange
         let connection = try Self.connection(withRows: 1)
         try connection.execute("PRAGMA journal_mode = WAL")
-        try connection.observeWALCommits { _ in }
+        try connection.observeWALCommits { _, _ in }
         let start = connection.work
 
         // Act

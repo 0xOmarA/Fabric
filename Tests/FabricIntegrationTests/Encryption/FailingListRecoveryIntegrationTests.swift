@@ -52,8 +52,7 @@ struct FailingListRecoveryIntegrationTests {
                 await scenario.time.advance(by: .seconds(10))
                 try await scenario.settle()
                 let sent = try await sending.value.sent()
-                await scenario.time.advance(by: .seconds(60))
-                try await scenario.settle()
+                try await scenario.advance(by: .seconds(60))
                 try await carolsNio.syncOnce()
                 let history = try await carolsNio.peer.send("room_messages", ["room": .string(room.rawValue), "limit": 20])
                 let decrypted = try history.member("events").elements().first { (try? $0.decode(String.self, at: "event_id")) == sent.event.rawValue }

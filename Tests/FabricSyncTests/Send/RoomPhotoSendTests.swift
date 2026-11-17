@@ -174,12 +174,12 @@ struct RoomPhotoSendTests {
         }
 
         // Act
-        let deleted = try await StagedMediaSweep(readers: harness.readers, staging: harness.staging)
-            .sweep(minimumAge: .seconds(3_600), now: Date(timeIntervalSince1970: 2_000_000))
+        let report = try await StagedMediaSweep(readers: harness.readers, staging: harness.staging, inbox: harness.inbox)
+            .sweep(now: Date(timeIntervalSince1970: 2_000_000))
         let left = try FileManager.default.contentsOfDirectory(atPath: harness.staging.path(percentEncoded: false)).filter { $0 != "spill" }
 
         // Assert
-        #expect(deleted == [refused.name, succeeded.image.name, cancelled.image.name].sorted())
+        #expect(report.unclaimed == [refused.name, succeeded.image.name, cancelled.image.name].sorted())
         #expect(left == [queued.image.name])
     }
 

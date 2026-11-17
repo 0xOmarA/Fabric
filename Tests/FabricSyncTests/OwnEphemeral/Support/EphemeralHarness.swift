@@ -92,9 +92,23 @@ struct EphemeralHarness {
 
     /// A new intent engine over the store on the harness's clock.
     private func engine() -> IntentEngine {
+        engine(conditions: AlwaysOnline(), time: time)
+    }
+
+    /// Starts an intent engine under `conditions` on `time` (a relaunch's clocks), and returns it once everything it set
+    /// in motion waits; the caller stops it.
+    func startEngine(conditions: any WorkConditions, time: ManualTimeSource, wallClock: IntentWallClock? = nil) async throws -> IntentEngine {
+        let engine = engine(conditions: conditions, time: time, wallClock: wallClock)
+        _ = try await engine.runUntilQuiescent()
+        return engine
+    }
+
+    /// A new intent engine over the store under `conditions` on `time`, its bounds judged on `wallClock` (the default
+    /// manual clock of `time` when nil).
+    private func engine(conditions: any WorkConditions, time: ManualTimeSource, wallClock: IntentWallClock? = nil) -> IntentEngine {
         IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
-            jitter: .none)
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: conditions, time: time.timeSource,
+            jitter: .none, wallClock: wallClock)
     }
 
     /// The `sync.typing` and `sync.presence` intent rows, live or terminal, with their states.

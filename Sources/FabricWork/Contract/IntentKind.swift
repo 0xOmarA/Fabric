@@ -51,7 +51,11 @@ package protocol IntentKind: Sendable {
     /// How long an intent on a lane of `kind` may wait for a connection, on the `IntentWallClock` from its creation or the
     /// person's last Send Now (`IntentBound`), before the engine holds it for the person (`ParkReason.noConnection`, DESIGN
     /// 3.12.3); `nil` waits as long as it takes. A kind with a bound on any lane is `.mayPark`.
-    static func connectivityBound(on lane: LaneKind) -> Duration?
+    static func connectivityBound(on lane: LaneKind) -> ConnectivityBound?
+    /// The bound of an intent on the lane `key`, for a kind whose bound depends on which document or room the lane names
+    /// (a room's settings are the person's act, their private account data is not); `connectivityBound(on:)` of the key's
+    /// kind otherwise.
+    static func connectivityBound(onKey key: LaneKey) -> ConnectivityBound?
     /// Decodes a payload stored at `version`, one of `payloadVersions`.
     static func decodePayload(_ json: JSONView, version: PayloadVersion) throws(JSONDecodingError) -> Payload
     /// Placement of each step.
@@ -94,6 +98,17 @@ package protocol IntentKind: Sendable {
     /// DC sends for them) hands the failure to that owner in this transaction and returns `.handledByOwner`, so
     /// the intent is removed like a cancelled one and its lane moves on.
     func failing(_ payload: Payload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure) -> FailureHandling
+    /// Whether an intent whose `drop` bound passed (`ConnectivityBound.drop`) is dropped or kept, asked inside the
+    /// transaction that would drop it: a typing kind keeps a stop, which means nothing wrong however late.
+    func staleDisposal(_ payload: Payload, in txn: inout WriteTransaction) throws(StoreFailure) -> StaleDisposal
+}
+
+/// What a kind does with an intent whose `drop` bound passed.
+package enum StaleDisposal: Sendable, Equatable {
+    /// It is dropped: nothing of it is sent.
+    case drop
+    /// It is kept and goes as usual.
+    case keep
 }
 
 extension IntentKind {
@@ -101,7 +116,10 @@ extension IntentKind {
     package static var succeededRetention: SucceededRetention { .delete }
 
     /// No bound: the intent waits for a connection as long as it takes.
-    package static func connectivityBound(on lane: LaneKind) -> Duration? { nil }
+    package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? { nil }
+
+    /// The bound of the key's kind.
+    package static func connectivityBound(onKey key: LaneKey) -> ConnectivityBound? { connectivityBound(on: key.kind) }
 
     /// A kind with one payload encoding decodes every version with `Payload(json:)`.
     package static func decodePayload(_ json: JSONView, version: PayloadVersion) throws(JSONDecodingError) -> Payload {
@@ -116,6 +134,9 @@ extension IntentKind {
 
     /// Creation order, the engine's own.
     package func startOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentStartOrder { .creation }
+
+    /// A stale intent is dropped.
+    package func staleDisposal(_ payload: Payload, in txn: inout WriteTransaction) throws(StoreFailure) -> StaleDisposal { .drop }
 
     /// The user answers: the intent stays failed with its reason until retried or cancelled (C54).
     package func failing(_ payload: Payload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)

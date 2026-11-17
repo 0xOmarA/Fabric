@@ -105,6 +105,69 @@ struct UnreadApplyWorkTests {
         #expect(audits[1_100] == true && audits[11_000] == true, "\(audits)")
     }
 
+    /// A page of 50 older messages placed in the gap before a room's first message, which the account's own receipt
+    /// names, lies wholly before the read position: it costs the counts (`UnreadCounts`' own steps) the same statement
+    /// steps in a room of 100, of 10,000 and of 100,000 messages, since nothing counts the room again, and the counts stay
+    /// exactly what they were and what a rebuild computes. Counting the room again, as every page did before 2026-11-16,
+    /// walks the room's unread messages down to the position or to the cap of 1,000 (about 44,000 steps a page in the
+    /// history profile). The steps of the other projection the store runs (`RelationsIndex`) are printed beside them.
+    @Test func aPageOfOlderHistoryCostsTheSameStepsAtAHundredTenThousandAndAHundredThousandMessages() async throws {
+        // Arrange
+        let sizes = [100, 10_000, 100_000]
+        var steps: [Int: Int64] = [:]
+        var others: [Int: Int64] = [:]
+        var kept: [Int: Bool] = [:]
+        var audits: [Int: Bool] = [:]
+
+        // Act
+        for size in sizes {
+            let store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: size)
+            let room = try UnreadWorkStore.room(0)
+            try await store.fixture.receipt(room, from: UnreadFixture.me, at: try EventId("$w0-0"))
+            let before = try await store.mainCounts()
+            let spent = try await store.pageSteps(messages: 50)
+            steps[size] = spent[UnreadCounts.name] ?? 0
+            others[size] = spent.filter { $0.key != UnreadCounts.name }.values.reduce(0, +)
+            kept[size] = try await store.mainCounts() == before
+            audits[size] = try await store.fixture.auditMatches(room)
+        }
+        print("history-page-steps: \(sizes.map { "\($0) messages: counts \(steps[$0] ?? -1), other projections \(others[$0] ?? -1)" }.joined(separator: "; "))")
+
+        // Assert
+        #expect(steps[10_000] == steps[100] && steps[100_000] == steps[100], "\(steps)")
+        #expect(sizes.allSatisfy { kept[$0] == true }, "\(kept)")
+        #expect(sizes.allSatisfy { audits[$0] == true }, "\(audits)")
+    }
+
+    /// A page of 50 older messages placed below every stored message of a room with no read position (no own receipt, no
+    /// own join placed), whose count is over the cap, leaving a gap below it: the search history fetch's case. It costs
+    /// the counts the same statement steps in a room of 2,000, of 10,000 and of 100,000 messages, since nothing counts
+    /// the room again (only the row's gap facts are taken again), and the rows equal a rebuild. Before, every such page
+    /// counted the newest 1,000 again (about 35,000 steps a page in the history profile).
+    @Test func aPageBelowARoomOverTheCapWithNoReadPositionCostsTheSameStepsAtEverySize() async throws {
+        // Arrange
+        let sizes = [2_000, 10_000, 100_000]
+        var steps: [Int: Int64] = [:]
+        var kept: [Int: Bool] = [:]
+        var audits: [Int: Bool] = [:]
+
+        // Act
+        for size in sizes {
+            let store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: size)
+            let before = try await store.mainCounts()
+            let spent = try await store.pageSteps(messages: 50, end: "older")
+            steps[size] = spent[UnreadCounts.name] ?? 0
+            kept[size] = try await store.mainCounts().map(\.unread) == before.map(\.unread)
+            audits[size] = try await store.fixture.auditMatches(try UnreadWorkStore.room(0))
+        }
+        print("capped-page-steps: \(sizes.map { "\($0) messages: counts \(steps[$0] ?? -1)" }.joined(separator: "; "))")
+
+        // Assert
+        #expect(steps[10_000] == steps[2_000] && steps[100_000] == steps[2_000], "\(steps)")
+        #expect(sizes.allSatisfy { kept[$0] == true }, "\(kept)")
+        #expect(sizes.allSatisfy { audits[$0] == true }, "\(audits)")
+    }
+
     /// Five other users' receipts in each of the 40 rooms of 1,100 unread messages, stored in one transaction with the
     /// projections run room by room, run no projection step: other users' receipts are no input of the counts
     /// (`othersReceipts`, DC 11.4), whatever the rooms hold.
@@ -339,6 +402,29 @@ private struct UnreadWorkStore {
                 return nil
             }
             return entry
+        }
+    }
+}
+
+extension UnreadWorkStore {
+    /// The projection steps of one page of `messages` older messages from Alice, placed in the gap before the first
+    /// room's first message as a pagination response places it, with the receipts it names resolved, in one transaction,
+    /// by projection.
+    func pageSteps(messages: Int, end: String? = nil) async throws -> [ProjectionName: Int64] {
+        let endToken = try end.map { try PaginationToken($0) }
+        let room = try Self.room(0)
+        let batch = try ServerOrderedBatch(
+            room: room, events: (0..<messages).map { UnreadEvent.message("$h\($0)").batchEvent }, arrival: .pagination, edges: .page)
+        return try await fixture.write { txn throws(StoreFailure) in
+            guard let gap = try txn.query(OldestGapProbe.ofRoom, room.rawValue).first?.gap else {
+                throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "no gap to fill"))
+            }
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                let outcome = try TimelineMerge.apply(batch, at: .gap(gap, .backward), evidence: .paginationResponse(end: endToken, bound: .toBounded), in: &txn)
+                try ReceiptResolution.resolve(after: outcome, room: room, account: UnreadFixture.me, in: &txn)
+                try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
+            }
+            return txn.projectionStepsByName
         }
     }
 }

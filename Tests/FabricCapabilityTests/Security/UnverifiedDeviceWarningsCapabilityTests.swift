@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricPresentation
 import FabricSync
@@ -52,8 +53,8 @@ struct UnverifiedDeviceWarningsCapabilityTests {
     /// him for one device, Alice's message is withheld from the phone and its menu names Bob with what to do, and the
     /// phone's message is collapsed with VoiceOver hearing why. A tablet he never signs makes it two devices, and Alice's
     /// next message names both, while her first still names one: the tablet was never meant to read it. Bob signs
-    /// both: the composer goes quiet, and Alice's next message reaches the phone and names no one, while her first still
-    /// names Bob's phone: a device allowed later gets the key from the next message on, never the earlier ones.
+    /// both: the composer goes quiet, and Alice's next message reaches the phone and names no one; her first is caught up
+    /// on the phone, from the message it was refused (EI 1.18), and then names no one either.
     @Test(arguments: HomeserverKind.allCases) func devicesBobNeverSignedAreNamedAndMarkedUntilHeSignsThem(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
@@ -118,14 +119,16 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             let second = try #require(try app.shownMessages().first { $0.text == "Now every device reads this" }?.event)
             let cannotReadSecond = try await Self.unreadable(second, in: app)
             let phoneReads = try await phone.received(in: room).filter { $0.event == second }
-            let cannotReadFirstStill = try await Self.unreadable(first, in: app)
+            try await app.settle("the first message caught up on the phone", untilAsync: { @MainActor in
+                (try? await Self.unreadable(first, in: app))?.isEmpty == true
+            })
+            let cannotReadFirstCaughtUp = try await Self.unreadable(first, in: app)
 
             // Assert
             #expect(quietAtFirst.0 == .quiet)
             #expect(quietAtFirst.1 == nil)
             #expect(onePhone.unsigned.map(\.user) == [laptop.user])
-            #expect(onePhoneWords.contains("has a device they haven't verified"))
-            #expect(onePhoneWords.contains("Ask them to verify it."))
+            #expect(onePhoneWords.hasSuffix("has a device they haven't verified"))
             #expect(cannotReadFirst.map(\.user) == [laptop.user])
             #expect(cannotReadFirst.map(\.reason) == [.unsignedDevices(1)])
             #expect(menuRows.count == 1)
@@ -143,7 +146,59 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             #expect(cannotReadFirstAfterTablet.map(\.reason) == [.unsignedDevices(1)])
             #expect(cannotReadSecond.isEmpty)
             #expect(phoneReads == [NioReceived(event: second, sender: alice.userID, body: "Now every device reads this", decrypted: true)])
-            #expect(cannotReadFirstStill.map(\.reason) == [.unsignedDevices(1)])
+            #expect(cannotReadFirstCaughtUp.isEmpty)
+        }
+    }
+
+    /// Alice chooses every device for her messages in Settings › Privacy & Security (EI 1.18's fourth choice; the pane first
+    /// shows the default) while Bob's phone, which he never signs, is
+    /// listed: the composer, which named Bob for it, goes quiet; her message reaches the phone with no withheld notice and
+    /// its menu names no one; and the phone's own message stays marked as from a device Bob has not verified.
+    @Test(arguments: HomeserverKind.allCases) func withEveryDeviceTheComposerAndMenuSayNothingAndThePhoneReads(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
+            // Arrange
+            let laptop = try await peers.person(prefix: "bob")
+            try await laptop.publishIdentity()
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await laptop.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let phone = try await peers.anotherDevice(of: laptop.account)
+            try await app.settle("the composer names Bob for his phone") { (try? Self.trust(of: app))?.unsigned.map(\.devices) == [1] }
+            let named = try Self.trust(of: app)
+
+            // Act
+            let privacy = try await app.openPrivacyAndSecurity()
+            let shownAtFirst = privacy.facts.sharingPolicy
+            await app.perform(.sharingPolicy(.allDevices), on: privacy)
+            try await app.settle("Settings shows every device") { privacy.facts.sharingPolicy == .allDevices }
+            try await app.settle("the composer quiet under every device") { (try? Self.trust(of: app)) == .quiet && Self.rowQuiet(in: app) }
+            try await app.send("Every device reads this")
+            try await app.settle("the message placed") { (try? app.shownMessages().contains { $0.text == "Every device reads this" }) == true }
+            let sent = try #require(try app.shownMessages().first { $0.text == "Every device reads this" }?.event)
+            let cannotRead = try await Self.unreadable(sent, in: app)
+            var phoneReads: [NioReceived] = []
+            try await app.settle("the phone reads the message", untilAsync: { @MainActor in
+                phoneReads = (try? await phone.received(in: room).filter { $0.event == sent }) ?? []
+                return phoneReads.contains { $0.decrypted }
+            })
+            let notices = phone.withheldNotices().filter { $0.room == room }
+            let fromPhone = try await phone.sendText("From the unsigned phone", to: room)
+            try await app.settle("the phone's message drawn") { (try? app.shownItem(fromPhone)) != nil }
+            let phoneRow = try #require(try app.shownItem(fromPhone))
+
+            // Assert
+            #expect(named.unsigned.map(\.user) == [laptop.user])
+            #expect(shownAtFirst == .crossSignedOnly)
+            #expect(cannotRead.isEmpty)
+            #expect(phoneReads.last == NioReceived(event: sent, sender: alice.userID, body: "Every device reads this", decrypted: true))
+            #expect(notices.isEmpty)
+            guard case .fromUnverifiedDevice(let header) = phoneRow.content else {
+                Issue.record("the phone's row is not marked: \(phoneRow.content)")
+                return
+            }
+            #expect(header.sender == laptop.user)
         }
     }
 

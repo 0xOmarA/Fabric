@@ -89,6 +89,20 @@ struct RoomCounter: Sendable {
         return UnreadRow(scope: .timeline(scope), tally: tally, flags: flags, markedUnread: marked, firstGap: gapsAfterPosition.first)
     }
 
+    /// `row`, a row of `scope` over the cap that a page of older history left uncounted (`HistoryPage`), with the gap
+    /// facts counting it again gives: a walk over the cap stops before the position, so they are the gaps after the
+    /// receipt and join terms, the page having filled or replaced the one the row kept.
+    func regapped(_ row: UnreadRow, scope: TimelineScope) -> UnreadRow {
+        let after = gapsAfter(walk.bound(for: scope).map(ReadPositionResult.at) ?? .beforeEverything)
+        var flags = row.flags
+        if after.isEmpty {
+            flags.remove(.gap)
+        } else {
+            flags.insert(.gap)
+        }
+        return UnreadRow(scope: row.scope, tally: row.tally, flags: flags, markedUnread: row.markedUnread, firstGap: after.first)
+    }
+
     /// The gaps of main after `position`, oldest first.
     func gapsAfter(_ position: ReadPositionResult) -> [GapID] {
         switch position {
