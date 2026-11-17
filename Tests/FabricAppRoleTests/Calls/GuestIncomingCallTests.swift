@@ -198,7 +198,7 @@ struct GuestIncomingCallTests {
         let room = open.rooms[0]
         let calls = open.session.calls
         let feed = ChangeFeed()
-        let commit = CommitRecord(commitSeq: try CommitSeq(900), generation: try OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
+        let commit = CommitRecord(commitSeq: try CommitSeq(900), generation: try FabricCore.OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
         let reads = MemberReads()
         calls.membersRead = { _ throws(StoreFailure) in
             reads.count += 1
