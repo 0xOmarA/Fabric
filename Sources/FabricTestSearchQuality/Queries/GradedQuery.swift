@@ -71,6 +71,9 @@ package enum Grade: Sendable, Hashable {
     case outsideQuery
     /// Deleted, or holding the words only before an edit. Never returned.
     case removed
+    /// Not held by this Mac (not downloaded, waiting for keys, never readable). Never returned; the coverage note
+    /// names its conversation.
+    case notHeld
 
     /// The gain of nDCG: 3, 2, 1, else 0.
     package var gain: Int {
@@ -78,14 +81,14 @@ package enum Grade: Sendable, Hashable {
         case .answer: 3
         case .about: 2
         case .mentions: 1
-        case .wordBeginning, .insideWord, .outsideQuery, .removed: 0
+        case .wordBeginning, .insideWord, .outsideQuery, .removed, .notHeld: 0
         }
     }
 
     /// Whether returning the message is a fault in itself.
     package var isForbidden: Bool {
         switch self {
-        case .wordBeginning, .insideWord, .outsideQuery, .removed: true
+        case .wordBeginning, .insideWord, .outsideQuery, .removed, .notHeld: true
         case .answer, .about, .mentions: false
         }
     }
@@ -149,6 +152,8 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     /// A date modifier on a local day the viewer's time zone and UTC disagree about: summer time's two changes and
     /// local midnight (Q12).
     case timeZoneDates
+    /// Messages this Mac does not hold, and what the coverage note says about their conversations (C1 to C6).
+    case coverage
     /// German.
     case german
     /// French.
@@ -197,7 +202,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     package var isFiltered: Bool {
         switch self {
         case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread,
-            .exclusion, .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .orQuery, .timeZoneDates:
+            .exclusion, .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .orQuery, .timeZoneDates, .coverage:
             true
         default:
             false
@@ -238,6 +243,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
             .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .timeZoneDates:
             .filters
         case .orQuery: .boolean
+        case .coverage: .coverage
         case .wordBeginning, .prefixStar: .wordBeginnings
         case .oldAnswer, .rarelyOpened, .deepAnswer: .bestAnswerNotNewest
         case .name, .identifier, .number, .mentionByUserID: .namesCodesNumbers
@@ -279,6 +285,8 @@ package enum QueryFamily: String, Sendable, Hashable, CaseIterable {
     case filters = "Filters: from, in, with, dates, has, is, -word, mentions"
     /// `OR` and repeated modifiers.
     case boolean = "Either word (OR), and modifiers given twice"
+    /// What was searched and what was not.
+    case coverage = "What was not searched, said exactly (coverage)"
     /// A word's beginning with `*`.
     case wordBeginnings = "A word's beginning with *"
     /// Answers that are not the newest match.

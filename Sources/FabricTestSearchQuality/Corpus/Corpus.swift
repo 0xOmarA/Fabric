@@ -145,6 +145,9 @@ package struct Conversation: Sendable, Hashable {
     package let name: String
     /// Its members, the viewer among them.
     package let members: [PersonID]
+    /// Whether it is end-to-end encrypted (private groups and direct conversations): its history is on this Mac only as
+    /// far as this Mac downloaded and decrypted it (C7).
+    package let isEncrypted: Bool
     /// On how many of the last 14 days the viewer opened it (R7: a conversation opened on at least 3 of them, or where
     /// the viewer wrote in the last 30 days, is one they use).
     package let openDays: Int
@@ -191,13 +194,16 @@ package struct Message: Sendable, Hashable {
     package let isPinned: Bool
     /// Edits and deletion.
     package let history: MessageHistory
+    /// Whether this Mac holds it readable: an engine indexes only messages `.onThisMac` (C1).
+    package let availability: Availability
 
     /// A message of these parts; its links are read from `text`.
     package init(
         id: MessageID, conversation: ConversationID, sender: PersonID, time: Int64, text: String, threadRoot: MessageID? = nil,
         replyCount: Int = 0, attachments: [Attachment] = [], mentions: [PersonID] = [], mentionsEveryone: Bool = false, reactions: [Reaction] = [],
-        isPinned: Bool = false, history: MessageHistory = .original
+        isPinned: Bool = false, history: MessageHistory = .original, availability: Availability = .onThisMac
     ) {
+        self.availability = availability
         self.mentionsEveryone = mentionsEveryone
         self.id = id
         self.conversation = conversation
@@ -219,13 +225,33 @@ package struct Message: Sendable, Hashable {
         Message(
             id: id, conversation: conversation, sender: sender, time: time, text: text, threadRoot: threadRoot, replyCount: replyCount,
             attachments: attachments, mentions: mentions, mentionsEveryone: mentionsEveryone, reactions: reactions, isPinned: isPinned,
-            history: history)
+            history: history, availability: availability)
+    }
+
+    /// This message with `availability`.
+    package func with(_ availability: Availability) -> Message {
+        Message(
+            id: id, conversation: conversation, sender: sender, time: time, text: text, threadRoot: threadRoot, replyCount: replyCount,
+            attachments: attachments, mentions: mentions, mentionsEveryone: mentionsEveryone, reactions: reactions, isPinned: isPinned,
+            history: history, availability: availability)
     }
 
     /// Whether it carries a link.
     package var hasLink: Bool { !links.isEmpty }
     /// Whether it is in a thread: a reply, or a first message with replies (the spec's `is:thread`).
     package var isInThread: Bool { threadRoot != nil || replyCount > 0 }
+}
+
+/// Whether this Mac holds a message readable (spec rule 4).
+package enum Availability: Sendable, Hashable {
+    /// Stored and readable: searchable.
+    case onThisMac
+    /// Older history of its conversation that this Mac has not downloaded.
+    case notDownloaded
+    /// Stored, encrypted, its key not here yet.
+    case waitingForKeys
+    /// Stored, encrypted, its key withheld or lost: never readable.
+    case neverReadable
 }
 
 /// A file a message carries.

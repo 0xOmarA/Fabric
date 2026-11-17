@@ -152,6 +152,13 @@ struct YardstickSensitivityTests {
             #expect(!run.violations(of: .oldestIsOldestFirst).isEmpty)
         case .neverCorrects:
             #expect(!run.violations(of: .correctsWhenNothingIsFound).isEmpty)
+        case .listsUnheld:
+            #expect(!run.violations(of: .nothingUnheldIsListed).isEmpty)
+        case .coverageSilent:
+            #expect(!run.violations(of: .coverageNamesEveryIncompleteConversation).isEmpty)
+        case .coverageVague:
+            #expect(!run.violations(of: .coverageCountsAreExact).isEmpty)
+            #expect(!run.violations(of: .coverageDateIsTheOldestHeld).isEmpty)
         case .datesInUTC:
             #expect(!run.violations(of: .datesAreReadInTheViewersTimeZone).isEmpty)
             #expect(!run.violations(of: .filterNeverLeaks).isEmpty)
@@ -196,6 +203,10 @@ struct TodaysSearchTests {
         "orListsEitherSide": "an uppercase OR is a word that must be in the message: \"albatross OR bluejay\" finds nothing",
         "repeatedModifiersCombine": "modifiers are text, so \"from:@praman from:@tortega\" and \"in:#engineering in:#design\" find nothing",
         "datesAreReadInTheViewersTimeZone": "dates are text, so a question with on:, before:, after: or during: finds nothing",
+        "coverageNamesEveryIncompleteConversation":
+            "in: is text, so a search scoped to one conversation reports every incomplete conversation of the account",
+        "coverageCountsAreExact": "messages that will never be readable are counted as waiting for keys",
+        "coverageDateIsTheOldestHeld": "the coverage says history is incomplete but not how far back it was searched",
         "termsBeyondBoundsMatchAsTyped": "an excluded word is searched as text: \"kayak -paddel\" finds nothing, not both kayak messages",
         "R4": "match quality below a whole word does not count: \"cafe\" before \"café\" for café, \"kiwi_rollout\" before \"kiwi rollout\"; \"deploy*\" finds nothing",
         "R5": "closeness does not count: the words far apart come before the words side by side when newer",

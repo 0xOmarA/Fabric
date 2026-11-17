@@ -13,7 +13,7 @@ enum QueryBook {
     /// Every question's draft, in report order.
     static func drafts() -> [QueryDraft] {
         WordQuestions.all() + FilterQuestions.all() + OtherQuestions.all() + OrderQuestions.all() + FilterQuestions.kindFilters()
-            + SpeedQuestions.all() + TypoQuestions.all() + MentionQuestions.all() + BooleanQuestions.all() + TimeZoneQuestions.all()
+            + SpeedQuestions.all() + TypoQuestions.all() + MentionQuestions.all() + BooleanQuestions.all() + TimeZoneQuestions.all() + CoverageQuestions.all()
     }
 
     /// Conversations the viewer opens most.
@@ -140,6 +140,8 @@ struct PlantedMessage: Sendable {
     let mentions: [String]
     /// Whether it mentions `@room`.
     let mentionsEveryone: Bool
+    /// Whether this Mac holds it.
+    let availability: Availability
     /// Whether it is pinned.
     let pinned: Bool
     /// Edits and deletion.
@@ -149,8 +151,9 @@ struct PlantedMessage: Sendable {
     init(
         _ conversation: String, _ sender: String, age: Int, minute: Int = 600, _ text: String, _ grade: Grade?, thread: PlantedThread = .none,
         files: [String] = [], reactions: [String] = [], pinned: Bool = false, mentions: [String] = [], mentionsEveryone: Bool = false,
-        history: MessageHistory = .original
+        history: MessageHistory = .original, availability: Availability = .onThisMac
     ) {
+        self.availability = availability
         self.mentions = mentions
         self.mentionsEveryone = mentionsEveryone
         self.reactions = reactions

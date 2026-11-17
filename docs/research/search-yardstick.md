@@ -69,7 +69,7 @@ question's words is graded by the yardstick's reading (`ReferenceText`).
 
 - Per class and overall: success at 1, precision at 5, nDCG at 10 (gains 7, 3, 1), mean reciprocal rank of the answer
   within ten; for filter questions, whether the returned set is exactly the right set.
-- 25 hard rules (each names its statements): `wholeWordsOnly` (M9, M12, M17, R3), `wholeWordAboveInsideWord`,
+- 29 hard rules (each names its statements): `wholeWordsOnly` (M9, M12, M17, R3), `wholeWordAboveInsideWord`,
   `singleLetterIsNotEverything` (M17, M24), `phraseOnlyPhrase` (Q3), `excludedNeverAppears` (Q2), `filterNeverLeaks`,
   `forbiddenNeverReturned`, `removedNeverFound` (P5), `marksAreWhatMatched` (S17), `pagingExactlyOnce`,
   `sortsListTheSameMessages`, `newestIsNewestFirst` and `oldestIsOldestFirst` (R2, one cause each),
@@ -77,7 +77,8 @@ question's words is graded by the yardstick's reading (`ReferenceText`).
   `typedFormIsNotMixedWithCorrections` (T3, T5), `correctionsStayInBounds` (T1, T2) and `termsBeyondBoundsMatchAsTyped`
   (T1), for mentions `mentionPillsMatchTheirPerson` (M5) and `mentionsFindEveryMention` (`mentions:`), and for combining
   clauses `orListsEitherSide` (Q1), `repeatedModifiersCombine` (Q5) and `repeatedClausesCountOnce` (Q8), and for dates
-  `datesAreReadInTheViewersTimeZone` (Q12).
+  `datesAreReadInTheViewersTimeZone` (Q12), and for coverage `nothingUnheldIsListed` (C1, C3),
+  `coverageNamesEveryIncompleteConversation` (C4, C5), `coverageCountsAreExact` (C4) and `coverageDateIsTheOldestHeld` (C6).
 - Every run also records the graded questions lost only because one word of the query is missing from the right
   message (R3 stands; this is the figure that would reopen it, decided 2026-11-17 with the spec's author). By
   construction every answer holds every query word, except where `OR` or a typing mistake is the point (those classes
@@ -115,7 +116,8 @@ are high; processor times are `/usr/bin/time` around `scripts/test-target.sh`).
   message (M13).
 - Display names as modifier values (Q10), `type:`, `has:video`,
   `has:audio`, `has:poll`, `has:location`, `hasmy:`; `today` and month names in dates (Q12).
-- Coverage and its words (C1 to C9), suggestions and the window (S), programs (rule 7), privacy (V), conversations and
+- Coverage's words in the window (4.2), C2's server search, C7 to C9, suggestions and the window (S), programs (rule 7),
+  privacy (V), conversations and
   people (R12).
 - `pageRequests` and `matchesScored`: the protocol carries them; today's `SearchPageWork` on `develop` has neither, so
   today's search reports 0.
@@ -178,6 +180,20 @@ the other side: `on:` both changing days, `before:` the spring change, `after:` 
 engine `datesInUTC` breaks it and `filterNeverLeaks`. Today's search reads no dates at all (they are text), so it
 misses every message of the five.
 
+## Coverage (C1 to C6)
+
+Added 2026-11-17. A message carries `availability` (`.onThisMac`, `.notDownloaded`, `.waitingForKeys`,
+`.neverReadable`) and a conversation `isEncrypted`; an engine indexes only `.onThisMac`. Older history of `exec-staff`
+and `interview-loop` is not downloaded, three in ten messages of `security-response` and `offsite-planning` wait for
+keys, three in ten of `launch-war-room` will never be readable. A page carries `coverage`: one `YardstickCoverage` per
+conversation of the scope not held whole (searched back to, waiting for keys, never readable). Five questions
+(`coverage`): an answer only in history not downloaded, only waiting for keys, only never readable (each with a held
+match elsewhere), and two scoped with `in:` (one complete conversation, one with older history missing). Rules
+`nothingUnheldIsListed` (kept today), `coverageNamesEveryIncompleteConversation` (today 9: `in:` is text, so a scoped
+search reports the whole account's), `coverageCountsAreExact` (today 3: never-readable counted as waiting),
+`coverageDateIsTheOldestHeld` (today 7: no date). Worse engines `listsUnheld`, `coverageSilent`, `coverageVague` break
+them. The note's words (section 4.2) are the window's to judge.
+
  (the lead's question of 2026-11-17)
 
 `sortsListTheSameMessagesInTimeOrder` held two causes. On today's search with the fix its 223 violations were 163 "Oldest
@@ -191,7 +207,8 @@ interim order) and `oldestIsOldestFirst` (164 with the typing questions, no Olde
 With the matching fix, bound in `TodaysSearchTests.knownFailures` to these names, one cause each, with what a person
 sees: `wholeWordsOnly`, `forbiddenNeverReturned`, `marksAreWhatMatched`, `newestIsNewestFirst`, `oldestIsOldestFirst`,
 `correctsWhenNothingIsFound`, `correctionsStayInBounds`, `termsBeyondBoundsMatchAsTyped`, `mentionPillsMatchTheirPerson`,
-`mentionsFindEveryMention`, `orListsEitherSide`, `repeatedModifiersCombine`, `datesAreReadInTheViewersTimeZone`, and the order statements `R4`,
+`mentionsFindEveryMention`, `orListsEitherSide`, `repeatedModifiersCombine`, `datesAreReadInTheViewersTimeZone`, `coverageNamesEveryIncompleteConversation`, `coverageCountsAreExact`,
+`coverageDateIsTheOldestHeld`, and the order statements `R4`,
 `R5`, `R7`, `R8`, `R9`, `R10.1`, `R10.3`, `R10.4`. The fix removed the marks of `wholeWordAboveInsideWord`,
 `phraseOnlyPhrase`, `bestOfAllMatches` and `R10.2` and added `R10.1`.
 

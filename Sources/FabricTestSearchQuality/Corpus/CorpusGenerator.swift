@@ -35,11 +35,32 @@ package enum CorpusGenerator {
         let queries = Planting.grade(drafts, planted: planted, in: skeleton)
         let anchors = Set(queries.filter { $0.queryClass.isGraded }.flatMap(\.anchorWords).flatMap { ReferenceText.lemmas(of: $0) })
         var filler = FillerWriter(seed: seed, cast: cast, anchors: anchors, now: now)
-        let fillerMessages = filler.write(count: max(0, messageCount - planted.messages.count))
+        let fillerMessages = Self.withAvailability(filler.write(count: max(0, messageCount - planted.messages.count)), cast: cast, seed: seed)
         let messages = Self.withReplyCounts((planted.messages + fillerMessages).sorted(by: Self.chronological))
         return Corpus(
             seed: seed, people: cast.people, conversations: cast.finishedConversations(), messages: messages, queries: queries, now: now,
             clock: clock)
+    }
+
+    /// Filler `messages` with what this Mac holds of them: older history of `CoverageQuestions.heldBack`'s conversations
+    /// not downloaded, three in ten of `waitingForKeys`'s messages waiting for keys, three in ten of `neverReadable`'s
+    /// never readable. Its own stream of chance, so the filler's text does not change.
+    private static func withAvailability(_ messages: [Message], cast: Cast, seed: UInt64) -> [Message] {
+        var random = SeededRandom(seed: seed, stream: "availability")
+        let names = cast.conversations.map(\.name)
+        return messages.map { message in
+            let name = names[message.conversation.index]
+            if let days = CoverageQuestions.heldBack[name], message.time < clock.start(of: lastDay.adding(-days)) {
+                return message.with(.notDownloaded)
+            }
+            if CoverageQuestions.waitingForKeys.contains(name), random.chance(0.3) {
+                return message.with(.waitingForKeys)
+            }
+            if CoverageQuestions.neverReadable.contains(name), random.chance(0.3) {
+                return message.with(.neverReadable)
+            }
+            return message
+        }
     }
 
     /// `messages` with each thread's first message carrying its reply count.
@@ -120,7 +141,9 @@ struct Cast {
     /// The conversations as the corpus keeps them.
     func finishedConversations() -> [Conversation] {
         conversations.enumerated().map { index, draft in
-            Conversation(id: ConversationID(index), kind: draft.kind, name: draft.name, members: draft.members.sorted(), openDays: draft.openDays)
+            Conversation(
+                id: ConversationID(index), kind: draft.kind, name: draft.name, members: draft.members.sorted(), isEncrypted: draft.kind != .channel,
+                openDays: draft.openDays)
         }
     }
 
@@ -258,7 +281,7 @@ enum Planting {
                     Message(id: own[offset], conversation: conversation, sender: sender, time: time, text: planted.text, threadRoot: root,
                         attachments: planted.files.map(Attachment.init), mentions: try planted.mentions.map(cast.person),
                         mentionsEveryone: planted.mentionsEveryone, reactions: planted.reactions.map { Reaction(emoji: $0, people: [PersonID(0)]) },
-                        isPinned: planted.pinned, history: planted.history))
+                        isPinned: planted.pinned, history: planted.history, availability: planted.availability))
             }
             ids.append(own)
             let (filter, rendered) = try resolve(draft.filter, cast: &cast)

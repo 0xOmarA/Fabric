@@ -55,6 +55,15 @@ package enum HardRule: String, Sendable, CaseIterable, CustomStringConvertible {
     /// Q12: a date modifier reads local days of the viewer's time zone: a question on a day summer time shortens or
     /// lengthens, or at local midnight, lists exactly its set.
     case datesAreReadInTheViewersTimeZone
+    /// C1, C3: nothing this Mac does not hold readable is listed.
+    case nothingUnheldIsListed
+    /// C4, C5: the coverage note names every conversation of the scope this Mac does not hold whole, and no other.
+    case coverageNamesEveryIncompleteConversation
+    /// C4: the note's counts of messages waiting for keys and never readable are exact, conversation by conversation.
+    case coverageCountsAreExact
+    /// C6: where older history is not on this Mac, the note says how far back it searched: the day of the
+    /// conversation's oldest held message.
+    case coverageDateIsTheOldestHeld
     /// T1: such a term still matches as typed: every message that holds it as typed is listed (an excluded term that
     /// is not corrected excludes nothing).
     case termsBeyondBoundsMatchAsTyped
@@ -205,6 +214,35 @@ extension YardstickRun {
             let listed = Set(hits.map(\.message))
             return query.relevant.subtracting(listed).sorted().map { "\($0) is on the local day and is not listed" }
                 + listed.subtracting(query.relevant).sorted().map { "\($0) is listed but on another local day" }
+        case .nothingUnheldIsListed:
+            return hits.compactMap { hit in
+                guard let message = corpus.message(hit.message), message.availability != .onThisMac else { return nil }
+                return "\(hit.message) is not held by this Mac (\(message.availability)) and is listed"
+            }
+        case .coverageNamesEveryIncompleteConversation:
+            guard query.queryClass == .coverage else { return [] }
+            let truth = Set(corpus.coverage(in: query.filter.conversation).map(\.conversation))
+            let said = Set(answers.firstPageCoverage.map(\.conversation))
+            return truth.subtracting(said).sorted().map { "\(corpus.conversation($0).name) is incomplete and not named" }
+                + said.subtracting(truth).sorted().map { "\(corpus.conversation($0).name) is named but complete or outside the scope" }
+        case .coverageCountsAreExact:
+            guard query.queryClass == .coverage else { return [] }
+            let said = Dictionary(answers.firstPageCoverage.map { ($0.conversation, $0) }, uniquingKeysWith: { first, _ in first })
+            return corpus.coverage(in: query.filter.conversation).compactMap { entry in
+                guard let note = said[entry.conversation] else { return nil }
+                return note.waitingForKeys == entry.waitingForKeys && note.neverReadable == entry.neverReadable
+                    ? nil
+                    : "\(corpus.conversation(entry.conversation).name): said \(note.waitingForKeys) waiting and \(note.neverReadable) never readable, is \(entry.waitingForKeys) and \(entry.neverReadable)"
+            }
+        case .coverageDateIsTheOldestHeld:
+            guard query.queryClass == .coverage else { return [] }
+            let said = Dictionary(answers.firstPageCoverage.map { ($0.conversation, $0) }, uniquingKeysWith: { first, _ in first })
+            return corpus.coverage(in: query.filter.conversation).compactMap { entry in
+                guard let back = entry.searchedBackTo, let note = said[entry.conversation] else { return nil }
+                let saidDay = note.searchedBackTo.map { corpus.clock.day(containing: $0).description } ?? "no date"
+                let day = corpus.clock.day(containing: back).description
+                return saidDay == day ? nil : "\(corpus.conversation(entry.conversation).name): said \(saidDay), searched back to \(day)"
+            }
         case .termsBeyondBoundsMatchAsTyped:
             guard query.queryClass == .typoBeyondBounds || query.queryClass == .typoInventedCorrection else { return [] }
             return query.relevant.subtracting(hits.map(\.message)).sorted().map { "\($0) holds the words as typed and is not listed" }

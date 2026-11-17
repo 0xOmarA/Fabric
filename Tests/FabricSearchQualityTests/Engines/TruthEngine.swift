@@ -17,6 +17,8 @@ final class TruthEngine: SearchEngineUnderTest {
     private let letters: [String: [MessageID]]
     /// Each list already made, by order and text.
     private let lists = Mutex<[String: [MessageID]]>([:])
+    /// Each coverage note already made, by scope.
+    private let notes = Mutex<[String: [YardstickCoverage]]>([:])
 
     /// The truth of `corpus`.
     init(corpus: Corpus) {
@@ -27,7 +29,7 @@ final class TruthEngine: SearchEngineUnderTest {
         }
         self.questions = questions
         var letters: [String: [MessageID]] = [:]
-        for message in corpus.messages.reversed() {
+        for message in corpus.messages.reversed() where message.availability == .onThisMac {
             for word in Set(ReferenceText.foldedWords(of: message.text)) where word.count == 1 {
                 letters[word, default: []].append(message.id)
             }
@@ -42,7 +44,19 @@ final class TruthEngine: SearchEngineUnderTest {
         let end = min(all.count, start + Self.pageSize)
         return YardstickPage(
             hits: all[start..<end].map { hit($0, request.query) }, next: end < all.count ? YardstickCursor(token: String(end)) : nil,
-            work: CountedWork(examined: end - start, steps: 0))
+            work: CountedWork(examined: end - start, steps: 0), coverage: coverage(request.query))
+    }
+
+    /// The coverage note of `text`'s scope (its `in:`, or every conversation), made once per scope.
+    func coverage(_ text: String) -> [YardstickCoverage] {
+        let scope = questions[text]?.filter.conversation
+        let key = scope.map { "\($0.index)" } ?? "all"
+        if let made = notes.withLock({ $0[key] }) {
+            return made
+        }
+        let made = corpus.coverage(in: scope)
+        notes.withLock { $0[key] = made }
+        return made
     }
 
     /// The hit of `id` for `text`, with its marks.

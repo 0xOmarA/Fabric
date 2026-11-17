@@ -32,6 +32,12 @@ final class WorseEngine: SearchEngineUnderTest {
         case neverCorrects
         /// Dates are read in UTC.
         case datesInUTC
+        /// Messages this Mac does not hold are listed.
+        case listsUnheld
+        /// The coverage note says nothing.
+        case coverageSilent
+        /// The coverage note gives no date and counts never-readable messages as waiting for keys.
+        case coverageVague
         /// `OR` is a word: every clause, `OR` among them, must hold.
         case orAsWord
         /// A repeated modifier keeps its first value only.
@@ -79,9 +85,17 @@ final class WorseEngine: SearchEngineUnderTest {
         }
         let from = fault == .duplicateAcrossPages && start > 0 ? start - 1 : start
         let end = min(all.count, start + TruthEngine.pageSize)
+        let note = truth.coverage(request.query)
+        let coverage: [YardstickCoverage] =
+            switch fault {
+            case .coverageSilent: []
+            case .coverageVague:
+                note.map { YardstickCoverage(conversation: $0.conversation, searchedBackTo: nil, waitingForKeys: $0.waitingForKeys + $0.neverReadable, neverReadable: 0) }
+            default: note
+            }
         return YardstickPage(
             hits: all[min(from, end)..<end].map { hit($0, request.query) }, next: end < all.count ? YardstickCursor(token: String(end)) : nil,
-            work: CountedWork(examined: end - from, steps: 0))
+            work: CountedWork(examined: end - from, steps: 0), coverage: coverage)
     }
 
     /// The hit of `id`, its marks shifted when that is the fault, and none for a message only an edit's old words find.
@@ -152,6 +166,11 @@ final class WorseEngine: SearchEngineUnderTest {
             // An excluded mistake corrected: "-paddel" read as "-paddle" drops the messages holding "paddle".
             let excluded = query.excluded.isEmpty ? right : right.filter { id in !(corpus.message(id)?.text.contains("paddle") ?? false) }
             return excluded + corrected.filter { !excluded.contains($0) }
+        case .listsUnheld:
+            guard let query else { return right }
+            return right + query.grades.filter { $0.value == .notHeld }.keys.sorted()
+        case .coverageSilent, .coverageVague:
+            return right
         case .datesInUTC:
             guard let query, query.queryClass.isFiltered else { return right }
             let utc = Corpus(
