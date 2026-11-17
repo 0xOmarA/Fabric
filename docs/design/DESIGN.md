@@ -19314,8 +19314,11 @@ and the duration's ticks never rebuild it).
 #### 3.25.3 The ring mirror: Slack's invitation card
 
 The ring mirror is the in-app mirror of the `ring` notification (ES 1.6.7, PN 1.9). It is silent: the system's ring
-notification is the only ringing sound. It takes the place and anatomy of Slack's incoming huddle invitation
-(`huddles/049`, `huddles/050`).
+notification is the only ringing sound. It shows only an invite the system ring would ring for: never one that arrived
+in a catch-up sync (a Mac waking after the call), nor one whose ring the notification ledger suppressed (push rules
+silent for it, as in a muted room or from an ignored sender; a public room; another invitee). Notifications turned off
+for this Mac silence the system ring only; the mirror still shows. It takes the place and anatomy of Slack's incoming
+huddle invitation (`huddles/049`, `huddles/050`).
 
 ```
  ┌ list pane ───────────────────┐
