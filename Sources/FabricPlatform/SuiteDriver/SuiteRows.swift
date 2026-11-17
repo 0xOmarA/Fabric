@@ -204,9 +204,10 @@ package enum SuiteRows {
             /// The windows each tick reads.
             self.windows = windows
             /// The 60 Hz timer on the main run loop, in every mode.
-            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { _ in
+                // The current recording's tick: a recording replaced by a new start has had its timer invalidated.
                 MainActor.assumeIsolated {
-                    self?.tick(windows())
+                    SuiteRows.tick()
                 }
             }
             RunLoop.main.add(timer, forMode: .common)
