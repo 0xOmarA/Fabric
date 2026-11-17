@@ -28,8 +28,11 @@ struct ThemeImportTests {
 
     /// Aubergine's own file passes the check a person's theme takes: the check refuses nothing Fabric draws today.
     @Test func aubergineFilePassesTheContrastCheck() {
+        // Arrange
+        let theme = ImportedTheme.aubergine
+
         // Act
-        let failures = ThemeContrast.failures(of: ImportedTheme.aubergine)
+        let failures = ThemeContrast.failures(of: theme)
 
         // Assert
         #expect(failures == [], "\(failures)")
@@ -46,19 +49,11 @@ struct ThemeImportTests {
         let own = ThemeSchema.document()
 
         // Assert
-        #expect(published == own)
+        #expect(published == own, "write the published schema as ThemeSchema.document() gives it:\n\(own)")
         #expect(!own.contains("\"listFailure\""))
         #expect(!own.contains("\"presenceOnline\""))
         #expect(own.contains("\"bodyText\": {\"$ref\": \"#/$defs/colour\"}"))
         #expect(own.contains("\"listSelected\": {\"$ref\": \"#/$defs/colour\"}"))
-    }
-
-    /// Writes the published schema when `FABRIC_WRITE_THEME_SCHEMA` is set, so it is made by the code it must equal.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["FABRIC_WRITE_THEME_SCHEMA"] != nil))
-    func writePublishedSchema() throws {
-        let folder = SpecTables.repositoryRoot.appending(path: "docs/design/themes", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try ThemeSchema.document().write(to: folder.appending(path: "fabric-theme-1.schema.json"), atomically: true, encoding: .utf8)
     }
 
     /// Each problem of a file is named by its line, in the file's order, Fabric's own colour with why: an unknown role,

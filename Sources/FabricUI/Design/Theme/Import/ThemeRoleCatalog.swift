@@ -103,19 +103,14 @@ nonisolated package enum ThemeRoleCatalog {
     }
 
     /// Every role a theme may set, by name.
-    package static let settable: [ThemeSettableRole] = {
-        let surfaces = ThemeSurface.allCases.map(ThemeSettableRole.surface)
-        let themes = ThemeColourRole.allCases.filter { ownColour(of: $0) == nil }.map(ThemeSettableRole.theme)
-        let contents = ColourRole.allCases.filter { ownColour(of: $0) == nil }.map(ThemeSettableRole.content)
-        return (surfaces + themes + contents).sorted { $0.name < $1.name }
-    }()
+    package static let settable: [ThemeSettableRole] = (ThemeSurface.allCases.map(ThemeSettableRole.surface)
+        + ThemeColourRole.allCases.filter { ownColour(of: $0) == nil }.map(ThemeSettableRole.theme)
+        + ColourRole.allCases.filter { ownColour(of: $0) == nil }.map(ThemeSettableRole.content)).sorted { $0.name < $1.name }
 
     /// Every role name a theme file may not set, with why.
-    package static let fabricsOwn: [(name: String, colour: FabricsOwnColour)] = {
-        let themes = ThemeColourRole.allCases.compactMap { role in ownColour(of: role).map { (role.rawValue, $0) } }
-        let contents = ColourRole.allCases.compactMap { role in ownColour(of: role).map { (role.rawValue, $0) } }
-        return (themes + contents).sorted { $0.0 < $1.0 }
-    }()
+    package static let fabricsOwn: [(name: String, colour: FabricsOwnColour)] =
+        (ThemeColourRole.allCases.compactMap { role in ownColour(of: role).map { (role.rawValue, $0) } }
+            + ColourRole.allCases.compactMap { role in ownColour(of: role).map { (role.rawValue, $0) } }).sorted { $0.0 < $1.0 }
 
     /// Why the theme role `role` stays Fabric's, when it does.
     static func ownColour(of role: ThemeColourRole) -> FabricsOwnColour? {
