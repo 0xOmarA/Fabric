@@ -184,6 +184,10 @@ class AutofillUp(BaseException):
 # copies gives the exact check: any element whose title or description starts with one of them.
 AUTOFILL_NAMES = ("Auto-Complete", "1Password", "Passwords…")
 AUTOFILL_STOP = "A SYSTEM AUTOFILL LIST IS UP BESIDE THE COPY: nothing was pressed"
+# What a row says when it looked and the list is NOT there. It names none of the list's texts, so nothing that reads a
+# row's output for a sighting (the gate, `gate.scan`) can take the all-clear for one (2026-11-17 20:15: K11's all-clear
+# quoted the three names and stopped the gate after its first row).
+AUTOFILL_CLEAR = "no element of the system's password AutoFill list is in the copy's window tree"
 
 
 def autofill_seen(output: str) -> Optional[str]:
