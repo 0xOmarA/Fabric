@@ -252,6 +252,8 @@ struct ThreadListTests {
                     TestMessage("$o1", in: Self.room, from: PresentationStore.alice, content: #"{"msgtype":"m.text","body":"noon",\#(other)}"#, at: 1_700_000_150_000),
                     TestMessage("$o2", in: Self.room, from: PresentationStore.alice, content: #"{"msgtype":"m.text","body":"one",\#(other)}"#, at: 1_700_000_160_000),
                 ])
+        try await ServerNoticeThreadTests.append((1...5).map { "$r\($0)" }, toThreadOf: "$root", in: Self.room, store: store)
+        try await ServerNoticeThreadTests.append(["$o1", "$o2"], toThreadOf: "$other", in: Self.room, store: store)
         let frames = TestFrames()
         let context = store.timelineContext(frames: frames)
         let fetches = RecordingFetches()
