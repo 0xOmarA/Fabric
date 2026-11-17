@@ -163,6 +163,7 @@ struct SeenBySheetTests {
         sheet.wantPhotos = { wanted = $0 }
         _ = sheet.view
         await sheet.open()
+        let reader = try UserId("@r25:example.org")
         let before = sheet.rowFace(25)
         let picture = try #require(Self.picture())
 
@@ -175,7 +176,7 @@ struct SeenBySheetTests {
 
         // Assert
         #expect(wanted.count == 30 && wanted.contains(late))
-        #expect(before == .defaultAvatar(userID: "@r25:example.org"))
+        #expect(before == .defaultAvatar(userID: reader))
         #expect(after == .photo(picture) && drawn == .photo(picture))
     }
 
