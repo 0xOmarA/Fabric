@@ -59,6 +59,9 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// The quit sheet's reasons the user chose not to be asked about again (PN 1.10.4): UI state only, it decides
     /// whether a sheet is shown, never whether anything is delivered.
     var quitSuppression: any QuitPromptSuppression { get }
+    /// The encryption reminders each account closed along the window's foot, kept until their state changes (the lead's
+    /// decision of 2026-11-17 on the owner's report): UI state only.
+    var closedReminders: any ClosedReminders { get }
     /// The automatic download limit in bytes (Settings › Media, ES 1.5.6): a display setting, so it lives beside the text
     /// size and survives a damaged `ui.sqlite`.
     var automaticDownloadLimit: Int64 { get set }
@@ -221,6 +224,11 @@ package final class DefaultsWindowPreferences: WindowPreferences {
         DefaultsQuitSuppression()
     }
 
+    /// The closed encryption reminders, in the app's standard defaults.
+    package var closedReminders: any ClosedReminders {
+        DefaultsClosedReminders()
+    }
+
     /// The stored size, or Actual Size when none or an invalid one is stored.
     package var textSize: TextSize {
         get {
@@ -241,6 +249,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var textSize: TextSize
     /// The quit sheet's silenced reasons (a test may put a store in its place).
     package var quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
+    /// The closed encryption reminders, kept as long as these preferences.
+    package let closedReminders: any ClosedReminders = MemoryClosedReminders()
     /// The automatic download limit.
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
     /// Whether the formatting bar shows.
@@ -285,6 +295,29 @@ nonisolated package struct DefaultsQuitSuppression: QuitPromptSuppression {
         }
         let silenced = Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? []).union(codes)
         UserDefaults.standard.set(silenced.sorted(), forKey: Self.key)
+    }
+}
+
+/// The closed encryption reminders in the app's standard user defaults, beside the window's other settings: one list of
+/// names per account key.
+nonisolated package struct DefaultsClosedReminders: ClosedReminders {
+    /// The key of the lists.
+    private static let key = "FabricClosedReminders"
+
+    /// Reminders kept in the standard defaults.
+    package init() {}
+
+    /// The names of the reminders `account` closed.
+    package func closed(of account: String) -> Set<String> {
+        let all = UserDefaults.standard.dictionary(forKey: Self.key) ?? [:]
+        return Set(all[account] as? [String] ?? [])
+    }
+
+    /// Keeps `names` as the reminders `account` closed.
+    package func setClosed(_ names: Set<String>, of account: String) {
+        var all = UserDefaults.standard.dictionary(forKey: Self.key) ?? [:]
+        all[account] = names.isEmpty ? nil : names.sorted()
+        UserDefaults.standard.set(all, forKey: Self.key)
     }
 }
 

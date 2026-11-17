@@ -553,7 +553,7 @@ package final class AppComposition {
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
                 restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,
-                systemEvents: process.system.systemEvents, time: environment.time),
+                systemEvents: process.system.systemEvents, time: environment.time, reminders: parts.preferences.closedReminders),
             reauthentication: reauthentication)
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
