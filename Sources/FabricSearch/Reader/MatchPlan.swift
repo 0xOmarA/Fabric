@@ -30,12 +30,23 @@ package struct MatchPhrase: Sendable, Hashable {
     package let beginning: Bool
     /// The grade a match through it earns; the weakest of its tokens' alternatives.
     package let grade: MatchGrade
-    /// Whether it is a compound-part mark (`TokenMark.part`): a position it matches is a part of a compound, and
-    /// the term grades at most `part` there whatever else matched at that position (M11).
-    package let partMark: Bool
+    /// What its match does at its position.
+    package let effect: MatchEffect
 
     /// How many word positions an instance covers.
     package var length: Int { tokens.count }
+}
+
+/// What the match of a phrase does at its position.
+package enum MatchEffect: Sendable, Hashable {
+    /// It earns the phrase's grade.
+    case grades
+    /// A compound-part mark (`TokenMark.part`): the position matches, its grade capped at `part` (M11).
+    case marksPart
+    /// The analyser's accent probe for a word typed without accents (an `.accented` beginning alternative): the
+    /// message spells the word with accents there, so the grade at the position is capped at `folded` (M18); it
+    /// never matches or marks a position by itself.
+    case capsAccent
 }
 
 /// A MATCH expression for `search_text` and what each of its phrases means (search engine options 4.5 step 2).
@@ -74,8 +85,15 @@ package struct MatchPlan: Sendable, Hashable {
             }
             let excluded = requirement.anyOf.allSatisfy(\.excluded)
             if excluded {
-                let parts = requirement.anyOf.map { writer.clause($0.clause, role: .excluded) }
-                exclusions.append("(" + parts.joined(separator: " AND ") + ")")
+                // "Not all of these": if one of them can match nothing, all of them never hold, and the exclusion
+                // excludes nothing.
+                let mark = writer.phrases.count
+                let parts = requirement.anyOf.compactMap { writer.clause($0.clause, role: .excluded) }
+                if parts.count == requirement.anyOf.count {
+                    exclusions.append("(" + parts.joined(separator: " AND ") + ")")
+                } else {
+                    writer.forget(from: mark)
+                }
                 continue
             }
             guard !requirement.anyOf.contains(where: \.excluded) else {
@@ -84,7 +102,10 @@ package struct MatchPlan: Sendable, Hashable {
             let holdsText = requirement.anyOf.contains { if case .field = $0.clause { false } else { true } }
             let role: MatchPhrase.Role = holdsText ? .text(requirement: textRequirement) : .field
             let first = writer.phrases.count
-            let parts = requirement.anyOf.map { writer.clause($0.clause, role: role) }
+            let parts = requirement.anyOf.compactMap { writer.clause($0.clause, role: role) }
+            guard !parts.isEmpty else {
+                return nil
+            }
             positives.append("(" + parts.joined(separator: " OR ") + ")")
             if holdsText {
                 textRequirement += 1
@@ -128,50 +149,93 @@ private struct ExpressionWriter {
     /// The phrases written so far.
     var phrases: [MatchPhrase] = []
 
-    /// One clause: a term is the OR of its alternatives and, for a compound, the phrase of its parts.
-    mutating func clause(_ clause: EngineClause, role: MatchPhrase.Role) -> String {
+    /// Drops the phrases written from `mark` on, whose text is not used.
+    mutating func forget(from mark: Int) {
+        phrases.removeLast(phrases.count - mark)
+    }
+
+    /// One clause, or nil when it can match nothing (a term without alternatives or usable parts, an empty phrase).
+    ///
+    /// A term is the OR of its alternatives and, for a compound, the phrase of its parts (M9, M20). The analyser's
+    /// accent probe (an `.accented` beginning alternative) never widens the set: the term becomes its alternatives
+    /// AND (the probe OR its alternatives again), so FTS5 reports the probe's instances in every row it matches and
+    /// the set stays the alternatives'. An exclusion needs no grade, so no probe.
+    mutating func clause(_ clause: EngineClause, role: MatchPhrase.Role) -> String? {
+        let mark = phrases.count
         switch clause {
         case .term(let term):
-            var alternatives = term.alternatives.map { alternative in
-                phrase(
-                    [alternative.token.stored], beginning: alternative.beginning, grade: alternative.grade, column: .text, role: role,
-                    partMark: alternative.token.mark == .part)
+            let probes = term.alternatives.filter { Self.effect(of: $0) == .capsAccent }
+            let matching = term.alternatives.filter { Self.effect(of: $0) != .capsAccent }
+            var alternatives = matching.map { alternative in
+                phrase([alternative.token.stored], beginning: alternative.beginning, grade: alternative.grade, column: .text, role: role, effect: Self.effect(of: alternative))
             }
-            let parts = term.parts.compactMap(Self.representative)
-            if !parts.isEmpty && parts.count == term.parts.count {
+            if let parts = Self.phraseElements(of: term.parts), parts.count > 1 {
                 let grade = parts.map(\.grade).min() ?? .folded
-                alternatives.append(
-                    phrase(parts.map(\.token.stored), beginning: parts.last?.beginning ?? false, grade: grade, column: .text, role: role, partMark: false))
+                alternatives.append(phrase(parts.map(\.token.stored), beginning: parts.last?.beginning ?? false, grade: grade, column: .text, role: role, effect: .grades))
             }
-            return alternatives.count == 1 ? alternatives[0] : "(" + alternatives.joined(separator: " OR ") + ")"
+            guard !alternatives.isEmpty else {
+                forget(from: mark)
+                return nil
+            }
+            let group = "(" + alternatives.joined(separator: " OR ") + ")"
+            guard !probes.isEmpty, case .text = role else {
+                return group
+            }
+            let probeTexts = probes.map { probe in
+                phrase([probe.token.stored], beginning: true, grade: .folded, column: .text, role: role, effect: .capsAccent)
+            }
+            let again = matching.map { alternative in
+                phrase([alternative.token.stored], beginning: alternative.beginning, grade: alternative.grade, column: .text, role: .field, effect: .grades)
+            }
+            let partsAgain = Self.phraseElements(of: term.parts).flatMap { parts in
+                parts.count > 1 ? phrase(parts.map(\.token.stored), beginning: parts.last?.beginning ?? false, grade: .folded, column: .text, role: .field, effect: .grades) : nil
+            }
+            return "(" + group + " AND (" + (probeTexts + again + (partsAgain.map { [$0] } ?? [])).joined(separator: " OR ") + "))"
         case .phrase(let words):
-            let chosen = words.compactMap(Self.representative)
-            let grade = chosen.map(\.grade).min() ?? .folded
-            return phrase(chosen.map(\.token.stored), beginning: false, grade: grade, column: .text, role: role, partMark: false)
+            var elements: [TermAlternative] = []
+            for word in words {
+                if let whole = word.alternatives.first(where: { $0.token.mark == .word }) ?? word.alternatives.first {
+                    elements.append(whole)
+                } else if let parts = Self.phraseElements(of: word.parts) {
+                    elements += parts
+                } else {
+                    return nil
+                }
+            }
+            guard !elements.isEmpty else {
+                return nil
+            }
+            return phrase(elements.map(\.token.stored), beginning: false, grade: .folded, column: .text, role: role, effect: .grades)
         case .field(let token):
-            return phrase(
-                [token.stored], beginning: false, grade: .folded, column: .field, role: role == .excluded ? .excluded : .field, partMark: false)
+            return phrase([token.stored], beginning: false, grade: .folded, column: .field, role: role == .excluded ? .excluded : .field, effect: .grades)
         }
     }
 
     /// One FTS5 phrase behind its column filter: the tokens as one quoted string, cut back into them by the
     /// tokenizer `fabric` as the writer's column text is (`SearchTextColumns`).
     private mutating func phrase(
-        _ tokens: [String], beginning: Bool, grade: MatchGrade, column: MatchColumn, role: MatchPhrase.Role, partMark: Bool
+        _ tokens: [String], beginning: Bool, grade: MatchGrade, column: MatchColumn, role: MatchPhrase.Role, effect: MatchEffect
     ) -> String {
-        phrases.append(MatchPhrase(role: role, column: column, tokens: tokens, beginning: beginning, grade: grade, partMark: partMark))
+        phrases.append(MatchPhrase(role: role, column: column, tokens: tokens, beginning: beginning, grade: grade, effect: effect))
         let name = column == .text ? "t" : "f"
         return name + " : " + SearchTextColumns.phrase(tokens) + (beginning ? " *" : "")
     }
 
-    /// The one alternative a phrase takes at a position (a phrase cannot OR within a position): the word itself
-    /// where there is one, else the best graded.
-    private static func representative(_ alternatives: [TermAlternative]) -> TermAlternative? {
-        alternatives.first { $0.token.mark == .word } ?? alternatives.max { $0.grade < $1.grade }
+    /// What an alternative's match does: an `.accented` beginning alternative is the analyser's accent probe, a
+    /// `.part` alternative marks a compound part, any other earns its grade.
+    private static func effect(of alternative: TermAlternative) -> MatchEffect {
+        switch alternative.token.mark {
+        case .accented where alternative.beginning: .capsAccent
+        case .part: .marksPart
+        default: .grades
+        }
     }
 
-    /// Overload for an analysed term of a phrase.
-    private static func representative(_ term: AnalyzedTerm) -> TermAlternative? {
-        representative(term.alternatives)
+    /// The tokens a term's parts match as a phrase (M9, M20): each part's `.word` alternative, else its first
+    /// alternative of any mark (a Chinese or Japanese pair or character); nil when a part has no alternative or there
+    /// are no parts.
+    private static func phraseElements(of parts: [[TermAlternative]]) -> [TermAlternative]? {
+        let chosen = parts.compactMap { part in part.first { $0.token.mark == .word } ?? part.first }
+        return chosen.isEmpty || chosen.count != parts.count ? nil : chosen
     }
 }

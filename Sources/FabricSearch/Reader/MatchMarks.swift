@@ -16,6 +16,7 @@ extension MatchPlan {
     package func marks(_ instances: [PhraseInstance], ranges: [Range<Int>]) -> [MatchSpan] {
         var best: [Int: MatchGrade] = [:]
         var parts: Set<Int> = []
+        var accented: Set<Int> = []
         for instance in instances {
             let phrase = phrases[instance.phrase]
             guard case .text = phrase.role else {
@@ -23,10 +24,10 @@ extension MatchPlan {
             }
             let last = instance.offset + phrase.length - 1 + (phrase.endsWithPair ? 1 : 0)
             for position in instance.offset...last {
-                if phrase.partMark {
-                    parts.insert(position)
-                } else {
-                    best[position] = max(best[position] ?? phrase.grade, phrase.grade)
+                switch phrase.effect {
+                case .grades: best[position] = max(best[position] ?? phrase.grade, phrase.grade)
+                case .marksPart: parts.insert(position)
+                case .capsAccent: accented.insert(position)
                 }
             }
         }
@@ -34,7 +35,10 @@ extension MatchPlan {
             guard position >= 0, position < ranges.count else {
                 return nil
             }
-            let grade = best[position] ?? .part
+            var grade = best[position] ?? .part
+            if accented.contains(position) {
+                grade = min(grade, .folded)
+            }
             return MatchSpan(range: ranges[position], grade: parts.contains(position) ? min(grade, .part) : grade)
         }
     }

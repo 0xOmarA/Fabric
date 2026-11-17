@@ -116,25 +116,29 @@ package struct RelevanceRanking: Sendable {
     /// The grade of the weakest text requirement, each at the best grade it matched with (R4); 0 for a query of
     /// filters only. A requirement met only through a field alternative has no grade and is left out. At a position
     /// a compound-part mark matched, the requirement grades at most `part` (M11): the part's own word token matches
-    /// there too.
+    /// there too; where the analyser's accent probe matched, at most `folded` (M18).
     func quality(_ instances: [PhraseInstance]) -> Int {
         var best = [[Int: Int]](repeating: [:], count: plan.textRequirements)
         var parts = [Set<Int>](repeating: [], count: plan.textRequirements)
+        var accented = [Set<Int>](repeating: [], count: plan.textRequirements)
         for instance in instances {
             let phrase = plan.phrases[instance.phrase]
             guard case .text(let requirement) = phrase.role else {
                 continue
             }
-            if phrase.partMark {
-                parts[requirement].insert(instance.offset)
-            } else {
-                best[requirement][instance.offset] = max(best[requirement][instance.offset] ?? 0, phrase.grade.rawValue)
+            switch phrase.effect {
+            case .grades: best[requirement][instance.offset] = max(best[requirement][instance.offset] ?? 0, phrase.grade.rawValue)
+            case .marksPart: parts[requirement].insert(instance.offset)
+            case .capsAccent: accented[requirement].insert(instance.offset)
             }
         }
         let grades = (0..<plan.textRequirements).map { requirement -> Int in
             let positions = Set(best[requirement].keys).union(parts[requirement])
             return positions.map { position in
-                let grade = best[requirement][position] ?? MatchGrade.part.rawValue
+                var grade = best[requirement][position] ?? MatchGrade.part.rawValue
+                if accented[requirement].contains(position) {
+                    grade = min(grade, MatchGrade.folded.rawValue)
+                }
                 return parts[requirement].contains(position) ? min(grade, MatchGrade.part.rawValue) : grade
             }.max() ?? 0
         }
