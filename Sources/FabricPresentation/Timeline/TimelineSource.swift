@@ -269,9 +269,19 @@ nonisolated struct TimelineSnapshot {
         case .liveEnd:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         case .before(let cursor):
-            windowRows = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count)).reversed()
+            switch parameters.anchorRow {
+            case .excluded:
+                windowRows = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count)).reversed()
+            case .included:
+                let own = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, 1))
+                let before = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count - Int64(own.count))).reversed()
+                windowRows = Array(before) + own
+            }
         case .after(let cursor):
-            windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
+            switch parameters.anchorRow {
+            case .excluded: windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
+            case .included: windowRows = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, count))
+            }
         case .around(let event):
             let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
             focused = centre?.event
@@ -784,14 +794,19 @@ nonisolated struct SourceEventReader {
         return relation.inReplyTo?.eventId
     }
 
+    /// The types whose rows show reactions, a thread, a reply and an edit: messages, stickers and a poll's start in both
+    /// spellings (MSC3381; most clients, Fabric too, send the unstable one).
+    private static let relationalTypes: Set<String> = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"]
+
     /// Whether an event can carry edits, reactions and a thread: a message-like event that is not redacted.
+
     private static func carriesRelations(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
         guard columns.redaction == .none else {
             return false
         }
         switch decryption {
-        case .notEncrypted: return ["m.room.message", "m.sticker", "m.poll.start"].contains(columns.type.rawValue)
-        case .decrypted(let contents): return ["m.room.message", "m.sticker", "m.poll.start"].contains(contents.type.rawValue)
+        case .notEncrypted: return relationalTypes.contains(columns.type.rawValue)
+        case .decrypted(let contents): return relationalTypes.contains(contents.type.rawValue)
         case .undecryptable, .pending, .defective: return true
         }
     }
