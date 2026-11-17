@@ -261,4 +261,9 @@ struct EffectList {
     mutating func append(_ effect: CallSessionEffect) {
         effects.append(effect)
     }
+
+    /// Puts one effect before every effect of this input, so it runs before anything this input produced.
+    mutating func prepend(_ effect: CallSessionEffect) {
+        effects.insert(effect, at: 0)
+    }
 }

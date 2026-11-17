@@ -178,22 +178,18 @@ struct CallSession: Sendable {
         _ = send(.candidates(SignallingPayload(collecting: candidates)), purpose: .other, deliverBy: .transmitOnly, &out)
     }
 
-    /// Ends the session: optionally hangs up first, cancels pending signalling after a signalling failure, and
-    /// releases the media session the phase held.
+    /// Ends the session: cancels the call's sends still waiting from earlier steps (candidates, negotiations, metadata:
+    /// nothing about a call that is over reaches the other person), then optionally hangs up, and releases the media
+    /// session the phase held. The cancel runs before everything this step sends, so a reject, a `select_answer` or the
+    /// hangup sent on the way out is never cancelled.
     mutating func end(_ reason: CallEndReason, hangingUp hangup: CallHangupReason?, _ out: inout EffectList) {
         let media = phase.mediaSession
         if case .renegotiating(_, let negotiation) = phase, let waiter = negotiation.waiter {
             out.append(.report(waiter, .failed(.callEnded)))
         }
+        out.prepend(.cancelSignalling(call))
         if let hangup {
             sendUntracked(.hangup(hangup), for: call, &out)
-        }
-        switch reason {
-        case .signallingFailed, .signallingRefused:
-            out.append(.cancelSignalling(call))
-        case .localHangup, .declined, .rejected, .inviteTimeout, .inviteExpired, .answeredElsewhere, .declinedElsewhere,
-            .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed, .asleep:
-            break
         }
         if let media {
             out.append(.endMedia(media))
