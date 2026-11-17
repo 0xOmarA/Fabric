@@ -39,7 +39,7 @@ package final class RefusedSettingEdits {
     package var refused: (RefusedChange) -> Void = { _ in }
 
     /// The watcher of the account `surface` opened.
-    package init(surface: AccountSurface) {
+    package convenience init(surface: AccountSurface) {
         self.init(readers: surface.readers, feed: surface.feed, followed: surface.followedEdits, dismissal: FailedIntentDismissal(owner: surface.owner))
     }
 
