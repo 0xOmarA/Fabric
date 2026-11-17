@@ -21,8 +21,11 @@ struct UnitCrossSigning {
     }
 
     /// The `device_keys` of `device` with `secrets`, self-signed, and signed by the self-signing key when
-    /// `crossSigned`.
-    func deviceKeys(_ device: DeviceId, secrets: OlmAccountSecrets, crossSigned: Bool) throws -> DeviceKeysObject {
+    /// `crossSigned`; with `forgedBy`, the signature filed under the self-signing key's ID is made by that other key, as
+    /// a server that added a device would forge it.
+    func deviceKeys(_ device: DeviceId, secrets: OlmAccountSecrets, crossSigned: Bool, forgedBy forger: Ed25519PrivateKey? = nil) throws
+        -> DeviceKeysObject
+    {
         let own = OwnDevice(user: user, device: device, account: try AccountKey("00000000000000000000000000000000"))
         let signed = try KeySigning.deviceKeys(of: secrets, for: own)
         let object = try DeviceKeysObject(json: try JSONDocument.parse(signed.encoded()).root)
@@ -31,16 +34,19 @@ struct UnitCrossSigning {
         else {
             return object
         }
-        mine[JSONKey("ed25519:\(selfSigning.publicKey.base64)")] = .string(try selfSigning.sign(try object.signedBytes()).base64)
+        mine[JSONKey("ed25519:\(selfSigning.publicKey.base64)")] = .string(try (forger ?? selfSigning).sign(try object.signedBytes()).base64)
         signatures[JSONKey(user.rawValue)] = .object(mine)
         value["signatures"] = .object(signatures)
         return try DeviceKeysObject(json: try JSONDocument.parse(JSONValue.object(value).encoded()).root)
     }
 
-    /// Stores the identity's keys and `devices` in `txn`.
-    func install(_ devices: [DeviceKeysObject], in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Stores the identity's keys and `devices` in `txn`; with `selfSigningSignedBy`, the self-signing key's signature
+    /// filed under the master key's ID is made by that other key.
+    func install(_ devices: [DeviceKeysObject], selfSigningSignedBy forger: Ed25519PrivateKey? = nil, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
         let nid = try txn.intern(user)
-        guard let master = try? masterObject(), let selfSigning = try? selfSigningObject() else {
+        guard let master = try? masterObject(), let selfSigning = try? selfSigningObject(signedBy: forger ?? self.master) else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "cross-signing objects"))
         }
         try CrossSigningKeys.store(
@@ -69,8 +75,8 @@ struct UnitCrossSigning {
         return try CrossSigningKeyObject(json: try JSONDocument.parse(value.encoded()).root)
     }
 
-    /// The self-signing key object, signed by the master key.
-    private func selfSigningObject() throws -> CrossSigningKeyObject {
+    /// The self-signing key object, its signature under the master key's ID made by `signer`.
+    private func selfSigningObject(signedBy signer: Ed25519PrivateKey) throws -> CrossSigningKeyObject {
         let key = selfSigning.publicKey.base64
         let unsigned: JSONValue = [
             "user_id": user.jsonValue(), "usage": ["self_signing"], "keys": [JSONKey("ed25519:\(key)"): .string(key)],
@@ -78,7 +84,7 @@ struct UnitCrossSigning {
         let covered = try CrossSigningKeyObject(json: try JSONDocument.parse(unsigned.encoded()).root).signedBytes()
         let signed: JSONValue = [
             "user_id": user.jsonValue(), "usage": ["self_signing"], "keys": [JSONKey("ed25519:\(key)"): .string(key)],
-            "signatures": [JSONKey(user.rawValue): [JSONKey("ed25519:\(master.publicKey.base64)"): .string(try master.sign(covered).base64)]],
+            "signatures": [JSONKey(user.rawValue): [JSONKey("ed25519:\(master.publicKey.base64)"): .string(try signer.sign(covered).base64)]],
         ]
         return try CrossSigningKeyObject(json: try JSONDocument.parse(signed.encoded()).root)
     }

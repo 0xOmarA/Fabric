@@ -95,6 +95,40 @@ import Testing
         }
     }
 
+    /// Room keys over vodozemac's Olm whose decrypted payload names another sender, another recipient, another recipient
+    /// key or an invalid claimed key are each discarded, and only the fifth, well-formed one is stored (third test audit
+    /// B7; EI 1.16): a re-addressed to-device event never files a session under the wrong sender.
+    @Test func olmPayloadsThatMisnameSenderOrRecipientAreDiscarded() async throws {
+        try await Vodozemac.with { oracle in
+            // Arrange
+            let device = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 5)
+            let fabric = try await device.keys()
+            let oneTimeKey = try await device.read { txn throws(StoreFailure) in try PreKeyStore.keys(.oneTime, state: .published, in: txn) }
+            let bob = try await VodozemacDevice.create(oracle, user: try UserId("@bob:fabric.test"), device: try DeviceId("BOBDEVICE"), oneTimeKeys: 0)
+            let session = try await bob.session(to: fabric, oneTimeKey: try #require(oneTimeKey.first).publicKey)
+            let room = try RoomId("!room:fabric.test")
+            var events: [JSONValue] = []
+            for tamper in PayloadTamper.allCases {
+                let key = try await bob.roomKey(room: room)
+                events.append(try await bob.encryptedEvent(type: "m.room_key", content: key, over: session, to: fabric, of: device.own.user, tampered: tamper))
+            }
+            let good = try await bob.roomKey(room: room)
+            events.append(try await bob.encryptedEvent(type: "m.room_key", content: good, over: session, to: fabric, of: device.own.user))
+            let batch = try ToDeviceBatch.events(events)
+            let context = try Self.context(events: batch.count)
+            let ingest = device.ingest
+
+            // Act
+            let summary = try await device.write { txn throws(StoreFailure) in try ingest.applyToDevice(batch, context: context, in: &txn) }
+            let after = try await CoreSnapshot.of(device)
+
+            // Assert
+            #expect(summary.discarded == 4)
+            #expect(summary.roomKeys == 1)
+            #expect(after.tables.inboundSessions == 1)
+        }
+    }
+
     /// A plaintext `m.room_key_request` event from this account's other device `OTHERDEVICE`.
     private static func keyRequest(id: String, action: String, from user: UserId) -> JSONValue {
         var content = JSONObject(members: [

@@ -41,6 +41,19 @@ struct BatchLimitTests {
         #expect(KeyExportLimits.standard == job.limits)
     }
 
+    /// A key export built as the production composition builds it, without a round count, derives each file's keys with
+    /// the spec's 500,000 PBKDF2 rounds (third test audit B3): fewer would make a leaked file's passphrase cheap to guess.
+    @Test func keyExportDefaultsToFiveHundredThousandRounds() {
+        // Arrange
+        let exports = KeyTransfers<KeyExportRequest, KeyExportOutcome>()
+
+        // Act
+        let job = ExportKeysJob(exports: exports)
+
+        // Assert
+        #expect(job.rounds == 500_000)
+    }
+
     /// A backup restore built without limits merges 250 copies per transaction, and a history share's restore built
     /// without limits merges exactly as many per step as that restore (EI 1.27, 1.30): `restoreLimits` reads the limits
     /// the share's restore itself merges by, so a share that handed its restore another count fails here.

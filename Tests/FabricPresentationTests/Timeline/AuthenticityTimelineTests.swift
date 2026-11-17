@@ -109,6 +109,55 @@ struct AuthenticityTimelineTests {
         #expect(clearBefore == clearAfter)
     }
 
+    /// The sources whose copy of a session nothing authenticates: a backup, a key file and a forward.
+    enum UnauthenticatedSource: CaseIterable, Sendable {
+        /// A key backup.
+        case backup
+        /// A key file.
+        case keyFile
+        /// A device's forward.
+        case forward
+    }
+
+    /// Alice is verified and her device cross-signed, but the key of her message came from a backup, a key file or a
+    /// forward, which anyone holding the backup's public key, the file or a device could have written naming her: the row
+    /// says the source is not authenticated, never verified (third test audit A7; EI 1.23).
+    @Test(arguments: UnauthenticatedSource.allCases) func aKeyFromAnUnauthenticatedSourceNeverReadsAsVerified(source: UnauthenticatedSource)
+        async throws
+    {
+        // Arrange
+        let store = try await Self.store()
+        let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
+        let identity = try CrossSigningIdentity.create(for: PresentationStore.alice)
+        let keys = try identity.deviceKeys(of: alice, crossSigned: true)
+        try await store.write { txn throws(StoreFailure) in
+            try identity.install([keys], in: &txn)
+            try identity.verify(in: &txn)
+        }
+        guard case .direct(let evidence) = alice.direct else {
+            Issue.record("the creator's provenance is not direct")
+            return
+        }
+        let provenance: SessionProvenance =
+            switch source {
+            case .backup: .backup(try BackupVersion("1"))
+            case .keyFile: .imported(.keyExport)
+            case .forward: .forwarded(by: evidence)
+            }
+        try await Self.decrypted("$unauthenticated", from: PresentationStore.alice, creator: alice, provenance: provenance, in: store)
+        try await Self.decrypted("$direct", from: PresentationStore.alice, creator: alice, provenance: alice.direct, in: store)
+
+        // Act
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let header = timeline.content(of: "$unauthenticated")?.eventHeader
+        let direct = timeline.content(of: "$direct")?.eventHeader
+        await store.release()
+
+        // Assert
+        #expect(header?.authenticity == .decrypted(.unauthenticatedSource(provenance)))
+        #expect(direct?.authenticity == .decrypted(.verified))
+    }
+
     /// A clear message has nothing to authenticate and shows at once.
     @Test func unencryptedEventHasNoAuthenticity() async throws {
         // Arrange

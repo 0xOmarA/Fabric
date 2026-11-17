@@ -55,13 +55,15 @@ struct VodozemacDevice: Sendable {
     }
 
     /// The to-device event that carries `type` with `content` to Fabric's device over `session`.
-    func encryptedEvent(type: String, content: JSONValue, over session: Int64, to fabric: CoreKeys, of fabricUser: UserId)
-        async throws -> JSONValue
-    {
+    func encryptedEvent(
+        type: String, content: JSONValue, over session: Int64, to fabric: CoreKeys, of fabricUser: UserId, tampered: PayloadTamper? = nil
+    ) async throws -> JSONValue {
         let payload: JSONValue = [
-            "type": .string(type), "content": content, "sender": user.jsonValue(), "sender_device": device.jsonValue(),
-            "recipient": fabricUser.jsonValue(), "recipient_keys": ["ed25519": .string(fabric.ed25519.base64)],
-            "keys": ["ed25519": .string(ed25519.base64)],
+            "type": .string(type), "content": content,
+            "sender": tampered == .sender ? "@mallory:fabric.test" : user.jsonValue(), "sender_device": device.jsonValue(),
+            "recipient": tampered == .recipient ? "@mallory:fabric.test" : fabricUser.jsonValue(),
+            "recipient_keys": ["ed25519": .string(tampered == .recipientKey ? ed25519.base64 : fabric.ed25519.base64)],
+            "keys": ["ed25519": .string(tampered == .claimedKey ? "not a key" : ed25519.base64)],
         ]
         let message = try await oracle.encrypt(session, payload.encoded())
         return [
@@ -72,6 +74,18 @@ struct VodozemacDevice: Sendable {
             ],
         ]
     }
+}
+
+/// One field of an Olm payload written wrong, as a re-addressed or forged to-device event would carry it.
+enum PayloadTamper: Sendable, CaseIterable {
+    /// `sender` names another user than the event's sender.
+    case sender
+    /// `recipient` names another user than Fabric's.
+    case recipient
+    /// `recipient_keys.ed25519` is not Fabric's device key.
+    case recipientKey
+    /// `keys.ed25519` is not an Ed25519 key.
+    case claimedKey
 }
 
 /// To-device events as `CryptoIngest` receives them.
