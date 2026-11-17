@@ -27,7 +27,8 @@ package struct SuitePictureState {
     }
 }
 
-/// The driver's `pictures` read: every picture the windows draw now, one JSON object each: its owner and kind, its frame
+/// The driver's `pictures` read: every picture the windows draw now, one JSON object each: its owner and kind, the class
+/// of the view that shows it (`source`: an avatar, a profile card's body), its frame
 /// in its window, its window, where it sits (`table`, the accessibility label of the list it is in, such as "Messages"
 /// or a sidebar's; `place`, the nearest enclosing element's label), and its colour, sampled from a render of the
 /// picture's own layers in the app (no picture of the screen is taken) at one point of its square, the same point in
@@ -54,7 +55,7 @@ package enum SuitePictures {
                     continue
                 }
                 if let drawn = view as? any SuiteDrawnPicture, let state = drawn.suitePicture, !state.view.isHiddenOrHasHiddenAncestor {
-                    found.append(entry(of: state, in: window))
+                    found.append(entry(of: state, from: view, in: window))
                 }
                 pending.append(contentsOf: view.subviews)
             }
@@ -63,11 +64,11 @@ package enum SuitePictures {
     }
 
     /// One picture's JSON object.
-    private static func entry(of state: SuitePictureState, in window: NSWindow) -> [String: Any] {
+    private static func entry(of state: SuitePictureState, from source: NSView, in window: NSWindow) -> [String: Any] {
         /// The picture's frame in its window.
         let frame = state.view.convert(state.view.bounds, to: nil)
         return [
-            "owner": state.owner, "kind": state.kind, "class": String(describing: type(of: state.view)),
+            "owner": state.owner, "kind": state.kind, "source": String(describing: type(of: source)),
             "frame": [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 },
             "window": window.windowNumber, "table": table(of: state.view), "place": place(of: state.view),
             "colour": colour(of: state.view) ?? NSNull(),
