@@ -14,6 +14,7 @@ Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_a
 from __future__ import annotations
 
 import sys
+import threading
 import unittest
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -25,9 +26,11 @@ import rows_a10_b20 as a10  # noqa: E402
 class Proxy:
     """The row proxy's records: the tokens it saw issued and the requests it forwarded."""
 
-    def __init__(self, issued: List[Dict[str, Any]], requests: List[Dict[str, Any]]):
+    def __init__(self, issued: List[Dict[str, Any]], requests: List[Dict[str, Any]], open: Optional[Dict[int, Dict[str, Any]]] = None):
         self.issued = issued
         self.requests = requests
+        self.open = open or {}
+        self.lock = threading.Lock()
 
     def grants(self, kind: Optional[str] = None, after: float = 0.0) -> List[Dict[str, Any]]:
         return [g for g in self.issued if (kind is None or g["kind"] == kind) and g["at"] > after]
@@ -42,9 +45,14 @@ def grant(at: float, access: str, kind: str = "refresh", presented: Optional[str
             "dates": "doubled"}
 
 
-def request(at: float, token: Optional[str], path: str = "/_matrix/client/v3/sync", status: int = 200, body: bytes = b"") -> Dict[str, Any]:
-    """A request that arrived at `at` with `token`."""
-    return {"at": at, "done": at + 1, "method": "GET", "path": path, "token": token, "status": status, "body": body}
+def request(
+    at: float, token: Optional[str], path: str = "/_matrix/client/v3/sync", status: int = 200, body: bytes = b"", done: Optional[float] = None,
+    since: Optional[str] = None,
+) -> Dict[str, Any]:
+    """A request that arrived at `at` with `token`, answered at `done` (a second later by default)."""
+    target = path + (f"?since={since}" if since else "")
+    return {"at": at, "done": at + 1 if done is None else done, "method": "GET", "path": path, "target": target, "token": token,
+            "status": status, "body": body}
 
 
 class FirstRequestAfterTheQuit(unittest.TestCase):
@@ -94,6 +102,50 @@ class BobsMessageAfterTheQuit(unittest.TestCase):
             [request(99.0, "d1d35f6f", body=b"$bob"), request(110.0, "fe61c543", status=401)])
         self.assertFalse(a10.synced_any(proxy, "$bob", 100.0))
         self.assertFalse(a10.synced_on_refreshed(proxy, 100.0))
+
+
+class WhyTheAgentsSyncWaitFailed(unittest.TestCase):
+    """The words of a failed wait for bob's message (the 2026-11-17 21:23 run: the long poll ended at +30.1 s and nothing
+    of the agent finished after it): whether the agent asked for no sync after its last answer, or one is still open."""
+
+    def test_no_sync_after_the_last_answer_is_said_in_capitals(self) -> None:
+        proxy = Proxy([], [request(100.1, "f495852e", body=b'{"next_batch":"s42"}', done=130.1)])
+        story = a10.sync_story(proxy, 100.0, "$bob")
+        self.assertIn("returned next_batch s42 and did not hold the message", story)
+        self.assertIn("THE AGENT ASKED FOR NO SYNC AFTER IT", story)
+
+    def test_a_sync_still_open_is_said_with_its_start_and_since(self) -> None:
+        waiting = {7: {"at": 130.2, "method": "GET", "path": "/_matrix/client/v3/sync", "target": "/_matrix/client/v3/sync?since=s42",
+                       "token": "46642a41"}}
+        proxy = Proxy([], [request(100.1, "f495852e", body=b'{"next_batch":"s42"}', done=130.1)], open=waiting)
+        story = a10.sync_story(proxy, 100.0, "$bob")
+        self.assertIn("the next sync is still open since +30.2 s with since s42", story)
+        self.assertEqual(a10.open_requests(proxy, 100.0), [f"+30.2 s GET /_matrix/client/v3/sync {a10.short('46642a41')}"])
+
+    def test_an_answered_next_sync_is_said_with_its_since(self) -> None:
+        proxy = Proxy([], [request(100.1, "f495852e", body=b'{"next_batch":"s42"}', done=130.1),
+                           request(130.2, "46642a41", since="s42", done=135.0)])
+        story = a10.sync_story(proxy, 100.0, "$bob")
+        self.assertIn("the last answered sync (+30.2..35.0 s", story)
+
+
+class AnAgentThatIsGone(unittest.TestCase):
+    """The first words of a failed wait when the agent's process or job is gone (2026-11-17 21:25)."""
+
+    class Row:
+        def __init__(self, state: Optional[Dict[str, str]]):
+            self.state = state
+
+        def agent(self) -> Optional[Dict[str, str]]:
+            return self.state
+
+    def test_an_unloaded_job_a_job_without_a_process_and_a_replaced_process_are_said(self) -> None:
+        self.assertIn("its job is no longer loaded", a10.agent_gone(self.Row(None), 45740) or "")
+        self.assertIn("runs no process", a10.agent_gone(self.Row({"pid": ""}), 45740) or "")
+        self.assertIn("now runs pid 50001", a10.agent_gone(self.Row({"pid": "50001"}), 45740) or "")
+
+    def test_the_agent_that_still_runs_is_not_gone(self) -> None:
+        self.assertIsNone(a10.agent_gone(self.Row({"pid": "45740"}), 45740))
 
 
 if __name__ == "__main__":
