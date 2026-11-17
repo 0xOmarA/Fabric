@@ -112,14 +112,15 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
     }
     /// Whether the tile draws the chosen look now, read from what its layers paint (tests and diagnostics): a tab tile's
-    /// `railTileSelected` square, a space tile's `railTileSelected` plate.
+    /// `railTileSelected` square, a space tile's `railTileSelected` plate. A tab tile pressed draws the same square and
+    /// reads as drawing it, as a person and the real-app row see it: a press left on after its click counts.
     package var drawsChosen: Bool {
         var selected: CGColor?
         effectiveAppearance.performAsCurrentDrawingAppearance {
             selected = roleColour(.railTileSelected).cgColor
         }
         switch kind {
-        case .tab: return layer?.backgroundColor == selected && !isPressed
+        case .tab: return layer?.backgroundColor == selected
         case .space: return ring.fillColor == selected
         case .account, .create, .profile: return false
         }
@@ -290,6 +291,13 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         refresh()
     }
 
+    /// A click: AppKit tracks it until the tile is released, then the press is whatever the cell's highlight is now, so
+    /// no route AppKit ends the press by leaves the tile drawing the pressed (chosen) fill (row K13, 2026-11-17).
+    override package func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        pressChanged(cell?.isHighlighted ?? false)
+    }
+
     /// AppKit's highlight changed: it tracks a click with the pointer inside the tile, or stopped.
     private func pressChanged(_ pressed: Bool) {
         guard pressed != isPressed else {
@@ -429,7 +437,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// label of either go, as on a rail that never showed an account.
     package func showNoAccount() {
         letter.stringValue = ""
-        avatar?.show(.defaultAvatar(userID: ""))
+        avatar?.show(.personNotKnown)
         avatar?.mark = .none
         toolTip = nil
         setVoiceOverLabel(nil)
@@ -960,7 +968,9 @@ package final class RailView: NSView {
     /// monogram while it has none or the photo has not arrived.
     package func show(account: RailAccount, photo: CGImage? = nil) {
         accountTile.show(account: account)
-        profileTile.show(avatar: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
+        profileTile.show(
+            avatar: photo.map(AvatarContent.photo) ?? (try? UserId(account.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown,
+            label: account.displayName ?? account.user)
     }
 
     /// What the own avatar shows (tests read it): the photo's image or the monogram.

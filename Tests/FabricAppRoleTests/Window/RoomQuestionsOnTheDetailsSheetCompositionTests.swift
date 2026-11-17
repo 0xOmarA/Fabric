@@ -111,20 +111,21 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
         }
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
         let before = open.scene.prompts.askedOn.count
-        let onDetailsBefore = open.window.details.sheetWindow?.attachedSheet
+        let parentsBefore = open.session.ui.sheetParents.count
 
         // Act
         try Self.press(L10n.roomAdminUnblock(), in: L10n.roomAdminBlockedServersTitle(), of: tab)
         let askedByUnblock = open.scene.prompts.askedOn.count - before
         try Self.press(L10n.roomAdminPolicySet(), in: L10n.roomAdminPolicyTitle(), of: tab)
         let opened = open.window.details.policySheet != nil
-        let onDetails = open.window.details.sheetWindow?.attachedSheet
+        let parents = Array(open.session.ui.sheetParents.dropFirst(parentsBefore))
+        let details = open.window.details.sheetWindow
         await open.close()
 
         // Assert
         #expect(askedByUnblock == 0)
-        #expect(onDetailsBefore == nil)
-        #expect(opened && onDetails != nil, "Set…'s sheet is not on the details sheet")
+        #expect(opened)
+        #expect(parents.count == 1 && parents.first === details, "Set…'s sheet is not on the details sheet")
     }
 
     /// Upgrade Conversation… asks on the details sheet while it is open.

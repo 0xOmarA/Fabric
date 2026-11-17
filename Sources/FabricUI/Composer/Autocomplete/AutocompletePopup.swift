@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 
 /// The autocomplete popup (C58, Slack's `message-actions/060` and `composer/005`): a borderless, non-activating panel in
 /// `suggestionFill` at a 6 pt radius with a `hairline` edge, holding a list of 32 pt rows: the 20 pt emoji or avatar, the
@@ -220,7 +221,7 @@ package final class SuggestionCell: NSView {
         }
         super.init(frame: .zero)
         switch suggestion.leading {
-        case .person(let userID): avatar?.show(.defaultAvatar(userID: userID))
+        case .person(let userID): avatar?.show((try? UserId(userID)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
         case .room(let roomID, let name): avatar?.show(.roomMonogram(roomID: roomID, name: name))
         case .emoji(let glyph): emoji.stringValue = glyph
         case .none: break

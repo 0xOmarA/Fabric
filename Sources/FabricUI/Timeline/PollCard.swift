@@ -45,11 +45,20 @@ nonisolated package struct PollCard: Equatable {
     package let item: PollItem
     /// Whether the user may vote.
     package let voting: PollVoting
+    /// Whether the card offers End Poll… (its sender, or a member who may remove other people's messages, where the room
+    /// takes the end): the same answer as the message menu's item.
+    package let ending: PollEnding
 
-    /// The card of `item` with `voting`.
-    package init(item: PollItem, voting: PollVoting) {
+    /// The card of `item` with `voting`, offering End Poll… as `ending` says.
+    package init(item: PollItem, voting: PollVoting, ending: PollEnding = .notOffered) {
         self.item = item
         self.voting = voting
+        self.ending = ending
+    }
+
+    /// Whether the message menu offers End Poll… on `item` in a row of `context`, and so the card does.
+    package static func ending(of item: TimelineItem, context: TimelineRowContext) -> PollEnding {
+        TimelineRowAction.available(for: item, in: context).contains(.endPoll) ? .offered : .notOffered
     }
 
     /// Whether the account may vote in `item` in a row of `context`.
@@ -148,11 +157,21 @@ nonisolated package struct PollCard: Equatable {
             drawing.pollOptions.append(
                 PollOptionControl(
                     answer: answer.id, frame: row, label: label, chosen: isChosen,
-                    state: voting == .offered ? .pressable : voting == .unknown ? .disabled : .display))
+                    state: voting == .offered ? .pressable : voting == .unknown ? .disabled : .display,
+                    kind: item.maxSelections > 1 ? .checkbox : .radio, result: result(of: answer.id)))
             y += Self.optionHeight + Self.optionGap
         }
         y += 8 - Self.optionGap
-        drawing.lines.append(RowLine(text: footer, frame: NSRect(x: x, y: y, width: inner, height: Self.metaLine), style: .pollHint))
+        var footerWidth = inner
+        if ending == .offered {
+            // End Poll… at the footer's trailing end, a control of the message, which asks before it ends the poll.
+            let font = RowLineStyle.failure.font
+            let width = min(ceil(TimelineRowLines.measure(L10n.actionEndPoll(), font: font)) + 2, inner)
+            let height = ceil(font.ascender - font.descender) + 3
+            drawing.pollEnd = NSRect(x: x + inner - width, y: y + (Self.metaLine - height) / 2, width: width, height: height)
+            footerWidth = max(inner - width - 8, 0)
+        }
+        drawing.lines.append(RowLine(text: footer, frame: NSRect(x: x, y: y, width: footerWidth, height: Self.metaLine), style: .pollHint))
         if case .notSent? = tally?.ownVote {
             y += Self.metaLine + 2
             drawing.lines.append(RowLine(text: L10n.pollVoteNotSent(), frame: NSRect(x: x, y: y, width: inner, height: Self.metaLine), style: .pollFailure))
@@ -195,6 +214,17 @@ nonisolated package struct PollCard: Equatable {
         return base + " · " + L10n.pollSendingVote()
     }
 
+    /// What an answer's control says of its results after its text, "2 votes, 40%", only while the card shows results.
+    private func result(of answer: String) -> String? {
+        guard item.showsResults else {
+            return nil
+        }
+        let votes = votes(of: answer)
+        let total = max(item.tally?.voters ?? 0, 1)
+        let share = (Double(votes) / Double(total)).formatted(.percent.precision(.fractionLength(0)))
+        return L10n.a11yPollAnswerResult(count: votes, share: share)
+    }
+
     /// The voters of `answer`.
     private func votes(of answer: String) -> Int {
         item.tally?.answers.first { $0.answerID == answer }?.voters ?? 0
@@ -223,6 +253,10 @@ nonisolated package struct PollCard: Equatable {
         parts.append(footer)
         if item.hasEnded {
             parts.append(L10n.a11yPollEnded())
+            let won = item.answers.filter { winners.contains($0.id) }.map { $0.text.revealForDisplay() }
+            if !won.isEmpty {
+                parts.append(L10n.a11yPollWinner(answers: UserText(ListFormatter.localizedString(byJoining: won))))
+            }
         }
         return parts.joined(separator: ", ")
     }
@@ -254,8 +288,24 @@ nonisolated package enum PollVoting: Sendable, Equatable {
     case denied
 }
 
+/// Whether a poll's card offers End Poll….
+nonisolated package enum PollEnding: Sendable, Equatable {
+    /// It does.
+    case offered
+    /// It does not: the poll has ended, or the person may not end it, or the room does not take the end.
+    case notOffered
+}
+
 /// One answer's control over its row.
 nonisolated package struct PollOptionControl: Equatable {
+    /// What kind of control assistive tools are told it is.
+    package enum Kind: Equatable {
+        /// One answer per vote: a radio button.
+        case radio
+        /// Several answers per vote: a checkbox.
+        case checkbox
+    }
+
     /// How the answer's row behaves.
     package enum State: Equatable {
         /// A click votes.
@@ -276,6 +326,10 @@ nonisolated package struct PollOptionControl: Equatable {
     package let chosen: Bool
     /// How it behaves.
     package let state: State
+    /// A radio button or a checkbox.
+    package let kind: Kind
+    /// Its votes and share, said after its text while the card shows results; nil otherwise.
+    package let result: String?
 }
 
 /// One vote action VoiceOver offers on a poll.

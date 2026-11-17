@@ -65,6 +65,9 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     private let deadlines: ModelTasks
     /// The number of the action that may still change the state.
     private var attempt = 0
+    /// Puts a recovery key on the pasteboard as a secret: marked, and taken off after its time (the window's
+    /// `SecretCopies`); nothing until the window that shows the key sets it.
+    package var copySecret: (String) -> Void = { _ in }
     /// How many results were thrown away because their action ended already (tests and diagnostics): the late answer
     /// of an action that timed out.
     package private(set) var discardedResults = 0

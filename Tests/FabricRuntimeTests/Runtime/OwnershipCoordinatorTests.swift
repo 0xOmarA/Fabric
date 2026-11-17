@@ -5,6 +5,7 @@ import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricWork
+import Synchronization
 import Testing
 
 /// The ownership coordinator against real stores and locks (backbone 3.2, 3.3; PN 1.3.2; EI 1.7, 1.11): the stage
@@ -42,6 +43,49 @@ struct OwnershipCoordinatorTests {
         #expect(history.filter(\.isOwning).isEmpty)
         #expect(history.last == .observing(.blocked(.stageNotOwnable)))
         #expect(lockFree)
+    }
+
+    /// An account whose sign-out finished (the journal removed its registry row) ends its ownership loop by itself, with
+    /// no quit: gone is gone. A loop that read the missing row as "not ownable now" would wait for the next change for the
+    /// life of the process, one more loop in the app and the background part for every account ever signed out.
+    @Test
+    func theLoopOfAnAccountWhoseRegistryRowIsGoneEndsWithoutAQuit() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
+        let account = try await unit.signIn()
+        try await unit.beginLogout(account.key)
+        let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
+        let recorder = OwnershipRecorder(coordinator, account: account.key)
+        let ended = Mutex(false)
+        let running = time.activity.root("test.coordinator") {
+            await coordinator.run(account)
+            ended.withLock { $0 = true }
+        }
+        await recorder.waitFor { $0 == .observing(.blocked(.stageNotOwnable)) }
+
+        // Act
+        for step in [LogoutStep.savingServerLogout, .wipingLocal, .serverLogout] {
+            guard case .found(let row) = try await unit.registry.account(account.key),
+                case .applied = try await unit.registry.transition(account.key, from: row.sequence, to: .loggingOut(step))
+            else {
+                throw RuntimeUnitError.registry
+            }
+        }
+        guard case .found(let last) = try await unit.registry.account(account.key) else {
+            throw RuntimeUnitError.registry
+        }
+        _ = try await unit.registry.remove(account.key, expected: last.sequence)
+        await coordinator.changed(account.key)
+        await time.settle()
+        let endedByItself = ended.withLock { $0 }
+        let slotLeft = await coordinator.runtime(of: account.key) != nil
+        await coordinator.yieldAll(.terminating)
+        await running.value
+
+        // Assert
+        #expect(endedByItself)
+        #expect(!slotLeft)
     }
 
     /// The account is owned in this process when the journal's wipe asks for its lease: the runtime tears down and

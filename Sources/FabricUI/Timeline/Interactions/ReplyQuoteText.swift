@@ -45,6 +45,9 @@ nonisolated package struct ReplyQuoteText: Sendable, Equatable {
                 return ReplyQuoteText(name: name, line: L10n.actionsQuoteRemoved(), style: .state, symbol: .trash)
             case .awaitingDecryption:
                 return ReplyQuoteText(name: name, line: L10n.actionsQuoteWaiting(), style: .state, symbol: .fabricShieldDotted)
+            case .undecryptable(_, let reason) where UndecryptableText.showing(reason) == .waiting:
+                // A key that may still come: the quote waits as the message's own row does.
+                return ReplyQuoteText(name: name, line: L10n.actionsQuoteWaiting(), style: .state, symbol: .fabricShieldDotted)
             case .undecryptable:
                 return ReplyQuoteText(name: name, line: TimelineText.summary(of: content, context: context), style: .state, symbol: .xmarkShield)
             case _ where Self.fromUnverifiedDevice(content):

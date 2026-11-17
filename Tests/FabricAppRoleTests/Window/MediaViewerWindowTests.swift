@@ -3,7 +3,10 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricProtocol
+import FabricStore
 import FabricStrings
+import FabricSync
 import FabricTextLayout
 import FabricTestScratchTesting
 import FabricUI
@@ -245,6 +248,73 @@ struct MediaViewerWindowTests {
         #expect(!windowStays && closed)
     }
 
+    /// A link preview's picture opens alone in the viewer, named by the page's title, with no arrows and no gallery behind
+    /// it, though the conversation holds a picture of its own; the rest of the conversation's pictures never join it.
+    @Test func aLinksPictureOpensAlone() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let text = try #require(open.window.timeline.displayed.first { if case .message = $0.content { true } else { false } })
+        guard case .message(let message) = text.content else {
+            throw MediaViewerWindowFixtureError.notMedia
+        }
+        let picture = MediaItem.linkPicture(of: message.header, uri: try Self.pageImage(), size: .absent, title: "A page")
+
+        // Act
+        open.window.pane.interact(.openLinkPicture(picture), on: text, in: open.timelineKey, anchor: nil)
+        let viewer = try #require(MediaViewer.showing(in: window))
+        _ = await open.scene.rest()
+        let shown = (viewer.sequence.items.count, viewer.view.title.stringValue, viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden)
+        viewer.close()
+        await open.close()
+
+        // Assert
+        #expect(shown.0 == 1)
+        #expect(shown.1 == "A page")
+        #expect(shown.2 && shown.3)
+    }
+
+    /// Return on a picture a thread's reply holds, in the thread card, opens the viewer at it, and the room's gallery,
+    /// which reads the main timeline, never moves the viewer off it.
+    @Test func returnOnAThreadsPictureOpensTheViewerAndKeepsIt() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let root = ThreadCardCompositionTests.root
+        let reply = try EventId("$pictureReply:fabric.test")
+        let messages = [
+            SceneMessage.text(root.rawValue, in: room, body: "the plan", at: 1_700_000_050_000),
+            Self.media("$beach:fabric.test", name: "beach", type: "m.image"),
+            Self.threadPicture(reply, root: root, in: room),
+        ]
+        let open = try await OpenWindow.launch(rooms: 2, extra: messages) { scene, account in
+            let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ThreadOrder.appendLive([ThreadLiveReply(event: reply, root: root)], batch: batch, in: &txn)
+            }
+        }
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let window = try #require(open.window.window)
+        let card = open.window.threadCard.timeline
+        let index = try #require(card.displayed.firstIndex { $0.id == .item(.event(reply)) })
+        window.makeFirstResponder(card.table)
+        card.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+
+        // Act
+        let handled = card.table.onSelectionKey(.return)
+        let viewer = MediaViewer.showing(in: window)
+        _ = await open.scene.rest()
+        let shown = (viewer?.sequence.current.id, viewer?.view.title.stringValue)
+        viewer?.close()
+        let gaveBack = window.firstResponder === card.table
+        await open.close()
+
+        // Assert
+        #expect(handled && viewer != nil)
+        #expect(shown.0 == reply && shown.1 == "map.png")
+        #expect(gaveBack)
+    }
+
     // MARK: Fixtures
 
     /// A media message of the shown room, `name` on the homeserver, of message type `type` (`m.sticker` is an event
@@ -262,6 +332,19 @@ struct MediaViewerWindowTests {
             room: room, id: id, type: "m.room.message",
             content: #"{"msgtype":"\#(type)","body":"\#(name)\#(type == "m.file" ? ".txt" : ".png")","url":"mxc://fabric.test/\#(name)"\#(file)}"#,
             timestamp: 1_700_000_100_000 + offset * 1_000)
+    }
+
+    /// An image `map.png` replying in the thread of `root`, as event `id` of `room`.
+    static func threadPicture(_ id: EventId, root: EventId, in room: RoomId) -> SceneMessage {
+        SceneMessage(
+            room: room, id: id.rawValue, type: "m.room.message",
+            content: #"{"msgtype":"m.image","body":"map.png","url":"mxc://fabric.test/map","info":{"mimetype":"image/png","w":400,"h":300,"size":1234},"m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}"#,
+            timestamp: 1_700_000_200_000)
+    }
+
+    /// Where the server stored a page's image.
+    static func pageImage() throws -> MxcUri {
+        try MxcUri("mxc://fabric.test/page")
     }
 
     /// The index of the media row of `event`.

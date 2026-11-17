@@ -50,6 +50,11 @@ package final class AccountSecuritySettings {
     package private(set) var actions = AccountSecurityActions.unknown
     /// Whether a departure runs.
     private var departureRuns = false
+    /// Ends the account's calls and waits for their hang-ups, bounded (`AccountCalls.departureHangUpBound`); the session
+    /// sets it. A departure calls it where it really proceeds: Sign Out of All Devices once the person confirmed (its
+    /// request takes no authentication), Deactivate once the person answered the server's authentication, before the
+    /// request that acts; never before a step the person can still cancel.
+    package var endCalls: @MainActor @Sendable () async -> Void = {}
 
     /// Where a departure stands: while one runs, its intent's progress as the departure last read it (set before the
     /// runner asks the sheet or waits, so it is current whenever the sheet asks); `changed` is called after each change.
@@ -121,7 +126,10 @@ package final class AccountSecuritySettings {
     /// once it succeeded; never on an OAuth server.
     package func signOutEverywhere(consent: DestructiveConsent) async -> AccountDepartureResult {
         switch await currentActions().signOutEverywhere {
-        case .native: return await depart(LogoutAllOperation(), consent: consent)
+        case .native:
+            // `POST /logout/all` asks for no authentication: once the person confirmed, the request is about to go.
+            await endCalls()
+            return await depart(LogoutAllOperation(), consent: consent, responder: parts.stages)
         case .accountPage, .notOffered(.accountManagementPage): return .notOffered(.accountManagementPage)
         case .notOffered(let refusal): return .notOffered(refusal)
         case .needsFullAccount: return .needsFullAccount
@@ -155,7 +163,10 @@ package final class AccountSecuritySettings {
             case .unknown: return .serverFactsUnknown
             }
         }
-        return await depart(DeactivateAccountOperation(erasure: erasure, identityServer: await identityServer()), consent: consent)
+        // The server asks for authentication first, which the person may still cancel: the calls end once they answered
+        // it, before the request that deactivates.
+        let responder = CallEndingResponder(sheet: parts.stages, endCalls: endCalls)
+        return await depart(DeactivateAccountOperation(erasure: erasure, identityServer: await identityServer()), consent: consent, responder: responder)
     }
 
     /// The sheet's Cancel and Cancel Request: removes the departure's intent in the owner first, then stops the run.
@@ -164,7 +175,9 @@ package final class AccountSecuritySettings {
     }
 
     /// Runs `operation` as the account's departure, publishing its progress.
-    private func depart<Operation: SessionEndingOperation>(_ operation: Operation, consent: DestructiveConsent) async -> AccountDepartureResult {
+    private func depart<Operation: SessionEndingOperation>(
+        _ operation: Operation, consent: DestructiveConsent, responder: any UIAResponder
+    ) async -> AccountDepartureResult {
         let progress = TrackedStream<OperationProgress>.makeStream()
         let updates = progress.stream
         let push = progress.continuation
@@ -175,7 +188,7 @@ package final class AccountSecuritySettings {
                 self?.changed()
             }
         }
-        let outcome = await departing.depart(operation, consent: consent, responder: parts.stages) { now in
+        let outcome = await departing.depart(operation, consent: consent, responder: responder) { now in
             _ = push.yield(now)
         }
         push.finish()
@@ -390,5 +403,30 @@ nonisolated private final class CurrentPasswordResponder: UIAResponder {
             return .password(password)
         }
         return await sheet.respond(to: request)
+    }
+}
+
+/// Asks the panes' sheet for each authentication step of a departure, and once the person answered one (not cancelled
+/// it) ends the account's calls before the answer goes back, so the request that carries the answer, the one that acts,
+/// leaves after the hang-ups.
+nonisolated private final class CallEndingResponder: UIAResponder {
+    /// The panes' authentication sheet.
+    private let sheet: any UIAResponder
+    /// Ends the account's calls.
+    private let endCalls: @MainActor @Sendable () async -> Void
+
+    /// A responder asking `sheet` and calling `endCalls` after each answer.
+    init(sheet: any UIAResponder, endCalls: @escaping @MainActor @Sendable () async -> Void) {
+        self.sheet = sheet
+        self.endCalls = endCalls
+    }
+
+    /// The sheet's answer, after the calls ended unless the person cancelled.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        let answer = await sheet.respond(to: request)
+        if answer != .cancel {
+            await endCalls()
+        }
+        return answer
     }
 }

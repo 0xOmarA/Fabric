@@ -84,8 +84,10 @@ package enum TimelineItemID: Sendable, Hashable {
     case gap(GapID)
     /// A gap of a thread's order (DC 8.5): its own rowid space, so never a `gap`.
     case threadGap(ThreadGapID)
-    /// A boundary of a sequence.
-    case boundary(SequenceID, TimelineBoundary)
+    /// A boundary of a sequence, at its place: a sequence may hold more than one of a kind (DC 7.3 places a
+    /// `visibilityLimit` wherever the server said no earlier events are available, at the live end or when paging back),
+    /// so the order key keeps two of them two rows.
+    case boundary(SequenceID, TimelineBoundary, OrderKey)
     /// A synthetic separator, derived deterministically from its neighbours by presentation.
     case dateSeparator(DayStamp, after: AnchorID)
 }
