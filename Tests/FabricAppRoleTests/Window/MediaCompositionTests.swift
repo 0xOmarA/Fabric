@@ -62,8 +62,8 @@ struct MediaCompositionTests {
         #expect(paths.contains { $0.contains("/media/thumbnail/fabric.test/room-face") })
     }
 
-    /// A double-clicked media row fetches its original through the repository; a download that fails tells the user why
-    /// instead of doing nothing.
+    /// An opened picture fetches its original through the repository; a download that fails says why in the media viewer
+    /// (DESIGN.md C71) instead of doing nothing, and raises no alert of its own.
     @Test func openingAMediaRowFetchesTheOriginalAndExplainsAFailure() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.image("$beach:fabric.test", media: "beach")])
@@ -76,12 +76,22 @@ struct MediaCompositionTests {
         open.window.pane.openRow(row, in: open.timelineKey)
         await open.scene.settle { open.window.statistics.mediaOpenFailures + open.window.statistics.mediaFilesOpened == 1 }
         let paths = open.scene.transport.paths
+        let viewer = MediaViewer.showing(in: open.window.window)
+        await open.scene.settle { if case .failed = viewer?.view.phase { true } else { false } }
+        let phase = viewer?.view.phase
+        viewer?.close()
         await open.close()
 
         // Assert
         #expect(open.window.statistics.mediaOpens == 1)
         #expect(paths.contains { $0.contains("/media/download/fabric.test/beach") })
-        #expect(open.scene.prompts.informations.count == open.window.statistics.mediaOpenFailures)
+        #expect(open.window.statistics.mediaOpenFailures == 1)
+        if case .failed(let reason, _) = phase {
+            #expect(!reason.isEmpty)
+        } else {
+            Issue.record("the viewer does not say the original failed: \(String(describing: phase))")
+        }
+        #expect(open.scene.prompts.informations.isEmpty)
     }
 
     /// A file pasted into the composer is sent with Return: it is staged as ciphertext (never its plaintext) and its

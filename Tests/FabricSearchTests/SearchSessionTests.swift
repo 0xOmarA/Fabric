@@ -65,6 +65,39 @@ struct SearchSessionTests {
         await store.close()
     }
 
+    /// DC 14.5 "Order", 14.9 (the interim order of the search brief's O1): merging keeps the local order, whole-word
+    /// hits before word-beginning hits even when a word-beginning hit is newer; a hit both sides found keeps its local
+    /// place with the server's highlights; a hit only the server's own matching found (here "misreport", which the local
+    /// rule refuses, spec M9) is listed after the local hits, never hidden. Mistake caught: the old merge that sorted
+    /// every hit by message time (the newer word-beginning and server hits above the whole word).
+    @Test func mergeKeepsTheLocalGroupsAndListsServerOnlyHitsAfter() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let room = TestIDs.room("r")
+        try await store.store(
+            [
+                TestEvent.text("new", "reporting soon", at: 9_000), TestEvent.text("far", "a misreport", at: 7_000),
+                TestEvent.text("mid", "the report", at: 5_000),
+            ], in: room)
+        let local = try await store.search("report").hits
+        let page = ServerSearchPage(
+            results: [
+                ServerSearchResult(event: TestIDs.event("far"), room: room, originServerTimestamp: 7_000),
+                ServerSearchResult(event: TestIDs.event("mid"), room: room, originServerTimestamp: 5_000),
+            ],
+            highlights: [UserText("report"), UserText("misreport")], receiveLimit: SearchStore.receiveLimit, continuation: .end)
+        let server = try await ServerSearchHitReader(readers: store.readers, plaintext: store.plaintext).hits(of: page)
+
+        // Act
+        let merged = SearchMerge.merge(local: local, server: server)
+
+        // Assert
+        #expect(local.map(\.event) == ["mid", "new"].map(TestIDs.event))
+        #expect(merged.map(\.event) == ["mid", "new", "far"].map(TestIDs.event))
+        #expect(merged.first?.emphasis == .serverHighlights([UserText("report"), UserText("misreport")]))
+        await store.close()
+    }
+
     /// DC 14.9, SEARCH-08: a server page's hits are labelled against the hits shown when it arrived, a hit the shown
     /// results held as found by both and one only the server returned as found by the server; shown hits the server
     /// did not return get no label.

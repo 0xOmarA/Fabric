@@ -20,6 +20,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message.
     case notificationUnconfirmedSenderVia
 
+    /// First line of a notification body for a message that arrived without encryption in an encrypted conversation.
+    case notificationNotEncrypted
+
     /// Body of a notification for a message from a device its owner has not verified; the message itself is never shown.
     case notificationFromUnverifiedDevice
 
@@ -624,6 +627,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The status of a call that ended because its messages could not be sent.
     case callEndedSignalling
 
+    /// The status of a call that ended because the server refused one of its messages (the room's or account's rules).
+    case callEndedRefused
+
+    /// The status of a call that ended because the other side's microphone or camera failed.
+    case callEndedRemoteMedia
+
+    /// The status of a call the Mac slept through: it ended while the Mac was asleep.
+    case callEndedAsleep
+
     /// The word on the call window's red End capsule.
     case callEnd
 
@@ -828,6 +840,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The spoken kind of a file entry.
     case mediaKindFile
 
+    /// The Load button of a picture row's tile when the picture is larger than the automatic download limit and the message carries no thumbnail.
+    case mediaTileLoad
+
+    /// The Try Again button of a picture row's tile whose picture could not be loaded.
+    case mediaTileTryAgain
+
+    /// A picture row's tile when the picture could not be loaded for a reason that may pass (no connection, a timeout, a server error).
+    case mediaTileFailedConnection
+
+    /// A picture row's tile when the server has no such picture or refused it.
+    case mediaTileFailedUnavailable
+
+    /// A picture row's tile when the server refused the picture's size.
+    case mediaTileFailedTooLarge
+
+    /// A picture row's tile when the downloaded bytes do not match what the sender uploaded.
+    case mediaTileFailedDamaged
+
+    /// A picture row's tile when the picture's key cannot decrypt it.
+    case mediaTileFailedCannotDecrypt
+
+    /// A picture row's tile when the bytes are not a picture Fabric can draw.
+    case mediaTileFailedCannotShow
+
+    /// A picture row's tile when the media cache could not be written.
+    case mediaTileFailedStorage
+
+    /// The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB".
+    case a11yPictureNotLoaded
+
     /// The text when a file could not be opened and nothing more is known.
     case mediaOpenFailed
 
@@ -854,6 +896,81 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The text when Fabric cannot store the file.
     case mediaOpenStorage
+
+    /// The media viewer's VoiceOver name: the shown file's name, then what the group is.
+    case mediaViewerLabel
+
+    /// The media viewer's second header line: who sent the picture and when, as the message row shows them.
+    case mediaViewerSenderAndTime
+
+    /// What VoiceOver says of the shown picture's place among the conversation's pictures.
+    case mediaViewerPosition
+
+    /// The media viewer's Close button.
+    case mediaViewerClose
+
+    /// The media viewer's Save button and menu item.
+    case mediaViewerSave
+
+    /// The media viewer's Copy button and menu item, which copies the picture.
+    case mediaViewerCopy
+
+    /// The media viewer's Share button and menu item.
+    case mediaViewerShare
+
+    /// The media viewer's More button, which opens the menu of every action.
+    case mediaViewerMore
+
+    /// The media viewer's menu item that closes the viewer and shows the picture's message.
+    case mediaViewerShowInConversation
+
+    /// The media viewer's menu item that opens a picture in Preview.
+    case mediaViewerOpenInPreview
+
+    /// The media viewer's menu item that opens a video in QuickTime Player.
+    case mediaViewerOpenInQuickTime
+
+    /// The media viewer's arrow and menu item to the older picture.
+    case mediaViewerPrevious
+
+    /// The media viewer's arrow and menu item to the newer picture.
+    case mediaViewerNext
+
+    /// The media viewer's Zoom In button and View menu item.
+    case mediaViewerZoomIn
+
+    /// The media viewer's Zoom Out button and View menu item.
+    case mediaViewerZoomOut
+
+    /// The media viewer's Actual Size button and View menu item.
+    case mediaViewerActualSize
+
+    /// The media viewer's Zoom to Fit button and View menu item.
+    case mediaViewerZoomToFit
+
+    /// File > Close Window's title while the media viewer shows: it closes the viewer.
+    case mediaViewerCloseViewer
+
+    /// The media viewer's button that asks for the original again after it failed.
+    case mediaViewerTryAgain
+
+    /// The media viewer's line when the full picture cannot be had; the reason follows under it.
+    case mediaViewerFailedPicture
+
+    /// The media viewer's line when the video cannot be had; the reason follows under it.
+    case mediaViewerFailedVideo
+
+    /// What VoiceOver says of the loading bar while the full picture is on its way.
+    case mediaViewerLoading
+
+    /// What VoiceOver adds to the picture's name while it is fitted to the space.
+    case mediaViewerFitted
+
+    /// What VoiceOver adds to the picture's name while it is zoomed.
+    case mediaViewerZoomed
+
+    /// Why Save, Copy and Share are disabled while the original is still loading.
+    case mediaViewerAvailableAfterDownload
 
     /// Title of the application menu.
     case menuFabric
@@ -1998,6 +2115,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made.
     case composerForwardUnreadable
 
+    /// The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it.
+    case composerDraftNotSaved
+
+    /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
+    case composerReplyNotSent
+
+    /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
+    case composerForwardNoDestination
+
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
 
@@ -2463,6 +2589,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
     case a11yAuthenticityUnconfirmedKey
 
+    /// The red mark on the name row of a message that arrived without encryption in an encrypted conversation.
+    case timelineNotEncryptedMark
+
+    /// The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation.
+    case timelineNotEncryptedMessage
+
+    /// The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied.
+    case timelineNotEncryptedEdit
+
     /// VoiceOver's warning on a message sent from a device that has since been removed.
     case a11yAuthenticityDeletedDevice
 
@@ -2663,6 +2798,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The composer's trust row while three or more people's identities changed (DESIGN 3.11.8, 3.14.6).
     case composerTrustIdentityChangedMany
+
+    /// The composer's trust row while Fabric could not get one person's devices from their server (the device query failed).
+    case composerTrustUnreadDevicesOne
+
+    /// The composer's trust row while Fabric could not get two people's devices from their servers.
+    case composerTrustUnreadDevicesTwo
+
+    /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
+    case composerTrustUnreadDevicesMany
 
     /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     case composerTrustUnsignedOne
@@ -3519,11 +3663,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Room preview of a latest message that is an attachment without text.
     case roomPreviewAttachment
 
+    /// The room list's preview of a latest message that arrived without encryption in an encrypted conversation.
+    case roomPreviewNotEncrypted
+
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
     case roomPreviewFromUnverifiedDevice
 
     /// Room list preview of a pending invitation, naming who sent it ("Sam Taylor invited you").
     case roomPreviewInvitation
+
+    /// Room list preview and invitation bar caption of a pending invitation whose inviter has a display name: the name, then their user ID, which the name alone could hide ("Sam Taylor (@sam:example.org) invited you").
+    case roomPreviewInvitationWithId
+
+    /// Line on an invitation's bar when the account shares no conversation with the person who sent it.
+    case invitationFirstContact
+
+    /// Warning on an invitation's bar when its sender carries the name or picture of someone the account knows, under another user ID.
+    case invitationNotWhoYouKnow
 
     /// Part of a room's VoiceOver label: how many mentions are unread.
     case a11yMentionCount
@@ -4281,6 +4437,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The key sharing item that follows the account's choice, naming that choice.
     case detailsKeysUseDefault
 
+    /// The key sharing item that sends keys to every device of every member, verified or not: the most open choice.
+    case detailsKeysEveryone
+
     /// The key sharing item that sends keys to devices their owners verified.
     case detailsKeysVerifiedDevices
 
@@ -4290,6 +4449,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The key sharing item that sends keys only to people the user verified.
     case detailsKeysVerifiedPeople
 
+    /// What sending keys to every device of every member means: the risk the choice takes.
+    case detailsKeysEveryoneEffect
+
     /// What sending keys to devices their owners verified means.
     case detailsKeysVerifiedDevicesEffect
 
@@ -4298,6 +4460,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// What sending keys only to verified people means.
     case detailsKeysVerifiedPeopleEffect
+
+    /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
+    case privacyKeysEveryone
 
     /// Caption of Shared Conversations while the list holds only what this Mac knows.
     case detailsSharedOnThisMac
@@ -4713,7 +4878,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the heading of the media section.
     case settingsMedia
 
-    /// Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves.
+    /// Settings › Messages & Media: the label of the pop-up that limits which original pictures download by themselves, in any conversation.
     case settingsDownloadLabel
 
     /// Settings › Messages & Media: the help under the download limit.
@@ -4920,6 +5085,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
     case newMessageDraftLineGroup
 
+    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
+    case quitDraftNotSavedQuestion
+
+    /// Detail of the question asked at Quit when a draft could not be saved.
+    case quitDraftNotSavedDetail
+
+    /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
+    case quitDraftNotSavedConfirm
+
+    /// The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied.
+    case appReplyNotKept
+
+    /// The question Verify asks on a person with whom the account has no direct chat: the request creates a chat and invites them, which they see.
+    case verifyStartsChatQuestion
+
+    /// The detail of the question Verify asks before it starts a direct chat.
+    case verifyStartsChatDetail
+
+    /// The button of the question Verify asks before it starts a direct chat, which starts it and asks them to verify.
+    case verifyStartsChatConfirm
+
+    /// The message shown when a request to verify a person failed inside Fabric.
+    case verifyRequestFailed
+
     /// The hint under a poll's question when one answer may be chosen.
     case pollChooseOne
 
@@ -4980,6 +5169,39 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer.
     case actionRemoveVote
 
+    /// The composer's Add menu item that turns the message box into the poll editor.
+    case composerAddPoll
+
+    /// The title at the top of the poll editor in the message box.
+    case pollEditorTitle
+
+    /// Label and tooltip of the poll editor's ✕, which cancels the poll and gives the message box back.
+    case pollEditorCancel
+
+    /// VoiceOver label of the poll editor's pull-down of options.
+    case pollEditorOptions
+
+    /// The poll editor's option, and its pull-down's title, for a poll whose results show while it is open.
+    case pollEditorDisclosed
+
+    /// The poll editor's option, and its pull-down's title, for a poll whose results show only once it ends.
+    case pollEditorUndisclosed
+
+    /// The poll editor's checked option that lets each person choose several answers.
+    case pollEditorMultipleAnswers
+
+    /// The placeholder and VoiceOver label of a poll editor's choice field; the argument is its position from 1.
+    case pollEditorChoice
+
+    /// Label of the button that removes a choice from the poll editor.
+    case pollEditorRemoveChoice
+
+    /// The message box's placeholder while it is the poll editor: the question is typed there.
+    case pollEditorQuestionPlaceholder
+
+    /// Said when a poll could not be saved to be sent; the poll editor keeps what was written.
+    case pollNotStarted
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -4999,6 +5221,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Unconfirmed sender, via "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .notificationNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Not encrypted"),
             ])
         case .notificationFromUnverifiedDevice:
             L10nTemplate(segments: [
@@ -5874,6 +6100,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Fabric could not reach the server"),
             ])
+        case .callEndedRefused:
+            L10nTemplate(segments: [
+                .literal("The server didn't allow this call"),
+            ])
+        case .callEndedRemoteMedia:
+            L10nTemplate(segments: [
+                .literal("The other person's microphone or camera stopped working"),
+            ])
+        case .callEndedAsleep:
+            L10nTemplate(segments: [
+                .literal("The call ended while your Mac was asleep"),
+            ])
         case .callEnd:
             L10nTemplate(segments: [
                 .literal("End"),
@@ -6159,6 +6397,47 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("File"),
             ])
+        case .mediaTileLoad:
+            L10nTemplate(segments: [
+                .literal("Load"),
+            ])
+        case .mediaTileTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .mediaTileFailedConnection:
+            L10nTemplate(segments: [
+                .literal("Couldn’t load the picture. Check your connection."),
+            ])
+        case .mediaTileFailedUnavailable:
+            L10nTemplate(segments: [
+                .literal("The picture isn’t available on the server."),
+            ])
+        case .mediaTileFailedTooLarge:
+            L10nTemplate(segments: [
+                .literal("The server refused the picture because it is too large."),
+            ])
+        case .mediaTileFailedDamaged:
+            L10nTemplate(segments: [
+                .literal("The picture is damaged: it doesn’t match what was sent."),
+            ])
+        case .mediaTileFailedCannotDecrypt:
+            L10nTemplate(segments: [
+                .literal("The picture couldn’t be decrypted."),
+            ])
+        case .mediaTileFailedCannotShow:
+            L10nTemplate(segments: [
+                .literal("This picture can’t be shown here. Open it to view it in another app."),
+            ])
+        case .mediaTileFailedStorage:
+            L10nTemplate(segments: [
+                .literal("Couldn’t store the picture. Check the free space on this Mac."),
+            ])
+        case .a11yPictureNotLoaded:
+            L10nTemplate(segments: [
+                .literal("not loaded, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .mediaOpenFailed:
             L10nTemplate(segments: [
                 .literal("The file could not be opened"),
@@ -6194,6 +6473,113 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaOpenStorage:
             L10nTemplate(segments: [
                 .literal("Fabric could not store the file. Check the free space on this Mac."),
+            ])
+        case .mediaViewerLabel:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", image viewer"),
+            ])
+        case .mediaViewerSenderAndTime:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .mediaViewerPosition:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+            ])
+        case .mediaViewerClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
+            ])
+        case .mediaViewerSave:
+            L10nTemplate(segments: [
+                .literal("Save…"),
+            ])
+        case .mediaViewerCopy:
+            L10nTemplate(segments: [
+                .literal("Copy"),
+            ])
+        case .mediaViewerShare:
+            L10nTemplate(segments: [
+                .literal("Share"),
+            ])
+        case .mediaViewerMore:
+            L10nTemplate(segments: [
+                .literal("More"),
+            ])
+        case .mediaViewerShowInConversation:
+            L10nTemplate(segments: [
+                .literal("Show in Conversation"),
+            ])
+        case .mediaViewerOpenInPreview:
+            L10nTemplate(segments: [
+                .literal("Open in Preview"),
+            ])
+        case .mediaViewerOpenInQuickTime:
+            L10nTemplate(segments: [
+                .literal("Open in QuickTime Player"),
+            ])
+        case .mediaViewerPrevious:
+            L10nTemplate(segments: [
+                .literal("Previous Picture"),
+            ])
+        case .mediaViewerNext:
+            L10nTemplate(segments: [
+                .literal("Next Picture"),
+            ])
+        case .mediaViewerZoomIn:
+            L10nTemplate(segments: [
+                .literal("Zoom In"),
+            ])
+        case .mediaViewerZoomOut:
+            L10nTemplate(segments: [
+                .literal("Zoom Out"),
+            ])
+        case .mediaViewerActualSize:
+            L10nTemplate(segments: [
+                .literal("Actual Size"),
+            ])
+        case .mediaViewerZoomToFit:
+            L10nTemplate(segments: [
+                .literal("Zoom to Fit"),
+            ])
+        case .mediaViewerCloseViewer:
+            L10nTemplate(segments: [
+                .literal("Close Viewer"),
+            ])
+        case .mediaViewerTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .mediaViewerFailedPicture:
+            L10nTemplate(segments: [
+                .literal("Couldn’t load this picture"),
+            ])
+        case .mediaViewerFailedVideo:
+            L10nTemplate(segments: [
+                .literal("Couldn’t load this video"),
+            ])
+        case .mediaViewerLoading:
+            L10nTemplate(segments: [
+                .literal("Loading the full picture"),
+            ])
+        case .mediaViewerFitted:
+            L10nTemplate(segments: [
+                .literal("fitted"),
+            ])
+        case .mediaViewerZoomed:
+            L10nTemplate(segments: [
+                .literal("zoomed to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" percent"),
+            ])
+        case .mediaViewerAvailableAfterDownload:
+            L10nTemplate(segments: [
+                .literal("Available when the download finishes"),
             ])
         case .menuFabric:
             L10nTemplate(segments: [
@@ -7785,6 +8171,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because it was removed or can't be read any more."),
             ])
+        case .composerDraftNotSaved:
+            L10nTemplate(segments: [
+                .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying."),
+            ])
+        case .composerReplyNotSent:
+            L10nTemplate(segments: [
+                .literal("Your reply from a notification wasn't sent. It's here, ready to send."),
+            ])
+        case .composerForwardNoDestination:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because none of your conversations can take it right now."),
+            ])
         case .composerSendAsText:
             L10nTemplate(segments: [
                 .literal("Send as Text"),
@@ -8444,6 +8842,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Fabric can't confirm who sent this message: its key came from a backup or another device."),
             ])
+        case .timelineNotEncryptedMark:
+            L10nTemplate(segments: [
+                .literal("Not encrypted"),
+            ])
+        case .timelineNotEncryptedMessage:
+            L10nTemplate(segments: [
+                .literal("This message was sent without encryption."),
+            ])
+        case .timelineNotEncryptedEdit:
+            L10nTemplate(segments: [
+                .literal("This edit was sent without encryption and was ignored."),
+            ])
         case .a11yAuthenticityDeletedDevice:
             L10nTemplate(segments: [
                 .literal("Sent from a device that has since been removed."),
@@ -8751,6 +9161,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people here changed identity. Messages you send here wait until you verify them again or choose Send Anyway."),
+            ])
+        case .composerTrustUnreadDevicesOne:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't get "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers."),
+            ])
+        case .composerTrustUnreadDevicesTwo:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't get the devices of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
+            ])
+        case .composerTrustUnreadDevicesMany:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't get the devices of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
             ])
         case .composerTrustUnsignedOne:
             L10nTemplate(segments: [
@@ -9151,7 +9581,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .stateEncryptionEnabled:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" turned on encryption"),
+                .literal(" turned on encryption. Earlier messages are not encrypted."),
             ])
         case .stateRoomCreated:
             L10nTemplate(segments: [
@@ -9348,7 +9778,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .eventEncryptionEnabled:
             L10nTemplate(segments: [
-                .literal("turned on encryption"),
+                .literal("turned on encryption. Earlier messages are not encrypted."),
             ])
         case .eventRoomCreated:
             L10nTemplate(segments: [
@@ -10068,6 +10498,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Attachment"),
             ])
+        case .roomPreviewNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("Not encrypted: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .roomPreviewFromUnverifiedDevice:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -10077,6 +10512,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" invited you"),
+            ])
+        case .roomPreviewInvitationWithId:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(") invited you"),
+            ])
+        case .invitationFirstContact:
+            L10nTemplate(segments: [
+                .literal("You have no conversations with this person."),
+            ])
+        case .invitationNotWhoYouKnow:
+            L10nTemplate(segments: [
+                .literal("This is not the "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" you know. Their ID is "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .a11yMentionCount:
             L10nTemplate(segments: [
@@ -11167,6 +11621,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(")"),
             ])
+        case .detailsKeysEveryone:
+            L10nTemplate(segments: [
+                .literal("Everyone in the conversation, on all their devices"),
+            ])
         case .detailsKeysVerifiedDevices:
             L10nTemplate(segments: [
                 .literal("Devices their owners verified"),
@@ -11179,6 +11637,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Only people I've verified"),
             ])
+        case .detailsKeysEveryoneEffect:
+            L10nTemplate(segments: [
+                .literal("Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such a device."),
+            ])
         case .detailsKeysVerifiedDevicesEffect:
             L10nTemplate(segments: [
                 .literal("Devices their owners haven't verified can't read your new messages here."),
@@ -11190,6 +11652,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsKeysVerifiedPeopleEffect:
             L10nTemplate(segments: [
                 .literal("Only people you've verified can read your new messages here."),
+            ])
+        case .privacyKeysEveryone:
+            L10nTemplate(segments: [
+                .literal("Everyone in the Conversation, on All Their Devices"),
             ])
         case .detailsSharedOnThisMac:
             L10nTemplate(segments: [
@@ -11814,11 +12280,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .settingsDownloadLabel:
             L10nTemplate(segments: [
-                .literal("Download encrypted pictures automatically"),
+                .literal("Download pictures automatically"),
             ])
         case .settingsDownloadHelp:
             L10nTemplate(segments: [
-                .literal("Larger pictures, videos and files download when you open them."),
+                .literal("Thumbnails always show. Larger pictures, videos and files download when you open them."),
             ])
         case .settingsDownloadNever:
             L10nTemplate(segments: [
@@ -12122,6 +12588,44 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
             ])
+        case .quitDraftNotSavedQuestion:
+            L10nTemplate(segments: [
+                .literal("A draft couldn't be saved on your Mac"),
+            ])
+        case .quitDraftNotSavedDetail:
+            L10nTemplate(segments: [
+                .literal("If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box."),
+            ])
+        case .quitDraftNotSavedConfirm:
+            L10nTemplate(segments: [
+                .literal("Quit Anyway"),
+            ])
+        case .appReplyNotKept:
+            L10nTemplate(segments: [
+                .literal("Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .verifyStartsChatQuestion:
+            L10nTemplate(segments: [
+                .literal("Verifying "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" starts a direct chat with them and sends a verification request."),
+            ])
+        case .verifyStartsChatDetail:
+            L10nTemplate(segments: [
+                .literal("They will see the new chat and the request."),
+            ])
+        case .verifyStartsChatConfirm:
+            L10nTemplate(segments: [
+                .literal("Start Chat and Verify"),
+            ])
+        case .verifyRequestFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't ask "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to verify. Try again."),
+            ])
         case .pollChooseOne:
             L10nTemplate(segments: [
                 .literal("Choose one"),
@@ -12213,6 +12717,51 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Remove Vote for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerAddPoll:
+            L10nTemplate(segments: [
+                .literal("Poll"),
+            ])
+        case .pollEditorTitle:
+            L10nTemplate(segments: [
+                .literal("Poll"),
+            ])
+        case .pollEditorCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel Poll"),
+            ])
+        case .pollEditorOptions:
+            L10nTemplate(segments: [
+                .literal("Poll Options"),
+            ])
+        case .pollEditorDisclosed:
+            L10nTemplate(segments: [
+                .literal("Disclosed"),
+            ])
+        case .pollEditorUndisclosed:
+            L10nTemplate(segments: [
+                .literal("Undisclosed"),
+            ])
+        case .pollEditorMultipleAnswers:
+            L10nTemplate(segments: [
+                .literal("Allow Multiple Answers"),
+            ])
+        case .pollEditorChoice:
+            L10nTemplate(segments: [
+                .literal("Choice "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .pollEditorRemoveChoice:
+            L10nTemplate(segments: [
+                .literal("Remove Choice"),
+            ])
+        case .pollEditorQuestionPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Ask a question"),
+            ])
+        case .pollNotStarted:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your poll to send. Try again."),
             ])
         }
     }
@@ -12652,6 +13201,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func notificationUnconfirmedSenderVia(owner: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationUnconfirmedSenderVia, arguments: [.user(owner)])
+    }
+
+    /// First line of a notification body for a message that arrived without encryption in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func notificationNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.notificationNotEncrypted, arguments: [])
     }
 
     /// Body of a notification for a message from a device its owner has not verified; the message itself is never shown.
@@ -14315,6 +14872,30 @@ package enum L10n {
         resolver.render(.callEndedSignalling, arguments: [])
     }
 
+    /// The status of a call that ended because the server refused one of its messages (the room's or account's rules).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedRefused, arguments: [])
+    }
+
+    /// The status of a call that ended because the other side's microphone or camera failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedRemoteMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedRemoteMedia, arguments: [])
+    }
+
+    /// The status of a call the Mac slept through: it ended while the Mac was asleep.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedAsleep(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedAsleep, arguments: [])
+    }
+
     /// The word on the call window's red End capsule.
     ///
     /// - Parameters:
@@ -14872,6 +15453,87 @@ package enum L10n {
         resolver.render(.mediaKindFile, arguments: [])
     }
 
+    /// The Load button of a picture row's tile when the picture is larger than the automatic download limit and the message carries no thumbnail.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileLoad(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileLoad, arguments: [])
+    }
+
+    /// The Try Again button of a picture row's tile whose picture could not be loaded.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileTryAgain, arguments: [])
+    }
+
+    /// A picture row's tile when the picture could not be loaded for a reason that may pass (no connection, a timeout, a server error).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedConnection, arguments: [])
+    }
+
+    /// A picture row's tile when the server has no such picture or refused it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedUnavailable, arguments: [])
+    }
+
+    /// A picture row's tile when the server refused the picture's size.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedTooLarge, arguments: [])
+    }
+
+    /// A picture row's tile when the downloaded bytes do not match what the sender uploaded.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedDamaged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedDamaged, arguments: [])
+    }
+
+    /// A picture row's tile when the picture's key cannot decrypt it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedCannotDecrypt(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedCannotDecrypt, arguments: [])
+    }
+
+    /// A picture row's tile when the bytes are not a picture Fabric can draw.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedCannotShow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedCannotShow, arguments: [])
+    }
+
+    /// A picture row's tile when the media cache could not be written.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedStorage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedStorage, arguments: [])
+    }
+
+    /// The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB".
+    ///
+    /// - Parameters:
+    ///   - size: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPictureNotLoaded(size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPictureNotLoaded, arguments: [.plain(size)])
+    }
+
     /// The text when a file could not be opened and nothing more is known.
     ///
     /// - Parameters:
@@ -14942,6 +15604,212 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaOpenStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaOpenStorage, arguments: [])
+    }
+
+    /// The media viewer's VoiceOver name: the shown file's name, then what the group is.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerLabel(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerLabel, arguments: [.plain(name)])
+    }
+
+    /// The media viewer's second header line: who sent the picture and when, as the message row shows them.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerSenderAndTime(sender: UserText, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerSenderAndTime, arguments: [.user(sender), .plain(time)])
+    }
+
+    /// What VoiceOver says of the shown picture's place among the conversation's pictures.
+    ///
+    /// - Parameters:
+    ///   - position: The integer for `%1$d`.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerPosition(position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerPosition, arguments: [.integer(position), .integer(count)])
+    }
+
+    /// The media viewer's Close button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerClose, arguments: [])
+    }
+
+    /// The media viewer's Save button and menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerSave, arguments: [])
+    }
+
+    /// The media viewer's Copy button and menu item, which copies the picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerCopy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerCopy, arguments: [])
+    }
+
+    /// The media viewer's Share button and menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerShare(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerShare, arguments: [])
+    }
+
+    /// The media viewer's More button, which opens the menu of every action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerMore, arguments: [])
+    }
+
+    /// The media viewer's menu item that closes the viewer and shows the picture's message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerShowInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerShowInConversation, arguments: [])
+    }
+
+    /// The media viewer's menu item that opens a picture in Preview.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerOpenInPreview(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerOpenInPreview, arguments: [])
+    }
+
+    /// The media viewer's menu item that opens a video in QuickTime Player.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerOpenInQuickTime(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerOpenInQuickTime, arguments: [])
+    }
+
+    /// The media viewer's arrow and menu item to the older picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerPrevious(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerPrevious, arguments: [])
+    }
+
+    /// The media viewer's arrow and menu item to the newer picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerNext(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerNext, arguments: [])
+    }
+
+    /// The media viewer's Zoom In button and View menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerZoomIn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerZoomIn, arguments: [])
+    }
+
+    /// The media viewer's Zoom Out button and View menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerZoomOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerZoomOut, arguments: [])
+    }
+
+    /// The media viewer's Actual Size button and View menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerActualSize(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerActualSize, arguments: [])
+    }
+
+    /// The media viewer's Zoom to Fit button and View menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerZoomToFit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerZoomToFit, arguments: [])
+    }
+
+    /// File > Close Window's title while the media viewer shows: it closes the viewer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerCloseViewer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerCloseViewer, arguments: [])
+    }
+
+    /// The media viewer's button that asks for the original again after it failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerTryAgain, arguments: [])
+    }
+
+    /// The media viewer's line when the full picture cannot be had; the reason follows under it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerFailedPicture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerFailedPicture, arguments: [])
+    }
+
+    /// The media viewer's line when the video cannot be had; the reason follows under it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerFailedVideo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerFailedVideo, arguments: [])
+    }
+
+    /// What VoiceOver says of the loading bar while the full picture is on its way.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerLoading, arguments: [])
+    }
+
+    /// What VoiceOver adds to the picture's name while it is fitted to the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerFitted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerFitted, arguments: [])
+    }
+
+    /// What VoiceOver adds to the picture's name while it is zoomed.
+    ///
+    /// - Parameters:
+    ///   - percent: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerZoomed(percent: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerZoomed, arguments: [.integer(percent)])
+    }
+
+    /// Why Save, Copy and Share are disabled while the original is still loading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerAvailableAfterDownload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerAvailableAfterDownload, arguments: [])
     }
 
     /// Title of the application menu.
@@ -18036,6 +18904,30 @@ package enum L10n {
         resolver.render(.composerForwardUnreadable, arguments: [])
     }
 
+    /// The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftNotSaved, arguments: [])
+    }
+
+    /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyNotSent, arguments: [])
+    }
+
+    /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardNoDestination(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardNoDestination, arguments: [])
+    }
+
     /// Button that sends an unknown slash command as ordinary text.
     ///
     /// - Parameters:
@@ -19307,6 +20199,30 @@ package enum L10n {
         resolver.render(.a11yAuthenticityUnconfirmedKey, arguments: [])
     }
 
+    /// The red mark on the name row of a message that arrived without encryption in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotEncryptedMark(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotEncryptedMark, arguments: [])
+    }
+
+    /// The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotEncryptedMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotEncryptedMessage, arguments: [])
+    }
+
+    /// The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotEncryptedEdit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotEncryptedEdit, arguments: [])
+    }
+
     /// VoiceOver's warning on a message sent from a device that has since been removed.
     ///
     /// - Parameters:
@@ -19865,6 +20781,34 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerTrustIdentityChangedMany(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.composerTrustIdentityChangedMany, arguments: [.integer(count)])
+    }
+
+    /// The composer's trust row while Fabric could not get one person's devices from their server (the device query failed).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnreadDevicesOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnreadDevicesOne, arguments: [.user(person)])
+    }
+
+    /// The composer's trust row while Fabric could not get two people's devices from their servers.
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnreadDevicesTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnreadDevicesTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnreadDevicesMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnreadDevicesMany, arguments: [.integer(count)])
     }
 
     /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
@@ -22298,6 +23242,15 @@ package enum L10n {
         resolver.render(.roomPreviewAttachment, arguments: [])
     }
 
+    /// The room list's preview of a latest message that arrived without encryption in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - preview: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotEncrypted(preview: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotEncrypted, arguments: [.user(preview)])
+    }
+
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
     ///
     /// - Parameters:
@@ -22314,6 +23267,34 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewInvitation(inviter: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewInvitation, arguments: [.user(inviter)])
+    }
+
+    /// Room list preview and invitation bar caption of a pending invitation whose inviter has a display name: the name, then their user ID, which the name alone could hide ("Sam Taylor (@sam:example.org) invited you").
+    ///
+    /// - Parameters:
+    ///   - inviter: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - id: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewInvitationWithId(inviter: UserText, id: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewInvitationWithId, arguments: [.user(inviter), .user(id)])
+    }
+
+    /// Line on an invitation's bar when the account shares no conversation with the person who sent it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationFirstContact(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationFirstContact, arguments: [])
+    }
+
+    /// Warning on an invitation's bar when its sender carries the name or picture of someone the account knows, under another user ID.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - id: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationNotWhoYouKnow(name: UserText, id: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationNotWhoYouKnow, arguments: [.user(name), .user(id)])
     }
 
     /// Part of a room's VoiceOver label: how many mentions are unread.
@@ -24394,6 +25375,14 @@ package enum L10n {
         resolver.render(.detailsKeysUseDefault, arguments: [.plain(policy)])
     }
 
+    /// The key sharing item that sends keys to every device of every member, verified or not: the most open choice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysEveryone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysEveryone, arguments: [])
+    }
+
     /// The key sharing item that sends keys to devices their owners verified.
     ///
     /// - Parameters:
@@ -24418,6 +25407,14 @@ package enum L10n {
         resolver.render(.detailsKeysVerifiedPeople, arguments: [])
     }
 
+    /// What sending keys to every device of every member means: the risk the choice takes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysEveryoneEffect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysEveryoneEffect, arguments: [])
+    }
+
     /// What sending keys to devices their owners verified means.
     ///
     /// - Parameters:
@@ -24440,6 +25437,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsKeysVerifiedPeopleEffect(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsKeysVerifiedPeopleEffect, arguments: [])
+    }
+
+    /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func privacyKeysEveryone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.privacyKeysEveryone, arguments: [])
     }
 
     /// Caption of Shared Conversations while the list holds only what this Mac knows.
@@ -25592,7 +26597,7 @@ package enum L10n {
         resolver.render(.settingsMedia, arguments: [])
     }
 
-    /// Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves.
+    /// Settings › Messages & Media: the label of the pop-up that limits which original pictures download by themselves, in any conversation.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -26165,6 +27170,73 @@ package enum L10n {
         resolver.render(.newMessageDraftLineGroup, arguments: [.user(names)])
     }
 
+    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedQuestion, arguments: [])
+    }
+
+    /// Detail of the question asked at Quit when a draft could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedDetail, arguments: [])
+    }
+
+    /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedConfirm, arguments: [])
+    }
+
+    /// The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied.
+    ///
+    /// - Parameters:
+    ///   - reply: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func appReplyNotKept(reply: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.appReplyNotKept, arguments: [.user(reply)])
+    }
+
+    /// The question Verify asks on a person with whom the account has no direct chat: the request creates a chat and invites them, which they see.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyStartsChatQuestion(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyStartsChatQuestion, arguments: [.user(person)])
+    }
+
+    /// The detail of the question Verify asks before it starts a direct chat.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyStartsChatDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyStartsChatDetail, arguments: [])
+    }
+
+    /// The button of the question Verify asks before it starts a direct chat, which starts it and asks them to verify.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyStartsChatConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyStartsChatConfirm, arguments: [])
+    }
+
+    /// The message shown when a request to verify a person failed inside Fabric.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyRequestFailed(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyRequestFailed, arguments: [.user(person)])
+    }
+
     /// The hint under a poll's question when one answer may be chosen.
     ///
     /// - Parameters:
@@ -26333,5 +27405,94 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionRemoveVote(answer: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.actionRemoveVote, arguments: [.user(answer)])
+    }
+
+    /// The composer's Add menu item that turns the message box into the poll editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddPoll, arguments: [])
+    }
+
+    /// The title at the top of the poll editor in the message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorTitle, arguments: [])
+    }
+
+    /// Label and tooltip of the poll editor's ✕, which cancels the poll and gives the message box back.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorCancel, arguments: [])
+    }
+
+    /// VoiceOver label of the poll editor's pull-down of options.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorOptions, arguments: [])
+    }
+
+    /// The poll editor's option, and its pull-down's title, for a poll whose results show while it is open.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorDisclosed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorDisclosed, arguments: [])
+    }
+
+    /// The poll editor's option, and its pull-down's title, for a poll whose results show only once it ends.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorUndisclosed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorUndisclosed, arguments: [])
+    }
+
+    /// The poll editor's checked option that lets each person choose several answers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorMultipleAnswers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorMultipleAnswers, arguments: [])
+    }
+
+    /// The placeholder and VoiceOver label of a poll editor's choice field; the argument is its position from 1.
+    ///
+    /// - Parameters:
+    ///   - number: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorChoice(number: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorChoice, arguments: [.integer(number)])
+    }
+
+    /// Label of the button that removes a choice from the poll editor.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorRemoveChoice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorRemoveChoice, arguments: [])
+    }
+
+    /// The message box's placeholder while it is the poll editor: the question is typed there.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEditorQuestionPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEditorQuestionPlaceholder, arguments: [])
+    }
+
+    /// Said when a poll could not be saved to be sent; the poll editor keeps what was written.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollNotStarted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollNotStarted, arguments: [])
     }
 }

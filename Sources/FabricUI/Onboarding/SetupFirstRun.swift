@@ -27,16 +27,21 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
     package let isGuest: Bool
     /// Whether another device of the account can verify this one: Use Another Device is offered only then.
     package let canAskAnotherDevice: Bool
+    /// Whether Set Up Recovery can work here: this Mac holds the identity, is making it, or verifies first on Verify This
+    /// Mac. Keep Your Messages Safe is offered only then; elsewhere it could only fail.
+    package let canSetUpRecovery: Bool
 
     /// A plan for `user`.
     package init(
-        user: String, hasIdentityWithOtherDevices: Bool, hasRecovery: Bool, isGuest: Bool = false, canAskAnotherDevice: Bool = true
+        user: String, hasIdentityWithOtherDevices: Bool, hasRecovery: Bool, isGuest: Bool = false, canAskAnotherDevice: Bool = true,
+        canSetUpRecovery: Bool = true
     ) {
         self.user = user
         self.hasIdentityWithOtherDevices = hasIdentityWithOtherDevices
         self.hasRecovery = hasRecovery
         self.isGuest = isGuest
         self.canAskAnotherDevice = canAskAnotherDevice
+        self.canSetUpRecovery = canSetUpRecovery
     }
 
     /// The numbered pages this account gets, in order: the ones the kicker counts. Get Notified and its Login Items half
@@ -49,7 +54,7 @@ nonisolated package struct FirstRunPlan: Sendable, Equatable {
         if hasIdentityWithOtherDevices {
             steps.append(.verify)
         }
-        if !hasRecovery {
+        if !hasRecovery && canSetUpRecovery {
             steps.append(.keepSafe)
         }
         return steps + [.notify]

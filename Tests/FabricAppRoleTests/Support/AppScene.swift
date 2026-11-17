@@ -802,6 +802,12 @@ final class AppScene {
             #"{"type":"m.room.join_rules","state_key":"","sender":"@alice:fabric.test","content":{"join_rule":"invite"}}"#,
             #"{"type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"@alice:fabric.test","content":{"membership":"invite"}}"#,
         ] + extra
+        try await invite(to: room, stripped: stripped, in: account)
+    }
+
+    /// Stores an invite of the account to `room` whose stripped state is exactly `stripped` (JSON texts, the account's
+    /// own member event among them, its sender the inviter), as a sync's `invite` section leaves it.
+    func invite(to room: RoomId, stripped: [String], in account: AccountKey) async throws {
         let events = try stripped.map { text in Decoded<StrippedStateEvent>.decode(from: try JSONDocument.parse(Array(text.utf8)).root) }
         let delta = RoomDelta(
             room: room, section: .invite(StrippedRoomState(events: events)), state: .after(StateBlock(events: []), scope: .delta),

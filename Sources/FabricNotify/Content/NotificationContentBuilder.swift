@@ -67,6 +67,10 @@ package struct NotificationContentBuilder: Sendable {
             text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: .hidden)
         case (.full, .notCrossSigned), (.senderOnly, .notCrossSigned):
             text = .messageFromUnverifiedDevice(room: subject.room, sender: claimed)
+        case (.full, .sentInClear):
+            text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: preview(type: type, content: content))
+        case (.senderOnly, .sentInClear):
+            text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: .hidden)
         }
         return try request(subject, kind: .message, text: text)
     }

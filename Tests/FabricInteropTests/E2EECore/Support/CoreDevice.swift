@@ -55,7 +55,7 @@ struct CoreDevice: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: try ReaderPool(store: location, connections: ReaderCount(1), profile: .host, sealing: keys)))
         try kinds.register(
-            RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
+            RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
         let creator = IntentCreator(kinds: kinds)
         let device = CoreDevice(
             own: own, writer: try FencedWriter(store: location, lease: lease, registry: .empty, sealing: keys, feed: feed),

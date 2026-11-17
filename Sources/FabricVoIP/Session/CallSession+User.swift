@@ -188,8 +188,25 @@ extension CallSession {
             if case .invite = purpose, case .inviting(let invite) = phase {
                 enter(.inviting(invite.delivered(at: now)))
             }
-        case .failed:
+        case .failed(.refused):
+            end(.signallingRefused, hangingUp: nil, &out)
+        case .failed(.notSubmitted), .failed(.cancelled), .failed(.unanswered):
             end(.signallingFailed, hangingUp: nil, &out)
+        }
+    }
+
+    /// The Mac slept `duration` since the registry last looked: an established call that slept as long as an outage may
+    /// last (30 s) is over at the other side, so it ends now, saying so, and hangs up with `ice_timeout` instead of
+    /// restarting into it. A shorter sleep changes nothing: the connection's own recovery handles it.
+    mutating func slept(_ duration: Duration, _ out: inout EffectList) {
+        guard duration >= Self.outageLimit else {
+            return
+        }
+        switch phase {
+        case .connected, .renegotiating:
+            end(.asleep, hangingUp: .iceTimeout, &out)
+        case .preparingInvite, .inviting, .incoming, .answering, .connecting, .ended:
+            return
         }
     }
 }
