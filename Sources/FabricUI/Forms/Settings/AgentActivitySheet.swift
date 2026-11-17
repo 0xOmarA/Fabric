@@ -215,7 +215,7 @@ package struct AgentAppSection: View {
                     .disabled(pushes == .off)
                 }
             }
-            PrefsValueRow(AgentsCopy.lastUsed, value: detail.lastUsed.map { AgentsCopy.time($0, locale: locale) } ?? AgentsCopy.notUsedYet)
+            PrefsValueRow(AgentsCopy.lastUsed, value: AgentsCopy.lastUse(of: detail, locale: locale))
             PrefsText(AgentsCopy.activity, role: .prefsLabel, colour: .fixed(.bodyText)).padding(.bottom, 6)
             PrefsButtonRow([
                 PrefsButton(AgentsCopy.showActivity) { perform(.showActivity(app.id)) },

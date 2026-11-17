@@ -56,6 +56,24 @@ struct AgentAppsReaderTests {
         #expect(rows.allSatisfy { $0.request == nil })
     }
 
+    /// An app whose last use could not be read (the activity log failed) says "Couldn't read" in its Last used row, never
+    /// "Not used yet", which reads as an app that never acted; one whose log was read and holds nothing for it is not
+    /// used yet.
+    @Test func aLastUseThatCouldNotBeReadSaysSoRatherThanNotUsedYet() throws {
+        // Arrange
+        let zed = Self.client("Zed", .approved)
+        let set = VerifiedGrantSet(
+            generation: 1, clients: [:], grants: [zed.identity.key: [Self.grant(zed, .readAndSend)]], damaged: [], keyUnavailable: [])
+
+        // Act
+        let unread = try #require(AgentAppsReader.rows([], clients: [zed], grants: .verified(set), lastUsed: nil).first?.detail)
+        let read = try #require(AgentAppsReader.rows([], clients: [zed], grants: .verified(set), lastUsed: [:]).first?.detail)
+
+        // Assert
+        #expect(AgentsCopy.lastUse(of: unread, locale: Locale(identifier: "en_US")) == AgentActivityCopy.couldNotRead)
+        #expect(AgentsCopy.lastUse(of: read, locale: Locale(identifier: "en_US")) == AgentsCopy.notUsedYet)
+    }
+
     /// A request whose client was answered is no longer waiting: the approved and the refused client are listed by
     /// their decision only, and the request of a client with no decision yet is still the one waiting row, first.
     @Test func answeredRequestIsNoLongerWaiting() throws {
