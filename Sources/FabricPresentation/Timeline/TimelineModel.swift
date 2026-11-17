@@ -745,7 +745,14 @@ package final class TimelineModel: Observable {
                 query.parameters.moved(to: anchor, rows: TimelineRows(reading: min(max(cursors.count - first + TimelineRows.page.value, TimelineRows.maximum.value), storedRowCap))))
             return
         }
-        guard olderMovedAt != windowReads else {
+        // A window that read fewer rows than it asked for under a gap (a jump's island, between the gaps a `/context`
+        // answer leaves) waits for its gaps' fills, as the list asks nothing older under a gap: anchored on the message
+        // it was opened at, it survives the fill that merges its island into the room's sequence, where a move would
+        // anchor it on a cursor that merge removes, and it read nothing (the list went blank after a jump:
+        // TimelineJumpServerTests, 2026-11-17). Nothing is asked either until the older move the list just asked for
+        // is read.
+        let underAGap = if case .gap = loaded.output.older { true } else { false }
+        guard !(underAGap && loaded.output.cursors.count < query.parameters.rows.value), olderMovedAt != windowReads else {
             return
         }
         if let next = newerWindow(of: loaded.output, parameters: query.parameters) {
