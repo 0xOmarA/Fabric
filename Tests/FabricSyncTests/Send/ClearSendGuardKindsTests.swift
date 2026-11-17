@@ -201,6 +201,16 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case reaction
     /// A sticker.
     case sticker
+    /// A sticker answering a message.
+    case stickerReply
+    /// A sticker in a thread.
+    case stickerInThread
+    /// A message holding a custom emoji from an image pack (`<img data-mx-emoticon>`, `:shortcode:` in the body).
+    case customEmoji
+    /// A message holding a custom emoji answering a message.
+    case customEmojiReply
+    /// A message holding a custom emoji in a thread.
+    case customEmojiInThread
     /// A location.
     case location
     /// A picture with its thumbnail.
@@ -232,11 +242,11 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// Where the send path carries each outgoing kind: a new kind does not compile until it is listed.
     static func listed(_ kind: OutgoingKind) -> Listing {
         switch kind {
-        case .message: .carried([.text, .emote, .reply, .threadMessage])
+        case .message: .carried([.text, .emote, .reply, .threadMessage, .customEmoji, .customEmojiReply, .customEmojiInThread])
         case .media: .carried([.image, .file, .voice, .video])
         case .reaction: .carried([.reaction])
         case .edit: .carried([.edit])
-        case .sticker: .carried([.sticker])
+        case .sticker: .carried([.sticker, .stickerReply, .stickerInThread])
         case .pollResponse: .carried([.pollResponse])
         case .pollEnd: .carried([.pollEnd])
         case .poll: .carried([.pollStart, .pollStartReply, .pollStartInThread])
@@ -251,11 +261,11 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// The outgoing kind of the case.
     var kind: OutgoingKind {
         switch self {
-        case .text, .emote, .reply, .threadMessage: .message
+        case .text, .emote, .reply, .threadMessage, .customEmoji, .customEmojiReply, .customEmojiInThread: .message
         case .image, .file, .voice, .video: .media
         case .reaction: .reaction
         case .edit: .edit
-        case .sticker: .sticker
+        case .sticker, .stickerReply, .stickerInThread: .sticker
         case .location: .location
         case .pollResponse: .pollResponse
         case .pollEnd: .pollEnd
@@ -270,7 +280,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         switch self {
         case .image, .video: [.thumbnail, .original]
         case .file, .voice: [.original]
-        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest: []
+        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .stickerReply, .stickerInThread, .customEmoji, .customEmojiReply,
+            .customEmojiInThread, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest: []
         }
     }
 
@@ -289,7 +300,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .file, .voice:
             let file = Data("the \(rawValue)'s plaintext".utf8)
             return StagedFiles(file: try SendLimitFailureTests.stage(file, into: staging), thumbnail: nil, plaintexts: [Array(file)])
-        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest:
+        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .stickerReply, .stickerInThread, .customEmoji, .customEmojiReply,
+            .customEmojiInThread, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest:
             return StagedFiles(file: nil, thumbnail: nil, plaintexts: [])
         }
     }
@@ -311,9 +323,18 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
             return SendRoomEventCommand(
                 room: room, transaction: .generate(), eventType: try EventType("m.reaction"),
                 content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: .object(relation))]), kind: .reaction, target: .event(Self.target))
-        case .sticker:
+        case .sticker, .stickerReply, .stickerInThread:
+            let relation: MessageRelation =
+                switch self {
+                case .stickerReply: .reply(to: Self.target)
+                case .stickerInThread: .thread(root: Self.target, fallback: Self.target)
+                default: .none
+                }
             return try SendRoomEventCommand.sticker(
-                room: room, image: ImagePackImage(shortcode: "wave", url: try MxcUri("mxc://example.org/sticker"), body: "Waving hand"), relation: .none)
+                room: room, image: ImagePackImage(shortcode: "wave", url: try MxcUri("mxc://example.org/sticker"), body: "Waving hand"), relation: relation)
+        case .customEmoji: return try Self.composed(.text, .placed(.main), document: Self.customEmojiDocument)
+        case .customEmojiReply: return try Self.composed(.text, .placed(.reply(to: Self.target, .main)), document: Self.customEmojiDocument)
+        case .customEmojiInThread: return try Self.composed(.text, .placed(.thread(root: Self.target)), document: Self.customEmojiDocument)
         case .location:
             let geo = try GeoURI(latitude: 51.5, longitude: -0.12, altitude: .unstated, uncertainty: .meters(20))
             return try SendRoomEventCommand.location(room: room, geo: geo, body: "Where I am", relation: .none)
@@ -361,10 +382,17 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
     }
 
     /// A composer send of "on my way" as `msgtype` in `mode`.
-    private static func composed(_ msgtype: TextMsgtype, _ mode: ComposerContent.Mode) throws -> SendRoomEventCommand {
-        try ComposerContent.command(
-            room: SendHarness.room, own: SendHarness.me, document: RichDocument(blocks: [.paragraph([.text("on my way")])]), msgtype: msgtype, mode: mode,
-            fallback: .root, names: NoMentionNames())
+    private static func composed(
+        _ msgtype: TextMsgtype, _ mode: ComposerContent.Mode, document: RichDocument = RichDocument(blocks: [.paragraph([.text("on my way")])])
+    ) throws -> SendRoomEventCommand {
+        try ComposerContent.command(room: SendHarness.room, own: SendHarness.me, document: document, msgtype: msgtype, mode: mode, fallback: .root, names: NoMentionNames())
+    }
+
+    /// A message holding a custom emoji as the message box writes it.
+    private static var customEmojiDocument: RichDocument {
+        RichDocument(blocks: [
+            .paragraph([.text("on my way "), .customEmote(ImagePackImage(shortcode: "wave", url: try! MxcUri("mxc://example.org/wave"), body: "a waving cat"))])
+        ])
     }
 
     /// The prepared attachment of the case's staged files.
@@ -376,7 +404,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .image: (kind, mime, name) = (.image, "image/png", "photo.png")
         case .video: (kind, mime, name) = (.video, "video/mp4", "clip.mp4")
         case .voice: (kind, mime, name) = (.audio, "audio/ogg", "voice.ogg")
-        case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest:
+        case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .stickerReply, .stickerInThread, .customEmoji, .customEmojiReply,
+            .customEmojiInThread, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply, .pollStartInThread, .callInvite, .verificationRequest:
             (kind, mime, name) = (.file, "application/pdf", "notes.pdf")
         }
         let thumbnailState: PreparedAttachmentThumbnail =

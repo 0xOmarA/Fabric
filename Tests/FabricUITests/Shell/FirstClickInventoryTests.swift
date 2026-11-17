@@ -121,6 +121,8 @@ struct FirstClickInventoryTests {
         "SidebarSectionHeaderView": "a list section's header, folding it",
         "SlackModalButton": "decides: Delete Message's Delete refuses, its Cancel takes it",
         "SpaceRowButton": "decides (a FormButton): the space browser's Join and Ask to Join refuse",
+        "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
+        "StickerTabButton": "a sticker picker tab, showing its pack's stickers",
         "SuggestionCell": "an autocomplete suggestion, choosing it",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",

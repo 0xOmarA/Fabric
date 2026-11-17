@@ -1,5 +1,7 @@
 package import AppKit
 package import FabricRichText
+package import FabricProtocol
+internal import FabricCore
 
 /// The composer's own edits of its storage: each goes through `shouldChangeText`, `replaceCharacters` and
 /// `didChangeText`, so the text system registers its undo, and each is its own undo group (ES 1.8.6 rule 3). An edit
@@ -26,6 +28,79 @@ extension ComposerTextView {
         }
         setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
         typingAttributes = typography.plainAttributes
+        loadEmoteImages()
+    }
+
+    /// Inserts the custom emote of `image` over `range` (an autocomplete query), followed by a space, as one undoable edit
+    /// the controller hears of (DESIGN.md C57, C58): an attachment whose alt text is the image's body, else its
+    /// shortcode, and whose title is the shortcode.
+    package func insertEmote(_ image: ImagePackImage, replacing range: NSRange) {
+        let block = paragraphBlock(at: range.location)
+        let alt = image.body.flatMap { $0.isEmpty ? nil : $0 } ?? image.shortcode
+        let emote = NSMutableAttributedString(attributedString: NSAttributedString(attachment: EmoteAttachment(source: image.url, alt: alt, title: image.shortcode)))
+        emote.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: emote.length))
+        emote.append(NSAttributedString(string: " ", attributes: typography.attributes(for: .plain, in: block)))
+        asUserEdit {
+            replace(range, with: emote)
+            setSelectedRange(NSRange(location: range.location + emote.length, length: 0))
+        }
+        loadEmoteImages()
+    }
+
+    /// Asks `emoteImages` for the image of every emote in the text that has none yet, once per image; each image that
+    /// arrives is drawn at once. The subscriptions last as long as the field.
+    package func loadEmoteImages() {
+        guard let images = emoteImages, let storage else {
+            return
+        }
+        for run in ComposerRuns.runs(of: storage) {
+            guard case .emote(let emote) = run.attachment, EmoteImageCache.shared.image(for: emote.source) == nil, emoteTokens[emote.source] == nil else {
+                continue
+            }
+            let source = emote.source
+            let pixels = Int(ceil(FabricFont.font(.mentionOther).ascender - FabricFont.font(.mentionOther).descender) * 2)
+            emoteTokens[source] = images.subscribe(emote.inlineImage, pixels: pixels) { [weak self] image in
+                EmoteImageCache.shared.set(image, for: source)
+                self?.needsDisplay = true
+            }
+        }
+        needsDisplay = true
+    }
+
+    /// The text Accessibility reads for `range`: AppKit's, with each custom emote carrying an image element named by
+    /// its alt text as the run's attachment (`AXAttachment`), so VoiceOver reads the emote by its description instead of
+    /// the bare object replacement character the text holds (DESIGN.md C57: its alt text is its VoiceOver label).
+    override package func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        guard let base = super.accessibilityAttributedString(for: range), let storage else {
+            return super.accessibilityAttributedString(for: range)
+        }
+        let text = NSMutableAttributedString(attributedString: base)
+        let key = NSAttributedString.Key("AXAttachment")
+        for run in ComposerRuns.runs(of: storage, in: range) {
+            guard case .emote(let emote) = run.attachment else {
+                continue
+            }
+            let start = run.range.location - range.location
+            let span = NSRange(location: max(start, 0), length: min(run.range.length, text.length - max(start, 0)))
+            guard span.length > 0 else {
+                continue
+            }
+            text.addAttribute(key, value: emoteElement(emote), range: span)
+        }
+        return text
+    }
+
+    /// The image element of `emote`, labelled with its alt text and parented to the field.
+    private func emoteElement(_ emote: EmoteValue) -> NSAccessibilityElement {
+        if let element = emoteElements[emote] {
+            return element
+        }
+        let element = NSAccessibilityElement.element(withRole: .image, frame: .zero, label: emote.alt, parent: self) as? NSAccessibilityElement
+            ?? NSAccessibilityElement()
+        element.setAccessibilityRole(.image)
+        element.setAccessibilityLabel(emote.alt)
+        emoteElements[emote] = element
+        return element
     }
 
     /// Empties the composer without an undo step: a sent message is gone from the composer, not undoable into it.

@@ -6438,7 +6438,12 @@ of the message's More actions menu [C65].
   takes the [S22] guest wording. When the room denies the type on the wire,
   the composer is replaced [C60], so the menu is not reachable.
 - Sticker picker (Add menu > Stickers): an `NSPopover` from the + circle,
-  `.transient`, 344 pt wide, up to 420 pt tall, in [C50]'s frame. A 32 pt tab
+  `.transient`, 344 pt wide, up to 420 pt tall, in [C50]'s frame. It stays
+  inside the conversation's own pane, as Slack's picker stays over the
+  messages: centred above its button, and where that would cross the pane's
+  leading (or trailing) edge, clamped to that edge with a 16 pt inset, so it
+  extends to the other side of the button instead
+  (`StickerPickerPlacement`); it never covers the conversation list. A 32 pt tab
   strip: `clock` for Recents, then one 20 pt pack avatar per image pack
   (`image_packs.md`), the active tab with a 2 pt `tabUnderline` bar. The
   pack header (below). A grid of four columns of 76 pt cells with 68 pt
@@ -6449,7 +6454,12 @@ of the message's More actions menu [C65].
   the text's height past 420 pt rather than shrinking the grid; closing it
   returns. Clicking a sticker sends it as `m.sticker` at once (Matrix
   stickers have no caption). Recents are the last 16 stickers sent from this
-  Mac.
+  Mac; the picker opens on Recents when it holds a sticker offered here, else
+  on the first pack. Under the tab strip, a 28 pt search field ("Search
+  stickers", 13 pt, in [C50]'s field look) filters every pack's stickers
+  whose body or shortcode holds the text; while it holds text the header
+  reads "Search Results" alone and no tab is underlined, and with no match the
+  grid's place reads "No stickers match your search". Searching sends nothing.
 - Sticker sending (`stickers.md`, `image_packs.md` "Sending stickers";
   CR-W14-22): a click, or Return or Space on the selected sticker, sends
   through the headless sticker command (`SendRoomEventCommand.sticker`, the
@@ -6460,6 +6470,11 @@ of the message's More actions menu [C65].
   sticker sent in reply mode carries the reply's relation [C56]. Recents
   lists only stickers whose pack is available in this conversation (a room's
   pack is offered only in that room unless it is used in all conversations).
+  While a room whose packs are offered here is loaded with only part of its
+  state (`ImagePackSet.incompleteRooms`), the picker asks for that room's
+  state (`sync.requestRoomState`), shows the packs it has, and with none
+  shows "Loading packs…" in 13 pt Semibold in the grid's place; the packs
+  appear in the open picker as they land.
   With no pack available, the grid's place shows "No Sticker Packs" in 13 pt
   Semibold and, under it in 12 pt `metaText`, "Packs from this conversation,
   its space, or that you use in all conversations appear here." Gating: the
@@ -6490,7 +6505,9 @@ of the message's More actions menu [C65].
   footer button, then back to the strip; arrows move inside the strip and
   the grid; Escape closes it and returns focus to the field. Each sticker is
   a button labelled with its body, else its shortcode; each tab with its
-  pack's name, the clock tab "Recents".
+  pack's name, the clock tab "Recents". A sticker refuses the click that only
+  brings Fabric forward (`StickerCell`), since a sticker is seen by others;
+  a tab and the encryption line take it.
 - Pack tab menu (`image_packs.md` "User image packs" and "Abusive content";
   CR-W14-22): secondary-clicking a pack's tab, Full Keyboard Access's Show
   Contextual Menu on it, or its VoiceOver action "Show Menu" opens an
@@ -6524,7 +6541,9 @@ of the message's More actions menu [C65].
   CR-W14-22): in a conversation with `m.room.encryption`, the picker's
   footer ends with a `hairline` and one 12 pt `metaText` line with
   `shield.slash` (encryption uses shields, never the padlock): "Stickers
-  aren't encrypted, so your server can see them." The line is a borderless
+  aren't encrypted, so your server can see them.", 28 pt for one line of
+  words; where the words do not fit (a longer translation) they wrap and the
+  picker grows by them, never cut. The line is a borderless
   inline `NSButton`, the last stop of the picker's key-view loop, and works
   as a disclosure inside the same popover: clicking it, or Space or Return
   while it has focus, shows under it, in the same type, "Sticker and custom
@@ -6552,7 +6571,11 @@ of the message's More actions menu [C65].
   height="32">`. The editor of [C61] is the same `ComposerTextView`, so
   editing a message that holds emotes keeps them; `ComposerDocumentWriter`
   stops writing an emote as its alt text and `ComposerSerializer`'s comment
-  says so. No gating: this keeps what the message already holds.
+  says so. The emote is drawn in the line's square, the image fitted inside it
+  with its ratio kept (a picture that loads later then needs a redraw, never a
+  new layout). The plain `body` sent with it reads `:shortcode:` in the
+  emote's place, which a client without packs shows as typed. No gating: this
+  keeps what the message already holds.
 - Location (Add menu; `m.location`; CR-W14-22; the lead's ruling of
   2026-11-13: sharing where a person is shows what will be sent and waits
   for them). Shown only where the account is offered locations and the
@@ -6637,7 +6660,11 @@ of the message's More actions menu [C65].
     those starting with the text, then those holding it; choosing one
     inserts the emoji itself, as text. Emote rules (`image_packs.md` "Emote
     picker suggestions"; CR-W14-22): `ImagePackSuggestions.matching` lists
-    the images with emoticon usage in the packs available here. Two packs
+    the images with emoticon usage in the packs available here. Order: a
+    pack image whose shortcode equals the typed text, then an emoji whose
+    short name equals it, then the other pack images, then the other emoji
+    (Slack lists custom and standard emoji in one list by how well they
+    match). Two packs
     sharing a shortcode give two rows, told apart by the pack name (and the
     `shortcode/pack` text the suggestion carries), in the spec's source
     order: packs used in all conversations, then this conversation's, then
@@ -6649,10 +6676,12 @@ of the message's More actions menu [C65].
     its own: a fully typed `:cat_wave:` stays text and is sent as text; only
     choosing a row (or a pack image in the picker [C50]) inserts the emote
     attachment [C57]. In an encrypted conversation, while the panel lists
-    pack images, it ends with a `hairline` and one static 28 pt line with
+    pack images, it ends with a `hairline` and a static line with
     `shield.slash` (11 pt) and "Custom emoji aren't encrypted, so your server
-    can see them." in 11.5 pt secondary; it is not a button, and VoiceOver
-    reads it after the last row. Gating: images with emoticon usage available
+    can see them." in 11.5 pt secondary, 28 pt for one line of words; at the
+    panel's width the words wrap to further lines and the panel grows by them,
+    since a line telling the person something is not encrypted is never cut;
+    it is not a button, and VoiceOver reads it after the last row. Gating: images with emoticon usage available
     to this conversation; the v1.19 tag is not a gate [C57].
   - `/`: the command as the title ("/invite"), its argument and description
     as the detail once the list carries them, in 3.11.9's order. `/invite`, `/kick`, `/ban` and `/topic` are listed only

@@ -42,6 +42,10 @@ enum ComposerLineReader {
                 for _ in 0..<run.range.length {
                     builder.append(pill: pill)
                 }
+            case .emote(let emote):
+                for _ in 0..<run.range.length {
+                    builder.append(emote: emote)
+                }
             case .none: builder.append(run.text, format: run.format)
             case .other: break
             }
@@ -82,6 +86,13 @@ private struct InlineRunBuilder {
         flush()
         finished.append(pill.inline)
         plainText += pill.displayText
+    }
+
+    /// Adds a custom emote; the line's visible text holds its alt text, as a received emote's does.
+    mutating func append(emote: EmoteValue) {
+        flush()
+        finished.append(emote.inline)
+        plainText += emote.alt
     }
 
     /// The line's inlines.

@@ -51,6 +51,13 @@ package final class ComposerTextView: NSTextView {
     /// Hears every change of the storage, an input method's marked text included (the placeholder hides under it),
     /// which the controller only hears of once committed.
     package var contentChanged: @MainActor () -> Void = {}
+    /// Where the custom emotes in the text read their images (the account's media repository); none draws each as a
+    /// quiet square.
+    package var emoteImages: (any InlineImageSource)?
+    /// The image subscriptions of the emotes shown, by image.
+    var emoteTokens: [MxcUri: MediaInterestToken] = [:]
+    /// The image elements VoiceOver reads the emotes of the text by, one per emote kept for the field's life.
+    var emoteElements: [EmoteValue: NSAccessibilityElement] = [:]
 
     /// A composer drawing with `typography`, on a TextKit 2 stack of its own.
     package init(typography: ComposerTypography) {
