@@ -102,10 +102,10 @@ struct AnalyzerPropertyTests {
     /// break opportunity (word joiners between letters), Thai with no spaces, camelCase, joined parts, Korean, Chinese.
     /// For every shape: the work stays within a bound linear in the analysed length (counted in the analyser's own
     /// steps, never by a clock); the system's word splitter, whose own cost grows faster than its input on a long
-    /// unbroken stretch, is handed each analysed character once, in calls of at most `TextSegments.splitterStretch`
-    /// characters; the tokens stay within `AnalysisLimits`, and the analyser says it cut the text. Fails on any step
-    /// that grows faster than the text, on a splitter call past its stretch or a character handed over twice, or on a
-    /// token or token count past its limit.
+    /// unbroken stretch, is handed each analysed scalar once, in calls of at most `TextSegments.splitterStretch`
+    /// scalars (so at least one call per 4,096 bytes); the tokens stay within `AnalysisLimits`, and the analyser says
+    /// it cut the text. Fails on any step that grows faster than the text, on a splitter call past its stretch or a
+    /// scalar handed over twice, or on a token or token count past its limit.
     @Test func hostileTextStaysWithinLinearWorkAndTheLimits() {
         // Arrange
         let size = 1 << 20
@@ -136,7 +136,7 @@ struct AnalyzerPropertyTests {
         for (name, analysedBytes, work, document) in results {
             #expect(work.steps <= 4 * analysedBytes + 1_000, "\(name): \(work.steps) steps for \(analysedBytes) bytes")
             #expect(work.longestSplitterStretch <= TextSegments.splitterStretch, "\(name): \(work.longestSplitterStretch)")
-            #expect(work.splitterCharacters <= analysedBytes, "\(name): \(work.splitterCharacters) characters handed over")
+            #expect(work.splitterScalars <= analysedBytes, "\(name): \(work.splitterScalars) scalars handed over")
             #expect(work.splitterCalls >= analysedBytes / (4 * TextSegments.splitterStretch), "\(name): \(work.splitterCalls) calls")
             #expect(document.tokens.count <= AnalysisLimits.tokens, "\(name)")
             #expect(document.tokens.allSatisfy { $0.text.utf8.count <= AnalysisLimits.tokenBytes }, "\(name)")

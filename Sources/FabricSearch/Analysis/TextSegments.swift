@@ -103,38 +103,42 @@ struct TextSegments {
         case hanOrKana(Range<String.Index>)
     }
 
-    /// The most characters the system's word splitter is given at once. Its cost grows faster than its input on a long
-    /// stretch with no break (a 256 KB hostile text held a test process for four minutes, 2026-11-17), so the text is
-    /// handed to it in stretches of at most this many characters, each ending after its last white space when it has
-    /// one; a word longer than a stretch is cut where the stretch ends.
+    /// The most Unicode scalars the system's word splitter is given at once. Its cost grows faster than its input on a
+    /// long stretch with no break (a 256 KB hostile text held a test process for four minutes, 2026-11-17), so the text
+    /// is handed to it in stretches of at most this many scalars (scalars, not characters: one character can hold
+    /// thousands of combining marks), each ending after its last white space when it has one; a word longer than a
+    /// stretch is cut where the stretch ends.
     static let splitterStretch = 1_024
 
     /// The system's words, each split into runs of Chinese and Japanese characters and runs of anything else; pieces
     /// that fold to nothing (a lone presentation selector, a control character) are left out. The splitter sees the
-    /// text in stretches of at most `splitterStretch` characters; a Chinese or Japanese run cut between two stretches
-    /// is joined again.
+    /// text in stretches of at most `splitterStretch` scalars; a Chinese or Japanese run cut between two stretches is
+    /// joined again.
     private static func pieces(of text: String, work: inout AnalysisWork) -> [Piece] {
         var pieces: [Piece] = []
         let tokenizer = NLTokenizer(unit: .word)
-        var start = text.startIndex
-        while start < text.endIndex {
+        let scalars = text.unicodeScalars
+        var start = scalars.startIndex
+        while start < scalars.endIndex {
             var end = start
             var count = 0
             var afterLastSpace: String.Index?
-            while end < text.endIndex, count < splitterStretch {
-                let isSpace = text[end].isWhitespace
-                end = text.index(after: end)
+            var countAtLastSpace = 0
+            while end < scalars.endIndex, count < splitterStretch {
+                let isSpace = scalars[end].properties.isWhitespace
+                end = scalars.index(after: end)
                 count += 1
                 work.count(1)
                 if isSpace {
                     afterLastSpace = end
+                    countAtLastSpace = count
                 }
             }
-            if end < text.endIndex, let afterLastSpace {
+            if end < scalars.endIndex, let afterLastSpace {
                 end = afterLastSpace
-                count = text[start..<end].count
+                count = countAtLastSpace
             }
-            work.countSplitterCall(characters: count)
+            work.countSplitterCall(scalars: count)
             split(start..<end, of: text, with: tokenizer, into: &pieces, work: &work)
             start = end
         }
@@ -146,7 +150,7 @@ struct TextSegments {
         _ stretch: Range<String.Index>, of text: String, with tokenizer: NLTokenizer, into pieces: inout [Piece],
         work: inout AnalysisWork
     ) {
-        let part = String(text[stretch])
+        let part = String(text.unicodeScalars[stretch])
         tokenizer.string = part
         let base = text.utf8.distance(from: text.startIndex, to: stretch.lowerBound)
         var covered = stretch.lowerBound
@@ -240,9 +244,9 @@ struct AnalysisWork {
     private(set) var steps = 0
     /// The calls to the system's word splitter.
     private(set) var splitterCalls = 0
-    /// The characters handed to the system's word splitter, over every call.
-    private(set) var splitterCharacters = 0
-    /// The most characters handed to the system's word splitter in one call.
+    /// The Unicode scalars handed to the system's word splitter, over every call.
+    private(set) var splitterScalars = 0
+    /// The most Unicode scalars handed to the system's word splitter in one call.
     private(set) var longestSplitterStretch = 0
 
     /// Counts `steps` more.
@@ -250,10 +254,10 @@ struct AnalysisWork {
         self.steps += steps
     }
 
-    /// Counts one call to the system's word splitter with `characters` characters.
-    mutating func countSplitterCall(characters: Int) {
+    /// Counts one call to the system's word splitter with `scalars` Unicode scalars.
+    mutating func countSplitterCall(scalars: Int) {
         splitterCalls += 1
-        splitterCharacters += characters
-        longestSplitterStretch = max(longestSplitterStretch, characters)
+        splitterScalars += scalars
+        longestSplitterStretch = max(longestSplitterStretch, scalars)
     }
 }

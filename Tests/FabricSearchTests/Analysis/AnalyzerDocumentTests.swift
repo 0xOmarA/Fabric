@@ -246,7 +246,7 @@ struct AnalyzerDocumentTests {
         #expect(result == ["0:word:ภาษาไทย", "1:word:ไม่มี", "2:word:ช่องว่าง"])
     }
 
-    /// M1, M20: the system's splitter sees the text in stretches of `TextSegments.splitterStretch` characters; a long
+    /// M1, M20: the system's splitter sees the text in stretches of `TextSegments.splitterStretch` scalars; a long
     /// text with spaces keeps every word whole where a stretch ends, and a Chinese run longer than a stretch stays one
     /// run, its pairs continuing across the cut. Fails if a stretch ends inside a word with white space after it, or a
     /// run loses its pair at the cut.
@@ -260,7 +260,7 @@ struct AnalyzerDocumentTests {
         let runTokens = analyzer.document(run)
 
         // Assert
-        #expect(words.count > TextSegments.splitterStretch)
+        #expect(words.unicodeScalars.count > TextSegments.splitterStretch)
         #expect(wordTokens.count == 600)
         #expect(wordTokens.allSatisfy { $0.mark == .word && $0.text == "word" })
         #expect(runTokens.filter { $0.mark == .cjkPair }.count == 1_499)
