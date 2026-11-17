@@ -24,10 +24,14 @@ internal import Synchronization
 /// ```
 package final class HarnessSessions: Sendable {
     /// The sessions of this process's harness clients.
-    package static let shared: HarnessSessions = {
+    package static let shared = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16, now: processTime())
+
+    /// The time since the first reading, on the real clock: the server whose idle close the lifetime keeps under runs
+    /// on it.
+    private static func processTime() -> @Sendable () -> Duration {
         let origin = ContinuousClock.now
-        return HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { origin.duration(to: .now) }
-    }()
+        return { origin.duration(to: .now) }
+    }
 
     /// How long a session takes new requests.
     package let lifetime: Duration
