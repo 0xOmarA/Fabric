@@ -88,7 +88,7 @@ struct SendStatesRenders {
                 window.openThread(root, in: timelineKey)
             }
             try await scene.settle("the thread card's root and replies") {
-                window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } && window.threadCard.timeline.displayed.count >= 5
+                window.threadCard.timeline.displayed.contains(row: .item(.event(root))) && window.threadCard.timeline.displayed.count >= 5
             }
             _ = try await sends.sendAndPlace("Spacing is in, thread version", thread: .thread(root: root), shownIn: window.threadCard.timeline)
             try await sends.sendRefused("Attaching the before and after", thread: .thread(root: root), shownIn: window.threadCard.timeline)
@@ -226,7 +226,7 @@ struct SendStatesRenders {
 
     /// The newest message of another person before `event` in `timeline`.
     static func otherMessage(before event: EventId, in timeline: TimelineViewController) -> EventId? {
-        guard let index = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+        guard let index = timeline.displayed.firstIndex(ofRow: .item(.event(event))) else {
             return nil
         }
         for item in timeline.displayed[..<index].reversed() {

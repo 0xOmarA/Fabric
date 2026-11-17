@@ -20,7 +20,7 @@ extension TimelineViewController {
     /// row is shown.
     @discardableResult
     package func showInlineEditor(_ editor: InlineEditorView, for event: EventId) -> Bool {
-        guard let index = displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+        guard let index = displayed.firstIndex(ofRow: .item(.event(event))) else {
             return false
         }
         let pinned = isPinnedToLiveEdge

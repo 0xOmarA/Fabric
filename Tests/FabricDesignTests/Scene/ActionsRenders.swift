@@ -50,7 +50,7 @@ struct ActionsRenders {
             }
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
-                try await scene.settle("the conversation's rows") { window.timeline.displayed.contains { $0.id == .item(.event(reacted)) } }
+                try await scene.settle("the conversation's rows") { window.timeline.displayed.contains(row: .item(.event(reacted))) }
                 await scene.operate("scene.hover") {
                     Self.row(of: reacted, in: window.timeline)?.setHovering(true)
                 }
@@ -66,7 +66,7 @@ struct ActionsRenders {
                 window.openThread(root, in: timelineKey)
             }
             try await scene.settle("the thread card's root and replies") {
-                window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } && window.threadCard.timeline.displayed.count >= 5
+                window.threadCard.timeline.displayed.contains(row: .item(.event(root))) && window.threadCard.timeline.displayed.count >= 5
             }
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
@@ -160,7 +160,7 @@ struct ActionsRenders {
 
     /// The row view of `event` in `timeline`, when its row is on screen.
     static func row(of event: EventId, in timeline: TimelineViewController) -> TimelineRowView? {
-        guard let index = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+        guard let index = timeline.displayed.firstIndex(ofRow: .item(.event(event))) else {
             return nil
         }
         timeline.table.scrollRowToVisible(index)

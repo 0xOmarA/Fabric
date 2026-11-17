@@ -59,7 +59,7 @@ struct AssembledWindowRenders {
             let timelineKey = try #require(window.timeline.model?.key)
             await scene.operate("scene.openThread") { window.openThread(root, in: timelineKey) }
             try await scene.settle("the thread card's root and replies, each message with its text") {
-                window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } && window.threadCard.timeline.displayed.count >= 5
+                window.threadCard.timeline.displayed.contains(row: .item(.event(root))) && window.threadCard.timeline.displayed.count >= 5
                     && Self.messagesShowTheirText(in: window.threadCard.timeline)
             }
             renders += try await Self.renderBoth("design-review-thread", room: .designReview, in: scene, window: window, into: folder)

@@ -17,16 +17,21 @@ package struct KeyMetadata: Sendable, Equatable {
     /// The users a membership event of this response's joined rooms' timelines is about (its state key): a server may name
     /// such a user in `device_lists.changed` for the event alone, a display name change included (EI 1.14).
     package let membershipEventUsers: Set<UserId>
+    /// Whether the response carried a `device_lists` section that could not be read (the wrong shape): its changes
+    /// are lost, so `deviceLists` is `unknown` and every tracked list must be read again (audit once-and-order-2,
+    /// G1-3). An absent section is not unreadable: it says nothing changed.
+    package let deviceListsUnreadable: Bool
 
     /// Metadata from the sections a response carried.
     package init(
         deviceLists: Knowledge<DeviceListChanges>, oneTimeKeyCounts: Knowledge<OneTimeKeyCounts>,
-        unusedFallbackKeyTypes: Knowledge<[String]>, membershipEventUsers: Set<UserId> = []
+        unusedFallbackKeyTypes: Knowledge<[String]>, membershipEventUsers: Set<UserId> = [], deviceListsUnreadable: Bool = false
     ) {
         self.deviceLists = deviceLists
         self.oneTimeKeyCounts = oneTimeKeyCounts
         self.unusedFallbackKeyTypes = unusedFallbackKeyTypes
         self.membershipEventUsers = membershipEventUsers
+        self.deviceListsUnreadable = deviceListsUnreadable
     }
 
     /// The users the membership events of `timeline` are about.
