@@ -98,6 +98,21 @@ package final class ActivationQueue: ActivationHandler {
         }
     }
 
+    /// A text a person asked Fabric to open as a link (the Service "Open in Fabric", text dropped on the Dock icon or on
+    /// the window): a `matrix:` URI or a matrix.to link goes to `open(urls:)` and opens as one opened from another app
+    /// does; anything else, an `x-fabric-open:` URL or a sign-in callback included, is refused as an unreadable link and
+    /// said on the window, since the person asked and nothing else would answer. A text longer than any link is refused
+    /// before any of it is read.
+    package func open(linkText text: String) async {
+        guard !PastedLink.isTooLong(text), Self.namesMatrixLink(text) else {
+            Log.launch.error("a text handed to Fabric as a link is not one")
+            statistics.refusedURLs += 1
+            await open(QueuedActivation.refused(.unreadable))
+            return
+        }
+        await open(urls: [text])
+    }
+
     /// The prefix of a `matrix:` URI.
     private static let matrixScheme = "matrix:"
 

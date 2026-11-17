@@ -420,6 +420,7 @@ package final class MainWindowController: NSWindowController {
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
+        installLinkDrop(on: window)
         window.toolbar = toolbar.toolbar
         window.toolbarContent = toolbar.band
         toolbar.window = window
