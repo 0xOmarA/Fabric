@@ -1,0 +1,16 @@
+# The launch arguments every launch of a test copy (a bundle `scripts/bundle.sh --suite` assembled) passes, one per line,
+# read by every launcher of a copy: the acceptance runner (scripts/acceptance/kit.py `suite_launch_arguments`), the
+# system suite's AppBundleRig and the XCUI tests (`SuiteLaunchArguments`). AppKit reads `-Key value` pairs among a
+# process's launch arguments as its own defaults, before anything else the process does.
+#
+# AutoFill off (2026-11-17, row K11: the system's password list "Auto-Complete 2 Results | 1Password… | Passwords…" stood
+# beside a copy's password field on the owner's screen). The copy also sets these defaults itself as it starts
+# (`SuiteAutoFillChoice.off`), but a value set from inside the process may not reach every AppKit reader, and a launch
+# argument does: both say the same. Proven 2026-11-17: row K11's password sheet, launched with these, showed no AutoFill
+# list. Unproven: whether the in-process switch alone does (K11's FABRIC_K11_LAUNCH_ARGUMENTS=off mode, not run).
+-NSAutoFillHeuristicsEnabled
+NO
+-NSAutoFillPanelEnabled
+NO
+-NSAutoFillSystemInsertMenuEnabled
+NO

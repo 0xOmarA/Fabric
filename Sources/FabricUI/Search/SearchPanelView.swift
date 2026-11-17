@@ -921,6 +921,9 @@ package final class SearchPanelRowView: NSView {
         case .conversation(let conversation, let query):
             conversationLead(conversation)
             text = SearchMarking.marked(conversation.name, marks: [query], attributes: [.font: regular], bold: regular)
+        case .address(.openLink(let link)):
+            glyph.image = FabricSymbol.image(SymbolUse(.link, 14, .semibold))
+            text = plain(SearchWords.goTo(link))
         case .address(.openRoom(let alias)):
             glyph.image = FabricSymbol.image(SymbolUse(.number, 14, .semibold))
             text = plain(L10n.searchOpenAddress(address: alias.rawValue))
@@ -1302,6 +1305,7 @@ package enum SearchPanelWords {
         switch row {
         case .recentSearch(let query): query
         case .recentConversation(let conversation), .conversation(let conversation, _): SearchWords.conversationName(conversation.name, mark: conversation.mark)
+        case .address(.openLink(let link)): SearchWords.goTo(link)
         case .address(.openRoom(let alias)): L10n.searchOpenAddress(address: alias.rawValue)
         case .address(.message(let user)): L10n.searchMessagePerson(user: user.rawValue)
         case .query(let query): L10n.searchForQuery(query: UserText(query))

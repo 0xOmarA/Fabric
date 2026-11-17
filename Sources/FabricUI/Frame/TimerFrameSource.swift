@@ -52,6 +52,7 @@ package final class TimerFrameSource: FrameSource {
         let period = period
         let tick: @MainActor () async -> Void = { [weak self] in
             while !Task.isCancelled {
+                let due = clock.now.advanced(by: period)
                 do throws(CancellationError) {
                     try await clock.sleep(for: period)
                 } catch {
@@ -60,10 +61,25 @@ package final class TimerFrameSource: FrameSource {
                 guard !Task.isCancelled, let self else {
                     return
                 }
+                Self.noteLateness(due.duration(to: clock.now))
                 self.handler?()
             }
         }
         ticking = activity.root("ui.frames.timer", operation: tick)
+    }
+
+    /// How late a refresh may run before it is logged.
+    package static let lateLimit = Duration.milliseconds(250)
+
+    /// Logs a refresh that ran `late` after it was due, past `lateLimit`: the main thread was busy that long (a
+    /// window that stood still). A long read by an assistive client is many short requests the main thread answers
+    /// between refreshes, so it leaves no such line; the real-window rows read these lines to tell the two apart (B29).
+    private static func noteLateness(_ late: Duration) {
+        guard late > lateLimit else {
+            return
+        }
+        let milliseconds = Int(late.components.seconds * 1_000 + late.components.attoseconds / 1_000_000_000_000_000)
+        Log.ui.notice("a timer frame ran \(milliseconds, privacy: .public) ms late: the main thread was busy")
     }
 
     /// Stops ticking; a refresh in progress finishes, and none follows.

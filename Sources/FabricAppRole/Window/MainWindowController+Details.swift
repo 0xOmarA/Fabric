@@ -448,7 +448,7 @@ extension MainWindowController {
         let key = session.surface.key
         return DetailsSwitches(
             readReceipts: parts.conversations.value(.readReceipts, of: room, account: key) ?? facts.accountSendsReceipts,
-            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true)
+            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true, activityOffered: parts.activityLinesOffered)
     }
 
     /// What the Members tab reads besides the members, from `facts`.
@@ -556,6 +556,7 @@ extension MainWindowController {
         let rulesBefore = details.facts?.capabilities
         let earlierBefore = details.facts?.earlier
         details.facts = facts
+        activityLinesChanged(facts, of: room)
         if facts.earlier != nil, facts.earlier != earlierBefore, details.sheet != nil {
             readEarlierOffer(of: room, in: session)
         }
@@ -780,7 +781,9 @@ extension MainWindowController {
                     directness: directness, accountSendsReceipts: try LedgerPreferences.read(in: snapshot).receipts == .publicReceipt,
                     keySharing: DetailsKeySharingState(try SharingPolicyStore.settings(of: room, in: snapshot)),
                     ignored: Set(try IgnoredUsersReading.list(in: snapshot)),
-                    earlier: try RoomUpgradeLinks.read(room, account: user, in: snapshot).predecessor?.room)
+                    earlier: try RoomUpgradeLinks.read(room, account: user, in: snapshot).predecessor?.room,
+                    activity: ConversationChoicesShown(
+                        settings: try ActivityLineChoices.settings(in: snapshot), conversation: try ActivityLineChoices.conversation(room, in: snapshot)))
             }.value
         } catch {
             Log.ui.error("a conversation's details could not be read: \(cases: error)")
@@ -864,6 +867,8 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
     /// The conversation this one replaced (its `m.room.create` names it as `predecessor`), when it continues an earlier
     /// one: the About tab says so and offers Go to Earlier Conversation.
     package let earlier: RoomId?
+    /// Which activity lines the conversation shows: Settings' choices and the conversation's overrides (DESIGN 3.8.8.5).
+    package let activity: ConversationChoicesShown
 
     /// Facts as read.
     package init(
@@ -871,9 +876,10 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
         isSpace: Bool, membership: DetailsMembership,
         joinedCount: Int, favourite: Bool = false, notifications: RoomNotificationState? = nil, avatar: MxcUri? = nil, peer: DetailsPeer? = nil,
         name: RoomDisplayName? = nil, directness: Directness? = nil, accountSendsReceipts: Bool = true, keySharing: DetailsKeySharingState = .standard,
-        ignored: Set<UserId> = [], earlier: RoomId? = nil
+        ignored: Set<UserId> = [], earlier: RoomId? = nil, activity: ConversationChoicesShown = .standard
     ) {
         self.earlier = earlier
+        self.activity = activity
         self.topic = topic
         self.topicEmphasis = topicEmphasis
         self.alias = alias
@@ -956,11 +962,14 @@ nonisolated package struct DetailsSwitches: Sendable, Equatable {
     package let readReceipts: Bool
     /// Show Joins and Leaves.
     package let joinsAndLeaves: Bool
+    /// Whether the window offers the Activity row (`InterfaceParts.activityLinesOffered`).
+    package let activityOffered: Bool
 
     /// Switches of these values.
-    package init(readReceipts: Bool, joinsAndLeaves: Bool) {
+    package init(readReceipts: Bool, joinsAndLeaves: Bool, activityOffered: Bool = false) {
         self.readReceipts = readReceipts
         self.joinsAndLeaves = joinsAndLeaves
+        self.activityOffered = activityOffered
     }
 }
 
@@ -1289,8 +1298,12 @@ package enum DetailsPlan {
         if joined, account.availability(of: .receiptsAndTyping) == .offered {
             preferences.append(.toggle(title: L10n.detailsSendReadReceipts(), isOn: switches.readReceipts, toggle: .readReceipts))
         }
-        preferences.append(.toggle(title: L10n.detailsShowJoinsAndLeaves(), isOn: switches.joinsAndLeaves, toggle: .showJoinsAndLeaves))
-        cards.append(DetailsCard(rows: preferences))
+        if let activity = activityRow(facts, account: account, offered: switches.activityOffered) {
+            preferences.append(activity)
+        }
+        if !preferences.isEmpty {
+            cards.append(DetailsCard(rows: preferences))
+        }
         if reportsRooms(account) {
             cards.append(DetailsCard(rows: [.action(title: L10n.detailsReportConversation(), symbol: nil, isDestructive: false, command: .reportConversation)]))
         }
@@ -1357,6 +1370,16 @@ package enum DetailsPlan {
         return rows
     }
 
+    /// The Activity row (DESIGN 3.8.8.5): in a conversation with a message list, joined or held, for an account whose
+    /// data can keep the choices (never a guest's), in a window that offers the choices (`offered`); its value says
+    /// whether the conversation follows Settings.
+    static func activityRow(_ facts: DetailsRoomFacts, account: AccountCapabilities, offered: Bool) -> DetailsRow? {
+        guard offered, !facts.isSpace, facts.membership != .other, account.availability(of: .chooseActivityLines) == .offered else {
+            return nil
+        }
+        return .disclosure(DetailsDisclosureRow(title: L10n.detailsActivity(), value: facts.activity.rowValue, command: .activityLines))
+    }
+
     /// The Encryption row (3.13.15): a static "Not encrypted" row, or the "Encrypted" disclosure with the shared-history
     /// subtitle; nothing while the encryption is not settled.
     static func encryptionRow(_ encryption: DetailsEncryption) -> DetailsRow? {
@@ -1406,6 +1429,9 @@ package enum DetailsPlan {
         }
         if joined, account.availability(of: .receiptsAndTyping) == .offered {
             conversationRows.append(.toggle(title: L10n.detailsSendReadReceipts(), isOn: switches.readReceipts, toggle: .readReceipts))
+        }
+        if let activity = activityRow(facts, account: account, offered: switches.activityOffered) {
+            conversationRows.append(activity)
         }
         if let encryption = encryptionRow(facts.encryption) {
             conversationRows.append(encryption)

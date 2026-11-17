@@ -167,8 +167,9 @@ struct DetailsPlanTests {
         #expect(Self.titles(cards).suffix(2) == [L10n.detailsKeysEveryoneEffect(), L10n.detailsKeysWidening()])
     }
 
-    /// The switches show what the conversation holds: Send Read Receipts and Show Joins and Leaves off in the sheet when
-    /// the switches say so, and Send Read Receipts off in the profile panel.
+    /// The switches show what the conversation holds: Send Read Receipts off in the sheet and in the profile panel when the
+    /// switches say so; Show Joins and Leaves is no row of the details any more (the Activity row took its place, DESIGN
+    /// 3.8.8.5).
     @Test func switchRowsShowTheConversationsValues() throws {
         // Arrange
         let facts = try Self.facts(power: 0)
@@ -184,7 +185,7 @@ struct DetailsPlanTests {
         }
 
         // Assert
-        #expect(values(sheet.about) == [false, false])
+        #expect(values(sheet.about) == [false])
         #expect(values(panel.cards) == [false])
     }
 

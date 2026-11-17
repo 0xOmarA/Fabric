@@ -112,6 +112,37 @@ nonisolated package final class ConversationPreferences: Sendable {
         persist(kept)
     }
 
+    /// The rooms of `account` whose `setting` was turned off on this Mac.
+    package func rooms(turnedOff setting: ConversationSwitch, account: AccountKey) -> [RoomId] {
+        let prefix = "\(setting.rawValue)|\(account.rawValue)|"
+        return values.withLock { values in
+            values.compactMap { key, value in
+                guard !value, key.hasPrefix(prefix) else {
+                    return nil
+                }
+                return try? RoomId(String(key.dropFirst(prefix.count)))
+            }
+        }
+        .sorted { $0.rawValue < $1.rawValue }
+    }
+
+    /// Whether `account`'s Show Joins and Leaves switches were carried into its activity line choices
+    /// (`ActivityLinesCarryOver`, DESIGN 3.8.8.6), which happens once per account.
+    package func carriedActivityLines(of account: AccountKey) -> Bool {
+        values.withLock { $0[Self.carriedKey(account)] } == true
+    }
+
+    /// Records that `account`'s switches were carried; the record goes with the account's switches when it signs out.
+    package func markActivityLinesCarried(of account: AccountKey) {
+        change { $0[Self.carriedKey(account)] = true }
+    }
+
+    /// The key of the carry-over's record: the switches' key shape with no room, so `keep(stages:)` drops it with the
+    /// account.
+    private static func carriedKey(_ account: AccountKey) -> String {
+        "activityLinesCarried|\(account.rawValue)|"
+    }
+
     /// Drops every switch of `room` of `account`: the conversation was forgotten, so nothing of it stays on this Mac.
     package func forget(_ room: RoomId, account: AccountKey) {
         let gone = Set(ConversationSwitch.allCases.map { Self.key($0, room: room, account: account) })

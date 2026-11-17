@@ -490,6 +490,8 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case keySharing(DetailsKeySharing?)
     /// A conversation row of Shared Conversations: open the conversation.
     case openConversation(RoomId)
+    /// The Activity row: open the conversation's Activity sheet (DESIGN 3.8.8.5).
+    case activityLines
     /// A conversation row of Add Conversations…: place the conversation in the space.
     case addConversation(RoomId)
     /// Show More at the end of a list the server pages.
