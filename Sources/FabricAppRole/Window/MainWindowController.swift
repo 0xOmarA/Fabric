@@ -265,6 +265,11 @@ package final class MainWindowController: NSWindowController {
     /// Told when the window is about to show an account's session: the composition no longer waits for the accounts to
     /// read. Opening a session, or refusing one, changes nothing.
     package var accountShown: (AccountKey) -> Void = { _ in }
+    /// Opens the text of a link to a message, a conversation or a person that came in through the window (File › Open
+    /// Link…, the search field's "Go to message"): the composition hands it to the activation queue's `open(urls:)`,
+    /// the call `application(_:open:)` makes for a `matrix:` URI from another app, so it lands the same way. Nothing by
+    /// default (tests that do not open links).
+    package var openLink: (String) async -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
@@ -598,6 +603,7 @@ package final class MainWindowController: NSWindowController {
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)
         }
+        pane.conversations = parts.conversations
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }

@@ -459,8 +459,8 @@ def k11(t: Row) -> None:
         # First of all, the gate's stop: no AutoFill list beside the copy (a tree read that meets one stops the row at
         # once, `kit.AutofillUp`; this says so when none is there).
         listed = autofill_texts(app.tree())
-        t.check(not listed, f"the copy's window tree holds no text starting “Auto-Complete”, “1Password” or "
-                            f"“Passwords…” ({listed or 'none'})")
+        t.check(not listed, kit.AUTOFILL_CLEAR if not listed else f"the system's AutoFill list is up in the copy's "
+                                                                     f"window tree: {listed}")
         # Judged by what the window shows, never by request counts: the upload stays refused while the button is
         # judged, so neither the click nor the app's own retry can make the identity underneath the check.
         t.check(master_key(alice) is None, f"the account has no cross-signing identity on the server (its upload is "
@@ -600,7 +600,14 @@ def displayname(reader: matrix.User, user: matrix.User) -> Optional[str]:
 
 
 def status_msg(reader: matrix.User, user: matrix.User) -> Optional[str]:
-    return reader.call("GET", f"/_matrix/client/v3/presence/{matrix.quote(user.user_id)}/status").get("status_msg")
+    """`user`'s status text as `reader` gets it from the server; none when the server holds no presence for them (it
+    answers 404 until a status or a presence was ever set, which is the state a field left unsaved must leave)."""
+    try:
+        return reader.call("GET", f"/_matrix/client/v3/presence/{matrix.quote(user.user_id)}/status").get("status_msg")
+    except matrix.MatrixError as error:
+        if error.status == 404:
+            return None
+        raise
 
 
 def left_unsaved(t: Row, app: App, field: str, other: str, value: str, what: str,

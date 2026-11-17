@@ -44,9 +44,10 @@ REACTION_NAME = "thumbs up"
 # MARK: Reads
 
 
-def transcript_cells(app: kit.App) -> List[Dict[str, Any]]:
-    """The rows of the open conversation's transcript (the table named "Messages"), as an outside client reads them."""
-    tree = app.tree()
+def transcript_rows(tree: List[Dict[str, Any]]) -> List[str]:
+    """The words of each row of the open conversation's transcript (the table named "Messages"), as an outside client
+    reads them: the row's own name, else every text inside it. A day divider or an activity line names itself only
+    through its texts, which on 2026-11-17 left every row reading '' and the row unable to tell one from another."""
     table = next((n for n in tree if n["role"] in ("AXTable", "AXOutline", "AXList") and kit.name_of(n) == "Messages"), None)
     if table is None:
         return []
@@ -54,7 +55,11 @@ def transcript_cells(app: kit.App) -> List[Dict[str, Any]]:
     if not cells:
         return []
     top = min(c["path"].count("/") for c in cells)
-    return [c for c in cells if c["path"].count("/") == top]
+    rows = []
+    for cell in (c for c in cells if c["path"].count("/") == top):
+        inside = [n for n in tree if n["path"].startswith(cell["path"] + "/")]
+        rows.append(kit.name_of(cell) or " | ".join(dict.fromkeys(kit.tree_texts(inside))))
+    return rows
 
 
 def label(node: Dict[str, Any]) -> str:
@@ -102,10 +107,15 @@ def second_fabric_problems(labels: List[str], reactor: str) -> List[str]:
     return problems
 
 
-def nio_problems(timeline: List[Dict[str, Any]], reactor: str, reaction: Optional[str]) -> List[str]:
-    """(c): what bob's nio holds of the reactor's events (each {event_id, sender, type, source})."""
+def nio_problems(timeline: List[Dict[str, Any]], reactor: str, reaction: Optional[str], start: str) -> List[str]:
+    """(c): what bob's nio holds of the reactor's events (each {event_id, sender, type, source}) after the event `start`
+    (bob's message, sent before the reaction): only what the reactor sent from then on is the reaction's doing; her
+    join, earlier, is not (the row's real-window run of 2026-11-17 took it for one)."""
     problems: List[str] = []
-    theirs = [e for e in timeline if e.get("sender") == reactor]
+    ids = [e.get("event_id") for e in timeline]
+    if start not in ids:
+        return [f"bob's nio timeline holds no event {start} (the message the reaction was added to) to count from"]
+    theirs = [e for e in timeline[ids.index(start) + 1:] if e.get("sender") == reactor]
     if reaction is not None and not any(e.get("event_id") == reaction for e in theirs):
         problems.append(f"bob's nio holds no event {reaction} (the reaction) in its timeline")
     for e in theirs:
@@ -121,11 +131,17 @@ def nio_problems(timeline: List[Dict[str, Any]], reactor: str, reaction: Optiona
     return problems
 
 
-def count_problems(before: int, during: int) -> List[str]:
-    """(d)."""
+def count_problems(before: int, during: int, after: int) -> List[str]:
+    """(d): bob's count neither rose when the reaction was added (`during`) nor stands above where it was once the
+    reaction was taken back (`after`)."""
+    problems: List[str] = []
     if during > before:
-        return [f"bob's notification count for the conversation rose from {before} to {during} when the reaction was added"]
-    return []
+        problems.append(f"bob's notification count for the conversation rose from {before} to {during} when the "
+                        f"reaction was added")
+    if after > before:
+        problems.append(f"bob's notification count for the conversation is {after} after the reaction was taken back, "
+                        f"above the {before} it was before")
+    return problems
 
 
 # MARK: The row
@@ -155,7 +171,7 @@ def cells_settled(t: Row, app: kit.App, what: str) -> List[str]:
 
     def same() -> Optional[List[str]]:
         nonlocal previous
-        now = [label(c) for c in transcript_cells(app)]
+        now = transcript_rows(app.tree())
         if now and now == previous:
             return now
         previous = now
@@ -217,7 +233,6 @@ def b34(t: Row) -> None:
         t.note(f"“{pressed}” sent {reaction} ({kinds}); bob's notification count is then {count_during}; alice's "
                f"conversation has {len(during)} row(s)")
         problems += window_problems(before, during, "with the reaction,")
-        problems += count_problems(count_before, count_during)
 
         pill = reaction_pill(app, words)
         if pill is None:
@@ -225,7 +240,10 @@ def b34(t: Row) -> None:
         app.press(f"path={pill['path']};role=AXButton")
         t.wait(f"the server to redact the reaction {reaction}", lambda: b5.redacted(bob, room, reaction), 30)
         after = cells_settled(t, app, "alice's conversation to settle after the reaction was taken back")
-        t.note(f"after the reaction was taken back alice's conversation has {len(after)} row(s) {after}")
+        count_after = notification_count(bob, room)
+        t.note(f"after the reaction was taken back alice's conversation has {len(after)} row(s) {after}; bob's "
+               f"notification count is {count_after}")
+        problems += count_problems(count_before, count_during, count_after)
         problems += window_problems(before, after, "after the reaction was taken back,")
         app.quit()
 
@@ -234,15 +252,18 @@ def b34(t: Row) -> None:
         theirs = [(e.get("event_id"), e.get("type"), bool(((e.get("source") or {}).get("unsigned") or {})
                                                            .get("redacted_because"))) for e in timeline
                   if e.get("sender") == alice.user_id]
-        t.note(f"bob's nio timeline holds of alice's: {theirs}")
-        problems += nio_problems(timeline, alice.user_id, reaction)
+        t.note(f"bob's nio timeline holds of alice's (her join comes before bob's message {bob_event}, which the "
+               f"judgement counts from): {theirs}")
+        problems += nio_problems(timeline, alice.user_id, reaction, bob_event)
 
         t.root, t.keychain_run = carol_home
         second = t.launch(agent=False)
         b12.open_conversation(t, second, name)
         steps.wait_transcript_shows(t, second, name, words, timeout=60)
         shown = cells_settled(t, second, "carol's conversation to settle")
-        t.note(f"carol's Fabric shows {len(shown)} row(s): {shown}")
+        t.note(f"carol's Fabric shows {len(shown)} row(s): {shown} (alice's showed {len(before)}: {before}; a row "
+               f"carol's has besides is named here, and fails below if it is alice's or reads as a deleted or "
+               f"unreadable message)")
         problems += second_fabric_problems(shown, "alice")
         second.quit()
     finally:
