@@ -58,19 +58,62 @@ package struct ReceivedFileMark: Sendable {
 /// the system reads a picture as the picture it is and never as unknown data (the owner's report of 2026-11-16: a click
 /// on a picture showed a blank document with a question mark, the cache file it was handed having no extension).
 package enum OpenedFileName {
-    /// `name` for the bytes at `url`: as it is when ImageIO recognises no picture there, or when the name's extension
-    /// already names the picture's type (or one it conforms to); otherwise `name` and the type's extension.
+    /// `name` for the bytes at `url`: the type of the bytes decides (a picture ImageIO recognises, or a PDF by its
+    /// signature); a name with no extension, or one that names no particular type (".dat", an unknown one), takes the
+    /// bytes' extension; a name whose extension names another particular type keeps it and takes the bytes' after it; a
+    /// name whose extension already fits the bytes, and the name of bytes recognised as neither, stay as they are.
     package static func name(_ name: SafeFileName, contentsOf url: URL) -> SafeFileName {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let identifier = CGImageSourceGetType(source) as String?,
-            let sniffed = UTType(identifier), let sniffedExtension = sniffed.preferredFilenameExtension
+        guard let sniffed = sniffedType(at: url) else {
+            return name
+        }
+        return typed(name, as: sniffed)
+    }
+
+    /// The name Save offers for a file named `name` whose message declares `declared`, before any byte is fetched: the
+    /// same rule with the declared type, never an extension macOS would run, install or mount, and `name` as it is
+    /// without a declared type.
+    package static func suggested(_ name: SafeFileName, declared: DeclaredMimeType) -> SafeFileName {
+        guard case .hint(let mimeType) = declared, let type = UTType(mimeType: mimeType.rawValue), !type.isDynamic,
+            let pathExtension = type.preferredFilenameExtension, !ReceivedFileWarning.runnableExtensions.contains(pathExtension.lowercased()),
+            ReceivedFileWarning.of(name: SafeFileName(untrusted: "file." + pathExtension, sniffedExtension: .known(pathExtension)), declared: .absent) == nil
         else {
             return name
         }
-        let current = (name.value as NSString).pathExtension
-        if !current.isEmpty, let named = UTType(filenameExtension: current), named.conforms(to: sniffed) {
+        return typed(name, as: type)
+    }
+
+    /// `name` with the extension of `type` by the rule of `name(_:contentsOf:)`.
+    static func typed(_ name: SafeFileName, as type: UTType) -> SafeFileName {
+        guard let typeExtension = type.preferredFilenameExtension else {
             return name
         }
-        return SafeFileName(untrusted: name.value + "." + sniffedExtension, sniffedExtension: .known(sniffedExtension))
+        let current = (name.value as NSString).pathExtension
+        guard !current.isEmpty else {
+            return SafeFileName(untrusted: name.value + "." + typeExtension, sniffedExtension: .known(typeExtension))
+        }
+        guard let named = UTType(filenameExtension: current), !named.isDynamic, named != .data else {
+            let stem = (name.value as NSString).deletingPathExtension
+            return SafeFileName(untrusted: stem + "." + typeExtension, sniffedExtension: .known(typeExtension))
+        }
+        if named.conforms(to: type) {
+            return name
+        }
+        return SafeFileName(untrusted: name.value + "." + typeExtension, sniffedExtension: .known(typeExtension))
+    }
+
+    /// The type the bytes at `url` are: a picture ImageIO recognises, or a PDF by its `%PDF-` signature; nil otherwise.
+    static func sniffedType(at url: URL) -> UTType? {
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil), let identifier = CGImageSourceGetType(source) as String?,
+            let type = UTType(identifier), type.conforms(to: .image)
+        {
+            return type
+        }
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            return nil
+        }
+        defer { try? handle.close() }
+        let head = (try? handle.read(upToCount: 5)) ?? Data()
+        return head == Data("%PDF-".utf8) ? .pdf : nil
     }
 }
 
