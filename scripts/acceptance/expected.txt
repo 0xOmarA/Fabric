@@ -125,6 +125,7 @@ B28 PASS
 B29 PASS pending registration
 B32 NOT-RUN pending registration
 B33 FAILS-FOR-THE-APP
+B37 PASS
 C7 PASS
 C8 PASS pending registration
 C9 FAILS-FOR-THE-APP
