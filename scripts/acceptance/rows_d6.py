@@ -27,7 +27,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import nio_peers
@@ -147,6 +147,21 @@ def warned_cells(app: kit.App) -> List[str]:
     "Hidden: sent from a device bob hasn't verified." and never its text."""
     return [f"{n['role']}: {label(n).strip()}" for n in transcript_nodes(app)
             if n["role"] in ("AXRow", "AXCell") and WARNING.search(label(n))]
+
+
+def newest_row_clear_of_strip(app: kit.App, text: str) -> Tuple[Optional[List[float]], Optional[List[float]]]:
+    """The screen frames of the transcript row that carries `text` and of the composer's sentence about unverified
+    devices (outside the transcript and the room list), in one read; None for either not found. The owner's report of
+    2026-11-16: the newest message must lie wholly above that strip."""
+    tree = app.tree()
+    table = steps.conversation(app, tree).table
+    base = room_list_path(tree)
+    inside = [n for n in tree if table is not None and n["path"].startswith(table + "/")]
+    rows = [n for n in inside if n["role"] in ("AXRow", "AXCell") and text in label(n) and n.get("frame")]
+    strip = [n for n in tree if n.get("frame") and n["role"] == "AXStaticText" and WARNING.search(label(n))
+             and not (table is not None and n["path"].startswith(table + "/"))
+             and not (base and (n["path"] == base or n["path"].startswith(base + "/")))]
+    return (rows[-1]["frame"] if rows else None), (strip[-1]["frame"] if strip else None)
 
 
 def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
@@ -378,6 +393,16 @@ def d6(t: Row) -> None:
         statement = []
     e.expect(bool(statement), "bad case: once the Mac knows bob's unsigned phone (it withheld a key from it), the "
                               f"conversation says it holds a device its owner has not verified: {statement[:2] or 'nothing'}")
+    # The conversation's end under that strip (owner's report 2026-11-16): the newest message, the Mac's own probe,
+    # lies wholly above the strip, its frame and the strip's apart.
+    try:
+        newest, strip = t.wait("the newest message's row and the strip's sentence, both with frames",
+                               lambda: (lambda pair: pair if pair[0] and pair[1] else None)(newest_row_clear_of_strip(app, probe)), 30)
+    except Fail:
+        newest, strip = None, None
+    e.expect(bool(newest and strip) and newest[1] + newest[3] <= strip[1],
+             f"the newest message's row {newest} ends above the strip about unverified devices {strip} "
+             f"(screen frames, x, y, width, height): nothing of it lies behind the strip")
 
     # The message mark: bob's unsigned phone sends.
     bad = f"from bob's unsigned phone {secrets.token_hex(3)}"

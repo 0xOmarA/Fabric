@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricRuntime
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -113,22 +114,25 @@ struct TranscriptFootCompositionTests {
         return #"{"start":"p\#(index)","chunk":[\#(events.joined(separator: ","))]\#(end)}"#
     }
 
-    /// The window over the report's conversation whose gap above is filled by four pages of 81, 50, 50 and 50 events,
-    /// as the owner's opening placed them (16:35:56 to 16:35:57): mostly people joining, which fold into a line or two,
-    /// so each page leaves the gap near what shows and the next is asked for at once; the newest page's joins come just
-    /// before the folded joins the live part starts with.
-    static func launchWithFourPages() async throws -> OpenWindow {
-        let firstLive: Int64 = 1_699_700_000_000
+    /// The four history pages of the owner's opening (16:35:56 to 16:35:57): 81, 50, 50 and 50 events, mostly people
+    /// joining, which fold into a line or two, so each page leaves the gap near what shows and the next is asked for at
+    /// once; the newest page's joins come just before the folded joins the live part starts with, and the last page
+    /// reaches the room's start.
+    static func fourPages() -> [String] {
+        var before: Int64 = 1_699_700_000_000
+        return [81, 50, 50, 50].enumerated().map { index, count in
+            let joins = index == 0 ? 75 : 46
+            defer { before -= Int64(joins) * 60_000 + Int64(count - joins) * 3_600_000 }
+            return Self.page(index, count: count, joins: joins, before: before, next: index < 3 ? "p\(index + 1)" : nil)
+        }
+    }
+
+    /// The window over the report's conversation, shown at its end after another conversation, with its gap above and
+    /// no answer to any `/messages` request yet: the wire holds each one until the test answers it.
+    static func launchWithAGapAbove() async throws -> OpenWindow {
         let open = try await OpenWindow.launch(rooms: 2, messages: 30) { scene, account in
             try await scene.sync(try Self.live(), in: account.key, history: .gapAbove("p0"))
             scene.transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: #"{"next_batch":"s-foot"}"#)
-            var before = firstLive
-            for (index, count) in [81, 50, 50, 50].enumerated() {
-                let joins = index == 0 ? 75 : 46
-                scene.transport.answerOnce(.get, Self.messagesPath, status: 200, body: Self.page(index, count: count, joins: joins, before: before, next: index < 3 ? "p\(index + 1)" : nil))
-                before -= Int64(joins) * 60_000 + Int64(count - joins) * 3_600_000
-            }
-            scene.transport.answer(.get, Self.messagesPath, status: 200, body: #"{"start":"p4","chunk":[]}"#)
         }
         await open.waitUntilOwned()
         try await open.showRoomWithRows(open.rooms[1])
@@ -149,19 +153,26 @@ struct TranscriptFootCompositionTests {
         return found
     }
 
-    /// The owner's opening: the conversation shows at its end while four history pages land above what shows. Every
-    /// row view stays on its row, and the newest message's view ends where the transcript ends, so nothing of it lies
-    /// below the end a scroll can reach.
+    /// The owner's opening: the conversation shows at its end while four history pages land above what shows, one
+    /// after another, each asked for by the list itself as the one before is placed. The order is forced on the wire:
+    /// the test waits for the list's next `/messages` request, answers it with the next page, and waits for that page's
+    /// messages to show before the next. Every row view stays on its row, and the newest message's view ends where the
+    /// transcript ends, so nothing of it lies below the end a scroll can reach.
     @Test func fourHistoryPagesLandingAboveKeepEveryRowInPlace() async throws {
         // Arrange
-        let open = try await Self.launchWithFourPages()
+        let open = try await Self.launchWithAGapAbove()
         let timeline = open.window.timeline
+        let shows = { (page: Int) in timeline.displayed.contains { "\($0.id)".contains("$p\(page)m") } }
 
         // Act
-        let pages = { (0..<4).map { page in timeline.displayed.contains { "\($0.id)".contains("$p\(page)m") } } }
-        await open.scene.settle { timeline.gapRequestsInFlight == 0 && pages().allSatisfy(\.self) }
+        for (index, page) in Self.fourPages().enumerated() {
+            await open.scene.transport.waitForRequests(index + 1, .get, prefix: Self.messagesPath)
+            open.scene.transport.answerOnce(.get, Self.messagesPath, status: 200, body: page)
+            await open.scene.settle { shows(index) }
+        }
         open.window.window?.contentView?.layoutSubtreeIfNeeded()
-        let placed = pages()
+        let placed = (0..<4).map(shows)
+        let asked = open.scene.transport.requests(.get, Self.messagesPath).count
         let misplaced = Self.misplaced(in: timeline)
         let last = timeline.table.numberOfRows - 1
         let newest = timeline.table.rowView(atRow: last, makeIfNecessary: false)?.frame
@@ -171,6 +182,7 @@ struct TranscriptFootCompositionTests {
 
         // Assert
         #expect(placed == [true, true, true, true], "every page was placed: \(placed)")
+        #expect(asked == 4, "the list asked for the four pages, one each: \(asked)")
         #expect(misplaced.isEmpty, "row views off their rows: \(misplaced.prefix(4))")
         #expect(newest?.maxY == tableEnd)
         #expect(viewportEnd == tableEnd)
@@ -273,5 +285,60 @@ struct TranscriptFootCompositionTests {
             #expect(foot.viewportEnd >= foot.tableEnd - 0.5, "\(name): the list rests at its end: \(foot)")
         }
         #expect(stripFoot.boxTop > quietFoot.boxTop, "the strip made the box taller")
+    }
+
+    /// A page of history landing above, far out of sight, gives a row there a new identity and another height (the path
+    /// of the owner's opening, which placed four pages): the
+    /// conversation's live part starts with one person joining on its first day (a room-change row with its actor's
+    /// picture), then three screens and more of messages, the list at its end; the page brings three more people joining
+    /// that day just before, and the four changes fold into one line, a row of its own identity, shorter. Every row
+    /// view on screen stays on its row and the newest message's view ends where the transcript ends, with nothing for
+    /// the table to put back: rows that take new identities with the rows around them are placed right by AppKit; only a
+    /// row replaced under its own identity out of sight is not (`TranscriptRowPlacementTests`).
+    @Test func pageLandingFarAboveFoldsARowAndKeepsEveryRowInPlace() async throws {
+        // Arrange
+        let day: Int64 = 1_699_700_000_000
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3) { scene, account in
+            var join = SceneMessage(
+                room: Self.room, id: "$solo:fabric.test", type: "m.room.member", content: #"{"membership":"join","displayname":"Solo Joiner"}"#,
+                timestamp: day + 600_000)
+            join.sender = try UserId("@solo:fabric.test")
+            join.stateKey = "@solo:fabric.test"
+            let messages = (0..<70).map { index in
+                SceneMessage.text("$live\(index):fabric.test", in: Self.room, body: index.isMultiple(of: 3) ? Self.rootBody : "live message \(index)", at: day + 3_600_000 + Int64(index) * 60_000)
+            }
+            try await scene.sync([join] + messages, in: account.key, history: .gapAbove("p0"))
+            scene.transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: #"{"next_batch":"s-foot"}"#)
+            scene.transport.answer(.get, Self.messagesPath, status: 200, body: Self.page(9, count: 3, joins: 3, before: day + 600_000, next: nil))
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[1])
+        try await open.showRoomWithRows(open.rooms[0])
+        let timeline = open.window.timeline
+        await open.scene.settle { timeline.gapRequestsInFlight == 0 }
+        open.window.window?.contentView?.layoutSubtreeIfNeeded()
+        let solo = TimelineRowID.item(.event(try EventId("$solo:fabric.test")))
+        let soloRow = try #require(timeline.displayed.firstIndex { $0.id == solo })
+        let soloHeight = timeline.table.rect(ofRow: soloRow).height
+        let clip = timeline.scrollView.contentView.bounds
+        let farAbove = timeline.table.rect(ofRow: soloRow).maxY < clip.minY - clip.height
+        let gap = try #require(try await RoomSettingsFollowCompositionTests.mainGaps(of: Self.room, in: open).first)
+
+        // Act
+        _ = await open.session.surface.pagination.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(1)))
+        await open.scene.settle { !timeline.displayed.contains { $0.id == solo } }
+        let folded = timeline.displayed.firstIndex { if case .collapsedRun = $0.content { true } else { false } }
+        let foldedHeight = folded.map { timeline.table.rect(ofRow: $0).height }
+        let misplaced = Self.misplaced(in: timeline)
+        let last = timeline.table.numberOfRows - 1
+        let newest = timeline.table.rowView(atRow: last, makeIfNecessary: false)?.frame
+        let tableEnd = timeline.table.bounds.height
+        await open.close()
+
+        // Assert
+        #expect(farAbove, "the joining row lies more than a screen above what shows")
+        #expect(foldedHeight != nil && foldedHeight != soloHeight, "the page folded the joins into a row of another height: \(soloHeight) to \(String(describing: foldedHeight))")
+        #expect(misplaced.isEmpty, "row views off their rows: \(misplaced.prefix(4))")
+        #expect(newest?.maxY == tableEnd)
     }
 }

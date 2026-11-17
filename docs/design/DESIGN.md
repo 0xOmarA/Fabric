@@ -4789,8 +4789,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   title in 14/19 Bold `link` (two lines), the description in 13/18
   `metaText` (three lines), and the image: under the text at the card's
   width (aspect 1.91:1, at most 220 pt tall) when the image is at least 400
-  pt wide, else an 80 pt square thumbnail on the trailing side. The whole
-  card opens the link, and the pointer over it is the pointing hand where a
+  pt wide, else an 80 pt square thumbnail on the trailing side. A click on
+  the image opens it in the media viewer [C71] (the click that only brings
+  Fabric forward does not); the rest of the card opens the link, and the pointer over it is the pointing hand where a
   click would reach it, the arrow over Hide Preview [C41]. In an encrypted
   room no preview is fetched or drawn.
 - Polls: [C44]. Photo groups: [C43].
@@ -7609,9 +7610,14 @@ Additions of CR-W14-22:
   never a red one; Escape, the close × and Cancel cancel; a message has one
   green OK and no close ×, as Slack's (`states/058`), and Escape closes it as
   OK does. The title states the situation.
-  Alerts other packages still raise with `NSAlert` (the composer's, a room
-  setting's, a call's screen access) keep the cancelling button leading and
-  the action trailing, destructive actions named and marked.
+  Alerts other packages still raise with `NSAlert` (a call's screen access,
+  and `ComposerAlerts`, which no window of the app uses) keep the cancelling
+  button leading and the action trailing, destructive actions named and
+  marked. A question whose answer others see or that cannot be undone is
+  never an `NSAlert`, whose buttons act on the first click from another app:
+  Room Settings' Turn On Encryption and Stop Allowing Guests are prompts of
+  this anatomy, and their confirming button refuses that click
+  (`FirstClick.swift`).
 - Message preview accessory (Slack's quoted card, `states/046`): when an
   alert concerns one message (Undo Send…, Remove…, Report…), its accessory
   view is a card with radius 8, a 1 pt `hairline` edge and 12 pt padding: the
@@ -7809,7 +7815,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   | The photo grid [C43] | click on a tile; Return or Space on the selected tile | that tile | the same |
   | The Files tab (3.13.8), Photos and Videos | double-click on a tile (a click selects it, as the tab's own rule says); Return or Space on the selected tile | that item | the same |
   | Search's Files tab and the All tab's Files group (3.6), an image or video result | double-click on its tile or result; Space on the chosen result (a click chooses it and shows its message beside the results, 3.6) | that item | the same, in the result's own conversation |
-  | A link preview's image [C42] | not yet: the whole card opens the link (C42) until the viewer can show a preview's picture, which is no message of the conversation and has no original to fetch | — | — |
+  | A link preview's image [C42] | click on the image (the rest of the card still opens the link; the image refuses the click that only brings Fabric forward, which the rest of the card takes, as a link) | it: the page's image the server stored, fetched as any picture's original | nothing: a link's picture is alone, no arrows |
 
   The order is the conversation's: the item's own message first (a photo group's items in the group's order), then
   every image and video of the conversation in time order, from the gallery query (ES 5.1), so the previous picture
@@ -7831,7 +7837,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   pt (C28, radius 8), then 10 pt, then two lines: the file name line's text [C42] (`MediaMessage.fileName(body:)`,
   never the caption) in 15 pt Bold `viewerText`, middle-truncated, and "Ava Chen · Today at 18:45" in 13 pt
   `viewerSecondaryText` (the sender's display name as the row shows it, then the row's day and time in the forms of
-  3.8). For a link's picture the first line is the preview's title, else the link's host.
+  3.8). For a link's picture the first line is the preview's title, else the site's name (else the link's host).
 - Actions, at the trailing end of the header, centred on its middle: one 28 pt glass capsule of symbols, Save…
   (`square.and.arrow.down`), Copy (`doc.on.doc`, images only) and Share (`square.and.arrow.up`, the
   system share menu, opening from the button), then 8 pt, a 28 pt glass circle More (`ellipsis`), then 16 pt, a 28 pt
@@ -7841,7 +7847,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   Look appears nowhere for an image or a video (the lead, 2026-11-16: the owner called it "this weird window"): not in
   the viewer and not in their media menu. Each follows 3.26.3: Save… and Copy are disabled while the original is still loading,
   with "Available when the download finishes" (Share fetches the file itself when a service asks), and Show in Conversation closes the viewer and scrolls the
-  conversation to the row (the jump of [C40], its row flashing). A link's picture has Save… and Copy only. Each
+  conversation to the row (the jump of [C40], its row flashing). A link's picture has the same actions; its Show in Conversation shows the message the link is in. Each
   action that hands a file to the system hands the marked copy of 3.26.3; showing the picture hands nothing.
 - Picture: centred in the area below the header and above the zoom capsule's band (60 pt), with 72 pt at each side
   for the arrows. Fitted: the picture at its actual size (one image pixel per point, as Slack and the browser show it)
@@ -7912,8 +7918,9 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   indicator with its value.
 - Every string is in the catalogue. Received content is never gated; nothing anyone else can see happens because the
   viewer opened or paged (no read receipt is sent for the shown item's message beyond what the conversation sends).
-- Checks: `mediaViewerOpensFromEachPlace` (a message row, the thread card, a photo group tile, the Files tab, a search
-  result and a link's picture each open it with the right item and order); `mediaViewerShowsThePreviewBeforeTheOriginal`
+- Checks: `mediaViewerOpensFromEachPlace` (a message row, the thread card, the Files tab, a search result and a link's
+  picture each open it with the right item and order: `MediaViewerWindowTests`, `FilesTabCompositionTests`,
+  `SearchNavigationTests`, `LinkPictureViewerTests`); `mediaViewerShowsThePreviewBeforeTheOriginal`
   (held original: the row's thumbnail shows at once, the original replaces it when released);
   `mediaViewerPagesInConversationOrder` (the group's items first, then time order; arrows absent at the ends);
   `mediaViewerZoomStaysWithinItsLimits` (steps, pinch clamped at fitted and 800 percent, the double click's two cases);
@@ -15721,7 +15728,9 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   "People using guest accounts can join this conversation.", and a switch, on for `can_join`. A guest turning it off
   is asked first with [C68] "Stop Allowing Guests?", "Everyone using a guest account, including you, will leave this
   room. You'll need a full account to join it again.", Stop Allowing Guests (destructive) and Cancel (default); Cancel
-  queues nothing and leaves the switch on. A full account's switch changes at once.
+  queues nothing and leaves the switch on. A full account's switch changes at once. The question is the app's own
+  prompt in Slack's confirm anatomy ([C68], `PromptSheet`), not an `NSAlert`: Stop Allowing Guests refuses a click from
+  another app.
 - Visible in the Room Directory row: a switch over `GET` and `PUT /directory/list/room/{roomId}`.
 
 #### 3.18.5 History
@@ -15753,7 +15762,8 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   asks first with [C68] 'Turn On Encryption for "Design Review"?', "Once it's on, encryption can't be turned off. Link
   previews stop for new messages.", Cancel and Turn On (the default, not destructive: nothing is lost), then writes
   `m.room.encryption` with `algorithm` `m.megolm.v1.aes-sha2`. Without that power the row shows its value only, with
-  the card's read-only line.
+  the card's read-only line. The question is the app's own prompt, not an `NSAlert`: Turn On changes the room for
+  everyone and cannot be undone, so it refuses a click from another app, which only brings the window forward.
 - Shields only: this card never shows a padlock (2.8).
 
 #### 3.18.7 Permissions

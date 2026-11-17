@@ -219,32 +219,50 @@ def a19(t: Row) -> None:
 
 @row("G7", "After an ICE restart WebRTC asks the TURN server with credentials that have not expired", unlocked=True)
 def g7(t: Row) -> None:
+    """Fabric answers aiortc's call and later restarts ICE itself, after its TURN credentials (issued for 60 s) expired.
+
+    On loopback a direct pair connects within a millisecond of the answer, and WebRTC, gathering once, stops gathering
+    once a pair works: it never reaches its relay step, so no Allocate is sent and nothing about TURN can be seen. So
+    the route between the two sides is cut (aiortc's ICE datagrams dropped, `cut_route`) while Fabric answers and while
+    it restarts, and restored once WebRTC's authenticated Allocate reached the TURN stand-in: with no direct pair
+    working, WebRTC goes on to the relay. aiortc 1.15 cannot restart ICE itself (`call_peer.py` cmd_negotiate), so the
+    restart is Fabric's own, after a stand-in network change (`pathLost`, `pathRestored`)."""
     port = t.instance.port_base + 9
     stub = grows.TurnStub(port)
     t.cleanups.append(stub.stop)
     server = t.server(extra_config=grows.turn_settings(t, f"turn:127.0.0.1:{port}?transport=udp", "acceptance-turn", 60))
     alice, bob = server.register("alice"), server.register("bob")
     peer = callpeer.start(t, server, bob)
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, extra_env=t.system_events())
     grows.sign_in(t, app, server, alice)
     room = grows.call_room(t, app, alice, bob)
-    # aiortc restarts ICE only in a call it placed (`call_peer.py`, cmd_negotiate), so the peer calls and Join answers.
     placed = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id})
     app.wait_for("the header's Join", 15, role="AXButton", exact="Join")
+
+    # Answer with no direct route, so WebRTC goes on to the relay.
+    peer.send("cut_route")
     app.press("role=AXButton;exact=Join")
-    connected = callpeer.wait_phase(t, peer, "connected", 30, placed.get("call_id"))
     first = t.wait("WebRTC's first authenticated Allocate", lambda: list(stub.usernames), 30)
-    t.note(f"the call connected; the first Allocates carried {first[:2]} (credentials living 60 s)")
+    peer.send("restore_route")
+    connected = callpeer.wait_phase(t, peer, "connected", 30, placed.get("call_id"))
+    t.note(f"with the route cut while Fabric answered, the first Allocates carried {first[:2]} (credentials living 60 s); "
+           f"the call connected once the route was restored")
+
     started = time.monotonic()
     t.wait("70 s, past the credentials' lifetime", lambda: time.monotonic() - started > 70, 80, interval=5)
+
+    # Fabric restarts ICE after a network change, again with no direct route.
     before = len(stub.usernames)
+    peer.send("cut_route")
+    t.system_note("pathLost")
     restart_at = time.time()
-    peer.send("negotiate", {"ice_restart": True, "call_id": connected.get("call_id")})
-    after = t.wait("an authenticated Allocate after the ICE restart", lambda: stub.usernames[before:], 30)
+    t.system_note("pathRestored")
+    after = t.wait("an authenticated Allocate after Fabric's ICE restart", lambda: stub.usernames[before:], 30)
+    peer.send("restore_route")
     expiries = [int(name.split(":", 1)[0]) for name in after if name.split(":", 1)[0].isdigit()]
     stale = [e for e in expiries if e <= restart_at]
-    t.check(expiries and not stale,
-            f"after the ICE restart WebRTC sent {len(after)} authenticated Allocate(s) with expiries {expiries}, each "
+    t.check(bool(expiries) and not stale,
+            f"after Fabric's ICE restart WebRTC sent {len(after)} authenticated Allocate(s) with expiries {expiries}, each "
             f"later than the restart ({restart_at:.0f}); stale ones: {stale or 'none'}")
     peer.send("hangup", {"reason": "user_hangup", "call_id": connected.get("call_id")})
 

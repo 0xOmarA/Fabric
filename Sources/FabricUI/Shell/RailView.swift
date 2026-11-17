@@ -112,14 +112,15 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
     }
     /// Whether the tile draws the chosen look now, read from what its layers paint (tests and diagnostics): a tab tile's
-    /// `railTileSelected` square, a space tile's `railTileSelected` plate.
+    /// `railTileSelected` square, a space tile's `railTileSelected` plate. A tab tile pressed draws the same square and
+    /// reads as drawing it, as a person and the real-app row see it: a press left on after its click counts.
     package var drawsChosen: Bool {
         var selected: CGColor?
         effectiveAppearance.performAsCurrentDrawingAppearance {
             selected = roleColour(.railTileSelected).cgColor
         }
         switch kind {
-        case .tab: return layer?.backgroundColor == selected && !isPressed
+        case .tab: return layer?.backgroundColor == selected
         case .space: return ring.fillColor == selected
         case .account, .create, .profile: return false
         }
@@ -288,6 +289,13 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
         isHovered = shown
         refresh()
+    }
+
+    /// A click: AppKit tracks it until the tile is released, then the press is whatever the cell's highlight is now, so
+    /// no route AppKit ends the press by leaves the tile drawing the pressed (chosen) fill (row K13, 2026-11-17).
+    override package func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        pressChanged(cell?.isHighlighted ?? false)
     }
 
     /// AppKit's highlight changed: it tracks a click with the pointer inside the tile, or stopped.
