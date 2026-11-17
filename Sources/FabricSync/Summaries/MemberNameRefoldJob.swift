@@ -4,9 +4,10 @@ package import FabricWork
 
 /// Gives the stored members of the rooms a migration named in `member_name_refold` their look-alike key and their
 /// names again (sync version 12, hostile-input A8): `room_member.name_fold` holds `DisplayNames.key` of each display
-/// name, which SQL cannot compute, so the migration names every room with members and this job, after the first frame,
-/// writes the keys of one room's members and then the room's names (`MemberDisplay.rebuild`), a bounded number of
-/// rooms per chunk.
+/// name, which SQL cannot compute, so the migration names every room with members or a pending invitation and this job,
+/// after the first frame, writes the keys of one room's members, then the room's names (`MemberDisplay.rebuild`), and
+/// marks the room's state so its summary is computed again by today's rules (an invitation's title and picture, a title
+/// built from member names), a bounded number of rooms per chunk.
 ///
 /// A kill between chunks resumes with the rooms left, and a room done twice ends with the same rows. Until a room is
 /// done, its names follow the comparison of the build that wrote them. A store created by this build has nothing to
@@ -49,22 +50,26 @@ package struct MemberNameRefoldJob: DeferredJob {
     package func commit(_ output: [RoomNid], in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         var processed = 0
         for room in output where try txn.query(RefoldRoomQuery.named, room).first != nil {
-            try Self.refold(room, in: &txn)
-            try txn.execute(RefoldRoomDelete.named, room, effect: .bookkeeping)
+            let roomId = try Self.refold(room, in: &txn)
+            // Marking the room's state recomputes its summary in this transaction (`RoomSummary`): its title from the
+            // new names, and an invitation's title and picture by today's rules.
+            try txn.execute(RefoldRoomDelete.named, room, effect: roomId.map { .changes([.roomState: [.room($0)]]) } ?? .bookkeeping)
             processed += 1
         }
         return processed == 0 ? .discardedStale : .progressed(processed: processed)
     }
 
-    /// Writes the look-alike key of every member of `room` and the room's names.
-    static func refold(_ room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Writes the look-alike key of every member of `room` and the room's names; returns the room's ID, nil when the
+    /// store no longer knows it.
+    static func refold(_ room: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) -> RoomId? {
         for member in try txn.query(RoomMemberNamesQuery.ofRoom, room) {
             try txn.execute(MemberFoldWrite.byUser, Parameters(room, member.user, member.displayName.flatMap(MemberNameKey.of)?.text), effect: .bookkeeping)
         }
         guard case .interned(let roomId) = try txn.identifier(of: room) else {
-            return
+            return nil
         }
         try MemberDisplay.rebuild(room: room, scopes: [.room(roomId)], in: &txn)
+        return roomId
     }
 }
 
