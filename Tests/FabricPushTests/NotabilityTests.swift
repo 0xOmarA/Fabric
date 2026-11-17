@@ -135,6 +135,42 @@ private enum UnreadTable {
             label: "undecryptable reply in a thread, which the timeline shows",
             json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.thread", "event_id": "$x"}}"#),
             form: .undecryptable, state: .intact, members: .known(5), expected: .counts),
+        UnreadRow(
+            label: "undecryptable edit, which the timeline leaves out",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.replace", "event_id": "$x"}}"#),
+            form: .undecryptable, state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "decrypted edit",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.replace", "event_id": "$x"}}"#),
+            form: .decrypted(#"{"type": "m.room.message", "content": {"body": "* hi", "m.new_content": {"body": "hi"}}}"#), state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "decrypted reaction",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.annotation", "event_id": "$x", "key": "x"}}"#),
+            form: .decrypted(#"{"type": "m.reaction", "content": {}}"#), state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "decrypted poll answer",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.reference", "event_id": "$x"}}"#),
+            form: .decrypted(#"{"type": "m.poll.response", "content": {"m.selections": ["a"]}}"#), state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "decrypted unstable poll answer",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.reference", "event_id": "$x"}}"#),
+            form: .decrypted(#"{"type": "org.matrix.msc3381.poll.response", "content": {"org.matrix.msc3381.poll.response": {"answers": ["a"]}}}"#), state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "decrypted poll end",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.reference", "event_id": "$x"}}"#),
+            form: .decrypted(#"{"type": "m.poll.end", "content": {"m.text": [{"body": "ended"}]}}"#), state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "decrypted unstable poll end",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.reference", "event_id": "$x"}}"#),
+            form: .decrypted(#"{"type": "org.matrix.msc3381.poll.end", "content": {"org.matrix.msc3381.poll.end": {}}}"#), state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "decrypted verification step",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.reference", "event_id": "$x"}}"#),
+            form: .decrypted(#"{"type": "m.key.verification.done", "content": {}}"#), state: .intact, members: .known(5), expected: .doesNotCount(.nonCountingType)),
+        UnreadRow(
+            label: "reaction in the clear that decrypts to a message",
+            json: json("m.room.encrypted", #"{"algorithm": "m.megolm.v1.aes-sha2", "m.relates_to": {"rel_type": "m.annotation", "event_id": "$x", "key": "x"}}"#),
+            form: .decrypted(#"{"type": "m.room.message", "content": {"msgtype": "m.text", "body": "hi"}}"#), state: .intact, members: .known(5), expected: .counts),
         row(
             "message that references another",
             json("m.room.message", #"{"body": "hi", "m.relates_to": {"rel_type": "m.reference", "event_id": "$x"}}"#), .counts),
