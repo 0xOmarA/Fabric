@@ -412,6 +412,7 @@ The coverage note sits above the first result of every kind, under the count lin
 | Offline with unencrypted gaps | "Older messages on example.org will be searched when you're back online." |
 | Server that does not search | "example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched." |
 | Ranking bounded (R11) | "Ranked among the newest 5,000 matches." |
+| Messages cut by the analyser (C11) | "1 message is too long to search to its end." / "3 messages are too long to search to their end." |
 
 - **C4.** "Show Conversations" lists each incomplete conversation with its limit: "Searched back to 12 March 2024",
   "History not downloaded", "12 messages can't be read yet". The list is complete, not a sample.
@@ -423,6 +424,11 @@ The coverage note sits above the first result of every kind, under the count lin
   result reads "Nothing turned up yet." with "More results will appear as older messages finish downloading." in place
   of "Nothing turned up" and its sentence; the note stays above it (C5). Every other empty result keeps "Nothing turned
   up". (Apple's form for the same case, `search-coverage-others.md`; decided by the lead 2026-11-16.)
+- **C11.** A message the analyser cut (its text past 256 KiB, past 40,000 words or 120,000 tokens, or a word kept by
+  its first 256 bytes; `AnalyzedDocument.cut`, stored by the writer with the record) is searchable only in the part
+  analysed, and while the scope holds any such message the coverage note says so, counted: "1 message is too long to
+  search to its end." or "3 messages are too long to search to their end." No real Matrix event (at most 64 KiB)
+  reaches the text or word limits. (Decided by the lead 2026-11-17.)
 
 ### 4.3 What end-to-end encryption costs, and what Fabric does in its place
 

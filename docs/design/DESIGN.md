@@ -10118,6 +10118,7 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   | Offline, unencrypted gaps | "Older messages on example.org will be searched when you're back online." |
   | The server does not search | "example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched." |
   | Ranking bounded (R11, O9) | "Ranked among the newest 5,000 matches." |
+  | Messages the analyser cut (C11) | "1 message is too long to search to its end." ("3 messages are too long to search to their end.") |
 
   Several states join in this order, one sentence each. "Show Conversations" opens a popover listing every incomplete
   conversation of the scope with its limit ("Searched back to 12 March 2024", "History not downloaded", "12 messages
