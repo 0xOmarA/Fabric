@@ -1,5 +1,6 @@
 import AppKit
 import FabricTestScratchTesting
+import Synchronization
 import Testing
 
 /// The opener guard of every test process (FabricTestBeeps' `FabricTestOpener.h`, `TestOpener`): it is installed in this
@@ -28,20 +29,20 @@ struct TestOpenerGuardTests {
     @Test func anOpenIsRefusedAndReported() throws {
         // Arrange
         try #require(TestOpener.isWatching, "without the guard this test would ask the system to open a link")
-        var answered: (application: NSRunningApplication?, error: (any Error)?)?
+        let answered = Mutex<(opened: Bool, failed: Bool)?>(nil)
 
         // Act
         let (opened, refused) = TestOpener.expectingRefusal {
             let opened = NSWorkspace.shared.open(Self.nowhere)
             NSWorkspace.shared.open(Self.nowhere, configuration: NSWorkspace.OpenConfiguration()) { application, error in
-                answered = (application, error)
+                answered.withLock { $0 = (application != nil, error != nil) }
             }
             return opened
         }
 
         // Assert
         #expect(!opened)
-        #expect(answered?.application == nil && answered?.error != nil, "the completion handler hears the refusal")
+        #expect(answered.withLock { $0 }.map { !$0.opened && $0.failed } == true, "the completion handler hears the refusal")
         #expect(refused.count == 2)
         #expect(refused.first?.contains("openURL: fabric-test-nothing-handles://guard") == true, "\(refused)")
         #expect(refused.last?.contains("openURL:configuration:completionHandler:") == true, "\(refused)")
