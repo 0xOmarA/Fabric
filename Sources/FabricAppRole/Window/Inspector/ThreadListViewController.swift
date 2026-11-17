@@ -446,7 +446,10 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// No row is selected by the pointer; the arrow keys move over the rows and open nothing (Slack's Threads view opens
     /// no thread as the keys pass).
     package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        rows.indices.contains(row) && rows[row].item != nil
+        guard rows.indices.contains(row), let item = rows[row].item else {
+            return false
+        }
+        return TimelineRowMetrics.kind(of: item) != .readMarker
     }
 }
 
@@ -579,7 +582,11 @@ package struct ThreadsTabRow: Identifiable, Equatable {
             if card.hidden > 0 {
                 rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .more), part: .more(card.hidden)))
             }
-            for item in card.replies {
+            for (index, item) in card.replies.enumerated() {
+                if index == card.newLine {
+                    let line = TimelineItem(id: .readMarker, content: .readMarker)
+                    rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(line.id)), part: .row(line)))
+                }
                 rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(item.id)), part: .row(item)))
             }
             rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .bottom), part: .bottom))

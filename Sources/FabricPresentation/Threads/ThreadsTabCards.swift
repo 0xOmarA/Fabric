@@ -18,12 +18,25 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
     package let root: TimelineItem?
     /// The newest replies, oldest first.
     package let replies: [TimelineItem]
+    /// How many of the thread's replies the user has not read.
+    package let unreadReplies: Int64
 
-    /// A card of `thread` with its `root` row and its newest `replies`.
-    package init(thread: ThreadListItem, root: TimelineItem?, replies: [TimelineItem]) {
+    /// A card of `thread` with its `root` row, its newest `replies` and the count of its `unreadReplies`.
+    package init(thread: ThreadListItem, root: TimelineItem?, replies: [TimelineItem], unreadReplies: Int64 = 0) {
         self.thread = thread
         self.root = root
         self.replies = replies
+        self.unreadReplies = max(unreadReplies, 0)
+    }
+
+    /// Where the New line goes: before the reply at this index of `replies`, the first of the unread replies the card
+    /// shows (the newest `unreadReplies` of them, all of them when more are unread than shown); none when every reply is
+    /// read or the card shows none. Slack's Threads view draws its red New line there (`threads/028`).
+    package var newLine: Int? {
+        guard unreadReplies > 0, !replies.isEmpty else {
+            return nil
+        }
+        return replies.count - Int(min(unreadReplies, Int64(replies.count)))
     }
 
     /// The root's event.
@@ -43,7 +56,8 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
     }
 
     /// Whether a row of a thread's timeline shows in a card: its replies do; a card draws no day separator, gap or
-    /// boundary, as Slack's Threads view draws none, and no read marker yet (the New line comes with the next slice).
+    /// boundary, as Slack's Threads view draws none, and no read marker of its own (a thread timeline places none; the
+    /// card places its New line from `unreadReplies`, `newLine`).
     package static func showsInCard(_ item: TimelineItem) -> Bool {
         switch item.content {
         case .daySeparator, .gap, .boundary, .readMarker: false

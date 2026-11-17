@@ -37,9 +37,10 @@ struct ThreadsTabCardsCompositionTests {
 
         // Act
         let list = try await Self.showThreadsTab(open)
-        let parts = list.rows.map(Self.describe)
+        // The New lines of the replies nobody read yet are `theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead`'s.
+        let parts = list.rows.map(Self.describe).filter { $0 != "new" }
         let views = list.rows.indices.compactMap { index -> String? in
-            guard list.rows[index].item != nil else {
+            guard let item = list.rows[index].item, item.id != .readMarker else {
                 return nil
             }
             return list.table.rowView(atRow: index, makeIfNecessary: true).map { String(describing: type(of: $0)) }
@@ -121,7 +122,51 @@ struct ThreadsTabCardsCompositionTests {
         #expect(opened)
     }
 
+    /// Both threads read, then a reply arrives in the older one: its card shows the red New line, the conversation's own
+    /// read-marker row, right above the unread reply, below "Show 2 more replies"; the other card shows none. Reading the
+    /// thread (the user's receipt for it) takes the line away; looking at the tab marks nothing read.
+    @Test func theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let list = try await Self.showThreadsTab(open)
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.receiptSync(batch: "s-read", at: "$older-2", thread: Self.older, and: ("$newer-1", Self.newer)))
+        await open.scene.settle { !list.rows.contains(where: Self.isNewLine) }
+        let readBefore = list.rows.map(Self.describe)
+
+        // Act
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.newReplySync)
+        await open.scene.settle { list.rows.contains(where: Self.isNewLine) }
+        _ = await open.scene.rest()
+        let unread = list.rows.map(Self.describe)
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.receiptSync(batch: "s-read-again", at: "$older-3", thread: Self.older))
+        await open.scene.settle { !list.rows.contains(where: Self.isNewLine) }
+        let readAgain = list.rows.map(Self.describe)
+        await open.close()
+
+        // Assert
+        #expect(!readBefore.contains("new"), "\(readBefore)")
+        #expect(
+            unread == [
+                "top older", "row $older:fabric.test", "more 2", "new", "row $older-3:fabric.test", "bottom older", "gap older",
+                "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "bottom newer", "gap newer",
+            ], "\(unread)")
+        #expect(!readAgain.contains("new"), "\(readAgain)")
+    }
+
     // MARK: Support
+
+    /// Whether `row` is a card's New line.
+    static func isNewLine(_ row: ThreadsTabRow) -> Bool {
+        row.item?.id == .readMarker
+    }
+
+    /// A `/sync` bringing the user's threaded read receipt at `event` in the thread of `root`, and at more events.
+    static func receiptSync(batch: String, at event: String, thread root: EventId, and more: (String, EventId)...) -> String {
+        let receipts = ([(event, root)] + more).map { event, root in
+            #""\#(event):fabric.test":{"m.read":{"@me:fabric.test":{"ts":1700000400000,"thread_id":"\#(root.rawValue)"}}}"#
+        }
+        return #"{"next_batch":"\#(batch)","rooms":{"join":{"!room0:fabric.test":{"ephemeral":{"events":[{"type":"m.receipt","content":{\#(receipts.joined(separator: ","))}}]}}}}}"#
+    }
 
     /// Where a row was and what showed it.
     struct Seen: Equatable {
@@ -177,6 +222,9 @@ struct ThreadsTabCardsCompositionTests {
         case .gap: return "gap \(card)"
         case .more(let count): return "more \(count)"
         case .row(let item):
+            if item.id == .readMarker {
+                return "new"
+            }
             if case .item(.event(let event)) = item.id {
                 return "row \(event.rawValue)"
             }
