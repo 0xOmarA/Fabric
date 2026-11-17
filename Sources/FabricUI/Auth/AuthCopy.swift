@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricAccount
 internal import FabricCore
+package import FabricPresentation
 internal import FabricStrings
 
 /// The sentences of the sign-in, registration, interactive-authentication and re-authentication sheets.

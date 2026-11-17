@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricTestTime
 import Testing
 

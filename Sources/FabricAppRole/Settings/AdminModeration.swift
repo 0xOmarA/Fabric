@@ -1,9 +1,10 @@
 package import FabricAccount
 package import FabricCore
+package import FabricPresentation
 package import FabricRuntime
 package import FabricStore
 package import FabricAPI
-package import FabricUI
+internal import FabricUI
 internal import FabricWork
 
 /// Server administration of other users for a server administrator (`admin.yaml`, `modules/admin.md`; ES 3.1's "Admin

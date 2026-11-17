@@ -4,6 +4,7 @@ import FabricAppRole
 import FabricCore
 import FabricNet
 import FabricNotify
+import FabricPresentation
 import FabricRuntime
 import FabricStore
 import FabricSync

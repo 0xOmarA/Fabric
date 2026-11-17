@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricNotify
+import FabricPresentation
 import FabricRuntime
 import Synchronization
 import FabricTestTime

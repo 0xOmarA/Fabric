@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricAPI
 package import FabricCore
+internal import FabricPresentation
 internal import FabricSync
 
 /// Where New Group or Room was opened, and for whom (DESIGN.md 3.17.2): the space in the list's scope, if any, whether

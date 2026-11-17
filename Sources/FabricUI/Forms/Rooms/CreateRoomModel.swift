@@ -1,5 +1,6 @@
 internal import FabricAPI
 package import FabricCore
+package import FabricPresentation
 package import FabricSync
 internal import FabricProtocol
 internal import Foundation

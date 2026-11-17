@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricMedia
+internal import FabricPresentation
 
 /// The sign-in and setup page (DESIGN 3.22.1, 3.22.2), drawn as Slack's sign-in page (`states/001`, `states/002`, gallery
 /// `02-desktop-onboarding/01`): one `cardBackground` page under the transparent title bar with a 400 pt column centred

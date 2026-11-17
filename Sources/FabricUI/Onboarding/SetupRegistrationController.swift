@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricPresentation
 
 /// The setup window's Create Account page over the legacy registration form (DESIGN 3.22.6): the user name with the
 /// server inside its trailing end, the new password pair with its help line or the refusal of what was typed, and the

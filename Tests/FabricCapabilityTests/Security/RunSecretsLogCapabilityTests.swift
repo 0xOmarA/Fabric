@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricCrypto
 import FabricE2EE
+import FabricPresentation
 import FabricRuntime
 import FabricStore
 import FabricTestHarness

@@ -3,7 +3,7 @@ internal import FabricAccount
 internal import FabricCore
 internal import FabricJSON
 internal import FabricRuntime
-internal import FabricUI
+internal import FabricPresentation
 
 /// The guest control lines (EI 1.36, PN 4.4): a guest sign-in through the production sign-in model (`guestSignIn`), the
 /// upgrade through the process runtime's `GuestUpgrade` (`upgradeGuest`, `finishGuestUpgrade`), and a guest's removal

@@ -1,4 +1,5 @@
 package import FabricMedia
+package import FabricPresentation
 
 /// One page of the setup window (DESIGN 3.22.2, 3.23): the header, the kicker, the title, the body, the parts of the
 /// column top to bottom and the footer. A page is a value worked out from the window's models (`SetupPages`), so

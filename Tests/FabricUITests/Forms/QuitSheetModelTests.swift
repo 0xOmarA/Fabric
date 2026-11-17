@@ -1,5 +1,6 @@
 import FabricCore
 import FabricNotify
+import FabricPresentation
 import FabricRuntime
 import Synchronization
 import Testing

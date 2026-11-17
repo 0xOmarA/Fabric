@@ -2,7 +2,7 @@ internal import FabricAccount
 internal import FabricCore
 internal import FabricJSON
 internal import FabricRuntime
-internal import FabricUI
+internal import FabricPresentation
 internal import Foundation
 
 /// The `signIn` control line: the user's password sign-in through the production sign-in model, the one the app's

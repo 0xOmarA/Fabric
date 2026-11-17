@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricAPI
 internal import FabricAccount
+package import FabricPresentation
 
 /// Which of the re-authentication page's methods runs (DESIGN 3.22.10).
 nonisolated package enum ReauthAttempt: Sendable, Equatable {

@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricE2EE
+internal import FabricPresentation
 internal import Foundation
 internal import SwiftUI
 

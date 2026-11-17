@@ -1,6 +1,5 @@
 internal import FabricCore
-package import FabricPresentation
-internal import SwiftUI
+public import Observation
 
 /// The base of every form model: one observed `state` value that the view renders and that only the model's own
 /// methods change, so a form is always in exactly one named state (no pair of flags that can disagree).
@@ -25,7 +24,7 @@ internal import SwiftUI
 ///     func start() { move(to: .working) }
 /// }
 /// ```
-package class StateModel<State: Equatable>: Observable {
+open class StateModel<State: Equatable>: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The current state.

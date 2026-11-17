@@ -3,7 +3,6 @@ package import FabricAccount
 package import FabricCore
 internal import FabricJSON
 internal import FabricMedia
-internal import FabricPresentation
 internal import Foundation
 
 /// The model of the sign-in sheet (ES 1.4.3): discovery, then password, single sign-on, OAuth, the device grant or a

@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricJSON
 import FabricNet
 import FabricNotify
+import FabricPresentation
 import FabricRichText
 import FabricRuntime
 import FabricSQLite
@@ -544,7 +545,7 @@ final class LifecycleProcess: Sendable {
 
     /// `account`'s sessions as Settings › Accounts lists them: `DeviceSessions` over the account's owner, built as the
     /// window and the test host build it (the server's `GET /devices` with this Mac's old sessions marked).
-    func sessions(of account: AccountKey) async throws -> FabricUI.DeviceListing {
+    func sessions(of account: AccountKey) async throws -> FabricPresentation.DeviceListing {
         let sessions = try await deviceSessions(of: account)
         return try await driven("test.listSessions") { await sessions.list() }
     }

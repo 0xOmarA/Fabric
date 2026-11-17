@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
+package import FabricPresentation
 
 /// The setup window's pages over the production sign-in (DESIGN 3.22): it shows `SetupPages`' page for the sign-in
 /// model's state and the window's context, keeps what the fields hold, and carries out each control's action on the

@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPlatform
+import FabricPresentation
 import FabricTestTime
 @testable import FabricUI
 import SwiftUI

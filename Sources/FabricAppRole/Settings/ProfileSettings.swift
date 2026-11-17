@@ -3,11 +3,11 @@ package import FabricAPI
 package import FabricCore
 package import FabricMedia
 internal import AppKit
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricJSON
 package import FabricRuntime
 package import FabricStore
-package import FabricUI
+internal import FabricUI
 internal import FabricWork
 package import Foundation
 internal import os

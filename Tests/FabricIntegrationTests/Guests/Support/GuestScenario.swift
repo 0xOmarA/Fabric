@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricJSON
 import FabricNet
 import FabricNotify
+import FabricPresentation
 import FabricRichText
 import FabricRuntime
 import FabricStore

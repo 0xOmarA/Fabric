@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 
 /// The space browser (DESIGN.md 3.16.3): a page titled "Conversations in Fabric Design" with the space's topic in the

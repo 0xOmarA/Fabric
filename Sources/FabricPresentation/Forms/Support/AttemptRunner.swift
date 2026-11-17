@@ -1,5 +1,4 @@
 package import FabricCore
-internal import FabricPresentation
 
 /// How a bounded attempt ended.
 nonisolated package enum RunEnd<Value: Sendable & Equatable>: Sendable, Equatable {

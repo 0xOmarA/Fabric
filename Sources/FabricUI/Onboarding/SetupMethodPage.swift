@@ -1,6 +1,7 @@
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
+internal import FabricPresentation
 
 /// Step 2, the method page (DESIGN 3.22.5), worked out from `SignInOptions` alone: every method, link and button comes
 /// from what the server supports, and one that it does not support is not drawn. Top to bottom, as Slack's "Sign in to

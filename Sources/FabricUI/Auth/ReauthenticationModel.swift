@@ -1,7 +1,7 @@
 internal import FabricAPI
 package import FabricAccount
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 
 /// Re-authentication of a soft-logged-out account as the same user and device (EI 1.11, ES 1.4.5), over the
 /// executor's `reauthenticate`. `FlowsReauthentication` is the production conformance.

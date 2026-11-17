@@ -1,7 +1,7 @@
 package import FabricAPI
 package import FabricAccount
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 internal import Foundation
 
 /// Where the legacy registration form stands (ES 1.4.3 "Registration").
