@@ -3082,7 +3082,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
     case composerTrustUnreadDevicesMany
 
-    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
+    /// The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     case composerTrustUnsignedOne
 
     /// The composer's trust row while one person has several devices they have not verified.
@@ -3091,8 +3091,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while two people have devices they have not verified.
     case composerTrustUnsignedTwo
 
-    /// The composer's trust row while three or more people have devices they have not verified.
+    /// The composer's one-line trust row while three people have devices they have not verified, in a conversation of up to ten people.
+    case composerTrustUnsignedThree
+
+    /// The composer's one-line trust row while four or more people have devices they have not verified, in a conversation of up to ten people: the first two named, then how many more.
     case composerTrustUnsignedMany
+
+    /// The tooltip and VoiceOver help of the composer's one-line row about devices their owners have not verified: what it means, and who can change it.
+    case composerTrustUnsignedHelp
+
+    /// The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears.
+    case composerTrustClose
 
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
     case actionsMenuUnreadableUnsignedOne
@@ -9883,26 +9892,47 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerTrustUnsignedOne:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" has a device they haven't verified, so it can't read what you send here. Ask them to verify it."),
+                .literal(" has a device they haven't verified"),
             ])
         case .composerTrustUnsignedOneMany:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" has "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
-                .literal(" devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+                .literal(" devices they haven't verified"),
             ])
         case .composerTrustUnsignedTwo:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+                .literal(" have devices they haven't verified"),
+            ])
+        case .composerTrustUnsignedThree:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+                .literal(" have devices they haven't verified"),
             ])
         case .composerTrustUnsignedMany:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" people here have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                .literal(" others have devices they haven't verified"),
+            ])
+        case .composerTrustUnsignedHelp:
+            L10nTemplate(segments: [
+                .literal("Those devices can't read what you send here. Only their owners can verify them."),
+            ])
+        case .composerTrustClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
             ])
         case .actionsMenuUnreadableUnsignedOne:
             L10nTemplate(segments: [
@@ -22301,7 +22331,7 @@ package enum L10n {
         resolver.render(.composerTrustUnreadDevicesMany, arguments: [.integer(count)])
     }
 
-    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
+    /// The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     ///
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
@@ -22330,13 +22360,42 @@ package enum L10n {
         resolver.render(.composerTrustUnsignedTwo, arguments: [.user(first), .user(second)])
     }
 
-    /// The composer's trust row while three or more people have devices they have not verified.
+    /// The composer's one-line trust row while three people have devices they have not verified, in a conversation of up to ten people.
     ///
     /// - Parameters:
-    ///   - count: The integer for `%1$d`.
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - third: User text for `%3$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func composerTrustUnsignedMany(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.composerTrustUnsignedMany, arguments: [.integer(count)])
+    package static func composerTrustUnsignedThree(first: UserText, second: UserText, third: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedThree, arguments: [.user(first), .user(second), .user(third)])
+    }
+
+    /// The composer's one-line trust row while four or more people have devices they have not verified, in a conversation of up to ten people: the first two named, then how many more.
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedMany(first: UserText, second: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedMany, arguments: [.user(first), .user(second), .integer(count)])
+    }
+
+    /// The tooltip and VoiceOver help of the composer's one-line row about devices their owners have not verified: what it means, and who can change it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedHelp, arguments: [])
+    }
+
+    /// The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustClose, arguments: [])
     }
 
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).

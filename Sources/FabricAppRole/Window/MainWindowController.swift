@@ -593,6 +593,7 @@ package final class MainWindowController: NSWindowController {
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)
         }
+        pane.conversations = parts.conversations
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }
