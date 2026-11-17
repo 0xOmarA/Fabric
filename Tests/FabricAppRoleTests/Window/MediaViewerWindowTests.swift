@@ -259,7 +259,7 @@ struct MediaViewerWindowTests {
         guard case .message(let message) = text.content else {
             throw MediaViewerWindowFixtureError.notMedia
         }
-        let picture = MediaItem.linkPicture(of: message.header, uri: try MxcUri("mxc://fabric.test/page"), size: .absent, title: "A page")
+        let picture = MediaItem.linkPicture(of: message.header, uri: try Self.pageImage(), size: .absent, title: "A page")
 
         // Act
         open.window.pane.interact(.openLinkPicture(picture), on: text, in: open.timelineKey, anchor: nil)
@@ -285,10 +285,7 @@ struct MediaViewerWindowTests {
         let messages = [
             SceneMessage.text(root.rawValue, in: room, body: "the plan", at: 1_700_000_050_000),
             Self.media("$beach:fabric.test", name: "beach", type: "m.image"),
-            SceneMessage(
-                room: room, id: reply.rawValue, type: "m.room.message",
-                content: #"{"msgtype":"m.image","body":"map.png","url":"mxc://fabric.test/map","info":{"mimetype":"image/png","w":400,"h":300,"size":1234},"m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}"#,
-                timestamp: 1_700_000_200_000),
+            Self.threadPicture(reply, root: root, in: room),
         ]
         let open = try await OpenWindow.launch(rooms: 2, extra: messages) { scene, account in
             let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
@@ -335,6 +332,19 @@ struct MediaViewerWindowTests {
             room: room, id: id, type: "m.room.message",
             content: #"{"msgtype":"\#(type)","body":"\#(name)\#(type == "m.file" ? ".txt" : ".png")","url":"mxc://fabric.test/\#(name)"\#(file)}"#,
             timestamp: 1_700_000_100_000 + offset * 1_000)
+    }
+
+    /// An image `map.png` replying in the thread of `root`, as event `id` of `room`.
+    static func threadPicture(_ id: EventId, root: EventId, in room: RoomId) -> SceneMessage {
+        SceneMessage(
+            room: room, id: id.rawValue, type: "m.room.message",
+            content: #"{"msgtype":"m.image","body":"map.png","url":"mxc://fabric.test/map","info":{"mimetype":"image/png","w":400,"h":300,"size":1234},"m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}"#,
+            timestamp: 1_700_000_200_000)
+    }
+
+    /// Where the server stored a page's image.
+    static func pageImage() throws -> MxcUri {
+        try MxcUri("mxc://fabric.test/page")
     }
 
     /// The index of the media row of `event`.
