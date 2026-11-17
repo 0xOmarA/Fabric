@@ -293,13 +293,16 @@ nonisolated package struct RoomActions: Sendable {
     /// accept), and the transaction that accepts the last of them reopens the held sends of the room's lane (EI 1.18's
     /// `BlockedSendRelease`), which go out in order without a retry. With no one named (the change was accepted or
     /// verified meanwhile, or the room's members are not known), the held `item` runs again and decides afresh.
-    package func sendAnyway(_ item: TransactionId, in room: RoomId, accepting users: [UserId]) async throws(CommandSubmitFailure) {
-        guard !users.isEmpty else {
+    /// Each acceptance names the key the row read, so an identity that changed again since is not accepted unseen (the
+    /// audit's C-10).
+    package func sendAnyway(_ item: TransactionId, in room: RoomId, accepting people: [HeldPerson]) async throws(CommandSubmitFailure) {
+        guard !people.isEmpty else {
             try await retryOutgoing(item, in: room)
             return
         }
-        for user in users {
-            _ = try await commands.submit(try RoomCommands.command(PinCommand(.acknowledgeChange, user: user), lane: .independent))
+        for person in people {
+            _ = try await commands.submit(
+                try RoomCommands.command(PinCommand(.acknowledgeChange, user: person.user, master: person.master), lane: .independent))
         }
     }
 
