@@ -3,8 +3,10 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStore
 import FabricStrings
 import FabricSync
+import FabricTextLayout
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -244,6 +246,127 @@ struct PinsTabCompositionTests {
         #expect(actions == [L10n.pinsTabUnpin(), L10n.actionCopyLink()])
         #expect(help == "2")
         #expect(sweep.findings.isEmpty, "\(sweep.findings.joined(separator: "\n"))")
+    }
+
+    /// Each shown card is one stop of the window's key-view loop, the cards linked in the list's order and none of their
+    /// rows' own buttons a stop; Tab from the first card gives the focus to the second; Return on the focused card goes
+    /// to its message as a click does.
+    ///
+    /// Breakage (2026-11-15): with the row's buttons walked, the stop after the first card was a button inside it.
+    @Test func pinnedCardsAreKeyViewStopsAndReturnGoesToTheMessage() async throws {
+        // Arrange
+        let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test","$b:fabric.test"]"#)])
+        let window = open.window
+        try Self.press(L10n.headerTabPins(), in: window)
+        await open.scene.settle { window.pinsTab?.shownCards.count == 2 && window.pinsTab?.shownCards.allSatisfy { $0.row.drawnLines.isEmpty == false } == true }
+        let tab = try #require(window.pinsTab)
+        let shell = try #require(window.window)
+        let cards = tab.shownCards
+        shell.recalculateKeyViewLoop()
+        var loop: [NSView] = []
+        var next = KeyViewLoop.next(after: cards[0])
+        while let view = next, view !== cards[0], loop.count < 400 {
+            loop.append(view)
+            next = KeyViewLoop.next(after: view)
+        }
+
+        // Act
+        shell.makeFirstResponder(cards[0])
+        shell.selectKeyView(following: cards[0])
+        let afterTab = shell.firstResponder
+        let returnKey = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: shell.windowNumber, context: nil, characters: "\r",
+                charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        cards[1].keyDown(with: returnKey)
+        let b = try EventId("$b:fabric.test")
+        await open.scene.settle { window.shownTab == .messages && window.timeline.searchJump?.event == b }
+        let jumped = window.timeline.searchJump?.event
+        await open.close()
+
+        // Assert
+        #expect(loop.first === cards[1])
+        #expect(!loop.contains { view in cards.contains { view !== $0 && view.isDescendant(of: $0) } })
+        let focusable = cards.map(\.canBecomeKeyView)
+        #expect(focusable == [true, true])
+        #expect(afterTab === cards[1])
+        #expect(jumped == b)
+    }
+
+    /// A pinned message of six lines shows its first three in its card, whose row is laid out for those three lines
+    /// only (the three left out add no height); the transcript's row of the same message still draws all six.
+    @Test func pinnedCardShowsAtMostThreeLinesOfText() async throws {
+        // Arrange
+        let long = SceneMessage.text("$long:fabric.test", in: Self.room, body: #"one\ntwo\nthree\nfour\nfive\nsix"#, at: 1_700_000_300_000)
+        let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$long:fabric.test","$a:fabric.test"]"#)], extra: [long])
+        let window = open.window
+        let event = try EventId("$long:fabric.test")
+        let row: TimelineRowID = .item(.event(event))
+        let index = try #require(window.timeline.displayed.firstIndex { $0.id == row })
+        window.timeline.view.layoutSubtreeIfNeeded()
+        let transcriptRow = try #require(window.timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+        await open.scene.settle { transcriptRow.textView.text?.lines.count == 6 }
+
+        // Act
+        try Self.press(L10n.headerTabPins(), in: window)
+        await open.scene.settle {
+            let shown = window.pinsTab?.card(of: event)?.row.textView.text != nil
+            return shown && window.pinsTab?.shownCards.count == 2
+        }
+        let card = try #require(window.pinsTab?.card(of: event))
+        window.pinsTab?.view.layoutSubtreeIfNeeded()
+        let shownLines = card.row.textView.text?.lines ?? []
+        let shownHeight = card.row.textView.text?.size.height ?? 0
+        let item = try #require(card.row.item)
+        let textWidth = TimelineRowMetrics.textWidth(inTableOf: card.row.frame.width)
+        let laidOutFor = TimelineRowMetrics.height(of: item, textHeight: shownHeight, textWidth: textWidth)
+        let cardHeight = card.frame.height
+        let rowHeight = card.row.frame.height
+        let transcriptText = transcriptRow.textView.text?.size.height ?? 0
+        let transcriptLines = transcriptRow.textView.text?.lines.count
+        await open.close()
+
+        // Assert
+        #expect(shownLines.count == PinsTabViewController.lineLimit)
+        #expect(shownLines.last.map { abs($0.bottom - shownHeight) < 0.5 } == true)
+        #expect(rowHeight == laidOutFor)
+        #expect(cardHeight == rowHeight + 2 * PinsTabViewController.padding)
+        let leftOut: Double = transcriptText - shownHeight
+        let threeLines: Double = shownHeight
+        #expect(leftOut > 0.8 * threeLines, "card text \(shownHeight), transcript text \(transcriptText)")
+        #expect(transcriptLines == 6)
+    }
+
+    /// A `/sync` that does not continue the stored conversation and carries no `prev_batch` (the spec's "no earlier
+    /// events are available") brings D: DC 7.3 puts a second "history hidden" line after C, and the transcript draws both
+    /// lines, the first above A and the second between C and D, as two rows; its guard against repeated rows does not
+    /// fire. The order is forced: the sync is answered only once the room's rows are drawn.
+    ///
+    /// Breakage (2026-11-17): both lines had one identity, the guard dropped the second and recorded `repeatedRows`.
+    @Test func twoHistoryHiddenLinesAreDrawnInTheirPlaces() async throws {
+        // Arrange
+        let open = try await Self.launch(state: [Self.moderator])
+        await open.waitUntilOwned()
+        let window = open.window
+        let d = try EventId("$d:fabric.test")
+        let message = #"{"event_id":"$d:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000400000,"content":{"msgtype":"m.text","body":"after the break"}}"#
+
+        // Act
+        Self.sync([message], in: open)
+        await open.scene.settle { window.timeline.displayed.contains { $0.id == .item(.event(d)) } }
+        let shape = window.timeline.displayed.compactMap { row -> String? in
+            switch row.content {
+            case .boundary(.visibilityLimit): "hidden"
+            case .message(let item): item.header.event.rawValue
+            default: nil
+            }
+        }
+        let alarms = window.timeline.alarms
+        await open.close()
+
+        // Assert
+        #expect(shape == ["hidden", "$a:fabric.test", "$b:fabric.test", "$c:fabric.test", "hidden", "$d:fabric.test"], "\(shape)")
+        #expect(alarms.isEmpty)
     }
 
     /// Launches over one room holding messages A (at 100 s), B (200 s) and C (300 s) and the room `state`, then

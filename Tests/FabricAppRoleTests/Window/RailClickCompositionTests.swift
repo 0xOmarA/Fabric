@@ -66,7 +66,12 @@ struct RailClickCompositionTests {
     /// Clicks `view` where a mouse at its centre lands: the window's hit test from the view's centre must reach `view`
     /// (a tile covered, misplaced or outside the window fails here), then the button is pressed as a click presses it.
     /// Returns whether the hit test reached it. A mouse-down sent through `NSApp.sendEvent` or the window ends this test
-    /// process with status 0 before the scene settles (seen 2026-11-13, not yet understood), so the press is the button's.
+    /// process with status 0 before the scene settles (seen 2026-11-13, not yet understood), so the press is the button's:
+    /// its cell's highlight turned on by the setter (the press a real click's tile heard in the real window), its action
+    /// sent as the tracking sends it on release, and the highlight turned off by the route AppKit's click tracking ends
+    /// with (`highlight(_:withFrame:in:)`, past the setter), so a press the button never hears end stays on, as it did in
+    /// the real window (row K13, 2026-11-17). `performClick` is not used: it sets and clears the highlight by routes of
+    /// its own, which hid that fault.
     static func click(_ view: NSView, in window: NSWindow, scene: AppScene) async throws -> Bool {
         window.contentView?.layoutSubtreeIfNeeded()
         let centre = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
@@ -75,7 +80,11 @@ struct RailClickCompositionTests {
         guard reached, let button = view as? NSButton else {
             return false
         }
-        await scene.settled { button.performClick(nil) }
+        await scene.settled {
+            button.cell?.isHighlighted = true
+            button.sendAction(button.action, to: button.target)
+            button.cell?.highlight(false, withFrame: button.bounds, in: button)
+        }
         return true
     }
 }

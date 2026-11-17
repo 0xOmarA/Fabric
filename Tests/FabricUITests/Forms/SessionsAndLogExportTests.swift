@@ -26,6 +26,9 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     private let reading: DeviceReading
     /// What was asked, as text, in order.
     private let log = Mutex<[String]>([])
+    /// Where the first list waits, its answer already chosen (a `GET /devices` the server answered before what follows
+    /// it), or `nil` when no list waits.
+    private let firstListHold: Gate?
 
     /// A legacy server's policy: every device is signed out natively.
     static let legacy = AccountManagementPolicy(
@@ -47,9 +50,10 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
         listings: [DeviceListing], rename: @escaping @Sendable () async -> DeviceManagementOutcome = { .done },
         signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done },
         answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }, management: AccountManagementPolicy = legacy,
-        reading: DeviceReading = .unread
+        reading: DeviceReading = .unread, holdingFirstList firstListHold: Gate? = nil
     ) {
         self.listings = Mutex(listings)
+        self.firstListHold = firstListHold
         renameAnswer = rename
         signOutAnswer = signOut
         offerAnswer = answer
@@ -75,10 +79,17 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
 
     /// Lists the sessions.
     func list() async -> DeviceListing {
-        log.withLock { $0.append("list") }
-        return listings.withLock { listings in
+        let first = log.withLock { log in
+            defer { log.append("list") }
+            return !log.contains("list")
+        }
+        let answer = listings.withLock { listings in
             listings.count > 1 ? listings.removeFirst() : listings.first ?? .failed(.internalFault)
         }
+        if first, let firstListHold {
+            await firstListHold.wait()
+        }
+        return answer
     }
 
     /// Renames a session.
@@ -428,6 +439,37 @@ struct SessionsAndLogExportTests {
         #expect(kept[1].name == nil)
         #expect(readModel.state.notice == .renamed)
         #expect(unreadModel.state.notice == .renamed)
+    }
+
+    /// A rename that ends while a load is out (audit once-and-order-2, G5-3): the load's list was read before the rename and
+    /// lands after its read-back. The pane asks for the list again, so the name the server read back stays, beside
+    /// "renamed", and the older list is never shown.
+    @Test func aRenameThatEndsDuringALoadIsNotUndoneByTheOlderList() async throws {
+        // Arrange
+        let renamed = [Self.sessions[0], DeviceSession(id: Self.sessions[1].id, name: UserText("Phone"), lastSeen: nil, isCurrent: false)]
+        let hold = Gate()
+        let manager = ScriptedDeviceManager(
+            listings: [.listed(Self.sessions), .listed(renamed)], reading: .read(name: UserText("Phone"), lastSeen: nil), holdingFirstList: hold)
+        let model = Self.model(manager)
+        model.load()
+        await model.awaitHeld(at: hold)
+
+        // Act
+        model.rename(Self.sessions[1].id, to: "Phone")
+        await model.awaitArrival(
+            {
+                while model.state.notice != .renamed {
+                    await model.change(from: model.state)
+                }
+            }, "the rename ended")
+        hold.open()
+        await model.settled()
+
+        // Assert
+        #expect(model.state.listing == .listed(renamed))
+        #expect(model.state.notice == .renamed)
+        #expect(model.state.activity == .idle)
+        #expect(manager.asked == ["list", "rename OTHERPHONE Phone", "readBack OTHERPHONE", "list"])
     }
 
     /// The list offers an old session of this Mac the server no longer lists, beside an ordinary one. Signing the old one out

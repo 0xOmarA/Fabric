@@ -20,9 +20,11 @@ suite DetailsRenders
 suite PeopleReplicaRenders
 suite PinsTabRenders
 suite FilesTabRenders
+suite MediaViewerRenders
 suite SettingsRenders
 suite SettingsReplicaRenders
 suite SettingsSheetRenders
+suite ActivityLinesRenders
 suite SecuritySettingsRenders
 suite CallWindowRenders
 suite CallCorpusRenders
@@ -45,6 +47,7 @@ screen s9/thread-image-fit.*,s9/thread-image-fit-narrowest.* Pictures, a file an
 screen s4-search/results-*,people-replica/gallery-search.* Search with results
 screen s13/group-about.*,s13/group-about-admin.*,s13/group-settings.*,s13/space-about.*,people-replica/slack-039-about.*,people-replica/slack-043-settings.* The details panel: About and Settings tabs
 screen s3/design-review-pins.*,s3/design-review-files-*.* The details tabs in the header: Pins and Files
+screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/video.* The media viewer over the window: fitted, zoomed, loading, failed and a video (C71)
 screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
 screen s13/person-*,people-replica/slack-024-profile-card.*,people-replica/gallery-profile.* A profile (panel, page and card)
 screen s24/*,s24-replica/* Every Settings pane

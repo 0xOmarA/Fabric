@@ -5,15 +5,18 @@ import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricVoIP
+import CryptoKit
+import Foundation
 import Testing
 
-/// The `notify` module's step from version 1 to 2 (PN 1.7.1, CR-W7-19 and CR-W7-21): a store created before the
-/// decision history and the suppressed rings gains both tables and their indexes exactly as a new store creates them,
-/// and its catalog records version 2.
+/// The `notify` module's steps (PN 1.7.1): from version 1 to 2 (CR-W7-19 and CR-W7-21), a store created before the
+/// decision history and the suppressed rings gains both tables and their indexes exactly as a new store creates them;
+/// from version 2 to 3, no schema change, so a build that knows only version 2 refuses a store whose notification texts
+/// it could not decode (a message that arrived in clear in an encrypted room).
 @Suite(.scratchDirectory)
 struct NotifyMigrationTests {
-    /// A version 1 store migrated by its owner holds the same `notify` objects as a store created at version 2, and
-    /// the step reports one step run.
+    /// A version 1 store migrated by its owner holds the same `notify` objects as a store created at the current version,
+    /// through both steps.
     @Test func versionOneStoreGainsTheHistoryAndIgnoredRingTables() async throws {
         // Arrange
         let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v1")), account: LedgerFixture.account)
@@ -32,13 +35,76 @@ struct NotifyMigrationTests {
         let created = try await fixture(fresh)
 
         // Assert
-        #expect(outcome == .migrated(steps: 1, followUps: []))
+        #expect(outcome == .migrated(steps: 2, followUps: []))
         #expect(!before.objects.contains { $0.hasPrefix("table notify_history ") || $0.hasPrefix("table notify_ring_ignored ") })
         #expect(before.version == 1)
-        #expect(migrated.version == 2)
+        #expect(migrated.version == 3)
         #expect(migrated.objects == created.objects)
         #expect(migrated.objects.contains { $0.hasPrefix("index notify_history_newest ") })
         await fresh.release()
+    }
+
+    /// A store made by `notify` at version 2 (its tables, catalog version 2), migrated by its owner: version 3, with the
+    /// same `notify` objects a store created at version 3 holds, in one step that changes no schema.
+    @Test func versionTwoStoreTakesVersionThree() async throws {
+        // Arrange
+        let old = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "notify-v2")), account: LedgerFixture.account)
+        _ = try AccountStoreFile.create(old, modules: try Self.versionTwoModules(), creator: .app)
+        let fresh = try await LedgerFixture.make()
+        let current = try LedgerFixture.modules()
+        let before = try await Self.objects(of: old, modules: try Self.versionTwoModules())
+
+        // Act
+        let lease = try await FileLeaseAcquirer(modules: current).acquire(old, as: .app, wait: .immediate)
+        let writer = try FencedWriter(store: old, lease: lease, registry: .empty, sealing: FixtureKeys(), feed: ChangeFeed())
+        let now = fresh.instants.now
+        let outcome = try await writer.runPendingMigrations(current, trace: TraceID.random(), context: CommitContext(attention: .none, now: now, receivedAt: now))
+        await writer.release()
+        let migrated = try await Self.objects(of: old, modules: current)
+        let created = try await fixture(fresh)
+
+        // Assert
+        #expect(outcome == .migrated(steps: 1, followUps: []))
+        #expect(before.version == 2)
+        #expect(migrated.version == 3)
+        #expect(NotifyModule.currentVersion == .third)
+        #expect(migrated.objects == created.objects)
+        await fresh.release()
+    }
+
+    /// A build whose `notify` knows only version 2 meets a store this build made at version 3: its owner refuses the
+    /// store (`schemaTooNew(3)`), so it never reads a notification text it cannot decode, and the file keeps its bytes.
+    @Test func aBuildThatKnowsVersionTwoRefusesVersionThreeAndLeavesItUnchanged() async throws {
+        // Arrange
+        let made = try await LedgerFixture.make()
+        let store = made.store
+        await made.release()
+        let before = try Self.digest(store.paths.store)
+        let older = try Self.versionTwoModules()
+
+        // Act
+        let refusal: OwnershipFailure?
+        do {
+            _ = try await FileLeaseAcquirer(modules: older).acquire(store, as: .app, wait: .immediate)
+            refusal = nil
+        } catch {
+            refusal = error
+        }
+        let after = try Self.digest(store.paths.store)
+
+        // Assert
+        #expect(refusal == .schemaTooNew(.third))
+        #expect(after == before)
+    }
+
+    /// DC's and ES's modules with `notify` at version 2.
+    static func versionTwoModules() throws -> SchemaModuleSet {
+        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [VoIPModule.self, NotifyVersionTwo.self])
+    }
+
+    /// SHA-256 of a file's bytes, hex encoded.
+    static func digest(_ url: URL) throws -> String {
+        SHA256.hash(data: try Data(contentsOf: url)).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
     }
 
     /// The `notify` objects of a fresh store's fixture.
@@ -72,6 +138,22 @@ enum NotifyVersionOne: SchemaModule {
     static let creation = NotifyModule.versionOne
     /// None.
     static let steps: [MigrationStep] = []
+}
+
+/// The `notify` module as a build of version 2 declared it: version 2's tables, the step to 2.
+enum NotifyVersionTwo: SchemaModule {
+    /// `notify`.
+    static let id = SchemaModuleID.notify
+    /// Version 2.
+    static let currentVersion = SchemaVersion.second
+    /// Every build.
+    static let minReaderBuild = BuildFloor.anyBuild
+    /// Every build.
+    static let minWriterBuild = BuildFloor.anyBuild
+    /// Version 2's tables.
+    static let creation = NotifyModule.versionOne + NotifyModule.versionTwo
+    /// The step to version 2.
+    static let steps = Array(NotifyModule.steps.prefix(1))
 }
 
 /// A store's `notify` schema objects and catalog version.

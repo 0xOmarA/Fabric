@@ -50,8 +50,13 @@ package struct MembershipKind: IntentKind {
     package static let profile = RetryProfile.userVisible
     /// The only step.
     package static let initialStep = MembershipStep.request
-    /// Nothing waits for the user.
-    package static let userParking = UserParking.never
+    /// Only the hour without a connection waits for the user: an act made offline that waited an hour is held, never
+    /// done by itself (audit row 14, DESIGN 3.12.3).
+    package static let userParking = UserParking.mayPark
+    /// Held after an hour without a connection, as the person's messages are.
+    package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
+        ConnectivityBounds.personsAct
+    }
     /// The room's lane.
     package static let permittedLanes: Set<LaneKind> = [.room]
     /// Version 2 adds a join's first message (`MembershipCommand`); version 1 payloads read unchanged, and a build that

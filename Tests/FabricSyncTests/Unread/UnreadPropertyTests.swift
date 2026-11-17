@@ -41,6 +41,31 @@ struct UnreadPropertyTests {
         #expect(mismatches.isEmpty, "seed \(seed): \(mismatches.prefix(1))")
     }
 
+    /// Pages of older history (DC 11.4): since 2026-11-16 a page lying wholly before every read position is not counted
+    /// again, so 64 more random histories of 60 steps, gap fills among them (pages before, across and after the
+    /// positions of main and threads, own receipts naming events a page places), check after every step that the stored
+    /// counts and their certainty equal the ground truth and a full recount of the room.
+    @Test(arguments: Array<UInt64>(17...80))
+    func historyPagesKeepCountsEqualToARecount(seed: UInt64) async throws {
+        // Arrange
+        var script = try await UnreadScript.start(seed: seed)
+        var mismatches: [StepMismatch] = []
+
+        // Act
+        for step in 0..<60 {
+            try await script.step()
+            let snapshot = try await script.snapshot()
+            let stored = try script.storedShapes(snapshot)
+            let expected = script.expectedShapes()
+            if stored != expected || !snapshot.audited {
+                mismatches.append(StepMismatch(step: step, stored: stored, expected: expected, audited: snapshot.audited))
+            }
+        }
+
+        // Assert
+        #expect(mismatches.isEmpty, "seed \(seed): \(mismatches.prefix(1))")
+    }
+
     /// A ledger stub that withdraws a notifying candidate once `ReadPosition.effective` of its timeline reaches
     /// it never reopens a candidate, and after every step its open candidates per timeline equal the stored
     /// notify count of that timeline: the ledger withdraws exactly what the counts stop counting (R1-B12).

@@ -256,7 +256,7 @@ extension DesignCorpus {
             guard case .object(let vote) = Self.vote(on: open, answer: "a0") else {
                 throw CorpusFailure.fabric("the vote is not an object")
             }
-            let event = try await corpus.noorSends(vote, type: "m.poll.response", kind: .poll, target: .event(open), thread: .main, in: room)
+            let event = try await corpus.noorSends(vote, type: "m.poll.response", kind: .pollResponse, target: .event(open), thread: .main, in: room)
             corpus.manifest.expect(.event(event, in: room), for: row)
             corpus.manifest.made(.openPoll)
         })

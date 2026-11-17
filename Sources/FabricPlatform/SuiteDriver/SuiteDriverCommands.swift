@@ -16,7 +16,10 @@ internal import Foundation
 /// | `popup-items <pid> <query>` | the items of the menu the element carries (`MenuCapture`), one JSON line each: path, title, enabled, state, separator, submenu, hidden, alternate; validated by the app, never shown |
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
+/// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, and each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box |
 /// | `drop <pid> <query> <x,y\|middle> <file>...` | in-app only: a drop of the files (absolute paths of regular files) at a point of the element (its middle, or x,y from its top left), handed to the view AppKit would hand a drag from Finder there, through the same dragging-destination calls with a stand-in dragging info on a pasteboard of the drop's own (`SuiteDrop`): one JSON line with the window, the destination and each call's answer; no drag session, never the general or the drag pasteboard |
+/// | `rows <pid>` | in-app only: every row the windows draw now that a view stands for (`SuiteRows`, the timeline's messages): one JSON line each with its row view's identity and configure count, label, cell kind, whether it draws text, its frame in its window and whether its list shows it; then one line per table with how many of its loaded row views are off their rows' rectangles and by how much at most (no "label" key) |
+/// | `rows-record <pid> start\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`; `stop` answers one JSON line per tick (number, seconds since the start, rows) and stops; a recording ends by itself after a minute |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `log-marker <pid> <text>` | in-app only: logs `text` once at debug level as a private value under the platform category, the marker a leak check of the real-app rows reads back before it trusts a log read that found no secret (`scripts/acceptance/kit.py`, `LeakScan`) |
@@ -90,12 +93,29 @@ package enum SuiteDriverCommands {
         case "popup-items", "popup-pick":
             guard let query = rest.first else { return usage(command) }
             return popup(command, query: query, arguments: Array(rest.dropFirst()), application: application)
+        case "drawn":
+            guard let query = rest.first else { return usage(command) }
+            guard let node = find(Query(query), in: application) else {
+                return Outcome(answer: noMatch(query, application), then: nil)
+            }
+            guard let line = SuiteDrawnState.read(node.element.object, in: application.windows) else {
+                return Outcome(answer: .failed(3, "the element \(query) matches is drawn by no view"), then: nil)
+            }
+            return Outcome(answer: .done(json(line) + "\n"), then: nil)
         case "first-click":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
         case "drop":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: drop(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
+        case "rows":
+            /// The app's windows.
+            let windows = application.windows
+            /// The rows' lines, then one placement line a table.
+            let lines = SuiteRows.rows(in: windows) + SuiteRows.placements(in: windows)
+            return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
+        case "rows-record":
+            return Outcome(answer: SuiteRows.record(rest.first) { NSApplication.shared.windows }, then: nil)
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)
@@ -140,6 +160,7 @@ package enum SuiteDriverCommands {
     /// it: `attention` and `onscreen` read nothing of the tree.
     nonisolated package static let treeCommands: Set<String> = [
         "tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick", "first-click", "drop",
+        "drawn",
     ]
 
     /// The most main-queue turns the request that announces the client waits for SwiftUI's tree.

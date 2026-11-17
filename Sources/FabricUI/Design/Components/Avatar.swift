@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricCore
 package import FabricProtocol
 package import Foundation
 
@@ -7,8 +8,12 @@ nonisolated package enum AvatarContent: Sendable, Hashable {
     /// A person's or room's photo, already decoded and centre-cropped.
     case photo(CGImage)
     /// A person without a photo: Slack's default avatar, its colour pair from the user ID (`DefaultAvatarPalette`); the
-    /// name never shows, so a rename changes nothing.
-    case defaultAvatar(userID: String)
+    /// name never shows, so a rename changes nothing. Keyed by the user ID alone, typed, so no place can colour a person
+    /// by a room ID, a name or a label (the owner's report of 2026-11-17: one person, two colours).
+    case defaultAvatar(userID: UserId)
+    /// A person not known yet (a direct conversation before its member is read): the neutral `skeleton` tile (C38), never
+    /// a colour that changes a moment later.
+    case personNotKnown
     /// A room or space without a photo: the hue from the room ID, the name's first letter.
     case roomMonogram(roomID: String, name: String?)
 
@@ -18,6 +23,7 @@ nonisolated package enum AvatarContent: Sendable, Hashable {
         case (.photo(let a), .photo(let b)): a === b
         case (.defaultAvatar(let a), .defaultAvatar(let b)): a == b
         case (.roomMonogram(let a, let b), .roomMonogram(let c, let d)): a == c && b == d
+        case (.personNotKnown, .personNotKnown): true
         default: false
         }
     }
@@ -28,6 +34,7 @@ nonisolated package enum AvatarContent: Sendable, Hashable {
         case .photo(let image): hasher.combine(ObjectIdentifier(image))
         case .defaultAvatar(let id): hasher.combine(0); hasher.combine(id)
         case .roomMonogram(let id, let name): hasher.combine(1); hasher.combine(id); hasher.combine(name)
+        case .personNotKnown: hasher.combine(2)
         }
     }
 }
@@ -248,7 +255,7 @@ nonisolated package enum MonogramRenderer {
 ///
 /// ```swift
 /// let avatar = AvatarView(side: 36, surface: .card)
-/// avatar.show(.defaultAvatar(userID: "@ava:example.org"))
+/// avatar.show(.defaultAvatar(userID: try UserId("@ava:example.org")))
 /// avatar.mark = .presence(.online)
 /// ```
 package final class AvatarView: NSView {
@@ -259,7 +266,7 @@ package final class AvatarView: NSView {
         didSet { update() }
     }
     /// What it shows.
-    package private(set) var content: AvatarContent = .defaultAvatar(userID: "")
+    package private(set) var content: AvatarContent = .personNotKnown
     /// What overlaps its bottom trailing corner.
     package var mark: AvatarMark = .none {
         didSet { if mark != oldValue { updateMark() } }
@@ -318,10 +325,48 @@ package final class AvatarView: NSView {
     }
 
     /// Shows `content`; a photo replaces the default avatar or monogram with a `quick` crossfade in production (the
-    /// caller animates).
+    /// caller animates). A photo this avatar was waiting for (`show(_:photo:from:)`) is no longer shown when it arrives.
     package func show(_ content: AvatarContent) {
+        releasePhoto()
         self.content = content
         update()
+    }
+
+    /// Shows `content` (a person's default avatar, a room's monogram) at once and `photo` in its place once `source`
+    /// decodes it, also when it arrives after the view was drawn (C28: "while the image loads the default avatar shows"),
+    /// as the sidebar's rows do. The wait ends when the avatar shows something else or leaves its window.
+    package func show(_ content: AvatarContent, photo: MxcUri?, from source: (any RoomAvatarImages)?) {
+        show(content)
+        guard let photo, let source else {
+            return
+        }
+        let token = source.subscribe(photo, pixels: Int((side * 2).rounded())) { [weak self] image in
+            guard let self else {
+                return
+            }
+            self.content = .photo(image)
+            self.update()
+        }
+        awaitedPhoto = (token, AvatarSourceReference(source: source))
+    }
+
+    /// The photo subscription this avatar waits on, if any.
+    private var awaitedPhoto: (token: MediaInterestToken, reference: AvatarSourceReference)?
+
+    /// Stops waiting for a photo.
+    private func releasePhoto() {
+        if let awaited = awaitedPhoto {
+            awaited.reference.source?.release(awaited.token)
+        }
+        awaitedPhoto = nil
+    }
+
+    /// An avatar that leaves its window stops waiting for its photo.
+    override package func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if FormKit.window(of: self) != nil, newWindow == nil {
+            releasePhoto()
+        }
     }
 
     /// Re-resolves colours in the new appearance.
@@ -388,6 +433,8 @@ package final class AvatarView: NSView {
         tile.frame = bounds
         tile.cornerRadius = cornerRadius
         tile.contents = Self.image(of: content, side: side, locale: locale)
+        tile.backgroundColor =
+            content == .personNotKnown ? FabricColor.resolved(.skeleton, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor : nil
         applyMark()
     }
 
@@ -448,15 +495,12 @@ package final class AvatarView: NSView {
         }
     }
 
-    /// The image of `content` at `side`.
+    /// The image of `content` at `side` for the tile's layer; nothing for a person not known yet, whose tile is filled.
     private static func image(of content: AvatarContent, side: CGFloat, locale: Locale) -> Any? {
         switch content {
-        case .photo(let image):
-            return image
-        case .defaultAvatar(let userID):
-            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: userID), side: side)
-        case .roomMonogram(let roomID, let name):
-            return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: roomID, locale: locale), hue: MonogramPalette.hue(for: roomID), side: side)
+        case .photo(let image): image
+        case .personNotKnown: nil
+        case .defaultAvatar, .roomMonogram: content.image(side: side, locale: locale)
         }
     }
 
@@ -660,6 +704,30 @@ package final class FacepileView: NSView {
             mask.path = path
             mask.fillRule = .evenOdd
             avatar.layer?.mask = mask
+        }
+    }
+}
+
+extension AvatarContent {
+    /// The one place a generated picture is chosen and drawn (C28): a person's default avatar from their user ID alone, a
+    /// room's monogram from its room ID and name, a person not known yet as the neutral `skeleton` tile; a photo as it
+    /// is. Every view and menu that draws a person or a room without a photo goes through here
+    /// (`GeneratedPictureInventoryTests` fails on any other caller of the palettes or renderers).
+    @MainActor
+    package func image(side: CGFloat, locale: Locale = .current) -> NSImage {
+        switch self {
+        case .photo(let image):
+            return NSImage(cgImage: image, size: CGSize(width: side, height: side))
+        case .defaultAvatar(let userID):
+            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: userID), side: side)
+        case .roomMonogram(let roomID, let name):
+            return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: roomID, locale: locale), hue: MonogramPalette.hue(for: roomID), side: side)
+        case .personNotKnown:
+            return NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
+                FabricColor.color(.skeleton).setFill()
+                NSBezierPath(roundedRect: rect, xRadius: FabricMetric.avatarRadius(side: side), yRadius: FabricMetric.avatarRadius(side: side)).fill()
+                return true
+            }
         }
     }
 }

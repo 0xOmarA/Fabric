@@ -55,6 +55,7 @@ struct HoverBarReachTests {
         #expect(cell.maxY > line + 8, "the cell reaches over the row above: \(cell), line \(line)")
         #expect(missed.isEmpty, "\(missed)")
         #expect(target.barCell == .reply)
+        #expect(target.isEnabled, "Reply is disabled: the room's power rules were not read when the walk began")
         #expect(performed.last == PerformedAction(action: .reply, row: scene.lower.id), "\(performed)")
     }
 
@@ -230,6 +231,10 @@ struct HoverScene {
         let window = TimelineWindow(store: store)
         window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         _ = await window.show(room)
+        // The rows can show before the room's power rules are read; until they are, whether the account may send is
+        // unknown and the bar's Reply and Reply in Thread show disabled, so a press on them acts on nothing. Under load
+        // the rules came after the walk began (one run of three, 2026-11-15), so the scene waits for them.
+        await window.run { HoverBarCells.sendPermission(window.timeline.rowContext) == .allowed }
         window.layout()
         let items = window.timeline.displayed
         let rows = window.rowViews()

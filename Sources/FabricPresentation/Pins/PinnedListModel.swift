@@ -212,7 +212,7 @@ nonisolated package struct PinnedListDefinition: LiveQueryDefinition {
             case .notDisplayable, .activeNotice:
                 continue
             case .local, .unknown:
-                let read = try SourceEventReader(room: parameters.room, own: own, names: names).referenced(entry.event, in: snapshot)
+                let read = try SourceEventReader(room: parameters.room, own: own, clear: try ClearArrival.room(parameters.room, in: snapshot), names: names).referenced(entry.event, in: snapshot)
                 names = read.names
                 entries.append(PinnedSource(event: entry.event, source: read.source))
             }

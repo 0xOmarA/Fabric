@@ -27,7 +27,7 @@ struct NotabilityTests {
         }
 
         // Assert
-        #expect(rows.count == 26)
+        #expect(rows.count == 27)
         for (row, effect) in zip(rows, effects) {
             #expect(effect == row.expected, "\(row.label)")
         }
@@ -131,6 +131,7 @@ private enum UnreadTable {
             form: .decrypted(#"{"type": "m.call.hangup", "content": {"call_id": "c"}}"#), state: .intact, members: .known(5),
             expected: .doesNotCount(.nonCountingType)),
         row("poll start", json("m.poll.start", #"{"m.poll": {}}"#), .counts),
+        row("unstable poll start", json("org.matrix.msc3381.poll.start", #"{"org.matrix.msc3381.poll.start": {}}"#), .counts),
         row("call invite", json("m.call.invite", #"{"call_id": "c"}"#), .counts),
         row("tombstone", json("m.room.tombstone", #"{"replacement_room": "!n:x"}"#, stateKey: ""), .counts),
         row("custom type that notifies", json("org.example.alert"), .counts),
