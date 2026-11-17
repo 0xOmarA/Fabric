@@ -63,7 +63,7 @@ static void openURLsWithApplication(id self, SEL _cmd, id urls, id application, 
     }
 }
 
-static BOOL openURLsWithBundle(id self, SEL _cmd, id urls, id bundle, unsigned long options, id descriptor, id *identifiers) {
+static BOOL openURLsWithBundle(id self, SEL _cmd, id urls, id bundle, unsigned long options, id descriptor, void *identifiers) {
     refuse([NSString stringWithFormat:@"openURLs:withAppBundleIdentifier: %@ in %@", described(urls), described(bundle)]);
     return NO;
 }
