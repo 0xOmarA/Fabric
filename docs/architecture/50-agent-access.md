@@ -5067,7 +5067,8 @@ link to it", and the link opens that message in Fabric.
 - **Every message a tool returns carries `link`**, a matrix.to permalink written by `Permalink.event` with the servers of
   `PermalinkServers`, the same text the window's Copy Link puts on the pasteboard: each message of `read_messages`,
   `search_messages` (results and context), `list_conversations`' `last_message`, the `message` and `mention` event
-  kinds of `wait_for_events` (and so the events resource and the channel pushes, which reuse them), and the outcomes of
+  kinds of `wait_for_events` and every waited-for event's envelope beside its `event_id` (and so the events resource
+  and the channel pushes, which reuse them), and the outcomes of
   `send_message`, `message_person` and `rename_conversation` (the name event's link). The servers are read from the
   store (`MessageLinkServers`) only for conversations the call already shows. `MessageLinkCatalogTests` walks every
   output schema, command outcome and event payload of the catalog: an object that names an event by `id` or
@@ -5077,12 +5078,19 @@ link to it", and the link opens that message in Fabric.
   anything else, a room alone included, is `not_a_message_link`. The conversation goes through the grant's resolver
   in `read_messages`' memberships (joined, left), before anything else is read or asked, so a link into a conversation
   the grant hides answers `conversation_not_found` word for word as a link into no conversation, with no request in
-  either (`GetMessageCompositionTests`). A message the store holds is read as `read_messages` reads it (`held: true`);
-  one it does not hold, in a conversation the grant shows, is asked of the user's own server
-  (`GET /rooms/{roomId}/event/{eventId}`, `DirectoryReads.event`, under a lookup's deadline of 8 seconds), and comes
-  back `held: false` with what its envelope tells (an encrypted one has no text); one the server does not give is
-  `event_not_found`. The result is measured against the result budget before it is returned. Nothing moves the
-  window or opens anything on screen.
+  either (`GetMessageCompositionTests`). A link that names its conversation by address (`#name:server`) resolves only
+  against the canonical addresses of rooms the store holds (`LinkedMessageFacts`, `KnownRoomAddresses`, exactly one
+  room) and then through the same resolver; an address no held room publishes answers as no conversation, and
+  nothing is looked up on any server, so a program's link never makes a server hear of an address. A message the
+  store holds is read as `read_messages` reads it (`held: true`); one the store holds but the conversation does not
+  show (an ignored sender, an edit folded into its message) is `event_not_found` with no request. One it does not
+  hold, in a conversation the grant shows, is asked of the user's own server (`GET /rooms/{roomId}/event/{eventId}`,
+  `DirectoryReads.event`, under a lookup's deadline of 8 seconds) and filtered as the conversation would filter it: a
+  sender the account ignores, or an event the window folds into another (`m.replace`, reactions, redactions), is
+  `event_not_found`. A fetched message comes back `held: false` with what its envelope tells (an encrypted one has no
+  text, `decryption: pending`), and a clear one in an encrypted conversation says `not_encrypted`, as a held one does;
+  one the server does not give is `event_not_found`. The result is measured against the result budget before it is
+  returned. Nothing moves the window or opens anything on screen.
 
 ## 16. Settings > Agents
 
