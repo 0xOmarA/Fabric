@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricStore
+internal import FabricProtocol
 internal import os
 
 /// Step 5: decryption of a room's encrypted events (EI 1.16, 1.20; backbone 2.2; DC 6.4 step 5g).
@@ -49,7 +50,9 @@ extension DecryptionService {
             switch try decrypt(event, in: room, prepared: prepared.result(for: event.nid), txn: &txn) {
             case .decrypted: summary.decrypted += 1
             case .alreadyDecrypted: summary.alreadyDecrypted += 1
-            case .undecryptable(let reason): summary.undecryptable[reason, default: 0] += 1
+            case .undecryptable(let reason):
+                summary.undecryptable[reason, default: 0] += 1
+                summary.undecryptableRelations[UnreadableRelation(event.content.relatesTo), default: 0] += 1
             }
         }
         return summary
@@ -64,6 +67,9 @@ package struct RoomDecryptionSummary: Sendable, Equatable, PublicLogValue {
     package var alreadyDecrypted = 0
     /// Events recorded as undecryptable, by reason.
     package var undecryptable: [UndecryptableReason: Int] = [:]
+    /// The same events by the relation their clear `m.relates_to` names: how many unreadable rows were never messages of
+    /// their own (a reaction, an edit, a reference) and how many are thread replies (the owner's report of 2026-11-17).
+    package var undecryptableRelations: [UnreadableRelation: Int] = [:]
 
     /// An empty summary.
     package init() {}
@@ -78,6 +84,36 @@ package struct RoomDecryptionSummary: Sendable, Equatable, PublicLogValue {
     /// know).
     package var description: String {
         let reasons = undecryptable.map { "\(LogCases.publicText(of: $0.key)): \($0.value)" }.sorted().joined(separator: ", ")
-        return "\(decrypted) decrypted, \(alreadyDecrypted) already decrypted, undecryptable [\(reasons)]"
+        let relations = undecryptableRelations.map { "\($0.key.rawValue): \($0.value)" }.sorted().joined(separator: ", ")
+        return "\(decrypted) decrypted, \(alreadyDecrypted) already decrypted, undecryptable [\(reasons)], by relation [\(relations)]"
+    }
+}
+
+/// The relation an encrypted event names in the clear (`m.relates_to`), as the decryption logs count unreadable events:
+/// none (a message of its own), a thread reply, a reaction, an edit, a reference, or another relation.
+package enum UnreadableRelation: String, Sendable, Hashable, CaseIterable {
+    /// No relation, or only a reply: a message of its own.
+    case none
+    /// `m.thread`: a reply in a thread.
+    case thread
+    /// `m.annotation`: a reaction.
+    case reaction
+    /// `m.replace`: an edit.
+    case edit
+    /// `m.reference`.
+    case reference
+    /// A relation type Fabric does not model.
+    case other
+
+    /// The relation `relatesTo` names.
+    package init(_ relatesTo: RelatesToContent?) {
+        switch relatesTo?.relationType {
+        case nil: self = .none
+        case .thread?: self = .thread
+        case .annotation?: self = .reaction
+        case .replace?: self = .edit
+        case .reference?: self = .reference
+        case .unknown?: self = .other
+        }
     }
 }
