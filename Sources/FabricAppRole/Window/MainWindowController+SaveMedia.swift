@@ -83,27 +83,30 @@ extension MainWindowController {
         }
     }
 
-    /// Writes the bytes of `file` to `destination`, replacing the file there, which the save panel asked about, and marks
-    /// it as received (`ReceivedFileMark`, hostile-input audit A5): a file that cannot take the mark is removed again, so
-    /// nothing received lies where the person or another app opens it without the mark.
+    /// Writes the bytes of `file` to `destination`, replacing the file there, which the save panel asked about, marked as
+    /// received (`ReceivedFileMark`, hostile-input audit A5). The bytes are copied into a folder of the system's
+    /// item-replacement area on the destination's volume and marked there, and only then take the destination's place in
+    /// one step: a copy that fails (a full disk, a file that went) or a file that cannot take the mark leaves the earlier
+    /// file whole, and nothing received lies at the destination without the mark. The folder goes either way.
     static func write(_ file: OpenedFile, to destination: URL, marking mark: ReceivedFileMark) throws {
         let manager = FileManager.default
-        if case .memory(let data) = file.plaintext {
-            try data.write(to: destination, options: .atomic)
-        } else {
+        let folder = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
+        defer { try? manager.removeItem(at: folder) }
+        let copy = folder.appending(path: destination.lastPathComponent, directoryHint: .notDirectory)
+        switch file.plaintext {
+        case .memory(let data):
+            try data.write(to: copy)
+        case .cacheFile, .temporary:
             guard let source = file.url else {
                 throw CocoaError(.fileNoSuchFile)
             }
-            if manager.fileExists(atPath: destination.path) {
-                try manager.removeItem(at: destination)
-            }
-            try manager.copyItem(at: source, to: destination)
+            try manager.copyItem(at: source, to: copy)
         }
-        do throws(MediaStorageFailure) {
-            try mark.apply(to: destination)
-        } catch {
-            try? manager.removeItem(at: destination)
-            throw error
+        try mark.apply(to: copy)
+        if manager.fileExists(atPath: destination.path(percentEncoded: false)) {
+            _ = try manager.replaceItemAt(destination, withItemAt: copy)
+        } else {
+            try manager.moveItem(at: copy, to: destination)
         }
     }
 }

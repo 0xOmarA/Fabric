@@ -42,7 +42,7 @@ struct TranscriptPeopleTests {
         // Assert
         #expect(shown.avatarContent == .photo(Self.image))
         #expect(shown.repliesBar.replierFaces == [.photo(Self.image)])
-        #expect(waiting.avatarContent == .defaultAvatar(userID: Self.alice.rawValue))
+        #expect(waiting.avatarContent == .defaultAvatar(userID: Self.alice))
         #expect(TimelinePeoplePhotos.wanted(by: [item], intro: .unknown) == [PersonPhoto(uri: Self.picture, pixels: TimelinePeoplePhotos.rowPixels)])
     }
 
@@ -75,7 +75,7 @@ struct TranscriptPeopleTests {
         // Assert
         #expect(row.introAvatarContent == .photo(Self.image))
         #expect(TimelinePeoplePhotos.wanted(by: [], intro: .known(intro)) == [PersonPhoto(uri: Self.picture, pixels: TimelinePeoplePhotos.introPixels)])
-        #expect(before == .defaultAvatar(userID: Self.alice.rawValue))
+        #expect(before == .defaultAvatar(userID: Self.alice))
         #expect(section.listedFaces[Self.alice] == .photo(Self.image))
     }
 

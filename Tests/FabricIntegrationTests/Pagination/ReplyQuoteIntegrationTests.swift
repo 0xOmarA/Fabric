@@ -62,7 +62,7 @@ struct ReplyQuoteIntegrationTests {
         await frames.run { timeline.statistics.applications >= 1 }
         let placeholder = quote(in: timeline)?.target
         await frames.run { if case .shown = quote(in: timeline)?.target { true } else { false } }
-        let rows = timeline.rows.compactMap { row -> EventId? in if case .item(.event(let event)) = row.id { event } else { nil } }
+        let rows = timeline.rows.compactMap(\.shownEvent)
         return ObservedQuote(placeholder: placeholder, quote: quote(in: timeline), rowEvents: rows)
     }
 

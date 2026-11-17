@@ -44,6 +44,11 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             replacement:
                 #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricTestDoubles"])"#,
             expectedMessage: "bundled executable links test support"),
+        ManifestViolation(
+            name: "FabricE2EE added back to FabricSearch",
+            original: #"Node(name: "FabricSearch", level: 5, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricE2EE", "#,
+            expectedMessage: "FabricSearch must not reach FabricE2EE"),
     ]
 
     /// G9: no module below the window reaches FabricStrings, whose every new string would rebuild it, directly or
@@ -74,6 +79,31 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             original: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["#,
             replacement: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricStrings", "#,
             expectedMessage: "FabricHostKit depends on FabricStrings, which every new string changes"),
+    ]
+
+    /// G10: nothing above FabricSearch depends on the search engine under construction, directly or through a module
+    /// it depends on; the first target of the graph that reaches it is named.
+    static let offTheSearchEngine: [ManifestViolation] = [
+        ManifestViolation(
+            name: "FabricSearchEngine added to FabricRuntime",
+            original: #"Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricSearchEngine", "#,
+            expectedMessage: "FabricRuntime reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+        ManifestViolation(
+            name: "FabricSearchEngine added to FabricPresentation",
+            original: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["#,
+            replacement: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricSearchEngine", "#,
+            expectedMessage: "FabricPresentation reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+        ManifestViolation(
+            name: "FabricSearchEngine added to FabricPlatform, which FabricUI and both roles reach",
+            original: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricSearchEngine", "#,
+            expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+        ManifestViolation(
+            name: "FabricSearchEngine added to FabricAppRole",
+            original: appRoleDeps,
+            replacement: appRoleDeps + #""FabricSearchEngine", "#,
+            expectedMessage: "FabricAppRole reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
     ]
 
     /// The start of the agent role's row in the checked-in manifest, up to its dependency list, so the edits below
@@ -179,6 +209,24 @@ struct ManifestGraphTests {
     /// module below the window gains it, directly or through a module it depends on.
     @Test(arguments: ManifestViolation.offTheWindowStrings)
     func manifestKeepsTheModulesBelowTheWindowOffEveryKey(violation: ManifestViolation) async throws {
+        // Arrange
+        let manifest = try checkedInManifest()
+        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
+
+        // Act
+        let result = try await evaluate(manifest: edited)
+
+        // Assert
+        #expect(edited != manifest)
+        #expect(result.status != 0)
+        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
+        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
+    }
+
+    /// G10: a dependency on FabricSearchEngine fails evaluation when any module above FabricSearch gains it, directly or
+    /// through a module it depends on.
+    @Test(arguments: ManifestViolation.offTheSearchEngine)
+    func manifestKeepsTheLayersAboveSearchOffTheEngine(violation: ManifestViolation) async throws {
         // Arrange
         let manifest = try checkedInManifest()
         let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)

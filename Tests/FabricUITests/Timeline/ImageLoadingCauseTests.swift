@@ -421,6 +421,41 @@ struct ImageLoadingCauseTests {
         try await rig.end()
     }
 
+    /// A follow the limit replaced is turned away when its subscription comes back: here the row's first follow (under
+    /// "Up to 20 MB") is still waiting for the repository when the limit is set to Never; the new follow subscribes
+    /// first, then the old one's subscription comes back while the new one waits, and the old one must give it back at
+    /// once. Nothing is fetched and the row offers Load. This is the only guard that turns a stale follow away in an
+    /// unencrypted room, where the stale follow's first source is the server's thumbnail.
+    @Test(arguments: RoomKind.allCases)
+    func aFollowTheLimitReplacedIsTurnedAwayWhenItsSubscriptionComesBack(room: RoomKind) async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "stale-follow-\(room)")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
+        let gate = GatedMediaFiles(repository: rig.repository)
+        let limit = AutomaticDownloadLimit(bytes: 20 << 20)
+        let source = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { RepositoryMediaInterest(repository: gate, scale: 1, limit: limit) })
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+        limit.bytes = 0
+        await rig.time.settle()
+        let heldBeforeLetThrough = gate.calls
+
+        // Act
+        gate.letThrough(1)
+        await rig.time.settle()
+        for number in 2...10 {
+            gate.letThrough(number)
+            await rig.time.settle()
+        }
+
+        // Assert
+        #expect(heldBeforeLetThrough == 2, "the old and the new follow each asked once before either came back")
+        #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
+        #expect(shown.last == .needsLoad(.valid(declared)), "the row ended as \(String(describing: shown.last))")
+        try await rig.end()
+    }
+
     /// A photo message from Alice in `room` with no thumbnail, its original 8 × 6 pixels declared as `declared`; in an
     /// unencrypted room the server has no thumbnail of it.
     static func photoWithoutThumbnail(in room: RoomKind, declared: ByteCount, rig: ImageLoadingRig) throws -> MediaItem {

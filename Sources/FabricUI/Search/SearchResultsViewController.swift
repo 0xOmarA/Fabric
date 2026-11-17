@@ -24,6 +24,8 @@ package import Foundation
 /// results.search("glass", scope: .everywhere)
 /// ```
 package final class SearchResultsViewController: NSViewController, FrameClient {
+    /// Where people's photos come from: the account's, the sidebar's source; set by the window.
+    package weak var avatars: (any RoomAvatarImages)?
     /// The header's height, where the list starts: the title row and the tab row with the hard edge, level with the
     /// conversation header's, then the scope chips' row under it (Slack's filter row).
     package static let headerHeight: CGFloat = SearchResultsHeaderView.height
@@ -1000,7 +1002,7 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
         case .groupHeader(let tab, let count):
             return SearchGroupHeaderView(tab: tab, showAll: count, target: self, action: #selector(showAll(_:)))
         case .conversation(let conversation):
-            let view = SearchConversationRowView(conversation: conversation, query: query)
+            let view = SearchConversationRowView(conversation: conversation, query: query, avatars: avatars)
             view.chosen = table.selectedRow == row
             return view
         case .visuals(let files):
