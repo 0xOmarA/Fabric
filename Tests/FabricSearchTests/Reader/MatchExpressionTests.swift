@@ -4,6 +4,7 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The MATCH expression the reader builds from a structured query (search engine options 4.5 step 2; spec Q1 to Q7,
 /// SEARCH-03): what it says, what each phrase number stands for, and that nothing typed becomes FTS5 syntax.

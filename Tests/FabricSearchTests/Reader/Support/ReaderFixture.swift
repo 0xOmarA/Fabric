@@ -2,6 +2,7 @@ import FabricCore
 import FabricStore
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// A plain search file, the reader over it, and the people and conversations the reader's tests use.
 struct ReaderFixture {

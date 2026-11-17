@@ -2,6 +2,7 @@ import FabricCore
 import Foundation
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// A small analyser with the shape of `search-analyzer`'s, until it lands: words are runs of letters and digits,
 /// folded for case and accents (M1, M9), the accented spelling kept beside the word where folding changed it (M18),

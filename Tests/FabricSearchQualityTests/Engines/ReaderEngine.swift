@@ -8,6 +8,7 @@ import NaturalLanguage
 import Synchronization
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The new engine's reader (`SearchFileReader`) behind the yardstick's protocol: the corpus written into a search file
 /// of `SearchFileModule`'s schema over the FTS5 bridge (unsealed: the file layer changes no statement), the question

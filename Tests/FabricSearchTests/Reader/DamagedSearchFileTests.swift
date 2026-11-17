@@ -4,6 +4,7 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// A page of the sealed search file that fails its seal (`StoreFailure.io(code: 8202)`, the sealed page layer's
 /// `SQLITE_IOERR_DATA`): the reader says the search file is damaged, asks nothing more, and returns no partial list.

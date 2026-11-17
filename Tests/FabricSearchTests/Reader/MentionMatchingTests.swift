@@ -4,6 +4,7 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// M5: a mention is found by the person's user ID typed whole and by the ID's local part as a word, under the access
 /// rules. The writer puts the pill's user ID in the indexed text beside the name it shows (text extraction on

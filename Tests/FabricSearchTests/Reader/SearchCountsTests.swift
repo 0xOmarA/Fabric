@@ -4,6 +4,7 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// Counts per conversation and per person for the results page's filters (P3): over every match of the query, with
 /// its filters, exclusions and dates; and what is not built yet refuses by name.

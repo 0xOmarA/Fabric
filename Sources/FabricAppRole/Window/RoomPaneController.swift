@@ -468,7 +468,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
             break
         }
-        guard case .item(let identity) = item.id, case .event(let event) = identity else {
+        guard let event = item.shownEvent else {
             return
         }
         switch action {

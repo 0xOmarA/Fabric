@@ -5,6 +5,7 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// "Most Relevant" on a plain search file: R10's four worked pairs as the spec writes them, R4's and R5's examples,
 /// and the deliberate mistakes each guards against (spec 3.2, 3.3).

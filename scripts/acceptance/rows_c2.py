@@ -1,4 +1,5 @@
-"""C2. Inline images, thumbnails, Quick Look, download, authenticated media.
+"""C2. Inline images, thumbnails, Quick Look, download, authenticated media. Since image-viewer (544cb646b) a picture
+opens in Fabric's own viewer inside the window and only a document opens Quick Look; the row checks both.
 
 The app signs in through a counting proxy in front of the row's tuwunel, so every request it makes is recorded with its
 path, its answer and the token it carried (kept in memory, never printed). Bob uploads straight to tuwunel, so the
@@ -14,6 +15,7 @@ import json
 import math
 import os
 import random
+import re
 import secrets
 import shutil
 import struct
@@ -222,15 +224,35 @@ def plain(words: str) -> str:
     return words.replace("\u2068", "").replace("\u2069", "")
 
 
+# What a picture row's label ends with while its picture is not drawn (TimelineRowView's accessibilityLabel): "loading",
+# or, for a picture over the automatic download limit with no thumbnail, "not loaded, <size>" with a Load button
+# (images-load-or-say-why, eea2a23aa).
+LOADING = ", loading"
+NOT_LOADED = ", not loaded, "
+NOT_LOADED_SIZE = re.compile(r"[0-9][0-9.,]*\s?(bytes|[KMGT]B)")
+
+
+def media_state(words: str, label: str) -> Optional[str]:
+    """How a row read as `words` shows its media `label`: "shown" ("…, Photo"), "loading" ("…, Photo, loading"),
+    "not loaded" ("…, Photo, not loaded, 2 MB"); None when the label is not the row's media summary."""
+    if words.endswith(", " + label):
+        return "shown"
+    if words.endswith(", " + label + LOADING):
+        return "loading"
+    _, marker, size = words.rpartition(", " + label + NOT_LOADED)
+    if marker and NOT_LOADED_SIZE.fullmatch(size):
+        return "not loaded"
+    return None
+
+
 def media_rows(app: App, sender: str, label: str) -> List[Dict[str, Any]]:
     """The timeline rows from `sender` (its display name starts with it; tuwunel adds a suffix) whose label ends with
-    `label`, the row's one-line media summary: "bob 💕, 3:25 AM, Photo", or "…, Photo, loading" while a picture has
-    not been drawn."""
+    `label`, the row's one-line media summary: "bob 💕, 3:25 AM, Photo", "…, Photo, loading" while a picture has not
+    been drawn, or "…, Photo, not loaded, 2 MB" for a picture the app waits to be asked to load (`media_state`)."""
     found = []
     for node in app.tree():
         words = plain(node.get("description") or "")
-        if node["role"] == "AXCell" and words.startswith(sender) and (words.endswith(", " + label)
-                                                                      or words.endswith(", " + label + ", loading")):
+        if node["role"] == "AXCell" and words.startswith(sender) and media_state(words, label):
             found.append(node)
     return found
 
@@ -258,6 +280,55 @@ def files_with_digest(root: Path, digest: str, size: int) -> List[Path]:
             except OSError:
                 continue
     return hits
+
+
+VIEWER = ", image viewer"
+
+
+def viewer_parts(app: App, name: str) -> Optional[Dict[str, Any]]:
+    """Fabric's picture viewer over the window as an outside client reads it: the group named “<name>, image viewer”,
+    the picture inside it (an AXImage whose name starts with the file name and that has a size) and its Close; None
+    while there is no such group."""
+    tree = app.tree()
+    group = next((n for n in tree if n["role"] == "AXGroup" and plain(n.get("description") or "") == name + VIEWER), None)
+    if group is None:
+        return None
+    inside = [n for n in tree if n["path"].startswith(group["path"] + "/")]
+    picture = next((n for n in inside if n["role"] == "AXImage" and plain(n.get("description") or "").startswith(name)
+                    and (n.get("frame") or [0, 0, 0, 0])[2] > 0 and (n.get("frame") or [0, 0, 0, 0])[3] > 0), None)
+    close = next((n for n in inside if n["role"] == "AXButton"
+                  and "Close" in (n.get("title"), n.get("description"))), None)
+    return {"group": group, "picture": picture, "close": close}
+
+
+def open_in_viewer(t: Row, app: App, findings: "Findings", opener: str, item: "Sent") -> None:
+    """After `opener` on a picture's row: Fabric's viewer shows the picture inside the window, and its Close closes it
+    (no Quick Look window is the picture's any more)."""
+    try:
+        shown = t.wait(f"Fabric's viewer “{item.name}{VIEWER}” showing the picture",
+                       lambda: (lambda v: v if v and v["picture"] else None)(viewer_parts(app, item.name)), 30)
+    except Fail as failure:
+        groups = [plain(n.get("description") or "") for n in app.tree() if n["role"] == "AXGroup"
+                  and VIEWER in (n.get("description") or "")]
+        findings.check(False, f"{failure} (viewers: {groups or 'none'}; windows: {[n.get('title') for n in app.tree(0)]})")
+        return
+    picture = shown["picture"]
+    quick_look = [n.get("title") for n in app.tree(0) if n["role"] == "AXWindow" and n.get("title") == item.name]
+    findings.check(not quick_look, f"{opener} on the image row opened Fabric's viewer inside the window, showing the "
+                                   f"picture “{plain(picture.get('description') or '')}” at {picture.get('frame')}; no "
+                                   f"Quick Look window of it ({quick_look or 'none'})")
+    if shown["close"] is None:
+        findings.check(False, f"Fabric's viewer of “{item.name}” offers no Close to an outside client")
+        return
+    # Found again for the press: the viewer lays out as the picture arrives.
+    close = (viewer_parts(app, item.name) or shown)["close"] or shown["close"]
+    app.ax("press", f"path={close['path']};role=AXButton", check=False)
+    try:
+        t.wait(f"Fabric's viewer of “{item.name}” to close after its Close", lambda: viewer_parts(app, item.name) is None,
+               20)
+        findings.check(True, "the viewer's Close closed it")
+    except Fail as failure:
+        findings.check(False, str(failure))
 
 
 class Findings:
@@ -408,7 +479,9 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
     findings.check(not originals, "the inline view did not download the image's original "
                                   f"({len(originals)} requests to {download_path} before any open)")
 
-    # Quick Look: what Accessibility offers to open the image and the file.
+    # Opening: a picture opens in Fabric's own viewer inside the window (image-viewer, 544cb646b), which an outside client
+    # meets as a group named “<file name>, image viewer” holding the picture, an image named by the file name, and its
+    # Close; a document still opens a Quick Look window titled with its name. Each fetches the original, authenticated.
     for kind in ("image", "file"):
         node = rows.get(kind)
         if node is None:
@@ -421,17 +494,22 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
                                   f"{names or 'none'}; the app opens media on a double-click or Space only)")
             continue
         before = proxy.requests("/_matrix/client/v1/media/download/")
-        # Found again just before acting: a viewer window opened by the row before moves the window paths.
-        node = (media_rows(app, bob.localpart, sent[kind].label) or [node])[0]
-        app.ax("action", f"path={node['path']}", next(a for a in node["actions"] if a.startswith("Name:" + opener)))
         item = sent[kind]
-        try:
-            window = t.wait(f"a Quick Look window titled “{item.name}”",
-                            lambda: next((n for n in app.tree(0) if n["role"] == "AXWindow"
-                                          and n.get("title") == item.name), None), 30)
-            findings.check(True, f"{opener} on the {kind} row opened a window titled “{window['title']}”")
-        except Fail as failure:
-            findings.check(False, f"{failure} (windows: {[n.get('title') for n in app.tree(0)]})")
+        # Found again just before acting: a viewer opened by the row before moves the window paths.
+        node = t.wait(f"bob's {kind} row in the timeline before {opener}",
+                      lambda: (media_rows(app, bob.localpart, item.label) or [None])[0], 30)
+        app.ax("action", f"path={node['path']}", next(a for a in node["actions"] if a.startswith("Name:" + opener)))
+        if kind == "image":
+            open_in_viewer(t, app, findings, opener, item)
+        else:
+            try:
+                window = t.wait(f"a Quick Look window titled “{item.name}”",
+                                lambda: next((n for n in app.tree(0) if n["role"] == "AXWindow"
+                                              and n.get("title") == item.name), None), 30)
+                findings.check(True, f"{opener} on the {kind} row (a document) opened a Quick Look window titled "
+                                     f"“{window['title']}”")
+            except Fail as failure:
+                findings.check(False, f"{failure} (windows: {[n.get('title') for n in app.tree(0)]})")
         fetched = [s for s in proxy.requests(f"/_matrix/client/v1/media/download/localhost/{item.media_id}")
                    if s not in before and s.status == 200]
         findings.check(bool(fetched) and all(s.via == "header" for s in fetched),
@@ -445,8 +523,14 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
     # chooser folder (`t.choose_files`), so no panel shows; the saved bytes must be the ones bob sent.
     for kind in ("image", "file"):
         item = sent[kind]
-        node = (media_rows(app, bob.localpart, item.label) or [rows.get(kind)])[0]
-        if node is None:
+        if rows.get(kind) is None:
+            continue
+        # Found again at the moment of the action, never a path read before the window changed.
+        try:
+            node = t.wait(f"bob's {kind} row in the timeline before Save to File…",
+                          lambda: (media_rows(app, bob.localpart, item.label) or [None])[0], 30)
+        except Fail as failure:
+            findings.check(False, f"{failure}; the windows: {[n.get('title') for n in app.tree(0)]}")
             continue
         saver = next((a for a in node.get("actions", []) if a.startswith("Name:Save to File")), None)
         if saver is None:

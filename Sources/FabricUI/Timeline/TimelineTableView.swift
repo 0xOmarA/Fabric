@@ -50,6 +50,15 @@ package final class TimelineTableView: NSTableView {
     /// With a message selected, Return and Space go to `onSelectionKey` and Escape clears the selection (3.8.5); then
     /// printable keys without command or control modifiers go to `onTyping`.
     package override func keyDown(with event: NSEvent) {
+        // Tab and Shift-Tab enter the chosen message's controls, a poll's answers and End Poll… (C44); a message without
+        // any lets the key go on as usual.
+        if selectedRow >= 0, event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+            event.charactersIgnoringModifiers == "\t" || event.charactersIgnoringModifiers == "\u{19}",
+            let message = rowView(atRow: selectedRow, makeIfNecessary: false) as? TimelineRowView,
+            message.enterPollControls(last: event.modifierFlags.contains(.shift) || event.charactersIgnoringModifiers == "\u{19}")
+        {
+            return
+        }
         if selectedRow >= 0, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             switch event.charactersIgnoringModifiers {
             case "\r", "\u{3}":

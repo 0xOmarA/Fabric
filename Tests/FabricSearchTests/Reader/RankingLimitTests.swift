@@ -5,6 +5,7 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The ranking limit (spec O9, the lead's decision of 2026-11-17): Most Relevant ranks at most the newest
 /// `rankingLimit` matches, and a page cut by it says so. Here the limit is 40; the app's is 200,000.

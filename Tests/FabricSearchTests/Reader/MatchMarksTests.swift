@@ -4,6 +4,7 @@ import FabricTestScratchTesting
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// What a card marks (S17; the yardstick's `marksAreWhatMatched`): every word that matched, whole, in UTF-16 units of
 /// the record's text, at the grade it matched with; never a word that did not match, never letters inside a word.

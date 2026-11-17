@@ -4,6 +4,7 @@ import FabricStore
 import FabricTestSearchQuality
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The yardstick corpus in a search file of `SearchFileModule`'s schema over the FTS5 bridge, read as the reader
 /// reads it. Not `Sendable`: `ReaderEngine` holds it behind its lock.

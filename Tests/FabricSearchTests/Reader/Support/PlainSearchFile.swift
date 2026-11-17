@@ -6,6 +6,7 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The search file's index on a plain (unsealed) file: `SearchFileModule`'s tables over the FTS5 bridge (the tokenizer
 /// `fabric` and `fabric_instances`), rows written with `SearchTextColumns`, and the reader's statement. Sealing pages

@@ -5,6 +5,7 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// Counted work of the reader's first page at 10,000 and 100,000 generated messages over three years (spec P2,
 /// docs/architecture/20-data-core.md section 17): statement steps, pager page requests and matches scored, for a

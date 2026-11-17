@@ -5,6 +5,7 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The walk behind "Most Relevant" and the pages after the first: R11 (the first page is the best of ALL matches),
 /// R2 (Newest and Oldest list the same messages), R9 (a total, repeatable order), the stopping bound, filters

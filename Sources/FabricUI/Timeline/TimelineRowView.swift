@@ -50,6 +50,8 @@ package final class TimelineRowView: NSTableRowView {
     private let inlineActionButton = KeyStopButton()
     /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
     var pollButtons: [PollOptionButton] = []
+    /// A poll's End Poll… control, while the card offers it.
+    let pollEndButton = PollEndButton(frame: .zero)
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
     /// The avatar of a run's first row.
@@ -166,7 +168,7 @@ package final class TimelineRowView: NSTableRowView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
             lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            replyQuote, pills, repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
         ] as [NSView] {
             addSubview(view)
         }
@@ -345,7 +347,7 @@ package final class TimelineRowView: NSTableRowView {
     private var parts: [NSView] {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
         ] + previewCards + pollButtons
     }
 
@@ -382,6 +384,10 @@ package final class TimelineRowView: NSTableRowView {
     package override var wantsUpdateLayer: Bool {
         true
     }
+
+    /// How many times the view was given a configuration: a row whose content did not change keeps its count across an
+    /// update (tests read it, `RowRedrawProbe`).
+    package private(set) var configurationCount = 0
 
     /// The item shown.
     package var item: TimelineItem? {
@@ -567,6 +573,7 @@ package final class TimelineRowView: NSTableRowView {
 
     /// Shows `configuration`, replacing whatever the row showed.
     package func configure(_ configuration: TimelineRowConfiguration) {
+        configurationCount &+= 1
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
@@ -798,6 +805,7 @@ package final class TimelineRowView: NSTableRowView {
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
         layoutPollOptions(drawing.pollOptions)
+        layoutPollEnd(drawing.pollEnd)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
         let bodyBottom =
@@ -969,6 +977,7 @@ package final class TimelineRowView: NSTableRowView {
         for button in pollButtons {
             button.isHidden = true
         }
+        pollEndButton.isHidden = true
         jumpFlash = nil
         jumpOptions = nil
         messageText.matches = []
@@ -1235,7 +1244,8 @@ package final class TimelineRowView: NSTableRowView {
             children.append(picture)
         }
         var views: [NSView] = []
-        for button in [gapButton, profileButton, inlineActionButton] where !button.isHidden {
+        // A poll's answers are controls of the message, in reading order before End Poll… (C44).
+        for button in ([gapButton, profileButton] as [NSView]) + pollButtons + [pollEndButton, inlineActionButton] where !button.isHidden {
             views.append(button)
         }
         if !glyphButton.isHidden {

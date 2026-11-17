@@ -7,6 +7,7 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The account store as the authority over every page (review of the sealed file layer, finding 6): a search file
 /// with old pages put back must never show a deleted message, another version of an edited one, or a conversation

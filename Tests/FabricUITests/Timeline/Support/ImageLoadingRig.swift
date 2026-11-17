@@ -313,3 +313,69 @@ private struct ScriptedImageState {
     /// Bytes delivered per request, in order.
     var delivered: [Int] = []
 }
+
+/// The account's media repository with each `subscribe` held until the test lets it through, in the order it chooses, so
+/// a test can make a subscription come back after something changed (a stale follow's, after the limit changed). Every
+/// other call goes straight to the repository. A held call is a tracked wait, so the clock settles around it.
+final class GatedMediaFiles: FabricUI.MediaFiles, Sendable {
+    /// The repository.
+    private let repository: MediaRepository
+    /// The held calls, by number (1 for the first), and how many came.
+    private let state = Mutex(GatedCalls())
+
+    /// A gate over `repository`.
+    init(repository: MediaRepository) {
+        self.repository = repository
+    }
+
+    /// How many subscriptions were asked for.
+    var calls: Int {
+        state.withLock { $0.count }
+    }
+
+    /// Lets the `number`th subscription through (1 for the first); it must be waiting.
+    func letThrough(_ number: Int) {
+        let resumer = state.withLock { $0.held.removeValue(forKey: number) }
+        _ = resumer?.resume(returning: ())
+    }
+
+    /// Holds the subscription until the test lets it through, then subscribes with the repository.
+    func subscribe(_ request: MediaRequest, for consumer: MediaConsumer) async -> MediaSubscription {
+        let number = state.withLock { calls -> Int in
+            calls.count += 1
+            return calls.count
+        }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            state.withLock { $0.held[number] = resumer }
+        }
+        return await repository.subscribe(request, for: consumer)
+    }
+
+    /// Releases with the repository.
+    func release(_ subscription: MediaSubscription) async {
+        await repository.release(subscription)
+    }
+
+    /// Passes the person's request on.
+    func requestDownload(_ key: MediaResourceKey) async {
+        await repository.requestDownload(key)
+    }
+
+    /// Opens through the repository.
+    func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext {
+        try await repository.open(media)
+    }
+
+    /// Opens under a name through the repository.
+    func open(_ media: CachedMedia, named name: SafeFileName) async throws(MediaFailure) -> Plaintext {
+        try await repository.open(media, named: name)
+    }
+}
+
+/// The calls a `GatedMediaFiles` holds.
+private struct GatedCalls {
+    /// How many came.
+    var count = 0
+    /// The ones waiting, by number.
+    var held: [Int: TrackedResumer<Void, Never>] = [:]
+}

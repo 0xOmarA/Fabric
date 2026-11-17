@@ -161,7 +161,13 @@ package struct MediaOpener: Sendable {
         } catch {
             throw .unavailable(error)
         }
-        let file = OpenedFile(kind: entry.kind, title: entry.saveName, plaintext: plaintext)
+        // The title is the name of the file the system was handed, with the extension of what its bytes are.
+        let handed: String? =
+            switch plaintext {
+            case .temporary(let file): file.url.lastPathComponent
+            case .cacheFile, .memory: nil
+            }
+        let file = OpenedFile(kind: entry.kind, title: handed ?? entry.saveName, plaintext: plaintext)
         guard let url = file.url else {
             file.close()
             throw .notAFile

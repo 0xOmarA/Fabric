@@ -19,12 +19,12 @@ import Foundation
 extension CapabilityApp {
     /// The conversation's row of `event`, as the window draws it now; nil while it shows none.
     func shownItem(_ event: EventId) throws -> TimelineItem? {
-        try window.timeline.displayed.first { $0.id == .item(.event(event)) }
+        try window.timeline.displayed.row(.item(.event(event)))
     }
 
     /// The thread card's row of `event`, as the card draws it now; nil while the card shows none.
     func shownThreadItem(_ event: EventId) throws -> TimelineItem? {
-        try window.threadCard.timeline.displayed.first { $0.id == .item(.event(event)) }
+        try window.threadCard.timeline.displayed.row(.item(.event(event)))
     }
 
     /// The thread card's message rows, in order, as `shownMessages()` reads the conversation's.
@@ -72,7 +72,7 @@ extension CapabilityApp {
     /// The row view the table draws for `event` in `place`.
     func rowView(of event: EventId, in place: ShownTimeline) throws -> TimelineRowView {
         let timeline = try place == .conversation ? window.timeline : window.threadCard.timeline
-        guard let row = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+        guard let row = timeline.displayed.firstIndex(ofRow: .item(.event(event))) else {
             throw MessageActionFailure.noRow(event)
         }
         guard let view = timeline.table.rowView(atRow: row, makeIfNecessary: true) as? TimelineRowView else {

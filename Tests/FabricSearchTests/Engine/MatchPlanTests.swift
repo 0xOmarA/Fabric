@@ -7,11 +7,11 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The search file's index end to end: `SearchFileModule`'s tables over the FTS5 bridge, rows written with
 /// `SearchTextColumns`, queries planned by `MatchPlan`, each match's grade and positions read back through
-/// `fabric_instances` and scored by the reader's `RelevanceRanking` (search engine options 4.5; spec R4, R5, M9, M11,
-/// M12, M18).
+/// `fabric_instances` (search engine options 4.5; spec R4, R5, M9, M11, M12, M18).
 @Suite(.scratchDirectory)
 struct MatchPlanTests {
     /// Conversation `a`.
@@ -34,7 +34,34 @@ struct MatchPlanTests {
         (5, [word(0, "research"), word(1, "notes")], roomA),
         // "plan to deploy"
         (6, [word(0, "plan"), word(1, "to"), word(2, "deploy")], roomA),
+        // "cafe open", written without accents
+        (7, [word(0, "cafe"), word(1, "open")], roomA),
+        // "東京都庁": each character and the pair it starts (M20)
+        (8, cjk(["東", "京", "都", "庁"], from: 0), roomA),
+        // "tokyoへ行く": a Latin word, then a Japanese run
+        (9, [word(0, "tokyo")] + cjk(["へ", "行", "く"], from: 1), roomA),
+        // "京都"
+        (10, cjk(["京", "都"], from: 0), roomA),
+        // "caña": an accented word beginning as "cafe" does
+        (11, [word(0, "cana"), IndexToken(position: 0, mark: .accented, text: "caña")], roomA),
     ]
+
+    /// A run of Chinese or Japanese characters as the analyser indexes it: each character, and the pair it starts.
+    private static func cjk(_ characters: [String], from start: Int32) -> [IndexToken] {
+        characters.indices.flatMap { index -> [IndexToken] in
+            let position = start + Int32(index)
+            let single = IndexToken(position: position, mark: .cjkCharacter, text: characters[index])
+            guard index + 1 < characters.count else {
+                return [single]
+            }
+            return [single, IndexToken(position: position, mark: .cjkPair, text: characters[index] + characters[index + 1])]
+        }
+    }
+
+    /// One alternative of a query term or part.
+    private static func alternative(_ mark: TokenMark, _ text: String, _ grade: MatchGrade, beginning: Bool = false) -> TermAlternative {
+        TermAlternative(token: IndexToken(position: 0, mark: mark, text: text), beginning: beginning, grade: grade)
+    }
 
     /// A word token.
     private static func word(_ position: Int32, _ text: String) -> IndexToken {
@@ -58,7 +85,8 @@ struct MatchPlanTests {
         return AnalyzedTerm(alternatives: alternatives, parts: [])
     }
 
-    /// A query of terms, Most Relevant: each clause a requirement, each field group one, each exclusion one.
+    /// A query of terms, Most Relevant.
+    /// A query of clauses, Most Relevant: each clause a requirement, each field group one, each exclusion one.
     private static func query(
         _ clauses: [EngineClause], excluding: [EngineClause] = [], fields: [[FieldToken]] = []
     ) -> EngineQuery {
@@ -68,17 +96,27 @@ struct MatchPlanTests {
         return EngineQuery(requirements: positive + groups + excluded, keys: nil, order: .mostRelevant)
     }
 
-    /// One row's grade and closeness as the reader scores them, and each text requirement's positions.
-    struct Evaluated: Equatable {
-        /// The weakest requirement's grade.
-        let quality: MatchGrade?
-        /// R5's points: 6, 4, 3 or 0.
-        let closeness: Int
-        /// Each text requirement's matched positions, ascending.
-        let positions: [[Int]]
+    /// R5's classes, as the reader's ranking scores them.
+    enum Closeness: Int {
+        case apart = 0
+        case withinEightAnyOrder = 3
+        case withinEightInOrder = 4
+        case adjacentInOrder = 6
     }
 
-    /// The search file with every row, its connection carrying the bridge.
+    /// One row as the reader's ranking reads it: each text requirement's grade (nil where it matched no text) and
+    /// positions, the weakest grade and the closeness.
+    struct Evaluated: Equatable {
+        /// Each requirement's best grade.
+        let grades: [MatchGrade?]
+        /// Each requirement's matched positions, ascending (a probe's alone are not positions).
+        let positions: [[Int32]]
+        /// The weakest requirement's grade.
+        let quality: MatchGrade?
+        /// R5's class.
+        let closeness: Closeness
+    }
+
     private static func searchFile() throws -> SQLiteConnection {
         let path = try TestScratch.newFolder(named: "search-file").appending(path: "search.sqlite")
             .path(percentEncoded: false)
@@ -97,7 +135,37 @@ struct MatchPlanTests {
         return connection
     }
 
-    /// Every row `query` matches, with its evaluated grade, closeness and positions.
+    /// The search file with `rows` written in their order, as a batch writes them.
+    private static func searchFile(named name: String, rows: [(Int64, [IndexToken], RoomId)]) throws -> SQLiteConnection {
+        let path = try TestScratch.newFolder(named: name).appending(path: "search.sqlite").path(percentEncoded: false)
+        let connection = try SQLiteConnection(path: path, mode: .createIfMissing)
+        try connection.registerFabricText()
+        for statement in SearchFileModule.creation {
+            try connection.execute("\(statement)")
+        }
+        for (key, tokens, room) in rows {
+            try write(key, tokens, room, on: connection)
+        }
+        return connection
+    }
+
+    /// Writes one row of `search_text`.
+    private static func write(_ key: Int64, _ tokens: [IndexToken], _ room: RoomId, on connection: SQLiteConnection) throws {
+        let insert = try connection.prepareUncached("INSERT INTO search_text(rowid, t, f) VALUES (?1, ?2, ?3)")
+        try insert.bind(.integer(key), at: 1)
+        try insert.bind(.text(SearchTextColumns.text(tokens)), at: 2)
+        try insert.bind(.text(SearchTextColumns.fields([.conversation(room)])), at: 3)
+        _ = try insert.step()
+    }
+
+    /// Deletes one row of `search_text` (contentless, with deletes).
+    private static func delete(_ key: Int64, on connection: SQLiteConnection) throws {
+        let delete = try connection.prepareUncached("DELETE FROM search_text WHERE rowid = ?1")
+        try delete.bind(.integer(key), at: 1)
+        _ = try delete.step()
+    }
+
+    /// Every row `query` matches, as the reader's plan and ranking read it.
     private static func run(_ query: EngineQuery, on connection: SQLiteConnection) throws -> [Int64: Evaluated] {
         guard let plan = MatchPlan(query) else {
             return [:]
@@ -116,21 +184,20 @@ struct MatchPlanTests {
                 blob = bytes
             }
             let instances = plan.instances(try MatchInstances(blob: blob))
-            var positions = [[Int]](repeating: [], count: plan.textRequirements)
-            for instance in instances {
+            var positions = [Set<Int32>](repeating: [], count: plan.textRequirements)
+            for instance in instances where plan.phrases[instance.phrase].effect != .capsAccent {
                 if case .text(let requirement) = plan.phrases[instance.phrase].role {
-                    positions[requirement].append(instance.offset)
+                    positions[requirement].insert(Int32(instance.offset))
                 }
             }
+            let grades = ranking.requirementGrades(instances).map { $0 > 0 ? MatchGrade(rawValue: $0) : nil }
             matches[key] = Evaluated(
-                quality: MatchGrade(rawValue: ranking.quality(instances)), closeness: ranking.closeness(instances),
-                positions: positions.map { Array(Set($0)).sorted() })
+                grades: grades, positions: positions.map { $0.sorted() }, quality: grades.contains(nil) ? nil : grades.compactMap(\.self).min(),
+                closeness: Closeness(rawValue: ranking.closeness(instances)) ?? .apart)
         }
         return matches
     }
 
-    /// The word as written grades 9 and its form, found at the word's own position, grades 7; "research" never
-    /// matches `search`. Fails if a form were graded like the word, if a form token took a position of its own, or
     /// if a term matched inside a word (the owner's first report).
     @Test func wholeWordOutranksItsForm() throws {
         // Arrange
@@ -143,10 +210,10 @@ struct MatchPlanTests {
         let searched = try Self.run(Self.query([.term(search)]), on: file)
 
         // Assert
-        #expect(deployed[1]?.quality == .folded)
-        #expect(deployed[2]?.quality == .form)
+        #expect(deployed[1]?.grades == [.folded])
+        #expect(deployed[2]?.grades == [.form])
         #expect(deployed[2]?.positions == [[0]])
-        #expect(deployed[6]?.quality == .folded)
+        #expect(deployed[6]?.grades == [.folded])
         #expect(Set(deployed.keys) == [1, 2, 6])
         #expect(searched.isEmpty)
     }
@@ -164,10 +231,10 @@ struct MatchPlanTests {
         let matches = try Self.run(Self.query([.term(deploy), .term(plan)]), on: file)
 
         // Assert
-        #expect(matches[1]?.closeness == 6)
-        #expect(matches[2]?.closeness == 4)
+        #expect(matches[1]?.closeness == .adjacentInOrder)
+        #expect(matches[2]?.closeness == .withinEightInOrder)
         #expect(matches[2]?.quality == .form)
-        #expect(matches[6]?.closeness == 3)
+        #expect(matches[6]?.closeness == .withinEightAnyOrder)
     }
 
     /// A word that is part of a compound grades 8 (M11), and the compound typed whole matches its parts in order as
@@ -188,8 +255,8 @@ struct MatchPlanTests {
         let whole = try Self.run(Self.query([.term(compound)]), on: file)
 
         // Assert
-        #expect(part[3]?.quality == .part)
-        #expect(whole[3]?.quality == .folded)
+        #expect(part[3]?.grades == [.part])
+        #expect(whole[3]?.grades == [.folded])
         #expect(Set(whole.keys) == [3])
     }
 
@@ -206,8 +273,102 @@ struct MatchPlanTests {
         let withoutAccent = try Self.run(Self.query([.term(plain)]), on: file)
 
         // Assert
-        #expect(withAccent[4]?.quality == .accented)
-        #expect(withoutAccent[4]?.quality == .folded)
+        #expect(withAccent[4]?.grades == [.accented])
+        #expect(withoutAccent[4]?.grades == [.folded])
+    }
+
+    /// A Chinese or Japanese term of three characters or more, and a Latin word followed by a kana particle, match as
+    /// phrases of their parts at grade 9 (M20), parts that have no `.word` alternative taking their first alternative;
+    /// so does a quoted phrase holding such a term. "京都" alone holds no "東京都". Fails if the plan built its phrase
+    /// from `.word` alternatives only (none of these would match anything).
+    @Test func chineseJapaneseAndMixedTermsMatchAsPhrases() throws {
+        // Arrange
+        let file = try Self.searchFile()
+        let tokyoMetropolis = AnalyzedTerm(
+            alternatives: [],
+            parts: [
+                [Self.alternative(.cjkPair, "東京", .folded)], [Self.alternative(.cjkPair, "京都", .folded)],
+                [Self.alternative(.cjkCharacter, "都", .folded)],
+            ])
+        let towardTokyo = AnalyzedTerm(
+            alternatives: [],
+            parts: [
+                [Self.alternative(.word, "tokyo", .folded), Self.alternative(.part, "tokyo", .part)],
+                [Self.alternative(.cjkCharacter, "へ", .folded)],
+            ])
+        let office = AnalyzedTerm(alternatives: [Self.alternative(.cjkCharacter, "庁", .folded)], parts: [])
+
+        // Act
+        let metropolis = try Self.run(Self.query([.term(tokyoMetropolis)]), on: file)
+        let toward = try Self.run(Self.query([.term(towardTokyo)]), on: file)
+        let quoted = try Self.run(Self.query([.phrase([tokyoMetropolis, office])]), on: file)
+
+        // Assert
+        #expect(Set(metropolis.keys) == [8])
+        #expect(metropolis[8]?.grades == [.folded])
+        #expect(Set(toward.keys) == [9])
+        #expect(toward[9]?.grades == [.folded])
+        #expect(Set(quoted.keys) == [8])
+        #expect(quoted[8]?.positions == [[0]])
+    }
+
+    /// A word typed without accents grades 10 where the message writes it the same way and 9 where the message
+    /// accents it, through the analyser's accent probe (an `.accented` beginning alternative), which caps the grade at
+    /// its position at 9 and never matches by itself: "caña" begins as the probe does and holds no "cafe". Fails if the
+    /// probe did not cap (both rows would grade 10), or if it widened the match set (row 11 would be found).
+    @Test func accentProbeCapsTheAccentedSpellingAndFindsNothingAlone() throws {
+        // Arrange
+        let file = try Self.searchFile()
+        let typed = AnalyzedTerm(
+            alternatives: [
+                Self.alternative(.word, "cafe", .accented), Self.alternative(.form, "cafe", .form),
+                Self.alternative(.accented, "ca", .folded, beginning: true), Self.alternative(.part, "cafe", .part),
+            ],
+            parts: [])
+
+        // Act
+        let matches = try Self.run(Self.query([.term(typed)]), on: file)
+        let excluded = try Self.run(Self.query([.term(Self.term("open"))], excluding: [.term(typed)]), on: file)
+
+        // Assert
+        #expect(Set(matches.keys) == [4, 7])
+        #expect(matches[7]?.grades == [.accented])
+        #expect(matches[4]?.grades == [.folded])
+        #expect(Set(excluded.keys).isEmpty)
+    }
+
+    /// A file written live (each message as it came, an edit replacing its original's tokens, a redacted message
+    /// written and then deleted, merges between) answers every query exactly as one written by the move (each message
+    /// once, at its final text, newest first), rows, grades, positions and closeness alike (search-spec-proposal.md#the-search-engine-contract 5).
+    /// Fails if the order rows were written in, a replaced row's old tokens, or a deleted row left anything a query reads.
+    @Test func aFileWrittenLiveAnswersAsAMovedOne() throws {
+        // Arrange
+        let edited: (Int64, [IndexToken], RoomId) = (1, [Self.word(0, "deploy"), Self.word(1, "draft")], Self.roomA)
+        let redacted: (Int64, [IndexToken], RoomId) = (12, [Self.word(0, "deploy"), Self.word(1, "secret")], Self.roomB)
+        let live = try Self.searchFile(named: "live", rows: [edited] + Self.rows.filter { $0.0 != 1 } + [redacted])
+        try live.execute("INSERT INTO search_text(search_text, rank) VALUES ('merge', 2)")
+        try Self.delete(1, on: live)
+        try Self.write(1, Self.rows[0].1, Self.roomA, on: live)
+        try Self.delete(12, on: live)
+        try live.execute("INSERT INTO search_text(search_text, rank) VALUES ('merge', 2)")
+        let moved = try Self.searchFile(named: "moved", rows: Self.rows.reversed())
+        let deploy = Self.term("deploy", also: [(.form, "deploy", .form)])
+        let plan = Self.term("plan", also: [(.form, "plan", .form)])
+        let queries = [
+            Self.query([.term(deploy)]), Self.query([.term(deploy), .term(plan)]), Self.query([.term(Self.term("draft"))]),
+            Self.query([.term(Self.term("secret"))]), Self.query([.phrase([Self.term("deploy"), Self.term("plan")])]),
+            Self.query([.term(deploy)], fields: [[.conversation(Self.roomB)]]),
+        ]
+
+        // Act
+        let liveAnswers = try queries.map { try Self.run($0, on: live) }
+        let movedAnswers = try queries.map { try Self.run($0, on: moved) }
+
+        // Assert
+        #expect(liveAnswers == movedAnswers)
+        #expect(liveAnswers[0].count == 3)
+        #expect(liveAnswers[2].isEmpty)
+        #expect(liveAnswers[3].isEmpty)
     }
 
     /// Exclusions and field groups decide the set inside the index: `-friday` drops row 1, `in:` conversation b keeps
