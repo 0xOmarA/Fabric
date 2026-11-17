@@ -228,16 +228,17 @@ package final class InviteModel: StateModel<InviteState> {
         }
     }
 
-    /// Invites again the people whose invitation failed or did not finish, keeping everyone else's result: the finished
-    /// list then holds every person of the invitation, the kept results first.
+    /// Invites again the people whose invitation failed, keeping everyone else's result: the finished list then holds
+    /// every person of the invitation, the kept results first. An invitation the server has not answered in time is
+    /// still queued and may still go out, so it is kept as it is and never sent a second time: one press invites once.
     package func retryFailed() {
         guard case .finished(let finished) = state else {
             return
         }
         let kept = finished.filter { result in
             switch result.outcome {
-            case .invited?, .alreadyMember?, .invitedByEmail?: true
-            case .failed?, .notInvitedByEmail?, nil: false
+            case .invited?, .alreadyMember?, .invitedByEmail?, nil: true
+            case .failed?, .notInvitedByEmail?: false
             }
         }
         let failed = finished.filter { !kept.contains($0) }.map(\.invitee)
