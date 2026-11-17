@@ -56,7 +56,8 @@ struct SealedPageCountAndShortReadTests {
     }
 
     /// DC 2.8.7, the store author's case (job 1117-153231-94af). The search file created through the attachment on a
-    /// writer from `ConnectionOpener`, the schema's own tables created in it, then more tables and an FTS5 table created
+    /// writer from `ConnectionOpener`, the schema's own tables and its version created in it in one transaction, as the
+    /// store's attachment creates them, then more tables and an FTS5 table created
     /// after them on the same connection (with `auto_vacuum`, a new root page is relocated, and SQLite reads pages below
     /// its size that lie past the file's end): every statement passes, the records read back on the writer and on a
     /// reader, and both integrity checks pass. Fails on a layer that takes every short read for a truncation.
@@ -65,9 +66,8 @@ struct SealedPageCountAndShortReadTests {
         let files = try SealedSearchFolder.make("past-the-end")
         let search = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
         let writer = try SearchFileScratch.writer(files.store, search: search)
-        for statement in SearchFileModule.creation {
-            try writer.execute(SealedPageConnectionsTests.qualified("\(statement)"))
-        }
+        let tables = SearchFileModule.creation.map { SealedPageConnectionsTests.qualified("\($0)") + ";" }.joined(separator: "\n")
+        try writer.execute("BEGIN;\n" + tables + "\nPRAGMA search.user_version = 1;\nCOMMIT;")
 
         // Act
         try SealedSearchFolder.createSchema(on: writer)
