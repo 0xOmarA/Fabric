@@ -5,38 +5,32 @@ import Testing
 /// The URL preview decision (ES 1.5.8, MEDIA-08).
 struct PreviewPolicyTests {
     /// A room whose encryption is not known never requests a preview, whatever the settings say: it may be encrypted.
-    @Test(arguments: LinkPreviewSetting.allCases, LinkPreviewSetting.allCases)
-    func roomOfUnknownEncryptionNeverRequestsPreview(_ shown: LinkPreviewSetting, _ encrypted: LinkPreviewSetting) {
+    @Test(arguments: LinkPreviewSetting.allCases)
+    func roomOfUnknownEncryptionNeverRequestsPreview(_ shown: LinkPreviewSetting) {
         // Arrange
         let links = [MessageLink(text: "https://example.com/a", placement: .prose)]
 
         // Act
         let decision = PreviewPolicy.decide(
-            room: .unknown, settings: LinkPreviewSettings(shown: shown, inEncryptedRooms: encrypted), roomSetting: .allowed, access: .member,
+            room: .unknown, settings: LinkPreviewSettings(shown: shown), roomSetting: .allowed, access: .member,
             links: links)
 
         // Assert
         #expect(decision == .skip(.roomEncryptionUnknown))
     }
 
-    /// An encrypted room requests previews only when the person turned on both "Show link previews" and "Also in
-    /// encrypted conversations"; the defaults request nothing there.
-    @Test func encryptedRoomRequestsOnlyWhenBothSettingsAreOn() {
+    /// An encrypted room never requests a preview, whatever Settings holds and whatever the room allows (DESIGN 3.24.7,
+    /// fourth audit S-C4): a preview would hand the homeserver an address out of an encrypted message.
+    @Test(arguments: LinkPreviewSetting.allCases, [RoomPreviewSetting.allowed, .turnedOff])
+    func encryptedRoomNeverRequestsAPreview(_ shown: LinkPreviewSetting, _ roomSetting: RoomPreviewSetting) {
         // Arrange
         let links = [MessageLink(text: "https://example.com/a", placement: .prose)]
-        let decide = { (settings: LinkPreviewSettings) in
-            PreviewPolicy.decide(room: .encrypted, settings: settings, roomSetting: .allowed, access: .member, links: links)
-        }
 
         // Act
-        let standard = decide(.standard)
-        let encryptedOnly = decide(LinkPreviewSettings(shown: .off, inEncryptedRooms: .on))
-        let both = decide(LinkPreviewSettings(shown: .on, inEncryptedRooms: .on))
+        let decision = PreviewPolicy.decide(room: .encrypted, settings: LinkPreviewSettings(shown: shown), roomSetting: roomSetting, access: .member, links: links)
 
         // Assert
-        #expect(standard == .skip(.roomEncrypted))
-        #expect(encryptedOnly == .skip(.roomEncrypted))
-        #expect(Self.urls(both) == ["https://example.com/a"])
+        #expect(decision == .skip(.roomEncrypted))
     }
 
     /// An unencrypted room with the defaults requests up to three distinct links outside code, in the order the message
@@ -68,7 +62,7 @@ struct PreviewPolicyTests {
         let prose = [MessageLink(text: "https://example.com", placement: .prose)]
         let codeOnly = [MessageLink(text: "https://example.com", placement: .code)]
         let mail = [MessageLink(text: "mailto:a@example.com", placement: .prose)]
-        let off = LinkPreviewSettings(shown: .off, inEncryptedRooms: .on)
+        let off = LinkPreviewSettings(shown: .off)
 
         // Act
         let settingOff = PreviewPolicy.decide(room: .unencrypted, settings: off, roomSetting: .allowed, access: .member, links: prose)

@@ -20,14 +20,12 @@ struct GuestPreviewPolicyTests {
         var guest: [PreviewDecision] = []
         var member: [PreviewDecision] = []
         var expectedMember: [PreviewDecision] = []
-        for encrypted in LinkPreviewSetting.allCases {
-            let settings = LinkPreviewSettings(shown: setting, inEncryptedRooms: encrypted)
-            for roomSetting in roomSettings {
-                for links in lists {
-                    guest.append(PreviewPolicy.decide(room: room, settings: settings, roomSetting: roomSetting, access: .guest, links: links))
-                    member.append(PreviewPolicy.decide(room: room, settings: settings, roomSetting: roomSetting, access: .member, links: links))
-                    expectedMember.append(Self.memberDecision(room: room, settings: settings, roomSetting: roomSetting, links: links))
-                }
+        let settings = LinkPreviewSettings(shown: setting)
+        for roomSetting in roomSettings {
+            for links in lists {
+                guest.append(PreviewPolicy.decide(room: room, settings: settings, roomSetting: roomSetting, access: .guest, links: links))
+                member.append(PreviewPolicy.decide(room: room, settings: settings, roomSetting: roomSetting, access: .member, links: links))
+                expectedMember.append(Self.memberDecision(room: room, settings: settings, roomSetting: roomSetting, links: links))
             }
         }
 
@@ -40,12 +38,12 @@ struct GuestPreviewPolicyTests {
     private static func memberDecision(
         room: PreviewRoomEncryption, settings: LinkPreviewSettings, roomSetting: RoomPreviewSetting, links: [MessageLink]
     ) -> PreviewDecision {
-        switch (room, settings.shown, settings.inEncryptedRooms, roomSetting) {
-        case (.unknown, _, _, _): return .skip(.roomEncryptionUnknown)
-        case (.encrypted, .off, _, _), (.encrypted, .on, .off, _): return .skip(.roomEncrypted)
-        case (.unencrypted, .off, _, _): return .skip(.settingOff)
-        case (_, .on, _, .turnedOff): return .skip(.roomTurnedOff)
-        case (_, .on, _, .allowed):
+        switch (room, settings.shown, roomSetting) {
+        case (.unknown, _, _): return .skip(.roomEncryptionUnknown)
+        case (.encrypted, _, _): return .skip(.roomEncrypted)
+        case (.unencrypted, .off, _): return .skip(.settingOff)
+        case (.unencrypted, .on, .turnedOff): return .skip(.roomTurnedOff)
+        case (.unencrypted, .on, .allowed):
             guard let first = links.first(where: { $0.placement == .prose }) else {
                 return .skip(.noLink)
             }
