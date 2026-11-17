@@ -6,7 +6,7 @@ internal import FabricNet
 internal import FabricNotify
 package import FabricPresentation
 package import FabricRuntime
-internal import FabricStore
+package import FabricStore
 internal import FabricSync
 package import FabricUI
 package import FabricVoIP
@@ -555,14 +555,30 @@ package final class AccountCalls {
             readings[room] = reading
             let source = RoomFactsSource(
                 room: room, user: user, peer: peers[room], placeCall: offersCalls, accounts: signedInAccounts, readers: readers)
+            let registry = registry
             tasks.spawn { [weak self] in
-                let facts = await source.read()
+                let (facts, negotiation) = await source.read()
                 guard let self, self.readings[room] == reading else {
                     return
                 }
                 self.coordinator.update(facts, for: room)
+                await registry.negotiationPower(negotiation, in: room)
             }
         }
+    }
+}
+
+extension AccountCalls {
+    /// Whether `room`'s power levels let `user` send `m.call.negotiate`, as the room's capabilities read the event on
+    /// the wire: only a refusal refuses, so state not read yet leaves it to the server.
+    package nonisolated static func negotiationPower(of user: UserId, in room: RoomId, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> NegotiationPower
+    {
+        guard let negotiate = try? EventType("m.call.negotiate"), case .denied = try RoomFacts(account: user).capabilities(of: room, in: snapshot).send(negotiate)
+        else {
+            return .allowed
+        }
+        return .refused
     }
 }
 
@@ -584,16 +600,17 @@ nonisolated struct RoomFactsSource: Sendable {
     /// The facts: the peer's name, the placing fact (`ConversationMenuReads.callPlacing`, the header's and the menu's
     /// own reading, so Call Back is shown exactly where they offer a call), the answering fact (the room's capabilities
     /// for `m.call.answer` on the wire; only a refusal hides Accept, state not read yet leaves it to the server) and,
-    /// with two or more accounts, the account's name in the room. A store that cannot be read gives the surfaces no name,
-    /// no Call Back and Accept.
-    func read() async -> CallRoomFacts {
+    /// with two or more accounts, the account's name in the room; and, for the registry, whether the room lets the user
+    /// send `m.call.negotiate`. A store that cannot be read gives the surfaces no name, no Call Back and Accept, and the
+    /// registry no refusal.
+    func read() async -> (CallRoomFacts, NegotiationPower) {
         let room = room
         let user = user
         let peer = peer
         let placeCall = placeCall
         let accounts = accounts
         do {
-            return try await readers.read { snapshot throws(StoreFailure) -> CallRoomFacts in
+            return try await readers.read { snapshot throws(StoreFailure) -> (CallRoomFacts, NegotiationPower) in
                 let placing = try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot)
                 var other = peer
                 if other == nil, case .placeable(let only) = placing {
@@ -617,11 +634,12 @@ nonisolated struct RoomFactsSource: Sendable {
                 }
                 let placeable: Bool
                 if case .placeable = placing { placeable = placeCall } else { placeable = false }
-                return CallRoomFacts(peerName: name, placing: placeable, answering: !refused, account: account)
+                let negotiation = try AccountCalls.negotiationPower(of: user, in: room, in: snapshot)
+                return (CallRoomFacts(peerName: name, placing: placeable, answering: !refused, account: account), negotiation)
             }.value
         } catch {
             Log.voip.error("a call room's facts could not be read: \(cases: error)")
-            return CallRoomFacts(peerName: nil, placing: false, answering: true, account: nil)
+            return (CallRoomFacts(peerName: nil, placing: false, answering: true, account: nil), .allowed)
         }
     }
 }

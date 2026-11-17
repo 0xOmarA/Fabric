@@ -55,6 +55,8 @@ struct CallSession: Sendable {
     /// for an answer to an offer given up: more than two servers' clocks plausibly differ, which the reported age of a
     /// federated event carries.
     static let staleAnswerMargin = Duration.seconds(30)
+    /// Whether the room lets this user send `m.call.negotiate`, as last read from its power levels.
+    var negotiationPower = NegotiationPower.allowed
     /// The next ticket to hand out.
     private var nextTicket = SignalTicket(1)
 
@@ -125,6 +127,7 @@ struct CallSession: Sendable {
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
         case .slept(let duration): slept(duration, at: now, &out)
+        case .negotiationPower(let power): negotiationPower = power
         case .timersDue: timersDue(at: now, &out)
         }
     }
@@ -139,7 +142,7 @@ struct CallSession: Sendable {
             out.append(.report(ticket, .failed(.callEnded)))
         case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.videoAdded),
             .engine(.videoRefused), .engine(.failed), .user, .invite, .remote, .memberLeft, .media, .shareScreen, .signalling,
-            .networkChanged, .slept, .timersDue:
+            .networkChanged, .slept, .timersDue, .negotiationPower:
             return
         }
     }
