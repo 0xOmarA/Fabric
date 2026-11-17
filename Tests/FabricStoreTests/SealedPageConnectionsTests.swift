@@ -148,7 +148,7 @@ struct SealedPageConnectionsTests {
         connection.close()
 
         // Assert
-        guard case .constraint = refusal else {
+        guard case .constraint? = refusal else {
             Issue.record("the attachment was not refused: \(String(describing: refusal))")
             return
         }
