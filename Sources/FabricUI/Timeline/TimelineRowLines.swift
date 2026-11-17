@@ -959,7 +959,7 @@ nonisolated package enum TimelineRowLines {
         let side = TimelineRowMetrics.introAvatarSide
         let avatarTop = TimelineRowMetrics.introAvatarTop
         drawing.introAvatar = IntroAvatar(
-            content: .defaultAvatar(userID: intro.person?.rawValue ?? intro.room.rawValue), photo: intro.personAvatar,
+            content: intro.person.map { .defaultAvatar(userID: $0) } ?? .personNotKnown, photo: intro.personAvatar,
             frame: NSRect(x: leading, y: avatarTop, width: side, height: side))
         let width = TimelineRowMetrics.textLeading - leading + textWidth
         let titleX = leading + side + 12

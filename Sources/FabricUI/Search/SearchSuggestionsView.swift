@@ -22,6 +22,8 @@ internal import FabricStrings
 /// Show More is the shared link (underlined under the pointer, the hand, the first click) and a stop of the arrows
 /// between the last conversation and the photos, where Return grows the section.
 package final class SearchSuggestionsView: NSView {
+    /// Where people's photos come from: the account's, the sidebar's source; set by the window.
+    package weak var avatars: (any RoomAvatarImages)?
     /// A row's height.
     package static let rowHeight: CGFloat = 32
     /// A section header's height.
@@ -208,7 +210,7 @@ package final class SearchSuggestionsView: NSView {
             if !recents.isEmpty {
                 add(SuggestionHeaderView(title: L10n.searchRecentConversations(), trailing: nil))
                 for conversation in recents {
-                    addSelectable(SearchSuggestionRowView(conversation: conversation, query: ""))
+                    addSelectable(SearchSuggestionRowView(conversation: conversation, query: "", avatars: avatars))
                 }
             }
             if !photos.isEmpty {
@@ -242,7 +244,7 @@ package final class SearchSuggestionsView: NSView {
                     add(SuggestionHeaderView(title: L10n.searchConversationsHeader(), trailing: nil))
                     conversationsHeaded = true
                 }
-                addSelectable(SearchSuggestionRowView(suggestion: suggestion, query: query))
+                addSelectable(SearchSuggestionRowView(suggestion: suggestion, query: query, avatars: avatars))
             }
         }
         isHidden = rows.isEmpty
@@ -430,6 +432,8 @@ final class SuggestionHeaderView: NSView {
 /// One selectable row of the panel: a 20 pt avatar or glyph tile, or a symbol, then its words; the selected row is
 /// Slack's full-bleed blue bar (`prefsNavSelected`) with white words (`prefsNavSelectedText`).
 final class SearchSuggestionRowView: NSView {
+    /// Where a person's photo comes from (the sidebar's source), so a conversation shows the photo the sidebar shows.
+    private weak var avatars: (any RoomAvatarImages)?
     /// The tile behind a glyph.
     private let tile = NSView()
     /// The glyph or symbol.
@@ -452,14 +456,16 @@ final class SearchSuggestionRowView: NSView {
     }
 
     /// A conversation row of the recents, or a typed suggestion's row.
-    init(conversation: SearchConversation, query: String) {
+    init(conversation: SearchConversation, query: String, avatars: (any RoomAvatarImages)? = nil) {
+        self.avatars = avatars
         super.init(frame: CGRect(x: 0, y: 0, width: 560, height: SearchSuggestionsView.rowHeight))
         configure(conversation: conversation, query: query)
         finish()
     }
 
     /// The row of `suggestion` for `query`.
-    init(suggestion: SearchSuggestion, query: String) {
+    init(suggestion: SearchSuggestion, query: String, avatars: (any RoomAvatarImages)? = nil) {
+        self.avatars = avatars
         super.init(frame: CGRect(x: 0, y: 0, width: 560, height: SearchSuggestionsView.rowHeight))
         switch suggestion {
         case .conversation(let conversation):
@@ -492,8 +498,10 @@ final class SearchSuggestionRowView: NSView {
         case .publicRoom, .privateRoom:
             tiled = true
             glyph.image = FabricSymbol.image(SymbolUse(conversation.mark == .privateRoom ? .lock : .number, 11, .semibold))
-        case .person(let user):
-            avatar.show(.defaultAvatar(userID: user.rawValue))
+        case .person(let user), .group(let user):
+            avatar.show(.defaultAvatar(userID: user), photo: conversation.photo, from: avatars)
+        case .personNotKnown:
+            avatar.show(.personNotKnown)
         case .space:
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
         }
@@ -610,7 +618,7 @@ package final class SuggestionPhotosView: NSView {
             }
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = photo.sender.user {
-                avatar.show(.defaultAvatar(userID: user.rawValue))
+                avatar.show(.defaultAvatar(userID: user))
             }
             addSubview(tile)
             addSubview(avatar)

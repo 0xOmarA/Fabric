@@ -181,7 +181,7 @@ struct DetailsSheetTests {
     @Test func detailsGeometryMatchesSpec() {
         // Arrange
         let content = ProfileContent(
-            context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+            context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: .online, status: "In a meeting", localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: [])
         let wide = ProfilePanelController(content: content) { _ in }
         let narrow = ProfileBodyView(content: content, inset: 20) { _ in }
@@ -212,7 +212,7 @@ struct DetailsSheetTests {
     @Test func profilePanelBodyFollowsItsClipView() {
         // Arrange
         let content = ProfileContent(
-            context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+            context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.overflow], cards: [])
         let panel = ProfilePanelController(content: content) { _ in }
         panel.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
@@ -241,7 +241,7 @@ struct DetailsSheetTests {
         var menus = 0
         let content = { (call: CallToolbarItem) in
             ProfileContent(
-                context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
                 userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.call(call), .overflow], cards: [])
         }
         let body = ProfileBodyView(content: content(.menu(.enabled)), inset: 20) { commands.append($0) }
@@ -285,7 +285,7 @@ struct DetailsSheetTests {
         // Arrange
         let make = { (buttons: [ProfileButton]) in
             ProfileContent(
-                context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
                 userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: buttons, cards: [])
         }
         let panel = ProfileBodyView(content: make([.call(.menu(.enabled)), .overflow]), inset: 14) { _ in }
@@ -353,7 +353,7 @@ struct DetailsSheetTests {
             (330, "4:12 PM local time, 5.5 hours ahead"), (0, "4:12 PM local time"),
         ]
         let content = ProfileContent(
-            context: nil, photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
+            context: nil, photo: .person("@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
             presence: nil, status: nil, localTime: ProfileLocalTime(time: "4:12 PM", minutesAhead: 540), buttons: [], cards: [])
 
         // Act

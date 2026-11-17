@@ -22,6 +22,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package let field: NSSearchField
     /// The suggestions panel.
     package let suggestions = SearchSuggestionsView()
+    /// Where people's photos come from (the account's, the sidebar's source), for the suggestions and the search panel, so
+    /// a conversation shows the photo the sidebar shows; set by the window for each account it shows.
+    package weak var avatars: (any RoomAvatarImages)? {
+        didSet {
+            suggestions.avatars = avatars
+            driver.panel.avatars = avatars
+        }
+    }
     /// The panel the app ships: the one switch the lead turns when the owner's order's panel replaces today's.
     package static let shippedPanel = SearchPanelGeneration.current
     /// Which panel this field drives (tests and renders choose the new one before the switch).
