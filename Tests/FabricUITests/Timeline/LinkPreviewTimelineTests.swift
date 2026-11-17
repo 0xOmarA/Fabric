@@ -169,6 +169,31 @@ struct LinkPreviewTimelineTests {
         encrypted.close()
     }
 
+    /// A room whose state turns link previews off (`org.matrix.room.preview_urls` with `disable: true`) asks for no
+    /// preview, the room's administrators having said no (fourth audit S-C3, the lead's decision of 2026-11-17): off
+    /// means nothing is asked, not only that nothing shows. The same event with `disable: false` leaves the room asking,
+    /// so the silence is the event's.
+    @Test(arguments: [true, false])
+    func aRoomThatTurnedPreviewsOffAsksForNone(disabled: Bool) async throws {
+        // Arrange
+        let setting = ListsMessage(
+            "$previews", in: Self.room, from: ListsStore.alice, type: "org.matrix.room.preview_urls", content: #"{"disable":\#(disabled)}"#,
+            at: 1_700_000_000_000, stateKey: "")
+        let scene = try await PreviewScene.make(Self.messages(10, links: [9]), state: [setting])
+        let timeline = scene.window.timeline
+
+        // Act
+        timeline.viewportChanged()
+        await scene.previews.untilSettled()
+        let asked = scene.source.asked
+        let read = timeline.rowContext.room.previewSetting
+        scene.close()
+
+        // Assert
+        #expect(read == (disabled ? .turnedOff : .allowed))
+        #expect(asked == (disabled ? [] : ["https://example.com/9"]))
+    }
+
     /// Messages far from the viewport never ask: in a long room pinned to its newest message, only links within a screen
     /// of what is visible are asked for.
     @Test func messagesFarFromTheViewportNeverAsk() async throws {
