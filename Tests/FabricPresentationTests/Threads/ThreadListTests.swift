@@ -236,6 +236,58 @@ struct ThreadListTests {
         await store.release()
     }
 
+    /// "Show N more replies" expands a card in place (R8): a thread of five replies shows its newest one and four
+    /// hidden; asked for more, the card shows all five, oldest first, and none hidden, read from the store alone (no
+    /// root fetch, no server page). Another thread's card keeps its one reply.
+    @Test func showMoreRepliesExpandsOneCardInPlaceFromTheStore() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
+        let other = #""m.relates_to":{"rel_type":"m.thread","event_id":"$other","is_falling_back":true,"m.in_reply_to":{"event_id":"$other"}}"#
+        try await store.sync(
+            [TestMessage("$root", in: Self.room, body: "shall we meet?", at: 1_700_000_100_000)]
+                + (1...5).map { Self.reply("$r\($0)", body: "reply \($0)", at: 1_700_000_200_000 + Int64($0) * 1_000) }
+                + [
+                    TestMessage("$other", in: Self.room, body: "lunch?", at: 1_700_000_100_500),
+                    TestMessage("$o1", in: Self.room, from: PresentationStore.alice, content: #"{"msgtype":"m.text","body":"noon",\#(other)}"#, at: 1_700_000_150_000),
+                    TestMessage("$o2", in: Self.room, from: PresentationStore.alice, content: #"{"msgtype":"m.text","body":"one",\#(other)}"#, at: 1_700_000_160_000),
+                ])
+        let frames = TestFrames()
+        let context = store.timelineContext(frames: frames)
+        let fetches = RecordingFetches()
+        let threads = ThreadListModel(
+            room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
+            history: ScriptedThreadHistory([.notOwned]), events: fetches, clock: ManualClock(), cardReplies: 1)
+        await frames.run { threads.statistics.applications == 1 }
+        let root = try EventId("$root")
+        let before = Self.card(root, of: threads)
+
+        // Act
+        threads.showMoreReplies(of: root)
+        await frames.run { threads.statistics.applications == 2 }
+        let after = Self.card(root, of: threads)
+        let otherCard = Self.card(try EventId("$other"), of: threads)
+
+        // Assert
+        #expect(before.map(Self.replyEvents) == ["$r5"])
+        #expect(before?.hidden == 4)
+        #expect(after.map(Self.replyEvents) == ["$r1", "$r2", "$r3", "$r4", "$r5"])
+        #expect(after?.hidden == 0)
+        #expect(otherCard.map(Self.replyEvents) == ["$o2"])
+        #expect(fetches.requests.isEmpty)
+        await store.release()
+    }
+
+    /// The card of `root` in `threads`' content.
+    static func card(_ root: EventId, of threads: ThreadListModel) -> ThreadsTabCard? {
+        threads.content.cards.first { $0.id == root }
+    }
+
+    /// The events of a card's replies, in order, without the read marker.
+    static func replyEvents(_ card: ThreadsTabCard) -> [String] {
+        card.replies.compactMap { item in if case .item(.event(let event)) = item.id { event.rawValue } else { nil } }
+    }
+
     /// A thread reply of `$root`.
     static func reply(_ id: String, body: String, at timestamp: Int64) -> TestMessage {
         TestMessage(

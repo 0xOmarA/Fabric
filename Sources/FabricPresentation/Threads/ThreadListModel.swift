@@ -104,6 +104,22 @@ package final class ThreadListModel: Observable {
         query.shownVersion
     }
 
+    /// The replies a Threads tab card adds each time its "Show N more replies" is pressed.
+    package static let expansionStep = 50
+
+    /// "Show N more replies" on `root`'s card (R8, as Slack's Threads view expands a thread in place): the card shows up
+    /// to `expansionStep` more of the thread's replies, older ones above those it shows, read from the store; nothing is
+    /// asked of the server, sent or marked read. A thread the list does not show, or whose card shows every reply, is
+    /// left as it is.
+    package func showMoreReplies(of root: EventId) {
+        let parameters = query.parameters
+        guard parameters.cardReplies > 0, let card = storedThreads.cards.first(where: { $0.id == root }), card.hidden > 0 else {
+            return
+        }
+        let shown = parameters.replies(of: root)
+        query.update(parameters.showing(shown + Self.expansionStep, repliesOf: root))
+    }
+
     /// Fetches the server's thread list of `room` from its most recently active thread, one page at a time, until a
     /// page of rows was fetched, the server has no further page, or a request ends without a page; returns how it
     /// ended.
@@ -293,6 +309,9 @@ nonisolated package struct ThreadListParameters: Sendable, Equatable {
     /// How many of each thread's newest replies the Threads tab's cards show as rows (`ThreadsTabCard`); none reads no
     /// thread's rows, only the list.
     package let cardReplies: Int
+    /// The threads whose cards were expanded in place, with the rows each reads instead of `cardReplies`
+    /// (`ThreadListModel.showMoreReplies(of:)`).
+    package private(set) var expanded: [EventId: Int] = [:]
 
     /// The first `rows` threads of `room`, their times formatted by `formatter`, each with its `cardReplies` newest
     /// replies as rows when that is above zero.
@@ -306,7 +325,19 @@ nonisolated package struct ThreadListParameters: Sendable, Equatable {
     /// The parameters of `root`'s thread read at its live end for its card: its newest `cardReplies` stored rows, and
     /// its root beside them (`TimelineOutput.threadRoot`).
     package func cardTimeline(of root: EventId) -> TimelineParameters {
-        TimelineParameters(room: room, thread: .thread(root: root), anchor: .liveEnd, rows: TimelineRows(clamping: cardReplies), formatter: formatter)
+        TimelineParameters(room: room, thread: .thread(root: root), anchor: .liveEnd, rows: TimelineRows(clamping: replies(of: root)), formatter: formatter)
+    }
+
+    /// The rows `root`'s card reads: its expansion, else `cardReplies`.
+    package func replies(of root: EventId) -> Int {
+        expanded[root] ?? cardReplies
+    }
+
+    /// These parameters with `root`'s card reading `count` rows.
+    package func showing(_ count: Int, repliesOf root: EventId) -> ThreadListParameters {
+        var changed = self
+        changed.expanded[root] = max(count, cardReplies)
+        return changed
     }
 }
 
@@ -445,4 +476,12 @@ package enum ThreadListContent {
     case failedKeeping(ThreadListOutput, StoreFailure)
     /// The first read failed.
     case failed(StoreFailure)
+
+    /// The Threads tab's cards shown now; none while nothing is shown.
+    package var cards: [ThreadsTabCard] {
+        switch self {
+        case .loaded(let output), .failedKeeping(let output, _): output.cards
+        case .loading, .failed: []
+        }
+    }
 }

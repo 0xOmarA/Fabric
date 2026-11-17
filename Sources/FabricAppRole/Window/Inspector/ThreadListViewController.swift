@@ -339,7 +339,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             statistics.rowConfigurations += 1
             configured[row.id, default: 0] += 1
         } else if let chrome = view as? ThreadsTabChromeRow {
-            chrome.show(row.part, more: { [weak self] in self?.open(row.id.root) })
+            // "Show N more replies" expands the card in place (R8, as Slack's Threads view), never opening the panel.
+            chrome.show(row.part, more: { [weak self] in self?.model?.showMoreReplies(of: row.id.root) })
         }
     }
 
@@ -370,12 +371,12 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         configured.filter { include($0.key.root) }.values.reduce(0, +)
     }
 
-    /// Opens the thread of `root` in the thread card, as "Show N more replies" and a replies bar in its card do.
+    /// Opens the thread of `root` in the thread card, as a replies bar in its card and its menu's View thread do.
     package func openThread(_ root: EventId) {
         open(root)
     }
 
-    /// Opens the thread of the card holding the row at `index` (the "Show N more replies" line and VoiceOver's press).
+    /// Opens the thread of the card holding the row at `index` (VoiceOver's press on a card row).
     package func openThread(at index: Int) {
         guard rows.indices.contains(index) else {
             return
