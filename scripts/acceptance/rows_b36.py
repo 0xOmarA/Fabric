@@ -1,20 +1,21 @@
-"""B36: hovering a reaction shows who reacted, everyone who reacted can be reached, and hovering Add Reaction changes
+"""B36: everyone who reacted can be reached, hovering a reaction shows who reacted, and hovering Add Reaction changes
 its look (the owner's reports R5 and R3, 2026-11-17).
 
-Eight people react with a thumbs up to bob's message; alice's Fabric shows the pill "Thumbs Up, 8". The pointer is moved
-onto the pill by mouse-moved events posted to the copy's own process (`pointer.py`: the person's own pointer does not
-move, no other app gets them, nothing is clicked), with the copy's window NOT in front: a background Slack window shows
-hover cards, and the copy is never brought forward. Checked:
-(a) R5: within HOVER_WAIT seconds of the hover, something new shows in the window that names who reacted (a hover card,
-    a popover, a tooltip the app draws), read through Accessibility;
-(b) R3: all eight names can be reached from the pill: in what the hover shows, or through a control it shows or an
-    action the pill offers (pressed through Accessibility: "View reactions", "and 5 others", and the like);
-(c) R5: hovering the pills' Add Reaction changes how it looks (the in-app `look` read of a render of its own layers,
-    before and while hovered), as Slack's add button does.
+Eight people react with a thumbs up to bob's message; alice's Fabric shows the pill "Thumbs Up, 8". Checked:
+(b) R3, always run: all eight names can be reached from the pill through Accessibility, with no pointer: an action the
+    pill offers ("Show Reactions", "View All", and the like) and any control it then shows, pressed through
+    Accessibility, bring up every name;
+(a) R5: with the pointer over the pill, something new shows within HOVER_WAIT seconds that names who reacted (a hover
+    card, a popover), read through Accessibility;
+(c) R5: with the pointer over the pills' Add Reaction, its look changes (the in-app `look` read of a render of its own
+    layers, resting and hovered), as Slack's add button does.
 
-From the app's code on develop 335752b4d: the message row tracks the pointer only in the key window
-(`TimelineRowView.updateTrackingAreas`, `.activeInKeyWindow`), and the pills and Add Reaction track it only to set the
-pointing hand (`PointerHand`); so (a) and (c) are expected to fail there, the report's own words.
+(a) and (c) need the pointer over the copy, and on develop 335752b4d the message row tracks it only in the key window
+(`TimelineRowView.updateTrackingAreas`, `.activeInKeyWindow`; the pills and Add Reaction track it only for the pointing
+hand, `PointerHand`). They run only when the copy may come forward (`notify.raise_app`: the runner's
+--may-come-forward, which only the lead passes when the owner said the Mac is free); otherwise the row reads NOT RUN,
+never a pass. The pointer is moved by mouse-moved events posted to the copy's own process (`pointer.py`): the person's
+own pointer does not move, no other app gets them, nothing is clicked.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import backends
 import kit
 import matrix
+import notify
 import pointer
 import steps
 from kit import Fail, Row, row
@@ -125,6 +127,68 @@ def b36(t: Row) -> None:
     away = [frame[0] - 300, frame[1] + frame[3] / 2]
     problems: List[str] = []
 
+    not_run: List[str] = []
+
+    # (b) R3, always: everyone who reacted reached through Accessibility from the pill (an action of the pill's, and any
+    # control that opens), with no pointer at all.
+    before = texts_of(app.tree())
+    reached = reach_everyone(t, app, pill, before, names)
+    problems += judge_everyone(reached, names)
+
+    # (a) and (c) need the pointer over the copy, and the copy tracks it only in its key window (on develop the message
+    # row's tracking area is `.activeInKeyWindow`): they run only when the copy may come forward.
+    refusal = notify.forward_refusal()
+    if refusal:
+        not_run.append(f"the hover parts (who reacted on hover, Add Reaction's hover look): {refusal}")
+    else:
+        previous = notify.raise_app(app.pid)
+        try:
+            problems += hover_parts(t, app, pill, names, away)
+        finally:
+            pointer.move(app, away)
+            notify.give_back(previous)
+    if problems:
+        raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
+    if not_run:
+        raise kit.Skip("; ".join(not_run) + " (everyone who reacted was reached through Accessibility)")
+    t.note("everyone who reacted was reached, hovering the reaction named who reacted, and Add Reaction changed its look")
+
+
+def reach_everyone(t: Row, app: kit.App, pill: Dict[str, Any], before: Dict[Tuple[str, str], str],
+                   names: Sequence[str]) -> List[str]:
+    """Performs every action of the pill's that leads to who reacted ("Show Reactions", "View All", …) and presses every
+    control that then shows with such words, through Accessibility; returns every word that appeared."""
+    reached: List[str] = []
+    actions = [a for a in pill.get("actions", []) if a.startswith("Name:") and MORE_WORDS.search(a.split("\n")[0])]
+    for action in actions:
+        current = pill_of(app) or pill
+        app.ax("action", f"path={current['path']}", action, check=False)
+        try:
+            t.wait("what the pill's action opens", lambda: names_in(new_words(before, texts_of(app.tree())), names) or None, 5)
+        except Fail:
+            pass
+        reached += new_words(before, texts_of(app.tree()))
+    tree = app.tree()
+    now = texts_of(tree)
+    controls = [n for n in tree if n["role"] in ("AXButton", "AXLink") and before.get((n["role"], n["path"])) != now.get(
+        (n["role"], n["path"])) and MORE_WORDS.search(kit.name_of(n))]
+    for control in controls:
+        app.ax("press", f"path={control['path']};role={control['role']}", check=False)
+        try:
+            t.wait("the list it opens", lambda: names_in(new_words(before, texts_of(app.tree())), names) or None, 5)
+        except Fail:
+            pass
+        reached += new_words(before, texts_of(app.tree()))
+    t.note(f"the pill offers {[a.split(chr(10))[0] for a in pill.get('actions', [])]}; performed "
+           f"{[a.split(chr(10))[0] for a in actions]}, pressed {[kit.name_of(c) for c in controls]}; reached "
+           f"{names_in(reached, names)}")
+    return reached
+
+
+def hover_parts(t: Row, app: kit.App, pill: Dict[str, Any], names: Sequence[str], away: List[float]) -> List[str]:
+    """(a) and (c), the copy in front: the pointer over the pill, then over Add Reaction."""
+    problems: List[str] = []
+    frame = pill["frame"]
     before = texts_of(app.tree())
     pointer.hover(app, frame, away)
     shown: List[str] = []
@@ -140,51 +204,19 @@ def b36(t: Row) -> None:
         pass
     t.note(f"after the hover the window newly reads {shown[:8] or 'nothing'}")
     problems += judge_hover(shown, names)
-
-    reached = list(shown)
-    if judge_everyone(reached, names):
-        tree = app.tree()
-        now = texts_of(tree)
-        controls = [n for n in tree if n["role"] in ("AXButton", "AXLink") and before.get((n["role"], n["path"])) != now.get(
-            (n["role"], n["path"])) and MORE_WORDS.search(kit.name_of(n))]
-        actions = [a for a in (pill_of(app) or pill).get("actions", []) if a.startswith("Name:") and MORE_WORDS.search(a)]
-        for control in controls:
-            app.ax("press", f"path={control['path']};role={control['role']}", check=False)
-            try:
-                t.wait("the list it opens", lambda: names_in(new_words(before, texts_of(app.tree())), names) or None, 5)
-            except Fail:
-                pass
-            reached += new_words(before, texts_of(app.tree()))
-        for action in actions:
-            current = pill_of(app) or pill
-            app.ax("action", f"path={current['path']}", action, check=False)
-            try:
-                t.wait("the list the pill's action opens", lambda: names_in(new_words(before, texts_of(app.tree())), names) or None, 5)
-            except Fail:
-                pass
-            reached += new_words(before, texts_of(app.tree()))
-        t.note(f"pressed {[kit.name_of(c) for c in controls]} and performed {[a.split(chr(10))[0] for a in actions]} "
-               f"to reach everyone")
-    problems += judge_everyone(reached, names)
-
     pointer.move(app, away)
     tree = app.tree()
     adds = [n for n in tree if n["role"] == "AXButton" and kit.named(n, "Add Reaction")
             and (n.get("frame") or [0])[0] >= frame[0]]
     add = min(adds, key=lambda n: abs(middle_y(n) - middle_y(pill)), default=None)
     if add is None:
-        problems.append("the pills offer no Add Reaction beside them")
-    else:
-        resting = look(app, add)
-        pointer.hover(app, add["frame"], away)
-        try:
-            lit = t.wait("Add Reaction's look to change under the pointer", lambda: (lambda now: now if now and resting and
-                         now.get("digest") != resting.get("digest") else None)(look(app, add)), HOVER_WAIT, interval=0.3)
-        except Fail:
-            lit = look(app, add)
-        t.note(f"Add Reaction resting {resting}, hovered {lit}")
-        problems += judge_look(resting, lit)
-        pointer.move(app, away)
-    if problems:
-        raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
-    t.note("hovering the reaction named who reacted, all eight were reached, and Add Reaction changed its look")
+        return problems + ["the pills offer no Add Reaction beside them"]
+    resting = look(app, add)
+    pointer.hover(app, add["frame"], away)
+    try:
+        lit = t.wait("Add Reaction's look to change under the pointer", lambda: (lambda now: now if now and resting and
+                     now.get("digest") != resting.get("digest") else None)(look(app, add)), HOVER_WAIT, interval=0.3)
+    except Fail:
+        lit = look(app, add)
+    t.note(f"Add Reaction resting {resting}, hovered {lit}")
+    return problems + judge_look(resting, lit)
