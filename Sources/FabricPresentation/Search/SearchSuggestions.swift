@@ -100,9 +100,10 @@ nonisolated package enum SearchSuggestionRules {
 
     /// The address row of `text`: a link to a message, a conversation or a person offers to go there; a room address
     /// offers to open it; a user ID offers to message them, unless
-    /// `canMessage` refuses (a guest with no direct conversation with them).
+    /// `canMessage` refuses (a guest with no direct conversation with them). A text longer than any link
+    /// (`PastedLink.maximumLength`) offers none, and is not read.
     package static func address(of text: String, canMessage: (UserId) -> Bool) -> SearchSuggestion? {
-        guard text.contains(":"), !text.contains(where: \.isWhitespace) else {
+        guard !PastedLink.isTooLong(text), text.contains(":"), !text.contains(where: \.isWhitespace) else {
             return nil
         }
         if let link = PastedLink(text) {

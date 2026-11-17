@@ -48,6 +48,25 @@ struct OpenLinkCompositionTests {
         #expect(seen.map(\.1) == [false, true, true, true, false])
     }
 
+    /// A megabyte pasted into Open Link…'s sheet is refused with the sentence malformed text gets, and Open is not
+    /// offered, even when the text begins as a link the link parser would read. Fails if the sheet reads it as a link.
+    @Test func theSheetRefusesAMegabyteOfTextAsItRefusesMalformedText() throws {
+        // Arrange
+        let (sheet, field) = SheetPrompts.linkSheet()
+        let confirm = try #require(sheet.confirmButton)
+        let huge = Self.message + "&pad=" + String(repeating: "a", count: 1 << 20)
+        #expect(MatrixLink.parse(huge) != nil)
+
+        // Act
+        field.text = huge
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+
+        // Assert
+        #expect(sheet.detailLabel?.stringValue == L10n.openLinkUnreadable())
+        #expect(!confirm.isEnabled)
+        #expect(SheetPrompts.reading(of: huge).link == nil)
+    }
+
     /// File › Open Link… ⌘O is offered with an account shown; a link opened in its sheet, and the search field's "Go to
     /// message", reach the window's link entry as the text the activation queue opens; a cancelled sheet hands nothing.
     @Test func openLinkAndTheSearchRowHandTheLinkToTheEntryMatrixUrisUse() async throws {

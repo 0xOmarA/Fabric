@@ -69,9 +69,16 @@ package final class ActivationQueue: ActivationHandler {
     /// for; other URLs are not the queue's. A URL either codec refuses is logged and counted, never dropped silently: an `x-fabric-open:` URL
     /// brings the window forward as it was, and a `matrix:` URI Fabric cannot read brings it forward saying so
     /// (`DestinationNavigating.refuse(_:)`), since the person pressed it in another app and nothing else would answer.
+    ///
+    /// A text longer than any link (`PastedLink.maximumLength`) is refused as an unreadable link is, before any of it is
+    /// read.
     package func open(urls: [String]) async {
         for text in urls {
-            if text.hasPrefix(ActivationURL.scheme + ":") {
+            if PastedLink.isTooLong(text) {
+                Log.launch.error("a link longer than any link Fabric opens was refused")
+                statistics.refusedURLs += 1
+                await open(QueuedActivation.refused(.unreadable))
+            } else if text.hasPrefix(ActivationURL.scheme + ":") {
                 do {
                     await open(.url(try ActivationURL(parsing: text)))
                 } catch {

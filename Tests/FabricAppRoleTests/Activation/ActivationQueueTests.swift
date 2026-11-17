@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricNotify
 import FabricPresentation
+import FabricRichText
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
@@ -183,6 +184,35 @@ struct ActivationQueueTests {
             ])
         #expect(window.refusals == [.unreadable])
         #expect(queue.statistics.refusedURLs == 1)
+    }
+
+    /// A megabyte of text handed to the queue's one entry (a Service, a drop, another app) is refused as an unreadable
+    /// link and said on the window, even when it begins as a link to a message the link parser would read; a link of
+    /// the longest length still opens. Fails if the queue reads the text without its length cap, or refuses a link of
+    /// the longest length.
+    @Test func aMegabyteOfTextIsRefusedAsAnUnreadableLink() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+        let message = "https://matrix.to/#/!plans:example.org/$launch?via=example.org"
+        let huge = message + "&pad=" + String(repeating: "a", count: 1 << 20)
+        let longest = message + "&pad=" + String(repeating: "a", count: PastedLink.maximumLength - message.utf8.count - 5)
+        #expect(MatrixLink.parse(huge) != nil)
+
+        // Act
+        await queue.open(urls: [huge, "matrix:" + String(repeating: "r", count: 1 << 20), longest])
+
+        // Assert
+        #expect(window.refusals == [.unreadable, .unreadable])
+        #expect(
+            window.destinations == [
+                .link(
+                    Self.account,
+                    RoomLink(room: .room(try RoomId("!plans:example.org")), event: try EventId("$launch"), via: [try ServerName("example.org")], intent: .open))
+            ])
+        #expect(queue.statistics.refusedURLs == 2)
     }
 
     /// A `matrix:` URL that names nothing Fabric opens, or arrives while no account is shown, is counted as refused and
