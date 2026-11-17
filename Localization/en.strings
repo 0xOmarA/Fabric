@@ -3270,21 +3270,31 @@
 /* @args count:int */
 "composerTrustUnreadDevicesMany" = "Fabric couldn't get the devices of %1$d people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
 
-/* The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
+/* The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
 /* @args person:user */
-"composerTrustUnsignedOne" = "%1$@ has a device they haven't verified, so it can't read what you send here. Ask them to verify it.";
+"composerTrustUnsignedOne" = "%1$@ has a device they haven't verified";
 
 /* The composer's trust row while one person has several devices they have not verified. */
 /* @args person:user, count:int */
-"composerTrustUnsignedOneMany" = "%1$@ has %2$d devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+"composerTrustUnsignedOneMany" = "%1$@ has %2$d devices they haven't verified";
 
 /* The composer's trust row while two people have devices they have not verified. */
 /* @args first:user, second:user */
-"composerTrustUnsignedTwo" = "%1$@ and %2$@ have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+"composerTrustUnsignedTwo" = "%1$@ and %2$@ have devices they haven't verified";
 
-/* The composer's trust row while three or more people have devices they have not verified. */
-/* @args count:int */
-"composerTrustUnsignedMany" = "%1$d people here have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+/* The composer's one-line trust row while three people have devices they have not verified, in a conversation of up to ten people. */
+/* @args first:user, second:user, third:user */
+"composerTrustUnsignedThree" = "%1$@, %2$@ and %3$@ have devices they haven't verified";
+
+/* The composer's one-line trust row while four or more people have devices they have not verified, in a conversation of up to ten people: the first two named, then how many more. */
+/* @args first:user, second:user, count:int */
+"composerTrustUnsignedMany" = "%1$@, %2$@ and %3$d others have devices they haven't verified";
+
+/* The tooltip and VoiceOver help of the composer's one-line row about devices their owners have not verified: what it means, and who can change it. */
+"composerTrustUnsignedHelp" = "Those devices can't read what you send here. Only their owners can verify them.";
+
+/* The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears. */
+"composerTrustClose" = "Close";
 
 /* A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48). */
 /* @args person:user */
