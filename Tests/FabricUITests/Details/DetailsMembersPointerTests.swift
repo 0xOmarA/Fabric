@@ -30,10 +30,10 @@ struct DetailsMembersPointerTests {
     static func content(members count: Int) throws -> DetailsMembersContent {
         let members = try (0..<count).map { index in
             DetailsMember(
-                id: try UserId("@m\(index):example.org"), name: "Member \(index)", avatar: .defaultAvatar(userID: "@m\(index):example.org"),
+                id: try UserId("@m\(index):example.org"), name: "Member \(index)", avatar: .person("@m\(index):example.org"),
                 isVerified: index == 2)
         }
-        let invited = [DetailsMember(id: try UserId("@i0:example.org"), name: "Invitee", avatar: .defaultAvatar(userID: "@i0:example.org"))]
+        let invited = [DetailsMember(id: try UserId("@i0:example.org"), name: "Invitee", avatar: .person("@i0:example.org"))]
         return DetailsMembersContent(
             addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: members), DetailsMemberGroup(kind: .invited, members: invited)])
     }

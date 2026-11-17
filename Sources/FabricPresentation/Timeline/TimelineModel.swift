@@ -208,7 +208,9 @@ package final class TimelineModel: Observable {
         }
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own),
-            parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter, churn: churn),
+            parameters: TimelineParameters(
+                room: room, thread: thread, anchor: anchor, rows: Self.firstRows(of: warmWindow, cap: max(storedRowCap, TimelineRows.maximum.value)), formatter: context.formatter,
+                churn: churn),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
         query.start { [weak self] application in
@@ -230,6 +232,17 @@ package final class TimelineModel: Observable {
         clockSet = NotificationObservation(center: .default, names: [.NSSystemClockDidChange], object: nil, delivery: .mainQueue) { [weak self] in
             self?.showEchoes()
         }
+    }
+
+    /// The stored rows the first read of a window asks for: a page, or as many as the warm window of the timeline holds
+    /// (within the cap), so a conversation opened again reads the window it shows rather than a page of it. Read as a
+    /// page, the warm window of a conversation whose newest stretch folds to one line was replaced by that line alone
+    /// and grew back, the messages before it gone for two updates each time it was opened (2026-11-17).
+    private static func firstRows(of warm: LoadedTimeline?, cap: Int) -> TimelineRows {
+        guard let warm, warm.output.cursors.count > TimelineRows.page.value else {
+            return .page
+        }
+        return TimelineRows(reading: min(warm.output.cursors.count, cap))
     }
 
     /// What the window shows.
@@ -1228,7 +1241,10 @@ package final class TimelineModel: Observable {
             return echo
         }
         let current = Set(records.map(\.transaction))
-        let vanished = (recordedEchoes + placedEchoes.map(\.echo)).filter { !current.contains($0.transaction) }
+        // `recordedEchoes` already lists the placed echoes kept by the read before: each send once, or a placed send
+        // would be kept twice and listed twice until the window shows its event.
+        var listed = Set<TransactionId>()
+        let vanished = (recordedEchoes + placedEchoes.map(\.echo)).filter { !current.contains($0.transaction) && listed.insert($0.transaction).inserted }
         let placed: PlacedSends
         do throws(StoreFailure) {
             placed = vanished.isEmpty ? PlacedSends(events: [:], version: nil) : try await echoSource.placed(Set(vanished.map(\.transaction)), in: room)

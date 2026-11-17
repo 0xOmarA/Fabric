@@ -16,7 +16,10 @@ KINDS = ("PASS", "FAILS-FOR-THE-APP", "FAILS-FOR-THE-ROW", "FAILS-FOR-US", "NOT-
 
 def load(path: Path = FILE) -> Dict[str, Tuple[str, str]]:
     """Each row's expected result and why, by id. A line with an unknown result is refused (raises ValueError), so a
-    misspelt expectation never reads as a surprise-free run."""
+    misspelt expectation never reads as a surprise-free run; so is a row named on two lines. The file merges as a union
+    (`.gitattributes`: two branches that each add a row keep both lines), and two branches that change one row's line
+    two ways then leave it named twice, which this refuses, so the clash fails the runner's Python set instead of one
+    line quietly winning."""
     expected: Dict[str, Tuple[str, str]] = {}
     for number, line in enumerate(path.read_text().splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
@@ -24,6 +27,8 @@ def load(path: Path = FILE) -> Dict[str, Tuple[str, str]]:
         parts = line.split(None, 2)
         if len(parts) < 2 or parts[1] not in KINDS:
             raise ValueError(f"{path.name}:{number}: expected one of {', '.join(KINDS)} after the row's id: {line!r}")
+        if parts[0] in expected:
+            raise ValueError(f"{path.name}:{number}: {parts[0]} is named on an earlier line too: {line!r}")
         expected[parts[0]] = (parts[1], parts[2] if len(parts) > 2 else "")
     return expected
 

@@ -108,7 +108,7 @@ package final class QuickLookSeriesWindowController: NSWindowController, NSWindo
     /// Fetches the file the series shows and previews it, releasing the one shown before.
     private func show() {
         let entry = series.current
-        window?.title = entry.saveName
+        window?.title = entry.shownName
         latest &+= 1
         let fetch = latest
         tasks.spawn { [weak self, open] in

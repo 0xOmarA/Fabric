@@ -515,7 +515,7 @@ struct ComposerReplyPreviewTests {
         #expect(previews[2] == ComposerReplyPreview(sender: sender, quote: L10n.previewLocation()))
         #expect(previews[3] == ComposerReplyPreview(sender: sender, quote: L10n.previewPoll(question: UserText("Where?"))))
         #expect(previews[4].sender == sender)
-        #expect([L10n.timelineAwaitingDecryption(), L10n.timelineUndecryptable()].contains(previews[4].quote))
+        #expect([L10n.timelineAwaitingDecryption(), L10n.timelineUnableToDecrypt()].contains(previews[4].quote))
         #expect(previews[5] == .waiting)
     }
 }

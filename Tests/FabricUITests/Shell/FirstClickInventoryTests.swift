@@ -235,6 +235,7 @@ struct FirstClickInventoryTests {
         "AgentActivitySheet.swift": (8, 0, "Show Activity, Remove (asks first), Clear History (asks first), Done, Show More, Try Again and the system dialog's buttons: none acts for others"),
         "AgentStepsSection.swift": (2, 1, "the ask card's Allow, which lets a connected program take a step for the person, refuses; Don't Allow takes it"),
         "AgentsPane.swift": (7, 1, "Allow for a connected program refuses; Don't Allow, Copy Setup, Review, Forget All (asks first) and Try Again take it"),
+        "ConversationActivitySheet.swift": (3, 0, "Reset to Settings, Cancel and Save Changes: a conversation's activity choices are the account's own data, which nobody else sees"),
         "DeviceListCard.swift": (4, 1, "a device's Sign Out refuses; Get Sign-In Code, Try Again and Rename (opens the name field) take it"),
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
         "IdentityServerSection.swift": (5, 3, "Use, Accept Terms and the leave question's Continue (it stops being findable) refuse; both Cancels take it"),
