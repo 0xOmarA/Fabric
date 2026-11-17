@@ -356,6 +356,21 @@ extension RawStore {
         return value
     }
 
+    /// Every module's version in the store's catalog (`schema_module`), on a plain connection.
+    static func moduleVersions(on store: StoreLocation) throws -> [String: Int64] {
+        let connection = try SQLiteConnection(path: store.paths.store.path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        let statement = try connection.prepareUncached("SELECT module, version FROM schema_module")
+        var versions: [String: Int64] = [:]
+        while try statement.step() == .row {
+            guard case .text(let module) = statement.column(at: 0), case .integer(let version) = statement.column(at: 1) else {
+                throw RawStoreError.noInteger("SELECT module, version FROM schema_module")
+            }
+            versions[module] = version
+        }
+        return versions
+    }
+
     /// Checkpoints and truncates the WAL of any database file.
     static func checkpoint(_ url: URL) throws {
         let connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .existingOnly)

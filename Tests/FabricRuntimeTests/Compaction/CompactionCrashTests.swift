@@ -199,7 +199,7 @@ struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
     let main: [String]
     /// Messages, state events and items left of the forgotten room.
     let forgotten: [Int64]
-    /// Whole-store counts: events, references, search rows, relations, boundaries, fetch records.
+    /// Whole-store counts: events, references, search rows, kept search facts, relations, boundaries, fetch records.
     let counts: [Int64]
     /// Rows left without their event.
     let orphans: Int64
@@ -210,7 +210,7 @@ struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
         let forgotten = CompactionSeed.forgotten.rawValue
         return try await store.read { snapshot throws(StoreFailure) in
             var counts: [Int64] = []
-            for probe in [CountProbe.events, .eventReferences, .searchRows, .relations, .boundaries, .fetchRecords] {
+            for probe in [CountProbe.events, .eventReferences, .searchRows, .keptRows, .relations, .boundaries, .fetchRecords] {
                 counts.append(try snapshot.query(probe, NoBindings()).first ?? 0)
             }
             var left: [Int64] = []
