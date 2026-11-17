@@ -284,7 +284,7 @@ def export_logs(t: Row, app: kit.App, folder: Path, env: Dict[str, str]) -> Tupl
         sentence = t.wait("the sheet to state how the export ended", result, 420, interval=1.0)
         took = time.monotonic() - chosen
         if not target.exists():
-            found = [n.get("value") or n.get("title") for n in app.tree() if n["role"] in ("AXPopUpButton", "AXStaticText")]
+            found = [n.get("value") or kit.name_of(n) for n in app.tree() if n["role"] in ("AXPopUpButton", "AXStaticText")]
             raise Fail(f"the sheet says “{sentence}”, but there is no file {target}; the window shows {found[:20]}")
         t.note("the file was chosen " + ("in the real save panel, driven through Accessibility" if panel
                                           else f"by the test copy's chooser folder ({CHOOSER}); no panel showed"))
@@ -585,7 +585,9 @@ def j2(t: Row) -> None:
     finally:
         agents.stop()
         proxy.stop()
+    # Everything the scan needs from the peer is asked before its host ends: a call after `close()` writes to a closed pipe.
     keys = peer.keys()
+    peer_token = peer.token
     peer.close()
 
     scan = Scan()
@@ -595,7 +597,7 @@ def j2(t: Row) -> None:
         for value in values:
             scan.add(f"the app's {kind}", value)
     scan.add("the runner's access token of alice", alice.token)
-    scan.add("the peer's access token", peer.token)
+    scan.add("the peer's access token", peer_token)
     for key, text in texts.items():
         scan.add(f"message “{key}”", text)
     scan.add("the display name", display)

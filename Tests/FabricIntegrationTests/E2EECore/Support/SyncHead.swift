@@ -21,6 +21,20 @@ struct SyncHead {
             oneTimeKeyCounts: try json["device_one_time_keys_count"].map { .known(try OneTimeKeyCounts(json: $0)) }
                 ?? .unknown(.notReportedByServer),
             unusedFallbackKeyTypes: try json["device_unused_fallback_key_types"].map { .known(try $0.decode([String].self)) }
-                ?? .unknown(.notReportedByServer))
+                ?? .unknown(.notReportedByServer),
+            membershipEventUsers: Self.membershipEventUsers(in: json))
+    }
+
+    /// The users the membership events of the response's joined rooms' timelines are about, as the app's head reads them.
+    private static func membershipEventUsers(in json: JSONView) -> Set<UserId> {
+        var users: Set<UserId> = []
+        for member in (try? json["rooms"]?["join"]?.members()) ?? [] {
+            guard let id = try? RoomId(member.key.rawValue) else {
+                continue
+            }
+            let events = (try? member.value["timeline"]?["events"]?.elements()) ?? []
+            users.formUnion(KeyMetadata.membershipEventUsers(of: events.map { TimelineEvent.decode($0, room: .container(id)) }))
+        }
+        return users
     }
 }

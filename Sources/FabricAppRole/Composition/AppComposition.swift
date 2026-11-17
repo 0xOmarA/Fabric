@@ -175,6 +175,9 @@ package final class AppComposition {
         window.accountShown = { [weak self] account in
             self?.windowShows(account)
         }
+        window.openLink = { [weak self] text in
+            await self?.queue.open(urls: [text])
+        }
         self.window = window
         window.present()
         parts.recording.record(.windowShell)
@@ -313,6 +316,8 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            // A recovery key copied in the last minute and a half goes with Fabric (`SecretCopies`).
+            window?.secretCopies.clearAll()
             signIn?.authenticator.closeSession()
             sessionParts?.reauthentication.authenticator.closeSession()
             await window?.session?.composing.stopAll()
@@ -384,6 +389,7 @@ package final class AppComposition {
             return
         }
         await launchAccountsRead()
+        forgetDepartedAtLaunch(process)
         if !accountReads.apply(read) {
             guard window.session == nil, signIn == nil, awaitingAccounts == nil else {
                 return
@@ -540,7 +546,8 @@ package final class AppComposition {
         let authenticator = SystemWebAuthenticator(starter: parts.webSessions)
         let flows = SignInFlows(
             sender: environment.network.sender, authenticator: authenticator, channel: BuildIdentity.channel,
-            estimate: ServerClockEstimate(time: environment.time), time: environment.time)
+            estimate: ServerClockEstimate(time: environment.time), time: environment.time,
+            devices: FileSignInDevices(file: environment.paths.signInDevices))
         let reauthentication = ReauthenticationParts(flows: flows, authenticator: authenticator, registry: process.registry)
         sessionParts = SessionParts(
             settings: SettingsContext(
@@ -716,6 +723,9 @@ package final class AppComposition {
             drafts: process.drafts, selection: SelectionStore(database: process.uiState.database),
             freshness: process.freshness)
         let start = await CallIntake.start(of: surface.readers)
+        // The app's start as the machine's clock stamps it, taken before the first frame and read from no store: the
+        // calls that ring at launch show in the app once a sync response received after it is applied (`LaunchRings`).
+        let started = process.environment.machine.stamp(process.environment.time.continuousNow)
         await surfaceOpened(account)
         // The account may have left, or another open of it finished, while this surface opened: the registry is read
         // again, and then the sessions, after the last wait, so neither can change between the check and keeping it. A
@@ -746,7 +756,7 @@ package final class AppComposition {
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, networkChanges: process.environment.network.changes, recording: parts.recording,
-            start: start, capabilities: capabilities,
+            start: start, started: started, capabilities: capabilities,
             poster: services.poster)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
@@ -1014,7 +1024,7 @@ package final class AppComposition {
     /// which also gives the Dock back an account an older read left out), and every open session takes its row and the
     /// count of signed-in accounts.
     private func take(_ registered: [RegisteredAccount]) -> [RegisteredAccount] {
-        parts.conversations.keep(stages: Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
+        forgetDeparted(Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
         let rows = AppProcess.signedIn(registered)
         window?.signedInAccounts = rows
         let remaining = Set(rows.map(\.key))
@@ -1029,6 +1039,43 @@ package final class AppComposition {
             session.calls.signedInAccounts = rows.count
         }
         return rows
+    }
+
+    /// Forgets what this Mac keeps outside the account stores for every account `stages` (a registry read's rows) does
+    /// not list as signed in or signing in, an account that left: its conversations' switches and Settings' tab and row
+    /// in user defaults, and its drafts and last selection in `ui.sqlite`, each of which names its rooms (EI 1.11: nothing
+    /// of an account that left stays on this Mac). The writes to `ui.sqlite` run beside the window, among the departures.
+    private func forgetDeparted(_ stages: [AccountKey: AccountStage]) {
+        parts.conversations.keep(stages: stages)
+        let kept = ConversationPreferences.keptAccounts(stages)
+        parts.preferences.settingsMemory.keepOnly(kept)
+        guard let process else {
+            return
+        }
+        let drafts = process.drafts
+        let selection = SelectionStore(database: process.uiState.database)
+        departures.spawn {
+            do {
+                try await drafts.keepOnly(kept)
+                try await selection.keepOnly(kept)
+            } catch {
+                Log.ui.error("the UI state of an account that left could not be removed: \(cases: error)")
+            }
+        }
+    }
+
+    /// At launch, forgets what this Mac keeps outside the account stores for every account that left while the app was
+    /// closed (the background part finished its sign-out): the registry's rows with their stages are read once, beside
+    /// the launch, and `forgetDeparted(_:)` applies them. A registry that cannot be read forgets nothing.
+    private func forgetDepartedAtLaunch(_ process: AppProcess) {
+        departures.spawn { [weak self] in
+            do throws(RegistryFailure) {
+                let registered = try await process.registry.accounts()
+                self?.forgetDeparted(Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
+            } catch {
+                Log.launch.error("the registry could not be read to forget the accounts that left: \(cases: error)")
+            }
+        }
     }
 
     /// The registry can be read again after the window said it cannot: the window shows the account it waited for (the

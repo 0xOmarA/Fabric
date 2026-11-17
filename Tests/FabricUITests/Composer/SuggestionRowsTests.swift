@@ -39,7 +39,7 @@ struct SuggestionRowsTests {
         #expect(SuggestionCell.match(of: "circle", in: ":red_circle:") == NSRange(location: 5, length: 6))
         #expect(cells[0].emoji.stringValue == circles[0].emoji && !cells[0].emoji.isHidden && cells[0].avatar == nil)
         #expect(cells[0].label.frame.minX == 16 + 20 + 8 as CGFloat)
-        #expect(cells[2].avatar?.content == .defaultAvatar(userID: "@alice:example.org") && cells[2].avatar?.frame.width == 20)
+        #expect(cells[2].avatar?.content == .person("@alice:example.org") && cells[2].avatar?.frame.width == 20)
         #expect(cells[2].detail.stringValue == "@alice:example.org" && !cells[2].detail.isHidden && cells[2].detailInk == .metaText)
         #expect(cells[2].detail.frame.minX == cells[2].label.frame.maxX + SuggestionCell.detailGap)
         #expect(moved.bars == [false, true, false])

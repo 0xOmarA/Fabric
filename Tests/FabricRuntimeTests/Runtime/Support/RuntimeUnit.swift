@@ -7,7 +7,7 @@ import FabricNotify
 import FabricRichText
 import FabricRuntime
 import FabricStore
-import FabricStrings
+import FabricStringsBase
 import FabricSync
 import FabricTestScratch
 import FabricTestStore

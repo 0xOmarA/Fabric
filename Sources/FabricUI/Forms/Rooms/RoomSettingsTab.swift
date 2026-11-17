@@ -68,7 +68,7 @@ package final class SettingsPersonRowView: NSView {
         let inset = DetailsMetrics.rowInset
         let avatar = AvatarView(side: 28, surface: .card)
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        avatar.show(.defaultAvatar(userID: row.user))
+        avatar.show((try? UserId(row.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
         let name = FormKit.label(row.name.revealForDisplay(), font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
         let lines = row.lines.map { FormKit.label($0, font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2) }
         let text = FormKit.column([name] + lines, spacing: 2)
@@ -813,54 +813,58 @@ package final class RoomSettingsTabController: NSViewController {
         NSPasteboard.general.setString(model.room.rawValue, forType: .string)
     }
 
-    /// The Turn On Encryption alert ([C68]): Turn On first as the default, then Cancel; nothing is destructive.
-    package static func encryptionAlert(name: String) -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = "Turn On Encryption for \u{201C}\(name)\u{201D}?"
-        alert.informativeText = "Once it's on, encryption can't be turned off. Link previews stop for new messages."
-        alert.addButton(withTitle: "Turn On")
-        alert.addButton(withTitle: FormsCopy.cancel)
-        return alert
+    /// The Turn On Encryption question ([C68]), the app's own prompt: Turn On, the default, after Cancel; nothing is
+    /// destructive. Encryption changes the room for everyone and cannot be undone, so Turn On refuses the first click
+    /// from another app (`FirstClick.swift`), which a system alert's button would take.
+    package static func encryptionPrompt(name: String) -> PromptSheet {
+        PromptSheet(
+            question: PromptQuestion(
+                title: "Turn On Encryption for \u{201C}\(name)\u{201D}?",
+                detail: "Once it's on, encryption can't be turned off. Link previews stop for new messages.", confirm: "Turn On",
+                cancel: FormsCopy.cancel))
     }
 
-    /// The Stop Allowing Guests alert: Stop Allowing Guests first and destructive with no Return, Cancel the default.
-    package static func guestsOffAlert() -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = GuestCopy.stopAllowingGuestsTitle
-        alert.informativeText = GuestCopy.stopAllowingGuestsBody
-        let stop = alert.addButton(withTitle: GuestCopy.stopAllowingGuestsButton)
-        stop.hasDestructiveAction = true
-        stop.keyEquivalent = ""
-        let cancel = alert.addButton(withTitle: FormsCopy.cancel)
-        cancel.keyEquivalent = "\r"
-        return alert
+    /// The Stop Allowing Guests question, the app's own prompt: Stop Allowing Guests destructive with no Return, Cancel
+    /// the default. Every member sees guests kept out, so Stop Allowing Guests refuses the first click from another app.
+    package static func guestsOffPrompt() -> PromptSheet {
+        let sheet = PromptSheet(
+            question: PromptQuestion(
+                title: GuestCopy.stopAllowingGuestsTitle, detail: GuestCopy.stopAllowingGuestsBody, confirm: GuestCopy.stopAllowingGuestsButton,
+                cancel: FormsCopy.cancel, destructive: true))
+        _ = sheet.view
+        sheet.cancelButton?.keyEquivalent = "\r"
+        return sheet
     }
 
     /// Asks before switching encryption on.
     private func askEncryption(_ settings: RoomSettings) {
-        present(Self.encryptionAlert(name: settings.name)) { [weak self] confirmed in
+        present(Self.encryptionPrompt(name: settings.name)) { [weak self] confirmed in
             confirmed ? self?.model.confirmEncryption() : self?.model.declineEncryption()
         }
     }
 
     /// Asks a guest before it keeps guests out.
     private func askGuestsOff() {
-        present(Self.guestsOffAlert()) { [weak self] confirmed in
+        present(Self.guestsOffPrompt()) { [weak self] confirmed in
             confirmed ? self?.model.confirmGuestsOff() : self?.model.declineGuestsOff()
         }
     }
 
-    /// Shows `alert` on the tab's window, answering whether the first button was chosen. As with the edit sheets
-    /// (`open`), the alert is begun only on a window that is on screen: AppKit runs an alert sheet begun on a hidden
-    /// window as a modal session of its own, whose end stops the main run loop, so a tab in a window nobody sees (an
-    /// offscreen composition) leaves the question to the model's own confirm and decline.
-    private func present(_ alert: NSAlert, answer: @escaping @MainActor (Bool) -> Void) {
+    /// Shows `prompt` stacked over the tab, answering whether its confirming button was chosen; Cancel, the close × and
+    /// Escape answer no. As with the edit sheets (`open`), the prompt is presented only over a window that is on screen,
+    /// so a tab in a window nobody sees (an offscreen composition) leaves the question to the model's own confirm and
+    /// decline.
+    private func present(_ prompt: PromptSheet, answer: @escaping @MainActor (Bool) -> Void) {
         guard let window = FormKit.window(of: view), window.isVisible else {
             return
         }
-        SheetWindow.begin(alert, on: window) { response in
+        prompt.onEnd = { [weak self, weak prompt] response in
+            if let self, let prompt, self.presentedViewControllers?.contains(prompt) == true {
+                self.dismiss(prompt)
+            }
             answer(response == .alertFirstButtonReturn)
         }
+        presentSheet(prompt)
     }
 }
 

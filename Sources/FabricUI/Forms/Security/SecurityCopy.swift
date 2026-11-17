@@ -63,6 +63,8 @@ nonisolated package enum SecurityCopy {
     package static let passphraseChoice = "Use a passphrase"
     /// Explanation shown with a recovery key that is shown once.
     package static let recoveryKeyOnce = "Keep this recovery key somewhere safe. It is the only way to recover your encrypted messages if you lose all your devices. Type its last group to confirm you saved it; until then this Mac keeps it and reminds you."
+    /// The button beside a shown recovery key that copies it, as a secret the pasteboard keeps a minute and a half.
+    package static let copyRecoveryKey = "Copy"
     /// The field under a shown recovery key in which the person types its last group to confirm they saved it.
     package static let recoveryKeyLastGroup = "Last group of the key"
     /// Confirms the shown recovery key was saved; on once the field holds its last group.

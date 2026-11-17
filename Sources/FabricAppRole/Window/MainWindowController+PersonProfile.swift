@@ -243,7 +243,7 @@ extension MainWindowController {
             let photo = stored?.photo.uri
             let presence = Self.presenceMark(of: report, guest: guest)
             let content = ProfileCardContent(
-                name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user.rawValue), isVerified: trust.isVerified, presence: presence,
+                name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user), isVerified: trust.isVerified, presence: presence,
                 status: guest ? nil : report?.statusMessage, localTime: nil,
                 offersMessage: user != me && account.availability(of: .startDirectChat) == .offered, isYou: user == me)
             let card = ProfileCardController(content: content) { [weak self, weak session] command in

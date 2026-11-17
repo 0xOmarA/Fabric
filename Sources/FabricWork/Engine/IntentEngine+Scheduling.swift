@@ -141,7 +141,7 @@ extension IntentEngine {
             start(header, registered, .local, slot: .local, mailbox: mailbox, group: &group)
             return
         }
-        let bound = registered.behaviour.connectivityBound(on: header.laneKind)
+        let bound = registered.behaviour.connectivityBound(of: header.lane)
         guard case .satisfied = path else {
             tracking[header.id]?.activity = .waitingForPath(then: action)
             boundWaitsForPath(header.id, bound: bound, mailbox: mailbox, group: &group)

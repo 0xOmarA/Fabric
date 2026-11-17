@@ -2,7 +2,7 @@ package import Foundation
 package import FabricMedia
 package import FabricPresentation
 internal import FabricCore
-internal import FabricProtocol
+package import FabricProtocol
 
 /// The part of the media repository the viewers use: one subscription per open, the user's download request and
 /// the file other frameworks may read.
@@ -18,6 +18,8 @@ nonisolated package protocol MediaFiles: Sendable {
     func requestDownload(_ key: MediaResourceKey) async
     /// A readable local file of cached bytes, for AVFoundation or Quick Look.
     func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext
+    /// That file under `name` with the extension of the type its bytes are, alone in a folder of its own.
+    func open(_ media: CachedMedia, named name: SafeFileName) async throws(MediaFailure) -> Plaintext
 }
 
 /// The account's media repository serves the viewers.
@@ -155,11 +157,17 @@ package struct MediaOpener: Sendable {
         }
         let plaintext: Plaintext
         do {
-            plaintext = try await files.open(media)
+            plaintext = try await files.open(media, named: entry.fileName)
         } catch {
             throw .unavailable(error)
         }
-        let file = OpenedFile(kind: entry.kind, title: entry.saveName, plaintext: plaintext)
+        // The title is the name of the file the system was handed, with the extension of what its bytes are.
+        let handed: String? =
+            switch plaintext {
+            case .temporary(let file): file.url.lastPathComponent
+            case .cacheFile, .memory: nil
+            }
+        let file = OpenedFile(kind: entry.kind, title: handed ?? entry.saveName, plaintext: plaintext)
         guard let url = file.url else {
             file.close()
             throw .notAFile
@@ -180,6 +188,9 @@ package struct MediaOpener: Sendable {
         _ subscription: MediaSubscription, key: MediaResourceKey, progress: @escaping @MainActor (MediaViewerProgress) -> Void
     ) async -> Result<CachedMedia, MediaOpenFailure> {
         var asked = false
+        // Whether this open has seen the fetch move: a failure before it is one the repository kept from an earlier
+        // attempt (it keeps a released failure), which the person's open, Try Again included, asks again past.
+        var moved = false
         for await state in subscription.states {
             switch state {
             case .ready(.file(let media)):
@@ -191,13 +202,20 @@ package struct MediaOpener: Sendable {
                 asked = true
                 await files.requestDownload(key)
             case .failed(let failure, _):
-                return .failure(.unavailable(failure))
+                guard !asked, !moved else {
+                    return .failure(.unavailable(failure))
+                }
+                asked = true
+                await files.requestDownload(key)
             case .idle, .queued:
+                moved = true
                 progress(.waiting)
             case .downloading:
+                moved = true
                 // The bytes' count is on the transfer coordinator's board, which the repository does not hand out yet.
                 progress(.downloading(nil))
             case .verifying, .decoding:
+                moved = true
                 progress(.finishing)
             case .ready(.still), .ready(.animated):
                 continue
