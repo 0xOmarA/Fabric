@@ -16,6 +16,8 @@ package final class ReactionPillsView: NSView {
     package var onToggle: (String) -> Void = { _ in }
     /// Where the Add Reaction pill's press goes, with the pill to anchor the picker to.
     package var onAdd: (NSView) -> Void = { _ in }
+    /// Where a pill's View Reactions goes (its Accessibility action): the list of everyone who reacted (owner report R3).
+    package var onViewReactions: () -> Void = {}
     /// The pills shown, in order.
     private(set) var pills: [ReactionPill] = []
     /// The Add Reaction pill.
@@ -93,6 +95,7 @@ package final class ReactionPillsView: NSView {
                 let pill = ReactionPill(reaction: reaction, gating: gating, locale: locale)
                 pill.target = self
                 pill.action = #selector(pillPressed(_:))
+                pill.onViewReactions = { [weak self] in self?.onViewReactions() }
                 addSubview(pill, positioned: .below, relativeTo: addPill)
                 return pill
             }
@@ -151,6 +154,8 @@ final class ReactionPill: NSControl, PointerFollowing {
     private(set) var isHovered = false
     /// The hover's tracking area.
     private var tracking: NSTrackingArea?
+    /// Opens the list of everyone who reacted, from the pill's Accessibility action.
+    var onViewReactions: () -> Void = {}
 
     /// A pill of `reaction` under `gating`, its card's names joined as `locale` joins a list; a display pill takes no
     /// clicks.
@@ -167,6 +172,23 @@ final class ReactionPill: NSControl, PointerFollowing {
         setVoiceOverLabel(L10n.a11yReaction(reaction: EmojiNames.reaction(reaction.key), count: Int(clamping: reaction.count)))
         setAccessibilitySelected(reaction.own != .none)
         setAccessibilityHelp(reaction.own != .none && isButton ? L10n.a11yRemovesYourReaction() : card.words)
+    }
+
+    /// View Reactions, the pill's action for VoiceOver and every assistive application: the list of everyone who reacted,
+    /// what the hover card shows the pointer, without a pointer (owner report R3).
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        [
+            NSAccessibilityCustomAction(name: L10n.actionViewReactions()) { [weak self] in
+                guard let self else {
+                    return false
+                }
+                let open = onViewReactions
+                // After the assistive application's call has answered, as the row's own actions do: the popover changes
+                // the window while that call waits (`TimelineMessageElement.afterAnswering`).
+                TimelineMessageElement.afterAnswering { open() }
+                return true
+            }
+        ]
     }
 
     /// Views are built in code only.
