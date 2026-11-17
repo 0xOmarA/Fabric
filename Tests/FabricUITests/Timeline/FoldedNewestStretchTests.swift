@@ -218,12 +218,12 @@ struct FoldedNewestStretchTests {
     /// Only swaps are checked: while the window grows the list is shorter than the screen and its rows sit at its top,
     /// so the rows already shown drop to the bottom when the older rows arrive above them (develop does the same; the
     /// list does not draw short content from the bottom).
-    @Test(arguments: [ArrivalShape.growing, .notGrowing])
-    func aMessageArrivingBeforeTheWindowsReadLandsShowsAndTheListSettles(_ shape: ArrivalShape) async throws {
+    @Test(arguments: [(ArrivalShape.growing, 1), (.growing, 2), (.growing, 3), (.notGrowing, 1)])
+    func aMessageArrivingBeforeTheWindowsReadLandsShowsAndTheListSettles(_ shape: ArrivalShape, afterRead: Int) async throws {
         // Arrange
         let store = try await Self.store(messages: shape.messages, joins: shape.joins)
         let late = ListsMessage("$late", in: Self.room, from: ListsStore.alice, body: "late", at: Self.start + 86_400_000 * 19)
-        let reader = ArrivalAfterRead(store.readers) { _ = try? await store.sync([late]) }
+        let reader = ArrivalAfterRead(store.readers, afterRead: afterRead) { _ = try? await store.sync([late]) }
         let window = TimelineWindow(store: store, reader: reader)
         let model = window.model(of: Self.room)
         let lateRow = TimelineRowID.item(.event(try EventId("$late")))
@@ -329,37 +329,45 @@ struct FoldedNewestStretchTests {
     }
 }
 
-/// The store's readers, with one message committed after the first read of a timeline page and before its answer goes
-/// back: that answer predates the message, which reaches the window's live query while the read still runs.
+/// The store's readers, with one message committed after a given read of a timeline page (the window's first read, or
+/// a later one as it grows) and before its answer goes back: that answer predates the message, which reaches the
+/// window's live query while the read still runs.
 final class ArrivalAfterRead: SnapshotReading {
     /// The real readers.
     private let pool: any SnapshotReading
-    /// The commit made after the first page's read.
+    /// The commit made after the chosen page's read.
     private let arrival: @Sendable () async -> Void
-    /// Whether the commit was made.
-    private let done = Mutex(false)
+    /// Which read of a timeline page the commit follows (1 for the window's first).
+    private let afterRead: Int
+    /// The timeline pages read so far, and whether the commit was made.
+    private let state = Mutex((pages: 0, done: false))
 
-    /// Readers in front of `pool` that run `arrival` after the first page's read.
-    init(_ pool: any SnapshotReading, arrival: @escaping @Sendable () async -> Void) {
+    /// Readers in front of `pool` that run `arrival` after the `afterRead`th read of a timeline page.
+    init(_ pool: any SnapshotReading, afterRead: Int = 1, arrival: @escaping @Sendable () async -> Void) {
         self.pool = pool
+        self.afterRead = afterRead
         self.arrival = arrival
     }
 
     /// Whether the message was committed.
     var arrived: Bool {
-        done.withLock { $0 }
+        state.withLock { $0.done }
     }
 
-    /// Reads through the pool; after the first timeline page, commits the message before answering.
+    /// Reads through the pool; after the chosen timeline page, commits the message before answering.
     func read<Value: Sendable>(
         _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
     ) async throws(StoreFailure) -> Versioned<Value> {
         let answer = try await pool.read(body)
-        let first = Value.self == TimelinePage.self && done.withLock { fired in
-            defer { fired = true }
-            return !fired
+        let chosen = Value.self == TimelinePage.self && state.withLock { counted in
+            counted.pages += 1
+            guard counted.pages == afterRead, !counted.done else {
+                return false
+            }
+            counted.done = true
+            return true
         }
-        if first {
+        if chosen {
             await arrival()
         }
         return answer

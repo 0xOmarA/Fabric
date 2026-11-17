@@ -48,8 +48,9 @@ extension TimelineViewController {
             {
                 statistics.unmeasuredInserts += 1
             }
-            nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro)
+            nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro, historyKeys: context.historyKeys)
         }
+        let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         let contextChanged = context != rowContext
         let dayChanged = context.today != rowContext.today
         let actionsChanged = !context.offersSameActions(as: rowContext)
@@ -73,8 +74,11 @@ extension TimelineViewController {
             plan.apply(to: table)
             table.endUpdates()
         }
-        reconfigure(rows: IndexSet(plan.updates))
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
+        // The row the line about history from before this Mac leaves or comes to takes its new height and lines, whether or
+        // not its own content changed.
+        let moved = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
+        reconfigure(rows: IndexSet(plan.updates).union(moved))
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates).union(moved))
         if restyled {
             // Every kept row was measured and typeset in the old style: each takes its new height and lines.
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
@@ -152,7 +156,20 @@ extension TimelineViewController {
         let dayChanged = context.today != rowContext.today
         let liveChanged = [rowContext.liveCall, context.liveCall].compactMap(\.self)
         let introChanged = context.intro != rowContext.intro
+        let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         rowContext = context
+        if !historyKeysMoved.isEmpty, let width = layoutWidth, let model {
+            // The line about history from before this Mac moved, came or went: its rows take their new heights, the reading
+            // place kept.
+            let before = captureAnchor(model: model)
+            let rows = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
+            for index in rows {
+                heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+            }
+            reconfigure(rows: rows)
+            table.noteHeightOfRows(withIndexesChanged: rows)
+            restore(before, keeping: .unchangedRow)
+        }
         followPreviews()
         if introChanged {
             followPeoplePhotos()
@@ -595,4 +612,15 @@ nonisolated private enum AnchorSuccessor {
     case last
     /// This row.
     case row(TimelineRowID)
+}
+
+extension TimelineViewController {
+    /// The rows whose line about history from before this Mac changes between `old` and `new`: the row it leaves and the
+    /// row it comes to, or the one row whose fix changed; none when it stays.
+    static func historyKeysRows(from old: TimelineRowContext, to new: TimelineRowContext) -> Set<TimelineRowID> {
+        guard old.historyKeys != new.historyKeys else {
+            return []
+        }
+        return Set([old.historyKeys?.row, new.historyKeys?.row].compactMap(\.self))
+    }
 }
