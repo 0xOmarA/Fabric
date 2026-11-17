@@ -41,8 +41,8 @@ package struct RedactKind: IntentKind {
     /// Only the connectivity bound waits for the user: a redaction that waited for a connection for an hour is held.
     package static let userParking = UserParking.mayPark
     /// Held after an hour without a connection, as the room's sends are.
-    package static func connectivityBound(on lane: LaneKind) -> Duration? {
-        ConnectivityBounds.roomWork
+    package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
+        ConnectivityBounds.personsAct
     }
     /// The room's lane.
     package static let permittedLanes: Set<LaneKind> = [.room]

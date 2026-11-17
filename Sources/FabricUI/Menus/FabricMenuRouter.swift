@@ -59,6 +59,15 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
         closing()
     }
 
+    /// File › Close Viewer while the media viewer shows (DESIGN.md C71): the viewer closes, the window stays.
+    package func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard let viewer = MediaViewer.showing(in: sender) else {
+            return true
+        }
+        viewer.close()
+        return false
+    }
+
     /// The window was minimised.
     package func windowDidMiniaturize(_ notification: Notification) {
         moved()

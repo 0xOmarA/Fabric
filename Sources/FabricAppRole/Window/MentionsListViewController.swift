@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+package import FabricNotify
 package import FabricPresentation
 internal import FabricRichText
 internal import FabricStrings
@@ -49,6 +50,8 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     package private(set) var displayed: [MentionRow] = []
     /// What the end line says.
     package private(set) var older: OlderMentions = .notAsked
+    /// Whether the conversations hold encrypted history this Mac cannot read yet, as the rows shown were read.
+    package private(set) var history: EncryptedHistory = .readable
     /// What the account has that could bring an unreadable message's key: a mention this Mac cannot decrypt says what
     /// its row in the timeline says (`UndecryptableText`), remedy included; the window sets it as it sets the timeline's.
     package var undecryptableRemedies = UndecryptableRemedies.unknown {
@@ -133,6 +136,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         self.model = model
         displayed = []
         older = .notAsked
+        history = .readable
         loaded = false
         askedForMore = false
         table.reloadData()
@@ -158,13 +162,15 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             case .loading, .failed: nil
             }
         let items = output?.items ?? []
-        showEmptyState(output != nil && items.isEmpty && !older.mayHaveMore)
-        guard items != displayed || older != self.older || (output != nil) != loaded else {
+        let history = output?.history ?? self.history
+        showEmptyState(output != nil && items.isEmpty && !older.mayHaveMore && history == .readable)
+        guard items != displayed || older != self.older || history != self.history || (output != nil) != loaded else {
             return
         }
-        let endOnly = items == displayed && (Self.endLine(of: older) == nil) == (endLine == nil)
+        let endOnly = items == displayed && (Self.endLine(of: older, history: history) == nil) == (endLine == nil)
         displayed = items
         self.older = older
+        self.history = history
         loaded = output != nil
         askedForMore = false
         if endOnly {
@@ -174,20 +180,24 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// What the end line says; nil while the list has none: the server keeps no list of older mentions, so the list
-    /// ends at its last row, or at "No Mentions", as it did before it could load older ones, and says nothing of it.
+    /// What the end line says; nil while the list has none: the server keeps no list of older mentions and every
+    /// encrypted conversation's history is readable here, so the list ends at its last row, or at "No Mentions", as it
+    /// did before it could load older ones, and says nothing of it.
     package var endLine: String? {
-        Self.endLine(of: older)
+        Self.endLine(of: older, history: history)
     }
 
-    /// The end line's words for `older`.
-    private static func endLine(of older: OlderMentions) -> String? {
-        switch older {
-        case .notAsked, .more: L10n.mentionsOlderNotLoaded()
-        case .loading: L10n.mentionsOlderLoading()
-        case .none: L10n.mentionsOlderNone()
-        case .unsupported: nil
-        case .failed: L10n.mentionsOlderFailed()
+    /// The end line's words for `older` and `history`: what the server may still hold while it may hold more; once it
+    /// holds no more (or keeps no list), that older encrypted messages are still to be read here when some are, since
+    /// the server never lists a mention inside one.
+    private static func endLine(of older: OlderMentions, history: EncryptedHistory) -> String? {
+        switch (older, history) {
+        case (.notAsked, _), (.more, _): L10n.mentionsOlderNotLoaded()
+        case (.loading, _): L10n.mentionsOlderLoading()
+        case (.failed, _): L10n.mentionsOlderFailed()
+        case (.none, .notReadableYet), (.unsupported, .notReadableYet): L10n.mentionsOlderEncryptedUnread()
+        case (.none, .readable): L10n.mentionsOlderNone()
+        case (.unsupported, .readable): nil
         }
     }
 
