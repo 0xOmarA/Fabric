@@ -128,29 +128,30 @@ struct SpellingCorrectionTests {
         #expect(results == [[], [Self.correction("least", 9, 1)], [Self.correction("least", 9, 1)]])
     }
 
-    /// SP5, SP8, T5: when the query as typed finds one or two messages, "Did you mean" is offered only if the
-    /// corrected word is in at least three times as many messages as the word as typed; from three messages on,
-    /// nothing is offered. Fails on a weaker factor or if a query that found enough is corrected.
+    /// T3, T5, SP5, SP8: when the query as typed finds one or two messages, "Did you mean" is offered only if the
+    /// corrected query finds at least three times as many; from three messages on, nothing is offered. Fails on a
+    /// weaker factor or if a query that found enough is corrected.
     @Test func didYouMeanNeedsThreeTimesTheMessages() throws {
         // Arrange
-        let query = try LanguageFixture.parse("lease")
-        let strong = Self.correct(query, with: Self.lexicon(["lease": 3, "least": 9]))
-        let weak = Self.correct(query, with: Self.lexicon(["lease": 3, "least": 8]))
+        let correction = Self.correct(try LanguageFixture.parse("lease"), with: Self.lexicon(["lease": 2, "least": 9]))
 
         // Act
         let offers = [
-            SpellingHelp.offer(typedFinds: 2, correction: strong), SpellingHelp.offer(typedFinds: 1, correction: weak),
-            SpellingHelp.offer(typedFinds: 3, correction: strong),
+            SpellingHelp.offer(typedFinds: 2, correctedFinds: 6, correction: correction),
+            SpellingHelp.offer(typedFinds: 2, correctedFinds: 5, correction: correction),
+            SpellingHelp.offer(typedFinds: 1, correctedFinds: 3, correction: correction),
+            SpellingHelp.offer(typedFinds: 3, correctedFinds: 90, correction: correction),
         ]
 
         // Assert
-        #expect(strong?.text == UserText("least"))
-        #expect(offers == [.didYouMean(UserText("least")), nil, nil])
+        #expect(correction?.text == UserText("least"))
+        #expect(offers == [.didYouMean(UserText("least")), nil, .didYouMean(UserText("least")), nil])
     }
 
-    /// SP8, SP9, T4: when the query as typed finds nothing, the corrected query is shown if its corrected words are
-    /// in at least one message, each word of a several-word query corrected on its own; a word in no message is no
-    /// correction. Fails if a word in no message is offered or a several-word query loses a word.
+    /// T4, T9, SP8, SP9: when the query as typed finds nothing, the corrected query's results are shown if it finds at
+    /// least one message, each word of a several-word query corrected on its own and every other character kept; a
+    /// word in no message is no correction, and a query the person chose to search as typed is never corrected
+    /// again. Fails if an empty correction is shown, a word or a space of the query is lost, or the choice is undone.
     @Test func showingResultsForNeedsOneMessage() throws {
         // Arrange
         let seach = try LanguageFixture.parse("seach")
@@ -161,13 +162,17 @@ struct SpellingCorrectionTests {
 
         // Act
         let offers = [
-            SpellingHelp.offer(typedFinds: 0, correction: once), SpellingHelp.offer(typedFinds: 0, correction: never),
-            SpellingHelp.offer(typedFinds: 0, correction: both),
+            SpellingHelp.offer(typedFinds: 0, correctedFinds: 1, correction: once),
+            SpellingHelp.offer(typedFinds: 0, correctedFinds: 0, correction: once),
+            SpellingHelp.offer(typedFinds: 0, correctedFinds: 1, correction: never),
+            SpellingHelp.offer(typedFinds: 0, correctedFinds: 2, correction: both),
+            SpellingHelp.offer(typedFinds: 0, correctedFinds: 1, correction: once, asTypedByChoice: true),
         ]
 
         // Assert
+        #expect(never == nil)
         #expect(offers == [
-            .showingResultsFor(UserText("search")), nil, .showingResultsFor(UserText("please  search notes")),
+            .showingResultsFor(UserText("search")), nil, nil, .showingResultsFor(UserText("please  search notes")), nil,
         ])
     }
 
