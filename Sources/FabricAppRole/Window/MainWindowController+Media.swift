@@ -86,7 +86,8 @@ extension MainWindowController {
 
     /// Copy Image (the Files tab's media menu, DESIGN.md 3.26.3): the picture of `entry` of `account` on the window's
     /// pasteboard, its original fetched as opening it fetches it (decrypted for an encrypted room into the private
-    /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said.
+    /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said, and so are bytes that
+    /// are no picture Fabric can read, which leave the pasteboard as it was.
     func copyImage(_ entry: GalleryEntry, account: AccountKey) {
         guard let session, session.surface.key == account, entry.kind == .image else {
             return
@@ -106,7 +107,12 @@ extension MainWindowController {
             case .memory(let bytes): data = bytes
             default: data = file.url.flatMap { try? Data(contentsOf: $0) }
             }
-            guard let self, let data, let image = NSImage(data: data) else {
+            guard let self else {
+                return
+            }
+            guard let data, let image = NSImage(data: data) else {
+                Log.media.notice("Copy Image fetched bytes that are no readable picture; nothing was copied")
+                ui.inform(AppCopy.imageNotCopied, on: self.window)
                 return
             }
             self.pane.pasteboard.clearContents()

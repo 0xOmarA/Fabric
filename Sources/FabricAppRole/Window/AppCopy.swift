@@ -170,6 +170,8 @@ nonisolated package enum AppCopy {
         case .noAccount: "Sign in to Fabric to open this link."
         }
     }
+    /// Copy Image fetched a file that is no picture Fabric can read.
+    package static let imageNotCopied = "Fabric couldn't read this picture, so nothing was copied."
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
     /// What joining a linked room does.
