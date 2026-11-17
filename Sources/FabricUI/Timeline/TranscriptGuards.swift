@@ -1,9 +1,24 @@
 package import FabricPresentation
 
+/// A guard of the transcript that fired: each repairs or stops a fault the app should never have, and each is recorded
+/// on the transcript (`TimelineViewController.alarms`), so a test in which one fires fails unless it says it expects it
+/// (a guard must never hide a fault from the tests).
+nonisolated package enum TranscriptAlarm: Sendable, Hashable, CaseIterable {
+    /// The list swapped between two sets of rows on its own and was held (`ListLoopAlarm`).
+    case listSwapping
+    /// Rows with a repeated identity were left out (`UniqueRows`).
+    case repeatedRows
+    /// A row's text measurement was not cached where it was needed and was measured again on the main actor.
+    case measurementLost
+    /// Row views kept leaving their rows on passes with no update before them (`TimelineTableView.rowViewsKeepLeaving`).
+    case rowViewsKeepLeaving
+}
+
 /// Notices the transcript's list swapping between the same two sets of rows with nothing arriving and nothing done by
 /// the person (owner's recording 2026-11-16 21:13: two pictures alternating three times a second, an update every 67 ms,
 /// no request to the server): its own history requests feed each other. On the third swap in a row the list is held:
-/// it asks for no more history until the person scrolls or acts, and the window says so once in the log.
+/// it asks for no more history until the person scrolls or acts or something arrives, and the window says so once in
+/// the log.
 ///
 /// ```swift
 /// if alarm.applied(rows: target.map(\.id), arrived: !arrivals.isEmpty) { holdHistory() }
@@ -22,7 +37,8 @@ nonisolated package struct ListLoopAlarm: Sendable, Equatable {
     /// An alarm that has seen nothing.
     package init() {}
 
-    /// An update showed `rows`, bringing something new when `arrived`; answers true when this update holds the list.
+    /// An update showed `rows`, bringing something new when `arrived` (which lets a held list go); answers true when this
+    /// update holds the list.
     package mutating func applied(rows: [TimelineRowID], arrived: Bool) -> Bool {
         defer {
             if recent.last != rows {
@@ -34,6 +50,7 @@ nonisolated package struct ListLoopAlarm: Sendable, Equatable {
         }
         if arrived {
             swaps = 0
+            held = false
             return false
         }
         guard recent.last != rows else {
