@@ -245,7 +245,7 @@ extension TimelineViewController {
 
     /// The loaded row view of `id`.
     private func shownRow(of id: TimelineRowID) -> TimelineRowView? {
-        guard let index = displayed.firstIndex(where: { $0.id == id }) else {
+        guard let index = index(of: id) else {
             return nil
         }
         return table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
@@ -279,6 +279,8 @@ extension TimelineViewController {
     /// not shown or offers nothing.
     @discardableResult
     package func openMessageMenuCard(of id: TimelineRowID, from anchor: NSView) -> Bool {
+        // An event's ID finds an own message named by its transaction; the card belongs to the row's own name.
+        let id = displayed.row(id)?.id ?? id
         guard let menu = messageMenu(of: id), let card = MenuCard.show(menu, from: anchor, onClose: { [weak self] _ in self?.itemMenuClosed() }) else {
             return false
         }
@@ -390,7 +392,7 @@ extension TimelineViewController {
     /// scrolled into view and has a row view (the thread card's ⋯ opens the root's while the card shows its newest
     /// replies); nil when the row is not shown or offers nothing.
     package func messageMenu(of id: TimelineRowID) -> NSMenu? {
-        guard let model, let item = displayed.first(where: { $0.id == id }) else {
+        guard let model, let item = displayed.row(id) else {
             return nil
         }
         let actions = TimelineRowAction.available(for: item, in: rowContext)
@@ -412,7 +414,7 @@ extension TimelineViewController {
         guard let section = MessageMenuReceipts.append(to: menu, item: item, times: times, today: today) else {
             return
         }
-        if section.delivery != nil, case .item(.event(let sent)) = item.id, let model {
+        if section.delivery != nil, let sent = item.shownEvent, let model {
             openReceipts = section
             tasks.spawn {
                 section.showUnreadable(await model.unreadable(of: sent))
@@ -461,7 +463,8 @@ extension TimelineViewController {
     }
 
     /// Return or Space on the selected message (3.8.5): Return on a thread root opens its thread in the thread card,
-    /// Space on a media message opens it in its viewer; false for any other row, so Space types into the composer.
+    /// Return and Space on an image or a video open it in the media viewer (C71), Space on other media opens it in its
+    /// viewer; false for any other row, so Space types into the composer.
     func selectionKey(_ key: TranscriptKey) -> Bool {
         guard let model, displayed.indices.contains(table.selectedRow) else {
             return false
@@ -469,6 +472,10 @@ extension TimelineViewController {
         let item = displayed[table.selectedRow]
         switch key {
         case .return:
+            if case .media(let media) = item.content, media.kind == .image || media.kind == .video {
+                environment.actions.openRow(item, in: model.key)
+                return true
+            }
             guard let header = TimelineRowHeader.header(of: item.content), case .root = header.thread,
                 model.key.thread != .thread(root: header.event)
             else {
@@ -496,7 +503,7 @@ extension TimelineViewController {
         guard let model else {
             return
         }
-        if case .showOriginal(let event) = interaction, displayed.contains(where: { $0.id == .item(.event(event)) }) {
+        if case .showOriginal(let event) = interaction, displayed.contains(row: .item(.event(event))) {
             showOriginal(event)
             return
         }
@@ -578,7 +585,7 @@ extension TimelineViewController {
     /// What Slack's "Delete message" modal shows of `event` (C68): its row's sender, time and one line of its words, in
     /// the rows' locale; nil when this card does not show it.
     package func messagePreview(of event: EventId) -> MessagePreview? {
-        guard let item = displayed.first(where: { $0.id == .item(.event(event)) }), let header = TimelineRowHeader.header(of: item.content) else {
+        guard let item = displayed.row(.item(.event(event))), let header = TimelineRowHeader.header(of: item.content) else {
             return nil
         }
         return MessagePreview(
@@ -588,7 +595,7 @@ extension TimelineViewController {
 
     /// The row view of `id` while the table has it loaded, to anchor a picker or a menu to.
     package func shownRowView(of id: TimelineRowID) -> NSView? {
-        guard let index = displayed.firstIndex(where: { $0.id == id }) else {
+        guard let index = index(of: id) else {
             return nil
         }
         return table.rowView(atRow: index, makeIfNecessary: false)

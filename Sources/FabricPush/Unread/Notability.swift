@@ -48,8 +48,8 @@ package struct Notability: Sendable, Equatable {
     /// The user's own events and ignored senders' events neither count nor notify (`ignore_users.md`);
     /// redacted events do not count. Otherwise the event counts when its type is a counting type
     /// (`m.room.message` of every msgtype, `m.sticker`, `m.room.encrypted` while undecryptable,
-    /// `m.poll.start`, `m.call.invite`, the `m.room.tombstone` state event) or when its push decision
-    /// notifies, provisionally included. State events other than the tombstone (membership included) and
+    /// `m.poll.start` and MSC3381's `org.matrix.msc3381.poll.start`, which most clients send, `m.call.invite`, the
+    /// `m.room.tombstone` state event) or when its push decision notifies, provisionally included. State events other than the tombstone (membership included) and
     /// relation-only events (edits, reactions, redactions, receipts, the call signalling after the invite)
     /// never count, whatever the rules say, so a room whose newest events are hidden never stays unread.
     package static func classify(
@@ -106,7 +106,7 @@ package struct IgnoredUsers: Sendable, Equatable {
 /// The type rules of PN 1.6.3.
 private enum UnreadTypes {
     /// Types that count whatever the rules say, as bytes.
-    static let counting = byteSet(["m.room.message", "m.sticker", "m.room.encrypted", "m.poll.start", "m.call.invite"])
+    static let counting = byteSet(["m.room.message", "m.sticker", "m.room.encrypted", "m.poll.start", "org.matrix.msc3381.poll.start", "m.call.invite"])
     /// Types that never count whatever the rules say, as bytes.
     static let neverCounting = byteSet([
         "m.reaction", "m.room.redaction", "m.receipt", "m.call.answer", "m.call.hangup", "m.call.candidates", "m.call.negotiate",

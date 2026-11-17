@@ -122,6 +122,17 @@ are high; processor times are `/usr/bin/time` around `scripts/test-target.sh`).
 - `pageRequests` and `matchesScored`: the protocol carries them; today's `SearchPageWork` on `develop` has neither, so
   today's search reports 0.
 
+## What would reopen R3 (every word required)
+
+Decided by the lead 2026-11-17: Fabric requires every word of a query (R3), as Slack documents for its search. One
+third-party sample suggests Slack's "most relevant" sort also lists messages holding only some of the words
+(`search-slack-sentences.md`). The one measurement that would reopen R3: over the graded questions of several words,
+how many have their right message lost only because one word of the query is missing from it (the message holds every
+other word). Until that number is measured and shown to the lead, nothing is relaxed. Measured in every run since 2026-11-17 (`YardstickRun.lostToOneMissingWord`, the
+report's line under "In plain words"): 0 of 292 graded questions for today's search and for the starting weights. By
+construction every answer of this corpus holds every query word except where `OR` or a typing mistake is the point
+(those classes are left out), so the figure counts only once questions are written whose answer lacks a typed word.
+
 ## Typing mistakes (rule 8)
 
 Added 2026-11-17, after every earlier question (their ids stay). With the 14 misspelling questions of the first hand-in

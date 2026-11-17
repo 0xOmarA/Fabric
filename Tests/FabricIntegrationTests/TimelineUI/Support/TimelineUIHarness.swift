@@ -142,11 +142,61 @@ final class TimelineUIHarness {
     /// The offset of the row of the event `event` from the viewport's top (negative above it), or nil when it is not
     /// shown.
     func offset(ofEvent event: String) -> CGFloat? {
-        guard let clip, let index = timeline.displayed.firstIndex(where: { if case .item(.event(let id)) = $0.id { id.rawValue == event } else { false } })
+        guard let clip, let index = timeline.displayed.firstIndex(where: { $0.shownEvent?.rawValue == event })
         else {
             return nil
         }
         return timeline.table.rect(ofRow: index).minY - clip.documentVisibleRect.minY
+    }
+
+    /// Where the rows of events sit: each one's top as an offset from the viewport's top and its height, for the rows on
+    /// screen (or every row).
+    func eventPlaces(onScreenOnly: Bool = true) -> [String: EventRowPlace] {
+        guard let clip else {
+            return [:]
+        }
+        let viewport = clip.documentVisibleRect
+        var places: [String: EventRowPlace] = [:]
+        for (index, item) in timeline.displayed.enumerated() {
+            guard let id = item.shownEvent else {
+                continue
+            }
+            let rect = timeline.table.rect(ofRow: index)
+            if onScreenOnly, !rect.intersects(viewport) {
+                continue
+            }
+            places[id.rawValue] = EventRowPlace(offset: rect.minY - viewport.minY, height: rect.height)
+        }
+        return places
+    }
+
+    /// What moved between `before` (rows on screen) and `after` (every row), as a reader sees it: a row that kept its
+    /// height must keep its top; a row whose height changed (a message that joined the run above it and lost its sender
+    /// line) must keep its bottom when it lies right above a row that kept its place. Empty when nothing moved; also says
+    /// so when no row on screen kept its height, which would leave nothing to compare.
+    static func moves(from before: [String: EventRowPlace], to after: [String: EventRowPlace]) -> [String] {
+        var found: [String] = []
+        var kept = 0
+        for (event, was) in before {
+            guard let now = after[event] else {
+                continue
+            }
+            if abs(now.height - was.height) < 0.5 {
+                kept += 1
+                if abs(now.offset - was.offset) > 0.5 {
+                    found.append("\(event) kept its height and moved from \(was.offset) to \(now.offset)")
+                }
+            } else if let next = before.first(where: { abs($0.value.offset - (was.offset + was.height)) < 0.5 }),
+                let nextNow = after[next.key], abs(nextNow.height - next.value.height) < 0.5,
+                abs((now.offset + now.height) - (was.offset + was.height)) > 0.5
+            {
+                found.append("\(event) changed height and its bottom moved from \(was.offset + was.height) to \(now.offset + now.height)")
+            }
+        }
+        if kept == 0 {
+            found.append("no row on screen kept its height")
+        }
+        return found
     }
 
     /// The index of the first gap row shown.
@@ -178,7 +228,7 @@ final class TimelineUIHarness {
     /// The event IDs of the event rows shown, in order.
     var shownEvents: [String] {
         timeline.displayed.compactMap { item in
-            if case .item(.event(let event)) = item.id { event.rawValue } else { nil }
+            item.shownEvent?.rawValue
         }
     }
 
@@ -429,4 +479,12 @@ private struct HandEchoState {
     var lastTicket: UInt64 = 0
     /// The sleepers by number: each one's instant and continuation.
     var sleepers: [UInt64: (ServerInstant, CheckedContinuation<Void, any Error>)] = [:]
+}
+
+/// Where a row sits in the list: its top's distance from the viewport's top, and its height.
+struct EventRowPlace: Equatable {
+    /// The offset of its top.
+    let offset: CGFloat
+    /// Its height.
+    let height: CGFloat
 }

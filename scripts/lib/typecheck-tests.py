@@ -24,9 +24,24 @@ lines are printed as the compiler wrote them, without colour codes, and the pass
 With `--changed FILE` (changed paths relative to the package root, one per line) only the test targets `affected`
 names are checked; with `--select-to FILE` the pass writes the names of the targets it would check to FILE, comma
 separated, and checks nothing.
+
+A target that passes leaves the digest of everything its check read in `<build folder>/typecheck-passed/<target>`
+(`inputs_digest`): the command line, the compiler's and the SDK's identity, every source file's path and bytes, and the
+bytes of every module the check can load (the .swiftmodule itself, not its comments or source locations), which are the modules of the target's dependencies and of every package
+module its sources import, each with its own dependencies, the C targets' files, the generated module maps and the
+binary frameworks' headers. A later run whose digest of a target is the same skips it and says so: the compiler would
+read exactly the same bytes and give the same verdict. A body-only change of a library leaves that library's module
+byte for byte as it was (measured 2026-11-16), so a target above it is not checked again; a change to anything a target
+can see is. `--recheck` checks every selected target whatever the records say; targets given with `--sources` are never
+skipped for a record.
+
+`--except T1,T2` (repeatable) leaves out targets the caller compiled in full in the same round, on the same tree: a full
+compile type-checks every body the pass would, so checking them again would only repeat it (measured 2026-11-17: 50 to
+61% of the pass's processor time in three hand-in rounds). Each one left out is named with that reason.
 """
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import re
@@ -338,6 +353,100 @@ def affected(package, changed):
     return tests, "changed: " + (", ".join(sorted(touched)) or "no target")
 
 
+IMPORT = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|package|internal|fileprivate|private)\s+)?import\s+"
+                    r"(?:(?:typealias|struct|class|enum|protocol|let|var|func|actor)\s+)?(\w+)", re.M)
+
+
+def digest_file(digest, path):
+    """Adds `path` and its bytes to `digest`; a file that cannot be read adds its absence."""
+    digest.update(b"\0file\0" + path.encode())
+    try:
+        with open(path, "rb") as handle:
+            for block in iter(lambda: handle.read(1 << 20), b""):
+                digest.update(block)
+    except OSError:
+        digest.update(b"\0missing")
+
+
+def digest_tree(digest, folder, keep=lambda name: True):
+    """Adds every file under `folder` that `keep` takes, in name order."""
+    for root, dirs, files in sorted(os.walk(folder)):
+        dirs.sort()
+        for name in sorted(files):
+            if keep(name):
+                digest_file(digest, os.path.join(root, name))
+
+
+def loadable_modules(target, package, files):
+    """The package targets a check of `target` can load: its dependencies, the package modules its sources import, and
+    each one's own dependencies, all the way down. The type-check searches the whole products folder, so a test file
+    that imports a module its target does not depend on reads that module too."""
+    targets = {t["name"]: t for t in package["targets"]}
+    by_module = {t["c99name"]: t["name"] for t in package["targets"]}
+    start = set(targets[target].get("target_dependencies", []))
+    for path in files:
+        try:
+            text = open(path, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        start.update(by_module[name] for name in IMPORT.findall(text) if name in by_module)
+    seen, stack = set(), sorted(start)
+    while stack:
+        name = stack.pop()
+        if name in seen or name not in targets or name == target:
+            continue
+        seen.add(name)
+        stack.extend(targets[name].get("target_dependencies", []))
+    return sorted(seen)
+
+
+def inputs_digest(target, command, files, package, scratch, root):
+    """The digest of everything the check of `target` reads (see the header): equal digests, equal verdicts."""
+    digest = hashlib.sha256(b"typecheck-tests inputs 1")
+    # The command without the file list's temporary path and the parallelism, which change nothing the compiler decides.
+    for arg in command:
+        if arg.startswith("@") or re.fullmatch(r"-j\d+", arg):
+            continue
+        digest.update(b"\0arg\0" + arg.encode())
+    compiler = os.path.realpath(command[0])
+    for tool in (compiler, os.path.join(os.path.dirname(compiler), "swift-frontend")):
+        info = os.stat(tool)
+        digest.update(f"\0tool\0{tool}\0{info.st_size}\0{info.st_mtime_ns}".encode())
+    if "-sdk" in command:
+        digest_file(digest, os.path.join(command[command.index("-sdk") + 1], "SDKSettings.json"))
+    for path in files:
+        digest_file(digest, path)
+    targets = {t["name"]: t for t in package["targets"]}
+    products = os.path.join(scratch, "out", "Products", "Debug")
+    maps = os.path.join(scratch, "out", "Intermediates.noindex", "GeneratedModuleMaps")
+    swift_modules = {t["c99name"] for t in package["targets"] if t.get("module_type") == "SwiftTarget"}
+    for name in loadable_modules(target, package, files):
+        entry = targets[name]
+        module = entry["c99name"]
+        digest.update(b"\0module\0" + module.encode())
+        if entry.get("module_type") == "SwiftTarget":
+            # What the compiler loads of a module: the module itself (an interface, were one written). Its .swiftdoc,
+            # .swiftsourceinfo and .abi.json hold comments, source locations and an ABI listing, which a line inserted
+            # in a body shifts and no verdict reads.
+            digest_tree(digest, os.path.join(products, f"{module}.swiftmodule"),
+                        lambda n: n.endswith((".swiftmodule", ".swiftinterface")))
+        elif entry.get("module_type") == "BinaryTarget":
+            digest_tree(digest, os.path.join(root, entry["path"]),
+                        lambda n: n.endswith((".h", ".modulemap", ".swiftinterface", ".swiftmodule", ".plist")))
+        else:
+            digest_tree(digest, os.path.join(root, entry["path"]))
+        if os.path.isdir(maps):
+            for map_name in sorted(os.listdir(maps)):
+                if map_name in (f"{module}.modulemap", f"{module}-Swift.h"):
+                    digest_file(digest, os.path.join(maps, map_name))
+    # The module maps the build generated for C targets, which the flags name whatever the target reaches.
+    if os.path.isdir(maps):
+        for map_name in sorted(os.listdir(maps)):
+            if map_name.endswith(".modulemap") and map_name[: -len(".modulemap")] not in swift_modules:
+                digest_file(digest, os.path.join(maps, map_name))
+    return digest.hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scratch-path", required=True)
@@ -349,6 +458,8 @@ def main():
     parser.add_argument("--slots", type=int, default=12)
     parser.add_argument("--working-directory", default=os.getcwd())
     parser.add_argument("--flags-from-library", action="store_true")
+    parser.add_argument("--recheck", action="store_true")
+    parser.add_argument("--except", dest="except_", action="append", default=[])
     options = parser.parse_args()
     scratch = os.path.abspath(options.scratch_path)
     overrides = dict(item.split("=", 1) for item in options.sources)
@@ -372,9 +483,19 @@ def main():
         targets = [t for t in targets if t in selected or t in overrides]
     for only in options.only:
         targets = [t for t in targets if t in only.split(",")]
+    excepted = []
+    if not options.select_to:
+        names = {name for listed in options.except_ for name in listed.split(",") if name}
+        excepted = [t for t in targets if t in names]
+        targets = [t for t in targets if t not in names]
+        for target in excepted:
+            print(f"typecheck-tests: {target}: not checked here: the caller compiled it in full in this round (--except)", flush=True)
     if options.select_to:
         with open(options.select_to, "w") as handle:
             handle.write(",".join(targets))
+        sys.exit(0)
+    if not targets and excepted:
+        print(f"typecheck-tests: 0 test targets checked; {len(excepted)} compiled in full by the caller (--except): {', '.join(excepted)}", flush=True)
         sys.exit(0)
     if not targets:
         raise SystemExit("typecheck-tests: no test target to check")
@@ -383,6 +504,10 @@ def main():
     work = tempfile.mkdtemp(prefix="typecheck-tests-")
     plans = []
     unbuilt = []
+    reused = []
+    digests = {}
+    records = os.path.join(scratch, "typecheck-passed")
+    package_root = package.get("path", os.getcwd()) if package else os.getcwd()
     for target in list(targets):
         missing = missing_modules(target, package, scratch) if package and target not in overrides else []
         if missing:
@@ -399,15 +524,31 @@ def main():
             handle.write("\n".join(files) + "\n")
         batches = LARGE_BATCHES if len(files) >= LARGE_FILES else MEDIUM_BATCHES if len(files) >= MEDIUM_FILES else 1
         jobs = min(batches, options.slots)
-        plans.append((len(files), target, command_for(template, template_name, target, filelist, batches, jobs), jobs))
+        command = command_for(template, template_name, target, filelist, batches, jobs)
+        if package and target not in overrides:
+            digests[target] = inputs_digest(target, command, files, package, scratch, package_root)
+            try:
+                recorded = open(os.path.join(records, target)).read().strip()
+            except OSError:
+                recorded = ""
+            if not options.recheck and recorded == digests[target]:
+                print(f"typecheck-tests: {target}: {len(files)} files, the same inputs as its last passing check in this "
+                      f"folder (sources, flags, compiler, SDK and every module it can load), not checked again", flush=True)
+                reused.append(target)
+                continue
+        plans.append((len(files), target, command, jobs))
     plans.sort(reverse=True)
     slots = Slots(options.slots)
-    if not plans:
+    if not plans and unbuilt:
         print(f"typecheck-tests: no test target checked, {len(unbuilt)} not built: {', '.join(unbuilt)}", flush=True)
         sys.exit(1)
 
     def run(plan):
         count, target, command, jobs = plan
+        try:
+            os.remove(os.path.join(records, target))
+        except OSError:
+            pass
         slots.take(jobs)
         start = time.time()
         try:
@@ -429,7 +570,7 @@ def main():
     start = time.time()
     failed = list(unbuilt)
     total = 0.0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=len(plans)) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(plans))) as pool:
         for target, count, seconds, processor, code, errors in pool.map(run, plans):
             print(f"typecheck-tests: {target}: {count} files, {seconds:.1f} s, {processor:.0f} processor-s, "
                   f"{'failed' if code else 'ok'}", flush=True)
@@ -438,8 +579,15 @@ def main():
             total += processor
             if code:
                 failed.append(target)
+            elif target in digests:
+                os.makedirs(records, exist_ok=True)
+                with open(os.path.join(records, target), "w") as handle:
+                    handle.write(digests[target] + "\n")
     print(f"typecheck-tests: {len(plans)} test targets checked in {time.time() - start:.0f} s, {total:.0f} processor-s, "
-          f"{len(failed)} failed{': ' + ', '.join(failed) if failed else ''}", flush=True)
+          f"{len(failed)} failed{': ' + ', '.join(failed) if failed else ''}"
+          + (f"; {len(reused)} not checked again, their inputs unchanged since they passed: {', '.join(reused)}" if reused else "")
+          + (f"; {len(excepted)} compiled in full by the caller (--except): {', '.join(excepted)}" if excepted else ""),
+          flush=True)
     sys.exit(1 if failed else 0)
 
 

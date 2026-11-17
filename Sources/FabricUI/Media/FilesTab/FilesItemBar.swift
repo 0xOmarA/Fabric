@@ -69,13 +69,15 @@ package enum FilesMenuAction: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The items offered for an entry of `kind`: Copy Image for an image alone, Forward… only while `canForward`.
+    /// The items offered for an entry of `kind`: Copy Image for an image alone, Forward… only while `canForward`, Open in
+    /// Quick Look for a document alone (a photo or a video opens in the media viewer, never Quick Look: DESIGN.md C71).
     package static func offered(for kind: MediaKind, canForward: Bool) -> [FilesMenuAction] {
         allCases.filter { action in
             switch action {
             case .copyImage: kind == .image
             case .forward: canForward
-            case .openInQuickLook, .save, .copyLink, .showInConversation: true
+            case .openInQuickLook: kind != .image && kind != .video
+            case .save, .copyLink, .showInConversation: true
             }
         }
     }

@@ -7,8 +7,10 @@ package import FabricProtocol
 ///
 /// `next_batch` is the one section a response cannot do without: a body without a readable one is not a sync
 /// response (`ResponseHeadError.missingNextBatch`), and the engine treats it as a protocol violation. Every
-/// other section is optional; a section of the wrong shape is kept out of the batch and counted, never thrown,
-/// and an absent device-list or key-count section stays `unknown` (backbone 5.5).
+/// other section is optional; a section of the wrong shape is kept out of the batch, logged and counted, never
+/// thrown, and an absent device-list or key-count section stays `unknown` (backbone 5.5). An unreadable
+/// `device_lists` is the one whose loss would last (the next change of each user is the next word of it), so it is
+/// reported to the key metadata, which has every tracked list read again (audit once-and-order-2, G1-3).
 ///
 /// To-device events are not decoded here: the head records where each `to_device.events` array is and its length
 /// (`ToDeviceEvents`), and `portions(budget:)` decodes one head unit's events at a time, so a catch-up with thousands
@@ -67,11 +69,16 @@ package struct ResponseHead: Sendable {
         guard let nextBatch = collector.nextBatch else {
             throw .missingNextBatch
         }
+        for defect in collector.defects {
+            Log.sync.error(
+                "a sync answer's head section could not be read and is left out (its device lists: \(defect.isDeviceLists)): \(cases: defect.error)")
+        }
         return ResponseHead(
             nextBatch: nextBatch, toDevice: ToDeviceEvents(sources: collector.toDevice, count: collector.toDevice.reduce(0) { $0 + $1.count }),
             keyMetadata: KeyMetadata(
                 deviceLists: collector.deviceLists, oneTimeKeyCounts: collector.oneTimeKeyCounts,
-                unusedFallbackKeyTypes: collector.fallbackKeyTypes),
+                unusedFallbackKeyTypes: collector.fallbackKeyTypes, membershipEventUsers: collector.membershipEventUsers,
+                deviceListsUnreadable: collector.defects.contains(where: \.isDeviceLists)),
             accountData: Self.pushRulesFirst(collector.accountData), presence: collector.presence, defects: collector.defects)
     }
 
@@ -107,6 +114,11 @@ package struct HeadDefect: Sendable, Equatable {
     package let path: [JSONKey]
     /// Why.
     package let error: JSONDecodingError
+
+    /// Whether the section is `device_lists`.
+    var isDeviceLists: Bool {
+        path.first == "device_lists"
+    }
 }
 
 /// Why a response's head could not be read.
@@ -135,6 +147,8 @@ private struct HeadCollector {
     var fallbackKeyTypes: Knowledge<[String]> = .unknown(.notReportedByServer)
     /// Unreadable sections.
     var defects: [HeadDefect] = []
+    /// The users the joined rooms' timeline membership events are about.
+    var membershipEventUsers: Set<UserId> = []
 
     /// Takes one section.
     mutating func take(_ section: SyncSectionView) {
@@ -147,7 +161,11 @@ private struct HeadCollector {
         case .oneTimeKeyCounts(let counts): oneTimeKeyCounts = .known(counts)
         case .unusedFallbackKeyTypes(let types): fallbackKeyTypes = .known(types)
         case .malformed(let path, _, let error): defects.append(HeadDefect(path: path, error: error))
-        case .room, .unknown: break
+        case .room(let room):
+            if case .joined(let joined) = room.body {
+                membershipEventUsers.formUnion(KeyMetadata.membershipEventUsers(of: joined.timeline.events))
+            }
+        case .unknown: break
         }
     }
 }

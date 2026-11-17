@@ -272,6 +272,51 @@ struct LintRobustnessTests {
         #expect(result.standardError.contains("lint: internal error: Sources/FabricCore has no target in the package description\n"))
     }
 
+    /// With `--changed`, L6 runs only when a Swift file under Sources differs from the base: a change to tests alone
+    /// cannot add an undocumented symbol, and it no longer builds the package for the graphs. The `swift` stand-in
+    /// fails and leaves a mark, so a build started anyway fails the run and shows.
+    @Test func changedRunWithoutASourcesChangeBuildsNoGraphs() async throws {
+        // Arrange
+        let fixture = try fixtureWithInputs("L6/bad")
+        let root = LintRoot(url: fixture.root)
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
+        try root.write("Tests/LibTests/LibTests.swift", "/// A test file.\nlet probe = 1\n")
+        let mark = try Tooling.makeScratchDirectory().appending(path: "swift-ran")
+        let path = try swiftStandIn("touch '\(mark.path(percentEncoded: false))'\nexit 1")
+
+        // Act
+        let result = try await lint(fixture.root, ["--rules", "L6", "--changed", "--base", "develop"], environment: ["PATH": path])
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(result.standardOutput.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: mark.path(percentEncoded: false)))
+    }
+
+    /// With `--changed` and a Swift file of Sources changed, L6 reports what the full rule reports.
+    @Test func changedRunWithASourcesChangeReportsWhatTheFullRunReports() async throws {
+        // Arrange
+        let fixture = try fixtureWithInputs("L6/bad")
+        let root = LintRoot(url: fixture.root)
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
+        let source = fixture.root.appending(path: "Sources/Lib/Lib.swift")
+        try (try String(contentsOf: source, encoding: .utf8) + "// changed\n").write(to: source, atomically: true, encoding: .utf8)
+
+        // Act
+        let full = try await lint(fixture.root, ["--rules", "L6"] + fixture.inputs)
+        let changed = try await lint(fixture.root, ["--rules", "L6", "--changed", "--base", "develop"] + fixture.inputs)
+
+        // Assert
+        #expect(full.status == 1)
+        #expect(!full.standardOutput.isEmpty)
+        #expect(changed.status == full.status)
+        #expect(changed.standardOutput == full.standardOutput)
+    }
+
     /// A Sources target without its symbol graph was not checked at all, so L6 refuses to call the run clean.
     @Test func lintFailsWhenASourcesTargetHasNoSymbolGraph() async throws {
         // Arrange
@@ -409,6 +454,38 @@ struct LintRobustnessTests {
         #expect(calls.count == 1)
         #expect(calls.first?.hasPrefix("build --package-path \(resolvedPath(repository)) --cache-path \(cache)") == true)
         #expect(calls.first?.hasSuffix(" --scratch-path \(scratchPath)") == true)
+    }
+
+    /// With no `FABRIC_SCRATCH_PATH` (the hand-in script's lint runs in a test-class job, which the limiter gives none),
+    /// lint on its own repository builds in the repository's one build folder, `.build/b`, never in SwiftPM's default
+    /// `.build`: 47 folders held such a second build of 2.2 GB each on 2026-11-17.
+    @Test func lintBuildsInTheRepositorysBuildFolderWhenNoneIsNamed() async throws {
+        // Arrange
+        let repository = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "L6/bad", directoryHint: .isDirectory))
+        _ = try LintFixture.inputArguments(root: repository)
+        let scripts = repository.appending(path: "scripts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Tooling.script("lint.sh"), to: scripts.appending(path: "lint.sh"))
+        try FileManager.default.copyItem(at: Tooling.script("lint"), to: scripts.appending(path: "lint"))
+        try FileManager.default.copyItem(
+            at: Tooling.script("lib/swift-flags.sh"), to: scripts.appending(path: "lib/swift-flags.sh"))
+        let log = try Tooling.makeScratchDirectory().appending(path: "swift.log").path(percentEncoded: false)
+        let path = try swiftStandIn("""
+            echo "$*" >> '\(log)'
+            mkdir -p "$3/.build/symbolgraphs" && cp "$3/symbolgraphs/Lib.symbols.json" "$3/.build/symbolgraphs/"
+            """)
+        let cache = try Tooling.makeScratchDirectory().path(percentEncoded: false)
+
+        // Act
+        let result = try await Tooling.run(
+            scripts.appending(path: "lint.sh"), arguments: ["--rules", "L6"],
+            environment: ["PATH": path, "FABRIC_SWIFTPM_CACHE": cache, "FABRIC_SCRATCH_PATH": ""])
+        let calls = try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").map(String.init)
+
+        // Assert
+        #expect(result.status == 1, "\(result.standardError)")
+        #expect(calls.count == 1)
+        #expect(calls.first?.hasSuffix(" --scratch-path \(resolvedPath(repository))/.build/b") == true, "\(calls)")
     }
 
     /// L6 shares the targets out among at most eight jq calls, every eighth target to one call, so with nine targets

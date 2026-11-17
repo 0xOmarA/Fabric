@@ -70,7 +70,7 @@ struct PollCardTests {
     }
 
     /// A row of `item` laid out under `room`, reporting to `handler`.
-    static func row(_ item: TimelineItem, room: RowRoomCapabilities, handler: PollRowHandler) -> TimelineRowView {
+    static func row(_ item: TimelineItem, room: RowRoomCapabilities, handler: any TimelineRowHandling) -> TimelineRowView {
         let height = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: width))
         let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context(room), handler: handler))
@@ -179,7 +179,7 @@ struct PollCardTests {
         #expect(before.isEmpty)
         #expect(handler.interactions == [.vote(["wed"]), .vote([]), .vote(["wed"])])
         #expect(singleRow.pollOptionButtons.allSatisfy { !$0.acceptsFirstMouse(for: nil) })
-        #expect(singleRow.pollOptionButtons.allSatisfy { !$0.isAccessibilityElement() })
+        #expect(singleRow.pollOptionButtons.allSatisfy { $0.cell?.accessibilityRole() == .radioButton })
     }
 
     /// VoiceOver reads the poll as one element (question, answer count, each answer with its count, the account's

@@ -3,8 +3,10 @@ package import FabricCore
 package import FabricE2EE
 package import FabricNotify
 package import FabricRichText
+package import FabricSearch
 package import FabricStore
 package import FabricSync
+package import FabricWork
 
 /// What one process's runtime is built from (backbone 10.3; PN 1.2.5): filled by the composition roots of the two
 /// roles (`AppRole`, `AgentRole`), by `FabricHost` and by tests, so `ProcessRuntime` and every `AccountRuntime` it
@@ -53,6 +55,11 @@ package struct RuntimeEnvironment: Sendable {
     /// composition root (`unavailable` when the boot session cannot be read, so an owner change starts `unobserved`), a
     /// manual clock's stamps (`MachineClock.manual`) in a host or a test on one.
     package let machine: MachineClock
+    /// The clock every owner's intent connectivity bounds are judged on (`IntentBoundMark`): `machine` read once, when the
+    /// environment is built, then the time `time`'s continuous clock moved since, so every reading of the process
+    /// (the importer's marks, the engine's judgements) is on one clock; with the system clocks it is the machine's
+    /// continuous clock since boot. This Mac's wall clock is read next to it for the check across a restart.
+    package let boundClock: IntentWallClock
     /// The backoff jitter of every owner's sync engine, intent engine and loop supervisor, and of the ownership
     /// coordinator's retry after a transient failure (backbone 4.6, 6.4; CR-W13-163): `random` in every composition
     /// root; a test that drives sync's backoff, an intent's retries, a supervised loop's restart or an acquisition's
@@ -127,6 +134,9 @@ package struct RuntimeEnvironment: Sendable {
     /// When the launch's sweep of ended processes' decrypted files starts: at once in every composition root; a test
     /// holds it open to show that nothing of an account's ownership waits for it.
     package let plaintextSweep: PlaintextSweepStart
+    /// The message search engines of this process, from the switch its root read once at launch
+    /// (`SearchEngineChoice`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): every account's message search comes from here.
+    package let search: MessageSearchEngines
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
@@ -134,9 +144,11 @@ package struct RuntimeEnvironment: Sendable {
     /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, receipts
     /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own,
     /// `process` is this process unless a test host rig names a member of its own, and nobody hears the accounts'
-    /// freshness unless the root draws a window (the app passes its board). The app's presence attendance follows the
-    /// Mac's own lock and sleep unless `attendanceSession` says a test copy's stand-in person decides. `resources`
-    /// has no default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
+    /// freshness unless the root draws a window (the app passes its board). Message search uses the engine every
+    /// production build ships (`SearchEngineChoice.shipped`) unless the root read another choice at launch. The app's
+    /// presence attendance follows the Mac's own lock and sleep unless `attendanceSession` says a test copy's stand-in
+    /// person decides. `resources` has no default: the root builds it over `time.activity` and hands the same census to
+    /// the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
@@ -150,8 +162,9 @@ package struct RuntimeEnvironment: Sendable {
         machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
         freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
-        attendanceSession: AttendanceSession = .followed
+        attendanceSession: AttendanceSession = .followed, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped)
     ) {
+        self.search = search
         self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks
         self.grantPresence = grantPresence
@@ -194,6 +207,22 @@ package struct RuntimeEnvironment: Sendable {
         self.creationRecoveries = creationRecoveries
         self.syncJitter = syncJitter
         self.machine = machine.clock(host: host)
+        boundClock = Self.boundClock(self.machine, time: time)
+    }
+
+    /// `machine` read at the current instant of `time`, then moved by `time`'s continuous clock.
+    static func boundClock(_ machine: MachineClock, time: TimeSource) -> IntentWallClock {
+        let origin = time.continuousNow
+        let anchor = machine.stamp(origin)
+        return IntentWallClock {
+            let machineTime: BoundMachineTime? =
+                switch anchor {
+                case .machine(let receipt):
+                    BoundMachineTime(boot: receipt.bootSession, sinceBoot: .nanoseconds(receipt.nanoseconds) + origin.duration(to: time.continuousNow))
+                case .unstamped: nil
+                }
+            return BoundReading(machine: machineTime, wall: time.mac.now())
+        }
     }
 
     /// The creation recovery of this process (EI 1.9): the app's registry and Keychain custody, skipping the creations

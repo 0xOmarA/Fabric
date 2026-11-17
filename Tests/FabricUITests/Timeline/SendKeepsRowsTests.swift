@@ -1,0 +1,377 @@
+import AppKit
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricStore
+import FabricTestScratchTesting
+@testable import FabricSync
+@testable import FabricUI
+import FabricWork
+import Foundation
+import Synchronization
+import Testing
+
+/// A send changes the rows it is about and no other (owner 2026-11-17: "when I send a message the app flickers for
+/// like a few frames each time"). A send passes through several moments, each of which reaches the list: its row
+/// appears queued, goes to sending, the server answers with the event's ID, the event comes back through sync and takes
+/// the row's place, a device query for a person of the conversation is applied with nothing changed, and the send
+/// queue lets the item go. After every frame of every moment, every other row keeps its view and its configuration and
+/// draws the same pixels where it now sits (`RowRedrawProbe`).
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SendKeepsRowsTests {
+    /// The room.
+    nonisolated static let room = try! RoomId("!send:example.org")
+    /// The instant the echo's clock reads: a minute after the last message, on its day.
+    nonisolated static let now = ServerInstant(milliseconds: 1_700_000_100_000 + 60 * 1_000 + 60_000)
+
+    /// One moment of a send and what the other rows went through in it, frame by frame.
+    struct Moment: CustomStringConvertible {
+        /// The moment's name.
+        let name: String
+        /// The frames it took.
+        let frames: Int
+        /// What happened to the other rows, by frame.
+        let findings: [String]
+
+        var description: String {
+            "\(name) (\(frames) frames): \(findings.isEmpty ? "nothing" : findings.joined(separator: "; "))"
+        }
+    }
+
+    /// A send in the order a quick server gives it (the answer to the send, then the event through sync): one row for
+    /// the message in every frame, the same view from queued to sent, its text drawn in every frame, and no other row
+    /// remade, configured again or drawn differently.
+    @Test func sendAnsweredFirstKeepsOneRowAndTouchesNoOtherRow() async throws {
+        // Arrange
+        let rig = try await SendRig.make()
+
+        // Act
+        let moments = try await rig.send(order: .answerFirst)
+        await rig.close()
+
+        // Assert
+        Self.expectNothingElseTouched(moments, rig: rig)
+    }
+
+    /// The event comes back through sync, linked to the send's transaction, while the send queue's last read still has
+    /// the message on its way: never the message twice, never the rows above moving up and back (owner 2026-11-17).
+    @Test func sendWhoseEventReturnsFirstKeepsOneRowAndTouchesNoOtherRow() async throws {
+        // Arrange
+        let rig = try await SendRig.make()
+
+        // Act
+        let moments = try await rig.send(order: .eventFirst)
+        await rig.close()
+
+        // Assert
+        Self.expectNothingElseTouched(moments, rig: rig)
+    }
+
+    /// The server's answer to the send is lost: the send fails once, Try Again sends it again under the same
+    /// transaction, and only the event through sync tells the queue it went. One row, one view, throughout.
+    @Test func sendWhoseAnswerIsLostAndIsTriedAgainKeepsOneRow() async throws {
+        // Arrange
+        let rig = try await SendRig.make()
+
+        // Act
+        let moments = try await rig.send(order: .answerLostThenTriedAgain)
+        await rig.close()
+
+        // Assert
+        Self.expectNothingElseTouched(moments, rig: rig)
+    }
+
+    /// The sync commit that brings the event back also takes the item off the send queue: the queue's read finds it
+    /// gone while the window's read of that commit is still running. The row stays, as sent, until the window shows the
+    /// event under the same name; it never leaves the list for a frame.
+    @Test func sendWhoseQueueReadLandsBeforeTheWindowsKeepsOneRow() async throws {
+        // Arrange
+        let rig = try await SendRig.make()
+
+        // Act
+        let moments = try await rig.send(order: .queueReadFirst)
+        await rig.close()
+
+        // Assert
+        Self.expectNothingElseTouched(moments, rig: rig)
+    }
+
+    /// Expects no moment of a send to have touched another row or the send's own row going wrong, and the probe to
+    /// have compared drawn rows.
+    static func expectNothingElseTouched(_ moments: [Moment], rig: SendRig) {
+        let touched = moments.filter { !$0.findings.isEmpty }
+        #expect(touched.isEmpty, "\(moments)")
+        #expect(rig.comparedRows > 5, "the probe compared \(rig.comparedRows) drawn rows")
+    }
+}
+
+/// A window over a long conversation and a send queue the test steps.
+@MainActor
+final class SendRig {
+    /// In which order the server's answer and the synced event arrive.
+    enum Order: CustomStringConvertible {
+        /// The answer, then the event.
+        case answerFirst
+        /// The event, while the queue's last read still has the message on its way.
+        case eventFirst
+        /// No answer: the send fails, is tried again under the same transaction, and the event arrives.
+        case answerLostThenTriedAgain
+        /// The event's commit reconciles the item: the queue's read finds it gone while the window's read is held.
+        case queueReadFirst
+
+        var description: String {
+            switch self {
+            case .answerFirst: "answerfirst"
+            case .eventFirst: "eventfirst"
+            case .answerLostThenTriedAgain: "answerlost"
+            case .queueReadFirst: "queuefirst"
+            }
+        }
+    }
+
+    let store: ListsStore
+    let window: TimelineWindow
+    let model: TimelineModel
+    let queue: SteppedSendQueue
+    let probe: RowRedrawProbe
+    /// The gate in front of the window's reads.
+    let gate: GatedReader
+    /// The send's transaction and the event the server gives it.
+    let transaction = try! TransactionId("send-1")
+    let event = try! EventId("$sent-1")
+    /// Rows the probe found drawing something on screen at the start: the comparison is about them.
+    private(set) var comparedRows = 0
+    /// The name dumped frames start with, and how many were dumped.
+    var dumpPrefix = "send"
+    private var dumped = 0
+    /// Whether each frame checks the send's own row (one row, one view, its text): off for a moment that changes it on
+    /// purpose (its deletion makes it the removal line, a cell of another kind with no text).
+    var checksSendRow = true
+    /// Rows besides the send's that a moment is about (a message arriving from someone else).
+    var alsoExempt: Set<TimelineRowID> = []
+    /// The view of the send's row since it appeared.
+    private var sendView: ObjectIdentifier?
+    /// The next commit number published for a change the store does not write here (a send's item, a device query).
+    private var nextSeq: Int64 = 1_000
+
+    private init(store: ListsStore, window: TimelineWindow, model: TimelineModel, queue: SteppedSendQueue, gate: GatedReader) {
+        self.gate = gate
+        self.store = store
+        self.window = window
+        self.model = model
+        self.queue = queue
+        probe = RowRedrawProbe(timeline: window.timeline, root: window.window.contentView ?? window.timeline.view)
+    }
+
+    /// Sixty messages of the account and Alice, shown at their newest.
+    static func make() async throws -> SendRig {
+        let store = try await ListsStore.make()
+        try await store.join(SendKeepsRowsTests.room, name: "Send", members: [ListsStore.alice])
+        try await store.sync(TimelineWorkTests.messages(60, in: SendKeepsRowsTests.room))
+        let gate = GatedReader(store.readers)
+        let window = TimelineWindow(store: store, reader: gate)
+        let queue = SteppedSendQueue(room: SendKeepsRowsTests.room, readers: store.readers)
+        let model = window.model(of: SendKeepsRowsTests.room, echoes: queue, clock: ListsFixedClock(instant: SendKeepsRowsTests.now))
+        window.timeline.show(model, history: window.pagination)
+        await window.run { !window.timeline.displayed.isEmpty }
+        let rig = SendRig(store: store, window: window, model: model, queue: queue, gate: gate)
+        _ = await rig.drive("open") { true }
+        return rig
+    }
+
+    /// Sends one message through its moments in `order`, and says what went wrong in each.
+    func send(order: Order) async throws -> [SendKeepsRowsTests.Moment] {
+        let start = probe.shot()
+        comparedRows = start.shown.keys.filter { RowRedrawProbe.draws($0, in: start) }.count
+        var moments: [SendKeepsRowsTests.Moment] = []
+        let room: [InputKind: Set<DirtyScope>] = [.outgoing: [.room(SendKeepsRowsTests.room)]]
+        func step(_ name: String, _ phase: OutgoingPhase, _ state: OutgoingQueueState) async throws {
+            queue.set(transaction, phase, state)
+            try publish(room)
+            moments.append(await drive(name) { self.echoPhase == phase })
+        }
+        func arrive() async throws {
+            let message = ListsMessage(event.rawValue, in: SendKeepsRowsTests.room, from: ListsStore.me, body: "after", at: SendKeepsRowsTests.now.milliseconds)
+            try await store.syncSent(message, transaction: transaction)
+            moments.append(await drive("event back") { self.window.timeline.displayed.contains { $0.shownEvent == self.event } })
+        }
+        try await step("queued", .queued, .waiting)
+        try await step("sending", .sending, .running)
+        switch order {
+        case .answerFirst:
+            try await step("answered", .sent(event), .finished)
+            try await arrive()
+        case .eventFirst:
+            try await arrive()
+        case .answerLostThenTriedAgain:
+            try await step("not delivered", .failed(.noAnswer), .failed(.gaveUp))
+            try await step("tried again", .sending, .running)
+            try await arrive()
+        case .queueReadFirst:
+            gate.close()
+            let message = ListsMessage(event.rawValue, in: SendKeepsRowsTests.room, from: ListsStore.me, body: "after", at: SendKeepsRowsTests.now.milliseconds)
+            try await store.syncSent(message, transaction: transaction)
+            queue.clear()
+            let reads = model.echoReadsShown
+            try publish(room)
+            moments.append(await drive("queue read, window held", held: true) { self.model.echoReadsShown > reads })
+            gate.open()
+            moments.append(await drive("window read") { self.window.timeline.displayed.contains { $0.shownEvent == self.event && $0.id == .item(.outgoing(self.transaction)) } })
+        }
+        try publish([.trust: [.user(ListsStore.me)]])
+        moments.append(await drive("own devices read again, unchanged") { true })
+        try publish([.trust: [.user(ListsStore.alice)]])
+        moments.append(await drive("Alice's devices read again, unchanged") { true })
+        queue.clear()
+        try publish(room)
+        moments.append(await drive("item let go") { self.echoPhase == nil })
+        return moments
+    }
+
+    /// The phase the send's row shows while it is an echo; nil once it shows its event (or before it shows).
+    var echoPhase: OutgoingPhase? {
+        guard case .outgoing(let echo)? = window.timeline.displayed.first(where: { $0.id == .item(.outgoing(transaction)) })?.content else {
+            return nil
+        }
+        return echo.phase
+    }
+
+    /// The rows that show the send: its echo, or its event under any name.
+    var sendRows: Int {
+        window.timeline.displayed.filter { $0.id == .item(.outgoing(transaction)) || $0.shownEvent == event }.count
+    }
+
+    /// Gives the list frames until `done` holds and it asks for none, comparing every frame with the one before: the
+    /// other rows' views, configurations and pixels, and the send's own row, which is one row with one view and its text
+    /// in every frame once it appeared.
+    func drive(
+        _ name: String, watching watched: EventId? = nil, held: Bool = false, until done: @escaping () -> Bool = { true },
+        report: (Bool) -> Void = { _ in }
+    ) async -> SendKeepsRowsTests.Moment {
+        var before = probe.shot()
+        var findings: [String] = []
+        var frames = 0
+        for _ in 0..<80 {
+            if !held {
+                // A held read keeps the query running: a moment with a held read does not wait for it.
+                await model.untilQueryRunning(atMost: 1)
+            }
+            await window.timeline.tasks.untilRunning(atMost: 0)
+            if window.scheduler.state == .paused, done() {
+                break
+            }
+            // The next frame the list or its model asks for (a read applied, the echoes read again), never a yield.
+            await window.frames.untilRunning()
+            window.frames.refresh()
+            window.layout()
+            frames += 1
+            let after = probe.shot()
+            var found = probe.changes(from: before, to: after, exempt: exempt)
+            found += checksSendRow ? sendRowProblems() : []
+            if let watched, let index = window.timeline.displayed.firstIndex(where: { $0.shownEvent == watched }) {
+                let view = window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
+                report(view?.textView.text != nil)
+            }
+            if let folder = ProcessInfo.processInfo.environment["SEND_PROBE_DUMP"] {
+                dumped += 1
+                try? after.png?.write(to: URL(fileURLWithPath: "\(folder)/\(dumpPrefix)-\(dumped < 10 ? "0" : "")\(dumped)-\(name.prefix(14))-\(frames).png"))
+            }
+            findings += found.map { "frame \(frames): \($0)" }
+            before = after
+        }
+        return SendKeepsRowsTests.Moment(name: name, frames: frames, findings: findings)
+    }
+
+    /// What is wrong with the send's row now: shown more than once, gone once shown, another view, or no text.
+    private func sendRowProblems() -> [String] {
+        // The model's own rows, before the list's guard against repeated rows leaves a second one out: one transaction
+        // is one row there too.
+        let modelRows = model.rows.filter { $0.id == .item(.outgoing(transaction)) || $0.shownEvent == event }.count
+        if modelRows > 1 {
+            return ["the model gives the message as \(modelRows) rows"]
+        }
+        let rows = sendRows
+        guard rows > 0 || sendView != nil else {
+            return []
+        }
+        guard rows == 1 else {
+            return ["the message shows as \(rows) rows"]
+        }
+        guard let index = window.timeline.displayed.firstIndex(where: { $0.id == .item(.outgoing(transaction)) || $0.shownEvent == event }),
+            let view = window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
+        else {
+            return ["the message's row has no view"]
+        }
+        var problems: [String] = []
+        if let sendView, sendView != ObjectIdentifier(view) {
+            problems.append("the message's row got another view")
+        }
+        sendView = ObjectIdentifier(view)
+        if view.textView.text == nil {
+            problems.append("the message's row shows no text")
+        }
+        return problems
+    }
+
+    /// The rows a send is about, which may change: its row under either name, a day divider anchored on it, and the
+    /// New line, which one's own message moves (it reads everything above it).
+    private var exempt: Set<TimelineRowID> {
+        var rows: Set<TimelineRowID> = [.item(.outgoing(transaction)), .item(.event(event)), .readMarker]
+        rows.formUnion(alsoExempt)
+        for id in window.timeline.displayed.map(\.id) {
+            if case .daySeparator(_, before: .outgoing(transaction)) = id {
+                rows.insert(id)
+            }
+        }
+        return rows
+    }
+
+    /// Tells the store's feed about a change this store does not write itself.
+    func publish(_ marks: [InputKind: Set<DirtyScope>]) throws {
+        nextSeq += 1
+        store.feed.publish(CommitRecord(commitSeq: try CommitSeq(nextSeq), generation: try OwnershipGeneration(1), origin: .otherProcess, changes: DirtySet(marks)))
+    }
+
+    func close() async {
+        window.close()
+        await store.release()
+    }
+}
+
+/// A send queue stand-in holding the items the test sets, each a text message of one room.
+final class SteppedSendQueue: EchoSource {
+    let room: RoomId
+    /// The store's readers, which say which sends the store placed (as the send queue's repository reads them).
+    let readers: ReaderPool
+    private let items = Mutex<[OutgoingItem]>([])
+
+    init(room: RoomId, readers: ReaderPool) {
+        self.room = room
+        self.readers = readers
+    }
+
+    func placed(_ transactions: Set<TransactionId>, in room: RoomId) async throws(StoreFailure) -> PlacedSends {
+        let read = try await readers.read { snapshot throws(StoreFailure) in try SentTransactions.events(sentAs: transactions, in: snapshot) }
+        return PlacedSends(events: read.value, version: read.version)
+    }
+
+    /// Sets the one item of `transaction` to `phase` and `queue`.
+    func set(_ transaction: TransactionId, _ phase: OutgoingPhase, _ queue: OutgoingQueueState) {
+        let send = SendRoomEventCommand(
+            room: room, transaction: transaction, eventType: try! EventType("m.room.message"), content: ["msgtype": "m.text", "body": "after"])
+        items.withLock { $0 = [OutgoingItem(submitted: send, phase: phase, queue: queue)] }
+    }
+
+    /// Lets every item go.
+    func clear() {
+        items.withLock { $0 = [] }
+    }
+
+    func echoes(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
+        guard room == self.room else {
+            return []
+        }
+        return items.withLock { $0 }
+    }
+}

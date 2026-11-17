@@ -247,8 +247,9 @@ struct MediaPlaintextCompositionTests {
 
     /// The files of `area`'s folder holding the original's bytes.
     static func copies(in area: TemporaryPlaintextArea) -> [URL] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? []
-        return names.map { area.directory.appending(path: $0, directoryHint: .notDirectory) }.filter { (try? Data(contentsOf: $0)) == original }
+        // A file handed to a viewer sits alone in a folder of its own under its name (`createNamed`), one level down.
+        let files = FileManager.default.enumerator(at: area.directory, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+        return files.filter { (try? Data(contentsOf: $0)) == original }
     }
 }
 

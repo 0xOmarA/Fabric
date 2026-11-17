@@ -313,6 +313,8 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            // A recovery key copied in the last minute and a half goes with Fabric (`SecretCopies`).
+            window?.secretCopies.clearAll()
             signIn?.authenticator.closeSession()
             sessionParts?.reauthentication.authenticator.closeSession()
             await window?.session?.composing.stopAll()
@@ -321,6 +323,26 @@ package final class AppComposition {
             // a read in flight must not hold the quit.
             for session in sessions.values {
                 session.settings.stopFollowing()
+            }
+            // So do the window's reads for each account (a Settings card's listing, a person's sessions, a policy
+            // server's key: every read `AccountUIScope.spawn` started), which the server may never answer. An act the
+            // person confirmed is recorded first, so the next owner sends it (`AccountUIScope.record(_:then:)`): its
+            // record is a write into the account's own store, never a wait for the server.
+            // The wait for those records is bounded (`quitRecordBound`), so Quit ends even when a record cannot be
+            // made; the person was asked before quitting over a record still being made (`FabricApplication`).
+            let scopes = sessions.values.map(\.ui)
+            let recorded = await BoundedWait.first(
+                of: {
+                    for scope in scopes {
+                        await scope.recordsSettled()
+                    }
+                    return true
+                }, within: Self.quitRecordBound, on: parts.time, orElse: false)
+            if !recorded {
+                Log.platform.fault("a confirmed act was still being recorded at the quit's bound; it may be lost")
+            }
+            for scope in scopes {
+                scope.cancelWorkForQuit()
             }
             // A verification sheet the quit closed cancelled its flow (`MainWindowController.clearForQuit`): the cancel is
             // recorded before the accounts yield, so the next owner sends it and the other device stops waiting.
@@ -364,6 +386,7 @@ package final class AppComposition {
             return
         }
         await launchAccountsRead()
+        forgetDepartedAtLaunch(process)
         if !accountReads.apply(read) {
             guard window.session == nil, signIn == nil, awaitingAccounts == nil else {
                 return
@@ -994,7 +1017,7 @@ package final class AppComposition {
     /// which also gives the Dock back an account an older read left out), and every open session takes its row and the
     /// count of signed-in accounts.
     private func take(_ registered: [RegisteredAccount]) -> [RegisteredAccount] {
-        parts.conversations.keep(stages: Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
+        forgetDeparted(Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
         let rows = AppProcess.signedIn(registered)
         window?.signedInAccounts = rows
         let remaining = Set(rows.map(\.key))
@@ -1009,6 +1032,43 @@ package final class AppComposition {
             session.calls.signedInAccounts = rows.count
         }
         return rows
+    }
+
+    /// Forgets what this Mac keeps outside the account stores for every account `stages` (a registry read's rows) does
+    /// not list as signed in or signing in, an account that left: its conversations' switches and Settings' tab and row
+    /// in user defaults, and its drafts and last selection in `ui.sqlite`, each of which names its rooms (EI 1.11: nothing
+    /// of an account that left stays on this Mac). The writes to `ui.sqlite` run beside the window, among the departures.
+    private func forgetDeparted(_ stages: [AccountKey: AccountStage]) {
+        parts.conversations.keep(stages: stages)
+        let kept = ConversationPreferences.keptAccounts(stages)
+        parts.preferences.settingsMemory.keepOnly(kept)
+        guard let process else {
+            return
+        }
+        let drafts = process.drafts
+        let selection = SelectionStore(database: process.uiState.database)
+        departures.spawn {
+            do {
+                try await drafts.keepOnly(kept)
+                try await selection.keepOnly(kept)
+            } catch {
+                Log.ui.error("the UI state of an account that left could not be removed: \(cases: error)")
+            }
+        }
+    }
+
+    /// At launch, forgets what this Mac keeps outside the account stores for every account that left while the app was
+    /// closed (the background part finished its sign-out): the registry's rows with their stages are read once, beside
+    /// the launch, and `forgetDeparted(_:)` applies them. A registry that cannot be read forgets nothing.
+    private func forgetDepartedAtLaunch(_ process: AppProcess) {
+        departures.spawn { [weak self] in
+            do throws(RegistryFailure) {
+                let registered = try await process.registry.accounts()
+                self?.forgetDeparted(Dictionary(registered.map { ($0.key, $0.stage) }) { first, _ in first })
+            } catch {
+                Log.launch.error("the registry could not be read to forget the accounts that left: \(cases: error)")
+            }
+        }
     }
 
     /// The registry can be read again after the window said it cannot: the window shows the account it waited for (the
@@ -1250,6 +1310,15 @@ nonisolated private enum EarlyActivation: Sendable, Equatable {
     case none
     /// The app became active during the launch; the runtime hears it when it starts.
     case heard
+}
+
+
+extension AppComposition {
+    /// The acts the person confirmed that every account's window scope is still recording (`AccountUIScope.record`),
+    /// which Quit asks about first (`QuitPreparing`).
+    package func confirmedActsBeingSaved() -> Int {
+        sessions.values.map { $0.ui.recordsInProgress }.reduce(0, +)
+    }
 }
 
 /// What a quit request found.

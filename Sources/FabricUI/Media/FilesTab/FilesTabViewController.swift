@@ -473,6 +473,11 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         loaded(id)?.drawsThumbnail
     }
 
+    /// The thumbnail the item of `id` draws, if it is loaded and drew one: the media viewer's first picture (C71).
+    package func thumbnail(of id: EventId) -> CGImage? {
+        loaded(id)?.drawnThumbnail
+    }
+
     /// The item view of `id` as VoiceOver and a secondary click reach it (tests read its actions and menu).
     package func itemView(of id: EventId) -> NSView? {
         loaded(id)?.view

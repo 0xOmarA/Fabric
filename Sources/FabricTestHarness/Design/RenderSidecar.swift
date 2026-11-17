@@ -269,6 +269,14 @@ package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
     case ringMirror = "ring-mirror"
     /// The photo grid's controls (host).
     case photoGridControls = "photo-grid-controls"
+    /// The media viewer's actions, More and Close (host, C71).
+    case mediaViewerControls = "media-viewer-controls"
+    /// The media viewer's previous and next arrows (host, C71).
+    case mediaViewerPaging = "media-viewer-paging"
+    /// The media viewer's zoom capsule (host, C71).
+    case mediaViewerZoom = "media-viewer-zoom"
+    /// The media viewer's Try Again (host, C71).
+    case mediaViewerRetry = "media-viewer-retry"
     /// The field (content).
     case field
     /// The rail (content).
@@ -318,7 +326,7 @@ package enum DesignRegion: String, Sendable, Equatable, CaseIterable {
     package var kind: DesignRegionKind {
         switch self {
         case .toolbar, .headerCapsules, .sideCardHeader, .floatingControls, .bottomAccessory, .editedRowEditor, .listCapsuleHost, .callControls,
-            .callAudioControls, .callEndedActions, .photoGridControls:
+            .callAudioControls, .callEndedActions, .photoGridControls, .mediaViewerControls, .mediaViewerPaging, .mediaViewerZoom, .mediaViewerRetry:
             .host
         case .field, .rail, .listPane, .card, .cardDocument, .tableRow, .conversationHeader, .sheetContent, .settingsWindow, .settingsExample,
             .callCapsule, .ringMirror:

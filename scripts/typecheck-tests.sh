@@ -3,7 +3,7 @@
 # test code (a missing `try`, a switch missing a case) in minutes instead of a whole test build.
 #
 # Usage: scripts/typecheck-tests.sh [--scratch-path DIR] [--changed [--base REV]] [--only T1,T2] [--slots N] [--no-build]
-#                                   [--sources TARGET=FOLDER]... [--flags-from-library]
+#                                   [--sources TARGET=FOLDER]... [--flags-from-library] [--recheck] [--except T1,T2]
 #   scripts/typecheck-tests.sh --scratch-path .build/b
 #   scripts/typecheck-tests.sh --scratch-path .build/b --changed
 #   scripts/typecheck-tests.sh --scratch-path .build/b --only FabricStoreTests,FabricSyncTests
@@ -37,6 +37,13 @@
 # (FabricCore) reaches every test target that way. A change to Package.swift or Package.resolved, or a Swift file in
 # no target, checks every test target; a change no test target depends on checks none and builds nothing.
 #
+# A test target whose inputs are byte for byte those of its last passing check in this build folder (its sources, the
+# flags, the compiler, the SDK and every module it can load) is not checked again, and the run says so for each one; a
+# body-only change of a library leaves its module unchanged, so the targets above it are skipped on a second run.
+# --recheck checks every selected target anyway. --except T1,T2 leaves out test targets the caller compiled in full in
+# the same round (a full compile checks everything this pass would) and names each with that reason. See
+# scripts/lib/typecheck-tests.py.
+#
 # --no-build runs no SwiftPM build and no generator: the folder's modules and newest build description are used as
 # they are. --sources TARGET=FOLDER checks every Swift file under FOLDER as the sources of TARGET (with --no-build and
 # no other target unless --only names more); FabricToolingTests' TypecheckToolTests plants breaks that way in a copy
@@ -67,6 +74,8 @@ JOBS="${FABRIC_BUILD_JOBS:-6}"
 SLOTS=$((JOBS * 2))
 SOURCES=()
 FROM_LIBRARY=()
+RECHECK=()
+EXCEPT=()
 CHANGED=0
 BASE=develop
 while [[ $# -gt 0 ]]; do
@@ -78,6 +87,8 @@ while [[ $# -gt 0 ]]; do
         --sources) [[ $# -ge 2 && "$2" == *=* ]] || fail "--sources needs TARGET=FOLDER"; SOURCES+=(--sources "$2"); shift 2 ;;
         --no-build) BUILD=0; shift ;;
         --flags-from-library) FROM_LIBRARY=(--flags-from-library); shift ;;
+        --recheck) RECHECK=(--recheck); shift ;;
+        --except) [[ $# -ge 2 ]] || fail "--except needs target names"; EXCEPT+=(--except "$2"); shift 2 ;;
         --changed) CHANGED=1; shift ;;
         --base) [[ $# -ge 2 ]] || fail "--base needs a revision"; BASE="$2"; shift 2 ;;
         *) fail "unknown argument $1" ;;
@@ -153,4 +164,4 @@ fi
 ARGS=(--scratch-path "$SCRATCH_PATH" --slots "$SLOTS" --working-directory "$REPO_ROOT")
 [[ -n "$ONLY" ]] && ARGS+=(--only "$ONLY")
 /usr/bin/python3 -I "$SCRIPT_DIR/lib/typecheck-tests.py" "${ARGS[@]}" ${DESCRIBE[@]+"${DESCRIBE[@]}"} \
-    ${SOURCES[@]+"${SOURCES[@]}"} ${FROM_LIBRARY[@]+"${FROM_LIBRARY[@]}"}
+    ${SOURCES[@]+"${SOURCES[@]}"} ${FROM_LIBRARY[@]+"${FROM_LIBRARY[@]}"} ${RECHECK[@]+"${RECHECK[@]}"} ${EXCEPT[@]+"${EXCEPT[@]}"}
