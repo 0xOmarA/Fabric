@@ -1,0 +1,140 @@
+import FabricCore
+import FabricSQLite
+import FabricSearch
+import FabricStore
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// Opening the account's search file when the account opens (`SearchFileOpening`): the first open records a first
+/// generation and creates the file through its attachment; later opens find it; a file no recorded key opens, or one
+/// that holds less than the store saw durable, is thrown away and created again under a new generation.
+@Suite(.scratchDirectory)
+struct SearchFileOpeningTests {
+    /// The opening's connection: a scratch main database beside the store, the search file attached for writing.
+    private static func connect(_ store: SearchStore) -> @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection {
+        let main = store.location.paths.directory.appending(path: "opening-main.sqlite")
+        return { attachment throws(StoreFailure) in try SearchFileScratch.writer(main, search: attachment) }
+    }
+
+    /// Opens the search file of `store`.
+    private static func open(_ store: SearchStore) async throws -> SearchFileOpening.Opened {
+        try await SearchFileOpening.open(paths: store.location.paths, state: store, connect: Self.connect(store))
+    }
+
+    /// Writes `value` as the file's `appliedCommit` through an opened attachment.
+    private static func fileCommit(_ value: Int64, of opened: SearchFileOpening.Opened, in store: SearchStore) throws {
+        let connection = try Self.connect(store)(opened.attachment)
+        defer { connection.close() }
+        try connection.execute("INSERT OR REPLACE INTO search.search_meta (key, value) VALUES ('appliedCommit', \(value))")
+    }
+
+    /// The first open of an account creates its file at generation 1 with the module's tables; the next open finds
+    /// the same file. Fails if an open created a second file, or the first left the account without one.
+    @Test func theFirstOpenCreatesTheFileAndTheNextFindsIt() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+
+        // Act
+        let first = try await Self.open(store)
+        let second = try await Self.open(store)
+
+        // Assert
+        #expect(first.outcome == .created)
+        #expect(first.identity.generation == 1)
+        #expect(second.outcome == .opened)
+        #expect(second.identity == first.identity)
+        #expect(FileManager.default.fileExists(atPath: store.location.paths.searchFile.path(percentEncoded: false)))
+        await store.close()
+    }
+
+    /// A file under a key the store no longer records (its record changed, as after a crash between recording a new
+    /// file and throwing the old one away) is thrown away and created again. Fails if the open used or kept a file
+    /// it cannot read.
+    @Test func aFileNoRecordedKeyOpensIsReplaced() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let first = try await Self.open(store)
+        _ = try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn) }
+
+        // Act
+        let replaced = try await Self.open(store)
+        let after = try await Self.open(store)
+
+        // Assert
+        #expect(replaced.outcome == .replaced(.unknownKey))
+        #expect(replaced.identity != first.identity)
+        #expect(after.outcome == .opened)
+        #expect(after.identity == replaced.identity)
+        await store.close()
+    }
+
+    /// A file that holds less than the store saw durable (its applied commit below the store's mark) is thrown away;
+    /// one ahead of the store's mark, as every file is between checkpoints, is kept. Fails if a file behind the store
+    /// were kept (messages the store counts as searchable would be missing) or one ahead were thrown away (every
+    /// launch would rebuild).
+    @Test func aFileBehindTheStoreIsReplacedAndOneAheadIsKept() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let first = try await Self.open(store)
+        try Self.fileCommit(60, of: first, in: store)
+        try await store.write { txn throws(StoreFailure) in
+            try txn.execute(OpeningStateWrite.integer, Parameters(SearchStateKey.appliedCommit.rawValue, Int64(50)), effect: .bookkeeping)
+        }
+
+        // Act
+        let ahead = try await Self.open(store)
+        try Self.fileCommit(40, of: ahead, in: store)
+        let behind = try await Self.open(store)
+
+        // Assert
+        #expect(ahead.outcome == .opened)
+        #expect(behind.outcome == .replaced(.behindTheStore))
+        #expect(behind.identity.generation == first.identity.generation + 1)
+        await store.close()
+    }
+
+    /// A file whose pages fail to authenticate past its first page is thrown away and created again. Fails if the open
+    /// used a damaged file or failed instead of replacing it.
+    @Test func aDamagedFileIsReplaced() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let first = try await Self.open(store)
+        try Self.fileCommit(1, of: first, in: store)
+        let file = store.location.paths.searchFile
+        var bytes = try Data(contentsOf: file)
+        for index in stride(from: 4_096, to: bytes.count, by: 1) {
+            bytes[index] ^= 0x5A
+        }
+        try bytes.write(to: file)
+
+        // Act
+        let replaced = try await Self.open(store)
+
+        // Assert
+        #expect(bytes.count > 4_096)
+        #expect(replaced.outcome == .replaced(.damaged))
+        await store.close()
+    }
+}
+
+extension SearchStore: SearchFileStateWriting {
+    /// The store's writer, for the opening.
+    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        try await write(body)
+    }
+}
+
+/// One integer value of `search_state`.
+private enum OpeningStateWrite: StoreStatement {
+    /// By key.
+    case integer
+
+    /// The key and the value.
+    typealias Bindings = Parameters<String, Int64>
+
+    /// The SQL.
+    var sql: StaticString { "INSERT OR REPLACE INTO search_state (key, value) VALUES (?1, ?2)" }
+    /// `search`.
+    var module: SchemaModuleID { .search }
+}
