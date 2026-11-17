@@ -15,10 +15,12 @@ internal import os
 /// to `sending` is the first transmit attempt (time before it, waiting for key shares or the identity gate, does not
 /// count towards the signalling deadline, R1-IC-12); a row that is `sent`, or a transaction the store linked to its
 /// event, is delivered; a `failed` row is refused. `run()` is the one task that follows every pending signal, owned by
-/// the account's call parts, so the sender starts no task of its own.
+/// the account's call parts, so the sender starts no task of its own. A read that fails is tried again after a pause on
+/// `time` (`retryPause`, doubling up to `retryPauseLimit`), since the commit it missed may be the send's last: without it
+/// a delivered event would end its call at the signalling deadline as a server Fabric could not reach.
 ///
 /// ```swift
-/// let signals = RoomCallSignals(commands: surface.commands, readers: surface.readers, feed: surface.feed)
+/// let signals = RoomCallSignals(commands: surface.commands, readers: surface.readers, feed: surface.feed, time: time)
 /// group.addTask { await signals.run() }
 /// ```
 nonisolated package final class RoomCallSignals: CallSignalSender {
@@ -28,6 +30,12 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
     private let readers: ReaderPool
     /// The account's UI feed.
     private let feed: ChangeFeed
+    /// The clock of the pause before a failed read is tried again; none tries again only at the next commit.
+    private let time: TimeSource?
+    /// The first pause after a failed read.
+    static let retryPause = Duration.seconds(1)
+    /// The longest pause between reads that keep failing.
+    static let retryPauseLimit = Duration.seconds(8)
     /// The signals not yet delivered or failed.
     private let pending = Mutex<[PendingSignal]>([])
     /// Moves each time a signal stops being followed (delivered, failed or cancelled), so `allSent(by:on:)` wakes.
@@ -37,11 +45,13 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
     /// The wakeups of `run()`, a tracked wait (backbone 3.7).
     private let wakeups: TrackedStream<Void>
 
-    /// A sender submitting through `commands` and following through `readers` and `feed`.
-    package init(commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed) {
+    /// A sender submitting through `commands` and following through `readers` and `feed`, trying a failed read again on
+    /// `time`.
+    package init(commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, time: TimeSource? = nil) {
         self.commands = commands
         self.readers = readers
         self.feed = feed
+        self.time = time
         let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         wakeups = pair.stream
         added = pair.continuation
@@ -108,10 +118,11 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
                     ticks.yield(())
                 }
             }
+            let clock = time.map { OpenedClock.continuous(of: $0) }
             group.addTask("callSignals.check") {
                 for await _ in merged {
                     _ = subscription.drain()
-                    await self.check()
+                    await self.checkUntilRead(on: clock)
                 }
             }
             await group.next()
@@ -119,11 +130,26 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         }
     }
 
-    /// Reads the sends of the pending signals once and reports each change.
-    package func check() async {
+    /// Reads the sends of the pending signals, and on a failed read reads again after a growing pause on `clock` until a
+    /// read succeeds or the task is cancelled.
+    private func checkUntilRead(on clock: OpenedClock?) async {
+        var pause = Self.retryPause
+        while !(await check()), let clock {
+            do {
+                try await clock.sleep(for: pause)
+            } catch {
+                return
+            }
+            pause = min(pause * 2, Self.retryPauseLimit)
+        }
+    }
+
+    /// Reads the sends of the pending signals once and reports each change; false when the store could not be read.
+    @discardableResult
+    package func check() async -> Bool {
         let signals = pending.withLock { $0 }
         guard !signals.isEmpty else {
-            return
+            return true
         }
         let states: [SendState]
         do {
@@ -136,11 +162,12 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             }.value
         } catch {
             Log.voip.error("call signal progress could not be read: \(cases: error)")
-            return
+            return false
         }
         for (signal, state) in zip(signals, states) {
             await advance(signal, to: state)
         }
+        return true
     }
 
     /// Reports the step from `signal`'s stage to `state` and keeps or drops it.
