@@ -9,8 +9,10 @@ The row signs alice in through the window and works in three rooms:
   copy's chooser folder, so no open panel shows) and saved becomes the server's `m.room.avatar`; a permission's Edit
   changes its level in `m.room.power_levels`; Make Someone a Moderator or Admin… makes carol a moderator and her row's
   Change makes her a member again; the published address is set (the server's directory resolves it and
-  `m.room.canonical_alias` names it), an alternative is added and removed (`alt_aliases`). Each time the card shows
-  what the server then holds. The pop-up of a level choice is picked with the in-app menu step.
+  `m.room.canonical_alias` names it), an alternative is added and removed (`alt_aliases`); dave, banned over the API,
+  is listed under Banned People, and the row's VoiceOver action Unban (read and performed as an outside client reads a
+  view's actions, through the getter; the row's button is hidden from VoiceOver) lifts the ban on the server. Each time
+  the card shows what the server then holds. The pop-up of a level choice is picked with the in-app menu step.
 - "Bob's room": bob created it and alice joined at power 0. The Details sheet must not offer the Settings tab, nor any
   Edit or Allow guests control.
 - The same room after bob lets power 0 change the topic only: the Settings tab may show, with Edit on Topic and no
@@ -270,6 +272,7 @@ def run_b11(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     carol = server.register("carol")
+    dave = server.register("dave")
     # Name and photo's Choose Photo… answers this picture from the test copy's chooser folder, so no open panel shows.
     chosen = t.folder / "room-photo-source" / "room-photo.png"
     chosen.parent.mkdir(exist_ok=True)
@@ -529,10 +532,28 @@ def run_b11(t: Row) -> None:
                f"address itself stays on the server as the question said (the directory resolves it: "
                f"{resolves(bob, other_alias) == room})")
 
+    def banned_row() -> Optional[dict]:
+        """Banned People's row of dave that offers the VoiceOver action Unban."""
+        return next((n for n in app.tree() if any(a.startswith("Name:Unban") for a in n.get("actions", []))
+                     and "dave" in n.get("description", "").lower()), None)
+
+    def app_unban() -> None:
+        alice.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/ban", {"user_id": dave.user_id, "reason": "B11"})
+        t.wait(f"the server to hold {dave.user_id} banned", lambda: bob.membership(room, dave.user_id) == "ban", 15)
+        row = t.wait(f"Banned People to list {dave.user_id} with its VoiceOver action Unban", banned_row, 30)
+        action = next(a for a in row["actions"] if a.startswith("Name:Unban"))
+        t.note(f"the banned row reads “{row.get('description')}” and offers {row['actions']} through Accessibility")
+        app.ax("action", f"path={row['path']}", action)
+        t.wait(f"the server to lift the ban of {dave.user_id}", lambda: bob.membership(room, dave.user_id) != "ban", 20)
+        t.wait(f"Banned People to stop listing {dave.user_id}", lambda: banned_row() is None, 20)
+        t.note(f"the row's VoiceOver action Unban lifted the ban on the server ({dave.user_id} now "
+               f"{bob.membership(room, dave.user_id)}) and Banned People no longer lists the row")
+
     part("picture from the app", app_picture)
     part("power levels from the app", app_permission)
     part("roles from the app", app_roles)
     part("addresses from the app", app_addresses)
+    part("banned people: Unban through VoiceOver", app_unban)
 
     # 4. Without the power, no control.
     plain = f"Bob's room {tag}"
