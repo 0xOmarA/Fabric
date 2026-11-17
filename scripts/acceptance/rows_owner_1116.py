@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import secrets
 import threading
 import time
@@ -74,6 +75,27 @@ def line_frame(node: Optional[Dict[str, Any]]) -> Optional[Tuple[float, float, f
     MainSplitViewController.swift), as long as it has a height."""
     box = (node or {}).get("frame")
     return tuple(box) if box and len(box) == 4 and box[2] >= 0 and box[3] > 0 else None  # type: ignore[return-value]
+
+
+def wait_seen(t: Row, app: kit.App, what: str, predicate: Any, timeout: float, interval: float = 0.25,
+              sender: Optional[str] = None) -> Any:
+    """`t.wait`, and when it times out, what the window showed instead: the label of every message cell (from `sender`
+    when given, as `media_rows` reads them) in the failure, and the window's whole tree kept in the row's folder, so a
+    failed wait says what a person saw."""
+    try:
+        return t.wait(what, predicate, timeout, interval=interval)
+    except Fail as failure:
+        try:
+            tree = app.tree()
+        except Exception as error:  # the window may be gone; the wait's own failure is what counts
+            raise Fail(f"{failure}; the window's tree could not be read ({error})") from None
+        kept = t.folder / f"tree-{re.sub(r'[^a-z0-9]+', '-', what.lower())[:60]}-{int(time.time())}.jsonl"
+        kept.write_text("".join(json.dumps(node) + "\n" for node in tree))
+        cells = [c2.plain(n.get("description") or "") for n in tree if n["role"] == "AXCell"
+                 and (sender is None or c2.plain(n.get("description") or "").startswith(sender))]
+        whose = f" from {sender}" if sender else ""
+        raise Fail(f"{failure}; the cells{whose} the window showed then: {cells[-12:] or 'none'}; its tree is kept in "
+                   f"{kept}") from None
 
 
 def inside(inner: Tuple[float, ...], outer: Tuple[float, ...], slack: float = 1.0) -> bool:
@@ -189,7 +211,7 @@ def k13(t: Row) -> None:
              {"msgtype": "m.text", "body": f"{alice.user_id} have a look {tag}", "m.mentions": {"user_ids": [alice.user_id]}})
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    t.wait("the rail to show both spaces", lambda: all(s in rail_tiles(app, space_names) for s in space_names), 60)
+    wait_seen(t, app, "the rail to show both spaces", lambda: all(s in rail_tiles(app, space_names) for s in space_names), 60)
     choices = list(TABS) + space_names
     problems: List[str] = []
     readings: List[str] = []
@@ -201,7 +223,7 @@ def k13(t: Row) -> None:
             return
         app.click(f"path={tiles[name]['path']}")
         try:
-            t.wait(f"the window to show {expect} after a real click on {name}", lambda: shown_view(app, space_names) == expect, 10)
+            wait_seen(t, app, f"the window to show {expect} after a real click on {name}", lambda: shown_view(app, space_names) == expect, 10)
         except Fail:
             problems.append(f"a real click on {name}: the window shows {shown_view(app, space_names)}, not {expect} "
                             f"(what the window offers: {window_summary(app)})")
@@ -294,7 +316,7 @@ def c6(t: Row) -> None:
     problems: List[str] = []
 
     def measure(when: str) -> None:
-        found = t.wait(f"the picture drawn in the thread card ({when})", lambda: picture_in_card(app, name), 30)
+        found = wait_seen(t, app, f"the picture drawn in the thread card ({when})", lambda: picture_in_card(app, name), 30)
         card, image = found
         outer, inner = frame(card), frame(image)
         ratio = inner[2] / inner[3]
@@ -309,7 +331,7 @@ def c6(t: Row) -> None:
             problems.append(f"{when}: the picture is drawn at proportions {ratio:.2f}, not the image's {width / height:.2f}")
 
     def card_width(target: float, when: str) -> None:
-        card = frame(t.wait("the thread card", lambda: b6.thread_card(app), 10))
+        card = frame(wait_seen(t, app, "the thread card", lambda: b6.thread_card(app), 10))
         found = splitter_left_of(app, card)
         if not found:
             # The widths are proven by the window's sizes below; a divider the row cannot find is noted, not failed.
@@ -323,7 +345,7 @@ def c6(t: Row) -> None:
         start = (box[0] - outer[0] + box[2] / 2, y)
         end_x = max(1, min(outer[2] - 1, start[0] + (card[2] - target)))
         app.drag(f"path={group['path']}", start, (end_x, y))
-        now = frame(t.wait("the thread card after the drag", lambda: b6.thread_card(app), 10))
+        now = frame(wait_seen(t, app, "the thread card after the drag", lambda: b6.thread_card(app), 10))
         t.note(f"{when}: a real drag of the divider from x {start[0]:.0f} to {end_x:.0f} in the split view made the card "
                f"{now[2]:.0f} pt wide (it was {card[2]:.0f})")
         measure(when)
@@ -372,12 +394,12 @@ def end_problems(t: Row, app: kit.App, name: str, first_line: str, step: str, st
     time.sleep(1)
     app.select(f"role=AXCell;label={name}")
     steps.wait_open(t, app, name, 30)
-    table = t.wait("the conversation's message table", lambda: transcript(app), 30)
-    t.wait(f"the newest message “{first_line}”", lambda: b6.message_row(app, first_line), 60)
+    table = wait_seen(t, app, "the conversation's message table", lambda: transcript(app), 30)
+    wait_seen(t, app, f"the newest message “{first_line}”", lambda: b6.message_row(app, first_line), 60)
     strip = None
     if strip_expected:
         try:
-            strip = t.wait("the strip about bob's device nobody verified, above the message box", lambda: strip_node(app), 60)
+            strip = wait_seen(t, app, "the strip about bob's device nobody verified, above the message box", lambda: strip_node(app), 60)
         except Fail:
             return [f"{step}: bob has a cross-signing identity and a device it does not sign, and no strip about devices "
                     f"nobody verified showed above the message box in 60 s"]
@@ -421,7 +443,7 @@ def b28(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
-    t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    wait_seen(t, app, "the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     tag = secrets.token_hex(2)
     name = f"Deep room {tag}"
     room = bob.create_room(name, invite=[alice.user_id])
@@ -439,7 +461,7 @@ def b28(t: Row) -> None:
         bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.encryption/",
                  {"algorithm": "m.megolm.v1.aes-sha2"})
         nio.call("sync_once", timeout_ms=0)
-        t.wait("bob's nio to know the Mac's device",
+        wait_seen(t, app, "bob's nio to know the Mac's device",
                lambda: device in nio.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
         first_line = f"the plan for the launch {tag}"
         root = nio.call("send_text", room=room, body=f"{first_line}\nsecond line of the newest message")["event_id"]
@@ -534,8 +556,8 @@ def newest_photo(app: kit.App, sender: str) -> Optional[Dict[str, Any]]:
 def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: str, ratio: float) -> List[str]:
     """Samples the new picture row of `sender` (one not in `before`) every 0.3 s from its first appearance until it
     lists its drawn picture or LOAD_BOUND passes; returns the problems."""
-    row_node = t.wait(f"the row of {what} in the transcript", lambda: next(
-        (n for n in c2.media_rows(app, sender, "Photo") if n["path"] not in before), None), 60)
+    row_node = wait_seen(t, app, f"the row of {what} in the transcript", lambda: next(
+        (n for n in c2.media_rows(app, sender, "Photo") if n["path"] not in before), None), 60, sender=sender)
     appeared = time.monotonic()
     heights, empty, drawn_at, image = [], [], None, None
     while time.monotonic() - appeared < LOAD_BOUND + 5:
@@ -581,7 +603,7 @@ def c7(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, b20.Via(proxy.url), alice)
-    t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    wait_seen(t, app, "the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     room = steps.open_room(t, app, alice, bob, f"Pictures {secrets.token_hex(2)}")
     problems: List[str] = []
 
@@ -610,7 +632,7 @@ def c7(t: Row) -> None:
         steps.wait_shows_anywhere(t, app, name, 60)
         app.select(f"role=AXCell;label={name}")
         steps.wait_open(t, app, name, 30)
-        t.wait("bob's nio to know the Mac's device",
+        wait_seen(t, app, "bob's nio to know the Mac's device",
                lambda: device in nio.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
         picture = t.folder / f"sealed-{secrets.token_hex(2)}.png"
         picture.write_bytes(c2.png(1000, 750))
