@@ -202,7 +202,7 @@ nonisolated package struct ConversationTrustRead: Sendable {
             people = try facts.members(of: room, in: snapshot).members.filter { $0.membership == .join || $0.membership == .invite }.map(\.user)
         }
         let changed = try HeldSendNames.changed(among: people, account: own.user, in: snapshot).map { held throws(StoreFailure) in
-            HeldPerson(user: held.user, name: try Self.name(of: held.user, in: room, snapshot: snapshot), verified: held.verified)
+            HeldPerson(user: held.user, name: try Self.name(of: held.user, in: room, snapshot: snapshot), verified: held.verified, master: held.master)
         }
         // With every device in force here, a device its owner has not verified gets the room's keys: nothing to say of it.
         let everyDevice = try SharingPolicyStore.settings(of: room, in: snapshot).effective == .allDevices

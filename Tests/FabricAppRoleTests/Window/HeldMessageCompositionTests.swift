@@ -226,6 +226,31 @@ struct HeldMessageCompositionTests {
         TimelineKey(account: open.account.key, room: SendQueueCompositionTests.room, thread: .main)
     }
 
+    /// The held row keeps, for each person it names, the changed master key it read, which Send Anyway accepts and nothing
+    /// newer (the audit's C-10): the row's key for Alice is the key her pin holds.
+    @Test func aHeldRowKeepsTheChangedKeyItShows() async throws {
+        // Arrange
+        let (open, _, row) = try await Self.heldMessage()
+
+        // Act
+        let pinned = try await open.session.surface.readers.read { snapshot throws(StoreFailure) -> [UInt8]? in
+            guard case .interned(let nid) = try snapshot.lookup(AppScene.alice), case .found(let pin) = try IdentityPins.pin(of: nid, in: snapshot) else {
+                return nil
+            }
+            return pin.masterKey
+        }.value
+        await open.close()
+
+        // Assert
+        guard case .outgoing(let echo) = row.content else {
+            Issue.record("the held row is not an outgoing message")
+            return
+        }
+        #expect(pinned != nil)
+        #expect(echo.heldPeople.map(\.user) == [AppScene.alice])
+        #expect(echo.heldPeople.map(\.master) == [pinned])
+    }
+
     /// Launches over the encrypted room 0 of the account and Alice (and Carol with `carol`), each one's master key pinned
     /// (Alice's then verified with `verifiedAlice`) and then replaced by a new one the account has not accepted, submits
     /// a message and returns it with its row once the row shows it held by everyone changed.
