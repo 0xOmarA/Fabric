@@ -691,7 +691,7 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The file's name a picture tile shows while it has no picture.
-    private static func fileName(of item: TimelineItem) -> String {
+    static func fileName(of item: TimelineItem) -> String {
         guard case .media(let media) = item.content else {
             return ""
         }
