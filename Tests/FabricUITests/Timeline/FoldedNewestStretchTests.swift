@@ -183,6 +183,28 @@ struct FoldedNewestStretchTests {
         await store.release()
     }
 
+    /// A jump to a join of a stretch that opens the stored history (450 joins, then 100 messages): the window opened
+    /// around it draws one folded line, shorter than the pane, nothing older is stored, and only newer rows can fill
+    /// the list: it grows toward them and shows the first message after the stretch, then settles.
+    @Test func aJumpIntoAStretchAtTheStartOfHistoryGrowsTowardNewerRows() async throws {
+        // Arrange
+        let store = try await Self.store(messages: 0, joins: 450, after: 100)
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: Self.room, anchor: .around(try EventId("$j225")))
+        let firstAfter = TimelineRowID.item(.event(try EventId("$m0")))
+
+        // Act
+        window.timeline.show(model, history: window.pagination)
+        let run = await window.settle(model)
+        let rows = window.timeline.displayed
+
+        // Assert
+        #expect(run.swaps.isEmpty, "\(run.swaps)")
+        #expect(rows.contains { $0.id == firstAfter }, "the rows: \(rows.prefix(4).map(\.id))")
+        window.close()
+        await store.release()
+    }
+
     /// A message arriving after the window grew through the folded stretch shows at the bottom, and the list settles
     /// again without swapping or moving what was on screen.
     @Test func aMessageArrivingAfterTheWindowGrewShowsAndTheListSettles() async throws {

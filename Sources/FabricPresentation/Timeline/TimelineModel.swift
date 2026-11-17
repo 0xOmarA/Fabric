@@ -520,6 +520,10 @@ package final class TimelineModel: Observable {
     /// How many reads of the window the model has taken, failed ones too: a list that draws the same rows from a new
     /// window (a window that grew through rows that draw nothing) asks again for what lies beyond it.
     package private(set) var windowReads: UInt64 = 0
+    /// The window read at which `loadOlder()` last moved the window. Until that move is read, `loadNewer()` asks for
+    /// nothing: a list short enough to ask both ways in one pass grows its window toward older rows first, above the
+    /// rows it shows at its foot, rather than having that read replaced by a newer one that pushes them up.
+    private var olderMovedAt: UInt64?
 
     /// The window's row count.
     package var windowRows: TimelineRows {
@@ -592,6 +596,7 @@ package final class TimelineModel: Observable {
                 return
             }
             if let next = olderWindow(of: loaded.output, parameters: parameters) {
+                olderMovedAt = windowReads
                 query.update(next)
             }
         case .boundary, .nothingStored:
@@ -738,6 +743,9 @@ package final class TimelineModel: Observable {
             }
             query.update(
                 query.parameters.moved(to: anchor, rows: TimelineRows(reading: min(max(cursors.count - first + TimelineRows.page.value, TimelineRows.maximum.value), storedRowCap))))
+            return
+        }
+        guard olderMovedAt != windowReads else {
             return
         }
         if let next = newerWindow(of: loaded.output, parameters: query.parameters) {
