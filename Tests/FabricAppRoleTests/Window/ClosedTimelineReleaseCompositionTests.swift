@@ -50,6 +50,8 @@ struct ClosedTimelineReleaseCompositionTests {
         #expect(closed.sources.images.isFreed)
         #expect(closed.sources.inlineImages.isFreed)
         #expect(closed.sources.avatars.isFreed)
+        #expect(closed.keptBeforeQuit > 0, "the window kept no picture to free")
+        #expect(closed.sources.keptPictures.isFreed)
         #expect(live == 0, "\(scene.restReport)")
     }
 
@@ -215,15 +217,21 @@ struct ClosedTimelineReleaseCompositionTests {
         let window = open.window
         let session = open.session
         await open.scene.settle { MediaAsked(window: window, session: session) == MediaAsked(images: true, inlineImages: true, avatars: true) }
+        open.scene.transport.answer(
+            .get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/room-face", status: 200, bytes: Array(MediaCompositionTests.png))
+        await open.scene.settle { session.keptPictures.count > 0 }
         let rested = await open.scene.rest()
         let timeline = window.timeline
         let shown = ShownTimeline(kinds: RowKinds(timeline.displayed), room: timeline.model?.room, asked: MediaAsked(window: window, session: session))
         let controller = WeakObject(timeline)
         let model = WeakObject(timeline.model)
         let sources = SessionMediaSources(
-            images: WeakObject(session.mediaInterest), inlineImages: WeakObject(session.inlineImages), avatars: WeakObject(session.avatars))
+            images: WeakObject(session.mediaInterest), inlineImages: WeakObject(session.inlineImages), avatars: WeakObject(session.avatars),
+            keptPictures: WeakObject(session.keptPictures))
+        let kept = session.keptPictures.count
         let end = await open.scene.quit(open.composition, run: open.run)
-        return ClosedWindow(shown: shown, restedBeforeQuit: rested, end: end, controller: controller, model: model, sources: sources)
+        return ClosedWindow(
+            shown: shown, restedBeforeQuit: rested, end: end, controller: controller, model: model, sources: sources, keptBeforeQuit: kept)
     }
 }
 
@@ -341,6 +349,8 @@ private struct SessionMediaSources {
     let inlineImages: WeakObject<RepositoryInlineImages>
     /// The room list's avatar source.
     let avatars: WeakObject<RepositoryRoomAvatars>
+    /// The pictures the window kept (R15).
+    let keptPictures: WeakObject<KeptPictures>
 }
 
 /// What a quit window left: what it showed and weak references to its timeline controller, the model it showed last and
@@ -359,6 +369,8 @@ private struct ClosedWindow {
     let model: WeakObject<TimelineModel>
     /// The session's media sources.
     let sources: SessionMediaSources
+    /// How many pictures the window kept before the quit.
+    let keptBeforeQuit: Int
 
     /// The room the timeline showed before the quit.
     var shownRoom: RoomId? {

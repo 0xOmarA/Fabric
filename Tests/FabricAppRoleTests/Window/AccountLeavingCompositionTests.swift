@@ -80,6 +80,30 @@ struct AccountLeavingCompositionTests {
         try UnreadableRegistry.restore(under: paths)
     }
 
+    /// The pictures the first account's window kept (R15) go when that account is removed and the window shows the second
+    /// account: nothing but the account's session holds them.
+    @Test func theKeptPicturesGoWhenTheAccountLeaves() async throws {
+        // Arrange
+        let open = try await Self.launchWithThread()
+        let window = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        let picture = try #require(NSImage(data: MediaCompositionTests.png)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        open.session.keptPictures.keep(picture, for: try MxcUri("mxc://fabric.test/alice-face"))
+        weak var kept = open.session.keptPictures
+        let keptBefore = kept?.count
+
+        // Act
+        try await Self.retire(open.account.key, in: open)
+        await open.scene.settle { window.session?.surface.key == AppScene.secondAccount }
+        _ = await open.scene.rest()
+        let freed = kept == nil
+        await open.close()
+
+        // Assert
+        #expect(keptBefore == 1)
+        #expect(freed, "the departed account's kept pictures outlived its session")
+    }
+
     /// Alice's suggestion is up in the shown room's composer and in the thread card's when the first account is removed:
     /// both popups go, the thread card's included, which the shown room's composer does not hold.
     @Test func everyComposersSuggestionsGoWhenTheAccountLeaves() async throws {
