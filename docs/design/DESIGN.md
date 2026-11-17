@@ -2501,6 +2501,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Store unavailable | `externaldrive.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; revision 2 |
 | Federated server | `globe` | the "On Server" chip of a server-only search hit | 9 regular | [C64] |
 | Search contexts | `number`, `lock`, `text.bubble`, `bubble.left` | a result card's context line: a room, "Thread in #room", a DM; a Mentions row's context | 12 regular, `metaText` | [C34], [C64] |
+| Search filters (3.6.8, being built) | `person.fill` (From, From Me, a person filter row), `person.2` (Includes someone, the People kind), `number` (In), `at` (Mentions someone, Mentions Me), `link` (Has a Link), `text.bubble` (Message is, In a Thread, the Messages kind), `calendar` (dates, Last 7 Days), `doc` (File type, the Files kind), `line.3.horizontal.decrease` (More), `plus` (the panel's More chip), `clock` (recent searches), `xmark` (removing a filter or a recent search), `chevron.down` (menu chips), `magnifyingglass` (the panel's field and query row, Message has), `fabric.face.smiling` (My reaction), `exclamationmark.circle` (an unresolved filter) | the search panel's rows and quick filters, the results page's filter row | 13 regular in chips, 13.5 in panel rows; template | 3.6.8.2, 3.6.8.3 |
 | Picker categories | `clock`, `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
 | Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | system button image | revision 2 [R] |
 | Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | | revision 2 [R] |
@@ -4951,9 +4952,31 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   leaves the editor as written and says so. While it is sent the row's echo
   shows the start's text fallback (the question and the numbered answers).
   Escape cancels like the `xmark`.
-- VoiceOver: one element for the poll ("Poll, Which day works for the
-  crit?, 3 options, you voted Wednesday") with a vote action per option
-  while voting is offered, and none otherwise.
+- Controls inside the message (the lead's decision of 2026-11-16, after
+  Slack's message buttons): each answer, then End Poll… at the footer's
+  trailing end in the link colour where the message menu offers it (the
+  poll's sender, or a member who may remove other people's messages, in a
+  room that takes the end; never otherwise). End Poll… asks "End this
+  poll?" as the menu item does.
+- Keyboard: with the message chosen by the arrow keys, Tab enters its
+  controls in reading order (each answer, then End Poll…) and Shift-Tab
+  enters at the last; Tab and Shift-Tab move among them and past either end
+  back to the message, and Escape returns to the message, which stays
+  chosen. Space or Return on an answer votes for it, and on the person's own
+  choice takes the vote back; on End Poll… it asks. Moving the focus onto an
+  answer never votes. The controls take the focus only from the keyboard: a
+  click presses one and leaves the focus where it was. The focus ring is the
+  system's, drawn round the answer's 32 pt row (radius 6) or End Poll…'s
+  words. They are never stops of the window's key-view loop.
+- VoiceOver: the message's element reads "Poll, Which day works for the
+  crit?, 3 options", each answer with its count when results show, "you
+  voted Wednesday", the footer, and for an ended poll "ended, winner
+  Wednesday"; it keeps a vote action per answer while voting is offered.
+  The answers are its children: radio buttons for a one-choice poll and
+  checkboxes for a several-choice poll, each named by its text, its value
+  whether it is the person's choice, and its votes and share ("2 votes,
+  67%") said only while the card shows results. An ended poll's answers,
+  and answers where voting is denied, are not controls.
 - Checks: render of open, voted, ended and undisclosed polls, and of an open
   poll where voting is denied; `pollHasNoAddChoice`; editor states;
   `pollDetailsListsVotersAndNoVotes`;
@@ -5046,10 +5069,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Strings: "Alice named the conversation "Climbing"", "Bob left the
   conversation".
 - Removal: Slack's tombstone (`states/076`, `messages/020`), "This message
-  was deleted." beside the trash tile, with no name and no time, whoever
-  redacted it. The removed message leaves no row of its own. When it
-  was a thread root, the removal row takes its place and keeps the replies
-  bar [C53] under it, so the thread stays reachable (`messages/022`).
+  was deleted." beside the trash tile, its capitals centred on the tile's
+  height, with no name and no time, whoever redacted it. The removed message
+  leaves no row of its own. When it was a thread root, the removal row takes
+  its place and keeps the replies bar [C53] under the tile, at the
+  sentence's leading edge, so the thread stays reachable (`messages/022`).
 - A collapsed run is Slack's quiet row in words (`messages/013`, `034`):
   one sentence per kind of change in the order the kinds first happen,
   each naming one person, two, or the first and how many others ("Ava Chen
@@ -10151,9 +10175,16 @@ is searched automatically for unencrypted history this Mac lacks (C2, O3); resul
 
 ##### 3.6.8.2 The suggestions panel
 
-The panel ([C63]) drops from the field: a borderless child panel of the window, its leading edge on the field's, 6 pt
-below the field, as wide as the field but at least 560 pt, kept 8 pt inside the window, as tall as its rows up to 480
-pt, corner radius 12, in 2.9.9's opaque form (`floatingPillOpaque`, a 1 pt `hairline` edge; R12 in 4.2). Rows are 32 pt
+The field and the panel are one surface, as in Slack (`search/005`, `search/007`, documented; `search/008`, inferred;
+decided by the lead 2026-11-16): while the field has focus, the panel opens at the field's place and the focused field
+grows into it as its first row. The panel ([C63]) is a borderless child panel of the window, about 720 pt wide (Slack's,
+read at 1x from `search/008`), at most the window's width less 16 pt; its first row's leading edge on the field's
+leading edge, moved toward the window's middle as far as needed to stay 8 pt inside the window; its top on the field's
+top; as tall as its rows up to 480 pt below the first row; corner radius 12, in 2.9.9's opaque form
+(`floatingPillOpaque`, a 1 pt `hairline` edge; R12 in 4.2). Its first row is the field: 44 pt tall (Slack's input row
+is 44 to 48 pt), the 13.5 pt `magnifyingglass` 12 pt from the leading edge, the typed text in 15 pt (Slack's 16 to 17
+pt at Fabric's 0.9) with its modifier clauses token-drawn (3.6.8.1), and the clear control trailing; a 1 pt `hairline`
+spans the panel under it. When the panel closes, the field is the toolbar's capsule again, holding the same text. Rows are 32 pt
 with 12 pt horizontal insets unless a row below says otherwise; section headers are 12 pt Semibold `metaText`, 24 pt
 tall; the selected row is a full-bleed `prefsNavSelected` bar with `prefsNavSelectedText` words, Slack's #1163A2 with
 white (`search/006`, documented; `search/007`). There is no scrim and no arrow. The panel never becomes key: the field
@@ -10171,7 +10202,7 @@ The panel's states, top to bottom:
   1. The quick-filter row (Q17): 30 pt chips in one row, 12 pt from the leading edge, 6 pt apart, 8 pt above and below:
      "In This Conversation" (only while a conversation is open), "From Me", "Mentions Me", "Has a Link", "In a Thread",
      then a 30 pt square "More" chip (`plus`). Each chip is DESIGN C64's filter chip (3.6.8.3) at 30 pt: a 13 pt symbol
-     (`number`, `person`, `at`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
+     (`number`, `person.fill`, `at`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
      (`in:#design-review`, `from:me`, `mentions:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
      "More" shows the filter list (below) in the panel. Slack: chips 30 pt, radius 6, 1 pt outline, glyph and words
      "In this channel", "From me", "Includes me", "Has a link", "Threads only", "+" (`search/008`, inferred). Fabric
@@ -10199,7 +10230,7 @@ The panel's states, top to bottom:
      query with the `in:` clause token-drawn after it) runs it in that conversation (`search/013`, documented;
      `search/009`, inferred).
   3. "Filters": up to two rows that turn a term into a filter when it names a person or a conversation by M26:
-     `person.crop.circle` "From Ava Chen", `number` "In #design-review", each with the clause it writes
+     `person.fill` "From Ava Chen", `number` "In #design-review", each with the clause it writes
      (`from:@ava:example.org`) trailing in 12 pt `metaText`. Choosing one replaces that term with the clause (M8).
      Slack offers its filters the same way (`search/008`, inferred); the exact rows Slack shows here are not seen.
   4. "Conversations": up to five matches (M25, M26, R12), the matched letters on `searchMatchFill`.
@@ -10222,13 +10253,28 @@ The panel's states, top to bottom:
   "Poll", "Location", "Pinned", "Reaction"); the `type:` kinds. Return, Tab or a click completes the clause and a space,
   and the caret follows it. Slack lists people with a 20 pt avatar, bold name and grey second name after `from:`
   (`search/011`, inferred).
-- **Starting a modifier name (S6, Q16).** Two or more letters that begin a modifier name (`fr`, `has`, `ment`) put that
-  modifier first, as a row "from: Messages from a person" with the name in 13.5 pt Semibold and the meaning in
-  `metaText`; Tab completes it.
-- **The filter list ("More", S6).** Every modifier as a row, Slack's "More options" (`search/008`, inferred): the
-  symbol, the meaning in 13.5 pt ("From someone", "Mentions someone", "With someone", "In a conversation", "Message
-  has", "Message is", "Before a date", "After a date", "On a date", "During a month", "File type", "My reaction"), and
-  its syntax trailing in 12 pt `metaText` (`from:` …). Choosing one writes the name and colon and shows its values.
+- **Starting a modifier name (S6, Q16).** Two or more letters that begin a modifier name (`fr`, `has`, `ment`, `be`)
+  put the rows of every modifier they begin first, in the filter list's order, each worded exactly as the filter list
+  words it (below); Tab or Return on one completes its name and colon and shows its values.
+- **The filter list ("More", S6).** Every modifier as a row, in this order: its symbol, its words in 13.5 pt, and its
+  syntax trailing in 12 pt `metaText`. Choosing one writes the name and colon and shows its values. The words are
+  Slack's "More options" where Slack has the filter (`search/008`, inferred), with "channel" written "conversation" as
+  everywhere in Fabric, and Fabric's own, in Slack's form, where Slack has none:
+
+  | Modifier | Row words | Symbol | Slack's row (`search/008`) |
+  |---|---|---|---|
+  | `from:` | From someone | `person.fill` | "From someone" |
+  | `with:` | Includes someone | `person.2` | "Includes someone" |
+  | `mentions:` | Mentions someone | `at` | none |
+  | `in:` | In a conversation | `number` | "In channel" |
+  | `has:` | Message has | `magnifyingglass` | "Message has" |
+  | `is:` | Message is | `text.bubble` | "Message is" |
+  | `during:` | Date | `calendar` | "Date" |
+  | `before:` | Before a date | `calendar` | none |
+  | `after:` | After a date | `calendar` | none |
+  | `on:` | On a date | `calendar` | none |
+  | `type:` | File type | `doc` | "File type" |
+  | `hasmy:` | My reaction | `fabric.face.smiling` | "My reaction" |
 - **Unresolved filter (S7, Q6).** One row in `metaText` with `exclamationmark.circle`: "No person named “Avva”", "No
   conversation named “desgn”", "Can't read the date “someday”", "“Ava” could be several people"; under it up to five
   closest matches to choose, which rewrite the clause.
@@ -10237,7 +10283,8 @@ The panel's states, top to bottom:
   canvases."
 - **Too few letters before `*` (S9, M15).** One row: "Type at least 3 letters before *".
 - ↑ and ↓ move the selection; Return acts on it; Tab completes a modifier or its value; a click outside closes the
-  panel and keeps the text; Escape clears the field and closes the panel (3.6.8.6). In the quick-filter row ← and → move
+  panel and keeps the text; the first Escape closes the panel and keeps the text and its filters, and a second Escape,
+  with the panel closed, clears the field and its filters (3.6.8.6). In the quick-filter row ← and → move
   between chips. Where Recent Photos offers Show More, ↓ from the last conversation stops on it (a 2 pt `focusRing`
   edge) before the photos.
 - Pointer: the row under the pointer becomes the selected row; rows rebuilt under a resting pointer keep the keyboard's
@@ -10304,7 +10351,7 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      shows "…" until it is. Messages is chosen when the results open; the choice lasts while the results are open.
      There is no "All" kind (no current capture shows one). Slack: the chooser is the row's first chip, "Messages ⌄"
      with its product mark (`search/022`, inferred); Fabric draws the kind's own symbol.
-  2. **From ⌄** (`person`) and **In ⌄** (`number`): popovers under the chip, 260 pt wide: a search field at the top
+  2. **From ⌄** (`person.fill`) and **In ⌄** (`number`): popovers under the chip, 260 pt wide: a search field at the top
      ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and "Suggestions" sections of 26 pt rows with a checkbox,
      an 18 pt avatar or glyph and the name; checking a row applies at once and the popover stays open; several checked
      are ORed (Q5). Chosen, the chip reads "From Ava Chen", "From 2 People", "In #design-review" and its chevron stays.
@@ -10359,6 +10406,7 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
   | Offline, unencrypted gaps | "Older messages on example.org will be searched when you're back online." |
   | The server does not search | "example.org doesn't search older messages, so messages before March 2024 in 2 conversations weren't searched." |
   | Ranking bounded (R11, O9) | "Ranked among the newest 5,000 matches." |
+  | Messages the analyser cut (C11) | "1 message is too long to search to its end." ("3 messages are too long to search to their end.") |
 
   Several states join in this order, one sentence each. "Show Conversations" opens a popover listing every incomplete
   conversation of the scope with its limit ("Searched back to 12 March 2024", "History not downloaded", "12 messages
@@ -10455,8 +10503,10 @@ This is the window's summary of the spec; the statements are the requirement.
   a part, another form, a beginning, a corrected word), then words close together and in order (R5), then newer (R6),
   then conversations this person uses (R7) and people they talk to (R8); R10's weights and worked pairs are the
   starting point the yardstick tunes. The target is to rank every match (O9).
-- **Typing mistakes (T1 to T7):** nothing found as typed and a correction finds something: the correction's results
+- **Typing mistakes (T1 to T9):** nothing found as typed and a correction finds something: the correction's results
   under "Showing results for …"; fewer than three found and a correction finds three times as many: "Did you mean …?".
+  Never for a query with a quoted phrase or a filter (T8). The link "Search for “…” instead" runs the query as typed,
+  and that search is not corrected again (T9).
 - **Freshness (P5):** a message is findable when it is shown, an edit by its new text when it is shown, and a deleted
   message is gone when it is deleted.
 
@@ -10499,13 +10549,16 @@ This is the window's summary of the spec; the statements are the requirement.
 | Error | Where the local index cannot answer: "Search isn't available right now." in 13 pt `metaText` with an outline `exclamationmark.triangle` and an outlined Try Again, in place of the results. Never red, never a toast. |
 | Reduce Transparency, Increase Contrast | The system draws the field and the panel opaque; under Increase Contrast cards take `resultCard`'s and `resultCardEdge`'s IC values, chips their `controlEdge` IC value, match and selection roles their IC values. |
 
-- Escape in the field, the panel or the results list clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened: the same cards, tab, scroll position and focus (SEARCH-05); the rail
-  tab and the list pane do not change (`searchFromMentionsReturnsToMentionsOnEscape`). With focus inside the card
+- Escape (decided by the lead 2026-11-16; Slack keeps the text on the first Escape): while the panel is open, the first
+  Escape closes it and keeps the field's text and filters, and the results if they are open. A second Escape, with the
+  panel closed, in the field or the results list, clears the field and its filters, closes the results, and restores the
+  content area as it was before search opened: the same cards, tab, scroll position and focus (SEARCH-05); the rail tab
+  and the list pane do not change (`searchFromMentionsReturnsToMentionsOnEscape`). Check:
+  `firstEscapeClosesThePanelSecondClearsTheField`. With focus inside the card
   beside the results, Escape follows 3.0's innermost-surface rule there; once that card has nothing left to close,
   Escape moves focus to the results list.
 - Keyboard (S20, O11): ⌘F focuses the field; ⌥⌘F focuses it scoped to the open conversation. In the field: ↑ ↓ move in
-  the panel, Return acts, Tab completes, Escape clears and closes. The results list is in the key-view loop; ↑ ↓ move
+  the panel, Return acts, Tab completes, Escape closes the panel and a second Escape clears the field. The results list is in the key-view loop; ↑ ↓ move
   through cards and rows and choose them; Return opens; ⌘G and ⇧⌘G (Edit > Find > Find Next, Find Previous) choose the
   next and previous result from anywhere in the window while results are open; Tab moves among field, the filter row's
   chips, the sort, the list and the card beside it; Space on a menu chip or the sort opens its menu or popover, and on
@@ -10579,10 +10632,12 @@ These replace C63 and C64 when the two branches land.
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
 - Suggestions panel: 2.9.1 layer 4's menu-style panel, a borderless child
-  panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge
-  on the field's, 6 pt below it, as wide as the field but at least 560 pt,
-  kept 8 pt inside the window, as tall as its rows up to 480 pt, radius 12,
-  no scrim and no arrow. Rows are 32 pt with 12 pt horizontal insets (message
+  panel in 2.9.9's opaque form (R12) that never becomes key, about 720 pt
+  wide (at most the window less 16 pt), the field and it one surface: its
+  first row is the focused field (44 pt, the magnifier, the text in 15 pt,
+  the clear control, a hairline under it), at the field's place and kept 8 pt
+  inside the window; as tall as its rows up to 480 pt below that row, radius
+  12, no scrim and no arrow. Rows are 32 pt with 12 pt horizontal insets (message
   rows 52 pt); section headers 12 pt Semibold `metaText`, 24 pt tall; the
   selected row is a full-bleed `prefsNavSelected` bar with
   `prefsNavSelectedText` words (Slack's #1163A2 with white), never the system
@@ -10602,12 +10657,15 @@ These replace C63 and C64 when the two branches land.
     context and time in `metaText`, one line of body with matches on
     `searchMatchFill`).
   - At a modifier (S5): that modifier's values only. Starting a modifier name
-    (S6): the modifier first. The filter list ("More"): every modifier with
-    its meaning and its syntax trailing in `metaText`. Unresolved (S7),
+    (S6): those modifiers' rows first, worded as the filter list. The filter
+    list ("More"): every modifier as a row, its symbol, its words and its
+    syntax trailing in `metaText` (3.6.8.2's table). Unresolved (S7),
     missing (S8) and too-short prefix (S9) rows: one `metaText` row with its
     sentence (3.6.8.2 gives every word).
-- Escape clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened (3.6.8.6).
+- The first Escape closes the panel and keeps the text and filters; a
+  second, with the panel closed, clears the field and its filters, closes the
+  results and restores the content area as it was before search opened
+  (3.6.8.6).
 - VoiceOver: the panel is a list with section headings and a group of quick
   filter buttons; its result count is announced after typing stops for 1 s.
 - Checks (3.6 names them): `searchFieldIsTheToolbarsCentredItem`;
@@ -11089,6 +11147,10 @@ History loading and gaps:
   sentence in `metaText` and "Try Again" in `link`. ES keeps its rule for loading a gap by itself when it scrolls into
   view; the button is the same action. A gap row breaks a run and has no hover bar.
 - History arriving above the visible rows never moves them (anchored updates, ES C93).
+- A conversation whose rows are shorter than the transcript sits at its bottom edge, above the message box, as Slack
+  keeps a short conversation and a channel's start (`states/063`, `states/066`): a few messages, a thread with few
+  replies, a window still growing, a list a deletion made short. Older rows that load above push nothing on screen;
+  the empty conversation's intro sits there too (3.8's state table).
 - A change of appearance never moves them either: the restyled conversation opens again where the user was reading,
   so its light and dark windows show the same rows in the same places (`restyledTimelineOpensWhereTheUserWasReading`).
 - Checks: the anchored-update test (ES C93) unchanged; `gapRowShowsItsFourStates` (render of ready, loading, offline
@@ -11780,9 +11842,12 @@ there is no pop-up and the section simply follows Media.
 
 - [C69] checkbox rows, one per kind, in 3.8.8.1's order, under the section title "Activity in conversations" and the
   description "Each conversation can be set differently in its details." Checked is `show`. A change applies when it is
-  made (3.24's rule): the open conversations rebuild at once; the write goes to the server as 3.8.8.6 says, with
-  3.24's spinner after the row while it runs and its inline error line with Try Again under the row when it fails, the
-  row returning to the account's stored value.
+  made (3.24's rule) and the checkbox keeps it while the write waits, offline too (3.8.8.6), so the row draws no
+  spinner, which could spin with no end while the server cannot be reached. A write the server refuses puts the
+  checkbox back to the account's stored value, never showing a choice the server did not take, with the inline error
+  line "Fabric couldn't save this choice to your account." and Try Again under the row (3.24's
+  `failedSettingsWriteRestoresTheRowAndSaysWhy`). The rows are drawn under the Messages & media pane's existing
+  sections, after Media (built on `activity-lines-settings`).
 - Encryption, calls and the person's own lines are not offered (3.8.8.2).
 - A guest account has no account data to keep them in (DC 13.1: a guest edits only room state), so with a guest
   chosen the section is absent and the pane's guest line reads "With a full account you can also choose which activity
@@ -11831,10 +11896,13 @@ sits today and which it replaces, and the profile panel's "This conversation" ca
   account), "Always Show", "Always Hide". The pop-up shows the conversation's choice.
 - "Reset to Settings" ([C69] button row) puts every pop-up back to "Same as Settings (…)". It is enabled while any
   pop-up differs from it.
-- Save Changes (enabled once a pop-up changed) writes the conversation's choices in one edit (3.8.8.6) and closes the
-  sheet; Cancel and Escape close it unchanged. The choices apply to the message list when saved, before the server
-  answers. A refused write keeps the sheet open with the edits and the weather line (3.21.1) above its footer with
-  Try Again, as 3.18.1's stacked sheets do.
+- Save Changes (enabled once a pop-up changed) records the conversation's choices as one edit (3.8.8.6) and closes the
+  sheet at once, since the choices apply on this Mac when recorded and the edit may wait for the server, offline too;
+  Cancel and Escape close it unchanged. An edit this Mac could not record keeps the sheet open with the choices and
+  the inline error line "Fabric couldn't save these choices to your account." with Try Again. An edit the server refuses
+  after the sheet closed says so in an alert with the same sentence, and the Activity row and a reopened sheet show
+  what the account holds. While the sheet is open, a change of Settings (here or from another Mac) renames each "Same
+  as Settings (…)" item at once and keeps what the person changed in the sheet.
 - Where it is offered: every conversation that has a message list: a room, a group and a one-to-one conversation,
   joined or held (3.13.17). Every kind can happen in any of them (Matrix lets any room carry each of these events), so
   each kind is offered in each. A space's details have no row (a space has no message list); a preview and an
@@ -11867,10 +11935,13 @@ people, and nothing here is sent into a conversation.
 - Display only: nothing is deleted from the store, nothing is sent to anyone else, and showing a kind again rebuilds
   the lines from the stored events without asking the server.
 - The old per-Mac "Show joins and leaves" switch (`ConversationSwitch.joinsAndLeaves` in this Mac's user defaults) is
-  carried over once: a conversation whose switch is off gets "Always Hide" for People joining and leaving and for Name
-  and picture changes (the lines that switch hid), unless the conversation's document already sets those kinds; then
-  the switch is dropped. A switch that is on is dropped (it equals the default). A guest's switches are dropped (no
-  account data).
+  carried over once per account (`ActivityLinesCarryOver`, recorded beside the switches): a conversation whose switch
+  is off gets "Always Hide" for People joining and leaving and for Name and picture changes (the lines that switch
+  hid), unless the conversation's document already sets those kinds; a switch that is on changes nothing (it equals
+  the default). The switch was the conversation's, so its carried choices are too: the person undoes them in that
+  conversation's Activity sheet (Reset to Settings), not in Settings. A guest's switches carry nothing (no account
+  data). Until the message list reads the new choices (`activity-lines-filter`), the switches keep driving it as
+  before, so nothing the person sees changes in between; they are dropped in that change.
 
 ##### 3.8.8.7 What hidden means in the message list
 
@@ -11900,7 +11971,7 @@ people, and nothing here is sent into a conversation.
 | Settings, two accounts | the Account pop-up above the section; the rows show the chosen account's choices |
 | Settings, a guest chosen | no section; the pane's guest line |
 | Settings, no account | the section's "Sign in to change these settings." line |
-| Settings, a write running or failed | 3.24's spinner after the row; on failure the row back at the stored value with the inline error line and Try Again |
+| Settings, a write waiting or refused | waiting: the row shows the choice, no spinner; refused: the row back at the stored value with the inline error line and Try Again |
 | Settings, a document from a newer version | rows read-only with "These choices were made in a newer version of Fabric." |
 | Conversation row, nothing overridden | "Activity", "Same as Settings" |
 | Conversation row, a kind overridden | "Activity", "Set for this conversation" |
@@ -11943,6 +12014,23 @@ Checks (each fails on the mistake named; the builder shows each failing once wit
 - The renders of 3.24.14 gain Messages & media with the section (one account, two accounts, guest), and 3.13's renders
   gain the row and the sheet (default, mixed), light and dark.
 
+Built with the settings (`activity-lines-settings`), under these names: the first two checks are
+`ActivityLinesDocumentTests/overrideWinsBothWaysAndSameAsSettingsFollowsSettings` and, for the open sheet,
+`ActivityLinesCompositionTests/activitySheetSavesTheConversationsChoicesAndFollowsSettings`; the restart and second device
+are `ActivityLinesAccountDataIntegrationTests/twoDevicesChoicesMergeAndArriveThroughSync` (tuwunel, two devices of one
+account, the first reading every choice from its store through its own sync) and
+`ActivityLinesDocumentTests/twoMacsEditingOneConversationKeepBothChoices`; the private word is
+`OwnersPrivateWordTests/noStringSourceOrDocumentUsesTheOwnersPrivateWord`; the carry-over is
+`ActivityLinesCompositionTests/oldSwitchIsCarriedOnceAndOnlyWhereItWasOff`. Besides them: a choice shows at once, is sent
+once and stays through the gap between the server's answer and sync's copy
+(`settingsChoiceShowsAtOnceIsSentAndStaysThroughSyncsCopy`), a refused choice goes back and says so
+(`refusedSettingsChoiceGoesBackAndSaysSo`), a choice applies while the server does not answer
+(`choiceAppliesAtOnceWhileTheServerDoesNotAnswer`), a guest gets none (`guestGetsNoActivityChoices`), a newer build's
+document is never written (`newerVersionIsNeverWrittenAndReadsAsDefault`), an older build holds the edit unread
+(`activityEditsTravelAtVersionTwoWhichAnOlderBuildHoldsUnread`), and the renders `ActivityLinesRenders` and set G's
+`activity-sheet` (German and Arabic, the sheet's longest item in 520 pt). The message list's checks come with
+`activity-lines-filter`.
+
 The tools of agent access (50-agent-access 15.4, 15.5) return the message list they return today:
 `read_messages` with `include: messages_and_events` and `wait_for_events` report every kind whatever the person
 chose here. Whether they should follow these choices is open (3.8.8.9).
@@ -11959,7 +12047,7 @@ When built, these statements change, each in the change that builds it:
   3.13.19's gating names it (a display choice kept in the account's data; absent for a guest).
 - 3.24.7: the Conversations section and its "Show Joins and Leaves" row become 3.8.8.4's section, after Media; the
   "Where revision 2's rows went" row follows; 3.24's guest lines take 3.8.8.4's wording.
-- 3.29: View › Show Joins and Leaves is removed. It switched one conversation's one choice, which no longer exists as
+- 3.29 (in `activity-lines-filter`, with the list): View › Show Joins and Leaves is removed. It switched one conversation's one choice, which no longer exists as
   one switch, and Slack has no such item. 1.5's feature row "Show Joins and Leaves" becomes "Activity lines shown or
   hidden, per kind" with [S24] Messages & media and 3.13.
 - Surface map and 3.24.7's check `showJoinsAndLeavesSetsTheDefault`, 3.8.2's `churnHiddenAboveTheThreshold`: replaced
@@ -12998,7 +13086,7 @@ button.
  │   ╰─────────────────────────────────────╯ │
  │   ╭─────────────────────────────────────╮ │
  │   │ Send read receipts           (on )  │ │ switch rows
- │   │ Show joins and leaves        (off)  │ │
+ │   │ Activity   Same as Settings      ›  │ │
  │   ╰─────────────────────────────────────╯ │
  │   ╭─────────────────────────────────────╮ │
  │   │ Report conversation…                │ │ action row, accent
@@ -13080,8 +13168,9 @@ About tab, Group kind (`channel-management/021`, `channel-management/030`), top 
      Conversation copies ([S4]). Absent without a canonical alias.
 2. Encryption card: the Encryption row (3.13.15).
 3. Preferences card: Send read receipts (switch row, the per-room override of Settings' "Send read receipts", which
-   also covers typing notifications [D17]; absent for a guest) and Show joins and leaves (switch row, a display
-   setting of this Mac).
+   also covers typing notifications [D17]; absent for a guest) and Activity (disclosure row with the value "Same as
+   Settings" or "Set for this conversation", opening the conversation's Activity sheet, 3.8.8.5; absent for a guest).
+   A card left with no row is absent.
 4. Report conversation… (action row in `link`; from v1.13, absent for a guest, 3.13.10).
 5. Leave conversation (action row in `destructive`; Forget Conversation… or Remove from List… in a conversation
    the user is no longer in, 3.13.17).
@@ -13163,7 +13252,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
 - Person kind cards, top to bottom:
   1. "This conversation" (a 12 pt Semibold `metaText` caption over the card): Notifications (value row; the
      notification level menu as its pop-up; absent for a guest), Send read receipts (switch; absent for a guest),
-     Encryption (3.13.15).
+     Activity (disclosure row, 3.8.8.5; absent for a guest), Encryption (3.13.15).
   2. Verify Ava Chen… (action row with `person.badge.shield.checkmark`; it opens [S14]'s verification sheet over the
      window), or "Verified" with the seal as a static value row; Shared conversations (disclosure row with the count,
      3.13.11; absent for a guest).
@@ -13716,21 +13805,23 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   default to false, so an absent capability or the `specMinimum` face shows nothing); the person is a user of the
   account's own server (the endpoints take only server-local users); and the person is not the account's own user. The
   capability alone is not enough: a server that reports it while advertising a version before v1.18 shows nothing. A
-  guest's server never grants it. Then the Person kind and the person page have the disclosure row "Server
-  Administration" in a card of its own after Verify and Shared conversations, and the member menu has "Server
-  Administration" after Block and Report…, above the destructive group; both push a page titled "Server
-  Administration", so neither carries an ellipsis. Slack has no counterpart; the page is built from Slack's card and
-  switch parts (`people/029`).
+  guest's server never grants it. Then the member menu and the person page's ⋯ menu have "Server Administration" after
+  Block and Report…, above the destructive group; it opens a sheet titled "Server Administration" over the details
+  (one of the account's sheets, which ends when the account leaves), so it carries no ellipsis. There is no
+  disclosure row on the person page (decided 2026-11-16: the ⋯ menu reaches it). Slack has no counterpart; the sheet
+  is built from Slack's card and switch parts (`people/029`), with Done.
 - First card: Suspend Account (a switch subtitle row, only when `suspend` is true), with the subtitle "A suspended
   account can read but not send.", and Lock Account (the same, only when `lock` is true), with "A locked account can't
-  be used until it's unlocked." Each shows the state read when the page opens (`GET
+  be used until it's unlocked." Each shows the state read when the sheet opens (`GET
   /_matrix/client/v1/admin/suspend/{userId}` and `…/lock/{userId}`); until the answers arrive the rows are disabled
   skeletons.
 - Turning a switch on asks first [S30]: "Suspend Bob's account?", "Bob will be able to read but not send messages
   until you lift the suspension.", Cancel and Suspend; "Lock Bob's account?", "Bob won't be able to use the account
   until you unlock it.", Cancel and Lock, in the switch subtitle's terms. Confirming sends `PUT …/suspend/{userId}`
   with `{"suspended": true}` or `PUT …/lock/{userId}` with `{"locked": true}` through `edge.adminModeration` (the W5.3
-  repair); Cancel sends nothing. Turning a switch off sends at once. The switch moves on the server's answer.
+  repair); Cancel sends nothing. Turning a switch off (Unlock, lifting a suspension) asks nothing and sends at once, as
+  lifting a ban or a block does. The switch moves on the server's answer, so a refusal, said in the sheet, puts it
+  back.
 - Sessions: a 13 pt Semibold `metaText` caption "Sessions", then one card per device from `GET
   /_matrix/client/v3/admin/whois/{userId}`, captioned with the device ID ("Not linked to a device" for the empty key
   some servers use). Each connection is a subtitle row with nothing trailing, so every line has the card's full width:
@@ -13853,9 +13944,9 @@ user's power in the room or space (`RoomCapabilities`), the room's encryption an
 advertised versions (v1.2 for a guest's state writes, v1.13 and v1.14 for the two reports, v1.16 for Local Time, v1.18
 for Server Administration, v1.19 for asking the server about shared conversations) and its capabilities
 (`m.account_moderation`). An unsupported item is absent; only a temporary state (offline, loading, a pending
-operation) disables one. Some need no server fact, and say why: Verify… (verification works on every version, and a
-guest verifies by SAS, EI 1.24), the key-sharing pop-up (a policy of this Mac), Show joins and leaves (a display
-setting of this Mac) and Leave conversation (every account may leave). The account's own membership
+operation) disables one. The Activity row (3.8.8.5) needs the account's own data, so a guest has none
+(`AccountAction.chooseActivityLines`). Some need no server fact, and say why: Verify… (verification works on every version, and a
+guest verifies by SAS, EI 1.24), the key-sharing pop-up (a policy of this Mac), Leave conversation (every account may leave). The account's own membership
 (`RoomFacts.ownMembership`) decides the held conversation's details (3.13.17), where Forget Conversation… takes
 Leave's place under [S4]'s fact. Rows and tabs that only open received content (the Members tab, the Threads, Pins and
 Files tabs) are shown whatever the server supports, as are presence, pins, pending invitations and roles. The one
@@ -15634,11 +15725,13 @@ Layout, as Slack's details Settings tab:
   subtitle row (one or two `metaText` lines under the title; this section calls them the row's line) and the action
   row. A row in this section may carry a 15 pt leading symbol, as 3.13.2's disclosure row does. Check:
   `detailsCardRowFormsFollowTheGeometry` (3.13).
-- Lists inside a card (Roles, Banned People, Blocked Servers, Allowed Servers, Alternative Addresses, packs): 44 pt
+- Lists inside a card (Roles, Banned People, Alternative Addresses, packs): 44 pt
   rows, selectable, with an edit bar under the list when the user may change it: a 32 pt strip holding `plus` and
   `minus` as 15 pt plain symbols in 24 pt cells with `rowHover` on hover, 4 pt apart, leading; − is enabled while a
   row is selected (nothing selected, 3.0). This is the macOS list idiom; Slack has no editable server or address lists
-  to follow (map inventions).
+  to follow (map inventions). Blocked Servers and Allowed Servers (3.18.8) are not such lists (decided 2026-11-16):
+  each server is a label row with its action as the link at the row's end (Unblock, Remove), and the card's action
+  rows Block a Server… and Allow a Server… add one.
 
 How edits save:
 
@@ -15848,16 +15941,23 @@ Three cards: Banned People, Blocked Servers and Policy Server.
   every version): the user's power must be at or above the ban level and at or above the kick level, and the banned
   person's power must be below the user's (in version 12, a creator outranks everyone and no one outranks a creator).
   `RoomCapabilities` answers the three facts together for each row; when any fails the row has no Unban. Unban asks no
-  confirmation (it can be undone) and queues `sync.membership` unban (`RoomAdminBackends.unbanner`, which reads the
-  three facts from the store again and queues nothing when they deny it; CR-W12-73). The card pages
+  confirmation (it can be undone) and goes through the window's one moderation path, the member menu's and `/unban`'s
+  (`MainWindowController.moderate`, `RoomModeration`), which reads the three facts from the store again, queues
+  `sync.membership` unban and nothing when they deny it, and says the server's refusal once it answers (CR-W12-73).
+  The row's right-click menu and its VoiceOver action Unban press the same button, and the card follows bans and
+  unbans as they arrive (`RoomSettingsWatch`). The card pages
   `RoomFacts.bannedMembers` (DC 9.3), newest ban first, each with the name from before the ban, the reason, who banned
   and when. The composer's slash suggestions list /unban
   next to /ban under the same gate (3.11 lists it, W14.3's `RoomSlashCommands` runs it; CR-W14-19). With no bans the
   card reads "No one is banned." in 14 pt `metaText`.
-- Blocked Servers lists the `deny` patterns of `m.room.server_acl`, with the edit bar. + takes a server name or
+- Blocked Servers lists the `deny` patterns of `m.room.server_acl`, one label row each ("Blocked server" over the
+  pattern) with Unblock at the row's end (3.18.1's rows, not the edit bar). Block a Server… takes a server name or
   pattern (`*.example.org`) and confirms with [C68] "Block example.org?" ("People on example.org can no longer take
-  part in this conversation.", Cancel, Block). In the same card, an "Allowed Servers" disclosure shows the `allow`
-  list ("All servers" for `*`) with its own edit bar, and an "Allow Servers Named by IP Address" switch row
+  part in this conversation.", Cancel, Block). Unblock lifts a block and asks nothing, as Unban does: the row leaves
+  at once, the change queues, and a refusal brings the row back and is said with `RoomAdminCopy`'s sentence; its
+  link refuses a click that only brings Fabric forward. In the same card, "Allowed Server" rows show the `allow`
+  list ("All servers" for `*`), each with Remove, which asks first ([C68] "Stop Allowing example.org?") because it can
+  cut people off, and Allow a Server… adds one; then an "Allow Servers Named by IP Address" switch row
   (`allow_ip_literals`, on when the field is missing, as the spec's default is true). With no ACL the card reads "No
   servers are blocked." and the first edit writes a whole new ACL: `allow` `["*"]` and `deny` holding the blocked
   server, because `allow` "defaults to an empty list when not provided, effectively disallowing every server", and an
@@ -15871,7 +15971,10 @@ Three cards: Banned People, Blocked Servers and Policy Server.
 - Policy Server (owner decision 16, answer 2, `policy_servers.md`): a row "Policy server" whose value is the server
   named by `m.room.policy` `via`, or None, a label row with the links Set… and Remove on the label's baseline. A
   received `m.room.policy` always shows here as read-only text, on any server and for anyone (owner decision 15:
-  display of received content never depends on the gates); Set… and Remove are the gated part. A policy event missing
+  display of received content never depends on the gates); Set… and Remove are the gated part. On a server that
+  advertises less than v1.18, a policy server the room names shows read-only with the line "Your server doesn't work
+  with policy servers, so this one checks nothing for you." in `metaText` (decided 2026-11-16: hiding a fact of the
+  room is not hiding a control); with none named there the row is absent. A policy event missing
   `via` or `public_keys.ed25519` shows "None", since the spec says the room then uses no policy server. When the `via`
   server has no joined member in the room, the spec says the room does not use it either: the value reads the server's
   name followed by "Not in use" in `metaText`, with the help text "No one from policy.example.org has joined this
@@ -15986,7 +16089,7 @@ For a guest, "explains" is ES 1.4.7's sheet on a control that stays and "absent"
 | Permissions Edit, its pop-ups and Roles | power for `m.room.power_levels`, capped at the user's level; version 12 creators fixed | read-only card |
 | Unban, per banned person | power at or above both `ban` and `kick`, and the person's power below the user's (auth rules 4.5.3 and 4.5.4, through `RoomCapabilities`) | the button is absent on that row |
 | Blocked Servers + and −, Allowed Servers + and −, IP switch | power for `m.room.server_acl` | read-only |
-| Policy Server Set… and Remove | the server advertises v1.18 or later (`policy_servers.md`, `getWellknownPolicy`) and power for `m.room.policy`; no room version restricts it. Use Server in the Set… sheet also needs a user of the typed server joined to the conversation (`m.room.policy.yaml`: `via` "MUST have a joined user in the room") | Set… and Remove absent; a received `m.room.policy` still shows read-only, and with none the row is absent on an older server. Without a joined user of the typed server, the sheet shows "Someone from policy.example.org needs to join this conversation first." in place of Use Server and writes nothing; a received value whose server has no joined user reads "Not in use" |
+| Policy Server Set… and Remove | the server advertises v1.18 or later (`policy_servers.md`, `getWellknownPolicy`) and power for `m.room.policy`; no room version restricts it. Use Server in the Set… sheet also needs a user of the typed server joined to the conversation (`m.room.policy.yaml`: `via` "MUST have a joined user in the room") | Set… and Remove absent; a received `m.room.policy` still shows read-only, on an older server with the line that the account's server does not work with policy servers, and with none the row is absent on an older server. Without a joined user of the typed server, the sheet shows "Someone from policy.example.org needs to join this conversation first." in place of Use Server and writes nothing; a received value whose server has no joined user reads "Not in use" |
 | Stickers and Emoji +, −, Edit… | power for `m.room.image_pack`. `image_packs.md` was added in v1.19, but no advertised version gates it, on purpose: the write is a plain state event that every server stores and serves (`room_state.yaml`), only clients read it, and so it works on a server that advertises less (owner decision 15 gates on what works, not on the module's added-in) | read-only list |
 | A pack's image + and its pack photo's Choose Photo… | the editor is open | a guest: explains (both upload) |
 | "Use as:" checkboxes | always; the only checked box is disabled, so `usage` is never written empty | none |
@@ -17158,10 +17261,19 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
   weather line). The OAuth flow is unchanged (ES-S1 in W13.2). Once the browser hands back, the status line reads
   "Finishing sign-in…" while the last requests run (the login token's exchange; OAuth's code exchange and `whoami`).
-  When one of them fails for a reason that can pass (no connection, a timeout, a 5xx, the server's limit) it goes again
-  on the app's growing pause, a few times and only while the token or code lives (60 s), and the line reads "Couldn't
-  reach example.org. Trying again…" until a request answers; Cancel works throughout. A final answer, or the last try,
-  ends it with the failure's sentence.
+  The two exchanges spend a token the server accepts once: one goes again only when it certainly never reached the
+  server (no path, the name not found, the connection refused or not made), on the app's growing pause, a few times and
+  only while the token or code lives (60 s); `whoami` goes again on any failure that can pass (no connection, a
+  timeout, a 5xx, the server's limit). While one goes again the line reads "Couldn't reach example.org. Trying
+  again…"; Cancel works throughout. An exchange that left and got no readable answer (lost, timed out, a 5xx) is never
+  sent again: the page says "Fabric couldn't tell whether the sign-in finished. Sign in again." as a weather line with
+  Try Again. The device grant polls on after a lost answer (the server answers "pending" for minutes); a refusal of its
+  code after such a loss (`invalid_grant`, `expired_token`, or the code's life ending first) says the same sentence,
+  never that the code expired. Every attempt on a server names the device an earlier attempt there
+  chose until a sign-in there finished with it (kept in `sign-in-devices.json` in the app's folder, across quits), so
+  signing in again takes the place of a session the server did make, and no unused session stays in the person's
+  list. A session left for another user than the one who signs in next stays at the server: nothing can know the user
+  before a sign-in finishes. A final answer, or the last try, ends it with the failure's sentence.
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
@@ -17252,7 +17364,10 @@ Guests (`guest_access.md`, owner decision 13, ES 1.4.7).
   Slack's red Remove, which Return never presses. For a guest whose upgrade is unresolved (interrupted, or ended with its result unknown) the
   sentence is "If example.org already created your account, you can still sign in as @p77w6be7nt:example.org with the
   password you chose. Otherwise this guest account can't be signed into again." and there is no checkbox. While Create
-  an Account is still working, Remove Guest Account… is disabled with the help text "Creating your account…".
+  an Account is still working, Remove Guest Account… is disabled with the help text "Creating your account…". With
+  "Leave conversations" ticked, the guest's rooms are read first; when they cannot be read at that moment nothing is
+  removed or left (a guest removed without leaving would stay a member of every room, and nothing can sign it in again),
+  and the alert "Fabric couldn't remove this guest account. Try again." says so.
 - Old guest session (a guest a full account on this Mac replaced, ES 1.4.7): listed under that account's "Old session
   data" in Settings > Accounts as "Old guest session", with Remove… only; its alert reads "This removes the old guest
   session's data from this Mac. Your account @p77w6be7nt:example.org is not affected.", lists the keys at risk like
@@ -17536,7 +17651,7 @@ Where revision 2's rows went:
 | General › Text size | Appearance › Text size (3.24.9) |
 | General › display density (Standard, Compact) | none: retired with the Home list's standard rows (D5) |
 | General › Send read receipts | Messages & Media › Read receipts (3.24.7) |
-| General › Show Joins and Leaves | Messages & Media › Conversations (3.24.7) |
+| General › Show Joins and Leaves | Messages & Media › Activity in conversations (3.24.7, 3.8.8.4) |
 | General › Link previews in unencrypted conversations | Messages & Media › Link previews (3.24.7) |
 | General › Return key behaviour | Advanced › Input options (3.24.12) |
 | Media › automatic download limit, cache use, Clear Media Cache… | Messages & Media › Media (3.24.7) |
@@ -17838,8 +17953,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
 
 ##### Rows that belong to one account
 
-Appearance, Messages & Media, Calls, Storage, Advanced and Agents are app-wide: their rows apply to every account,
-so they have no account pop-up (Storage and Agents list the accounts inside their own rows). Send read receipts and
+Appearance, Calls, Storage, Advanced and Agents are app-wide: their rows apply to every account, so they have no
+account pop-up (Storage and Agents list the accounts inside their own rows). Messages & Media's rows are app-wide but
+its last section, Activity in conversations (3.24.7), which is the chosen account's, under the Account pop-up. Send read receipts and
 Link previews apply to every full account, and a guest sends no receipts and gets no previews whatever they say (ES
 1.4.7, 1.5.8, PN 1.11).
 
@@ -17919,8 +18035,9 @@ Privacy & Security show the Account pop-up, and Other apps, Blocked people and t
 the chosen account's entries; a removal or unblock changes only that account's data; Notifications draws its On this
 Mac section above the pop-up and those rows keep their value when the account changes, while Notifications on this
 Mac and the preview choice show the chosen account's `notify_prefs` and change only that account's; in Privacy &
-Security every row is under the pop-up; choosing an account row in the pane list moves both pop-ups to it; Messages &
-Media, Appearance, Calls, Storage and Advanced have no pop-up; one account: no pop-up);
+Security every row is under the pop-up; choosing an account row in the pane list moves the pop-ups to it; Messages &
+Media shows it above its Activity in conversations section only; Appearance, Calls, Storage and Advanced have no
+pop-up; one account: no pop-up);
 `guestSettingsRowsFollowTheCapabilities` (revision 2's check with the new pane names: Messages & Media in place of
 General); `GlassAudit` rule `settingsWindowCarriesNoFabricGlass`; `ColourAudit` rule
 `settingsCarriesNoThemeColourOutsideExamples`; `SymbolAudit`; `FeatureAudit`; `AccessibilityAudit`;
@@ -18623,10 +18740,6 @@ The rows of revision 2's General and Media panes that concern conversations and 
 media pane (`preferences/040`, `preferences/045`).
 
 ```
-  Conversations
-  [✓] Show Joins and Leaves
-      Each conversation can change this in its details.
-  ─────────────────────────────────────────────────────────────────────────────────
   Read receipts
   [✓] Send read receipts
       Also sends typing notifications. When this is off, people can't see that you've read their
@@ -18641,16 +18754,18 @@ media pane (`preferences/040`, `preferences/045`).
   [ Up to 5 MB                ⌄ ]
   Thumbnails always show. Larger pictures, videos and files download when you open them.
   Downloaded media uses 1.2 GB on this Mac.                               [ Clear Media Cache… ]
+  ─────────────────────────────────────────────────────────────────────────────────
+  Account  [ (AC) Ava Chen        v ]                       two or more accounts only
+  Activity in conversations
+  Each conversation can be set differently in its details.
+  [✓] Show when people join or leave
+  …                                                         seven rows, 3.8.8.4
 ```
 
-- Conversations. "Show Joins and Leaves": a checkbox row, on by default, a display setting of this Mac; the help text
-  "Each conversation can change this in its details." Precedence, as 3.8.2 and [C46] apply it: the conversation's own
-  switch (3.13.2), if set, wins; otherwise this setting decides; with this setting on, rooms above
-  `TranscriptRules.churnMemberThreshold` (50 joined members) still hide joins and leaves, and smaller rooms fold them
-  into one collapsed system row per run. Removals, bans, unbans, knocks and rows with a reason are never hidden (3.8.2).
-  Check: `showJoinsAndLeavesSetsTheDefault` (with the setting off, a 10-member conversation without its own switch shows
-  no join or leave rows and one whose switch is on shows them folded; with it on, the 10-member conversation shows them
-  folded, a 51-member one without its own switch shows none, and one whose switch is off shows none).
+- Activity in conversations: the account's choices of which activity lines show (3.8.8.4), after Media and under the
+  Account pop-up with two or more accounts, as Notifications heads its per-account sections (3.24, "Rows that belong
+  to one account"). It replaces revision 2's "Show Joins and Leaves" row, which this Mac kept per conversation. Checks:
+  3.8.8.8's.
 - Read receipts. The "Send read receipts" checkbox [D17] keeps its words; its help text: "Also sends typing
   notifications. When this is off, people can't see that you've read their messages or that you're typing." Unchecked,
   the next read position goes out as `m.read.private` on servers that advertise v1.4 or later, and nothing is sent on

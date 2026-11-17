@@ -1,11 +1,13 @@
 internal import FabricCore
+internal import FabricE2EE
+internal import FabricJSON
 internal import FabricStore
 internal import os
 
 /// The last check before a send's bytes leave in clear (DC 12.4, EI 1.17): every `PUT` of a room event that is not
-/// `m.room.encrypted` (bar `m.room.redaction`, which servers must read) and every upload of a file in plaintext mode
-/// passes it, in `SendRequests`, the one place `sync.sendRoomEvent` hands either to the network. It refuses when the
-/// store says the room is encrypted, or expects it encrypted (`ExpectedEncryption`), or cannot be read; the step then
+/// `m.room.encrypted` (bar `EncryptionDecision.goesInClear`: `m.room.redaction` and a bare `m.reaction`) and every
+/// upload of a file in plaintext mode passes it, in `SendRequests`, the one place `sync.sendRoomEvent` hands either to
+/// the network. It refuses when the store says the room is encrypted, or expects it encrypted (`ExpectedEncryption`), or cannot be read; the step then
 /// answers `clearRefused`, which sends the item back to its prerequisites to be planned again, encrypted or waiting (or,
 /// when the send's decision still says clear, ends the attempt not sent as `couldNotEncrypt`, `SendRecording`),
 /// never sent as it was. The decision upstream (`SendGate`, `freeze`) should never have made such bytes; this check holds
@@ -41,9 +43,11 @@ struct ClearSendGuard {
         return try ExpectedEncryption.isExpected(nid, in: txn)
     }
 
-    /// Whether an event of `wireType` goes out in clear: anything but `m.room.encrypted`, bar the redaction servers must
-    /// read in every room.
-    static func isClear(_ wireType: EventType) -> Bool {
-        wireType.rawValue != "m.room.encrypted" && wireType.rawValue != "m.room.redaction"
+    /// Whether an event of `wireType` with `content` goes out in clear where it must not: anything but `m.room.encrypted`,
+    /// bar what may leave in clear into an encrypted room (`EncryptionDecision.goesInClear`: the redaction servers must
+    /// read, and a reaction in its bare form, whose relation is clear in any case; an `m.reaction` with anything more is
+    /// refused like a message).
+    static func isClear(_ wireType: EventType, content: JSONObject) -> Bool {
+        wireType.rawValue != "m.room.encrypted" && !EncryptionDecision.goesInClear(wireType, content: content)
     }
 }

@@ -22,6 +22,23 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package let field: NSSearchField
     /// The suggestions panel.
     package let suggestions = SearchSuggestionsView()
+    /// The panel the app ships: the one switch the lead turns when the owner's order's panel replaces today's.
+    package static let shippedPanel = SearchPanelGeneration.current
+    /// Which panel this field drives (tests and renders choose the new one before the switch).
+    package var panelGeneration = SearchFieldController.shippedPanel {
+        didSet {
+            hidePanel()
+            applyScopeLabel()
+        }
+    }
+    /// The owner's order's panel and what drives it.
+    package let driver: SearchPanelDriver
+    /// The band the field sits in, which widens it while it is the new panel's first row.
+    package weak var band: ToolbarBandView?
+    /// A person's profile was chosen in the new panel.
+    package var onOpenProfile: (UserId) -> Void = { _ in }
+    /// A message was chosen in the new panel: the results open for the text with it chosen beside them.
+    package var onOpenMessage: (String, SearchMessagePreview) -> Void = { _, _ in }
     /// The label at the field's trailing side while it holds text.
     package let scopeLabel = NSTextField(labelWithString: "")
     /// Where the field searches.
@@ -83,6 +100,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private weak var window: NSWindow?
     /// Follows the window's first responder.
     private var responderObservation: NSKeyValueObservation?
+    /// Follows the window's size, which the new panel and the field's row are placed by again.
+    private var resizeObservation: NotificationObservation?
     /// Follows the field's appearance, which the scope's words and padlock are coloured in.
     private var appearanceObservation: NSKeyValueObservation?
     /// The newest text's matches.
@@ -108,8 +127,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package init(field: NSSearchField, census: ResourceCensus = .standalone()) {
         self.field = field
         tasks = ModelTasks(census: census)
+        driver = SearchPanelDriver(field: field, census: census)
         super.init()
         field.delegate = self
+        wireDriver()
         // The controller answers the field's action itself. Return reaches it through `doCommand(by:)`; the action is
         // sent only for the whole string (never while typing pauses): by the clear button, with the field empty, and by
         // an Accessibility confirm (VoiceOver, Voice Control, any Accessibility client), which acts as Return does.
@@ -146,6 +167,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package func attach(to window: NSWindow, host: NSView) {
         self.host = host
         self.window = window
+        resizeObservation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
+            [weak self] in
+            self?.windowResized()
+        }
         responderObservation = window.observe(\.firstResponder, options: [.old, .new]) { [weak self] window, change in
             let previous = change.oldValue.flatMap { $0 }
             MainActor.assumeIsolated {
@@ -165,6 +190,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Find in Conversation: scopes the field to `room`, named `name` as the composer's placeholder writes it, and
     /// focuses it.
     package func scope(to room: RoomId, name: SearchScopeName) {
+        guard panelGeneration == .current else {
+            window?.makeFirstResponder(field)
+            noteFocus()
+            driver.writeOpenConversation()
+            return
+        }
         scope = .conversation(room)
         scopeName = name
         applyPlaceholder()
@@ -197,6 +228,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onOpenAddress = { _ in }
         onMessage = { _ in }
         onOpenPhotos = { _, _ in }
+        onOpenProfile = { _ in }
+        onOpenMessage = { _, _ in }
+        driver.feeds = SearchPanelFeeds()
         directAnswers = [:]
         directAsked = []
         returnResponder = nil
@@ -254,6 +288,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             hidePanel()
             return
         }
+        guard panelGeneration == .current else {
+            driver.textChanged(selectFirst: false)
+            return
+        }
         let matched = matches.text == text ? matches.value : []
         let content = SearchSuggestionRules.content(
             text: text, scoped: scope != .everywhere, recents: recentConversations, photos: recentPhotoList, photosExpanded: photosExpanded,
@@ -299,6 +337,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// The text changed: the first row is selected, the typed rows are asked for again, and clearing the text ends the
     /// scope.
     package func controlTextDidChange(_ obj: Notification) {
+        guard panelGeneration == .current else {
+            focused = true
+            hadText = !field.stringValue.isEmpty
+            driver.textChanged()
+            return
+        }
         if let photo = suggestions.photoFocus, field.stringValue == " " {
             // Space on a Recent Photo opens Quick Look over the section's photos (3.6.2); the field keeps the keyboard, so
             // the space it typed is taken back.
@@ -320,6 +364,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// ↑ and ↓ move the selection, Return acts on it, Escape clears the field and closes the panel and the results.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard panelGeneration == .current else {
+            if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+                if !driver.escape() {
+                    escape()
+                }
+                return true
+            }
+            return driver.command(commandSelector)
+        }
         switch commandSelector {
         case #selector(NSResponder.moveDown(_:)):
             move(by: 1)
@@ -349,6 +402,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// handled, so an empty field does nothing.
     @objc private func fieldAction(_ sender: NSSearchField) {
         guard !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        guard panelGeneration == .current else {
+            driver.confirm()
             return
         }
         confirm()
@@ -518,7 +575,17 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
                 returnResponder = previous
                 focusEntered(previous)
             }
-            readRecents()
+            if panelGeneration == .current {
+                readRecents()
+            }
+        }
+        guard panelGeneration == .current else {
+            if now {
+                driver.focused()
+            } else {
+                driver.unfocused()
+            }
+            return
         }
         refresh()
     }
@@ -633,7 +700,91 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Hides the panel.
     private func hidePanel() {
         suggestions.show(.hidden, selection: 0)
+        if !driver.panel.isHidden {
+            driver.hide()
+        }
     }
+
+    /// Connects the new panel's actions to the field's, and places it under the field when it shows.
+    private func wireDriver() {
+        driver.canMessage = { [weak self] user in
+            self?.offersMessage(to: user) ?? false
+        }
+        driver.placed = { [weak self] in
+            self?.placeDriverPanel()
+        }
+        driver.run = { [weak self] text in
+            self?.onSubmit(text, .everywhere)
+        }
+        driver.openConversation = { [weak self] room in
+            self?.clear()
+            self?.onOpenConversation(room)
+        }
+        driver.openAddress = { [weak self] alias in
+            self?.clear()
+            self?.onOpenAddress(alias)
+        }
+        driver.message = { [weak self] user in
+            self?.clear()
+            self?.onMessage(user)
+        }
+        driver.openProfile = { [weak self] user in
+            self?.onOpenProfile(user)
+        }
+        driver.openMessage = { [weak self] text, preview in
+            self?.onOpenMessage(text, preview)
+        }
+    }
+
+    /// Places the new panel as one surface with the field, as Slack's field grows into its panel (`search/005` to
+    /// `search/008`): the field widens in the band and draws as the panel's first row, and the panel, frontmost over the
+    /// host, starts above the field's top with the field's row as its first, its leading edge 12 pt before the field's,
+    /// 720 pt wide where the window has room and kept 8 pt inside it. A hidden panel gives the field back to the band.
+    private func placeDriverPanel() {
+        let panel = driver.panel
+        let row = field as? BandSearchField
+        guard !panel.isHidden, let host else {
+            band?.expandedSearchWidth = nil
+            row?.drawsAsPanelRow = false
+            return
+        }
+        let resting = field.convert(field.bounds, to: host)
+        let leading = max(resting.minX - Self.rowInset, 8)
+        let wanted = max(min(panel.neededWidth, host.bounds.width - 8 - leading), resting.width + 2 * Self.rowInset)
+        if band?.expandedSearchWidth != wanted - 2 * Self.rowInset {
+            band?.expandedSearchWidth = wanted - 2 * Self.rowInset
+            band?.layoutSubtreeIfNeeded()
+        }
+        row?.drawsAsPanelRow = true
+        let grown = field.convert(field.bounds, to: host)
+        // The band stops the grown field before Help, which the toolbar draws over the content: the panel ends 12 pt
+        // after the field, so Help never sits on the panel's first row in a narrow window.
+        let width = min(grown.width + 2 * Self.rowInset, host.bounds.width - 8 - leading)
+        if !Self.standsFrontmost(panel, in: host) {
+            host.addSubview(panel, positioned: .above, relativeTo: nil)
+        }
+        let top = host.isFlipped ? max(grown.minY - Self.rowInset / 2, 0) : grown.maxY + Self.rowInset / 2
+        panel.fieldRowHeight = grown.height + Self.rowInset
+        let height = panel.contentHeight(width: width)
+        let y = host.isFlipped ? top : top - height
+        panel.frame = CGRect(x: leading, y: y, width: width, height: height)
+        panel.layoutSubtreeIfNeeded()
+    }
+
+    /// The window was resized: an open new panel is placed again on the next turn, once the band has laid the field out
+    /// for the new width.
+    private func windowResized() {
+        guard !driver.panel.isHidden else {
+            return
+        }
+        tasks.spawn { [weak self] in
+            self?.window?.layoutIfNeeded()
+            self?.placeDriverPanel()
+        }
+    }
+
+    /// The field's inset in the panel's first row: 12 pt from the panel's leading edge, 6 pt above and below.
+    static let rowInset: CGFloat = 12
 
     /// The panel's frame in `host` for a field at `field`: its leading edge on the field's, 6 pt below it, as wide as the
     /// field but at least 560 pt, kept 8 pt inside the host.
@@ -669,30 +820,27 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         FabricColor.resolved(role, in: DesignAppearance(field.effectiveAppearance)).color
     }
 
-    /// The trailing label while the field holds text: the server when the scope is everywhere, "in #name" when it is
-    /// one conversation, in the band field's secondary ink (`BandSearchField.secondaryInk`: `railLabel`, slightly
-    /// translucent in light), Slack's light words on its aubergine field in both appearances: the field takes the
-    /// window's appearance, whose light secondary ink is dark on the band.
+    /// The trailing label while the field holds text and Find in Conversation scoped it: "in #name", in the band
+    /// field's secondary ink (`BandSearchField.secondaryInk`: `railLabel`, slightly translucent in light), Slack's light
+    /// words on its aubergine field in both appearances. A search of the whole account shows no label: Slack's field
+    /// holds only the query and the clear button, so the server's name is never drawn beside the query. The owner's
+    /// order shows none at all: the text is the query, `in:` included (S1, Q9).
     private func applyScopeLabel() {
         let text = field.stringValue
-        scopeLabel.isHidden = text.isEmpty
-        guard !text.isEmpty else {
+        guard !text.isEmpty, panelGeneration == .current, let scopeName else {
+            scopeLabel.isHidden = true
             return
         }
         let secondary = BandSearchField.secondaryInk(in: DesignAppearance(field.effectiveAppearance))
         scopeLabel.textColor = secondary
-        if let scopeName {
-            let text = L10n.searchScopedLabel(conversation: UserText(scopeName.text))
-            if scopeName.isPrivate {
-                let attributes: [NSAttributedString.Key: Any] = [
-                    .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: secondary,
-                ]
-                scopeLabel.attributedStringValue = SearchLockText.text(text, name: scopeName.name, attributes: attributes)
-            } else {
-                scopeLabel.stringValue = text
-            }
+        let words = L10n.searchScopedLabel(conversation: UserText(scopeName.text))
+        if scopeName.isPrivate {
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: scopeLabel.font ?? FabricFont.font(size: 12.5, weight: .regular, design: .standard), .foregroundColor: secondary,
+            ]
+            scopeLabel.attributedStringValue = SearchLockText.text(words, name: scopeName.name, attributes: attributes)
         } else {
-            scopeLabel.stringValue = serverName
+            scopeLabel.stringValue = words
         }
         scopeLabel.sizeToFit()
         let width = min(scopeLabel.frame.width, field.bounds.width / 2)

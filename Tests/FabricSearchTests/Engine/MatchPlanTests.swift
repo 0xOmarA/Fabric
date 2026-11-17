@@ -32,7 +32,34 @@ struct MatchPlanTests {
         (5, [word(0, "research"), word(1, "notes")], roomA),
         // "plan to deploy"
         (6, [word(0, "plan"), word(1, "to"), word(2, "deploy")], roomA),
+        // "cafe open", written without accents
+        (7, [word(0, "cafe"), word(1, "open")], roomA),
+        // "東京都庁": each character and the pair it starts (M20)
+        (8, cjk(["東", "京", "都", "庁"], from: 0), roomA),
+        // "tokyoへ行く": a Latin word, then a Japanese run
+        (9, [word(0, "tokyo")] + cjk(["へ", "行", "く"], from: 1), roomA),
+        // "京都"
+        (10, cjk(["京", "都"], from: 0), roomA),
+        // "caña": an accented word beginning as "cafe" does
+        (11, [word(0, "cana"), IndexToken(position: 0, mark: .accented, text: "caña")], roomA),
     ]
+
+    /// A run of Chinese or Japanese characters as the analyser indexes it: each character, and the pair it starts.
+    private static func cjk(_ characters: [String], from start: Int32) -> [IndexToken] {
+        characters.indices.flatMap { index -> [IndexToken] in
+            let position = start + Int32(index)
+            let single = IndexToken(position: position, mark: .cjkCharacter, text: characters[index])
+            guard index + 1 < characters.count else {
+                return [single]
+            }
+            return [single, IndexToken(position: position, mark: .cjkPair, text: characters[index] + characters[index + 1])]
+        }
+    }
+
+    /// One alternative of a query term or part.
+    private static func alternative(_ mark: TokenMark, _ text: String, _ grade: MatchGrade, beginning: Bool = false) -> TermAlternative {
+        TermAlternative(token: IndexToken(position: 0, mark: mark, text: text), beginning: beginning, grade: grade)
+    }
 
     /// A word token.
     private static func word(_ position: Int32, _ text: String) -> IndexToken {
@@ -80,6 +107,36 @@ struct MatchPlanTests {
             _ = try insert.step()
         }
         return connection
+    }
+
+    /// The search file with `rows` written in their order, as a batch writes them.
+    private static func searchFile(named name: String, rows: [(Int64, [IndexToken], RoomId)]) throws -> SQLiteConnection {
+        let path = try TestScratch.newFolder(named: name).appending(path: "search.sqlite").path(percentEncoded: false)
+        let connection = try SQLiteConnection(path: path, mode: .createIfMissing)
+        try connection.registerFabricText()
+        for statement in SearchFileModule.creation {
+            try connection.execute("\(statement)")
+        }
+        for (key, tokens, room) in rows {
+            try write(key, tokens, room, on: connection)
+        }
+        return connection
+    }
+
+    /// Writes one row of `search_text`.
+    private static func write(_ key: Int64, _ tokens: [IndexToken], _ room: RoomId, on connection: SQLiteConnection) throws {
+        let insert = try connection.prepareUncached("INSERT INTO search_text(rowid, t, f) VALUES (?1, ?2, ?3)")
+        try insert.bind(.integer(key), at: 1)
+        try insert.bind(.text(SearchTextColumns.text(tokens)), at: 2)
+        try insert.bind(.text(SearchTextColumns.fields([.conversation(room)])), at: 3)
+        _ = try insert.step()
+    }
+
+    /// Deletes one row of `search_text` (contentless, with deletes).
+    private static func delete(_ key: Int64, on connection: SQLiteConnection) throws {
+        let delete = try connection.prepareUncached("DELETE FROM search_text WHERE rowid = ?1")
+        try delete.bind(.integer(key), at: 1)
+        _ = try delete.step()
     }
 
     /// Every row `query` matches, with its evaluated grades and positions.
@@ -184,6 +241,100 @@ struct MatchPlanTests {
         // Assert
         #expect(withAccent[4]?.grades == [.accented])
         #expect(withoutAccent[4]?.grades == [.folded])
+    }
+
+    /// A Chinese or Japanese term of three characters or more, and a Latin word followed by a kana particle, match as
+    /// phrases of their parts at grade 9 (M20), parts that have no `.word` alternative taking their first alternative;
+    /// so does a quoted phrase holding such a term. "京都" alone holds no "東京都". Fails if the plan built its phrase
+    /// from `.word` alternatives only (none of these would match anything).
+    @Test func chineseJapaneseAndMixedTermsMatchAsPhrases() throws {
+        // Arrange
+        let file = try Self.searchFile()
+        let tokyoMetropolis = AnalyzedTerm(
+            alternatives: [],
+            parts: [
+                [Self.alternative(.cjkPair, "東京", .folded)], [Self.alternative(.cjkPair, "京都", .folded)],
+                [Self.alternative(.cjkCharacter, "都", .folded)],
+            ])
+        let towardTokyo = AnalyzedTerm(
+            alternatives: [],
+            parts: [
+                [Self.alternative(.word, "tokyo", .folded), Self.alternative(.part, "tokyo", .part)],
+                [Self.alternative(.cjkCharacter, "へ", .folded)],
+            ])
+        let office = AnalyzedTerm(alternatives: [Self.alternative(.cjkCharacter, "庁", .folded)], parts: [])
+
+        // Act
+        let metropolis = try Self.run(Self.query([.term(tokyoMetropolis)]), on: file)
+        let toward = try Self.run(Self.query([.term(towardTokyo)]), on: file)
+        let quoted = try Self.run(Self.query([.phrase([tokyoMetropolis, office])]), on: file)
+
+        // Assert
+        #expect(Set(metropolis.keys) == [8])
+        #expect(metropolis[8]?.grades == [.folded])
+        #expect(Set(toward.keys) == [9])
+        #expect(toward[9]?.grades == [.folded])
+        #expect(Set(quoted.keys) == [8])
+        #expect(quoted[8]?.positions == [[0]])
+    }
+
+    /// A word typed without accents grades 10 where the message writes it the same way and 9 where the message
+    /// accents it, through the analyser's accent probe (an `.accented` beginning alternative), which caps the grade at
+    /// its position at 9 and never matches by itself: "caña" begins as the probe does and holds no "cafe". Fails if the
+    /// probe did not cap (both rows would grade 10), or if it widened the match set (row 11 would be found).
+    @Test func accentProbeCapsTheAccentedSpellingAndFindsNothingAlone() throws {
+        // Arrange
+        let file = try Self.searchFile()
+        let typed = AnalyzedTerm(
+            alternatives: [
+                Self.alternative(.word, "cafe", .accented), Self.alternative(.form, "cafe", .form),
+                Self.alternative(.accented, "ca", .folded, beginning: true), Self.alternative(.part, "cafe", .part),
+            ],
+            parts: [])
+
+        // Act
+        let matches = try Self.run(Self.query([.term(typed)]), on: file)
+        let excluded = try Self.run(Self.query([.term(Self.term("open"))], excluding: [.term(typed)]), on: file)
+
+        // Assert
+        #expect(Set(matches.keys) == [4, 7])
+        #expect(matches[7]?.grades == [.accented])
+        #expect(matches[4]?.grades == [.folded])
+        #expect(Set(excluded.keys).isEmpty)
+    }
+
+    /// A file written live (each message as it came, an edit replacing its original's tokens, a redacted message
+    /// written and then deleted, merges between) answers every query exactly as one written by the move (each message
+    /// once, at its final text, newest first), rows, grades, positions and closeness alike (search-spec-proposal.md#the-search-engine-contract 5).
+    /// Fails if the order rows were written in, a replaced row's old tokens, or a deleted row left anything a query reads.
+    @Test func aFileWrittenLiveAnswersAsAMovedOne() throws {
+        // Arrange
+        let edited: (Int64, [IndexToken], RoomId) = (1, [Self.word(0, "deploy"), Self.word(1, "draft")], Self.roomA)
+        let redacted: (Int64, [IndexToken], RoomId) = (12, [Self.word(0, "deploy"), Self.word(1, "secret")], Self.roomB)
+        let live = try Self.searchFile(named: "live", rows: [edited] + Self.rows.filter { $0.0 != 1 } + [redacted])
+        try live.execute("INSERT INTO search_text(search_text, rank) VALUES ('merge', 2)")
+        try Self.delete(1, on: live)
+        try Self.write(1, Self.rows[0].1, Self.roomA, on: live)
+        try Self.delete(12, on: live)
+        try live.execute("INSERT INTO search_text(search_text, rank) VALUES ('merge', 2)")
+        let moved = try Self.searchFile(named: "moved", rows: Self.rows.reversed())
+        let deploy = Self.term("deploy", also: [(.form, "deploy", .form)])
+        let plan = Self.term("plan", also: [(.form, "plan", .form)])
+        let queries = [
+            Self.query([.term(deploy)]), Self.query([.term(deploy), .term(plan)]), Self.query([.term(Self.term("draft"))]),
+            Self.query([.term(Self.term("secret"))]), Self.query([.phrase([Self.term("deploy"), Self.term("plan")])]),
+            Self.query([.term(deploy)], fields: [[.conversation(Self.roomB)]]),
+        ]
+
+        // Act
+        let liveAnswers = try queries.map { try Self.run($0, on: live) }
+        let movedAnswers = try queries.map { try Self.run($0, on: moved) }
+
+        // Assert
+        #expect(liveAnswers == movedAnswers)
+        #expect(liveAnswers[0].count == 3)
+        #expect(liveAnswers[2].isEmpty)
+        #expect(liveAnswers[3].isEmpty)
     }
 
     /// Exclusions and field groups decide the set inside the index: `-friday` drops row 1, `in:` conversation b keeps

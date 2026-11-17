@@ -737,7 +737,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def do_edit() -> None:
         perform(t, app, first, "Edit")
         editor = t.wait("the inline editor (“Edit message”)", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("description") == "Edit message"), None), 20)
+            (n for n in app.tree() if n["role"] == "AXTextArea" and kit.named(n, "Edit message")), None), 20)
         app.set(f"path={editor['path']}", edited)
         app.press("role=AXButton;exact=Save")
     def edit() -> str:
@@ -996,8 +996,8 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def after_launch() -> Tuple[kit.App, str]:
         sheet = next((n for n in app.tree() if n["role"] == "AXSheet"), None)
         if sheet:
-            words = [n.get("value") or n.get("title") for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
-                     and (n.get("value") or n.get("title"))]
+            words = [n.get("value") or kit.name_of(n) for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
+                     and (n.get("value") or kit.name_of(n))]
             t.note(f"before Quit a sheet showed “{' '.join(words)}”; pressed its OK")
             app.ax("press", f"role=AXButton;exact=OK;within={sheet['path']}", check=False)
         app.quit()
@@ -1049,8 +1049,13 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         words = f"agent wants to say {tag()}"
         typed.append(words)
         refused = client.call("send_message", {"conversation": room, "markdown": words})
-        if not refused.get("is_error"):
-            raise Fail(f"a Read Only client's send_message was not refused: {json.dumps(refused)[:300]}")
+        # Refused means the refusal of a grant too narrow for the call, exactly: `scope_insufficient`
+        # (FabricAgentAccess AccessServer, ToolError). Any other error, a rate_limited answer above all, is no proof the
+        # grant held, and fails the step.
+        code = mcp_client.error_code(refused)
+        if not refused.get("is_error") or code != "scope_insufficient":
+            raise Fail(f"a Read Only client's send_message was not refused as outside its grant (scope_insufficient): "
+                       f"it answered {mcp_client.answer_words(refused)} ({json.dumps(refused)[:240]})")
         quiet(t, 30, "after the refused send_message the app sent", lambda: [
             r["send"]["type"] for r in proxy.sends(room, since)] + [
             e["event_id"] for e in sent_by(bob, room, alice.user_id) if e["event_id"] not in before])

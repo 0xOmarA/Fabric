@@ -267,11 +267,12 @@ nonisolated package enum TimelineRowMetrics {
         return height
     }
 
-    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's sentence sits
-    /// on the name row's line beside its tile, every other system row's in its 36 pt band.
+    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt
+    /// tile, beside whose middle its sentence sits (Slack's tombstone puts "1 reply" below the tile, `messages/020`), every
+    /// other system row's under its 36 pt band.
     package static func compactBodyBottom(of item: TimelineItem) -> CGFloat {
         if case .redacted = item.content {
-            return runTop + headerHeight
+            return avatarTop + avatarSide
         }
         return compactHeight
     }
@@ -319,7 +320,9 @@ nonisolated package enum TimelineRowKind: Hashable {
     package var reuseIdentifier: NSUserInterfaceItemIdentifier {
         switch self {
         case .message: NSUserInterfaceItemIdentifier("timeline.message")
-        case .echo: NSUserInterfaceItemIdentifier("timeline.echo")
+        // A message on its way and the message sent are one row (DC 12.6): one cell, so the row keeps its view when the
+        // server's event takes the echo's place (owner 2026-11-17: the view made again drew an empty body for a frame).
+        case .echo: NSUserInterfaceItemIdentifier("timeline.message")
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
         case .file: NSUserInterfaceItemIdentifier("timeline.file")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")

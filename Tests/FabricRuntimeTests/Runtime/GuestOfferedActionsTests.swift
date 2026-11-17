@@ -280,7 +280,7 @@ struct OfferedActionFixture: Sendable {
             .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms, .thirdPartyLookup,
             .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses, .signOutEverywhere,
             .deactivate, .crossSigning, .recoveryAndBackup, .pushers, .integrations, .receiptsAndTyping, .linkPreviews, .pushRules,
-            .invitationPermissions:
+            .invitationPermissions, .chooseActivityLines:
             throw OfferedActionError.notOffered(action)
         }
     }

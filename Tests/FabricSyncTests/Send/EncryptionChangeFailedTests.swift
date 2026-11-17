@@ -72,6 +72,8 @@ struct EncryptionChangeFailedTests {
         try await harness.settle()
         try await Self.turnOn(harness, in: other)
         try await harness.settle()
+        let ownBefore = try await Self.failure(harness)
+        let otherBefore = try await harness.read { snapshot throws(StoreFailure) in try FailedEncryptionChange.failure(in: other, in: snapshot) }
 
         // Act
         try await harness.submit(KeepUnencryptedCommand(room: SendHarness.room), lane: .independent)
@@ -81,7 +83,8 @@ struct EncryptionChangeFailedTests {
         let held = try await Self.isHeld(harness)
 
         // Assert
-        #expect(otherFailure != nil, "the other room's failed change is still there")
+        #expect(ownBefore != nil && otherBefore != nil && ownBefore != otherBefore, "each room finds its own change")
+        #expect(otherFailure == otherBefore, "the other room's failed change is still there")
         #expect(failure == nil)
         #expect(!held)
     }

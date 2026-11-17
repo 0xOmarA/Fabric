@@ -95,7 +95,7 @@ extension TimelineViewController {
             statistics.olderRequests += 1
             model.loadOlder()
         }
-        if table.bounds.height - viewport.maxY < distance, newerAsked != asked {
+        if table.rowsHeight - viewport.maxY < distance, newerAsked != asked {
             newerAsked = asked
             model.loadNewer()
         }
@@ -278,7 +278,7 @@ extension TimelineViewController: TimelineRowHandling {
             requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
         case .showMessage:
             // Shown in this timeline only, never stored (`UnverifiedDeviceHold`).
-            guard case .item(.event(let event)) = item.id else {
+            guard let event = item.shownEvent else {
                 return
             }
             model.showFromUnverifiedDevice(event)

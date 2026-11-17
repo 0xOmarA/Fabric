@@ -104,6 +104,11 @@ package struct CryptoIngest: Sendable {
         try tracker.track([device.user], in: &txn)
         switch context.continuity {
         case .incremental:
+            if metadata.deviceListsUnreadable {
+                // The section that named whose devices changed could not be read: any tracked list may be stale, and
+                // nothing else would say so before that user's next change (audit once-and-order-2, G1-3).
+                try tracker.markAllDirty(in: &txn)
+            }
             if case .known(let lists) = metadata.deviceLists {
                 // A user named for one of their membership events within a minute of their last answer is read once the
                 // minute is up (`markChanged`); any other is read at once.

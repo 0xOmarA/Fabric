@@ -11,7 +11,7 @@ import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
@@ -59,12 +59,21 @@ class TokenProxy:
     """An HTTP forwarder in front of the server that the app is signed in through. It records, for every request, when
     it arrived, its method, path, the access token it presented and the answer's status, and every token the server
     issued in a login or refresh answer: the independent view of which token the app and its agent use. `dates` is one
-    of `DATE_MODES`."""
+    of `DATE_MODES`.
 
-    def __init__(self, upstream: kit.Server, port: int, dates: str = "doubled"):
+    `drop_next(method, path)` arms one lost answer: the next such request the server answers with a success is forwarded,
+    the answer read, and the connection closed without a byte written back (the server did the work; the app never hears
+    it). Its record says `dropped`. With `keep_host` the request reaches the server under the forwarder's own address
+    (the `Host` the app sent), so a server that builds addresses from it (an OAuth server's endpoints) builds the
+    forwarder's. Each record keeps the whole request target (`target`, with its query) and, for a request outside the
+    client API (an OAuth server's, such as a device authorisation), the answer's body (`answer`), in memory only."""
+
+    def __init__(self, upstream: kit.Server, port: int, dates: str = "doubled", keep_host: bool = False):
         if dates not in DATE_MODES:
             raise kit.SetupError(f"dates must be one of {', '.join(DATE_MODES)}, not {dates!r}")
         self.dates = dates
+        self.keep_host = keep_host
+        self.drops: List[Tuple[str, str]] = []
         self.upstream = upstream
         self.port = port
         self.url = f"http://127.0.0.1:{port}"
@@ -96,13 +105,15 @@ class TokenProxy:
         arrived = time.monotonic()
         length = int(handler.headers.get("Content-Length") or 0)
         body = handler.rfile.read(length) if length else None
-        headers = {k: v for k, v in handler.headers.items() if k.lower() not in ("host", "connection", "keep-alive")}
+        dropped_headers = ("connection", "keep-alive") if self.keep_host else ("host", "connection", "keep-alive")
+        headers = {k: v for k, v in handler.headers.items() if k.lower() not in dropped_headers}
         auth = handler.headers.get("Authorization", "")
         token = auth[7:] if auth.startswith("Bearer ") else None
         if token is None and "access_token=" in handler.path:
             token = urllib.parse.parse_qs(urllib.parse.urlsplit(handler.path).query).get("access_token", [None])[0]
         connection = http.client.HTTPConnection("127.0.0.1", self.upstream.port, timeout=300)
         try:
+            # A `Host` among the headers replaces the one http.client would write (the upstream's).
             connection.request(handler.command, handler.path, body=body, headers=headers)
             answer = connection.getresponse()
             payload = answer.read()
@@ -114,8 +125,13 @@ class TokenProxy:
         path = urllib.parse.urlsplit(handler.path).path
         record = {"at": arrived, "done": time.monotonic(), "method": handler.command, "path": path, "token": token,
                   "status": status, "body": payload if path.endswith("/sync") else b"", "sent": body or b"",
-                  "errcode": errcode(payload) if status >= 400 else None}
+                  "errcode": errcode(payload) if status >= 400 else None, "target": handler.path,
+                  "answer": payload if not path.startswith("/_matrix/") else b"", "dropped": False}
         with self.lock:
+            armed = next((d for d in self.drops if d == (handler.command, path)), None) if 200 <= status < 300 else None
+            if armed is not None:
+                self.drops.remove(armed)
+                record["dropped"] = True
             self.requests.append(record)
             if status == 200 and handler.command == "POST" and (path.endswith("/login") or path.endswith("/refresh")):
                 try:
@@ -127,6 +143,10 @@ class TokenProxy:
                                     "access": issued.get("access_token"), "refresh": issued.get("refresh_token"),
                                     "expires_ms": issued.get("expires_in_ms"), "presented": presented,
                                     "dates": self.dates})
+        if record["dropped"]:
+            # The server answered; the app never hears it.
+            handler.close_connection = True
+            return
         try:
             if self.dates == "doubled":
                 handler.send_response(status, reason)  # http.server stamps its own Server and Date first
@@ -145,6 +165,11 @@ class TokenProxy:
         except (BrokenPipeError, ConnectionResetError):
             # The client gave up on the request (a long-poll it cancelled); the record above still holds.
             handler.close_connection = True
+
+    def drop_next(self, method: str, path: str) -> None:
+        """Arms one lost answer: the next `method` request to `path` (no query) that the server answers with a success."""
+        with self.lock:
+            self.drops.append((method, path))
 
     def grants(self, kind: Optional[str] = None, after: float = 0.0) -> List[Dict[str, Any]]:
         with self.lock:
@@ -754,7 +779,9 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
         window = photo_window(tree)
         if window is None:
             return None
-        return next((n for n in tree if n["role"] == "AXButton" and n.get("title") == "Save" and n["path"].startswith(window)), None)
+        # The sheet's Save is named by its description (AXDescription), as every button of that window is
+        # (`kit.named` takes a title or a description).
+        return kit.find_named(tree, "AXButton", "Save", within=window)
 
     try:
         save = t.wait("the Photo sheet with its Save after Choose Photo", photo_save, 20)
