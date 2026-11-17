@@ -20,9 +20,10 @@ internal import Synchronization
 /// unencrypted conversations in scope whose older history is not on this Mac, never for an encrypted one or a guest;
 /// every case is stated in `coverage.server`.
 ///
-/// Not in `Tools/` yet: the catalog lists every tool there, and this one has no engine to answer from until the
-/// search engine's reader, the coverage facts and the directory resolver land (they stand behind
-/// `MessageSearchSource`). Moving this file into `Tools/` with its scenario file registers it.
+/// Held, not in `Tools/` yet: the catalog lists every tool there, and this one has no engine to answer from until the
+/// search seam's engine, the coverage facts and the directory resolver are composed behind `MessageSearchSource`.
+/// Row F7 checks a held file as a tool file and keeps it out of the catalog index; moving this file into `Tools/` with
+/// its scenario file registers it.
 enum SearchMessages: PagedTool {
     /// The search.
     struct Input: ToolInput {
