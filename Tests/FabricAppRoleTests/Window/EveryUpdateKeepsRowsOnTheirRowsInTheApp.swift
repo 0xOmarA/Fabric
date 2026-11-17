@@ -16,7 +16,8 @@ import Testing
 /// list, and every row view on its row.
 ///
 /// A page of older messages lands far above the screen, its newest from another person than the first message below
-/// it, so nothing below the page is noted again.
+/// it, so nothing below the page is noted again; and above a conversation shorter than its pane, which rests on its
+/// bottom and keeps its rows where they were as the page fills the space above them.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
@@ -48,8 +49,8 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
             before = EveryUpdateKeepsRowsOnTheirRowsInTheApp.places(timeline).filter { !ids.contains($0.key) }
         }
 
-        /// Looks at the list now: every row on screen before still there and where it was, the message once, rows in
-        /// the list and every row view on its row.
+        /// Looks at the list now: every row on screen before that is still in the list on screen where it was, the
+        /// message once, rows in the list and every row view on its row.
         func look() {
             window?.contentView?.layoutSubtreeIfNeeded()
             let after = EveryUpdateKeepsRowsOnTheirRowsInTheApp.places(timeline)
@@ -64,9 +65,12 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
                 faults.append("the list had no row")
             }
             faults += EveryUpdateKeepsRowsOnTheirRowsInTheApp.misplaced(timeline)
+            let shown = Set(timeline.displayed.map(\.id))
             faults += before.compactMap { row, place -> String? in
                 guard let now = after[row] else {
-                    return "\(row) left the screen"
+                    // A row the change took out of the list (a day line the page's messages of that day now precede)
+                    // is the change itself; one still in the list has left the screen.
+                    return shown.contains(row) ? "\(row) left the screen" : nil
                 }
                 return abs(now.offset - place.offset) > 0.5 || abs(now.height - place.height) > 0.5 ? "\(row) from \(place.offset) to \(now.offset)" : nil
             }
@@ -142,7 +146,7 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     /// A page of older messages lands above what shows: in every frame until it shows, the rows on screen stay where
     /// they were. Above a short conversation the list asks for it itself (the wire holds the request until the test
     /// answers it); far above, where the list asks for nothing, the page is asked for as a scroll up would.
-    @Test(arguments: [PagePlace.above])
+    @Test(arguments: PagePlace.allCases)
     func anOlderPageKeepsRowsOnTheirRows(_ place: PagePlace) async throws {
         // Arrange
         let start: Int64 = 1_700_000_000_000
