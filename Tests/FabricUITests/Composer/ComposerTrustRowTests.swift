@@ -26,8 +26,9 @@ struct ComposerTrustRowTests {
         text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
     }
 
-    /// A conversation where Bob has one device he has not verified shows the row above the box, saying so and what to do,
-    /// with no button; VoiceOver reads the sentence as static text, and the shield is no element and no red.
+    /// A conversation where Bob has one device he has not verified shows one line above the box naming him, its tooltip and
+    /// VoiceOver help saying what it means, a close control and no other button; VoiceOver reads the line as static text,
+    /// and the shield is no element and no red.
     @Test func aDeviceItsOwnerHasNotVerifiedIsSaidAboveTheBoxWithWhatToDo() {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -50,10 +51,16 @@ struct ComposerTrustRowTests {
         }
         #expect(!row.isHidden)
         #expect(row.frame.height == surface.fillRows[0].height)
-        #expect(Self.plain(row.sentence.stringValue) == "Bob has a device they haven't verified, so it can't read what you send here. Ask them to verify it.")
+        #expect(Self.plain(row.sentence.stringValue) == "Bob has a device they haven't verified")
         #expect(row.sentence.accessibilityLabel() == row.sentence.stringValue)
         #expect(row.sentence.accessibilityRole() == .staticText)
+        #expect(row.sentence.toolTip == "Those devices can't read what you send here. Only their owners can verify them.")
+        #expect(row.sentence.accessibilityHelp() == row.sentence.toolTip)
+        #expect(row.sentence.maximumNumberOfLines == 1)
+        #expect(row.frame.height == 36)
         #expect(row.review.isHidden)
+        #expect(!row.close.isHidden)
+        #expect(row.close.frame.minX >= row.sentence.frame.maxX)
         #expect(row.sentence.frame.maxX <= row.bounds.maxX)
     }
 
@@ -105,8 +112,9 @@ struct ComposerTrustRowTests {
         #expect(surface.trustRow.isHidden)
     }
 
-    /// The words name one person by name, two by both names and more by their count, for both statements, and count a
-    /// person's devices; a quiet conversation has no words.
+    /// A changed identity names one person by name, two by both names and more by their count; the one line about devices
+    /// their owners have not verified leads with the names, three by name and from four the first two and how many more,
+    /// and counts a person's devices; a quiet conversation has no words.
     @Test func theWordsNameOneOrTwoPeopleAndCountMore() {
         // Arrange
         let people = [(Self.alice, "alice"), (Self.bob, "bob"), (Self.carol, "carol")]
@@ -120,6 +128,8 @@ struct ComposerTrustRowTests {
             ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [UnsignedDevicesOwner(user: Self.bob, name: UserText("bob"), devices: 3)])),
             ComposerTrustCopy(ConversationTrust(changed: [], unsigned: Array(unsigned.prefix(2)))),
             ComposerTrustCopy(ConversationTrust(changed: [], unsigned: unsigned)),
+            ComposerTrustCopy(
+                ConversationTrust(changed: [], unsigned: unsigned + [UnsignedDevicesOwner(user: try! UserId("@dan:example.org"), name: UserText("dan"), devices: 1)])),
         ].map { $0.map { Self.plain($0.sentence) } }
 
         // Assert
@@ -127,11 +137,82 @@ struct ComposerTrustRowTests {
             words == [
                 "alice and bob changed identity. Messages you send here wait until you verify them again or choose Send Anyway.",
                 "3 people here changed identity. Messages you send here wait until you verify them again or choose Send Anyway.",
-                "bob has 3 devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.",
-                "alice and bob have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.",
-                "3 people here have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.",
+                "bob has 3 devices they haven't verified",
+                "alice and bob have devices they haven't verified",
+                "alice, bob and carol have devices they haven't verified",
+                "alice, bob and 2 others have devices they haven't verified",
             ])
         #expect(ComposerTrustCopy(.quiet) == nil)
+    }
+
+    /// The close control hides the line at once and hands the host every device the line covered; a changed identity
+    /// and devices Fabric could not get have no close control.
+    @Test func closingTheLineHidesItAndHandsOnTheDevicesItCovered() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
+        var closed: [Set<String>] = []
+        surface.closeTrustLine = { closed.append($0) }
+        let owners = [
+            UnsignedDevicesOwner(user: Self.alice, name: UserText("alice"), devices: 1, deviceIDs: [try DeviceId("PHONE")]),
+            UnsignedDevicesOwner(user: Self.bob, name: UserText("bob"), devices: 2, deviceIDs: [try DeviceId("LAPTOP"), try DeviceId("TABLET")]),
+        ]
+        surface.showTrust(ConversationTrust(changed: [], unsigned: owners))
+        ComposerSurfaceTests.lay(surface)
+
+        // Act
+        _ = surface.trustRow.close.sendAction(surface.trustRow.close.action, to: surface.trustRow.close.target)
+        ComposerSurfaceTests.lay(surface)
+        let changed = ComposerTrustCopy(ConversationTrust(changed: [HeldPerson(user: Self.alice, name: UserText("alice"), verified: true)], unsigned: owners))
+        let unread = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], unreadDevices: [UnreadDevicesOwner(user: Self.bob, name: UserText("bob"))]))
+
+        // Assert
+        #expect(closed == [["@alice:example.org|PHONE", "@bob:example.org|LAPTOP", "@bob:example.org|TABLET"]])
+        #expect(surface.trustRow.isHidden)
+        #expect(surface.fillRows.isEmpty)
+        #expect(changed?.closable == false)
+        #expect(unread?.closable == false)
+    }
+
+    /// The box does not move when the line closes or comes back: on every layout pass the tool row and the placeholder
+    /// keep their distance from the surface's bottom edge, and the surface grows and shrinks by the line's band alone:
+    /// 35 pt, its 36 pt less the 1 pt rule it shares with the box's top edge.
+    @Test func theBoxStaysPutWhenTheLineClosesOrComesBack() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
+        let window = ComposerSurfaceBehaviourTests.window()
+        window.contentView?.addSubview(surface)
+        let owner = UnsignedDevicesOwner(user: Self.bob, name: UserText("bob"), devices: 1, deviceIDs: [try DeviceId("PHONE")])
+        var passes: [(height: CGFloat, tools: CGFloat, text: CGFloat)] = []
+        let record = {
+            let tools = surface.convert(surface.plusButton.bounds, from: surface.plusButton)
+            let text = surface.convert(surface.placeholderField.bounds, from: surface.placeholderField)
+            let fromBottom: (NSRect) -> CGFloat = { surface.isFlipped ? surface.bounds.height - $0.maxY : $0.minY }
+            passes.append((surface.frame.height, fromBottom(tools), fromBottom(text)))
+        }
+        surface.heightChanged = {
+            ComposerSurfaceTests.lay(surface)
+            record()
+        }
+        ComposerSurfaceTests.lay(surface)
+        record()
+
+        // Act
+        surface.showTrust(ConversationTrust(changed: [], unsigned: [owner]))
+        ComposerSurfaceTests.lay(surface)
+        record()
+        _ = surface.trustRow.close.sendAction(surface.trustRow.close.action, to: surface.trustRow.close.target)
+        ComposerSurfaceTests.lay(surface)
+        record()
+        surface.showTrust(ConversationTrust(changed: [], unsigned: [owner]))
+        ComposerSurfaceTests.lay(surface)
+        record()
+
+        // Assert
+        let quiet = try #require(passes.first)
+        #expect(passes.allSatisfy { $0.tools == quiet.tools && $0.text == quiet.text }, "\(passes)")
+        #expect(Set(passes.map(\.height)) == [quiet.height, quiet.height + 35], "\(passes)")
     }
 
     /// Devices Fabric could not get come after a changed identity and before devices nobody verified: the row says what

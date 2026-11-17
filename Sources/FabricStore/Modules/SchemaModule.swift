@@ -111,8 +111,8 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// The version after a module's twelfth migration step (`sync` reached it first: the outgoing kinds of a poll's
     /// response and end, DC 12.1).
     package static let thirteenth = SchemaVersion(validated: 13)
-    /// The version after a module's thirteenth migration step (`e2ee` reached it first: the devices a server lists
-    /// wrongly, kept so the person's devices that cannot read what is sent are counted, EI 1.14).
+    /// The version after a module's thirteenth migration step (`sync` reached it first: invitations stored before their
+    /// title and picture followed the inviter rules are summarised again, hostile-input A6).
     package static let fourteenth = SchemaVersion(validated: 14)
 
     /// The version after this one.

@@ -386,7 +386,7 @@ AgentMain.run (Sources/FabricAgentRole/AgentRole.swift, the agent's only task ro
 | 2 | `FabricMCP` | library | implicit only (FabricCore, FabricJSON) | Foundation, CryptoKit | The protocol, with no Fabric domain knowledge: JSON-RPC 2.0 framing and codec, `MCPMethod`, both eras (`Eras/Modern/`, `Eras/Legacy/`), `MCPSession`, listen streams and legacy subscriptions, MRTR and `elicitation/create`, progress and cancellation plumbing, caching fields, `SchemaValue`/`ObjectShape`/`JSONSchema` derivation, `SealedToken` (AES-GCM over a key the caller supplies), `MCPHandler`, `MCPListener`/`MCPConnection`. |
 | 2 | `FabricMCPRelay` | library | implicit only | Foundation | The relay pump shared by the bridge and the test host: stdin and stdout lines in 256 KiB chunks, the inbound line bound, the agent-directed retain journal, reconnect and replay, pre-computed drop answers, `BridgeFrame`/`AgentFrame`/`CloseReason`, `RelayUpstream` protocol. |
 | 3 | `FabricMCPBridge` | executable `fabric-mcp`, bundled at `Contents/Helpers/` | FabricMCPRelay | Foundation, XPC, Dispatch | `main.swift` and `XPCRelayUpstream`: about 200 lines (3.2). |
-| 8 | `FabricAgentAccess` | library | FabricMCP and every library of the agent's G3 closure at level 7 or below: FabricRuntime, FabricNotify, FabricSync, FabricSearch, FabricE2EE, FabricAccount, FabricNet, FabricVoIP, FabricWork, FabricPush, FabricStore, FabricAPI, FabricProtocol, FabricRichText, FabricCrypto, FabricStrings | Foundation, os | `AgentAccess.compose`, `AccessServer` (implements `MCPHandler`), the tool framework (catalog, dispatcher, contexts, scopes, gates, rates, tokens, operations, interaction, events, resources, error map, activity recorder), the initial tools, event kinds and resources. Inside G3's closure: no Presentation, UI, TextLayout, Media, CallMedia, WebRTC or AppRole. |
+| 8 | `FabricAgentAccess` | library | FabricMCP and every library of the agent's G3 closure at level 7 or below: FabricRuntime, FabricNotify, FabricSync, FabricSearch, FabricE2EE, FabricAccount, FabricNet, FabricVoIP, FabricWork, FabricPush, FabricStore, FabricAPI, FabricProtocol, FabricRichText, FabricCrypto | Foundation, os | `AgentAccess.compose`, `AccessServer` (implements `MCPHandler`), the tool framework (catalog, dispatcher, contexts, scopes, gates, rates, tokens, operations, interaction, events, resources, error map, activity recorder), the initial tools, event kinds and resources. Inside G3's closure: no Presentation, UI, TextLayout, Media, CallMedia, WebRTC or AppRole. |
 | 9 | `FabricAgentAccessFixtures` | test support | FabricAgentAccess, FabricTestDoubles | Foundation | The fixture tools, resources, event kinds, command kinds with their registrations and the fixture read model of section 7. Linked only by `FabricHost` and test targets (G4). |
 
 Changes to existing rows (CR-W12-48): `FabricPlatform` gains `FabricMCP` and the frameworks XPC and
@@ -5016,9 +5016,12 @@ The whole definition is in 5.11.
   with no structured filter is `invalid_argument` (`/query`, "query or a filter is required").
 - Output: `{results: [{message: Message (15.4's, text cut to an excerpt), conversation: {id, name}, thread_root?, link,
   matched_words: [UntrustedText] (at most 10), context?: {before: [Message], after: [Message]}}], next_cursor?, total:
-  {count, exact} (exact false when counting stopped at 1,000), sort, understood: {terms, phrases, excluded, filters:
-  [{modifier, value, resolved_to?: {id, name}}], unresolved: [{modifier, value, candidates: [{id, name}]}], corrected?:
-  {from, to}}, coverage: {complete, conversations_searched, incomplete: [{conversation: {id, name}, searched_back_to?,
+  {count, exact} (exact false when counting stopped at 1,000), sort, understood: {terms (a word's beginning with its star),
+  phrases, excluded, either? (the clauses of each OR group), filters: [{modifier, value, excluded?: true, resolved_to:
+  [{id, name}] (always a list: an in: naming a space or a person resolves to several), range?: {after?, before?} (a date
+  filter's instants, UTC, RFC 3339)}], unresolved: [{modifier, value, reason: not_found|ambiguous|unreadable,
+  candidates: [{id, name}]}], notes? ([{code, clause}], stable codes), corrected?: {from, to} (filled by the
+  typing-mistakes part)} (search spec Q27; fields with no content are left out), coverage: {complete, conversations_searched, incomplete: [{conversation: {id, name}, searched_back_to?,
   history: complete|partial|not_downloaded, unreadable_messages, waiting_for_keys}] (at most 20, the least covered
   first), incomplete_count, excluded_encrypted_conversations, server:
   searched|not_needed|not_asked|offline|failed|unsupported|not_available_to_guest, ranked_among_newest?}}`. A result's
@@ -5026,7 +5029,8 @@ The whole definition is in 5.11.
   with "…" at each cut and `text_truncated: true`; a context message's text at most 300. `link` is the matrix.to
   permalink with `via` servers that Copy Link writes (DESIGN.md 1.5), which Fabric opens in place. Every text, name,
   matched word and echoed query part is `UntrustedText` (4.9).
-- Engine: the search spec's query (DC 14.5.0) through `AccountSearches` (DC 14.6) on a reader, with the parser of
+- Engine: the search spec's query (DC 14.5.0) through the account's `AccountMessageSearch` (DC 14.6, the seam the window
+  asks too) on a reader, with the parser of
   `Sources/FabricSearch/Language` the window uses; `MessageAssembly` (6.5) for each `Message`; `TimelineWindows` for
   `context`; the account runtime's server search (DC 14.9) under `server: auto`, its page merged and ranked with the
   local hits; coverage from `search_coverage` (DC 14.4).

@@ -262,7 +262,7 @@ struct ComposerRenders {
             outputs += try await Self.renderStates("thread-edit", in: scene, window: window, into: folder)
             await scene.operate("scene.cancelThreadEdit") { window.threadCard.inlineEditor?.cancel() }
             let answered = try #require(window.threadCard.timeline.displayed.compactMap { item -> EventId? in
-                guard case .message(let message) = item.content, message.header.authorship != .own, case .item(.event(let event)) = item.id, event != root else {
+                guard case .message(let message) = item.content, message.header.authorship != .own, let event = item.shownEvent, event != root else {
                     return nil
                 }
                 return event
@@ -383,7 +383,7 @@ struct ComposerRenders {
 
     /// The message an item lets the account edit: its own text message.
     static func editable(_ item: TimelineItem) -> EditableMessage? {
-        guard case .message(let message) = item.content, message.header.authorship == .own, case .item(.event(let event)) = item.id else {
+        guard case .message(let message) = item.content, message.header.authorship == .own, let event = item.shownEvent else {
             return nil
         }
         return EditableMessage(event: event, document: message.document, mentions: message.mentions)

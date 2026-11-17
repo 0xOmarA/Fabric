@@ -2750,11 +2750,24 @@ waits for a key, the notice that the event's own sender sent about its session
 (the creating device's Olm channel first, then the newest in clear) and shows
 `withheld(code)`; `ratchetedPastIndex` and the reasons of a message at fault keep
 their own, and the asking overlay (`askingOtherDevices`) never hides the
-notice's reason, since the request goes on behind it. Expected reasons
-(`sentBeforeThisDevice`, `sentBeforeJoin`, `withheld(.historyNotShared)`)
-render as a compact neutral row; the others render as errors with a "why"
-panel that shows the stored reason and the hash-masked session ID
-(element-meta#2449). Only definitive outcomes are recorded: a storage error
+notice's reason, since the request goes on behind it. A row shows DESIGN
+3.8.3's two forms (the owner's report of 2026-11-17, who read "Asking your
+other devices for this message's key…" on every screenful of history as
+something wrong): only while something under way can still bring the key
+(the session's first request and its answer window, read as
+`askingOtherDevices` for the first request only; a backup restore or fetch
+outstanding, `awaitingBackup`; a channel repair, `olmChannelBroken`) the
+waiting row, "Waiting for this message…", and nothing else. Once those ran out
+(waiting ends, the lead's decision of 2026-11-17) "Unable to decrypt · " and a
+short reason, with Why?, a popover holding the full sentence and the one fix
+the account has (Restore from Recovery Key… while key storage exists and this
+Mac does not hold all its keys, Verify This Mac… while it is unverified); the
+timer's later asks (1, 6 and 24 hours) go on silently, and a key that comes
+at any time still decrypts the message. A withheld notice ends the waiting at
+once with its reason. A message
+from before this device says only "Sent before this Mac"; one line per
+conversation, under the newest such message, says what may bring those keys
+with that fix (`HistoryKeysLine`). Only definitive outcomes are recorded: a storage error
 during decryption rolls back the room savepoint (backbone 2.7) and is never
 written as a reason (element-web#14174).
 
@@ -2824,8 +2837,10 @@ Merge rules, applied by the single upsert used by every path:
   a sent request, or a pending one whose `e2ee.requestKey` intent is still
   live, stands; any other row reopens with a new request ID)
   when no trusted backup exists or the backup fetch answered "not found". The
-  `e2ee.requestKey` intent waits 10 s for the key to arrive by observation,
-  then sends `m.room_key_request` only to the own devices this Mac trusts
+  `e2ee.requestKey` intent waits 10 s for the key to arrive by observation
+  (none for a session with a message of a conversation on screen, recorded
+  with the focused priority: it is asked at once, the owner's report of
+  2026-11-17), then sends `m.room_key_request` only to the own devices this Mac trusts
   (`OwnTrustedDevices`, 1.23; spec note, lines 1345 to 1350). The arrival
   of the key from any source cancels with `request_cancellation`. Requests
   are never sent to other users (matrix-js-sdk#2982).

@@ -250,10 +250,8 @@ package final class MessageMenuReceipts {
                 return true
             }
             return image
-        case .defaultAvatar(let user):
-            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: side)
-        case .roomMonogram(let room, let name):
-            return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: room, locale: .current), hue: MonogramPalette.hue(for: room), side: side)
+        case .defaultAvatar, .roomMonogram, .personNotKnown:
+            return face.image(side: side)
         }
     }
 
@@ -337,7 +335,7 @@ package final class MessageMenuReceipts {
                 return MenuDelivery(title: L10n.timelineSending(), detail: nil, symbol: .clock)
             }
         }
-        guard isMessage(item.content), case .item(.event) = item.id, let header = TimelineRowHeader.header(of: item.content), header.authorship == .own
+        guard isMessage(item.content), item.shownEvent != nil, let header = TimelineRowHeader.header(of: item.content), header.authorship == .own
         else {
             return nil
         }
@@ -356,7 +354,7 @@ package final class MessageMenuReceipts {
     /// The stored event whose readers the Seen by row lists: any message the store holds, the account's own or anyone
     /// else's; nil for a message on its way, which nobody can have read, and for rows that are not messages.
     package static func seenEvent(of item: TimelineItem) -> EventId? {
-        guard isMessage(item.content), case .item(.event(let event)) = item.id else {
+        guard isMessage(item.content), let event = item.shownEvent else {
             return nil
         }
         return event

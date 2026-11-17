@@ -1,4 +1,5 @@
 import FabricCore
+import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -92,6 +93,57 @@ struct TimelineWindowTests {
         #expect(Self.window(latest).map(Self.events) == [39])
         #expect(Self.window(latest)?.items.last.map { if case .gap = $0.content { true } else { false } } == true)
         #expect(Self.window(latest).map { if case .gapAtEnd = $0.liveEdge { true } else { false } } == true)
+    }
+
+    /// DC 7.3 places a `visibilityLimit` boundary wherever the server says no earlier events are available: the first
+    /// sync (events 10 to 19, no `prev_batch`) puts one before event 10, and a later sync that does not continue the
+    /// stored live end (events 25 to 29, again no `prev_batch`, from a new epoch) puts a second one after event 19, in the
+    /// same main sequence. The window reads both, each in its place, as two rows of different identities, so the list
+    /// never drops one as a repeated row.
+    ///
+    /// Breakage (2026-11-17): both rows read as `boundary(main, visibilityLimit)`, and the transcript's guard against
+    /// repeated rows dropped the second line (`PinsTabCompositionTests` failed on it under that guard).
+    @Test func twoHistoryHiddenLinesOfOneSequenceAreTwoRows() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "twolimits", head: 20)
+        let first = try Self.breakWithoutPrevBatch(server, from: 10, epoch: 1)
+        server.head = 30
+        let second = try Self.breakWithoutPrevBatch(server, from: 25, epoch: 2)
+        let scripted = server
+        _ = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(first, &txn)
+            return try TimelineFixture.applySync(second, &txn)
+        }
+        let windows = TimelineWindows(reader: RepositoryReader(readers: try fixture.schema.readers(), area: .timeline, migrations: .empty))
+
+        // Act
+        let latest = try await Self.latest(windows, scripted.room, try WindowRows(TimelineWindow.maximumRows))
+
+        // Assert
+        let shape = latest.items.map { row -> String in
+            switch row.content {
+            case .boundary(let boundary): "\(boundary)"
+            case .gap: "gap"
+            case .event: Self.position(row).map(String.init) ?? "?"
+            }
+        }
+        let before: [String] = (10...19).map { String($0) }
+        let after: [String] = (25...29).map { String($0) }
+        let expected: [String] = ["visibilityLimit"] + before + ["visibilityLimit"] + after
+        #expect(shape == expected)
+        #expect(Set(latest.items.map(\.id)).count == latest.items.count)
+    }
+
+    /// The `/sync` answer of a room the client does not continue (`since` absent, as after its token was lost) that
+    /// holds events `from` up to the head, not limited and without `prev_batch`: the spec's "no earlier events are
+    /// available".
+    private static func breakWithoutPrevBatch(_ server: ServerRoom, from: Int, epoch: Int64) throws -> SyncResponse {
+        let edges = SyncTimelineEdges(limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(50), since: nil, epoch: epoch)
+        let batch = try ServerOrderedBatch(
+            room: server.room, events: try (from..<server.head).map { try server.event($0) }, arrival: .liveSync, edges: .sync(edges))
+        return SyncResponse(batch: batch, edges: edges, indexes: Array(from..<server.head), nextBatch: server.head)
     }
 
     /// DC 9.9 "Ignored users": an ignored sender's stored events leave every window at read time and come back when

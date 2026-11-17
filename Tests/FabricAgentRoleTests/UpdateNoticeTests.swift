@@ -2,7 +2,7 @@ import FabricAgentRole
 import FabricCore
 import FabricNotify
 import FabricRuntime
-import FabricStrings
+import FabricStringsBase
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
