@@ -146,6 +146,9 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     /// `OR` and how clauses combine (Q1, Q5, Q8): `a OR b`, `OR` binding tighter than spaces, a lowercase `or` as a
     /// word, repeated `from:` and `in:` values (either), repeated `has:` (both), clause order, a repeated clause.
     case orQuery
+    /// A date modifier on a local day the viewer's time zone and UTC disagree about: summer time's two changes and
+    /// local midnight (Q12).
+    case timeZoneDates
     /// German.
     case german
     /// French.
@@ -194,7 +197,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     package var isFiltered: Bool {
         switch self {
         case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread,
-            .exclusion, .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .orQuery:
+            .exclusion, .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .orQuery, .timeZoneDates:
             true
         default:
             false
@@ -232,7 +235,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
         case .inflection: .wordForms
         case .misspelling, .typoWithinBounds, .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely: .typingMistakes
         case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread, .exclusion,
-            .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe:
+            .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .timeZoneDates:
             .filters
         case .orQuery: .boolean
         case .wordBeginning, .prefixStar: .wordBeginnings
@@ -331,7 +334,7 @@ package struct QueryFilter: Sendable, Hashable {
 
     /// Whether `message` is inside every modifier.
     package func admits(_ message: Message, in corpus: Corpus, threads: ThreadIndex) -> Bool {
-        let day = CivilDay(containing: message.time)
+        let day = corpus.clock.day(containing: message.time)
         if let from, message.sender != from { return false }
         if let conversation, message.conversation != conversation { return false }
         if let with, !threads.isWith(with, message, in: corpus) { return false }

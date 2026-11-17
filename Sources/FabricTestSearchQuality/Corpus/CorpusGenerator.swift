@@ -8,7 +8,10 @@ package enum CorpusGenerator {
     /// The default seed.
     package static let defaultSeed: UInt64 = 20_261_116
 
-    /// The last day of every corpus: 2026-11-16 (UTC). "Now" is its end.
+    /// The viewer's time zone, with summer time, so a reading in UTC is wrong near midnight (Q12).
+    package static let clock = ViewerClock(timeZone: "Europe/Berlin")
+
+    /// The last local day of every corpus: 2026-11-16. "Now" is its end.
     package static let lastDay = CivilDay(year: 2026, month: 11, day: 16)
     /// How many days the corpus spans.
     package static let spanDays = 730
@@ -24,17 +27,19 @@ package enum CorpusGenerator {
         var cast = Cast.make(seed: seed)
         let drafts = QueryBook.drafts()
         let planted = try Planting.place(drafts, cast: &cast)
-        let now = lastDay.adding(1).start
+        let now = clock.start(of: lastDay.adding(1))
         let skeleton = Corpus(
             seed: seed, people: cast.people, conversations: cast.finishedConversations(),
             messages: withReplyCounts(planted.messages.sorted(by: Self.chronological)), queries: [],
-            now: now)
+            now: now, clock: clock)
         let queries = Planting.grade(drafts, planted: planted, in: skeleton)
         let anchors = Set(queries.filter { $0.queryClass.isGraded }.flatMap(\.anchorWords).flatMap { ReferenceText.lemmas(of: $0) })
         var filler = FillerWriter(seed: seed, cast: cast, anchors: anchors, now: now)
         let fillerMessages = filler.write(count: max(0, messageCount - planted.messages.count))
         let messages = Self.withReplyCounts((planted.messages + fillerMessages).sorted(by: Self.chronological))
-        return Corpus(seed: seed, people: cast.people, conversations: cast.finishedConversations(), messages: messages, queries: queries, now: now)
+        return Corpus(
+            seed: seed, people: cast.people, conversations: cast.finishedConversations(), messages: messages, queries: queries, now: now,
+            clock: clock)
     }
 
     /// `messages` with each thread's first message carrying its reply count.
@@ -248,7 +253,7 @@ enum Planting {
                     case .none: nil
                     case .reply(let position): own[position]
                     }
-                let time = CorpusGenerator.lastDay.adding(-planted.age).start + Int64(planted.minute) * 60_000
+                let time = CorpusGenerator.clock.time(of: CorpusGenerator.lastDay.adding(-planted.age), minute: planted.minute)
                 messages.append(
                     Message(id: own[offset], conversation: conversation, sender: sender, time: time, text: planted.text, threadRoot: root,
                         attachments: planted.files.map(Attachment.init), mentions: try planted.mentions.map(cast.person),

@@ -30,6 +30,8 @@ final class WorseEngine: SearchEngineUnderTest {
         case sortsIgnored
         /// A typing mistake is never corrected.
         case neverCorrects
+        /// Dates are read in UTC.
+        case datesInUTC
         /// `OR` is a word: every clause, `OR` among them, must hold.
         case orAsWord
         /// A repeated modifier keeps its first value only.
@@ -150,6 +152,26 @@ final class WorseEngine: SearchEngineUnderTest {
             // An excluded mistake corrected: "-paddel" read as "-paddle" drops the messages holding "paddle".
             let excluded = query.excluded.isEmpty ? right : right.filter { id in !(corpus.message(id)?.text.contains("paddle") ?? false) }
             return excluded + corrected.filter { !excluded.contains($0) }
+        case .datesInUTC:
+            guard let query, query.queryClass.isFiltered else { return right }
+            let utc = Corpus(
+                seed: corpus.seed, people: corpus.people, conversations: corpus.conversations, messages: [], queries: [], now: corpus.now,
+                clock: ViewerClock(timeZone: "UTC"))
+            let threads = ThreadIndex(corpus)
+            let admitted = query.grades.keys.filter { id in
+                guard let message = corpus.message(id) else { return false }
+                var plain = query.filter
+                plain.before = nil
+                plain.after = nil
+                plain.on = nil
+                plain.during = nil
+                let utcDay = utc.clock.day(containing: message.time)
+                let dated = (query.filter.before.map { utcDay < $0 } ?? true) && (query.filter.after.map { utcDay > $0 } ?? true)
+                    && (query.filter.on.map { utcDay == $0 } ?? true) && (query.filter.during.map { $0.contains(utcDay) } ?? true)
+                return dated && plain.admits(message, in: corpus, threads: threads) && query.grades[id] != .removed
+                    && !query.excluded.contains { ReferenceText.foldedWords(of: message.text).contains(ReferenceText.fold($0)) }
+            }
+            return sorted(Set(admitted), order)
         case .orAsWord:
             guard let query, query.queryClass == .orQuery else { return right }
             let words = query.text.split(separator: " ").map { ReferenceText.fold(String($0)) }.filter { !$0.contains(":") && !$0.hasPrefix("\"") }

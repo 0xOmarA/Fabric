@@ -65,7 +65,7 @@ struct FillerWriter {
 
     /// `count` filler messages, oldest first.
     mutating func write(count: Int) -> [Message] {
-        let start = CorpusGenerator.lastDay.adding(1 - CorpusGenerator.spanDays).start
+        let start = CorpusGenerator.clock.start(of: CorpusGenerator.lastDay.adding(1 - CorpusGenerator.spanDays))
         let span = UInt64(now - start)
         var times = (0..<count).map { _ in start + Int64(random.next() % span) }
         times.sort()

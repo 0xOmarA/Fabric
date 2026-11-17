@@ -52,6 +52,9 @@ package enum HardRule: String, Sendable, CaseIterable, CustomStringConvertible {
     case repeatedModifiersCombine
     /// Q8: a clause given twice counts once; the order of clauses does not matter.
     case repeatedClausesCountOnce
+    /// Q12: a date modifier reads local days of the viewer's time zone: a question on a day summer time shortens or
+    /// lengthens, or at local midnight, lists exactly its set.
+    case datesAreReadInTheViewersTimeZone
     /// T1: such a term still matches as typed: every message that holds it as typed is listed (an excluded term that
     /// is not corrected excludes nothing).
     case termsBeyondBoundsMatchAsTyped
@@ -197,6 +200,11 @@ extension YardstickRun {
             let listed = Set(hits.map(\.message))
             return query.relevant.subtracting(listed).sorted().map { "\($0) is in the set and is not listed" }
                 + listed.subtracting(query.relevant).sorted().map { "\($0) is listed but outside the set" }
+        case .datesAreReadInTheViewersTimeZone:
+            guard query.queryClass == .timeZoneDates else { return [] }
+            let listed = Set(hits.map(\.message))
+            return query.relevant.subtracting(listed).sorted().map { "\($0) is on the local day and is not listed" }
+                + listed.subtracting(query.relevant).sorted().map { "\($0) is listed but on another local day" }
         case .termsBeyondBoundsMatchAsTyped:
             guard query.queryClass == .typoBeyondBounds || query.queryClass == .typoInventedCorrection else { return [] }
             return query.relevant.subtracting(hits.map(\.message)).sorted().map { "\($0) holds the words as typed and is not listed" }

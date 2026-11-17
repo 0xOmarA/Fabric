@@ -123,8 +123,9 @@ struct CorpusTests {
         let corpus = try await SharedCorpus.corpus(.small)
         let threads = ThreadIndex(corpus)
         let day = CivilDay(year: 2025, month: 3, day: 10)
-        let lateOnDay = Message(id: MessageID("x1"), conversation: ConversationID(0), sender: PersonID(1), time: day.start + 86_399_000, text: "")
-        let midnightAfter = Message(id: MessageID("x2"), conversation: ConversationID(0), sender: PersonID(1), time: day.adding(1).start, text: "")
+        let clock = corpus.clock
+        let lateOnDay = Message(id: MessageID("x1"), conversation: ConversationID(0), sender: PersonID(1), time: clock.start(of: day.adding(1)) - 1_000, text: "")
+        let midnightAfter = Message(id: MessageID("x2"), conversation: ConversationID(0), sender: PersonID(1), time: clock.start(of: day.adding(1)), text: "")
         var on = QueryFilter()
         on.on = day
         var before = QueryFilter()
@@ -142,7 +143,9 @@ struct CorpusTests {
         #expect(beforeNext == [true, false])
         #expect(afterDay == [false, true])
         #expect(day.description == "2025-03-10")
-        #expect(CivilDay(containing: day.start - 1).description == "2025-03-09")
+        #expect(clock.day(containing: clock.start(of: day) - 1).description == "2025-03-09")
+        #expect(clock.start(of: day) == day.start - 3_600_000)
+        #expect(clock.start(of: CivilDay(year: 2025, month: 7, day: 1)) == CivilDay(year: 2025, month: 7, day: 1).start - 7_200_000)
     }
 
     /// Mistake: words drawn uniformly, which makes term statistics meaningless. Filler's components follow Zipf's law:
@@ -232,7 +235,7 @@ struct CorpusTests {
         // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
         let threads = ThreadIndex(corpus)
-        let questions = corpus.queries.filter { $0.queryClass == .mentionsFilter || $0.queryClass == .mentionsMe }
+        let questions = corpus.queries.filter { [.mentionsFilter, .mentionsMe, .timeZoneDates].contains($0.queryClass) }
 
         // Act
         let disagreements = questions.filter { query in
@@ -241,7 +244,7 @@ struct CorpusTests {
         }.map(\.id)
 
         // Assert
-        #expect(questions.count == 6)
+        #expect(questions.count == 11)
         #expect(disagreements == [])
     }
 

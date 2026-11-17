@@ -16,9 +16,10 @@ package struct Corpus: Sendable {
     package let messages: [Message]
     /// The questions with their truth.
     package let queries: [GradedQuery]
-    /// The end of the last day of the corpus: "now" for recency (R6, R10) and for `today` in dates. Dates are read in
-    /// UTC, the corpus's time zone (Q12 says this Mac's zone; an engine under test is run with UTC).
+    /// The end of the last local day of the corpus: "now" for recency (R6, R10) and for `today` in dates.
     package let now: Int64
+    /// The viewer's time zone: every date of a query is a local day of it (Q12).
+    package let clock: ViewerClock
     /// The position of each message in `messages`.
     private let positions: [MessageID: Int]
 
@@ -26,8 +27,12 @@ package struct Corpus: Sendable {
     package var viewer: Person { people[0] }
 
     /// A corpus of these parts; `messages` must be sorted oldest first.
-    package init(seed: UInt64, people: [Person], conversations: [Conversation], messages: [Message], queries: [GradedQuery], now: Int64) {
+    package init(
+        seed: UInt64, people: [Person], conversations: [Conversation], messages: [Message], queries: [GradedQuery], now: Int64,
+        clock: ViewerClock
+    ) {
         self.seed = seed
+        self.clock = clock
         self.now = now
         self.people = people
         self.conversations = conversations

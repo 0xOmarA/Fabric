@@ -152,6 +152,9 @@ struct YardstickSensitivityTests {
             #expect(!run.violations(of: .oldestIsOldestFirst).isEmpty)
         case .neverCorrects:
             #expect(!run.violations(of: .correctsWhenNothingIsFound).isEmpty)
+        case .datesInUTC:
+            #expect(!run.violations(of: .datesAreReadInTheViewersTimeZone).isEmpty)
+            #expect(!run.violations(of: .filterNeverLeaks).isEmpty)
         case .orAsWord:
             #expect(!run.violations(of: .orListsEitherSide).isEmpty)
         case .firstValueOnly:
@@ -192,6 +195,7 @@ struct TodaysSearchTests {
         "mentionsFindEveryMention": "\"mentions:\" is searched as text, so a question with it finds nothing",
         "orListsEitherSide": "an uppercase OR is a word that must be in the message: \"albatross OR bluejay\" finds nothing",
         "repeatedModifiersCombine": "modifiers are text, so \"from:@praman from:@tortega\" and \"in:#engineering in:#design\" find nothing",
+        "datesAreReadInTheViewersTimeZone": "dates are text, so a question with on:, before:, after: or during: finds nothing",
         "termsBeyondBoundsMatchAsTyped": "an excluded word is searched as text: \"kayak -paddel\" finds nothing, not both kayak messages",
         "R4": "match quality below a whole word does not count: \"cafe\" before \"café\" for café, \"kiwi_rollout\" before \"kiwi rollout\"; \"deploy*\" finds nothing",
         "R5": "closeness does not count: the words far apart come before the words side by side when newer",
