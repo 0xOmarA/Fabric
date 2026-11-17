@@ -23,6 +23,11 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ConversationTrustCompositionTests {
+    /// `text` without the first-strong and pop isolates (U+2068, U+2069) that set names apart.
+    static func plain(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+
     /// The window's composer surface.
     static func surface(_ open: OpenWindow) -> ComposerSurfaceView {
         open.window.pane.composerSurface
@@ -262,7 +267,7 @@ struct ConversationTrustCompositionTests {
         #expect(listed?.filtered == true)
         #expect(listed?.rows.first == .filterLine)
         #expect(listed?.groups.flatMap(\.members).map(\.id) == [AppScene.alice])
-        #expect(listed?.groups.flatMap(\.members).first?.role == "Not verified: PHONE")
+        #expect(listed?.groups.flatMap(\.members).first?.role.map(Self.plain) == "Not verified: PHONE")
     }
 
     /// A conversation of more than ten people says nothing above the box of a device Alice never signed (someone nearly
@@ -305,7 +310,7 @@ struct ConversationTrustCompositionTests {
         #expect(listed?.filtered == true)
         #expect(listed?.groups.flatMap(\.members).map(\.id) == [AppScene.alice])
         #expect(listed?.groups.flatMap(\.members).first?.unverifiedDevices == ["PHONE"])
-        #expect(listed?.groups.flatMap(\.members).first?.role == "Not verified: PHONE")
+        #expect(listed?.groups.flatMap(\.members).first?.role.map(Self.plain) == "Not verified: PHONE")
     }
 
     /// Alice's server fails the device query: the composer says Fabric could not get her devices and that it keeps

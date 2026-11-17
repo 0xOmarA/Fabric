@@ -74,9 +74,11 @@ package final class DetailsMembersFeed: FrameClient {
         requestFrame()
     }
 
-    /// Who the list leads with: the people `only` keeps, then the privileged members.
+    /// Who the list leads with: the people `only` keeps, then the privileged members not among them; each once, or the
+    /// list would show twice an admin it is filtered to.
     private var leading: [UserId] {
-        (only.map { $0.sorted { $0.rawValue < $1.rawValue } } ?? []) + Self.privileged(facts)
+        let kept = only.map { $0.sorted { $0.rawValue < $1.rawValue } } ?? []
+        return kept + Self.privileged(facts).filter { !(only?.contains($0) ?? false) }
     }
 
     /// The members the joined group leads with wherever the list's pages reach (3.13.5): the creators and the users the
