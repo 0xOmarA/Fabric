@@ -152,6 +152,18 @@ struct ListsStore: Sendable {
         try await merge([message], edges: Self.edges, sent: [message.id: transaction])
     }
 
+    /// Links `event`, already stored, to `transaction` in a commit of its own, as `SendRecording` does when a send's
+    /// answer arrives after its event (a server that left `transaction_id` off the event it synced back).
+    @concurrent
+    func link(_ event: EventId, to transaction: TransactionId) async throws {
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
+            guard case .interned(let reference) = try txn.lookup(event) else {
+                return
+            }
+            try txn.execute(EventTransactionInsert.link, Parameters(transaction.rawValue, reference.nid, nil), effect: .bookkeeping)
+        }
+    }
+
     /// Places `messages` as a limited sync timeline whose `prev_batch` is `prevBatch`, so DC records a gap before them.
     @discardableResult
     @concurrent
