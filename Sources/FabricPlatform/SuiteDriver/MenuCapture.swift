@@ -11,7 +11,9 @@ internal import Foundation
 ///
 /// A menu a control builds in its action and shows with `popUp(positioning:at:in:)` exists only while it tracks, and
 /// an application that is not frontmost cannot leave that tracking (measured: neither `cancelTracking` nor an Escape
-/// or a click posted to the application ends it), so no such menu is taken: the answer says so.
+/// or a click posted to the application ends it). So in a test copy, where this driver listens, such a menu is not
+/// popped up: the presenter keeps it (`BuiltMenus`) and it is read and picked here like a menu the control carries,
+/// the last one built below the element's view.
 @MainActor
 package enum MenuCapture {
     /// The menu AppKit would show for `element`, drawn in one of `windows`, or nil when it carries none.
@@ -25,6 +27,9 @@ package enum MenuCapture {
         }
         let click = rightClick(at: centre(of: element, in: first, window: window), in: window)
         for (candidate, _) in drawn {
+            if let built = BuiltMenus.menu(builtFor: candidate) {
+                return built
+            }
             if let menu = candidate.menu {
                 return menu
             }

@@ -77,7 +77,9 @@ package final class SuiteDriverListener: Sendable {
         guard !Channel.real.map(\.bundleIdentifier).contains(bundle.bundleIdentifier ?? "") else {
             throw .personalIdentity
         }
-        return try SuiteDriverListener(socket: socket, root: root, attention: attention)
+        let listener = try SuiteDriverListener(socket: socket, root: root, attention: attention)
+        BuiltMenus.keeping = true
+        return listener
     }
 
     /// A listener at `socket` inside `root`, already accepting; `start` checks the bundle first.
