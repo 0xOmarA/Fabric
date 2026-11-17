@@ -61,7 +61,7 @@ struct TranscriptRowPlacementTests {
         try await store.sync(Self.messages())
         try await store.receipt(Self.room, from: ListsStore.me, at: "$m35")
         let window = TimelineWindow(store: store)
-        _ = await window.show(Self.room)
+        let model = await window.show(Self.room)
         let timeline = window.timeline
         await window.run { timeline.displayed.contains(where: Self.isNewLine) }
         let deleted = TimelineRowID.item(.event(try EventId("$m9")))
@@ -85,6 +85,7 @@ struct TranscriptRowPlacementTests {
         let newest = timeline.table.rowView(atRow: last, makeIfNecessary: false)?.frame
         let tableEnd = timeline.table.bounds.height
         let putBack = timeline.table.rowViewsPutBack
+        let settling = await window.settle(model)
         window.close()
         await store.release()
 
@@ -95,6 +96,55 @@ struct TranscriptRowPlacementTests {
         #expect(misplaced.isEmpty, "row views off their rows: \(misplaced)")
         #expect(newest?.maxY == tableEnd)
         #expect(putBack > 0, "the update left row views off their rows, which the table put back")
+        #expect(settling.settled && settling.problems.isEmpty, "the list settles without swapping or moving rows: \(settling.problems)")
     }
 }
 
+
+/// What putting every row view on its row costs: after each update the table asks for every row's rectangle, which
+/// must not make it ask for hundreds of heights again when one message arrives.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct TranscriptRowPlacementCostTests {
+    /// The conversation.
+    static let room = try! RoomId("!cost:example.org")
+
+    /// A window grown to the largest the list holds (400 drawn rows, by scrolling to its top until it stops growing),
+    /// at its end: one message arriving makes the table ask for a handful of row heights, not hundreds.
+    @Test func oneArrivingMessageInTheLargestWindowAsksForAFewHeights() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Cost", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync(
+            (0..<460).map { index in
+                ListsMessage("$c\(index)", in: Self.room, from: index.isMultiple(of: 2) ? ListsStore.alice : ListsStore.bob, body: "message \(index)", at: 1_700_000_000_000 + Int64(index) * 60_000)
+            })
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        let timeline = window.timeline
+        for _ in 0..<8 where timeline.displayed.count < 400 {
+            let clip = timeline.scrollView.contentView
+            clip.scroll(to: .zero)
+            timeline.scrollView.reflectScrolledClipView(clip)
+            _ = await window.settle(model)
+        }
+        let largest = timeline.displayed.count
+        let clip = timeline.scrollView.contentView
+        clip.scroll(to: NSPoint(x: 0, y: timeline.table.bounds.height - clip.bounds.height))
+        timeline.scrollView.reflectScrolledClipView(clip)
+        window.layout()
+        let before = timeline.statistics.heightLookups
+
+        // Act
+        try await store.sync([ListsMessage("$arrived", in: Self.room, from: ListsStore.alice, body: "one more", at: 1_700_100_000_000)])
+        await window.run { timeline.displayed.last?.id == .item(.event(try! EventId("$arrived"))) }
+        _ = await window.settle(model)
+        let lookups = timeline.statistics.heightLookups - before
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(largest >= 400, "the window grew to the largest the list holds: \(largest) rows")
+        #expect(lookups <= 8, "heights asked for one arriving message in \(largest) rows: \(lookups)")
+    }
+}

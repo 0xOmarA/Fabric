@@ -2,10 +2,10 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricJSON
-import FabricNotify
+@testable import FabricNotify
 import FabricProtocol
 import FabricStore
-import FabricStrings
+import FabricStringsBase
 import FabricSync
 import FabricTestScratchTesting
 import Testing

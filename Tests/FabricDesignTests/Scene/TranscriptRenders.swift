@@ -78,6 +78,54 @@ struct TranscriptRenders {
         }
     }
 
+    /// The foot of a conversation at its end with the composer's strip about unverified devices above the message box
+    /// (owner's report 2026-11-16, "I keep trying to scroll down and I can't"), in light and dark: the newest message
+    /// shows whole above the strip, 10 pt clear of the box, as at any other time. The corpus's room has no unverified
+    /// device, so its own statement is quiet: the strip is set for each render, after the appearance's frames.
+    @Test func conversationFootWithTheUnverifiedDevicesStrip() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "transcript")
+        let conversation = Self.conversations[0]
+        let trust = try ConversationTrust(
+            changed: [],
+            unsigned: ["Priya", "Noor", "Mateo", "Ines", "Kenji"].enumerated().map {
+                UnsignedDevicesOwner(user: try UserId("@unverified\($0.offset):fabric.test"), name: UserText($0.element), devices: 1)
+            })
+
+        // Act
+        let run = try await DesignScene.run(seeding: CorpusRecipe(parts: conversation.parts, senders: conversation.senders)) { scene, corpus in
+            let manifest = corpus.manifest
+            await scene.show(try #require(manifest.rooms[conversation.room]), at: try conversation.anchor.timeline(in: manifest), in: corpus.session)
+            let main = try #require(scene.composition.window)
+            var outputs: [RenderOutput] = []
+            var clearances: [CGFloat] = []
+            var shown: [Bool] = []
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                main.pane.composerSurface.showTrust(trust)
+                main.window?.contentView?.layoutSubtreeIfNeeded()
+                shown.append(!main.pane.composerSurface.trustRow.isHidden)
+                let key = try RenderKey(surface: "s8", state: "design-review-unverified-strip", appearance: appearance)
+                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                let table = main.timeline.table
+                let newest = table.convert(table.rect(ofRow: table.numberOfRows - 1), to: nil)
+                let strip = main.pane.composerSurface.trustRow
+                clearances.append(newest.minY - strip.convert(strip.bounds, to: nil).maxY)
+            }
+            return (outputs: outputs, clearances: clearances, stripShown: shown)
+        }
+
+        let stripShown = run.value.stripShown
+        let clearances = run.value.clearances
+        let pictures = run.value.outputs.map(\.png.path)
+
+        // Assert
+        #expect(stripShown == Array(repeating: true, count: RenderSet.a.appearances.count))
+        #expect(pictures.count == RenderSet.a.appearances.count)
+        #expect(clearances.allSatisfy { $0 >= 0 }, "the newest row lies above the strip: \(clearances)")
+        #expect(pictures.allSatisfy { FileManager.default.fileExists(atPath: $0) })
+    }
+
     /// How many shown timeline rows of `window` draw the authenticity warning after their time.
     static func shieldedRows(in window: NSWindow) -> Int {
         var count = 0

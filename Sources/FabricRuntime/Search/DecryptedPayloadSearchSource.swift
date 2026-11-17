@@ -1,5 +1,6 @@
 internal import FabricCore
 package import FabricE2EE
+package import FabricSearch
 package import FabricStore
 
 /// The production plaintext source: EI's `DecryptedPayloadReader` (EI 5.1, DC 21.2), which reads stored

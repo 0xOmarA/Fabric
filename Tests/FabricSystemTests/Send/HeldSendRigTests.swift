@@ -14,7 +14,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct HeldSendRigTests {
     /// Offline for an hour, then online: Bob reads nothing; after Send Now he reads the message once, and nothing sends
-    /// it again later.
+    /// it again in the 61 s after, past the room send's longest retry pause (60 s), so a second send would have gone.
     @Test func bobReceivesAHeldMessageOnlyThroughSendNowAndOnce() async throws {
         try await SendRig.with(named: "held-send-now") { rig in
             // Arrange
@@ -27,12 +27,10 @@ struct HeldSendRigTests {
             try await rig.settle()
             try await rig.app.command("path", ["interface": "en0"])
             try await rig.settle()
-            try await rig.rig.time.advance(by: .seconds(120))
-            try await rig.settle()
             let whileHeld = try await Self.bodies(in: room, as: bob, rig: rig)
             try await rig.submit(raw: RetryOutgoingCommand(room: room, item: transaction), room: room)
             try await rig.settle()
-            try await rig.rig.time.advance(by: .seconds(3_600))
+            try await rig.rig.time.advance(by: .seconds(61))
             try await rig.settle()
             let afterSendNow = try await Self.bodies(in: room, as: bob, rig: rig)
 
@@ -77,7 +75,7 @@ struct HeldSendRigTests {
             try await rig.settle()
             try await rig.app.command("path", ["interface": "en0"])
             try await rig.settle()
-            try await rig.rig.time.advance(by: .seconds(3_600))
+            try await rig.rig.time.advance(by: .seconds(61))
             try await rig.settle()
             let received = try await Self.bodies(in: room, as: bob, rig: rig)
 

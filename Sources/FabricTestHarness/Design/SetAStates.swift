@@ -74,7 +74,8 @@ package enum SetAStates {
             "inactive-window",
         ]),
         StateTableKeys(section: "3.12.2", states: [
-            "queued-sending", "waiting", "waiting-while-the-account-is-suspended", "held-it-waited-for-a-connection-for-an-hour-of", "uploading", "sent",
+            "queued-sending", "waiting", "waiting-while-the-account-is-suspended", "held-it-waited-for-a-connection-for-an-hour-of",
+            "waiting-behind-a-held-one-a-message-reaction", "a-held-room-act-an-invitation-a-removal-a-ban-a", "uploading", "sent",
             "a-redaction-of-this-message-on-its-way-undo-send", "blocked-contenttoolarge-filetoolarge", "blocked-trustpolicy",
             "failed-rejected-code", "failed-rejected-m-user-limit-exceeded-v1-18", "failed-rejected-m-resource-limit-exceeded-index",
             "failed-noanswer-the-room-send-retry-profile-gave", "failed-encryptionunsupported", "failed-notjoined-targetgone",

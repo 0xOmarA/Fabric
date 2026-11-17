@@ -76,9 +76,12 @@ enum ShareReconciler {
             let planned = plan.device(row.device, of: row.user)
             switch (row.progress, planned?.verdict) {
             case (.withheld, .some(.share)):
-                // From the first message it was refused, not the next one: a device verified or let in later reads what
-                // was already sent to the room since it was a recipient (EI 1.18).
-                try KeyShareStore.update(row.with(.pending), session: context.session, room: context.room, in: &txn)
+                // From the first message it was refused, not the next one, while the session is at most a week old: a
+                // device verified or let in later reads what was sent to the room since it was a recipient, never more
+                // than the last seven days (EI 1.18).
+                try KeyShareStore.update(
+                    KeyShareRow(user: row.user, device: row.device, progress: .pending, fromIndex: context.lateShareStart(refusedAt: row.fromIndex)),
+                    session: context.session, room: context.room, in: &txn)
             case (.withheldRetrying, .some(.withhold(let code))):
                 try KeyShareStore.update(row.with(.withheld(code, notice: .notQueued)), session: context.session, room: context.room, in: &txn)
             case (.withheldRetrying, .none):
@@ -144,6 +147,27 @@ struct ShareContext: Sendable {
     let session: MegolmSessionId
     /// The index the next message will use: new devices are entitled from it.
     let nextIndex: UInt32
+    /// Whether a device refused as unverified that qualifies now gets the session from the first message it was refused:
+    /// only while the session was created within `ShareContext.reach` on the homeserver's clock, so the messages a
+    /// widened choice opens are never older than that (`reaches(createdAt:now:)`).
+    let reachesBack: Bool
+
+    /// How far back a refused device that qualifies later reads: seven days, the most the choice's words promise.
+    static let reach: Int64 = 604_800_000
+
+    /// Whether a session created at `createdAt` is within `reach` of `now`; an unknown time reaches nothing back.
+    static func reaches(createdAt: ServerInstant, now: Knowledge<ServerInstant>) -> Bool {
+        guard case .known(let now) = now else {
+            return false
+        }
+        return now.milliseconds - createdAt.milliseconds <= reach
+    }
+
+    /// The first index of a late share to a device refused from `refusedAt`: that index while the session reaches back,
+    /// else the next message's.
+    func lateShareStart(refusedAt: UInt32) -> UInt32 {
+        reachesBack ? refusedAt : nextIndex
+    }
 }
 
 /// Whether a session's recipients still allow it.

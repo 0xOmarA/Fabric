@@ -80,6 +80,24 @@ extension MainWindowController {
         }
     }
 
+    /// Try Again or Delete on a room act held for want of a connection (DESIGN 3.12.3), through the account's owner.
+    func heldAct(_ intent: IntentID, in timeline: TimelineKey, _ choice: HeldActChoice) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        tasks.spawn {
+            await actions.answerHeldAct(intent, choice)
+        }
+    }
+
+    /// Tells every timeline showing `timeline` that the Delete of `transaction` was refused.
+    func noteRefusedDelete(_ transaction: TransactionId, in timeline: TimelineKey) {
+        for controller in [messageTimeline, self.timeline, threadCard.timeline] where controller.model?.key == timeline {
+            controller.model?.noteRefusedDelete(transaction)
+        }
+    }
+
     /// Delete Message on an unsent message: it and its echo go (DESIGN 3.12.3).
     func discardOutgoing(_ transaction: TransactionId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
@@ -88,8 +106,13 @@ extension MainWindowController {
         let actions = session.actions
         let ui = session.ui
         tasks.spawn { [weak self] in
-            await PressRecording.record(.deleteUnsent, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
+            let end = await PressRecording.record(.deleteUnsent, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
                 try await actions.discardOutgoing(transaction, in: timeline.room)
+            }
+            // A Delete the queue refuses (the message may already have been sent) says so on its row, which then offers no
+            // Delete (DESIGN 3.12.3).
+            if case .refused? = end {
+                self?.noteRefusedDelete(transaction, in: timeline)
             }
         }
     }
@@ -399,14 +422,19 @@ extension MainWindowController {
         }
     }
 
-    /// Puts a View Source window on screen through the account's scope and keeps it until its account leaves; once the
-    /// account left nothing opens.
+    /// Puts a View Source window on screen through the account's scope and keeps it until it closes or its account
+    /// leaves, whichever comes first: a closed window is let go at once, with the event's text; once the account left
+    /// nothing opens.
     private func presentSource(_ controller: SourceWindowController, in ui: AccountUIScope) {
         let shown = ui.open(controller, as: .sourceWindow) { [weak self, weak controller] in
             self?.sources.removeAll { $0 === controller }
         }
-        guard shown != nil else {
+        guard let shown else {
             return
+        }
+        controller.closed = { [weak self, weak controller, weak shown] in
+            shown?.end()
+            self?.sources.removeAll { $0 === controller }
         }
         sources.append(controller)
         statistics.sourcesShown += 1

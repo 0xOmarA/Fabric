@@ -20,6 +20,19 @@ for the open conversation's messages, `steps.shows_anywhere` / `wait_shows_anywh
 A fourth rule: a rows file starts no matrix-nio peer host of its own (`peer_host.py`); the rows' other client is
 `nio_peers`, one class for all, whose reads of what the device received page back through the room's history when no
 sync carried an event. Thirteen copies did not, and B10 failed on it twice on 2026-11-15.
+
+A fifth rule: a row finds a control by the name an assistive tool reads, its title OR its description
+(`kit.named`, `kit.find_named`), never by one of the two alone. A SwiftUI control with an accessibility label has an
+empty title and carries its name as the description, an AppKit one often the other way round; on 2026-11-17 A7, B20 and
+K11 each waited for a button that was there under the other field. Found: in one `and` condition that compares a
+control role (`CONTROL_ROLES`), an equality or `startswith` on `title` alone or `description` alone. A window, a sheet
+or a menu item looked up by its title is not a control and stays allowed. The files still being repaired by their
+owners are listed in `SINGLE_FIELD_EXCEPTIONS` with the reason; take a file out when its repair lands.
+
+A sixth rule: a rows file never brings a process to the front itself. The one way is `notify.raise_app`, closed by
+default (`notify.forward_refusal`: only a run with --may-come-forward, after ten minutes without input), because a
+copy in front takes the menu bar and the keystrokes of the person at the Mac. Found: the driver's `raise` command in a
+command list or as the command of a driver call (`app.ax("raise", …)`, `kit.drive(["raise", …])`).
 """
 
 from __future__ import annotations
@@ -36,6 +49,16 @@ RUNNERS = {"system", "popen", "run", "Popen", "call", "check_call", "check_outpu
 DEBUG_ONLY = {"FABRIC_CRASH_POINTS": "fault injection"}
 # The matrix-nio peer host only nio_peers starts.
 PEER_HOST = "peer_host.py"
+# The roles of controls, which a row finds by title or description (`kit.named`), never one field alone.
+CONTROL_ROLES = {"AXButton", "AXRadioButton", "AXCheckBox", "AXPopUpButton", "AXMenuButton", "AXLink", "AXTextField",
+                 "AXTextArea", "AXSlider", "AXComboBox", "AXDisclosureTriangle", "AXIncrementor", "AXSegmentedControl"}
+NAME_FIELDS = {"title", "description"}
+# Rows files that still look a control up by one field, each with why it is allowed for now.
+SINGLE_FIELD_EXCEPTIONS = {
+    "rows_a7.py": "its Continue lookups (lines 224, 233) are repaired on branch row-a7-finds-continue (`names`); "
+                  "take this out when that lands",
+    "rows_b21.py": "its Remove lookup (lines 470, 473) is being repaired by the B21 row's owner with kit.named",
+}
 # Names of the shared steps that are gone, with what a row uses instead.
 RENAMED = {"steps": {
     "shows": "steps.transcript_shows(app, room, text) for a message of the open conversation, "
@@ -93,7 +116,67 @@ def violations(source: str, name: str = "<rows file>") -> List[str]:
         if isinstance(node, ast.Constant) and node.value == PEER_HOST:
             report(node, f"starts {PEER_HOST} itself; open the rows' other client through nio_peers (NioHost, open_peer)")
     found += debug_only_violations(tree, name)
+    found += forward_violations(tree, name)
+    if name not in SINGLE_FIELD_EXCEPTIONS:
+        found += single_field_violations(tree, name)
     return sorted(set(found), key=lambda line: (line.split(":")[0], int(line.split(":")[1])))
+
+
+def name_field(node: ast.AST) -> str:
+    """The one name field `node` reads, `title` or `description` (`n.get("title")`, `n["title"]`, `(n.get("title") or
+    "")`), or '' (none, or both: `(n.get("title") or n.get("description"))`)."""
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or) and node.values:
+        # `(n.get("title") or n.get("description"))` reads both fields, the title else the description: not one alone.
+        if {name_field(value) for value in node.values} >= NAME_FIELDS:
+            return ""
+        return name_field(node.values[0])
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and node.args
+            and isinstance(node.args[0], ast.Constant) and node.args[0].value in NAME_FIELDS):
+        return str(node.args[0].value)
+    if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and node.slice.value in NAME_FIELDS:
+        return str(node.slice.value)
+    return ""
+
+
+def single_field_violations(tree: ast.AST, name: str) -> List[str]:
+    """Each control found by its title alone or its description alone (the fifth rule): in one `and` condition that
+    compares a role of `CONTROL_ROLES`, an equality or a `startswith` on one name field."""
+    found: List[str] = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And)):
+            continue
+        roles = {c.value for part in ast.walk(node) if isinstance(part, ast.Compare)
+                 for side in [part.left, *part.comparators] for c in ast.walk(side)
+                 if isinstance(c, ast.Constant) and isinstance(c.value, str) and c.value in CONTROL_ROLES}
+        if not roles:
+            continue
+        for value in node.values:
+            field = ""
+            if isinstance(value, ast.Compare) and len(value.ops) == 1 and isinstance(value.ops[0], ast.Eq):
+                field = name_field(value.left) or name_field(value.comparators[0])
+            elif isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr == "startswith":
+                field = name_field(value.func.value)
+            if field:
+                found.append(f"{name}:{value.lineno}: finds a {'/'.join(sorted(roles))} by its {field} alone; a "
+                             f"control may carry its name in either field: use kit.named(node, name) or "
+                             f"kit.find_named(tree, role, name)")
+    return found
+
+
+def forward_violations(tree: ast.AST, name: str) -> List[str]:
+    """Each use of the driver's `raise` command in a rows file (the sixth rule)."""
+    found: List[str] = []
+    message = ("brings a process to the front with the driver's raise; only notify.raise_app may, and only in a run "
+               "with --may-come-forward")
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.List, ast.Tuple)) and any(
+                isinstance(e, ast.Constant) and e.value == "raise" for e in node.elts):
+            found.append(f"{name}:{node.lineno}: {message}")
+        elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) \
+                and node.args[0].value == "raise" and getattr(node.func, "attr", getattr(node.func, "id", "")) in (
+                    "ax", "drive", "run"):
+            found.append(f"{name}:{node.lineno}: {message}")
+    return found
 
 
 def is_row_decorator(node: ast.AST) -> bool:

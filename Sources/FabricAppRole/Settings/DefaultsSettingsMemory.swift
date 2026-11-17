@@ -44,4 +44,18 @@ package final class DefaultsSettingsMemory: SettingsMemory {
         tabs[account.rawValue] = SettingsMemoryCode.code(of: tab)
         defaults.set(tabs, forKey: Self.tabsKey)
     }
+
+    /// Forgets the tab of every account but `accounts`, and the chosen row when it is another account's.
+    package func keepOnly(_ accounts: Set<AccountKey>) {
+        let kept = Set(accounts.map(\.rawValue))
+        if let tabs = defaults.dictionary(forKey: Self.tabsKey) {
+            let remaining = tabs.filter { kept.contains($0.key) }
+            if remaining.count != tabs.count {
+                defaults.set(remaining, forKey: Self.tabsKey)
+            }
+        }
+        if case .account(let account) = lastRow, !kept.contains(account.rawValue) {
+            lastRow = nil
+        }
+    }
 }
