@@ -20,8 +20,9 @@ struct SearchSenderNamesCapabilityTests {
     /// reaches it with a sync.
     static let fillers = 24
 
-    /// Bob, named "Robert Ross", wrote an old message with "ferry" in Harbour; Alice signs in on a new Mac and searches
-    /// the server: his result's card reads "Robert Ross", not his Matrix ID.
+    /// Bob, named "Robert Ross", wrote an old message with "ferry" in Harbour, and Carol a new one the app holds (the
+    /// results card opens on it); Alice signs in on a new Mac and searches the server: Bob's result's card reads "Robert
+    /// Ross", not his Matrix ID.
     @Test(arguments: HomeserverKind.allCases) func aServerResultOfASenderKnownOnlyFromHistoryReadsTheirName(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -34,6 +35,7 @@ struct SearchSenderNamesCapabilityTests {
             for number in 1...Self.fillers {
                 _ = try await carol.sendText("Note \(number)", to: room)
             }
+            _ = try await carol.sendText("the ferry is back on time", to: room)
             let app = try await scenario.launchApp()
             let session = try await app.signIn(alice)
             try await app.settle("the room in the list, never opened") { session.listModel.content.items.contains { $0.id == room } }
