@@ -255,7 +255,7 @@ struct SpellingCorrectionTests {
     }
 
     /// The corrections of `typed` in `lexicon`, with fresh work.
-    private static func corrections(_ typed: String, in lexicon: SpellingLexicon) -> [SpellingCorrection] {
+    private static func corrections(_ typed: String, in lexicon: SpellingLexicon) -> [SearchCorrection] {
         var work = CorrectionWork()
         return lexicon.corrections(of: UserText(typed), work: &work)
     }
@@ -267,8 +267,8 @@ struct SpellingCorrectionTests {
     }
 
     /// A correction to `word` in `messages` messages at `distance` edits.
-    private static func correction(_ word: String, _ messages: Int, _ distance: Int) -> SpellingCorrection {
-        SpellingCorrection(word: UserText(word), messages: messages, distance: distance)
+    private static func correction(_ word: String, _ messages: Int, _ distance: Int) -> SearchCorrection {
+        SearchCorrection(word: UserText(word), messages: messages, distance: distance)
     }
 
     /// The Unicode scalars of `text`.

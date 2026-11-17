@@ -5,10 +5,10 @@ package struct QueryCorrection: Sendable, Hashable {
     /// The query's text with each corrected word replaced by its correction, every other character as typed.
     package let text: UserText
     /// The best correction of each corrected word, in the order typed (SP7).
-    package let words: [SpellingCorrection]
+    package let words: [SearchCorrection]
 
     /// A corrected query.
-    package init(text: UserText, words: [SpellingCorrection]) {
+    package init(text: UserText, words: [SearchCorrection]) {
         self.text = text
         self.words = words
     }
@@ -78,7 +78,7 @@ package enum SpellingHelp {
     package static func correct(
         _ query: ParsedSearchQuery, with lexicon: SpellingLexicon, work: inout CorrectionWork
     ) -> QueryCorrection? {
-        var replacements: [(span: QueryTextSpan, word: SpellingCorrection)] = []
+        var replacements: [(span: QueryTextSpan, word: SearchCorrection)] = []
         for (index, word) in correctableWords(in: query) {
             let corrections = lexicon.corrections(of: UserText(word), work: &work)
             if work.reachedCap {

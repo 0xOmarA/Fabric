@@ -15,24 +15,6 @@ package struct LexiconTerm: Sendable, Hashable {
     }
 }
 
-/// A word the typed word may be corrected to (T1, SP6, SP7): the word as the index holds it, how many messages hold
-/// it, and how many edits it is from the typed word.
-package struct SpellingCorrection: Sendable, Hashable {
-    /// The corrected word, case and accents folded as the index holds it.
-    package let word: UserText
-    /// How many messages hold the corrected word (SP2).
-    package let messages: Int
-    /// Edits from the typed word, folded: 1, or 2 for a typed word of nine letters or more (SP6).
-    package let distance: Int
-
-    /// A correction.
-    package init(word: UserText, messages: Int, distance: Int) {
-        self.word = word
-        self.messages = messages
-        self.distance = distance
-    }
-}
-
 /// The counted work of finding corrections for one query (SP10): words compared and distance cells filled. A query
 /// that reaches `SpellingLexicon.comparisonCap` comparisons gets no suggestion, never a slow one.
 package struct CorrectionWork: Sendable, Hashable {
@@ -102,7 +84,7 @@ package struct SpellingLexicon: Sendable {
     /// word, in more messages than the typed word itself, ordered by messages, then distance, then code point. Empty
     /// when the word is not one spelling help looks at (SP4), when the typed word is in at least as many messages as
     /// the best candidate, or when `work` reaches the comparison cap (then `work.reachedCap` is set).
-    package func corrections(of typed: UserText, work: inout CorrectionWork) -> [SpellingCorrection] {
+    package func corrections(of typed: UserText, work: inout CorrectionWork) -> [SearchCorrection] {
         let folded = SearchNormalizer.normalize(SearchTextAccess.characters(of: typed))
         guard SpellingHelp.isCorrectable(folded), !work.reachedCap else {
             return []
@@ -110,7 +92,7 @@ package struct SpellingLexicon: Sendable {
         let scalars = Array(folded.unicodeScalars)
         let limit = SpellingDistance.limit(forLetters: scalars.count)
         let own = messages(holding: folded)
-        var found: [SpellingCorrection] = []
+        var found: [SearchCorrection] = []
         for length in (scalars.count - limit)...(scalars.count + limit) {
             for entry in byLength[length] ?? [] {
                 guard work.comparisons < Self.comparisonCap else {
@@ -123,7 +105,7 @@ package struct SpellingLexicon: Sendable {
                     continue
                 }
                 let word = UserText(entry.word)
-                found.append(SpellingCorrection(word: word, messages: entry.messages, distance: distance))
+                found.append(SearchCorrection(word: word, messages: entry.messages, distance: distance))
             }
         }
         return found.sorted(by: Self.isBetter)
@@ -151,7 +133,7 @@ package struct SpellingLexicon: Sendable {
     }
 
     /// SP7's order: more messages first, then the smaller distance, then code-point order.
-    private static func isBetter(_ left: SpellingCorrection, _ right: SpellingCorrection) -> Bool {
+    private static func isBetter(_ left: SearchCorrection, _ right: SearchCorrection) -> Bool {
         if left.messages != right.messages {
             return left.messages > right.messages
         }
