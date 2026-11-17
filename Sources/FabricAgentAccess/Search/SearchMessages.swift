@@ -450,6 +450,7 @@ struct PositionCarry: Sendable, Hashable {
     let correction: QueryCorrection?
 }
 
+/// A correction applied to the query a program sent (T4).
 extension StructuredQuery {
     /// The query with every positive or excluded word `from` (without regard to case) read as `to` (T4).
     func replacingTerm(_ from: String, with to: String) -> StructuredQuery {
