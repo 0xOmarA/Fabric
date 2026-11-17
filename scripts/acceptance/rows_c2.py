@@ -231,37 +231,93 @@ def plain(words: str) -> str:
     return words.replace("\u2068", "").replace("\u2069", "")
 
 
-# What a picture row's label ends with while its picture is not drawn (TimelineRowView's accessibilityLabel): "loading",
-# or, for a picture over the automatic download limit with no thumbnail, "not loaded, <size>" with a Load button
-# (images-load-or-say-why, eea2a23aa).
-LOADING = ", loading"
-NOT_LOADED = ", not loaded, "
+# A picture row's label (TimelineRowDescription, then TimelineRowView.accessibilityLabel) is "<sender>, <time>, <kind>"
+# and then, each only when it applies: the shield's sentence ("⁨bob⁩ doesn't use verification, so Fabric can't confirm
+# this message came from them."), "edited", who reacted, the thread's replies, and last, while the picture is not drawn,
+# its state: "loading", "not loaded, <size>" with Load (images-load-or-say-why), or the failure's sentence the tile shows.
+# A drawn picture is listed as the row's AXImage child. So a row is found by its text up to the kind and its state is
+# read from its child or from its last words, never from what the label ends with. The words are the app's English
+# strings, read from the catalogue so the runner follows a change of wording.
+STRINGS = Path(__file__).resolve().parents[2] / "Localization" / "en.strings"
+
+
+def app_strings(path: Path = STRINGS) -> Dict[str, str]:
+    """The app's English strings by key (`"key" = "value";` lines of `Localization/en.strings`)."""
+    found = {}
+    for key, value in re.findall(r'^"([^"]+)"\s*=\s*"((?:[^"\\]|\\.)*)";', path.read_text(encoding="utf-8"), re.M):
+        found[key] = value.replace('\\"', '"').replace("\\n", "\n").replace("\\\\", "\\")
+    return found
+
+
+_WORDS = app_strings()
+LOADING = ", " + _WORDS["a11yPictureLoading"]
+NOT_LOADED = ", " + _WORDS["a11yPictureNotLoaded"].split("%1$@")[0]
 NOT_LOADED_SIZE = re.compile(r"[0-9][0-9.,]*\s?(bytes|[KMGT]B)")
+FAILURES = tuple(value for key, value in sorted(_WORDS.items()) if key.startswith("mediaTileFailed"))
+
+# The states `media_state` names.
+DRAWN = "drawn"            # the row lists its drawn picture as an AXImage child
+SHOWN = "shown"            # no state words after the kind: drawn, or a kind that draws no picture (file, video, audio)
+LOADING_STATE = "loading"  # "…, loading": the placeholder, the picture asked for
+NOT_LOADED_STATE = "not loaded"  # "…, not loaded, 2 MB" with Load: over the automatic limit, waiting to be asked
+FAILED = "failed"          # "…, <the tile's failure sentence>"
 
 
-def media_state(words: str, label: str) -> Optional[str]:
-    """How a row read as `words` shows its media `label`: "shown" ("…, Photo"), "loading" ("…, Photo, loading"),
-    "not loaded" ("…, Photo, not loaded, 2 MB"); None when the label is not the row's media summary."""
-    if words.endswith(", " + label):
-        return "shown"
-    if words.endswith(", " + label + LOADING):
-        return "loading"
-    _, marker, size = words.rpartition(", " + label + NOT_LOADED)
+def media_rest(words: str, sender: str, label: str) -> Optional[str]:
+    """What follows "<sender…>, <time>, <label>" in a row read as `words` ("" when nothing does); None when the row is
+    not `sender`'s (its name starts with `sender`; tuwunel adds a suffix) or its kind is not `label`."""
+    if not words.startswith(sender):
+        return None
+    found = re.match(r"[^,]*, [^,]+, " + re.escape(label) + r"(, .*)?$", words[len(sender):], re.S)
+    return (found.group(1) or "") if found else None
+
+
+def media_state(words: str, label: str, drawn: bool = False, sender: str = "") -> Optional[str]:
+    """How a row read as `words` shows its media `label`, by name: DRAWN when `drawn` (the row has an AXImage child),
+    LOADING, NOT_LOADED_STATE, FAILED, else SHOWN; None when `label` is not the row's kind after its sender and time."""
+    rest = media_rest(words, sender, label)
+    if rest is None:
+        return None
+    if drawn:
+        return DRAWN
+    if rest.endswith(LOADING):
+        return LOADING_STATE
+    _, marker, size = rest.rpartition(NOT_LOADED)
     if marker and NOT_LOADED_SIZE.fullmatch(size):
-        return "not loaded"
-    return None
+        return NOT_LOADED_STATE
+    if any(rest.endswith(", " + sentence) for sentence in FAILURES):
+        return FAILED
+    return SHOWN
+
+
+def media_failure(words: str) -> Optional[str]:
+    """The failure's sentence a row read as `words` ends with, if any."""
+    return next((sentence for sentence in FAILURES if words.endswith(", " + sentence)), None)
 
 
 def media_rows(app: App, sender: str, label: str) -> List[Dict[str, Any]]:
-    """The timeline rows from `sender` (its display name starts with it; tuwunel adds a suffix) whose label ends with
-    `label`, the row's one-line media summary: "bob 💕, 3:25 AM, Photo", "…, Photo, loading" while a picture has not
-    been drawn, or "…, Photo, not loaded, 2 MB" for a picture the app waits to be asked to load (`media_state`)."""
+    """The timeline rows from `sender` (its display name starts with it) whose kind is `label` ("Photo", "Video",
+    "File: notes.txt"), in tree order, each a copy of its node with its state by name in "media_state" (`media_state`)
+    and, for FAILED, the sentence in "media_failure"."""
+    tree = app.tree()
     found = []
-    for node in app.tree():
+    for node in tree:
+        if node["role"] != "AXCell":
+            continue
         words = plain(node.get("description") or "")
-        if node["role"] == "AXCell" and words.startswith(sender) and media_state(words, label):
-            found.append(node)
+        if media_rest(words, sender, label) is None:
+            continue
+        inside = node["path"] + "/"
+        drawn = any(n["role"] == "AXImage" and n["path"].startswith(inside) and visible(n) for n in tree)
+        state = media_state(words, label, drawn, sender)
+        found.append(dict(node, media_state=state, media_failure=media_failure(words) if state == FAILED else None))
     return found
+
+
+def visible(node: Dict[str, Any]) -> bool:
+    """Whether `node` has a size on screen."""
+    box = node.get("frame") or []
+    return len(box) == 4 and box[2] > 0 and box[3] > 0
 
 
 def custom_actions(node: Dict[str, Any]) -> List[str]:
