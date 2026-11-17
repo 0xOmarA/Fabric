@@ -7,6 +7,7 @@ import FabricSync
 import FabricTestScratchTesting
 import FabricTestStore
 import FabricTestTime
+import Foundation
 import Testing
 
 /// A transient failure on the way to owning an account is tried again on backbone 4.6's backoff, in the app and the
@@ -115,6 +116,33 @@ struct OwnershipRetryTests {
         // Assert
         #expect([readsAtLaunch, readsAfterTheFirstBackoff, readsJustBeforeTheSecondBackoff] == [1, 2, 2])
         #expect(owned.isOwning, "after the second backoff: \(owned)")
+    }
+
+    /// A first launch on a build that has the search file creates it beside the store once the account is owned, and
+    /// the store gains none of its tables; no search answer reads it yet. Fails if acquisition did not open the file,
+    /// or created any of its tables in the account store.
+    @Test
+    func theFirstOwnedLaunchCreatesTheSearchFileBesideTheStore() async throws {
+        // Arrange
+        let rig = try await RetryRig.start(role: .app)
+        let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
+
+        // Act
+        await rig.rest()
+        let owned = await rig.state()
+        await rig.quit()
+        let created = FileManager.default.fileExists(atPath: paths.searchFile.path(percentEncoded: false))
+        let store = try SQLiteConnection(path: paths.store.path(percentEncoded: false), mode: .readOnly)
+        let select = try store.prepareUncached(
+            "SELECT count(*) FROM sqlite_schema WHERE name IN ('search_record', 'search_text', 'search_meta', 'move_conversation', 'recent_search')")
+        _ = try select.step()
+        let searchTablesInTheStore = select.column(at: 0)
+        store.close()
+
+        // Assert
+        #expect(owned.isOwning, "\(owned)")
+        #expect(created)
+        #expect(searchTablesInTheStore == .integer(0))
     }
 
     /// The agent's store stays busy: every binding read fails, so the custody check is run again on the growing backoff

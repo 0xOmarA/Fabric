@@ -5,6 +5,7 @@ internal import FabricE2EE
 internal import FabricNet
 internal import FabricNotify
 internal import FabricStore
+internal import FabricSearch
 internal import FabricSync
 internal import FabricWork
 internal import Foundation
@@ -106,6 +107,7 @@ struct OwnerParts: Sendable {
         } catch {
             throw .store(error)
         }
+        _ = await Self.openSearchFile(context: context, environment: environment, writer: writer)
         let retired = await Self.retiredStores(of: context, environment: environment)
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: environment.custodian.maintainer)
@@ -266,6 +268,30 @@ struct OwnerParts: Sendable {
 
     /// The origin of the acquisition's first transaction.
     static let acquisitionJob = JobName("runtime.acquire")
+
+    /// Opens the account's search file at acquisition (`SearchFileOpening`): created at the first launch of a build
+    /// that has it, found at the next, thrown away and created again when damaged or behind the store. No search
+    /// answer reads it yet. A failure is logged and the account starts without it.
+    static func openSearchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async
+        -> SearchFileOpening.Opened?
+    {
+        let profile = context.role.connectionProfile
+        let census = environment.resources
+        do {
+            let opened = try await SearchFileOpening.open(
+                paths: context.store.paths, state: OwnerSearchFileState(writer: writer, time: environment.time),
+                connect: { attachment throws(StoreFailure) in try writer.searchConnection(attachment, profile: profile, census: census) })
+            switch opened.outcome {
+            case .opened: Log.ownership.info("search file opened")
+            case .created: Log.ownership.notice("search file created")
+            case .replaced: Log.ownership.notice("search file thrown away and created again")
+            }
+            return opened
+        } catch {
+            Log.ownership.notice("the search file could not be opened; the account starts without it: \(cases: error)")
+            return nil
+        }
+    }
 
     /// A context without attention facts, for the runtime's own transactions, on the process's continuous clock.
     static func plainContext(_ time: TimeSource) -> CommitContext {
@@ -478,4 +504,17 @@ package enum RefresherStanding: Sendable {
 struct PassiveRefreshRequests: RefreshRequesting {
     /// Asks nothing.
     func requestRefresh(for account: AccountKey) async {}
+}
+
+/// The store side of opening the search file: the owner's writer, under the acquisition job.
+private struct OwnerSearchFileState: SearchFileStateWriting {
+    /// The owner's writer.
+    let writer: FencedWriter
+    /// The clock of the commit context.
+    let time: TimeSource
+
+    /// One write transaction of the owner's writer.
+    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+        try await writer.write(.job(OwnerParts.acquisitionJob, TraceID.random()), context: OwnerParts.plainContext(time), body).value
+    }
 }

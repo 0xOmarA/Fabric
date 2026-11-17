@@ -94,7 +94,7 @@ package enum SearchFileOpening {
         paths: AccountPaths, state: some SearchFileStateWriting,
         connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection, because reason: Reason
     ) async throws -> Opened {
-        Log.search.notice("the search file is replaced: \(String(describing: reason), privacy: .public)")
+        Log.search.notice("the search file is replaced: \(cases: reason)")
         let fresh = try await state.writeSearchState { txn throws(StoreFailure) in
             let identity = try SearchFileGenerations.startNew(in: &txn)
             return SearchFileKey(identity: identity, key: try SearchFileKeys.key(of: identity, in: txn))

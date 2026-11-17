@@ -89,6 +89,16 @@ package actor FencedWriter {
         queue = StoreQueue(label: "app.fabric.store.writer")
     }
 
+    /// A connection of the account store under this writer's grant with the search file `search` attached for
+    /// writing (a missing file is created through the attachment, DC 2.8.1): the search side's connection, which
+    /// writes only the attached file. Opened beside this writer's own connection, never in its transactions.
+    package nonisolated func searchConnection(
+        _ search: SearchFileAttachment, profile: ConnectionProfile, census: ResourceCensus
+    ) throws(StoreFailure) -> SQLiteConnection {
+        try ConnectionOpener(kind: .accountStore, profile: profile, census: census, searchFile: search, searchCreation: .createIfMissing)
+            .open(store.paths.store, as: .writer(grant))
+    }
+
     /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.
     /// Any thrown failure rolls the whole transaction back.
     ///
