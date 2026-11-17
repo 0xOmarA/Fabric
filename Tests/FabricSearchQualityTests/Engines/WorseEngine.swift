@@ -30,6 +30,8 @@ final class WorseEngine: SearchEngineUnderTest {
         case sortsIgnored
         /// A typing mistake is never corrected.
         case neverCorrects
+        /// Mentions are read from the text: a pill is its shown name, `mentions:` is the name written anywhere.
+        case mentionsAsText
         /// Every typing mistake is corrected, beyond T1's bounds, to words no message holds any more, and mixed in when
         /// the typed word is found.
         case correctsEverything
@@ -144,6 +146,17 @@ final class WorseEngine: SearchEngineUnderTest {
             // An excluded mistake corrected: "-paddel" read as "-paddle" drops the messages holding "paddle".
             let excluded = query.excluded.isEmpty ? right : right.filter { id in !(corpus.message(id)?.text.contains("paddle") ?? false) }
             return excluded + corrected.filter { !excluded.contains($0) }
+        case .mentionsAsText:
+            guard let query else { return right }
+            switch query.queryClass {
+            case .mentionByUserID:
+                return []
+            case .mentionsFilter:
+                let shown = query.filter.mentions.map { corpus.person($0).displayName } ?? ""
+                return sorted(Set(query.grades.keys.filter { corpus.message($0)?.text.contains(shown) ?? false }), order)
+            default:
+                return right
+            }
         case .rankedAmongNewestHundred:
             guard order == .relevant else { return right }
             let newest = Array(truth.ids(text, order: .newest).prefix(100))

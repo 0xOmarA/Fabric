@@ -115,6 +115,9 @@ package struct Person: Sendable, Hashable {
     package let displayName: String
     /// Their unique handle, written `@handle` in a query's `from:` and `with:`.
     package let handle: String
+
+    /// Their user ID, `@handle:fabric.example` (M5: a mention pill is found by it and by its local part).
+    package var userID: String { "@\(handle):fabric.example" }
 }
 
 /// What kind of conversation it is.
@@ -175,6 +178,8 @@ package struct Message: Sendable, Hashable {
     package let links: [String]
     /// The people it mentions with `@`.
     package let mentions: [PersonID]
+    /// Whether it mentions everyone in the conversation (`@room`).
+    package let mentionsEveryone: Bool
     /// Its reactions.
     package let reactions: [Reaction]
     /// Whether it is pinned in its conversation now.
@@ -185,9 +190,10 @@ package struct Message: Sendable, Hashable {
     /// A message of these parts; its links are read from `text`.
     package init(
         id: MessageID, conversation: ConversationID, sender: PersonID, time: Int64, text: String, threadRoot: MessageID? = nil,
-        replyCount: Int = 0, attachments: [Attachment] = [], mentions: [PersonID] = [], reactions: [Reaction] = [], isPinned: Bool = false,
-        history: MessageHistory = .original
+        replyCount: Int = 0, attachments: [Attachment] = [], mentions: [PersonID] = [], mentionsEveryone: Bool = false, reactions: [Reaction] = [],
+        isPinned: Bool = false, history: MessageHistory = .original
     ) {
+        self.mentionsEveryone = mentionsEveryone
         self.id = id
         self.conversation = conversation
         self.sender = sender
@@ -207,7 +213,8 @@ package struct Message: Sendable, Hashable {
     package func withReplies(_ replyCount: Int) -> Message {
         Message(
             id: id, conversation: conversation, sender: sender, time: time, text: text, threadRoot: threadRoot, replyCount: replyCount,
-            attachments: attachments, mentions: mentions, reactions: reactions, isPinned: isPinned, history: history)
+            attachments: attachments, mentions: mentions, mentionsEveryone: mentionsEveryone, reactions: reactions, isPinned: isPinned,
+            history: history)
     }
 
     /// Whether it carries a link.

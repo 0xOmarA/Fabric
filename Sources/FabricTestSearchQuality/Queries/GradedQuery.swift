@@ -139,6 +139,10 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     case combinedFilters
     /// `has:image`, `has:reaction`, `has:pin`, `is:dm`.
     case kindFilter
+    /// `mentions:@handle`.
+    case mentionsFilter
+    /// `mentions:me`.
+    case mentionsMe
     /// German.
     case german
     /// French.
@@ -179,12 +183,15 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     /// A typing mistake found once, its correction four times: the typed results only (T5; "Did you mean" is the
     /// window's).
     case typoFoundRarely
+    /// A mention pill searched by its person's user ID or its local part (M5); the same shown name pilling someone
+    /// else is outside the query.
+    case mentionByUserID
 
     /// Whether the question carries modifiers, so its result is a set that is right or wrong.
     package var isFiltered: Bool {
         switch self {
         case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread,
-            .exclusion, .combinedFilters, .kindFilter:
+            .exclusion, .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe:
             true
         default:
             false
@@ -206,7 +213,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     package var hasWordBoundaries: Bool {
         switch self {
         case .identifier, .number, .german, .french, .spanish, .arabic, .chinese, .japanese, .misspelling, .orderPair, .typoWithinBounds,
-            .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely:
+            .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely, .mentionByUserID:
             false
         default: !isFiltered
         }
@@ -259,6 +266,10 @@ package struct QueryFilter: Sendable, Hashable {
     package var hasPin = false
     /// `is:dm`: in a direct conversation.
     package var isDirect = false
+    /// `mentions:@handle`: the message pills them (its structured mentions, not its text).
+    package var mentions: PersonID?
+    /// `mentions:me`: the viewer's pill, `@room`, or the viewer's name as a word (the highlight Fabric already decides).
+    package var mentionsMe = false
 
     /// No modifiers.
     package init() {}
@@ -283,7 +294,18 @@ package struct QueryFilter: Sendable, Hashable {
         if hasPin, !message.isPinned { return false }
         if isThread, !message.isInThread { return false }
         if isDirect, !corpus.isDirect(message) { return false }
+        if let mentions, !message.mentions.contains(mentions) { return false }
+        if mentionsMe, !Self.mentionsViewer(message, in: corpus) { return false }
         return true
+    }
+}
+
+extension QueryFilter {
+    /// Whether `message` mentions the viewer: their pill, `@room`, or their handle as a word (the local part of their
+    /// user ID, which is also their first name).
+    static func mentionsViewer(_ message: Message, in corpus: Corpus) -> Bool {
+        message.mentions.contains(corpus.viewer.id) || message.mentionsEveryone
+            || ReferenceText.foldedWords(of: message.text).contains(corpus.viewer.handle)
     }
 }
 

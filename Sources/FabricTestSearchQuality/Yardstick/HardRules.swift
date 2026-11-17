@@ -39,6 +39,12 @@ package enum HardRule: String, Sendable, CaseIterable, CustomStringConvertible {
     /// a phrase, an excluded term, a prefix, Chinese or Japanese, a modifier's value), or whose only correction is a
     /// word no indexed message holds, lists nothing that only a correction would find.
     case correctionsStayInBounds
+    /// M5: a mention pill is found by its person's user ID and the ID's local part, and a pill of someone else with
+    /// the same shown name is not.
+    case mentionPillsMatchTheirPerson
+    /// `mentions:`: every message the modifier admits is listed (a filter that lets nothing out but finds nothing is
+    /// not a filter).
+    case mentionsFindEveryMention
     /// T1: such a term still matches as typed: every message that holds it as typed is listed (an excluded term that
     /// is not corrected excludes nothing).
     case termsBeyondBoundsMatchAsTyped
@@ -171,6 +177,14 @@ extension YardstickRun {
         case .correctionsStayInBounds:
             guard query.queryClass == .typoBeyondBounds || query.queryClass == .typoInventedCorrection else { return [] }
             return Set(hits.map(\.message)).subtracting(query.relevant).sorted().map { "\($0) is listed but holds only a correction" }
+        case .mentionPillsMatchTheirPerson:
+            guard query.queryClass == .mentionByUserID else { return [] }
+            let listed = Set(hits.map(\.message))
+            return query.relevant.subtracting(listed).sorted().map { "\($0) pills the person and is not listed" }
+                + listed.intersection(query.forbidden).sorted().map { "\($0) pills someone else with the same shown name" }
+        case .mentionsFindEveryMention:
+            guard query.queryClass == .mentionsFilter || query.queryClass == .mentionsMe else { return [] }
+            return query.relevant.subtracting(hits.map(\.message)).sorted().map { "\($0) is a mention the modifier admits and is not listed" }
         case .termsBeyondBoundsMatchAsTyped:
             guard query.queryClass == .typoBeyondBounds || query.queryClass == .typoInventedCorrection else { return [] }
             return query.relevant.subtracting(hits.map(\.message)).sorted().map { "\($0) holds the words as typed and is not listed" }

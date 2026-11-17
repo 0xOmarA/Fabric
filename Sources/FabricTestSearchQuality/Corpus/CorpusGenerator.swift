@@ -251,7 +251,8 @@ enum Planting {
                 let time = CorpusGenerator.lastDay.adding(-planted.age).start + Int64(planted.minute) * 60_000
                 messages.append(
                     Message(id: own[offset], conversation: conversation, sender: sender, time: time, text: planted.text, threadRoot: root,
-                        attachments: planted.files.map(Attachment.init), reactions: planted.reactions.map { Reaction(emoji: $0, people: [PersonID(0)]) },
+                        attachments: planted.files.map(Attachment.init), mentions: try planted.mentions.map(cast.person),
+                        mentionsEveryone: planted.mentionsEveryone, reactions: planted.reactions.map { Reaction(emoji: $0, people: [PersonID(0)]) },
                         isPinned: planted.pinned, history: planted.history))
             }
             ids.append(own)
@@ -331,6 +332,14 @@ enum Planting {
         if draft.isDirect {
             filter.isDirect = true
             text.append("is:dm")
+        }
+        if let handle = draft.mentions {
+            filter.mentions = try cast.person(handle)
+            text.append("mentions:@\(handle)")
+        }
+        if draft.mentionsMe {
+            filter.mentionsMe = true
+            text.append("mentions:me")
         }
         return (filter, text)
     }

@@ -225,6 +225,26 @@ struct CorpusTests {
         corpus.messages.filter { $0.id.raw.hasPrefix("f") }.map(\.text)
     }
 
+    /// Mistake: a modifier's rule that differs from what its questions were written for (`mentions:me` without `@room`,
+    /// `mentions:` read from the text). For the mention questions, whose grades are written by hand, the modifier admits
+    /// exactly the messages graded relevant.
+    @Test func theMentionModifiersAdmitWhatTheirQuestionsWereWrittenFor() async throws {
+        // Arrange
+        let corpus = try await SharedCorpus.corpus(.small)
+        let threads = ThreadIndex(corpus)
+        let questions = corpus.queries.filter { $0.queryClass == .mentionsFilter || $0.queryClass == .mentionsMe }
+
+        // Act
+        let disagreements = questions.filter { query in
+            let admitted = Set(query.grades.keys.filter { id in corpus.message(id).map { query.filter.admits($0, in: corpus, threads: threads) } ?? false })
+            return admitted != query.relevant
+        }.map(\.id)
+
+        // Assert
+        #expect(questions.count == 6)
+        #expect(disagreements == [])
+    }
+
     /// Mistake: the old frequent word drawn at every age, or too rarely to load the first page's bound. "trello" is in
     /// 8% to 12% of the filler messages, and every message holding it is more than a year old.
     @Test func aFrequentWordAppearsOnlyInOldMessages() async throws {
