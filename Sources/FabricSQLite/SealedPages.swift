@@ -385,8 +385,10 @@ package final class SealedFile: Sendable {
     let path: String
     /// The key.
     let key: PageKey
-    /// The sealed writes under this key before this registration (the owner's stored count).
-    let sealedBefore: UInt64
+    /// The sealed writes under this key before this registration's own (the owner's stored count, raised by a later
+    /// registration under the same key that brings a higher one, never lowered; DC 2.8.4). Read and changed only under
+    /// `counters`' lock.
+    private let floor: Mutex<UInt64>
     /// The budget.
     let budget: SealedWriteBudget
     /// The work since registration.
@@ -404,7 +406,7 @@ package final class SealedFile: Sendable {
     init(path: String, key: PageKey, sealedBefore: UInt64, budget: SealedWriteBudget) {
         self.path = path
         self.key = key
-        self.sealedBefore = sealedBefore
+        floor = Mutex(sealedBefore)
         self.budget = budget
         counters = Mutex(SealedPageWork())
     }
@@ -414,7 +416,25 @@ package final class SealedFile: Sendable {
 
     /// The file's state against its key's budget.
     var writeState: SealedWriteState {
-        budget.state(after: sealedBefore &+ UInt64(clamping: work.pagesSealed))
+        budget.state(after: total)
+    }
+
+    /// The key's sealed writes as the layer knows them: the stored count it was given plus every page sealed since.
+    var total: UInt64 {
+        counters.withLock { work in floor.withLock { $0 } &+ UInt64(clamping: work.pagesSealed) }
+    }
+
+    /// A later registration under the same key brings the count `stored` (DC 2.8.4): the total becomes the larger of
+    /// what it was and `stored`, so a higher stored count always takes effect and none ever lowers the total.
+    func raiseCount(to stored: UInt64) {
+        counters.withLock { work in
+            let sealed = UInt64(clamping: work.pagesSealed)
+            floor.withLock { current in
+                if stored > current &+ sealed {
+                    current = stored - sealed
+                }
+            }
+        }
     }
 
     /// Whether the file is closed to changes (finding 4).
@@ -455,7 +475,7 @@ package final class SealedFile: Sendable {
     /// Reserves `pages` sealed writes, or refuses when they would pass the budget (DC 2.8.4).
     private func reserve(_ pages: Int) -> Bool {
         counters.withLock { work in
-            let total = sealedBefore &+ UInt64(clamping: work.pagesSealed) &+ UInt64(clamping: pages)
+            let total = floor.withLock { $0 } &+ UInt64(clamping: work.pagesSealed) &+ UInt64(clamping: pages)
             guard total <= budget.refusedAt else {
                 work.budgetRefusals += 1
                 return false
@@ -524,8 +544,9 @@ package final class SealedFile: Sendable {
         }
     }
 
-    /// A database read: every page it touches read whole and opened; any page that does not open, a torn page or a
-    /// read past the end of a non-empty file is `SQLITE_IOERR_DATA` and closes the file to changes (DC 2.8.7).
+    /// A database read: every page it touches read whole and opened. A page wholly past the file's end reads as zeros
+    /// with `SQLITE_IOERR_SHORT_READ`, as SQLite reads it from any file; a page that does not open or is only partly
+    /// there (torn) is `SQLITE_IOERR_DATA` and closes the file to changes (DC 2.8.7).
     private func readDatabase(offset: Int64, count: Int, base: BaseFile) -> BaseRead {
         let size = Int64(SealedLayout.pageSize)
         let zeros = [UInt8](repeating: 0, count: max(count, 0))
@@ -536,20 +557,27 @@ package final class SealedFile: Sendable {
         let last = (offset + Int64(count) - 1) / size
         var raw = baseRead(base, at: first * size, count: Int((last - first + 1) * size))
         defer { SealedBuffer.wipe(&raw.bytes) }
-        if raw.code == SealedCode.shortRead {
-            // An empty file is a new database, which SQLite reads as zeros; any other short read is a truncation.
-            if base.size() == 0 {
-                return BaseRead(bytes: zeros, code: SealedCode.shortRead)
-            }
-            closeOnFailure()
-            return BaseRead(bytes: zeros, code: SealedCode.data)
-        }
-        guard raw.code == SQLITE_OK else {
+        guard raw.code == SQLITE_OK || raw.code == SealedCode.shortRead else {
             return BaseRead(bytes: zeros, code: raw.code)
         }
+        // A short read: SQLite in WAL mode reads pages below its logical size that lie past the file's end and that no
+        // frame holds, and takes zeros for them, as from any file (an empty file is a new database). So a page wholly past
+        // the end reads as zeros with SQLITE_IOERR_SHORT_READ; a page only partly there is torn: SQLITE_IOERR_DATA.
+        let fileSize = raw.code == SealedCode.shortRead ? (base.size() ?? 0) : Int64.max
+        var code = SQLITE_OK
         var out = zeros
         let cipher = PageCipher(key: key)
         for page in first ... last {
+            let pageStart = page * size
+            if pageStart >= fileSize {
+                code = SealedCode.shortRead
+                continue
+            }
+            if pageStart + size > fileSize {
+                closeOnFailure()
+                SealedBuffer.wipe(&out)
+                return BaseRead(bytes: zeros, code: SealedCode.data)
+            }
             let start = Int(page - first) * SealedLayout.pageSize
             let sealed = Array(raw.bytes[start ..< start + SealedLayout.pageSize])
             let opened = cipher.open(sealed, role: .database, number: UInt32(truncatingIfNeeded: page + 1))
@@ -567,7 +595,7 @@ package final class SealedFile: Sendable {
             Self.place(plain, at: page * size, into: &out, readAt: offset)
             SealedBuffer.wipe(&plain)
         }
-        return BaseRead(bytes: out, code: SQLITE_OK)
+        return BaseRead(bytes: out, code: code)
     }
 
     /// A WAL read: the file header as it is; each frame touched read whole, its page opened when asked for, its
