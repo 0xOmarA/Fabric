@@ -60,7 +60,8 @@ struct ThreadsTabCardsCompositionTests {
 
     /// A reply arrives in the older thread: its card goes to the top with the new reply in place of the old one, and in
     /// every update the table applied, every other row the person could see kept its row view, was not configured again
-    /// and stayed at its place on the screen; the table was never reloaded.
+    /// and stayed at its place on the screen (within a hundredth of a point: under any screen's pixel, over the
+    /// floating-point remainder of a scroll origin); the table was never reloaded.
     @Test func aReplyArrivingKeepsEveryOtherRowStillUpdateByUpdate() async throws {
         // Arrange
         let open = try await Self.launch()
@@ -89,8 +90,6 @@ struct ThreadsTabCardsCompositionTests {
                     continue
                 }
                 #expect(now.view == seen.view, "update \(index): \(key) got another view")
-                // A hundredth of a point: under any screen's pixel, over the floating-point remainder of a scroll origin that
-                // sits on the window's fractional top inset.
                 #expect(abs(now.top - seen.top) < 0.01, "update \(index): \(key) moved from \(seen.top) to \(now.top)")
             }
             #expect(shot.configurationsOfOthers == before.configurationsOfOthers, "update \(index): another card's row was configured again")
