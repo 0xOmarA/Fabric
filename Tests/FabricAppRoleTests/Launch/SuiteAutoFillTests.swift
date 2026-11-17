@@ -143,7 +143,8 @@ struct SuiteAutoFillTests {
         // Assert
         #expect(declared.isSuperset(of: ["username", "password", "newPassword", "oneTimeCode"]), "\(declared)")
         #expect(unknown.isEmpty, "a field declares a content type this test does not cover: \(unknown)")
-        #expect(opened.values.allSatisfy(\.isEmpty), "\(opened)")
+        let anyOpened = opened.filter { !$0.value.isEmpty }
+        #expect(anyOpened.isEmpty, "\(anyOpened)")
         for key in SuiteAutoFillChoice.defaults {
             #expect(UserDefaults.standard.object(forKey: key) as? Bool == false, "\(key)")
         }
