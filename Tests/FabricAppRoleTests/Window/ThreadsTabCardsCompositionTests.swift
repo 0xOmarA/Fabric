@@ -89,7 +89,9 @@ struct ThreadsTabCardsCompositionTests {
                     continue
                 }
                 #expect(now.view == seen.view, "update \(index): \(key) got another view")
-                #expect(now.top == seen.top, "update \(index): \(key) moved from \(seen.top) to \(now.top)")
+                // A hundredth of a point: under any screen's pixel, over the floating-point remainder of a scroll origin that
+                // sits on the window's fractional top inset.
+                #expect(abs(now.top - seen.top) < 0.01, "update \(index): \(key) moved from \(seen.top) to \(now.top)")
             }
             #expect(shot.configurationsOfOthers == before.configurationsOfOthers, "update \(index): another card's row was configured again")
         }
