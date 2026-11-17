@@ -36,7 +36,7 @@ is picked with the in-app step for such a menu (`App.in_app_built_menu`: the pre
 it built is taken at AppKit's pop-up call, the item performed through it, so it never shows); the identity server
 pop-up with the in-app menu step.
 
-B30. That an outside assistive client can open the Add menu and read its items, which neither in-app step shows: the
+B32. That an outside assistive client can open the Add menu and read its items, which neither in-app step shows: the
 row brings its copy to the front (only in a run the lead started with --may-come-forward, after the Mac was idle long
 enough, `notify.forward_refusal`; it gives the front back after), opens the menu through Accessibility as VoiceOver does, reads its two items, and closes it with AXCancel.
 
@@ -453,7 +453,7 @@ def threepids(user: matrix.User) -> List[Dict[str, Any]]:
 def add_menu(t: Row, app: kit.App, item: str) -> None:
     """Add Email or Phone Number › `item`: a SwiftUI menu, built when its button is pressed, so picked with the in-app
     step for such a menu (`in_app_built_menu`). That an outside assistive client can open it and read its items is
-    row B30's, where the copy may come forward."""
+    row B32's, where the copy may come forward."""
     app.wait_for(f"the card's {ADD_MENU} menu", 20, label=ADD_MENU)
     app.in_app_built_menu(f"label={ADD_MENU}", item, f"the {ADD_MENU} menu")
 
@@ -761,9 +761,9 @@ def invite_by_email(t: Row, app: kit.App, user: matrix.User, identity: IdentityS
         app.press("role=AXButton;exact=Done")
 
 
-@row("B30", "An assistive client opens the Add Email or Phone Number menu and reads its items while the app is in front",
+@row("B32", "An assistive client opens the Add Email or Phone Number menu and reads its items while the app is in front",
      unlocked=True)
-def b30(t: Row) -> None:
+def b32(t: Row) -> None:
     refusal = notify.forward_refusal()
     if refusal:
         # Asked before anything is set up; `notify.raise_app` below asks again and refuses the same way.
