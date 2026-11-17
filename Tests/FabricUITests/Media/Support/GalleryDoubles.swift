@@ -135,6 +135,8 @@ private struct ServerState: Sendable {
 final class EchoingTransfers: TransferSender, Sendable {
     /// The request paths seen so far.
     private let seen = Mutex<[String]>([])
+    /// How many downloads to come the server answers 503.
+    private let refusals = Mutex(0)
 
     /// A sender with nothing recorded.
     init() {}
@@ -142,6 +144,11 @@ final class EchoingTransfers: TransferSender, Sendable {
     /// The request paths, in order.
     var requests: [String] {
         seen.withLock { $0 }
+    }
+
+    /// The next `count` downloads are answered 503, as a server that is briefly unavailable answers.
+    func refuseNext(_ count: Int) {
+        refusals.withLock { $0 = count }
     }
 
     /// Uploads are not part of these tests.
@@ -155,6 +162,13 @@ final class EchoingTransfers: TransferSender, Sendable {
     {
         let path = request.download.path.encoded
         seen.withLock { $0.append(path) }
+        let refused = refusals.withLock { count in
+            defer { count = max(0, count - 1) }
+            return count > 0
+        }
+        if refused {
+            throw .serverUnavailable(status: 503)
+        }
         let data = Data("bytes of \(path)".utf8)
         do {
             try data.write(to: target.destination, options: .atomic)
