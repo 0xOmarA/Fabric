@@ -125,17 +125,32 @@ def ax_chosen(node: Dict[str, Any]) -> Optional[bool]:
     return str(value).lower() in ("1", "true")
 
 
+# The rail's chosen fill, `railTileSelected`: white at these opacities in the four appearances (AubergineTheme.swift);
+# the hover fill, `railTileHover`, is white at 0.14, 0.12, 0.2 and 0.18, and is not the chosen look.
+SELECTED_ALPHAS = (0.24, 0.22, 0.32, 0.26)
+
+
+def is_selected_fill(colour: Any) -> bool:
+    """Whether a colour read from a layer is the rail's chosen fill: white at one of `SELECTED_ALPHAS` (a hover fill or
+    none is not)."""
+    return (isinstance(colour, list) and len(colour) == 4 and all(abs(c - 1) < 0.01 for c in colour[:3])
+            and any(abs(colour[3] - a) < 0.005 for a in SELECTED_ALPHAS))
+
+
 def drawn_chosen(app: kit.App, node: Dict[str, Any], name: str) -> Tuple[bool, str]:
     """Whether the tile draws itself chosen, from its layers: a tab tile's fill (its layer's background), a space tile's
-    ring (a visible filled shape larger than the tile)."""
+    ring (a visible filled shape larger than the tile), each the chosen colour `railTileSelected` and not the hover
+    one."""
     drawn = app.drawn(f"path={node['path']}", f"the {name} tile")
     width = (drawn.get("bounds") or [0, 0])[0]
     if name in TABS:
         fill = drawn.get("background")
-        return fill is not None, f"fill {fill}"
-    rings = [s for s in drawn.get("sublayers", []) if not s.get("hidden") and s.get("fill") is not None
+        return is_selected_fill(fill), f"fill {fill}"
+    rings = [s for s in drawn.get("sublayers", []) if not s.get("hidden") and is_selected_fill(s.get("fill"))
              and s.get("path") and s["path"][2] > width + 1]
-    return bool(rings), f"ring {rings[0]['fill'] if rings else 'none'}"
+    others = [s.get("fill") for s in drawn.get("sublayers", []) if not s.get("hidden") and s.get("fill") is not None
+              and s.get("path") and s["path"][2] > width + 1 and not is_selected_fill(s.get("fill"))]
+    return bool(rings), f"ring {rings[0]['fill'] if rings else 'none'}" + (f" (other fills {others})" if others else "")
 
 
 @row("K13", "The rail's active tile is the one whose content the window shows, by assistive tools and as drawn",
