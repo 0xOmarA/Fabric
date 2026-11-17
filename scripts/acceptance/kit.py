@@ -1797,6 +1797,50 @@ def find_named(nodes: List[Dict[str, Any]], role: str, name: str, within: Option
                  and (within is None or n["path"].startswith(within.rstrip("/") + "/"))), None)
 
 
+# The window server's list of a process's on-screen windows, read as `axdrive onscreen` reads it (no capture, nothing
+# asked): one JSON line per window. The title is there only for a reader with Screen Recording permission, so it is
+# usually absent; the row's own tree gives it.
+WINDOW_SERVER_LIST = ("ObjC.import('CoreGraphics'); ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo("
+                      "$.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)))"
+                      ".filter(w => w.kCGWindowOwnerPID == PID).map(w => JSON.stringify({number: w.kCGWindowNumber, "
+                      "layer: w.kCGWindowLayer, name: w.kCGWindowName, bounds: w.kCGWindowBounds, alpha: w.kCGWindowAlpha}))"
+                      ".join('\\n')")
+
+
+def window_server_windows(pid: int) -> List[Dict[str, Any]]:
+    """`pid`'s on-screen windows in the window server's list, every layer: number, layer, name (usually absent), bounds
+    {X, Y, Width, Height} (top-left origin, as the tree's frames) and alpha."""
+    script = WINDOW_SERVER_LIST.replace("PID", str(int(pid)))
+    answer = run(["/usr/bin/osascript", "-l", "JavaScript", "-e", script], check=False, timeout=30)
+    return [json.loads(line) for line in answer.stdout.splitlines() if line.strip().startswith("{")]
+
+
+def onscreen_window_report(pid: int, nodes: List[Dict[str, Any]]) -> List[str]:
+    """One line for each of `pid`'s on-screen windows at the normal layer (what `Row.onscreen_windows` counts): the window
+    server's number, layer, bounds and alpha, and the window of the app's own tree (`nodes`, `App.tree`) at the same
+    frame with its title, role and subrole; then each window of the tree no on-screen window matched."""
+    lines: List[str] = []
+    matched = set()
+    windows = [node for node in nodes if node.get("role") == "AXWindow"]
+    for shown in window_server_windows(pid):
+        if shown.get("layer") != 0:
+            continue
+        bounds = shown.get("bounds") or {}
+        frame = [round(bounds.get(key, 0)) for key in ("X", "Y", "Width", "Height")]
+        twin = next((node for node in windows if [round(v) for v in (node.get("frame") or [])] == frame), None)
+        if twin is not None:
+            matched.add(twin.get("path"))
+        lines.append(f"window server: number {shown.get('number')}, layer {shown.get('layer')}, frame {frame}, alpha "
+                     f"{shown.get('alpha')}" + (f", name “{shown['name']}”" if shown.get("name") else "")
+                     + (f"; the app's window {twin.get('path')}: title “{twin.get('title') or ''}”, role {twin.get('role')}, "
+                        f"subrole {twin.get('subrole') or 'none'}" if twin is not None else "; no window of the app's tree has that frame"))
+    for node in windows:
+        if node.get("path") not in matched:
+            lines.append(f"the app's tree, not on screen at its frame: {node.get('path')} title “{node.get('title') or ''}”, "
+                         f"subrole {node.get('subrole') or 'none'}, frame {node.get('frame')}")
+    return lines
+
+
 def tree_texts(nodes: List[Dict[str, Any]]) -> List[str]:
     """`App.texts` over tree lines already read."""
     return [node[key] for node in nodes for key in ("title", "description", "value") if node.get(key)]
