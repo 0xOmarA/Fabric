@@ -12,15 +12,15 @@ import Testing
 struct GetMessageToolTests {
     /// Bob writes a message in the plain room: `read_messages` gives it a link, and that link through `get_message` is
     /// the same message, held on this Mac, in the plain room, with the same link; a word, a room link and a link into the
-    /// separated room's ID with an event alice never saw answer as they should.
+    /// separated room's ID with an event alice never saw answer as they should. Bob writes two messages, so the latest
+    /// page of one stops at a message before the gap ahead of Alice's join (a page that reached it would wait for a fill
+    /// on the agent's manual clock, which nothing moves here).
     @Test func linkFromReadMessagesReadsBackAsTheMessage() async throws {
         try await MCPScenario.with { kit in
             // Arrange
             let world = kit.world
             let body = kit.rig.tenant.name("Linked message")
             var posted: EventId?
-            // Two messages, so the latest page of one stops at a message before the gap ahead of Alice's join (a page
-            // that reached it would wait for a fill on the agent's manual clock, which nothing moves here).
             try await kit.atServer {
                 _ = try await kit.rig.post(kit.rig.tenant.name("Earlier message"), to: world.plainRoom, as: world.bob, transaction: "link-0")
             }
