@@ -338,20 +338,6 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
 }
 
 /// What the encryption reminders read of a full account whose security overview was read.
-extension BannerFacts {
-    /// Whether the account's encryption state is read: the security overview of a full account, and an identity that is
-    /// no longer loading. Only then does a missing encryption reminder mean its state changed.
-    package var encryptionSettled: Bool {
-        guard encryption != nil else {
-            return false
-        }
-        if case .loading = identity {
-            return false
-        }
-        return true
-    }
-}
-
 nonisolated package struct EncryptionSetup: Sendable, Equatable {
     /// Whether recovery (secret storage with a default key) is set up.
     package let recovery: SecretStorageState
@@ -402,4 +388,19 @@ nonisolated package enum BannerSelection: Sendable, Equatable {
     case none
     /// This banner.
     case banner(HealthBanner)
+}
+
+/// Whether the facts read the account's encryption state.
+extension BannerFacts {
+    /// Whether the account's encryption state is read: the security overview of a full account, and an identity that is
+    /// no longer loading. Only then does a missing encryption reminder mean its state changed.
+    package var encryptionSettled: Bool {
+        guard encryption != nil else {
+            return false
+        }
+        if case .loading = identity {
+            return false
+        }
+        return true
+    }
 }
