@@ -74,25 +74,6 @@ package struct IndexToken: Sendable, Hashable {
     package var stored: String { mark.storagePrefix + text }
 }
 
-/// How well a term matched, best last (spec R4, R10's quality points).
-package enum MatchGrade: Int, Sendable, Hashable, Comparable, CaseIterable {
-    /// A corrected typing mistake (rule 8).
-    case corrected = 3
-    /// The beginning of a word (`term*`, or the suggestions' last term, M15, M16).
-    case beginning = 5
-    /// A form of the word, either side (M12; part A's word-form study, finding 4).
-    case form = 7
-    /// A whole part of a compound (M11).
-    case part = 8
-    /// The same word folded (M9).
-    case folded = 9
-    /// The same word with the same accents (M18).
-    case accented = 10
-
-    /// Orders by points.
-    package static func < (lhs: MatchGrade, rhs: MatchGrade) -> Bool { lhs.rawValue < rhs.rawValue }
-}
-
 /// One way a query term can match a stored token.
 package struct TermAlternative: Sendable, Hashable {
     /// The stored token to look for (with its mark).
