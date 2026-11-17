@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRichText
+import FabricRuntime
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
