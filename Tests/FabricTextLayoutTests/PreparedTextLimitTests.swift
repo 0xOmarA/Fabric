@@ -14,7 +14,7 @@ struct PreparedTextLimitTests {
     /// block's box is cut at the fifth line's bottom.
     @Test func linesBelowTheCutAndWhatTheyCarryAreGone() throws {
         // Arrange
-        let html = #"<p>one</p><p>two</p><p>three</p><p>four <a href="https://example.org">link</a></p><pre><code>let a = 1\#nlet b = 2</code></pre>"#
+        let html = #"<p>one</p><p>two</p><p>three</p><p>four <a href="mailto:ava@example.org">link</a></p><pre><code>let a = 1\#nlet b = 2</code></pre>"#
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
 
         // Act
