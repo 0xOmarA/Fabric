@@ -100,6 +100,10 @@ package final class TimelineModel: Observable {
     private var recordedEchoes: [OutgoingEchoItem] = []
     /// The items whose Delete the queue refused (`noteRefusedDelete(_:)`), kept while they are in the queue.
     private var refusedDeletes: Set<TransactionId> = []
+    /// Sends that left the outgoing rows because the store placed their event, kept as sent until a window read of the
+    /// version that placed them shows the event (`refreshEchoes`): the send queue's read and the window's read of one
+    /// sync commit land in either order, and a message must never leave the list between them.
+    private var placedEchoes: [PlacedEcho] = []
     /// The main timeline's uploads into the room's threads as the last echo read gave them: sent from the conversation
     /// card (Reply in Thread), they show in no row of this timeline but in its card's upload pill.
     private var recordedThreadUploads: [OutgoingEchoItem] = []
@@ -394,9 +398,20 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// Whether an echo's event is already a row of the window (sent and placed, its row not yet reconciled).
+    /// Whether an echo's message is already a row of the window: one row per transaction, whichever of the two reads
+    /// (the window's, the send queue's) saw the event first. The window names an event this device sent by its
+    /// transaction once the store links them (`SentTransactions`), so the echo of that transaction is that row; an echo
+    /// the server answered whose event the window holds under its event ID (stored before the link) is that row too.
+    /// Without this, a sync that brought the event in before the queue's next read showed the message twice, and every
+    /// row above it moved up by a row and back down (owner 2026-11-17).
     private static func isPlaced(_ echo: TimelineItem, among placed: Set<TimelineRowID>) -> Bool {
-        guard case .outgoing(let item) = echo.content, case .sent(let event) = item.phase else {
+        guard case .outgoing(let item) = echo.content else {
+            return false
+        }
+        if placed.contains(.item(.outgoing(item.transaction))) {
+            return true
+        }
+        guard case .sent(let event) = item.phase else {
             return false
         }
         return placed.contains(.item(.event(event)))
@@ -454,6 +469,12 @@ package final class TimelineModel: Observable {
     /// The query's counts (tests and diagnostics).
     package var statistics: LiveQueryStatistics {
         query.statistics
+    }
+
+    /// How many reads of the send queue the model has shown (tests and diagnostics): a test waits for a read made after a
+    /// change it made to the queue, whatever that read changes on screen.
+    package var echoReadsShown: UInt64 {
+        shownEchoRead
     }
 
     /// The tasks the model owns, the followers of its uploading echoes included (tests check none outlives it).
@@ -1065,6 +1086,7 @@ package final class TimelineModel: Observable {
             storedContent = next
         }
         windowReads &+= 1
+        letGoOfPlacedEchoes(shownBy: next)
         if case .loaded(let loaded) = next, query.parameters.anchor == .liveEnd {
             warm.remember(loaded, for: key)
         }
@@ -1074,6 +1096,34 @@ package final class TimelineModel: Observable {
             startThread(of: loaded.output)
         }
         refreshFreshness()
+    }
+
+    /// The sends among `vanished` (echoes the send queue no longer lists) that the store placed and the window `shown`
+    /// does not show yet: each kept as sent to its event until a window read at or after the version that placed it.
+    /// A send deleted unsent is not placed and leaves at once.
+    private static func stillPlacing(_ vanished: [OutgoingEchoItem], placed: PlacedSends, shown: TimelineContent) -> [PlacedEcho] {
+        guard let version = placed.version else {
+            return []
+        }
+        return vanished.compactMap { echo in
+            guard let event = placed.events[echo.transaction] else {
+                return nil
+            }
+            let kept = PlacedEcho(echo: echo.placed(as: event), version: version)
+            return kept.isShown(by: shown) ? nil : kept
+        }
+    }
+
+    /// Lets go of the placed sends `content`, a window just read, shows, and shows the echoes again when one went.
+    private func letGoOfPlacedEchoes(shownBy content: TimelineContent) {
+        let kept = placedEchoes.filter { !$0.isShown(by: content) }
+        guard kept.count != placedEchoes.count else {
+            return
+        }
+        let gone = Set(placedEchoes.map(\.echo.transaction)).subtracting(kept.map(\.echo.transaction))
+        placedEchoes = kept
+        recordedEchoes.removeAll { gone.contains($0.transaction) }
+        showEchoes()
     }
 
     /// Hands the reply targets the rows quote as missing and still to be fetched to `replyTargets`, which starts what is
@@ -1129,6 +1179,14 @@ package final class TimelineModel: Observable {
             }
             return echo
         }
+        let current = Set(records.map(\.transaction))
+        let vanished = (recordedEchoes + placedEchoes.map(\.echo)).filter { !current.contains($0.transaction) }
+        let placed: PlacedSends
+        do throws(StoreFailure) {
+            placed = vanished.isEmpty ? PlacedSends(events: [:], version: nil) : try await echoSource.placed(Set(vanished.map(\.transaction)), in: room)
+        } catch {
+            placed = PlacedSends(events: [:], version: nil)
+        }
         let threadUploads =
             thread == .main
             ? items.filter { $0.thread != .main && cardSends.contains($0.transaction) }.compactMap(Self.echo).filter { Self.isUploading($0.phase) } : []
@@ -1137,7 +1195,8 @@ package final class TimelineModel: Observable {
             return
         }
         shownEchoRead = number
-        recordedEchoes = records
+        placedEchoes = Self.stillPlacing(vanished, placed: placed, shown: content)
+        recordedEchoes = placedEchoes.map(\.echo) + records
         // A noted send stays while it is not recorded yet or goes into a thread on its way; a main one, or one done, leaves.
         cardSends = cardSends.filter { transaction in
             guard let item = items.first(where: { $0.transaction == transaction }) else {
@@ -1749,4 +1808,40 @@ package enum ReadingDirection: Sendable, Hashable {
     case up
     /// Toward newer rows.
     case down
+}
+
+/// A send the store placed while the window shown does not show its event yet (`TimelineModel.placedEchoes`).
+nonisolated private struct PlacedEcho {
+    /// Its echo, sent to its event.
+    let echo: OutgoingEchoItem
+    /// The store version that placed it.
+    let version: StoreVersion
+
+    /// Whether `content` takes its place: a window that shows its row under either name, or one read at or after the
+    /// version that placed it (which shows the event wherever it sits, or does not reach it).
+    func isShown(by content: TimelineContent) -> Bool {
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            guard case .sent(let event) = echo.phase, loaded.version < version else {
+                return true
+            }
+            return loaded.output.items.contains { $0.id == .item(.outgoing(echo.transaction)) || $0.id == .item(.event(event)) }
+        case .loading, .failed:
+            return false
+        }
+    }
+}
+
+nonisolated extension OutgoingEchoItem {
+    /// The echo as sent to `event`: what the send queue said of it once the server answered.
+    func placed(as event: EventId) -> OutgoingEchoItem {
+        var echo = OutgoingEchoItem(transaction: transaction, kind: kind, body: body, phase: .sent(event), queue: .finished)
+        echo.stamp = stamp
+        echo.media = media
+        echo.placement = placement
+        echo.withdrawal = withdrawal
+        echo.deleteRefused = deleteRefused
+        echo.heldAct = heldAct
+        return echo
+    }
 }

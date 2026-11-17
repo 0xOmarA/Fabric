@@ -7,7 +7,7 @@ import FabricRichText
 import FabricRuntime
 import FabricSearch
 import FabricStore
-import FabricSync
+@testable import FabricSync
 import FabricTestScratch
 import FabricTestStore
 import FabricTestTime
@@ -144,6 +144,14 @@ struct ListsStore: Sendable {
         try await merge(messages, edges: Self.edges, state: state)
     }
 
+    /// Places `message`, an event this device sent under `transaction`, at its room's live end in one live sync commit
+    /// that links the two (`event_txn`), as `OutgoingReconciliation` links them when the event comes back.
+    @discardableResult
+    @concurrent
+    func syncSent(_ message: ListsMessage, transaction: TransactionId) async throws -> CommitRecord {
+        try await merge([message], edges: Self.edges, sent: [message.id: transaction])
+    }
+
     /// Places `messages` as a limited sync timeline whose `prev_batch` is `prevBatch`, so DC records a gap before them.
     @discardableResult
     @concurrent
@@ -177,7 +185,9 @@ struct ListsStore: Sendable {
     /// Merges `messages` at their rooms' live ends in one sync commit with `edges`, settling redactions in the same
     /// transaction as the batch pipeline does (DC 8.7).
     @concurrent
-    private func merge(_ messages: [ListsMessage], edges: SyncTimelineEdges, state: [ListsMessage] = []) async throws -> CommitRecord {
+    private func merge(
+        _ messages: [ListsMessage], edges: SyncTimelineEdges, state: [ListsMessage] = [], sent: [String: TransactionId] = [:]
+    ) async throws -> CommitRecord {
         var order: [RoomId] = []
         var byRoom: [RoomId: [ListsMessage]] = [:]
         for message in messages {
@@ -208,6 +218,12 @@ struct ListsStore: Sendable {
                     }
                     _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(
                         stored: batch.events.map(\.id), room: batch.room, rules: KnownRoomVersion.v11.rules, in: &txn)
+                    for event in batch.events {
+                        guard let transaction = sent[event.id.rawValue], case .interned(let reference) = try txn.lookup(event.id) else {
+                            continue
+                        }
+                        try txn.execute(EventTransactionInsert.link, Parameters(transaction.rawValue, reference.nid, nil), effect: .bookkeeping)
+                    }
                 }
             }
         }.record

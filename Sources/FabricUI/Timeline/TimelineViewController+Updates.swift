@@ -21,6 +21,13 @@ extension TimelineViewController {
     }
 
     /// Applies `target` to the table in one update, keeping the reading position and the focused item.
+    ///
+    /// The rule every update keeps (owner 2026-11-17: on each send the app seemed to clear what it drew and draw it
+    /// again): an update changes only the rows whose content changed, in place, with their typeset lines ready
+    /// (`arrivingShownRows`); a row keeps its name, and so its view, across a send (the model names an own message by
+    /// its transaction for life, `SourceEvent.rowName`, and an echo shares the message's cell); nothing is cleared and
+    /// drawn again. A row is made anew only when it is new or its cell kind changes. `RowRedrawProbe` in the interface
+    /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
         environment.textLayout.names.learn(people: Self.senderNames(in: target))
@@ -467,7 +474,7 @@ extension TimelineViewController {
 
     /// The position of `row` among the shown rows.
     func index(of row: TimelineRowID) -> Int? {
-        displayed.firstIndex { $0.id == row }
+        displayed.firstIndex(ofRow: row)
     }
 
     /// Messages from other people that the update appends after every row shown before (for announcements and the
