@@ -38,7 +38,7 @@ final class ReaderEngine: SearchEngineUnderTest {
     }
 
     /// An engine over a filled file.
-    private init(file: ReaderEngineFile, directory: CorpusDirectory, corpus: Corpus) {
+    private init(file: sending ReaderEngineFile, directory: CorpusDirectory, corpus: Corpus) {
         state = Mutex(ReaderEngineState(file: file, use: directory.use(corpus), now: corpus.now))
         self.directory = directory
         dates = QueryDateContext(now: Date(timeIntervalSince1970: Double(corpus.now) / 1_000), timeZone: TimeZone(identifier: "UTC") ?? .gmt)
