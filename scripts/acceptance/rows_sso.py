@@ -107,12 +107,15 @@ class StandInGoogle:
 
 class GoogleServer(kit.Server):
     """A tuwunel whose identity provider is the stand-in Google, with no password login; with `oauth`, its OAuth server
-    (the Matrix OAuth 2.0 API) also runs and signs people in through the same provider."""
+    (the Matrix OAuth 2.0 API) also runs and signs people in through the same provider. `client_url` is the address its
+    OAuth server names as the client's (its `well_known.client`, from which it builds its endpoints): a forwarder's in
+    front of it, so the app's whole OAuth sign-in goes through that forwarder; the server's own by default."""
 
-    def __init__(self, folder: Path, port: int, issuer: str, oauth: bool):
+    def __init__(self, folder: Path, port: int, issuer: str, oauth: bool, client_url: Optional[str] = None):
         super().__init__(folder, port)
         self.issuer = issuer
         self.oauth = oauth
+        self.client_url = client_url
 
     def start(self) -> "GoogleServer":
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -128,7 +131,7 @@ class GoogleServer(kit.Server):
             "login_with_password = false", "oidc_rc_per_second = 0", "oidc_rc_burst_count = 0",
         ]
         if self.oauth:
-            lines += ["", "[global.well_known]", f'client = "{self.url}"']
+            lines += ["", "[global.well_known]", f'client = "{self.client_url or self.url}"']
         lines += [
             "", "[[global.identity_provider]]", 'brand = "google"', 'name = "Google"', f'client_id = "{CLIENT_ID}"',
             f'client_secret = "{CLIENT_SECRET}"', f'issuer_url = "{self.issuer}"',

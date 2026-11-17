@@ -5029,7 +5029,8 @@ The whole definition is in 5.11.
   with "…" at each cut and `text_truncated: true`; a context message's text at most 300. `link` is the matrix.to
   permalink with `via` servers that Copy Link writes (DESIGN.md 1.5), which Fabric opens in place. Every text, name,
   matched word and echoed query part is `UntrustedText` (4.9).
-- Engine: the search spec's query (DC 14.5.0) through `AccountSearches` (DC 14.6) on a reader, with the parser of
+- Engine: the search spec's query (DC 14.5.0) through the account's `AccountMessageSearch` (DC 14.6, the seam the window
+  asks too) on a reader, with the parser of
   `Sources/FabricSearch/Language` the window uses; `MessageAssembly` (6.5) for each `Message`; `TimelineWindows` for
   `context`; the account runtime's server search (DC 14.9) under `server: auto`, its page merged and ranked with the
   local hits; coverage from `search_coverage` (DC 14.4).

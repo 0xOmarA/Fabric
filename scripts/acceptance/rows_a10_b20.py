@@ -11,7 +11,7 @@ import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
@@ -59,12 +59,21 @@ class TokenProxy:
     """An HTTP forwarder in front of the server that the app is signed in through. It records, for every request, when
     it arrived, its method, path, the access token it presented and the answer's status, and every token the server
     issued in a login or refresh answer: the independent view of which token the app and its agent use. `dates` is one
-    of `DATE_MODES`."""
+    of `DATE_MODES`.
 
-    def __init__(self, upstream: kit.Server, port: int, dates: str = "doubled"):
+    `drop_next(method, path)` arms one lost answer: the next such request the server answers with a success is forwarded,
+    the answer read, and the connection closed without a byte written back (the server did the work; the app never hears
+    it). Its record says `dropped`. With `keep_host` the request reaches the server under the forwarder's own address
+    (the `Host` the app sent), so a server that builds addresses from it (an OAuth server's endpoints) builds the
+    forwarder's. Each record keeps the whole request target (`target`, with its query) and, for a request outside the
+    client API (an OAuth server's, such as a device authorisation), the answer's body (`answer`), in memory only."""
+
+    def __init__(self, upstream: kit.Server, port: int, dates: str = "doubled", keep_host: bool = False):
         if dates not in DATE_MODES:
             raise kit.SetupError(f"dates must be one of {', '.join(DATE_MODES)}, not {dates!r}")
         self.dates = dates
+        self.keep_host = keep_host
+        self.drops: List[Tuple[str, str]] = []
         self.upstream = upstream
         self.port = port
         self.url = f"http://127.0.0.1:{port}"
@@ -96,13 +105,15 @@ class TokenProxy:
         arrived = time.monotonic()
         length = int(handler.headers.get("Content-Length") or 0)
         body = handler.rfile.read(length) if length else None
-        headers = {k: v for k, v in handler.headers.items() if k.lower() not in ("host", "connection", "keep-alive")}
+        dropped_headers = ("connection", "keep-alive") if self.keep_host else ("host", "connection", "keep-alive")
+        headers = {k: v for k, v in handler.headers.items() if k.lower() not in dropped_headers}
         auth = handler.headers.get("Authorization", "")
         token = auth[7:] if auth.startswith("Bearer ") else None
         if token is None and "access_token=" in handler.path:
             token = urllib.parse.parse_qs(urllib.parse.urlsplit(handler.path).query).get("access_token", [None])[0]
         connection = http.client.HTTPConnection("127.0.0.1", self.upstream.port, timeout=300)
         try:
+            # A `Host` among the headers replaces the one http.client would write (the upstream's).
             connection.request(handler.command, handler.path, body=body, headers=headers)
             answer = connection.getresponse()
             payload = answer.read()
@@ -114,8 +125,13 @@ class TokenProxy:
         path = urllib.parse.urlsplit(handler.path).path
         record = {"at": arrived, "done": time.monotonic(), "method": handler.command, "path": path, "token": token,
                   "status": status, "body": payload if path.endswith("/sync") else b"", "sent": body or b"",
-                  "errcode": errcode(payload) if status >= 400 else None}
+                  "errcode": errcode(payload) if status >= 400 else None, "target": handler.path,
+                  "answer": payload if not path.startswith("/_matrix/") else b"", "dropped": False}
         with self.lock:
+            armed = next((d for d in self.drops if d == (handler.command, path)), None) if 200 <= status < 300 else None
+            if armed is not None:
+                self.drops.remove(armed)
+                record["dropped"] = True
             self.requests.append(record)
             if status == 200 and handler.command == "POST" and (path.endswith("/login") or path.endswith("/refresh")):
                 try:
@@ -127,6 +143,10 @@ class TokenProxy:
                                     "access": issued.get("access_token"), "refresh": issued.get("refresh_token"),
                                     "expires_ms": issued.get("expires_in_ms"), "presented": presented,
                                     "dates": self.dates})
+        if record["dropped"]:
+            # The server answered; the app never hears it.
+            handler.close_connection = True
+            return
         try:
             if self.dates == "doubled":
                 handler.send_response(status, reason)  # http.server stamps its own Server and Date first
@@ -145,6 +165,11 @@ class TokenProxy:
         except (BrokenPipeError, ConnectionResetError):
             # The client gave up on the request (a long-poll it cancelled); the record above still holds.
             handler.close_connection = True
+
+    def drop_next(self, method: str, path: str) -> None:
+        """Arms one lost answer: the next `method` request to `path` (no query) that the server answers with a success."""
+        with self.lock:
+            self.drops.append((method, path))
 
     def grants(self, kind: Optional[str] = None, after: float = 0.0) -> List[Dict[str, Any]]:
         with self.lock:
@@ -257,11 +282,57 @@ def first_token_after(proxy: TokenProxy, after: float) -> Optional[str]:
     return next((r["token"] for r in proxy.seen(after) if r["token"]), None)
 
 
+def first_request_after(proxy: TokenProxy, after: float) -> Optional[Dict[str, Any]]:
+    """The first request that carried an access token and arrived after `after`."""
+    return next((r for r in proxy.seen(after) if r["token"]), None)
+
+
+def newest_grant_before(proxy: TokenProxy, moment: float) -> Optional[Dict[str, Any]]:
+    """The newest login or refresh the server had answered at `moment`."""
+    return next((g for g in reversed(proxy.grants()) if g["at"] <= moment), None)
+
+
+def told_grant(proxy: TokenProxy, grant: Optional[Dict[str, Any]], since: float) -> str:
+    """A grant in words: its access token, how and when it was issued relative to `since`, and from which token."""
+    if grant is None:
+        return "a token the proxy never saw issued"
+    when = f"{grant['at'] - since:+.1f} s"
+    if grant["kind"] != "refresh":
+        return f"{short(grant['access'])} (the login at {when})"
+    parent = next((g for g in proxy.grants() if g["refresh"] and g["refresh"] == grant["presented"]), None)
+    return (f"{short(grant['access'])} (a refresh at {when} with the refresh token of "
+            f"{short(parent['access']) if parent else 'a grant the proxy never saw'})")
+
+
+def token_standing(proxy: TokenProxy, request: Dict[str, Any], since: float) -> Tuple[str, str]:
+    """Whether `request` carried the newest access token the server had issued when the request arrived ("newest"),
+    an older one ("stale": a token used after a newer one existed), or one the proxy never saw issued ("unknown"); and
+    the words for it, both grants told, times relative to `since`. The record is read as it stood at the request, so a
+    refresh between the check's last look and the request is never taken for a stale token."""
+    newest = newest_grant_before(proxy, request["at"])
+    own = next((g for g in proxy.grants() if g["access"] == request["token"]), None)
+    words = f"{told_grant(proxy, own, since)}; the newest the server had issued then: {told_grant(proxy, newest, since)}"
+    if own is None or newest is None:
+        return "unknown", words
+    return ("newest" if own is newest else "stale"), words
+
+
 class Via:
     """The proxy in the place of the server for `steps.sign_in`, which types the server's address."""
 
     def __init__(self, url: str):
         self.url = url
+
+
+def synced_any(proxy: TokenProxy, event_id: str, after: float) -> bool:
+    """Whether a sync request that arrived after `after`, with any token, was answered with `event_id`."""
+    return any(r["path"].endswith("/sync") and r["status"] == 200 and event_id.encode() in r["body"] for r in proxy.seen(after))
+
+
+def synced_on_refreshed(proxy: TokenProxy, after: float) -> bool:
+    """Whether a sync request that arrived after `after` was answered 200 on a token refreshed after `after`."""
+    tokens = {g["access"] for g in proxy.grants("refresh", after=after)}
+    return any(r["path"].endswith("/sync") and r["status"] == 200 and r["token"] in tokens for r in proxy.seen(after))
 
 
 def synced(proxy: TokenProxy, token: str, event_id: str, after: float) -> bool:
@@ -476,18 +547,23 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
 
     # Only the agent runs: it refreshes and goes on syncing.
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
-    handed = proxy.issued[-1]
     app.quit()
     quit_at = time.monotonic()
     takeovers.append(quit_at)
     agent = t.wait("the agent launchd runs to hold the account store",
                    lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 60)
     note_agent()
-    first = t.wait("the agent's first request with a token", lambda: first_token_after(proxy, quit_at), 60)
-    t.check(first == handed["access"], f"the agent's first request carried the app's newest access token "
-            f"{short(handed['access'])} ({short(first)})")
+    # The record as it stood when the request arrived: with tokens living 40 s and refreshed at 20 s, the app or the
+    # agent may refresh between the check's last look and the agent's first request (OWNER A10, 2026-11-17 rerun).
+    first_request = t.wait("the agent's first request with a token", lambda: first_request_after(proxy, quit_at), 60)
+    standing, words = token_standing(proxy, first_request, quit_at)
+    if standing == "stale":
+        raise Fail(f"STALE TOKEN AFTER THE QUIT: the agent's first request ({first_request['method']} "
+                   f"{first_request['path']} at {first_request['at'] - quit_at:+.1f} s) carried {words}")
+    t.check(standing == "newest", f"the agent's first request carried the newest access token the server had issued: {words}")
     agent_refresh = t.wait("the agent to refresh the access token",
                            lambda: proxy.grants("refresh", after=quit_at), ACCESS_TTL * 3)[0]
+    handed = newest_grant_before(proxy, agent_refresh["at"] - 1e-6) or proxy.issued[0]
     t.check(not app.alive() and agent_refresh["presented"] == handed["refresh"],
             f"with the app quit, the agent (pid {agent}) refreshed {agent_refresh['at'] - quit_at:.1f} s after the "
             f"quit with the refresh token the app last received; new access token {short(agent_refresh['access'])}")
@@ -498,24 +574,28 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     background = f"bob while only the agent runs {secrets.token_hex(3)}"
     texts.append(background)
     event = bob.send_text(t.room, background)
+    # A long poll keeps the token it was sent with, so the message may come on a poll that began before the agent's
+    # refresh (2026-11-17 gate: "+2.0..24.4 s GET /sync 200 d1d35f6f holds the message"): any of the agent's syncs
+    # after the quit counts, and a sync on a refreshed token is required on its own.
     try:
-        t.wait("a sync answer with bob's message to the agent's refreshed token",
-               lambda: any(synced(proxy, g["access"], event, agent_refresh["at"])
-                           for g in proxy.grants("refresh", after=quit_at)), 60)
+        t.wait("a sync answer with bob's message to the agent", lambda: synced_any(proxy, event, quit_at), 60)
+        t.wait("a sync answer on a token the agent refreshed after the quit", lambda: synced_on_refreshed(proxy, quit_at), 60)
     except Fail as failure:
         raise Fail(f"{failure}; {exchanges_since(proxy, quit_at, event)}") from failure
-    t.note(f"the agent's sync with its refreshed token received bob's {event}")
+    t.note(f"the agent's sync received bob's {event}, and the agent synced on a token it refreshed after the quit")
     note_agent()
 
     # The app comes back on the agent's tokens.
-    newest = proxy.issued[-1]
     relaunched = time.monotonic()
     takeovers.append(relaunched)
     second = t.launch()
     t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 60)
-    first = t.wait("the relaunched app's first request with a token", lambda: first_token_after(proxy, relaunched), 60)
-    t.check(first == newest["access"], f"the relaunched app's first request carried the agent's newest access token "
-            f"{short(newest['access'])} ({short(first)})")
+    first_request = t.wait("the relaunched app's first request with a token", lambda: first_request_after(proxy, relaunched), 60)
+    standing, words = token_standing(proxy, first_request, relaunched)
+    if standing == "stale":
+        raise Fail(f"STALE TOKEN AFTER THE RELAUNCH: the relaunched app's first request ({first_request['method']} "
+                   f"{first_request['path']} at {first_request['at'] - relaunched:+.1f} s) carried {words}")
+    t.check(standing == "newest", f"the relaunched app's first request carried the newest access token the server had issued: {words}")
     steps.wait_shows_anywhere(t, second, name, timeout=30)
     act(second, "select", f"role=AXCell;label={name}")
     steps.wait_open(t, second, name, 20)

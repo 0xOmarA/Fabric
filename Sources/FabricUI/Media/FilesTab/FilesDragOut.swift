@@ -32,7 +32,7 @@ nonisolated package final class FilesFilePromise: NSFilePromiseProvider, NSFileP
         fileName = name
         self.write = write
         super.init()
-        fileType = ReceivedFileType.identifier(of: entry.fileName)
+        fileType = ReceivedFileType.identifier(of: entry.typedFileName)
         delegate = self
     }
 
