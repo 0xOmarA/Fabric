@@ -1207,6 +1207,22 @@ final class ScriptedPrompts: WindowPrompting {
         return hold(message, on: window) { _ in }
     }
 
+    /// The answer to failures said with Try Again: Cancel unless a test says otherwise, so a failure that repeats never
+    /// asks again by itself.
+    var retryAnswer = RetryAnswer.cancelled
+    /// The failures said with Try Again, in order.
+    private(set) var retryOffers: [String] = []
+
+    /// Records the failure and answers `retryAnswer`, or holds it open.
+    func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) -> ShownPrompt {
+        retryOffers.append(message)
+        guard holds else {
+            answer(retryAnswer)
+            return .gone
+        }
+        return hold(message, on: window) { response in answer(response == .confirmed ? .tryAgain : .cancelled) }
+    }
+
     /// The open prompts naming `message`.
     func open(_ message: String) -> [HeldPrompt] {
         held.filter { $0.message == message && $0.isOpen }

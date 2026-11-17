@@ -331,6 +331,16 @@ package final class AccountUIScope {
         }
     }
 
+    /// Tells the user `message` on `window` with Try Again for the account and calls `answer` with the button pressed,
+    /// while the account is signed in.
+    package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) {
+        ask(.message) { [prompts] answered in
+            prompts.informRetrying(message, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Shows the restriction alert `alert` on `window` for the account and calls `answer` with the button pressed, while
     /// the account is signed in.
     package func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) {

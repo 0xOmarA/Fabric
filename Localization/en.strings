@@ -966,6 +966,9 @@
 /* The text when the encrypted file cannot be decrypted. */
 "mediaOpenCannotDecrypt" = "The file could not be decrypted";
 
+/* The button that fetches a file again after its download failed. */
+"mediaOpenTryAgain" = "Try Again";
+
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
 

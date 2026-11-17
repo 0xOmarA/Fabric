@@ -895,6 +895,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The text when the encrypted file cannot be decrypted.
     case mediaOpenCannotDecrypt
 
+    /// The button that fetches a file again after its download failed.
+    case mediaOpenTryAgain
+
     /// The text when Fabric cannot store the file.
     case mediaOpenStorage
 
@@ -6869,6 +6872,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaOpenCannotDecrypt:
             L10nTemplate(segments: [
                 .literal("The file could not be decrypted"),
+            ])
+        case .mediaOpenTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
             ])
         case .mediaOpenStorage:
             L10nTemplate(segments: [
@@ -16588,6 +16595,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaOpenCannotDecrypt(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaOpenCannotDecrypt, arguments: [])
+    }
+
+    /// The button that fetches a file again after its download failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenTryAgain, arguments: [])
     }
 
     /// The text when Fabric cannot store the file.

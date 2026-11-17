@@ -20230,6 +20230,11 @@ window.
   (`refreshCurrentPreviewItem()`); until then the panel shows its own loading state. A download or decryption that
   fails shows Quick Look's own no-preview state for that item; the reason shows in the row [C42], not in the panel.
 - Open with: Quick Look's button opens the decrypted temporary copy in the file's default application.
+- A fetch that fails before a file is shown, saved (Save…) or copied (Copy) says why in an alert [C68]. When the cause
+  may pass (`mayHelpToRetry`: the network, a server that was not ready), the alert has Try Again, which asks the server
+  again (the kept failure does not answer it) and then does what was asked, saving to the place already chosen; a
+  cause that cannot pass (damaged, too large, cannot decrypt) has OK only. A picture says it in the viewer [C71].
+  Check: `tryAgainAfterAFailedDocumentAsksTheServerAgainAndOpens`.
 - Escape and Space close the panel. Focus returns to the row, tile or file it opened from.
 - Animated images animate in Quick Look (from the media menu) and in the viewer [C71] whatever the transcript's
   autoplay setting, since the user opened them.
