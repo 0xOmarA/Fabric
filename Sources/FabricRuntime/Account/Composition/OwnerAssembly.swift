@@ -283,7 +283,9 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(NotifyWorkJob(kinds: kinds))
             try jobs.register(NotifyPruneJob())
             try jobs.register(UnreadRecountJob(counts: UnreadCounts(account: context.user, plaintext: plaintext)))
-            try jobs.register(UnreadRuleRevisionJob())
+            try jobs.register(
+                UnreadRuleRevisionJob(
+                    counts: UnreadCounts(account: context.user, plaintext: plaintext), relations: RelationsIndex(ownUser: context.user, plaintext: plaintext)))
             try jobs.register(LatestEventScanJob(ownUser: context.user, plaintext: plaintext, previewWords: context.vocabulary))
             try jobs.register(RoomListRekeyJob())
             try jobs.register(MemberNameRefoldJob())
