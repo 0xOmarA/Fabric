@@ -144,7 +144,7 @@ struct MentionsViewCapabilityTests {
                 return
             }
             #expect(reason == shownReason)
-            #expect(sealedWords.body == UndecryptableText.sentence(of: shownReason, remedies: window.timeline.undecryptableRemedies))
+            #expect(sealedWords.body == UndecryptableText.line(of: shownReason))
         }
     }
 

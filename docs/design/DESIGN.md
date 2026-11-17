@@ -3357,9 +3357,15 @@ label colours only (2.9.7 rule 7).
   f8f8f8/868686, 868686/f8f8f8, ebfcfa/0bd4c4), the same in all four appearances: index = the high word of FNV-1a 64
   over the UTF-8 bytes of the full user ID times 26 (`MonogramHue.index(for:among:)`). The name never shows, so a
   rename changes nothing. Used wherever a person without a photo appears: messages, direct conversations in the list,
-  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls. A
-  direct conversation's list row and room intro take its person's user ID (its one other joined or invited member,
-  read from the store), so they match that person's messages; the room ID stands in only while no person is known.
+  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls. The
+  pair is keyed by the typed user ID alone (`AvatarContent.defaultAvatar(userID:)`), and every place draws it through
+  `AvatarContent.image(side:locale:)` or an `AvatarView`, so one person is one colour everywhere (the owner, 2026-11-17:
+  "Alex is the blue one"; `GeneratedPictureInventoryTests`). A person's conversation (`ConversationFaces`: one the
+  account's data marks direct, or one with no name, address or picture of its own whose members other than the account
+  are exactly one person, joined, invited or left) is drawn as that person in the list row, the header, the room intro
+  and search, also after they left, with their photo once decoded; a person not known yet is the neutral `skeleton`
+  tile, never a colour from the room ID. Check: `aPersonWhoLeftIsTheSamePictureEverywhere`,
+  `searchReadsTheConversationAsTheSidebarDoes`, `searchShowsAPersonsPhotoWhenItArrives`.
   Slack's own picture files are never bundled. Checked by `defaultAvatarPairsAreSlacks`,
   `defaultAvatarPairIsStableAcrossRuns`, `defaultAvatarFigureMatchesSlacksPicture` (each measured row within 1.5 px)
   and `personAvatarShowsSlacksDefaultAvatar`.
@@ -3381,7 +3387,8 @@ label colours only (2.9.7 rule 7).
   Initials never move for a mark: the mark covers what it covers.
 - Which avatar a conversation shows, wherever a conversation is drawn as an avatar (standard rows, the header, the
   room intro, search rows, the details sheet). Compact rows show glyphs for rooms [C34].
-  1. A direct conversation (`m.direct`) with one other member: that person's avatar. An invitation to one: the
+  1. A person's conversation (`m.direct` with one other member, joined, invited or left; or no name, address or picture
+     of its own and exactly one other person, joined, invited or left): that person's avatar. An invitation to one: the
      inviter's.
   2. A direct conversation with two or more other members and no room photo: the count tile in compact rows, the
      member stack everywhere else [D23]. With fewer than two other members loaded, the room monogram.
@@ -5121,10 +5128,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Strings: "Alice named the conversation "Climbing"", "Bob left the
   conversation".
 - Removal: Slack's tombstone (`states/076`, `messages/020`), "This message
-  was deleted." beside the trash tile, with no name and no time, whoever
-  redacted it. The removed message leaves no row of its own. When it
-  was a thread root, the removal row takes its place and keeps the replies
-  bar [C53] under it, so the thread stays reachable (`messages/022`).
+  was deleted." beside the trash tile, its capitals centred on the tile's
+  height, with no name and no time, whoever redacted it. The removed message
+  leaves no row of its own. When it was a thread root, the removal row takes
+  its place and keeps the replies bar [C53] under the tile, at the
+  sentence's leading edge, so the thread stays reachable (`messages/022`).
 - A collapsed run is Slack's quiet row in words (`messages/013`, `034`):
   one sentence per kind of change in the order the kinds first happen,
   each naming one person, two, or the first and how many others ("Ava Chen
@@ -9893,7 +9901,8 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   - No Links section (Fabric has no link collection, 1.4), no recent searches and no People section (Slack's,
     excluded). With no photos there is no Photos section; with neither section there is no panel.
 - With text, top to bottom:
-  1. A parsed address. A query that parses as `#room:server` offers "Open #room:server" (`number`), which opens the
+  1. A parsed address. A pasted link to a message, a conversation or a person offers "Go to message", "Go to
+     conversation" or "Go to profile" (`link`), as in 3.6.8.2's row 1. A query that parses as `#room:server` offers "Open #room:server" (`number`), which opens the
      room, or its preview when the account is not in it [S15]. One that parses as `@user:server` offers "Message
      @user:server" (`bubble.left`), which follows the person page's Message rule (3.13.3): it selects the account's
      direct conversation with that person, or enters New Message with them [S17]; it is absent for a guest with no
@@ -10273,9 +10282,12 @@ The panel's states, top to bottom:
      11 pt Semibold `metaText`, the words 11.5 pt `metaText` (Slack's footer: `search/008`, `search/016`, inferred;
      Slack's "Give feedback" link is left out).
 - **Typing a term (S3),** not at a modifier:
-  1. The parsed address row: a query that parses as `#room:server` offers "Open #room:server" (`number`), which opens
-     the room or its preview [S15]; one that parses as `@user:server` offers "Message @user:server" (`bubble.left`),
-     following 3.13.3's Message rule; absent for a guest with no direct conversation with them.
+  1. The parsed address row: a pasted link (a matrix.to link or a `matrix:` URI) offers "Go to message", "Go to
+     conversation" or "Go to profile" (`link`) by what it links to, which opens it as a `matrix:` URI opened from
+     another app opens (the activation queue's `open(urls:)`); a query that parses as `#room:server` offers "Open
+     #room:server" (`number`), which opens the room or its preview [S15]; one that parses as `@user:server` offers
+     "Message @user:server" (`bubble.left`), following 3.13.3's Message rule; absent for a guest with no direct
+     conversation with them.
   2. The query row: `magnifyingglass`, "Search for" in 13.5 pt, then the query in 13.5 pt Semibold. Return opens the
      results. While a conversation is open and the query holds no `in:`, a second row "Search in #design-review" (the
      query with the `in:` clause token-drawn after it) runs it in that conversation (`search/013`, documented;
@@ -11198,6 +11210,10 @@ History loading and gaps:
   sentence in `metaText` and "Try Again" in `link`. ES keeps its rule for loading a gap by itself when it scrolls into
   view; the button is the same action. A gap row breaks a run and has no hover bar.
 - History arriving above the visible rows never moves them (anchored updates, ES C93).
+- A conversation whose rows are shorter than the transcript sits at its bottom edge, above the message box, as Slack
+  keeps a short conversation and a channel's start (`states/063`, `states/066`): a few messages, a thread with few
+  replies, a window still growing, a list a deletion made short. Older rows that load above push nothing on screen;
+  the empty conversation's intro sits there too (3.8's state table).
 - A change of appearance never moves them either: the restyled conversation opens again where the user was reading,
   so its light and dark windows show the same rows in the same places (`restyledTimelineOpensWhereTheUserWasReading`).
 - Checks: the anchored-update test (ES C93) unchanged; `gapRowShowsItsFourStates` (render of ready, loading, offline
@@ -11255,6 +11271,7 @@ edit history; [C46] draws the removal row.
 | Removed | the tombstone [C46] in place of the message: "This message was deleted." beside the trash tile, with no name and no time (`states/076`); the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
+| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), one line in `metaText` with its fix in `link`: "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; no line where neither helps. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in the name row's badge slot [C40], in `metaText`, and in `failure` only for `otherUsersDevice`; a click opens the [C66] popover with the case's sentence and, only where the table below names one, its fix [S14] |
 | From an unverified device (`notCrossSigned`; owner decision 16, answer 5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: the name row with its shield and a body of "Sent from a device Alice hasn't verified" in italic `metaText`, then " · Show message" in `link`. Show message expands the row in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |
@@ -11889,9 +11906,12 @@ there is no pop-up and the section simply follows Media.
 
 - [C69] checkbox rows, one per kind, in 3.8.8.1's order, under the section title "Activity in conversations" and the
   description "Each conversation can be set differently in its details." Checked is `show`. A change applies when it is
-  made (3.24's rule): the open conversations rebuild at once; the write goes to the server as 3.8.8.6 says, with
-  3.24's spinner after the row while it runs and its inline error line with Try Again under the row when it fails, the
-  row returning to the account's stored value.
+  made (3.24's rule) and the checkbox keeps it while the write waits, offline too (3.8.8.6), so the row draws no
+  spinner, which could spin with no end while the server cannot be reached. A write the server refuses puts the
+  checkbox back to the account's stored value, never showing a choice the server did not take, with the inline error
+  line "Fabric couldn't save this choice to your account." and Try Again under the row (3.24's
+  `failedSettingsWriteRestoresTheRowAndSaysWhy`). The rows are drawn under the Messages & media pane's existing
+  sections, after Media (built on `activity-lines-settings`).
 - Encryption, calls and the person's own lines are not offered (3.8.8.2).
 - A guest account has no account data to keep them in (DC 13.1: a guest edits only room state), so with a guest
   chosen the section is absent and the pane's guest line reads "With a full account you can also choose which activity
@@ -11940,10 +11960,13 @@ sits today and which it replaces, and the profile panel's "This conversation" ca
   account), "Always Show", "Always Hide". The pop-up shows the conversation's choice.
 - "Reset to Settings" ([C69] button row) puts every pop-up back to "Same as Settings (…)". It is enabled while any
   pop-up differs from it.
-- Save Changes (enabled once a pop-up changed) writes the conversation's choices in one edit (3.8.8.6) and closes the
-  sheet; Cancel and Escape close it unchanged. The choices apply to the message list when saved, before the server
-  answers. A refused write keeps the sheet open with the edits and the weather line (3.21.1) above its footer with
-  Try Again, as 3.18.1's stacked sheets do.
+- Save Changes (enabled once a pop-up changed) records the conversation's choices as one edit (3.8.8.6) and closes the
+  sheet at once, since the choices apply on this Mac when recorded and the edit may wait for the server, offline too;
+  Cancel and Escape close it unchanged. An edit this Mac could not record keeps the sheet open with the choices and
+  the inline error line "Fabric couldn't save these choices to your account." with Try Again. An edit the server refuses
+  after the sheet closed says so in an alert with the same sentence, and the Activity row and a reopened sheet show
+  what the account holds. While the sheet is open, a change of Settings (here or from another Mac) renames each "Same
+  as Settings (…)" item at once and keeps what the person changed in the sheet.
 - Where it is offered: every conversation that has a message list: a room, a group and a one-to-one conversation,
   joined or held (3.13.17). Every kind can happen in any of them (Matrix lets any room carry each of these events), so
   each kind is offered in each. A space's details have no row (a space has no message list); a preview and an
@@ -11976,10 +11999,13 @@ people, and nothing here is sent into a conversation.
 - Display only: nothing is deleted from the store, nothing is sent to anyone else, and showing a kind again rebuilds
   the lines from the stored events without asking the server.
 - The old per-Mac "Show joins and leaves" switch (`ConversationSwitch.joinsAndLeaves` in this Mac's user defaults) is
-  carried over once: a conversation whose switch is off gets "Always Hide" for People joining and leaving and for Name
-  and picture changes (the lines that switch hid), unless the conversation's document already sets those kinds; then
-  the switch is dropped. A switch that is on is dropped (it equals the default). A guest's switches are dropped (no
-  account data).
+  carried over once per account (`ActivityLinesCarryOver`, recorded beside the switches): a conversation whose switch
+  is off gets "Always Hide" for People joining and leaving and for Name and picture changes (the lines that switch
+  hid), unless the conversation's document already sets those kinds; a switch that is on changes nothing (it equals
+  the default). The switch was the conversation's, so its carried choices are too: the person undoes them in that
+  conversation's Activity sheet (Reset to Settings), not in Settings. A guest's switches carry nothing (no account
+  data). Until the message list reads the new choices (`activity-lines-filter`), the switches keep driving it as
+  before, so nothing the person sees changes in between; they are dropped in that change.
 
 ##### 3.8.8.7 What hidden means in the message list
 
@@ -12009,7 +12035,7 @@ people, and nothing here is sent into a conversation.
 | Settings, two accounts | the Account pop-up above the section; the rows show the chosen account's choices |
 | Settings, a guest chosen | no section; the pane's guest line |
 | Settings, no account | the section's "Sign in to change these settings." line |
-| Settings, a write running or failed | 3.24's spinner after the row; on failure the row back at the stored value with the inline error line and Try Again |
+| Settings, a write waiting or refused | waiting: the row shows the choice, no spinner; refused: the row back at the stored value with the inline error line and Try Again |
 | Settings, a document from a newer version | rows read-only with "These choices were made in a newer version of Fabric." |
 | Conversation row, nothing overridden | "Activity", "Same as Settings" |
 | Conversation row, a kind overridden | "Activity", "Set for this conversation" |
@@ -12052,6 +12078,23 @@ Checks (each fails on the mistake named; the builder shows each failing once wit
 - The renders of 3.24.14 gain Messages & media with the section (one account, two accounts, guest), and 3.13's renders
   gain the row and the sheet (default, mixed), light and dark.
 
+Built with the settings (`activity-lines-settings`), under these names: the first two checks are
+`ActivityLinesDocumentTests/overrideWinsBothWaysAndSameAsSettingsFollowsSettings` and, for the open sheet,
+`ActivityLinesCompositionTests/activitySheetSavesTheConversationsChoicesAndFollowsSettings`; the restart and second device
+are `ActivityLinesAccountDataIntegrationTests/twoDevicesChoicesMergeAndArriveThroughSync` (tuwunel, two devices of one
+account, the first reading every choice from its store through its own sync) and
+`ActivityLinesDocumentTests/twoMacsEditingOneConversationKeepBothChoices`; the private word is
+`OwnersPrivateWordTests/noStringSourceOrDocumentUsesTheOwnersPrivateWord`; the carry-over is
+`ActivityLinesCompositionTests/oldSwitchIsCarriedOnceAndOnlyWhereItWasOff`. Besides them: a choice shows at once, is sent
+once and stays through the gap between the server's answer and sync's copy
+(`settingsChoiceShowsAtOnceIsSentAndStaysThroughSyncsCopy`), a refused choice goes back and says so
+(`refusedSettingsChoiceGoesBackAndSaysSo`), a choice applies while the server does not answer
+(`choiceAppliesAtOnceWhileTheServerDoesNotAnswer`), a guest gets none (`guestGetsNoActivityChoices`), a newer build's
+document is never written (`newerVersionIsNeverWrittenAndReadsAsDefault`), an older build holds the edit unread
+(`activityEditsTravelAtVersionTwoWhichAnOlderBuildHoldsUnread`), and the renders `ActivityLinesRenders` and set G's
+`activity-sheet` (German and Arabic, the sheet's longest item in 520 pt). The message list's checks come with
+`activity-lines-filter`.
+
 The tools of agent access (50-agent-access 15.4, 15.5) return the message list they return today:
 `read_messages` with `include: messages_and_events` and `wait_for_events` report every kind whatever the person
 chose here. Whether they should follow these choices is open (3.8.8.9).
@@ -12068,7 +12111,7 @@ When built, these statements change, each in the change that builds it:
   3.13.19's gating names it (a display choice kept in the account's data; absent for a guest).
 - 3.24.7: the Conversations section and its "Show Joins and Leaves" row become 3.8.8.4's section, after Media; the
   "Where revision 2's rows went" row follows; 3.24's guest lines take 3.8.8.4's wording.
-- 3.29: View › Show Joins and Leaves is removed. It switched one conversation's one choice, which no longer exists as
+- 3.29 (in `activity-lines-filter`, with the list): View › Show Joins and Leaves is removed. It switched one conversation's one choice, which no longer exists as
   one switch, and Slack has no such item. 1.5's feature row "Show Joins and Leaves" becomes "Activity lines shown or
   hidden, per kind" with [S24] Messages & media and 3.13.
 - Surface map and 3.24.7's check `showJoinsAndLeavesSetsTheDefault`, 3.8.2's `churnHiddenAboveTheThreshold`: replaced
@@ -12556,7 +12599,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | Forward… on a row of this card sent no copy (3.8.5) | "The message wasn't forwarded because the disk is full." (likewise "because Fabric can't unlock its storage right now", "because of a storage problem"); "The message wasn't forwarded because it was removed or can't be read any more." The text is untouched |
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
-| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | the same trust row, while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): "Ava Chen has a device they haven't verified, so it can't read what you send here. Ask them to verify it." ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "3 people here have devices…"); no link, since only the owner can verify their device. A person who publishes no cross-signing identity is not named here |
+| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): the same trust row, ONE line (36 pt) with the names leading and the end truncated: "Ava Chen has a device they haven't verified" ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "Ava, Ben and Cy have devices…", "Ava, Ben and 2 others have devices…"); its tooltip and VoiceOver help: "Those devices can't read what you send here. Only their owners can verify them."; at its trailing edge the notices' close control (`xmark`, 12 pt, "Close"). Closing it hides it in this conversation on this Mac, kept with the devices it covered (a per-conversation setting of this Mac, dropped with the conversation or the account); it comes back only when a device joins them, never because the conversation was opened again or a device left. It never holds a send, and the box under it does not move when it closes or returns: the surface shrinks or grows by the line alone (the lead's decision of 2026-11-17, from the owner's reports R1 and R2). A person who publishes no cross-signing identity is not named here |
 | Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
@@ -13107,7 +13150,7 @@ button.
  │   ╰─────────────────────────────────────╯ │
  │   ╭─────────────────────────────────────╮ │
  │   │ Send read receipts           (on )  │ │ switch rows
- │   │ Show joins and leaves        (off)  │ │
+ │   │ Activity   Same as Settings      ›  │ │
  │   ╰─────────────────────────────────────╯ │
  │   ╭─────────────────────────────────────╮ │
  │   │ Report conversation…                │ │ action row, accent
@@ -13189,8 +13232,9 @@ About tab, Group kind (`channel-management/021`, `channel-management/030`), top 
      Conversation copies ([S4]). Absent without a canonical alias.
 2. Encryption card: the Encryption row (3.13.15).
 3. Preferences card: Send read receipts (switch row, the per-room override of Settings' "Send read receipts", which
-   also covers typing notifications [D17]; absent for a guest) and Show joins and leaves (switch row, a display
-   setting of this Mac).
+   also covers typing notifications [D17]; absent for a guest) and Activity (disclosure row with the value "Same as
+   Settings" or "Set for this conversation", opening the conversation's Activity sheet, 3.8.8.5; absent for a guest).
+   A card left with no row is absent.
 4. Report conversation… (action row in `link`; from v1.13, absent for a guest, 3.13.10).
 5. Leave conversation (action row in `destructive`; Forget Conversation… or Remove from List… in a conversation
    the user is no longer in, 3.13.17).
@@ -13272,7 +13316,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
 - Person kind cards, top to bottom:
   1. "This conversation" (a 12 pt Semibold `metaText` caption over the card): Notifications (value row; the
      notification level menu as its pop-up; absent for a guest), Send read receipts (switch; absent for a guest),
-     Encryption (3.13.15).
+     Activity (disclosure row, 3.8.8.5; absent for a guest), Encryption (3.13.15).
   2. Verify Ava Chen… (action row with `person.badge.shield.checkmark`; it opens [S14]'s verification sheet over the
      window), or "Verified" with the seal as a static value row; Shared conversations (disclosure row with the count,
      3.13.11; absent for a guest).
@@ -13964,9 +14008,9 @@ user's power in the room or space (`RoomCapabilities`), the room's encryption an
 advertised versions (v1.2 for a guest's state writes, v1.13 and v1.14 for the two reports, v1.16 for Local Time, v1.18
 for Server Administration, v1.19 for asking the server about shared conversations) and its capabilities
 (`m.account_moderation`). An unsupported item is absent; only a temporary state (offline, loading, a pending
-operation) disables one. Some need no server fact, and say why: Verify… (verification works on every version, and a
-guest verifies by SAS, EI 1.24), the key-sharing pop-up (a policy of this Mac), Show joins and leaves (a display
-setting of this Mac) and Leave conversation (every account may leave). The account's own membership
+operation) disables one. The Activity row (3.8.8.5) needs the account's own data, so a guest has none
+(`AccountAction.chooseActivityLines`). Some need no server fact, and say why: Verify… (verification works on every version, and a
+guest verifies by SAS, EI 1.24), the key-sharing pop-up (a policy of this Mac), Leave conversation (every account may leave). The account's own membership
 (`RoomFacts.ownMembership`) decides the held conversation's details (3.13.17), where Forget Conversation… takes
 Leave's place under [S4]'s fact. Rows and tabs that only open received content (the Members tab, the Threads, Pins and
 Files tabs) are shown whatever the server supports, as are presence, pins, pending invitations and roles. The one
@@ -17269,10 +17313,19 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
   weather line). The OAuth flow is unchanged (ES-S1 in W13.2). Once the browser hands back, the status line reads
   "Finishing sign-in…" while the last requests run (the login token's exchange; OAuth's code exchange and `whoami`).
-  When one of them fails for a reason that can pass (no connection, a timeout, a 5xx, the server's limit) it goes again
-  on the app's growing pause, a few times and only while the token or code lives (60 s), and the line reads "Couldn't
-  reach example.org. Trying again…" until a request answers; Cancel works throughout. A final answer, or the last try,
-  ends it with the failure's sentence.
+  The two exchanges spend a token the server accepts once: one goes again only when it certainly never reached the
+  server (no path, the name not found, the connection refused or not made), on the app's growing pause, a few times and
+  only while the token or code lives (60 s); `whoami` goes again on any failure that can pass (no connection, a
+  timeout, a 5xx, the server's limit). While one goes again the line reads "Couldn't reach example.org. Trying
+  again…"; Cancel works throughout. An exchange that left and got no readable answer (lost, timed out, a 5xx) is never
+  sent again: the page says "Fabric couldn't tell whether the sign-in finished. Sign in again." as a weather line with
+  Try Again. The device grant polls on after a lost answer (the server answers "pending" for minutes); a refusal of its
+  code after such a loss (`invalid_grant`, `expired_token`, or the code's life ending first) says the same sentence,
+  never that the code expired. Every attempt on a server names the device an earlier attempt there
+  chose until a sign-in there finished with it (kept in `sign-in-devices.json` in the app's folder, across quits), so
+  signing in again takes the place of a session the server did make, and no unused session stays in the person's
+  list. A session left for another user than the one who signs in next stays at the server: nothing can know the user
+  before a sign-in finishes. A final answer, or the last try, ends it with the failure's sentence.
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
@@ -17650,7 +17703,7 @@ Where revision 2's rows went:
 | General › Text size | Appearance › Text size (3.24.9) |
 | General › display density (Standard, Compact) | none: retired with the Home list's standard rows (D5) |
 | General › Send read receipts | Messages & Media › Read receipts (3.24.7) |
-| General › Show Joins and Leaves | Messages & Media › Conversations (3.24.7) |
+| General › Show Joins and Leaves | Messages & Media › Activity in conversations (3.24.7, 3.8.8.4) |
 | General › Link previews in unencrypted conversations | Messages & Media › Link previews (3.24.7) |
 | General › Return key behaviour | Advanced › Input options (3.24.12) |
 | Media › automatic download limit, cache use, Clear Media Cache… | Messages & Media › Media (3.24.7) |
@@ -17952,8 +18005,9 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
 
 ##### Rows that belong to one account
 
-Appearance, Messages & Media, Calls, Storage, Advanced and Agents are app-wide: their rows apply to every account,
-so they have no account pop-up (Storage and Agents list the accounts inside their own rows). Send read receipts and
+Appearance, Calls, Storage, Advanced and Agents are app-wide: their rows apply to every account, so they have no
+account pop-up (Storage and Agents list the accounts inside their own rows). Messages & Media's rows are app-wide but
+its last section, Activity in conversations (3.24.7), which is the chosen account's, under the Account pop-up. Send read receipts and
 Link previews apply to every full account, and a guest sends no receipts and gets no previews whatever they say (ES
 1.4.7, 1.5.8, PN 1.11).
 
@@ -18033,8 +18087,9 @@ Privacy & Security show the Account pop-up, and Other apps, Blocked people and t
 the chosen account's entries; a removal or unblock changes only that account's data; Notifications draws its On this
 Mac section above the pop-up and those rows keep their value when the account changes, while Notifications on this
 Mac and the preview choice show the chosen account's `notify_prefs` and change only that account's; in Privacy &
-Security every row is under the pop-up; choosing an account row in the pane list moves both pop-ups to it; Messages &
-Media, Appearance, Calls, Storage and Advanced have no pop-up; one account: no pop-up);
+Security every row is under the pop-up; choosing an account row in the pane list moves the pop-ups to it; Messages &
+Media shows it above its Activity in conversations section only; Appearance, Calls, Storage and Advanced have no
+pop-up; one account: no pop-up);
 `guestSettingsRowsFollowTheCapabilities` (revision 2's check with the new pane names: Messages & Media in place of
 General); `GlassAudit` rule `settingsWindowCarriesNoFabricGlass`; `ColourAudit` rule
 `settingsCarriesNoThemeColourOutsideExamples`; `SymbolAudit`; `FeatureAudit`; `AccessibilityAudit`;
@@ -18737,10 +18792,6 @@ The rows of revision 2's General and Media panes that concern conversations and 
 media pane (`preferences/040`, `preferences/045`).
 
 ```
-  Conversations
-  [✓] Show Joins and Leaves
-      Each conversation can change this in its details.
-  ─────────────────────────────────────────────────────────────────────────────────
   Read receipts
   [✓] Send read receipts
       Also sends typing notifications. When this is off, people can't see that you've read their
@@ -18755,16 +18806,18 @@ media pane (`preferences/040`, `preferences/045`).
   [ Up to 5 MB                ⌄ ]
   Thumbnails always show. Larger pictures, videos and files download when you open them.
   Downloaded media uses 1.2 GB on this Mac.                               [ Clear Media Cache… ]
+  ─────────────────────────────────────────────────────────────────────────────────
+  Account  [ (AC) Ava Chen        v ]                       two or more accounts only
+  Activity in conversations
+  Each conversation can be set differently in its details.
+  [✓] Show when people join or leave
+  …                                                         seven rows, 3.8.8.4
 ```
 
-- Conversations. "Show Joins and Leaves": a checkbox row, on by default, a display setting of this Mac; the help text
-  "Each conversation can change this in its details." Precedence, as 3.8.2 and [C46] apply it: the conversation's own
-  switch (3.13.2), if set, wins; otherwise this setting decides; with this setting on, rooms above
-  `TranscriptRules.churnMemberThreshold` (50 joined members) still hide joins and leaves, and smaller rooms fold them
-  into one collapsed system row per run. Removals, bans, unbans, knocks and rows with a reason are never hidden (3.8.2).
-  Check: `showJoinsAndLeavesSetsTheDefault` (with the setting off, a 10-member conversation without its own switch shows
-  no join or leave rows and one whose switch is on shows them folded; with it on, the 10-member conversation shows them
-  folded, a 51-member one without its own switch shows none, and one whose switch is off shows none).
+- Activity in conversations: the account's choices of which activity lines show (3.8.8.4), after Media and under the
+  Account pop-up with two or more accounts, as Notifications heads its per-account sections (3.24, "Rows that belong
+  to one account"). It replaces revision 2's "Show Joins and Leaves" row, which this Mac kept per conversation. Checks:
+  3.8.8.8's.
 - Read receipts. The "Send read receipts" checkbox [D17] keeps its words; its help text: "Also sends typing
   notifications. When this is off, people can't see that you've read their messages or that you're typing." Unchecked,
   the next read position goes out as `m.read.private` on servers that advertise v1.4 or later, and nothing is sent on
@@ -20643,7 +20696,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Menu | Items and keys |
 |------|----------------|
 | Fabric | About Fabric \| Settings… ⌘, \| Services › \| Hide Fabric ⌘H, Hide Others ⌥⌘H, Show All \| Quit Fabric ⌘Q |
-| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J \| Close Window ⌘W |
+| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J, Open Link… ⌘O \| Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z \| Cut ⌘X, Copy ⌘C, Paste ⌘V, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All ⌘A \| Find › (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find with no key [D16]) \| Spelling and Grammar ›, Substitutions ›, Speech › \| AutoFill, Start Dictation…, Emoji & Symbols ⌃⌘Space (system) |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
@@ -20740,7 +20793,12 @@ Changed from revision 2, each for the reason given:
   shown. Bigger, Smaller and Actual Size step `TranscriptScale` (2.1), each disabled at its end. Check:
   `viewMenuKeysChooseViewsScopesAndFilters` (3.5); `largestTextStepNeverClips` (3.0).
 - File's items have the gates of the surfaces they open (3.16, 3.17) and are disabled while the account is locked
-  [S20]. The rail's + menu holds the same items with the same keys and gates (3.3.4). Check: 3.3's
+  [S20]. The rail's + menu holds the same items with the same keys and gates (3.3.4), but Open Link…, which creates
+  nothing. Open Link… ⌘O opens a [C68] sheet "Open a link" with one field: whatever is typed or pasted into it is read at
+  once, the line under the title saying "This is a link to a message." (or to a conversation, or to a person) or
+  "This isn't a link to a message, a conversation or a person."; Open is offered only for a link, and Return in the
+  field presses it. Open hands the link to the activation queue's `open(urls:)`, the call `application(_:open:)` makes
+  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Check: 3.3's
   `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`.
 - Format's items act on the focused composer or edit field and are disabled while neither is first responder. They
   are the composer's formatting row, item for item and key for key (3.11.8). Check: 3.11's

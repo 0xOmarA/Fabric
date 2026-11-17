@@ -98,6 +98,10 @@ package struct InterfaceParts {
     /// app. A test process holds many compositions side by side, so a test composition keeps one of its own, and a theme
     /// one composition chooses never reaches the drawing of another's window.
     package var runningTheme: RunningTheme = .shared
+    /// Whether the window offers the activity line choices (DESIGN 3.8.8): Settings' section, a conversation's Activity
+    /// row and sheet, and the one-time carry-over of the old Show Joins and Leaves switches. Off until the message list
+    /// follows the choices, since a setting that hides nothing is never shown; a test composition turns it on.
+    package var activityLinesOffered = false
     /// Where the window hears that a menu began or ended tracking (`NSMenu.didBeginTrackingNotification`), to register
     /// it with the scopes of the accounts it names: the default center, where AppKit posts them, in the running app,
     /// which has one window. A test process holds many compositions side by side; each gets a center of its own there,

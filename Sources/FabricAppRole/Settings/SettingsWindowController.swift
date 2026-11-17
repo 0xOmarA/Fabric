@@ -432,7 +432,13 @@ package final class SettingsPanes {
         case .appearance:
             return SettingsPaneViews.appearance(local, themes: window.themes)
         case .messagesAndMedia:
-            return SettingsPaneViews.messagesAndMedia(local)
+            guard window.activityLinesOffered else {
+                return SettingsPaneViews.messagesAndMedia(local, activity: .notOffered, settings: settings)
+            }
+            guard let account = settings.chosenAccount, case .ready(let models) = paneState(of: account.key) else {
+                return SettingsPaneViews.messagesAndMedia(local, activity: .noAccount, settings: settings)
+            }
+            return SettingsPaneViews.messagesAndMedia(local, activity: .account(models.activityLines), settings: settings)
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:

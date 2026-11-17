@@ -241,7 +241,7 @@ extension MainWindowController {
 
     /// What the Settings panes act through.
     private func settingsParts(_ process: WindowProcessParts) -> SettingsWindowParts {
-        SettingsWindowParts(
+        var made = SettingsWindowParts(
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
             unendedSessions: process.unendedSessions,
@@ -271,6 +271,8 @@ extension MainWindowController {
             addAccount: process.addAccount,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
             departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
+        made.activityLinesOffered = parts.activityLinesOffered
+        return made
     }
 
     /// Whether Settings offers the link preview rows: for the accounts the window opened, with their token access and
