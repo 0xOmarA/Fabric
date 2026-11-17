@@ -133,6 +133,9 @@ package struct RuntimeEnvironment: Sendable {
     /// When the launch's sweep of ended processes' decrypted files starts: at once in every composition root; a test
     /// holds it open to show that nothing of an account's ownership waits for it.
     package let plaintextSweep: PlaintextSweepStart
+    /// Whether each owned account's history is fetched for search: `HistoryFetchChoice.shipped` (off) unless a test, or
+    /// a test copy's launch, chose otherwise.
+    package let historyFetch: HistoryFetchChoice
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
@@ -141,7 +144,8 @@ package struct RuntimeEnvironment: Sendable {
     /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own,
     /// `process` is this process unless a test host rig names a member of its own, and nobody hears the accounts'
     /// freshness unless the root draws a window (the app passes its board). The app's presence attendance follows the
-    /// Mac's own lock and sleep unless `attendanceSession` says a test copy's stand-in person decides. `resources`
+    /// Mac's own lock and sleep unless `attendanceSession` says a test copy's stand-in person decides. The history fetch
+    /// for search stays off unless `historyFetch` turns it on. `resources`
     /// has no default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
@@ -156,8 +160,9 @@ package struct RuntimeEnvironment: Sendable {
         machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
         freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
-        attendanceSession: AttendanceSession = .followed
+        attendanceSession: AttendanceSession = .followed, historyFetch: HistoryFetchChoice = .shipped
     ) {
+        self.historyFetch = historyFetch
         self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks
         self.grantPresence = grantPresence

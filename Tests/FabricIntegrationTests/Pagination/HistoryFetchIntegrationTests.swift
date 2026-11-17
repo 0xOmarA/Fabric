@@ -183,6 +183,32 @@ struct HistoryFetchIntegrationTests {
         }
     }
 
+    /// A room whose newest gap eviction left is not fetched again: the store's budget removed those events after they
+    /// were stored, and fetching them would only feed the next eviction. Fails if the fetch paged an eviction gap.
+    @Test func anEvictionGapIsNotFetchedAgain() async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            let room = try await fixture.sharedRoom(name: "Evicted")
+            try await fixture.bobSends(60, prefix: "e", in: room)
+            try await fixture.syncer.sync(limit: 5)
+            try await fixture.write { txn throws(StoreFailure) in
+                guard case .interned(let nid) = try txn.lookup(room) else {
+                    return
+                }
+                try txn.execute(EvictionGapWrite.mark, nid, effect: .bookkeeping)
+            }
+            let fetch = HistoryFetch(parts: Self.parts(fixture))
+
+            // Act
+            let stop = try await Self.drainToEnd(fetch, fixture)
+            let requests = try await fixture.fabricRequests(startingWith: "/messages")
+
+            // Assert
+            #expect(stop == .finished)
+            #expect(requests == 0)
+        }
+    }
+
     /// Fetching history sends nothing another person can see: no read receipt, no read marker, no typing notice, no
     /// presence. Fails if a page's placement sent any of them.
     @Test func fetchingHistoryMarksNothingRead() async throws {
@@ -406,6 +432,22 @@ struct MainsPower: HistoryFetchPower {
 private enum HistoryFetchTestFailure: Error {
     /// The drain never returned within its bound.
     case neverFinished
+}
+
+/// Marks every gap of a room's main sequence as left by eviction (`timeline_gap.cause` 6).
+private enum EvictionGapWrite: StoreStatement {
+    /// The update.
+    case mark
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString {
+        "UPDATE timeline_gap SET cause = 6 WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ? AND role = 1)"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// Writes `room_opened`.

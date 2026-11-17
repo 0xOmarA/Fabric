@@ -27,22 +27,24 @@ package struct HistoryFetchCandidate: Sendable, Equatable {
     }
 }
 
-/// Reads the candidates in a snapshot: every joined room whose main sequence holds a gap that is not `unavailable`
-/// (the controller made it so after three answers without progress, or a definitive refusal: the fetch never asks a
-/// server again for it in this store), with how far back it is searched and when it was opened. One row per gap of a
+/// Reads the candidates in a snapshot: every joined room whose newest main gap is neither `unavailable` (the controller
+/// made it so after three answers without progress, or a definitive refusal: the fetch never asks a server again for it
+/// in this store) nor left by eviction (the store's budget removed those events after they were stored, and what search
+/// may show of them stays in the search file, vouched for by `search_kept`; fetching them again would only feed the next
+/// eviction), with how far back it is searched and when it was opened. One row per gap of a
 /// main sequence, then one `SearchedHistoryReading` per room; complete rooms never appear, so a complete room is never
 /// asked for again.
 package enum HistoryFetchCandidates {
     /// The candidates, in room ID order.
     package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [HistoryFetchCandidate] {
-        var newest: [String: (key: [UInt8], fill: Int64, opened: Int64?)] = [:]
+        var newest: [String: (key: [UInt8], fill: Int64, cause: Int64, opened: Int64?)] = [:]
         for row in try snapshot.query(MainGapsQuery.joined, NoBindings()) {
             if let known = newest[row.room], known.key.lexicographicallyPrecedes(row.key) == false {
                 continue
             }
-            newest[row.room] = (row.key, row.fill, row.opened)
+            newest[row.room] = (row.key, row.fill, row.cause, row.opened)
         }
-        let open = newest.filter { $0.value.fill != GapFillCode.unavailable }.keys.sorted()
+        let open = newest.filter { $0.value.fill != GapFillCode.unavailable && $0.value.cause != GapCauseCode.eviction }.keys.sorted()
         var rooms: [RoomId] = []
         for id in open {
             guard let room = try? RoomId(id) else {
@@ -63,6 +65,12 @@ package enum HistoryFetchCandidates {
     }
 }
 
+/// `timeline_gap.cause` codes the plan reads (`GapCause`).
+enum GapCauseCode {
+    /// Events the store's budget evicted (DC 16).
+    static let eviction: Int64 = 6
+}
+
 /// `timeline_gap.fill` codes the plan reads (`GapFill`).
 enum GapFillCode {
     /// No page will be asked for this gap.
@@ -77,15 +85,18 @@ struct MainGapRow: SQLRowDecodable, Sendable {
     let key: [UInt8]
     /// `timeline_gap.fill`.
     let fill: Int64
+    /// `timeline_gap.cause`.
+    let cause: Int64
     /// `room_opened.opened_ms`, if the room was ever opened.
     let opened: Int64?
 
-    /// Decodes `room_id, order_key, fill, opened_ms`.
+    /// Decodes `room_id, order_key, fill, cause, opened_ms`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         room = try row.text(0)
         key = try row.blob(1)
         fill = try row.int64(2)
-        opened = try row.optionalInt64(3)
+        cause = try row.int64(3)
+        opened = try row.optionalInt64(4)
     }
 }
 
@@ -102,7 +113,7 @@ enum MainGapsQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT r.room_id, ti.order_key, g.fill, o.opened_ms
+        SELECT r.room_id, ti.order_key, g.fill, g.cause, o.opened_ms
         FROM timeline_gap AS g
         CROSS JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
         CROSS JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id

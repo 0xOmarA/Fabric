@@ -350,7 +350,7 @@ package actor AccountRuntime {
             for loop in owner.otherLoops(supervisor: supervisor) {
                 group.addTask("owner.loop") { await Self.until(othersStop, in: activity, loop) }
             }
-            if case .app = context.role.behaviour {
+            if case .app = context.role.behaviour, case .on = environment.historyFetch {
                 let fetch = historyFetchLoop()
                 group.addTask("owner.historyFetch") {
                     await Self.until(othersStop, in: activity) {
