@@ -56,7 +56,7 @@ struct ReactionInTheClearCapabilityTests {
             #expect(afterRemoving == before)
             let kept = atServer.filter { $0.redacts == nil }
             #expect(kept.map(\.type) == ["m.reaction"], "left at the server: \(kept.map(\.type))")
-            #expect(kept.allSatisfy(\.redacted))
+            #expect(kept.allSatisfy { $0.redacted })
             #expect(!atNio.contains { $0.type == "m.room.encrypted" || $0.type == "m.room.message" }, "at nio: \(atNio.map(\.type))")
         }
     }
