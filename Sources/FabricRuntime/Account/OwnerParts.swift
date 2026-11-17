@@ -272,12 +272,17 @@ struct OwnerParts: Sendable {
     /// The origin of the acquisition's first transaction.
     static let acquisitionJob = JobName("runtime.acquire")
 
-    /// Opens the account's search file at acquisition (`SearchFileOpening`): created at the first launch of a build
-    /// that has it, found at the next, thrown away and created again when damaged or behind the store. No search
-    /// answer reads it yet. A failure is logged and the account starts without it.
+    /// Opens the account's search file at acquisition (`SearchFileOpening`) when the process's engine switch chose the
+    /// search file (`SearchEngineChoice.searchFile`): created at the first launch, found at the next, thrown away and
+    /// created again when damaged or behind the store. With the engine production ships today (`shipped`, the blind
+    /// index) nothing is opened or created, so no build writes a file whose format can still change before the move and
+    /// the switch are ready. A failure is logged and the account starts without it.
     static func openSearchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async
         -> SearchFileOpening.Opened?
     {
+        guard environment.search.choice == .searchFile else {
+            return nil
+        }
         let profile = context.role.connectionProfile
         let census = environment.resources
         do {
