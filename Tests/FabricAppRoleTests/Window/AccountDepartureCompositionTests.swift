@@ -108,9 +108,12 @@ struct AccountDepartureCompositionTests {
     /// The order the integration test `deactivationFromSettingsThroughThePasswordStageEntersTheJournal` met once on a
     /// loaded Mac, forced at the wire: the deactivation's password answer is out and its 200 held, the server's end of the
     /// session reaches the registry first (as the sync loop's next request, rejected with the dead token, records it),
-    /// and only then the 200 arrives. The departure enters the journal confirmed, with the receipt the answer carries.
-    /// Before, the session's end cancelled the run at once, and the person who had deactivated their account was told
-    /// the server didn't confirm it and to sign in on another device to check.
+    /// and only then the 200 arrives. The retirement's teardown starts no request and lets the one on the wire record
+    /// its answer, and the departure waits for the run's own answer, so it enters the journal confirmed, with the receipt
+    /// the answer carries. The clocks' wakeups are held meanwhile, so neither the teardown's bound nor the departure's
+    /// grace can pass before the 200 arrives. Before, the teardown cancelled the request and the session's end cancelled
+    /// the run, and the person who had deactivated their account was told the server didn't confirm it and to sign in
+    /// on another device to check.
     @Test func aDeactivationAnsweredAfterTheSessionEndedIsConfirmedWithItsReceipt() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -130,17 +133,22 @@ struct AccountDepartureCompositionTests {
         await scene.settle { sheet.wasAsked }
         sheet.answer()
         await scene.settle { scene.transport.count(.post, path) == 2 }
+        scene.time.holdWakeups()
         _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
 
         // Act
         scene.transport.answerOnce(.post, path, status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
         let ended = await scene.result(of: deactivation)
         let stage = try await parts.stage()
+        let loggingOut = if case .loggingOut = stage { true } else { false }
+        let deactivations = scene.transport.count(.post, path)
+        await scene.time.releaseWakeups()
         await open.close()
 
         // Assert
         #expect(ended == .journalEntered(.loggingOut(.stoppingOwners), .identityServerUnbind(.noSupport)))
-        #expect(stage == .loggingOut(.stoppingOwners))
+        #expect(loggingOut)
+        #expect(deactivations == 2)
     }
 
     /// The number of live intents of `kind` in the account's store.

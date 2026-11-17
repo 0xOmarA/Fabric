@@ -33,6 +33,8 @@ internal import os
 package actor IntentEngine {
     /// The fenced writer, proof of ownership.
     let writer: FencedWriter
+    /// The owner's gate of requests on the wire: once a retirement's teardown closed it, no step is started (EI 1.34).
+    let wire: WireGate
     /// Snapshots for scheduling, remote steps and observation checks.
     let readers: ReaderPool
     /// The registered kinds.
@@ -100,9 +102,10 @@ package actor IntentEngine {
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, kinds: IntentKindRegistry,
         conditions: any WorkConditions, time: TimeSource, jitter: JitterSource = .random,
         context: WriteContextSource = .withoutAttention, limits: RemoteStepLimits = .standard,
-        census: ResourceCensus = .standalone(), wallClock: IntentWallClock? = nil
+        census: ResourceCensus = .standalone(), wallClock: IntentWallClock? = nil, wire: WireGate = WireGate()
     ) {
         self.wallClock = wallClock ?? .mac(of: time)
+        self.wire = wire
         self.writer = writer
         self.readers = readers
         self.feed = feed
@@ -116,7 +119,7 @@ package actor IntentEngine {
         clock = .continuous(of: time)
         runner = StepRunner(
             writer: writer, readers: readers, kinds: kinds, conditions: conditions, jitter: jitter, context: context,
-            time: time)
+            time: time, wire: wire)
         path = conditions.current().path
         credentials = conditions.current().credentials
         /// The engine's start on the bound's clock: a connection already working counts from here.

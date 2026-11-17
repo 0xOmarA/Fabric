@@ -24,6 +24,8 @@ struct StepRunner: Sendable {
     let context: WriteContextSource
     /// The engine's clocks, which stamp the transactions of a context without attention facts.
     let time: TimeSource
+    /// The owner's gate of requests on the wire, which a retirement's teardown closes (EI 1.34).
+    let wire: WireGate
 
     /// Runs a plan to its completion.
     func perform(_ plan: StepPlan) async -> StepCompletion {
@@ -158,8 +160,20 @@ struct StepRunner: Sendable {
             return .waitForPath(then: .runStep)
         }
         let runner = self
-        let gate: (@Sendable () async -> Bool)? =
-            behaviour.editability(atStep: step) == .bytesFrozen ? { @Sendable in await runner.armTransmission(plan) } : nil
+        let wire = wire
+        let id = plan.header.id
+        let frozen = behaviour.editability(atStep: step) == .bytesFrozen
+        // The request leaves only while the owner's gate is open, and counts on the wire until this step ends, its
+        // outcome recorded: a retirement's teardown starts no request and lets one already out record its answer.
+        let gate: @Sendable () async -> Bool = {
+            guard wire.admit(id) else {
+                return false
+            }
+            return frozen ? await runner.armTransmission(plan) : true
+        }
+        defer {
+            wire.leave(id)
+        }
         let outcome = await RequestStartGate.$current.withValue(gate) {
             await behaviour.runRemote(step, payload, trace: plan.header.trace)
         }

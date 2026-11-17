@@ -116,9 +116,9 @@ extension RegistryJournalRunner: LogoutJournalEntry {
 /// through the sheet); when it succeeded the account enters the journal, whose steps then run in either process.
 ///
 /// The success itself may never be recorded (EI 1.34): the server's 2xx kills the token the request carried, so an
-/// owner that yields, or a store the coordinator retires on the dead token, between the response and the recording
-/// transaction leaves the intent pending, and its resend in the next owner finds the token dead and parks
-/// `signedOut`. So while the operation runs, the departure also watches the registry, and when the session ended it
+/// owner that yields between the response and the recording transaction leaves the intent pending, and its resend in
+/// the next owner finds the token dead and parks `signedOut`. (A retirement on the dead token first lets the requests
+/// already on the wire record their answers, within `AccountRuntime.wireSettleBound`.) So while the operation runs, the departure also watches the registry, and when the session ended it
 /// asks how far the operation got (the runner, cancelled, answers from the intent's row read after the session
 /// ended). A run whose request is out when the server destroys the device or the journal is entered is first given
 /// `answerGrace` to answer by itself: its success is what ended the session, and the owner records it in the
