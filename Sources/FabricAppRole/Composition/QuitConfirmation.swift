@@ -139,10 +139,13 @@ extension AppComposition: QuitPreparing {
     /// Asks on the main window whether to quit while a confirmed act is still being saved: "Quit Fabric?", that it may
     /// be lost and not sent, Cancel and Quit Anyway.
     package func askToQuitLosingActs(answer: @escaping @MainActor (Bool) -> Void) {
-        let question = Confirmation(
-            message: AppCopy.quitWithSheetTitle, detail: AppCopy.quitLosesConfirmedAct, confirmTitle: AppCopy.quitAnyway, destructive: true)
-        parts.prompts.confirm(question, on: window?.window) { answer($0 == .confirmed) }
+        parts.prompts.confirm(Self.quitLosingActsQuestion, on: window?.window) { answer($0 == .confirmed) }
     }
+
+    /// The question about acts still being saved. Fabric's own prompt sheet asks it (`SheetPrompts`), whose confirming
+    /// button refuses a click that only brings Fabric forward from another app, so Quit Anyway needs a deliberate click.
+    package static let quitLosingActsQuestion = Confirmation(
+        message: AppCopy.quitWithSheetTitle, detail: AppCopy.quitLosesConfirmedAct, confirmTitle: AppCopy.quitAnyway, destructive: true)
 
     /// The longest the quit waits for the records of acts the person confirmed (`AccountUIScope.recordsSettled`): a
     /// record is a write into the account's own store and ends in moments; one that cannot (a locked store, a full disk)

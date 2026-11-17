@@ -217,6 +217,22 @@ struct QuitKeepsConfirmedActsCompositionTests {
         #expect(answered == false)
         #expect(afterwards == 0)
     }
+
+    /// The question's Quit Anyway, on Fabric's own prompt sheet, refuses a click that only brings Fabric forward from
+    /// another app; Cancel takes it.
+    @Test func quitAnywayRefusesTheFirstClick() {
+        // Arrange
+        let sheet = SheetPrompts.sheet(asking: AppComposition.quitLosingActsQuestion)
+
+        // Act
+        let buttons = MemberMenuCompositionTests.descendants(of: sheet.view).compactMap { $0 as? NSButton }
+        let quit = buttons.first { $0.title == AppCopy.quitAnyway }
+        let cancel = buttons.first { $0.title == AppCopy.cancel }
+
+        // Assert
+        #expect(quit?.acceptsFirstMouse(for: nil) == false, "Quit Anyway acted on a click that only brings Fabric forward")
+        #expect(cancel?.acceptsFirstMouse(for: nil) == true)
+    }
 }
 
 /// Holds a record open until the test releases it, and keeps what the record and its follow saw.
