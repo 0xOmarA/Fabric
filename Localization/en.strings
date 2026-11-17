@@ -798,6 +798,9 @@
 /* Help text of an ended call window's Call Back while another call of the account rings or is under way. */
 "callAnotherCallReason" = "You're in another call";
 
+/* Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere. */
+"callInviteUnreadable" = "Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices";
+
 /* Said when a call the person asked for was not placed because Fabric could not read who the conversation's members are; pressing again reads them again. */
 "callPeerUnreadable" = "Fabric couldn't read who is in this conversation, so no call was placed. Try again";
 

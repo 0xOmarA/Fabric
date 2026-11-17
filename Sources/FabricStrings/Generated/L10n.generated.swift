@@ -732,6 +732,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
 
+    /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
+    case callInviteUnreadable
+
     /// Said when a call the person asked for was not placed because Fabric could not read who the conversation's members are; pressing again reads them again.
     case callPeerUnreadable
 
@@ -5869,6 +5872,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callAnotherCallReason:
             L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callInviteUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read this call, so it wasn't answered or declined here. It may still be ringing on your other devices"),
             ])
         case .callPeerUnreadable:
             L10nTemplate(segments: [
@@ -14252,6 +14259,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// Said when a notification's Answer or Decline did nothing because Fabric could not read the call: nothing was answered or declined here, and the call may still ring elsewhere.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callInviteUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callInviteUnreadable, arguments: [])
     }
 
     /// Said when a call the person asked for was not placed because Fabric could not read who the conversation's members are; pressing again reads them again.

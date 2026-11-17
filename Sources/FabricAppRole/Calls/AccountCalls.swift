@@ -113,6 +113,9 @@ package final class AccountCalls {
     /// Runs before a room's members are read for a call (`peer(in:)`); nothing in the app. Tests fail the read here, as a
     /// store that cannot be read would.
     package var membersRead: @MainActor (RoomId) throws(StoreFailure) -> Void = { _ in }
+    /// Runs before a notification's call reads its stored invite (`handle`); nothing in the app. Tests fail the read
+    /// here, as a store that cannot be read would.
+    package var inviteRead: @MainActor (CallKey) throws(StoreFailure) -> Void = { _ in }
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
@@ -407,39 +410,67 @@ package final class AccountCalls {
     /// window that is already open. Once the account left nothing is received, answered, declined or opened, also when
     /// it left while the invite was read: its calls were hung up as it left, so an invite received after that would ring
     /// on in the departed account's registry with nothing to end it.
-    package func handle(_ action: CallAction, call: CallID, in room: RoomId) async {
+    /// Answers whether it acted, or that the call's invite could not be read, which the window says.
+    @discardableResult
+    package func handle(_ action: CallAction, call: CallID, in room: RoomId) async -> CallActionHandling {
         guard !isClosed else {
-            return
+            return .handled
         }
         guard offersCalls else {
             switch action {
             case .open: coordinator.reopen(room)
             case .answer, .decline: Log.voip.notice("a notification's call action sent nothing: the account is not offered calls")
             }
-            return
+            return .handled
         }
-        if live[room] == nil, case .signal(let invite, let age, let joinRule) = await intake.invite(of: CallKey(room: room, call: call)) {
-            await roomRead(room)
-            guard !isClosed else {
-                return
+        var unreadable = false
+        if live[room] == nil {
+            switch await storedInvite(of: CallKey(room: room, call: call)) {
+            case .signal(let invite, let age, let joinRule):
+                await roomRead(room)
+                guard !isClosed else {
+                    return .handled
+                }
+                await registry.receive(invite, in: room, age: age, sinceReceipt: .zero, joinRule: joinRule)
+            case .none:
+                break
+            case .unreadable:
+                unreadable = true
             }
-            await registry.receive(invite, in: room, age: age, sinceReceipt: .zero, joinRule: joinRule)
         }
         guard !isClosed else {
-            return
+            return .handled
         }
+        let key = CallKey(room: room, call: call)
         switch action {
         case .open: coordinator.reopen(room)
         case .answer:
-            if await presents(CallKey(room: room, call: call)) {
+            if await presents(key) {
                 await actions.answer(in: room)
+            } else if unreadable {
+                coordinator.reopen(room)
+                return .inviteUnreadable
             }
             coordinator.reopen(room)
         case .decline:
-            if await presents(CallKey(room: room, call: call)) {
+            if await presents(key) {
                 await actions.decline(in: room)
+            } else if unreadable {
+                return .inviteUnreadable
             }
         }
+        return .handled
+    }
+
+    /// The stored invite of `call`, `unreadable` when the store could not be read.
+    private func storedInvite(of call: CallKey) async -> StoredInvite {
+        do throws(StoreFailure) {
+            try inviteRead(call)
+        } catch {
+            Log.voip.error("a call's invite could not be read: \(cases: error)")
+            return .unreadable
+        }
+        return await intake.invite(of: call)
     }
 
     /// Whether the room's session is `call`: a notification's Answer or Decline acts on its own call only, never on
@@ -753,6 +784,15 @@ nonisolated package enum CallPeer: Sendable, Equatable {
     case notOneToOne
     /// The room's members could not be read (the store failed): nothing is known, and a press reads them again.
     case unreadable
+}
+
+/// What a notification's call action did.
+nonisolated package enum CallActionHandling: Sendable, Equatable {
+    /// It acted as asked, or there was nothing to act on.
+    case handled
+    /// Answer or Decline found no call presented here and the call's invite could not be read: nothing was answered or
+    /// declined, which the window says.
+    case inviteUnreadable
 }
 
 /// How starting a call ended.

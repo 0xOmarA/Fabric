@@ -124,7 +124,7 @@ nonisolated package struct CallIntake: Sendable {
             }.value
         } catch {
             Log.voip.error("a call's invite could not be read: \(cases: error)")
-            return .none
+            return .unreadable
         }
     }
 
@@ -275,6 +275,8 @@ nonisolated package enum StoredInvite: Sendable {
     case signal(CallSignal, age: Knowledge<EventAge>, joinRule: InviteJoinRule)
     /// The call is unknown, settled, or its invite cannot be read as one.
     case none
+    /// The store could not be read: nothing is known about the call.
+    case unreadable
 }
 
 /// Where an intake stands in the `event` table.

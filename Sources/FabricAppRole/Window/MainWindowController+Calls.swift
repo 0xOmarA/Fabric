@@ -251,8 +251,11 @@ extension MainWindowController {
     /// as work of the account's scope, so an account that leaves meanwhile answers nothing.
     func handleCall(_ action: CallAction, call: CallID, in room: RoomId, of session: AccountSession) {
         let calls = session.calls
-        session.ui.spawn { _ in
-            await calls.handle(action, call: call, in: room)
+        session.ui.spawn { [weak self] ui in
+            guard case .inviteUnreadable = await calls.handle(action, call: call, in: room), ui.isLive, let self else {
+                return
+            }
+            ui.inform(L10n.callInviteUnreadable(), on: self.window)
         }
     }
 }

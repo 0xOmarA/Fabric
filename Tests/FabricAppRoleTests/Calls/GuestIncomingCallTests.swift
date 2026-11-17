@@ -135,6 +135,32 @@ struct GuestIncomingCallTests {
         #expect(prepared.isEmpty)
     }
 
+    /// A notification's Answer or Decline whose call's invite cannot be read (the store fails): nothing is answered or
+    /// declined, and the action says the call could not be read, so the window tells the person instead of opening the
+    /// conversation with no call and no word while the caller's phone rings on.
+    @Test(arguments: [CallAction.answer, .decline])
+    func aNotificationsActionWhoseInviteCannotBeReadSaysSo(_ action: CallAction) async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let call = try CallID("stored-call")
+        let open = try await Self.launch(.memberOnOne, extra: [.callInvite("$invite:fabric.test", call: "stored-call", in: room, at: 1_700_000_100_000)])
+        let calls = open.session.calls
+        calls.inviteRead = { _ throws(StoreFailure) in
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the invite could not be read"))
+        }
+
+        // Act
+        let handled = await open.scene.settled { await calls.handle(action, call: call, in: room) }
+        let sessions = await calls.registry.sessions()
+        let prepared = open.scene.callMedia.engine.prepared
+        await open.close()
+
+        // Assert
+        #expect(handled == .inviteUnreadable)
+        #expect(sessions.isEmpty)
+        #expect(prepared.isEmpty)
+    }
+
     /// The members of a one-to-one conversation cannot be read when Call is pressed: who the call would go to is
     /// unreadable, not "not one to one", and the press ends saying the conversation could not be read, so the person
     /// is not told the conversation has more than one other person. Before, a failed read was taken for a room that is
