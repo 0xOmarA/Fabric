@@ -19,6 +19,7 @@ package final class RoomPhotoEditButton: FormButton {
     /// The small outlined Edit of the sheet, 22 pt high.
     package static func make() -> RoomPhotoEditButton {
         let button = RoomPhotoEditButton(title: FormsCopy.edit, style: .smallOutlined)
+        (button.cell as? RoomPhotoEditCell)?.button = button
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             button.heightAnchor.constraint(equalToConstant: 22),
@@ -47,10 +48,14 @@ package final class RoomPhotoEditButton: FormButton {
 }
 
 /// The cell of the room photo's Edit: the element an outside Accessibility client reaches for the button, so it answers
-/// the button's custom actions through the getter, the way `ProfilePhotoButton` answers its own.
+/// the button's custom actions through the getter, the way `ProfilePhotoButton` answers its own. It holds its button
+/// weakly (`RoomPhotoEditButton.make()` sets it): the cell's own `controlView` is an unsafe reference.
 package final class RoomPhotoEditCell: NSButtonCell {
+    /// The button whose actions the cell answers.
+    weak var button: RoomPhotoEditButton?
+
     /// The button's actions.
     override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        (controlView as? RoomPhotoEditButton)?.accessibilityCustomActions()
+        button?.accessibilityCustomActions()
     }
 }
