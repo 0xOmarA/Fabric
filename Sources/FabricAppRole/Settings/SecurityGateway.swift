@@ -518,7 +518,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         }
         let ticket = runtime.exportKeys(request)
         switch await Self.outcome(of: ticket, in: runtime.keyExports) {
-        case .some(.exported(let sessions, _)): return .completed(.exported(sessions: sessions))
+        case .some(.exported(let sessions, let skipped)): return .completed(.exported(sessions: sessions, skipped: skipped))
         case .some(.failed(.file)): return .failed(.file)
         case .some(.failed(.cipher)): return .failed(.internalFault)
         case .none: return .timedOut

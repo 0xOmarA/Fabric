@@ -125,7 +125,8 @@ nonisolated package enum SecurityCopy {
         case .recoveryKeyConfirmed: "Your recovery key is saved."
         case .recoveryUnlocked: "Your recovery key was accepted."
         case .backupKeyAccepted: "Your backup key was accepted. Fabric is restoring your messages from the key backup."
-        case .exported(let count): "Exported \(count) room keys."
+        case .exported(let count, 0): "Exported \(count) room keys."
+        case .exported(let count, let skipped): "Exported \(count) room keys. \(skipped) could not be read and are not in the file."
         case .imported(let counts): importFinished(counts)
         case .verificationStarted: "Verification started. Continue on the other device."
         case .verificationWithdrawn: "Verification withdrawn."
