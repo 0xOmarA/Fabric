@@ -1,9 +1,11 @@
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricRichText
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricUI
 import Foundation
 import Testing
 
