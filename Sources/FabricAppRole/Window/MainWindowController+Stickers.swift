@@ -3,9 +3,9 @@ internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
-internal import FabricStore
+package import FabricStore
 internal import FabricStrings
-internal import FabricSync
+package import FabricSync
 package import FabricUI
 internal import os
 
@@ -78,18 +78,7 @@ extension MainWindowController {
             }
             // A room loaded with only part of its state: ask for the rest, and show the packs as they land.
             await packs.requestFullState(of: set.incompleteRooms)
-            var wakeups = commits.wakeups.makeAsyncIterator()
-            while picker.isShown, await wakeups.next() != nil {
-                _ = commits.drain()
-                guard picker.isShown else {
-                    return
-                }
-                let now = await Self.packs(in: room, from: packs)
-                picker.update(content(now))
-                if now.incompleteRooms.isEmpty {
-                    return
-                }
-            }
+            await StickerPickerRefresh.follow(commits, in: picker, read: { await Self.packs(in: room, from: packs) }, content: content)
         }
     }
 
@@ -184,3 +173,40 @@ extension MainWindowController {
     }
 }
 
+
+/// The sticker picker's packs of rooms whose state was not loaded whole, shown as they land (`ImagePackSet.incompleteRooms`):
+/// each commit reads the packs again, until none is missing or the picker closes. Closing the picker cancels the commit
+/// subscription, so the wait ends at once and nothing holds the picker, or the window that opened it, after it closed,
+/// even when no commit comes after the close.
+///
+/// ```swift
+/// await StickerPickerRefresh.follow(commits, in: picker, read: { await packs(in: room) }, content: content)
+/// ```
+@MainActor
+package enum StickerPickerRefresh {
+    /// Follows `commits` while `picker` shows, reading the packs with `read` and showing them as `content` makes them; ends
+    /// when the packs are complete, the picker closed, or `commits` ended. The picker's close, after its own work, cancels
+    /// `commits`.
+    package static func follow(
+        _ commits: ChangeSubscription, in picker: StickerPickerController, read: @MainActor () async -> ImagePackSet,
+        content: @MainActor (ImagePackSet) -> StickerPickerContent
+    ) async {
+        let closed = picker.onClose
+        picker.onClose = {
+            closed()
+            commits.cancel()
+        }
+        var wakeups = commits.wakeups.makeAsyncIterator()
+        while picker.isShown, await wakeups.next() != nil {
+            _ = commits.drain()
+            guard picker.isShown else {
+                return
+            }
+            let now = await read()
+            picker.update(content(now))
+            if now.incompleteRooms.isEmpty {
+                return
+            }
+        }
+    }
+}
