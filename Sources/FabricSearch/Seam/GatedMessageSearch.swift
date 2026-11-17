@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import Synchronization
 
 /// The account's message search while the search file is chosen (`docs/research/search-spec-proposal.md#the-search-engine-contract`,
