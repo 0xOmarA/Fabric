@@ -7903,7 +7903,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   says for floating controls, at the frame its glass had (`reduceTransparencyMakesEveryGlassControlOpaque`). Increase
   Contrast: the system's.
 - Motion: the viewer fades in over `quick` (no zoom from the thumbnail) and out over `quick`; paging crossfades over
-  `quick`; Reduce Motion keeps the fades. Zooming with the keys and the double click animates over `quick`, none
+  `quick`, and so does the original replacing the preview; under Reduce Motion none of these fades (the lead,
+  2026-11-17), `theViewerFadesUnlessReduceMotion`. Zooming with the keys and the double click animates over `quick`, none
   under Reduce Motion.
 - Removed and gone: an item whose event is redacted leaves at once; when it was shown, the viewer moves to the next
   item, or the previous when it was the last, and closes when none is left (3.26.2's rule). Leaving the conversation,

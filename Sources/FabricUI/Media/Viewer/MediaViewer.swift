@@ -149,6 +149,23 @@ package final class MediaViewer {
         self.onClose = onClose
     }
 
+    /// The key of the viewer's fades on a layer.
+    package static let fadeKey = "fabric.media-viewer.fade"
+
+    /// Fades what `view` draws next over `quick` (C71): the viewer coming in or going, a page crossfading, no zoom from
+    /// the thumbnail. Nothing when `reducesMotion` (the lead, 2026-11-17: no fade under Reduce Motion), nor on a view
+    /// without a layer.
+    private static func fade(_ view: NSView, unless reducesMotion: Bool) {
+        guard !reducesMotion else {
+            return
+        }
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = MotionToken.quick.seconds
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        view.layer?.add(fade, forKey: fadeKey)
+    }
+
     /// The viewer showing in `window`, if one shows.
     package static func showing(in window: NSWindow?) -> MediaViewer? {
         window.flatMap { shown[ObjectIdentifier($0)] }
@@ -168,6 +185,7 @@ package final class MediaViewer {
         viewer.previousResponder = Self.owner(of: window.firstResponder)
         viewer.view.frame = content.bounds
         viewer.view.autoresizingMask = [.width, .height]
+        Self.fade(content, unless: source.reducesMotion)
         content.addSubview(viewer.view, positioned: .above, relativeTo: nil)
         viewer.isShown = true
         shown[ObjectIdentifier(window)] = viewer
@@ -235,6 +253,7 @@ package final class MediaViewer {
             return
         }
         sequence = moved
+        Self.fade(view, unless: source?.reducesMotion ?? false)
         showCurrent()
         AccessibilityNotificationIsland.post(.layoutChanged, for: view)
     }
@@ -567,6 +586,9 @@ package final class MediaViewer {
         loading = nil
         tasks.cancelAll()
         releasePlayer()
+        if let content = view.superview {
+            Self.fade(content, unless: source?.reducesMotion ?? false)
+        }
         view.removeFromSuperview()
         if let monitor {
             NSEvent.removeMonitor(monitor)

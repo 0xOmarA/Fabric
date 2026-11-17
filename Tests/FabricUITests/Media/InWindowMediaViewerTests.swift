@@ -328,6 +328,55 @@ struct InWindowMediaViewerTests {
         #expect(results["still"].map { !$0.play } == true)
     }
 
+    // MARK: Motion
+
+    /// The viewer fades in over the window's content, a page crossfades, the original replaces the preview in a
+    /// crossfade, and closing fades it out, each over `quick`, with no zoom from the thumbnail; under Reduce Motion
+    /// nothing fades (C71, the lead, 2026-11-17).
+    @Test func theViewerFadesUnlessReduceMotion() async throws {
+        // Arrange
+        let stage = try Stage()
+        let content = try #require(stage.window.contentView)
+        content.wantsLayer = true
+        var seen: [Bool: [String: CAAnimation?]] = [:]
+
+        // Act
+        for reduced in [false, true] {
+            let source = ScriptedViewerSource(preview: InWindowMediaViewerTests.image(side: 40))
+            source.reducesMotion = reduced
+            content.layer?.removeAllAnimations()
+            let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source))
+            var parts: [String: CAAnimation?] = ["open": content.layer?.animation(forKey: MediaViewer.fadeKey)]
+            content.layer?.removeAllAnimations()
+            let arrivals = Self.arrivals(of: viewer)
+            await source.asked.until(1)
+            source.answer(.success(try Self.file(png: 40)))
+            await arrivals.until(1)
+            parts["original"] = viewer.view.picture.imageView.layer?.animation(forKey: "original")
+            viewer.perform(.next)
+            parts["page"] = viewer.view.layer?.animation(forKey: MediaViewer.fadeKey)
+            parts["page behind"] = content.layer?.animation(forKey: MediaViewer.fadeKey)
+            viewer.view.layer?.removeAllAnimations()
+            viewer.perform(.next)
+            parts["past the last"] = viewer.view.layer?.animation(forKey: MediaViewer.fadeKey)
+            viewer.close()
+            parts["close"] = content.layer?.animation(forKey: MediaViewer.fadeKey)
+            seen[reduced] = parts
+        }
+
+        // Assert
+        let full = try #require(seen[false])
+        for name in ["open", "original", "page", "close"] {
+            let fade = full[name].flatMap { $0 } as? CATransition
+            #expect(fade?.type == .fade, "\(name): \(String(describing: full[name]))")
+            #expect(fade?.duration == MotionToken.quick.seconds, "\(name)")
+        }
+        #expect(full["page behind"].flatMap { $0 } == nil, "a page crossfades the viewer, not the window behind it")
+        #expect(full["past the last"].flatMap { $0 } == nil, "no page past the last picture, so nothing fades")
+        let reduced = try #require(seen[true])
+        #expect(reduced.values.allSatisfy { $0 == nil }, "under Reduce Motion: \(reduced.filter { $0.value != nil }.keys.sorted())")
+    }
+
     // MARK: Reduce Transparency
 
     /// With Reduce Transparency every glass control of the viewer is an opaque `floatingPillOpaque` shape (its dark

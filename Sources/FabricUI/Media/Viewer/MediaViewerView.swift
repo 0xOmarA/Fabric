@@ -158,6 +158,8 @@ package final class MediaViewerView: NSView {
     package init() {
         super.init(frame: .zero)
         appearance = NSAppearance(named: .darkAqua)
+        // A layer of its own, so a page crossfades the header and the picture together (`MediaViewer.fade`).
+        wantsLayer = true
         identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer")
         buildHeader()
         buildControls()
@@ -236,7 +238,8 @@ package final class MediaViewerView: NSView {
         updatePictureAccessibility()
     }
 
-    /// Shows the original `image` of the shown picture in place of its preview, in one crossfade, keeping the zoom.
+    /// Shows the original `image` of the shown picture in place of its preview, in one crossfade (none under Reduce
+    /// Motion), keeping the zoom.
     package func showOriginal(_ image: NSImage, reducesMotion: Bool = false) {
         guard let item else {
             return
@@ -249,7 +252,7 @@ package final class MediaViewerView: NSView {
         let still = reducesMotion && Self.isAnimated(image)
         picture.imageView.animates = !still
         playButton.isHidden = !still
-        if wasShowing, let layer = picture.imageView.layer {
+        if wasShowing, !reducesMotion, let layer = picture.imageView.layer {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = MotionToken.quick.seconds
