@@ -53,8 +53,7 @@ struct RoomCountUpdate {
             }
             return (scope, row)
         })
-        guard let storedMain = timelines[.main], stored.contains(where: { $0.scope == .roomTotal }),
-            stored.contains(where: { $0.scope == .followedThreads }), !marks.levels.contains(.coarse),
+        guard let storedMain = timelines[.main], stored.contains(where: { $0.scope == .roomTotal }), !marks.levels.contains(.coarse),
             try !tagsChanged(nid, in: txn)
         else {
             try projection.rebuildRoom(room, in: &txn)
@@ -167,7 +166,7 @@ struct RoomCountUpdate {
     }
 
     /// Writes the rows that changed, drops thread rows that count nothing, and writes the total and the followed threads'
-    /// row.
+    /// row, which is dropped too while it counts nothing.
     private func write(
         _ rows: [TimelineScope: UnreadRow], stored: [UnreadRow], marked: MarkedUnread, writer: UnreadRowWriter,
         in txn: inout WriteTransaction
@@ -193,7 +192,11 @@ struct RoomCountUpdate {
             try writer.write(total, in: &txn)
         }
         let followedRow = RoomTotal.followedRow(of: kept, followed: followed)
-        if before[.followedThreads] != followedRow {
+        if followedRow.tally.isEmpty {
+            if before[.followedThreads] != nil {
+                try writer.delete(.followedThreads, in: &txn)
+            }
+        } else if before[.followedThreads] != followedRow {
             try writer.write(followedRow, in: &txn)
         }
     }

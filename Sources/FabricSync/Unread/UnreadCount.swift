@@ -73,7 +73,8 @@ package enum UnreadScope: Sendable, Hashable {
     /// The room total: the main timeline plus every thread the user follows (U3, the owner's report R18): a reply in a
     /// thread the user does not follow counts nowhere, so reading the main timeline to its end clears the conversation.
     case roomTotal
-    /// The threads the user follows, summed: what a Threads place outside the conversation reads.
+    /// The threads the user follows, summed: what a Threads place outside the conversation reads; stored only while it
+    /// counts something, as a thread's row.
     case followedThreads
     /// One timeline of the room.
     case timeline(TimelineScope)
