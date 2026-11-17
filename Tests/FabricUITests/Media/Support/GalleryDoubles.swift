@@ -137,6 +137,8 @@ final class EchoingTransfers: TransferSender, Sendable {
     private let seen = Mutex<[String]>([])
     /// How many downloads to come the server answers 503.
     private let refusals = Mutex(0)
+    /// Whether downloads are held, the downloads held, and who waits for one to be held.
+    private let holds = Mutex<(holding: Bool, held: [TrackedResumer<Void, Never>], waiting: [TrackedResumer<Void, Never>])>((false, [], []))
 
     /// A sender with nothing recorded.
     init() {}
@@ -149,6 +151,39 @@ final class EchoingTransfers: TransferSender, Sendable {
     /// The next `count` downloads are answered 503, as a server that is briefly unavailable answers.
     func refuseNext(_ count: Int) {
         refusals.withLock { $0 = count }
+    }
+
+    /// Holds every download to come, once recorded, until `releaseHeld()`: a fetch that stays under way.
+    func hold() {
+        holds.withLock { $0.holding = true }
+    }
+
+    /// Lets every held download go on, and holds no more.
+    func releaseHeld() {
+        let held = holds.withLock { state in
+            state.holding = false
+            defer { state.held = [] }
+            return state.held
+        }
+        for resumer in held {
+            _ = resumer.resume(returning: ())
+        }
+    }
+
+    /// Returns once a download is held.
+    func untilHeld() async {
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { resumer in
+            let now = holds.withLock { state in
+                if state.held.isEmpty {
+                    state.waiting.append(resumer)
+                    return false
+                }
+                return true
+            }
+            if now {
+                _ = resumer.resume(returning: ())
+            }
+        }
     }
 
     /// Uploads are not part of these tests.
@@ -168,6 +203,18 @@ final class EchoingTransfers: TransferSender, Sendable {
         }
         if refused {
             throw .serverUnavailable(status: 503)
+        }
+        if holds.withLock({ $0.holding }) {
+            await TrackedContinuation.wait(endingOnCancelWith: ()) { resumer in
+                let waiting = holds.withLock { state in
+                    state.held.append(resumer)
+                    defer { state.waiting = [] }
+                    return state.waiting
+                }
+                for watcher in waiting {
+                    _ = watcher.resume(returning: ())
+                }
+            }
         }
         let data = Data("bytes of \(path)".utf8)
         do {
