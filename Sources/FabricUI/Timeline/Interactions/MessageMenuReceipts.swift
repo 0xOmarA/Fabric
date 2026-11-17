@@ -330,7 +330,7 @@ package final class MessageMenuReceipts {
                 return MenuDelivery(title: L10n.timelineSending(), detail: nil, symbol: .clock)
             }
         }
-        guard isMessage(item.content), case .item(.event) = item.id, let header = TimelineRowHeader.header(of: item.content), header.authorship == .own
+        guard isMessage(item.content), item.shownEvent != nil, let header = TimelineRowHeader.header(of: item.content), header.authorship == .own
         else {
             return nil
         }

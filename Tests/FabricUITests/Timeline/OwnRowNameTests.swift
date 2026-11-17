@@ -19,7 +19,7 @@ struct OwnRowNameTests {
     /// the list's position of it (jumps from search, a notification or a permalink scroll to it, and the read position
     /// and Show Original look it up), its top on screen, its message menu (the hover bar's More actions and a thread's
     /// root menu), its row view (where a command's picker opens), the event an action on it targets (react, edit,
-    /// delete, reply), Reply in Thread, and the Seen by row.
+    /// delete, reply), Reply in Thread, the Seen by row, the hover bar's reactions and the menu's "Delivered" row.
     @Test func everyLookupByTheEventFindsTheRowNamedByItsTransaction() async throws {
         // Arrange
         let rig = try await SendRig.make()
@@ -38,6 +38,8 @@ struct OwnRowNameTests {
         let view = timeline.shownRowView(of: byEvent)
         let threadReply = TimelineRowAction.threadReply(on: item, in: .main)
         let seen = MessageMenuReceipts.seenEvent(of: item)
+        let cells = HoverBarCells.cells(for: item, context: timeline.rowContext, recents: ["👍"]).cells
+        let delivery = MessageMenuReceipts.delivery(of: item, times: .current, today: timeline.rowContext.today)
         await rig.close()
 
         // Assert
@@ -49,6 +51,8 @@ struct OwnRowNameTests {
         #expect(view != nil)
         #expect(threadReply != .withheld)
         #expect(seen == rig.event)
+        #expect(cells.contains(.emoji("👍")), "the hover bar offers no reaction on the sent message: \(cells)")
+        #expect(delivery?.title.hasPrefix("Delivered") == true, "the menu's delivery row: \(String(describing: delivery?.title))")
     }
 
     /// The name lives with the store's link: a list opened again over the same store (a relaunch, another

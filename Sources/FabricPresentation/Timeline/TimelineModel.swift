@@ -1811,12 +1811,17 @@ nonisolated private struct PlacedEcho {
     /// The store version that placed it.
     let version: StoreVersion
 
-    /// Whether `content` is a window read at or after that version: it shows the event, under the transaction's name,
-    /// wherever the event sits, or does not reach it.
+    /// Whether `content` takes its place: a window that shows its row under either name, or one read at or after the
+    /// version that placed it (which shows the event wherever it sits, or does not reach it).
     func isShown(by content: TimelineContent) -> Bool {
         switch content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.version >= version
-        case .loading, .failed: false
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            guard case .sent(let event) = echo.phase, loaded.version < version else {
+                return true
+            }
+            return loaded.output.items.contains { $0.id == .item(.outgoing(echo.transaction)) || $0.id == .item(.event(event)) }
+        case .loading, .failed:
+            return false
         }
     }
 }
