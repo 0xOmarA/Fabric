@@ -14,7 +14,7 @@ process exits when standard input closes, so a crashed test process leaves no pr
 
 Host commands: open_listener, close_listener, claim_tokens, shutdown. Listener commands (each takes ``listener``):
 add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, log_mark, pending, await_pending,
-await_parked, await_finished, note_write, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
+await_parked, await_change, await_finished, note_write, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
 guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_issued_access_tokens, expire_refresh_token,
 set_server_time,
 emulate_threepid, threepid_follow_link, threepid_state, capture_wire, wire. Commands run concurrently, so one test's
@@ -156,8 +156,12 @@ class Changes:
 
     def __init__(self):
         self._waiters = set()
+        # Moves with every notification: a reading that carries it (``pending``'s ``version``) lets ``await_change``
+        # wait for the next change after that reading, never missing one that came between the reading and the wait.
+        self.version = 0
 
     def notify(self):
+        self.version += 1
         waiters, self._waiters = self._waiters, set()
         for waiter in waiters:
             if not waiter.done():
@@ -430,6 +434,7 @@ class Listener:
             "frozen": self.frozen is not None,
             "finishing": self.finishing,
             "received": self.counters.next_index(),
+            "version": self.changes.version,
         }
 
     async def wait_until(self, predicate):
@@ -1309,6 +1314,15 @@ class ControlLoop:
             return open_requests == listener.parked and (target is None or open_requests == target)
 
         await listener.wait_until(settled)
+        return listener.pending()
+
+    async def cmd_await_change(self, listener, args):
+        """Answers the pending state once anything that notifies the listener's waiters happened after the reading whose
+        ``version`` is ``since``: a request arrived, parked, ended or was abandoned, a hold or a clock moved. At once when
+        one already did. A settle that sees its client and the listener disagree waits here instead of asking again in a
+        loop."""
+        since = args["since"]
+        await listener.wait_until(lambda: listener.changes.version != since)
         return listener.pending()
 
     async def cmd_await_finished(self, listener, args):
