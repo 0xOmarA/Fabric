@@ -44,4 +44,7 @@ long fabric_test_beeps_heard(void);
 // The window guard every test process installs as its bundle loads.
 #include "FabricTestWindows.h"
 
+// The opener guard every test process installs as its bundle loads.
+#include "FabricTestOpener.h"
+
 #endif
