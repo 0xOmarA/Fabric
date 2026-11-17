@@ -16,7 +16,7 @@ extension SignInFlows {
             throw .deviceGrantNotOffered
         }
         let clientId = try await registerClient(at: metadata, on: homeserver)
-        let device = try Self.freshDeviceId()
+        let device = try attemptDevice(on: homeserver)
         let authorization: DeviceAuthorizationResponse
         do throws(NetworkFailure) {
             authorization = try await sender.send(
@@ -37,17 +37,21 @@ extension SignInFlows {
             on: homeserver, interval: .seconds(authorization.interval.flatMap { $0 > 0 ? $0 : nil } ?? Self.defaultInterval),
             until: start.advanced(by: .seconds(authorization.expiresIn)))
         let tokens = IssuedTokens(oauth: received.value, issuedAt: issueInstant(of: received))
-        return try await confirmed(
+        let session = try await confirmed(
             tokens, device: device, api: .oauth(OAuthSession(metadata: metadata, clientId: clientId)), on: homeserver)
+        finished(with: device, on: homeserver)
+        return session
     }
 
     /// Waits `interval`, then asks the token endpoint once; pending answers poll again.
     ///
-    /// A poll that fails for a reason that can pass (no connection, a dropped or timed-out answer, a 5xx, the server's
-    /// limit, whose wait the coordinator's admission holds) is a poll that learned nothing: the grant is still waiting for
-    /// the person on their other device, so the next poll goes on the same interval, until the code's own lifetime ends
-    /// (audit once-and-order-3, N-1). Throwing it away would discard an approval the person may already have given. Only a
-    /// final answer (the person or the server refused, the code expired, any other refusal) ends the grant.
+    /// A poll that certainly never reached the server (no path, the name not found, the connection refused or not made)
+    /// learned nothing: the grant is still waiting for the person on their other device, so the next poll goes on the
+    /// same interval, until the code's own lifetime ends (audit once-and-order-3, N-1). A poll that left without a
+    /// readable answer (lost, timed out, a 5xx, an unreadable 2xx) may have been the one the server answered with the
+    /// tokens, which spends the device code, so the code is never sent again: the grant ends as `finishUncertain`, and
+    /// the next attempt names the same device. The server's limit ends it as the limit. Only a final answer otherwise
+    /// (the person or the server refused, the code expired, any other refusal) ends the grant.
     private func poll(
         _ request: OAuthToken, on homeserver: HomeserverURL, interval: Duration, until deadline: ClockReading
     ) async throws(OAuthFailure) -> Received<OAuthTokenResponse> {
@@ -78,9 +82,19 @@ extension SignInFlows {
                 .connectivity(.tls(.clientCertificateRequired)):
                 throw .exchange(error)
             case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable:
-                Log.identity.notice("a device grant poll failed (\(cases: error.failureClass)); the grant is still waiting and polls again")
-                return try await poll(request, on: homeserver, interval: interval, until: deadline)
-            case .authentication, .interactiveAuthRequired, .rejected, .protocolViolation, .localFault:
+                if Self.neverLeft(error) {
+                    Log.identity.notice("a device grant poll never left (\(cases: error.failureClass)); the grant is still waiting and polls again")
+                    return try await poll(request, on: homeserver, interval: interval, until: deadline)
+                }
+                if Self.mayHaveSpent(error) {
+                    Log.identity.notice("a device grant poll left without a readable answer (\(cases: error.failureClass)); its end is unknown")
+                    throw .finishUncertain
+                }
+                throw .exchange(error)
+            case .protocolViolation:
+                Log.identity.notice("a device grant poll's answer could not be read; its end is unknown")
+                throw .finishUncertain
+            case .authentication, .interactiveAuthRequired, .rejected, .localFault:
                 throw .exchange(error)
             }
         }
