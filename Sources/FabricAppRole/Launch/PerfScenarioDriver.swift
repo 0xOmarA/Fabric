@@ -454,7 +454,7 @@ package final class PerfScenarioDriver {
         _ = await open(room, in: session)
         await pause(pacing.settle)
         let roots = window.timeline.displayed.compactMap { item -> EventId? in
-            guard case .item(.event(let event)) = item.id, let header = TimelineRowHeader.header(of: item.content), case .root = header.thread else {
+            guard let event = item.shownEvent, let header = TimelineRowHeader.header(of: item.content), case .root = header.thread else {
                 return nil
             }
             return event
@@ -491,7 +491,7 @@ package final class PerfScenarioDriver {
         let shown = await RowWatch(scheduler: window.scheduler, readings: readings) { [card = window.threadCard.timeline] in
             card.model?.thread == .thread(root: root)
                 && card.displayed.contains { item in
-                    guard case .item(.event(let event)) = item.id else {
+                    guard let event = item.shownEvent else {
                         return false
                     }
                     return event != root

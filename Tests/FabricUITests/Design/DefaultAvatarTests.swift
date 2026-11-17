@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import FabricPresentation
 import FabricUI
 import Foundation
@@ -34,7 +35,7 @@ struct DefaultAvatarTests {
     /// A person's pair is a fixed function of the user ID's bytes (FNV-1a 64 scaled to 26 by its high word), never
     /// Swift's per-process seeded `Hasher`, so this table holds on every launch and Mac; the rule over eight colours is
     /// the plain hash's top three bits; over 26,000 seeded synthetic user IDs every pair gets 0.85 to 1.15 of the mean.
-    @Test func defaultAvatarPairIsStableAcrossRuns() {
+    @Test func defaultAvatarPairIsStableAcrossRuns() throws {
         // Arrange
         let vectors: [(String, Int)] = [
             ("@ava:example.org", 18), ("@ben:example.org", 2), ("@noor:example.org", 7), ("@élodie:example.net", 24),
@@ -43,7 +44,7 @@ struct DefaultAvatarTests {
         var generator = SplitMix(seed: 11)
 
         // Act
-        let numbers = vectors.map { DefaultAvatarPalette.pair(for: $0.0).number }
+        let numbers = try vectors.map { try DefaultAvatarPalette.pair(for: UserId($0.0)).number }
         var counts = [Int](repeating: 0, count: DefaultAvatarPalette.pairs.count)
         for _ in 0..<26_000 {
             counts[MonogramHue.index(for: "@" + generator.localpart() + ":example.org", among: 26)] += 1
@@ -82,7 +83,7 @@ struct DefaultAvatarTests {
     /// monogram keeps its letter tile.
     @Test func personAvatarShowsSlacksDefaultAvatar() throws {
         // Arrange
-        let ava = "@ava:example.org"
+        let ava = try UserId("@ava:example.org")
         let pair = DefaultAvatarPalette.pair(for: ava)
         let sides: [CGFloat] = [36, 20]
 

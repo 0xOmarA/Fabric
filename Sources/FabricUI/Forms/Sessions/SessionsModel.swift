@@ -251,7 +251,9 @@ package final class SessionsModel: StateModel<SessionsState> {
         capabilities.availability(of: action)
     }
 
-    /// Saves a new name for `device`.
+    /// Saves a new name for `device`. A rename that ends while the list is loading asks for the list again: the
+    /// running load may have been answered before the rename, and the list read after it is the one shown, so the old
+    /// name never comes back with "renamed" beside it (audit once-and-order-2, G5-3).
     package func rename(_ device: DeviceId, to name: String) {
         guard case .idle = state.activity else {
             return
@@ -279,6 +281,9 @@ package final class SessionsModel: StateModel<SessionsState> {
                     show(listing: Self.listing(state.listing, renaming: device, to: name, lastSeen: lastSeen), activity: state.activity, notice: state.notice)
                 }
                 ended(.finished(rename.outcome), success: .renamed)
+                if case .done = rename.outcome, !loads.isSettled, case .loading = state.listing {
+                    load()
+                }
             case .timedOut:
                 ended(.timedOut, success: .renamed)
             }

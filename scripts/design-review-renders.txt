@@ -24,6 +24,7 @@ suite MediaViewerRenders
 suite SettingsRenders
 suite SettingsReplicaRenders
 suite SettingsSheetRenders
+suite ActivityLinesRenders
 suite SecuritySettingsRenders
 suite CallWindowRenders
 suite CallCorpusRenders
