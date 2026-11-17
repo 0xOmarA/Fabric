@@ -53,6 +53,9 @@
 //   axdrive dock <app>                      the Dock's item of the application bundle <app> as a JSON line: title, badge
 //                                           (AXStatusLabel, empty when none) and whether it runs; exit 3 when the Dock
 //                                           shows no item of it
+//   axdrive open-menu <pid> <query>         opens the control's menu as an assistive client does (AXShowMenu or
+//                                           AXPress), prints its items, closes it with AXCancel; only for a copy the row
+//                                           brought to the front itself
 //   axdrive frontmost                       prints the pid of the frontmost application
 //   axdrive raise <pid>                     makes the process the frontmost application and its main window key, through
 //                                           Accessibility (AXFrontmost, AXMain); the caller gives the focus back after
@@ -1374,6 +1377,46 @@ case "dock":
         }
     }
     fail(3, "the Dock shows no item of \(wanted)")
+case "open-menu":
+    // An outside assistive client opens the menu of a control and reads it, as VoiceOver does in a frontmost app:
+    // AXShowMenu when the control lists it, else AXPress; then the AXMenu found under the control or the application,
+    // its items' titles and whether each is enabled; then AXCancel on the menu, and the menu must close. A menu tracks
+    // on the app's main thread, so the call that opens it may answer "cannot complete" (-25204) while the menu is open:
+    // that answer is printed, never taken for a failure. Only for a copy the row brought to the front itself.
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive open-menu <pid> <query>")
+    }
+    let control = find(pid, arguments[2])
+    refuseUnlessEnabled(control, arguments[2])
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, 2)
+    AXUIElementSetMessagingTimeout(control, 1)
+    let opener = actions(control).contains("AXShowMenu") ? "AXShowMenu" : kAXPressAction as String
+    let opened = AXUIElementPerformAction(control, opener as CFString)
+    func openMenu() -> AXUIElement? {
+        (children(control) + children(application)).first { text($0, kAXRoleAttribute) == "AXMenu" }
+    }
+    var menu: AXUIElement?
+    let opening = Date()
+    while menu == nil, Date().timeIntervalSince(opening) < 3 {
+        menu = openMenu()
+        if menu == nil { usleep(100_000) }
+    }
+    guard let menu else {
+        fail(3, "no menu opened after \(opener) (it answered \(opened.rawValue))")
+    }
+    let items = children(menu).filter { text($0, kAXRoleAttribute) == "AXMenuItem" }.map { item -> [String: Any] in
+        ["title": text(item, kAXTitleAttribute), "enabled": (attribute(item, kAXEnabledAttribute) as? Bool) ?? false]
+    }
+    let cancelled = AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+    var closed = false
+    let closing = Date()
+    while !closed, Date().timeIntervalSince(closing) < 3 {
+        closed = openMenu() == nil
+        if !closed { usleep(100_000) }
+    }
+    print(json(["opener": opener, "answer": Int(opened.rawValue), "items": items, "cancel": Int(cancelled.rawValue), "closed": closed]))
+    exit(closed ? 0 : 4)
 case "frontmost":
     print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
 case "raise":

@@ -1897,6 +1897,27 @@ class App:
         shown = " \u203a ".join(item.split("/"))
         self.in_app_step("popup-pick", query, f"{what} \u203a {shown}", item)
 
+    def in_app_built_menu(self, query: str, item: str, what: str, timeout: float = 8) -> Dict[str, Any]:
+        """Performs the item `item` (titles joined by "/" for a submenu) of the menu the control `query` matches builds
+        when it is pressed (an AppKit action that pops a menu up, SwiftUI's Menu), as the app's own menu machinery
+        delivers a pick: the control is pressed as an assistive client presses it, the menu it built is taken at AppKit's
+        pop-up call before it shows, brought up to date by the app and the item performed through it
+        (`MenuBuiltAtPress`); the menu never shows. Refuses a disabled or missing item. Returns the answer (control,
+        item, the menu's titles). `what` names the menu in the evidence. An in-app step."""
+        shown = " \u203a ".join(item.split("/"))
+        step = f"{what} \u203a {shown} (the menu its press builds, taken at AppKit's pop-up call)"
+        self.in_app_step("press-pick", query, step, item)
+        deadline = time.monotonic() + timeout
+        while True:
+            result = self.ax("pressed-menu", check=False, backend=backends.IN_APP)
+            if result.returncode == 0:
+                answer = json.loads(result.stdout.strip().splitlines()[-1])
+                self.row.note(f"{what}: the press built a menu of {answer.get('items')}; {shown} was performed in it")
+                return answer
+            if result.returncode != 3 or time.monotonic() > deadline:
+                raise Fail(f"step done in-app: {step}: {result.stderr.strip()}")
+            time.sleep(0.2)
+
     def in_app_step(self, command: str, query: str, step: str, *rest: str) -> subprocess.CompletedProcess:
         if self.socket is None:
             raise SetupError(f"{step}: an in-app step needs a process the row launched (it has the driver's socket)")
