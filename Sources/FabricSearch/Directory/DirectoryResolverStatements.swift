@@ -137,3 +137,21 @@ enum SpaceConversationsQuery: StoreQuery {
     /// The sync module's tables.
     var module: SchemaModuleID { .sync }
 }
+
+/// The rooms a user is joined or invited in.
+enum MemberRoomsOfUserQuery: StoreQuery {
+    /// By user.
+    case ofUser
+
+    /// The user.
+    typealias Bindings = UserNid
+    /// The rooms.
+    typealias Row = RoomNid
+
+    /// The SQL, over `room_member_by_user`.
+    var sql: StaticString { "SELECT room_nid FROM room_member WHERE user_nid = ? AND membership IN (1, 2)" }
+    /// The sync module's tables.
+    var module: SchemaModuleID { .sync }
+    /// Once per person a limited caller is offered.
+    var heat: StatementHeat { .hot }
+}

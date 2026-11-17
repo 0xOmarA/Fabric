@@ -4118,8 +4118,8 @@ sink of 14.8.
 The query language's people and conversations (search spec Q10, Q11) are
 resolved over these directories by `DirectoryValueResolver`, the
 `SearchValueResolver` of `Sources/FabricSearch/Language`. `me` is the account;
-a user ID the user when any room of the store holds them, left rooms included
-(`room_member_by_user`); `@local` every person of the people directory with
+a well-formed user ID always that user, named as any room of the store holds
+them, left rooms included (`room_member_by_user`), else by its local part; `@local` every person of the people directory with
 that local part on any server; a display name every person whose name equals
 it after normalisation. `#name:server` is the room with that address, `#name`
 every room with an address of that local part; a room ID the room when the
@@ -4140,10 +4140,13 @@ openings of each item, weighed by `SearchFrecency`); until the new search store
 keeps openings, `NoSearchUse` answers that nothing was opened. A resolution
 that cannot read the directories answers `.lookupFailed` (the echo's
 `lookup_failed`), never `.notFound`, directory damage first reported to the
-sink of 14.8. People are resolved and listed over the whole account whatever a
-caller's visibility, as `search_people` lists them under the same grant (agent
-access 4.10, 15.7); only the direct conversations `@person` answers follow the
-visibility. A conversation this Mac left is reached by its room ID and not by
+sink of 14.8. People follow the caller's visibility as
+`search_people` follows a grant (agent access 4.10): by name, by local part and
+in the lists only people joined or invited in a conversation the caller may
+see; a well-formed user ID always resolves, named by its local part unless the
+person is seen in such a conversation, so an ID known only from hidden
+conversations reads like an unknown one; `@person` answers only the direct
+conversations the caller may see. A conversation this Mac left is reached by its room ID and not by
 its address: the room directory holds joined, invited and knocked rooms only.
 
 ### 14.7 Back-fill for coverage

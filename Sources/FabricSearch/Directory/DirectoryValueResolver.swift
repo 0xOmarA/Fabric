@@ -24,8 +24,8 @@ package enum ConversationVisibility: Sendable, Equatable {
 /// the search window offers from them: the people after `from:`, `with:` and `mentions:` and the conversations after
 /// `in:` in the suggestions panel, and the values of the results page's From and In popovers, ordered as spec R12 says.
 ///
-/// People (Q10): `me` is the account; a user ID the user, when this store knows them from any room, left ones
-/// included; `@local` every person of the people directory whose user ID has that local part, on any server; a
+/// People (Q10): `me` is the account; a well-formed user ID always that user, named as this store knows them from any
+/// room, left ones included, else by local part; `@local` every person of the people directory whose user ID has that local part, on any server; a
 /// display name every person of the people directory (members of joined conversations) with that name, folded as the
 /// index folds text. One is `.person`, several `.ambiguous`, none `.notFound`.
 ///
@@ -43,9 +43,11 @@ package enum ConversationVisibility: Sendable, Equatable {
 /// `lookup_failed`): nothing is known about the value, so nothing may say it names no one. Directory damage is
 /// reported to `damage` first, as `DirectorySearch` reports it.
 ///
-/// People are resolved and listed over the whole account, whatever `visibility` says, as the `search_people` tool lists
-/// them under the same grant (agent access 4.10, 15.7: "People are listed; `direct_conversation` is left out when that
-/// chat is hidden"); `@person` as a conversation still answers only the direct conversations the caller may see.
+/// People follow the caller's visibility as `search_people` follows a grant (agent access 4.10, 15.7): by display name, by
+/// local part and in the lists only people joined or invited in a conversation the caller may see; a well-formed user
+/// ID always resolves (it was typed, so it reveals nothing), with the person's display name only when they are seen in
+/// such a conversation and their local part otherwise, so an ID known only from hidden conversations reads exactly
+/// like an unknown one; `@person` as a conversation answers only the direct conversations the caller may see.
 ///
 /// ```swift
 /// let resolver = DirectoryValueResolver(readers: readers, account: me, damage: sink, use: NoSearchUse(),
@@ -141,7 +143,8 @@ package struct DirectoryValueResolver: SearchValueResolver {
             case .word: try snapshot.query(PeopleQuery.word, Parameters(match.peopleExpression, Int64(Self.candidateLimit)))
             }
         }
-        return Array(await ranked(rows.compactMap(PersonCandidate.init), typed: text).prefix(limit).map(\.resolved))
+        let visible = try await visiblePeople(rows.compactMap(PersonCandidate.init))
+        return Array(await ranked(visible, typed: text).prefix(limit).map(\.resolved))
     }
 
     /// The conversations the panel offers after `in:`, and the In popover, for `text` typed after it: every
@@ -178,18 +181,21 @@ package struct DirectoryValueResolver: SearchValueResolver {
             guard let user = try? UserId(text) else {
                 return []
             }
-            return try await known(user).map { [$0] } ?? []
+            guard let person = try await known(user), try await !visiblePeople([person]).isEmpty else {
+                return [PersonCandidate(user: user, names: [])]
+            }
+            return [person]
         case .localpart(let local):
             let wanted = local.lowercased()
             let rows = try await peopleRows("{user_id} : ^" + DirectoryMatch.literal(SearchNormalizer.normalize(local)))
-            return rows.compactMap(PersonCandidate.init).filter { $0.localPart.lowercased() == wanted }
+            return try await visiblePeople(rows.compactMap(PersonCandidate.init).filter { $0.localPart.lowercased() == wanted })
         case .name(let name):
             let wanted = SearchNormalizer.normalize(name)
             guard !wanted.isEmpty else {
                 return []
             }
             let rows = try await peopleRows("{display_name} : " + DirectoryMatch.literal(wanted))
-            return rows.compactMap(PersonCandidate.init).filter { $0.names.contains { SearchNormalizer.normalize($0) == wanted } }
+            return try await visiblePeople(rows.compactMap(PersonCandidate.init).filter { $0.names.contains { SearchNormalizer.normalize($0) == wanted } })
         }
     }
 
@@ -221,18 +227,49 @@ package struct DirectoryValueResolver: SearchValueResolver {
         var listed: [ResolvedPerson] = []
         var seen = Set<UserId>()
         for user in await use.mostUsedPeople(limit: limit, now: now()) where listed.count < limit {
-            if let person = try await known(user), seen.insert(user).inserted {
+            if let person = try await known(user), try await !visiblePeople([person]).isEmpty, seen.insert(user).inserted {
                 listed.append(person.resolved)
             }
         }
-        let wanted = Int64(limit + seen.count)
+        let wanted: Int64 =
+            switch visibility {
+            case .everyConversation: Int64(limit + seen.count)
+            case .only: Int64(Self.popoverScanLimit)
+            }
         let rows = try await reading { snapshot throws(StoreFailure) in
             try snapshot.query(PeopleAlphabeticalQuery.first, wanted)
         }
-        for person in rows.compactMap(PersonCandidate.init) where listed.count < limit && seen.insert(person.user).inserted {
+        for person in try await visiblePeople(rows.compactMap(PersonCandidate.init)) where listed.count < limit && seen.insert(person.user).inserted {
             listed.append(person.resolved)
         }
         return listed
+    }
+
+    /// Those of `people` the caller may know of: everyone for `.everyConversation`; for a limited visibility only
+    /// those joined or invited in a conversation it may see (agent access 4.10: who shares a conversation with the
+    /// user is derived from the conversations, so a person seen only in hidden ones is not offered, by name, by local
+    /// part or in a list), in the order given.
+    private func visiblePeople(_ people: [PersonCandidate]) async throws(StoreFailure) -> [PersonCandidate] {
+        guard case .only(let rooms) = visibility, !people.isEmpty else {
+            return people
+        }
+        let users = people.map(\.user)
+        let shown = try await reading { snapshot throws(StoreFailure) -> Set<UserId> in
+            var shown = Set<UserId>()
+            for user in users {
+                guard case .interned(let nid) = try snapshot.lookup(user) else {
+                    continue
+                }
+                for room in try snapshot.query(MemberRoomsOfUserQuery.ofUser, nid) {
+                    if case .interned(let id) = try snapshot.identifier(of: room), rooms.contains(id) {
+                        shown.insert(user)
+                        break
+                    }
+                }
+            }
+            return shown
+        }
+        return people.filter { shown.contains($0.user) }
     }
 
     // MARK: Conversations

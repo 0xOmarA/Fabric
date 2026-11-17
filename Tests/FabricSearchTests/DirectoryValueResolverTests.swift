@@ -10,10 +10,10 @@ import Testing
 /// the lists the search window offers from them in R12's order.
 @Suite(.serialized, .scratchDirectory)
 struct DirectoryValueResolverTests {
-    /// Q10: `me` is the account; a user ID the person this store knows by it, and nobody for an unknown or malformed
-    /// one; `@local` every known person of that local part on any server (two "ava"s are ambiguous, listed in R12's
+    /// Q10: `me` is the account; a user ID the person this store knows by it, an unknown one that user by local part,
+    /// and nobody for a malformed one; `@local` every known person of that local part on any server (two "ava"s are ambiguous, listed in R12's
     /// order); a display name only people of exactly that name, folded. Mistakes caught: a name matched by its
-    /// beginning ("Ben" taken as "Ben Ortiz"), a local part matched on one server only, an unknown user ID taken as
+    /// beginning ("Ben" taken as "Ben Ortiz"), a local part matched on one server only, a malformed user ID taken as
     /// found.
     @Test func peopleResolveByMeUserIdLocalPartAndExactName() async throws {
         // Arrange
@@ -35,7 +35,7 @@ struct DirectoryValueResolverTests {
         // Assert
         #expect(me == .person(ResolvedPerson(userID: SearchStore.alice, displayName: "Alice")))
         #expect(ben == .person(Fixture.benPerson))
-        #expect(stranger == .notFound)
+        #expect(stranger == .person(ResolvedPerson(userID: TestIDs.user("@zed:far.test"), displayName: "zed")))
         #expect(malformed == .notFound)
         #expect(benByLocal == .person(Fixture.benPerson))
         #expect(avas == .ambiguous([Fixture.avaOne, Fixture.avaTwo]))
@@ -163,31 +163,37 @@ struct DirectoryValueResolverTests {
         #expect(damage.targets.contains(.directories))
     }
 
-    /// People under a caller's access: a person who is only in a conversation the caller may not see is still resolved
-    /// by name, by local part and by user ID, and offered in the From list, exactly as `search_people` lists people
-    /// under the same grant (agent access 4.10, 15.7); the direct conversation with them stays hidden. Mistakes caught:
-    /// people filtered more strictly than `search_people` (the window and the tool disagreeing), the hidden direct
-    /// conversation answered through `@person`.
-    @Test func peopleUnderAnAccessAreThePeopleSearchPeopleLists() async throws {
+    /// People follow the caller's access as `search_people` follows a grant (agent access 4.10, 15.7): Ben is only in a
+    /// direct conversation the caller may not see, so by name and by local part he is not found and the From list
+    /// leaves him out; his full user ID still resolves (it was typed) but only to "ben", never his display name, exactly
+    /// as an unknown ID would; `in:@ben` is not found. With nothing hidden he resolves by name as before. Mistakes
+    /// caught: people offered over every conversation whatever the access (Ben a candidate through a hidden room), a
+    /// hidden person's display name given for a typed ID, the hidden direct conversation answered through `@person`.
+    @Test func peopleUnderAnAccessAreOnlyThoseInConversationsItSees() async throws {
         // Arrange
         let fixture = try await Fixture.make()
         let resolver = fixture.resolver(visibility: .only([Fixture.generalHere]))
-        let ben = ResolvedPerson(userID: TestIDs.user("@ben:fabric.test"), displayName: "Ben Ortiz")
+        let ben = TestIDs.user("@ben:fabric.test")
 
         // Act
         let byName = await resolver.resolve(person: .name("Ben Ortiz"))
         let byLocal = await resolver.resolve(person: .localpart("ben"))
-        let byID = await resolver.resolve(person: .userID("@ben:fabric.test"))
+        let byID = await resolver.resolve(person: .userID(ben.rawValue))
         let listed = try await resolver.people(beginning: "be", limit: 10).map(\.userID)
+        let popover = try await resolver.people(beginning: "", limit: 50).map(\.userID)
         let direct = await resolver.resolve(conversation: .direct(.localpart("ben")))
+        let open = await fixture.resolver().resolve(person: .name("Ben Ortiz"))
         await fixture.store.close()
 
         // Assert
-        #expect(byName == .person(ben))
-        #expect(byLocal == .person(ben))
-        #expect(byID == .person(ben))
-        #expect(listed.contains(ben.userID))
+        #expect(byName == .notFound)
+        #expect(byLocal == .notFound)
+        #expect(byID == .person(ResolvedPerson(userID: ben, displayName: "ben")))
+        #expect(!listed.contains(ben))
+        #expect(listed.contains(TestIDs.user("@bea:fabric.test")))
+        #expect(!popover.contains(ben))
         #expect(direct == .notFound)
+        #expect(open == .person(ResolvedPerson(userID: ben, displayName: "Ben Ortiz")))
     }
 
     /// R12: after `from:` "av" offers the two "Ava Chen"s (their names begin with it) before "Beatrice Avalos" (a later
