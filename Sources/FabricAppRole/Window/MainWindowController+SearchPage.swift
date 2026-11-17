@@ -1,0 +1,64 @@
+internal import AppKit
+package import Foundation
+internal import FabricCore
+package import FabricPresentation
+internal import FabricUI
+
+/// The new results page (DESIGN.md 3.6.3 to 3.6.6), beside today's until the engine is plugged in: one switch,
+/// `useSearchResultsPage(source:coverage:)`, puts it in the results card in place of today's results, for tests and
+/// renders now and for the app once its source is the engine. Without it the window shows today's results unchanged.
+extension MainWindowController {
+    /// Shows the new results page over `source` in the results card from now on, the coverage note told `coverage`;
+    /// `today` and `calendar` date its cards and "Last 7 Days" (the window's clock unless a corpus has its own).
+    package func useSearchResultsPage(
+        source: any SearchResultsSource, coverage: SearchCoverageFacts = .complete, today: (() -> Date)? = nil, calendar: Calendar = .autoupdatingCurrent
+    ) {
+        guard let search, let session else {
+            return
+        }
+        let account = session.surface.key
+        let echo = parts.echoClock
+        let model = SearchPageModel(source: source, today: today ?? { TimeFormatter.date(of: echo.now()) }, calendar: calendar)
+        model.coverage = coverage
+        let page = SearchResultsPageController(model: model)
+        page.clock = parts.clock
+        page.locale = parts.locale
+        model.textChanged = { [weak self] text in
+            self?.searchField.show(text: text)
+        }
+        page.opened = { [weak self] result in
+            self?.openSearchResult(Self.destination(of: result, account: account))
+        }
+        page.committed = { [weak self] result in
+            self?.commitSearchResult(Self.destination(of: result, account: account))
+        }
+        page.escaped = { [weak self] in
+            self?.searchField.clear()
+            self?.escapeSearch()
+        }
+        search.page = page
+        search.presenter.host.show(page)
+    }
+
+    /// Where a message hit opens: its conversation at the event, in its thread for a reply.
+    static func destination(of result: SearchMessageResult, account: AccountKey) -> Destination {
+        .event(account, result.record.room, result.record.event, result.record.thread)
+    }
+}
+
+extension WindowSearch {
+    /// The words the chosen result's row keeps marked beside the results: the new page's matched words when it is
+    /// shown, today's otherwise.
+    func marks(of event: EventId) -> [String] {
+        guard let page else {
+            return results.marks(of: event)
+        }
+        guard let card = page.cards.first(where: { $0.result.record.event == event }) else {
+            return []
+        }
+        let text = card.result.record.text as NSString
+        return card.result.matches.compactMap { span in
+            span.range.upperBound <= text.length ? text.substring(with: NSRange(location: span.range.lowerBound, length: span.range.count)) : nil
+        }
+    }
+}
