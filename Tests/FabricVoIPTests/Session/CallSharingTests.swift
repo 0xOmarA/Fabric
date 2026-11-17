@@ -165,6 +165,50 @@ import Testing
         #expect(attempt.operations.isEmpty)
     }
 
+    /// Stop Sharing while an ICE restart waits for Bob's answer is offered and acts at once: the screen is muted (the
+    /// engine stops the track and its capture) and `video_muted` true is sent, with no wait for the restart, which goes
+    /// on. Share My Screen during the same restart is not offered, since it needs a negotiation of its own.
+    @Test func stopSharingActsWhileAnotherNegotiationRuns() async {
+        // Arrange
+        let harness = SessionHarness()
+        await ConnectedCalls.asCallee(harness, in: room)
+        await share(harness)
+        await harness.registry.networkChanged()
+        let sharingControls = await harness.phase(in: room)?.controls
+
+        // Act
+        let stopping = await harness.registry.requestChange(.stopSharing, in: room)
+        let outcome = await stopping.settledOutcome()
+        let phase = await harness.phase(in: room)
+        let party = await ConnectedCalls.party(harness, in: room)
+
+        // Assert
+        #expect(sharingControls?.sharing == .enabled)
+        #expect(outcome == .changed)
+        #expect(harness.engine.operations.last == .setMute(ConnectedCalls.media, .screen, .muted), "\(harness.engine.operations)")
+        #expect(NegotiationContent.streams(of: harness.sender.last("m.call.sdp_stream_metadata_changed")) == [Self.callStream, Self.shared(.muted)])
+        #expect(party?.sharesDuringCall == false)
+        guard case .renegotiating(_, let negotiation) = phase else {
+            Issue.record("the restart did not go on: \(String(describing: phase))")
+            return
+        }
+        #expect(negotiation.purpose == .iceRestart)
+    }
+
+    /// Share My Screen is not offered while an ICE restart runs in a call that does not share.
+    @Test func shareMyScreenWaitsForTheRunningNegotiation() async {
+        // Arrange
+        let harness = SessionHarness()
+        await ConnectedCalls.asCallee(harness, in: room)
+
+        // Act
+        await harness.registry.networkChanged()
+        let controls = await harness.phase(in: room)?.controls
+
+        // Assert
+        #expect(controls?.sharing == .disabled)
+    }
+
     /// Shares the screen in the room's connected call and has Bob answer.
     private func share(_ harness: SessionHarness) async {
         let sharing = await harness.registry.requestChange(.startSharing(Self.screen), in: room)
