@@ -56,9 +56,10 @@ struct LateRulesReadTests {
         let gate = RulesGate(store.readers)
         let window = TimelineWindow(store: store, reader: gate)
         let model = window.model(of: Self.room)
-        await gate.untilHeld()
         window.timeline.show(model, history: window.pagination)
         let opened = await window.settle(model)
+        // The rules' first read starts at the list's first frame and waits at the gate.
+        await gate.untilHeld()
         let readBefore = window.timeline.roomRulesRead
         let rowsBefore = window.rowViews()
         let own = try #require(rowsBefore.values.first { view in
