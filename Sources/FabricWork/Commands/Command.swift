@@ -22,7 +22,7 @@ package struct CommandKindID: Sendable, Hashable, PublicLogValue {
 /// Every build keeps the decoders of every version it can still meet (DC 5.6), declared in its handler's
 /// `payloadVersions`; a producer writes the lowest version that expresses the payload (`writtenPayloadVersion`),
 /// `payloadVersions.current` unless the payload names a lower one, so an older build that reads that version imports it.
-package protocol CommandPayload: VersionedPayload, Sendable, Equatable, JSONCodable {
+package protocol CommandPayload: WrittenVersionPayload, Sendable, Equatable, JSONCodable {
     /// The kind this payload belongs to.
     static var kind: CommandKindID { get }
     /// The versions of this payload's encoding.

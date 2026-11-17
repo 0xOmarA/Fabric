@@ -25,17 +25,17 @@ package struct IntentKindID: Sendable, Hashable, PublicLogValue {
 /// A kind writes its payload at the current version of its `payloadVersions`, or at the lower version the payload
 /// itself names (`writtenPayloadVersion`), and keeps a decoder for every older version it can still meet, so a row
 /// written by an older build of the other role still runs.
-package protocol IntentPayload: VersionedPayload, Sendable, Equatable, JSONCodable {}
+package protocol IntentPayload: WrittenVersionPayload, Sendable, Equatable, JSONCodable {}
 
 /// A payload of a command or an intent that may name the version it is written at (backbone 4.2).
-package protocol VersionedPayload {
+package protocol WrittenVersionPayload {
     /// The lowest version that expresses this payload, which the row or command is written at: an older build that
     /// reads that version keeps running it, and only a payload a reader cannot decode is written at a version that
     /// reader does not know (and holds as foreign). Nil writes the kind's current version.
     var writtenPayloadVersion: Int64? { get }
 }
 
-extension VersionedPayload {
+extension WrittenVersionPayload {
     /// The kind's current version.
     package var writtenPayloadVersion: Int64? { nil }
 }
