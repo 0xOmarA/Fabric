@@ -1,5 +1,6 @@
 internal import FabricAPI
 package import FabricCore
+package import FabricProtocol
 import Foundation
 
 /// The repository's work beyond the fetch machine: opening files for other frameworks, redaction eviction,
@@ -25,7 +26,7 @@ extension MediaRepository {
         case .memory: return plaintext
         }
         let named: TemporaryPlaintext
-        do {
+        do throws(MediaStorageFailure) {
             named = try dependencies.temporary.createNamed(OpenedFileName.name(name, contentsOf: source))
         } catch {
             plaintext.close()
