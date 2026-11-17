@@ -4700,7 +4700,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   kind, then the caption. Received content: never gated.
 - Animated images (MEDIA-11, ES 40-edge-and-surface 1780 to 1785): an image
   or sticker whose decoded source has more than one frame animates inside
-  its reserved box, its frames advanced by the window's display link only
+  its reserved box, each frame shown for its own delay (`TileAnimationPlayer`,
+  timed on the window's clock, so nothing runs per display refresh) only
   while `AnimationPolicy` allows: autoplay on, Reduce Motion off, the cell
   visible, the window key and the app active.
   - When the window stops being key, the app goes inactive or the cell

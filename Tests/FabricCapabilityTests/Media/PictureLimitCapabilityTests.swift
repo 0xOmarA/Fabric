@@ -74,7 +74,7 @@ struct PictureLimitCapabilityTests {
             }
             try await app.settle("Bob's picture drawn, or offering Load, in Alice's row") {
                 switch Self.tile(of: sent, in: app) {
-                case .picture?, .needsLoad?, .failed?: true
+                case .picture?, .animation?, .needsLoad?, .failed?: true
                 case .preview?, .placeholder?, nil: false
                 }
             }
@@ -119,7 +119,7 @@ struct PictureLimitCapabilityTests {
                     labels.append(label)
                 }
                 switch Self.tile(of: sent, in: app) {
-                case .picture?, .needsLoad?, .failed?: return true
+                case .picture?, .animation?, .needsLoad?, .failed?: return true
                 case .preview?, .placeholder?, nil: return false
                 }
             }

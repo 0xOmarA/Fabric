@@ -50,10 +50,11 @@ package final class TimelineMediaInterest {
 
     /// The decoded picture of `row`, when it arrived.
     package func image(for row: TimelineRowID) -> CGImage? {
-        if case .picture(let image)? = tiles[row] {
-            return image
+        switch tiles[row] {
+        case .picture(let image)?: image
+        case .animation(let animation)?: animation.first.image
+        case .waiting?, .needsLoad?, .failed?, nil: nil
         }
-        return nil
     }
 
     /// What `row`'s tile shows now: waiting until its source says more.
@@ -172,7 +173,7 @@ package final class TimelineMediaInterest {
     /// Whether a tile has its end: the picture, Load, or why not.
     private static func settled(_ tile: MediaTileState?) -> Bool {
         switch tile {
-        case .picture?, .needsLoad?, .failed?: true
+        case .picture?, .animation?, .needsLoad?, .failed?: true
         case .waiting?, nil: false
         }
     }

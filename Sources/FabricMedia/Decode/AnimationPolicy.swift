@@ -1,18 +1,27 @@
-/// Whether an animated image plays (ES 1.5.4): only with the autoplay setting on, Reduce Motion off, the cell
-/// visible, its window key and the app active; otherwise the first frame shows with a play affordance.
+/// Whether an animated image plays (ES 1.5.4, DESIGN C42): only with the autoplay setting on, Reduce Motion off, the cell
+/// visible, its window key and the app active. The two settings keep it still on its first frame with a play circle;
+/// a hidden cell, a window that is not key or an inactive app only hold it on the frame it shows, with nothing over it,
+/// until the condition ends.
 ///
 /// ```swift
-/// switch AnimationPolicy.decide(conditions) { case .play: ...; case .firstFrame: ... }
+/// switch AnimationPolicy.decide(conditions) { case .play: ...; case .hold: ...; case .still: ... }
 /// ```
 package enum AnimationPolicy {
     /// The decision for `conditions`.
     package static func decide(_ conditions: AnimationConditions) -> AnimationDecision {
         switch (conditions.autoplay, conditions.motion, conditions.visibility, conditions.window, conditions.app) {
+        case (.off, _, _, _, _), (_, .reduced, _, _, _): .still
         case (.on, .full, .visible, .key, .active): .play
-        case (.off, _, _, _, _), (_, .reduced, _, _, _), (_, _, .hidden, _, _), (_, _, _, .notKey, _),
-            (_, _, _, _, .inactive):
-            .firstFrame
+        case (.on, .full, .hidden, _, _), (.on, .full, _, .notKey, _), (.on, .full, _, _, .inactive): .hold
         }
+    }
+
+    /// The decision for `conditions` once the person asked for one playing (the play circle, Return or the Play action):
+    /// the settings no longer keep it still, and the cell, the window and the app still hold it.
+    package static func decideAsked(_ conditions: AnimationConditions) -> AnimationDecision {
+        decide(
+            AnimationConditions(
+                autoplay: .on, motion: .full, visibility: conditions.visibility, window: conditions.window, app: conditions.app))
     }
 }
 
@@ -84,8 +93,10 @@ package enum AppActivity: Sendable, Hashable, CaseIterable {
 
 /// What an animated cell shows.
 package enum AnimationDecision: Sendable, Hashable {
-    /// Advance frames on the display link.
+    /// Advance frames, each for its delay.
     case play
-    /// Show the first frame with a play affordance.
-    case firstFrame
+    /// Stay on the frame shown now, with nothing over it, and go on from it later.
+    case hold
+    /// Show the first frame with the play circle.
+    case still
 }

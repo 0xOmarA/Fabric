@@ -11,6 +11,8 @@ nonisolated package enum MediaTileState: Equatable, Sendable {
     case waiting
     /// The picture, decoded at the tile's size.
     case picture(CGImage)
+    /// An animated picture, its first frame decoded at the tile's size and the others on demand.
+    case animation(AnimatedImage)
     /// The only source is the original and it is larger than the automatic download limit: the tile names the file and
     /// its size and offers Load.
     case needsLoad(DeclaredByteCount)
@@ -96,7 +98,8 @@ nonisolated package enum TimelineImageSources {
         switch message.source {
         case .plain(let uri)?:
             let bucket = ThumbnailBucket.fitting(pixels, role: .content)
-            if let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(bucket, .still)) {
+            let animation = Self.animation(of: message.info)
+            if let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(bucket, animation)) {
                 requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
             }
             if case .plain(let thumbnail)? = message.info?.thumbnailSource,
@@ -124,6 +127,24 @@ nonisolated package enum TimelineImageSources {
         return requests
     }
 
+    /// The kinds of picture that may move: their server thumbnail is asked with `animated=true` (DESIGN C42; a server that
+    /// cannot animate it answers a still thumbnail, and the decoded frame count decides).
+    static let animatable: Set<String> = ["image/gif", "image/webp", "image/apng", "image/png"]
+
+    /// The server thumbnail's animation for a picture declared by `info`: the sender's `is_animated` when it says, else
+    /// animated for the kinds that may move.
+    static func animation(of info: MediaInfo?) -> ThumbnailAnimation {
+        switch info?.isAnimated {
+        case true?: return .animatedIfAvailable
+        case false?: return .still
+        case nil: break
+        }
+        guard case .hint(let type)? = info?.mimeType, animatable.contains(type.type + "/" + type.subtype) else {
+            return .still
+        }
+        return .animatedIfAvailable
+    }
+
     /// What a row does with `state` of the source it follows: show a tile state, hand over to the next source, or keep
     /// following. `last` says whether a next source exists.
     package static func step(_ state: MediaFetchState, last: Bool) -> TileSourceStep {
@@ -131,7 +152,7 @@ nonisolated package enum TimelineImageSources {
         case .ready(.still(let decoded)):
             return .show(.picture(decoded.image))
         case .ready(.animated(let animated)):
-            return .show(.picture(animated.first.image))
+            return .show(.animation(animated))
         case .failed(.awaitingUserAction(let declared), _):
             return last ? .show(.needsLoad(declared)) : .next
         case .failed(let failure, .onUserAction):

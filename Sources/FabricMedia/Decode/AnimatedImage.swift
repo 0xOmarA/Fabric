@@ -95,3 +95,12 @@ package actor AnimatedImage {
         return delay < fastestDelay ? slowDelay : delay
     }
 }
+
+/// One animation equals only itself: the repository hands every row of a picture the same animation, and two decodes of
+/// the same bytes are two animations.
+extension AnimatedImage: Equatable {
+    /// Whether `left` and `right` are one animation.
+    package static func == (left: AnimatedImage, right: AnimatedImage) -> Bool {
+        left === right
+    }
+}

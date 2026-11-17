@@ -93,6 +93,7 @@ struct FirstClickInventoryTests {
         "MentionsTable": "the Mentions list, selecting a row",
         "MessageTextView": "decides: a link or pill takes it, the words do not",
         "ModalCloseButton": "a modal's close",
+        "PicturePlayButton": "the play circle over an animated picture kept still by Auto-play animated images or Reduce Motion, playing it here only (C42)",
         "PrefsSelectButton": "a preference's menu, which opens",
         "ProfileCardButton": "the profile card's Message and View Profile",
         "RailTileButton": "the rail's tiles",
