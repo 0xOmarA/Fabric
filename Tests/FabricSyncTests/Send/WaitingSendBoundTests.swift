@@ -412,6 +412,46 @@ struct WaitingSendBoundTests {
         }
     }
 
+    /// A message made offline whose path returns at 59 minutes 58 seconds of its own wait, the wall clock set a day forward
+    /// (or back) at that moment; its first send meets a transient error and its retry comes after the hour: the
+    /// connection was known to work before the message had waited its hour, so it goes and is never held, whatever the wall
+    /// clock read: the server sees two sends, the one that met the error and its retry. "Before the hour" is the
+    /// message's wait when the connection came up, never a wall instant. One that stays offline for 61 minutes is held.
+    @Test(arguments: [ConnectionCase.upAt59ClockADayOn, .upAt59ClockADayBack, .offlineTo61])
+    func theConnectionBeforeTheHourIsJudgedOnTheActsOwnWait(_ connection: ConnectionCase) async throws {
+        // Arrange
+        let harness = try await HeldAct.harness()
+        let submitted = try await HeldAct.message.submit(to: harness)
+        let run = try await PathRun.start(harness)
+        harness.server.failTransiently(1)
+
+        // Act
+        switch connection {
+        case .upAt59ClockADayOn, .upAt59ClockADayBack:
+            await harness.time.advance(by: .seconds(3_598))
+            try await run.settle()
+            harness.bound.setWall(by: connection == .upAt59ClockADayOn ? .seconds(86_400) : .seconds(-86_400))
+            try await run.online()
+            await harness.time.advance(by: .seconds(60))
+            try await run.settle()
+        case .offlineTo61:
+            await harness.time.advance(by: .seconds(3_660))
+            try await run.settle()
+        }
+        let after = try await harness.intent(submitted.intent)
+        await run.stop()
+
+        // Assert
+        switch connection {
+        case .upAt59ClockADayOn, .upAt59ClockADayBack:
+            #expect(!after.isHeld)
+            #expect(HeldAct.message.reached(harness, submitted) == 2)
+        case .offlineTo61:
+            #expect(after.isHeld)
+            #expect(HeldAct.message.reached(harness, submitted) == 0)
+        }
+    }
+
     /// The store keeps the instant of the act (`intent_bound`), on the Mac's clock as the import read it.
     @Test func theActsInstantIsKept() async throws {
         // Arrange
@@ -609,4 +649,17 @@ enum BoundSinceProbe: StoreQuery {
     var sql: StaticString { "SELECT since_ms FROM intent_bound WHERE intent_id = ?" }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
+}
+
+/// When the connection came back for a message waiting offline, and what the wall clock did then.
+enum ConnectionCase: String, Sendable, CustomTestStringConvertible {
+    /// The path returns at 59 minutes 58 seconds of the message's wait, the wall clock set a day forward then.
+    case upAt59ClockADayOn
+    /// The same, the wall clock set a day back.
+    case upAt59ClockADayBack
+    /// No path for 61 minutes.
+    case offlineTo61
+
+    /// The name in the test's arguments.
+    var testDescription: String { rawValue }
 }
