@@ -1,5 +1,4 @@
 internal import Foundation
-internal import IOKit.ps
 
 /// What the history fetch needs to know about power (`docs/research/search-coverage.md` 2.5, decided 2026-11-16).
 package protocol HistoryFetchPower: Sendable {
@@ -27,6 +26,8 @@ package enum PowerSourceReading: Sendable, Equatable {
     case mains
     /// The battery, at this level.
     case battery(BatteryLevel)
+    /// Not known: paced as the battery at an unknown level.
+    case unknown
 }
 
 /// How full the battery is, as far as the fetch's rule needs it.
@@ -68,29 +69,21 @@ package enum HistoryFetchPace: Sendable, Equatable {
         switch reading.source {
         case .mains: return .every(mainsInterval)
         case .battery(.belowHalf): return .paused(.lowBattery)
-        case .battery(.atLeastHalf), .battery(.unknown): return .every(batteryInterval)
+        case .battery(.atLeastHalf), .battery(.unknown), .unknown: return .every(batteryInterval)
         }
     }
 }
 
-/// This Mac's power, from calls that need no unsafe code: Low Power Mode from `ProcessInfo`, the source from IOKit's
-/// time-remaining estimate (unlimited on a power adapter), and the level from the system's battery warning (any warning
-/// counts as below half; with none the level is unknown, so on battery the fetch runs at half pace). The exact 50% line
-/// needs `IOPSCopyPowerSourcesInfo`, whose `Unmanaged` result is unsafe code; that is the lead's to allow.
+/// This Mac's power as FabricRuntime may read it: Low Power Mode from `ProcessInfo`, and the source as unknown, so the
+/// fetch always runs at the battery's half pace. The power source and the battery's level need IOKit
+/// (`IOPSGetTimeRemainingEstimate`, `IOPSCopyPowerSourcesInfo`), which no target may import yet (BB 1.1, lint L1); with
+/// it, mains would run at full pace and a battery below half would pause the fetch.
 package struct SystemHistoryFetchPower: HistoryFetchPower {
     /// The system's reading.
     package init() {}
 
     /// The reading now.
     package func reading() -> PowerReading {
-        let source: PowerSourceReading
-        if IOPSGetTimeRemainingEstimate() == kIOPSTimeRemainingUnlimited {
-            source = .mains
-        } else if IOPSGetBatteryWarningLevel() != kIOPSLowBatteryWarningNone {
-            source = .battery(.belowHalf)
-        } else {
-            source = .battery(.unknown)
-        }
-        return PowerReading(source: source, lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        PowerReading(source: .unknown, lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 }

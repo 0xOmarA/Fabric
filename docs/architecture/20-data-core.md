@@ -4124,8 +4124,9 @@ that is not `unavailable`), so it resumes after a quit or a crash at the next un
 horizon before any goes further), by the newest opening (`room_opened`) within a band, and beyond the last band the
 room covered least far back first. One request at a time; before each page it waits until none of the account's own
 requests of priority `visible` or `userInitiated`, nor a `/sync` waiting at admission, is in the coordinator
-(`RequestCoordinator.untilForegroundQuiet`); at most four page starts a second on mains, two on battery, none in Low
-Power Mode or on a low battery (`HistoryFetchPace`); a 429 holds the page at admission for the server's whole
+(`RequestCoordinator.untilForegroundQuiet`); at most four page starts a second on mains, two on battery or an
+unknown source, none in Low Power Mode or on a battery below half (`HistoryFetchPace`; the app's reading,
+`SystemHistoryFetchPower`, knows only Low Power Mode until a target may import IOKit, so it runs at two a second); a 429 holds the page at admission for the server's whole
 `retry_after` (`RateLimitGate`). A failed page backs its room off 30 s, doubling to an hour, and after six failures in a
 row the room waits for the next launch. The loop wakes on every commit and network recovery (the drain's wakeups);
 once no room has a gap it may page, it holds no timer.

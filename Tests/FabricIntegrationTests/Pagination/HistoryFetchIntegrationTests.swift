@@ -99,7 +99,8 @@ struct HistoryFetchIntegrationTests {
     /// While the app's own request waits (a visible read held at the proxy), the fetch does not even ask for a page; when
     /// it is answered, the fetch pages. The coordinator counts the held request as the account's foreground work. The
     /// fetch's asks are counted where it makes them, before any network wait, so a page on its way to the proxy cannot
-    /// hide one. Fails if the fetch did not wait for the coordinator, or the coordinator did not count a visible request.
+    /// hide one. The test waits for the proxy to hold the request, then with `quiescent()`: `idle()` would wait for the
+    /// held answer too. Fails if the fetch did not wait for the coordinator, or the coordinator did not count a visible request.
     @Test func theAppsOwnRequestsGoFirst() async throws {
         try await HistoryFixture.with { fixture in
             // Arrange
@@ -110,8 +111,6 @@ struct HistoryFetchIntegrationTests {
             let held = fixture.time.activity.root("test.visible") {
                 try? await fixture.net.coordinator.send(GetJoinedRooms(), scope: fixture.net.scope, options: fixture.net.options(.visible))
             }
-            // The proxy holds the request before anything is read; `idle()` would wait for the held answer too, so the
-            // waits below are `quiescent()`, which returns once nothing tracked is busy.
             _ = try await fixture.net.proxy.awaitPending(.holdsNamed("joined"), .atLeast(1))
             await fixture.time.activity.quiescent()
             let counted = fixture.net.coordinator.foregroundCount(of: fixture.net.scope)

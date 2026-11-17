@@ -76,21 +76,21 @@ struct HistoryFetchOrderTests {
         #expect(second == fresh.room)
     }
 
-    /// The pace of each power reading: four page starts a second on mains, two on battery, paused in Low Power Mode and
-    /// below half a battery. Fails if any of the four were confused.
+    /// The pace of each power reading: four page starts a second on mains, two on battery or an unknown source, paused in
+    /// Low Power Mode and below half a battery. Fails if any of them were confused.
     @Test func theFetchsPaceFollowsPower() {
         // Arrange
         let readings = [
             PowerReading(source: .mains, lowPowerMode: false), PowerReading(source: .battery(.atLeastHalf), lowPowerMode: false),
             PowerReading(source: .battery(.unknown), lowPowerMode: false), PowerReading(source: .battery(.belowHalf), lowPowerMode: false),
-            PowerReading(source: .mains, lowPowerMode: true),
+            PowerReading(source: .mains, lowPowerMode: true), PowerReading(source: .unknown, lowPowerMode: false),
         ]
 
         // Act
         let paces = readings.map(HistoryFetchPace.of)
 
         // Assert
-        #expect(paces == [.every(.milliseconds(250)), .every(.milliseconds(500)), .every(.milliseconds(500)), .paused(.lowBattery), .paused(.lowPowerMode)])
+        #expect(paces == [.every(.milliseconds(250)), .every(.milliseconds(500)), .every(.milliseconds(500)), .paused(.lowBattery), .paused(.lowPowerMode), .every(.milliseconds(500))])
     }
 
     /// The order of every room when each is paged once and then left out.
