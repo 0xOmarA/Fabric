@@ -27,8 +27,27 @@ internal import os
 extension MainWindowController: MenuBarFacts {
     /// How `item` appears, by the rules of 3.29 over the window's facts and the registered responders' answers.
     package func appearance(of item: MenuBarItem) -> MenuItemAppearance {
+        if let viewer = MediaViewer.showing(in: window), let zoom = Self.viewerZoomAppearance(of: item, imageShown: viewer.zoomsAnImage) {
+            return zoom
+        }
         let router = router
         return menuRules.appearance(of: item) { action in router.presence(of: action) }
+    }
+
+    /// View's text size items while the media viewer shows (DESIGN.md C71): Zoom In, Zoom Out and Actual Size of the
+    /// picture, which they act on; absent for a video, which has no zoom; nil for any other item.
+    static func viewerZoomAppearance(of item: MenuBarItem, imageShown: Bool) -> MenuItemAppearance? {
+        guard case .action(let action) = item else {
+            return nil
+        }
+        let title: String
+        switch action {
+        case .makeTextBigger: title = L10n.mediaViewerZoomIn()
+        case .makeTextSmaller: title = L10n.mediaViewerZoomOut()
+        case .makeTextActualSize: title = L10n.mediaViewerActualSize()
+        default: return nil
+        }
+        return imageShown ? .titled(title) : .absent
     }
 
     /// The rules over the window's facts now.
@@ -215,6 +234,7 @@ extension MainWindowController: MenuBarFacts {
         showMessagesTab()
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
+        closeViewerOutsideShownRoom()
         // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts
         // it was read with while they are read again: clearing them refused View › Show Details and every other
         // conversation item without a word until the read ended, so the first ⌥⌘I after a draft closed did nothing.
@@ -966,8 +986,8 @@ extension MainWindowController: MenuBarFacts {
         return "\(title) – \(user.rawValue)"
     }
 
-    /// The rail's tabs mark the list's view (3.5.1): DMs and Mentions while they are shown; in the Home view, Home for
-    /// every conversation and none while a space or a filter narrows the list. The space tiles ring the chosen space.
+    /// The rail lights the one tile of what the window shows (3.5.1, C31): the session's `railSelection`, a tab or the
+    /// space the Home view shows, never both.
     func followListScope() {
         guard let session else {
             shell.rail.choose(.home)
@@ -975,12 +995,8 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         showMentionsList(session.listView.tab == .mentions)
-        switch (session.listView.tab, session.listModel.filter) {
-        case (.mentions, _): shell.rail.choose(.mentions)
-        case (.directMessages, _), (.home, .people): shell.rail.choose(.directMessages)
-        case (.home, .all): shell.rail.choose(.home)
-        case (.home, .unread), (.home, .section), (.home, .space): shell.rail.choose(nil)
-        }
+        shell.rail.choose(session.railSelection.tab)
+        session.markChosenSpace()
         // The DMs view is Slack's wider list with previews; every other view takes the Home list's width (3.3.3).
         switch (session.listView.tab, session.listModel.filter) {
         case (.directMessages, _), (.home, .people): split.showListView(.directMessages)

@@ -105,7 +105,7 @@ extension MainWindowController {
             }
         case .verifyPerson:
             if let person = verifiablePerson {
-                verify(person.user, in: session)
+                verify(person.user, name: person.name ?? person.user.rawValue, in: session)
             }
         case .forgetConversation:
             if let room = session.shownRoom {

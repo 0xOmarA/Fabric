@@ -312,7 +312,7 @@ private struct KindParts {
         try kinds.register(QueryKeysKind(device: own, sender: sender, changes: .serverChanges, answers: flows))
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: readers))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: creator))
         try kinds.register(GatedSendKind())
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))
         return kinds

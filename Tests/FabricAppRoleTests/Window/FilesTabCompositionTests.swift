@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
@@ -16,9 +17,10 @@ import Testing
 struct FilesTabCompositionTests {
     /// The room holds two photos, a video and a PDF. Files shows the photos and the video newest first with "3 Items",
     /// in the card in place of the transcript and the composer; Photos narrows it to the two photos ("2 Photos");
-    /// Documents shows the PDF alone ("1 Document"); opening the second photo of Photos hands Quick Look the two photos
-    /// from the second.
-    @Test func filesTabListsPhotosVideosAndDocumentsAndOpensQuickLookOverThem() async throws {
+    /// Documents shows the PDF alone ("1 Document"); opening the second photo of Photos shows it in the media viewer
+    /// (DESIGN.md C71), paging through the room's photos and videos oldest first, and never Quick Look; opening the PDF
+    /// hands Quick Look the documents.
+    @Test func filesTabListsPhotosVideosAndDocumentsAndOpensThem() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: Self.media)
         try await open.showRoomWithRows(open.rooms[0])
@@ -39,12 +41,17 @@ struct FilesTabCompositionTests {
         let photos = tab.shownEntries.map(\.id.rawValue)
         let photoCount = tab.countLabel.stringValue
         tab.openItem(at: 1)
-        await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
-        let series = window.statistics.quickLookSeries.first
+        let viewer = MediaViewer.showing(in: window.window)
+        await open.scene.settle { viewer?.sequence.items.count == 3 }
+        let pictures = (viewer?.sequence.current.id.rawValue, viewer?.sequence.items.map(\.id.rawValue), window.statistics.quickLookSeries.isEmpty)
+        viewer?.close()
         tab.choose(FilesTabSegment.documents)
         await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
         let documents = tab.shownEntries.map(\.id.rawValue)
         let documentCount = tab.countLabel.stringValue
+        tab.openItem(at: 0)
+        await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
+        let series = window.statistics.quickLookSeries.first
         await open.close()
 
         // Assert
@@ -54,8 +61,11 @@ struct FilesTabCompositionTests {
         #expect(transcriptHidden)
         #expect(photos == ["$dune:fabric.test", "$beach:fabric.test"])
         #expect(photoCount == "2 Photos")
-        #expect(series?.entries.map(\.id.rawValue) == photos)
-        #expect(series?.index == 1)
+        #expect(pictures.0 == "$beach:fabric.test")
+        #expect(pictures.1 == ["$beach:fabric.test", "$dune:fabric.test", "$clip:fabric.test"])
+        #expect(pictures.2)
+        #expect(series?.entries.map(\.id.rawValue) == ["$report:fabric.test"])
+        #expect(series?.index == 0)
         #expect(documents == ["$report:fabric.test"])
         #expect(documentCount == "1 Document")
     }

@@ -29,6 +29,8 @@ enum CallSessionInput: Sendable {
     case signalling(SignalTicket, CallSignalProgress)
     /// The network epoch changed (PN's system events through the coordinator).
     case networkChanged
+    /// The Mac slept this long since the registry last looked (the continuous clock moved and the suspending one did not).
+    case slept(Duration)
     /// The clock reached a deadline; the machine checks every one.
     case timersDue
 }
@@ -122,6 +124,15 @@ struct SignalArrival: Sendable, Equatable {
         }
         return known.duration + max(sinceReceipt, .zero) >= lifetime
     }
+
+    /// Whether the server says the event was sent before `instant`, seen at `now`: its known age plus the wait is longer
+    /// than the time since `instant`. An unknown age says nothing.
+    func sent(before instant: ClockReading, now: ClockReading) -> Bool {
+        guard case .known(let known) = age else {
+            return false
+        }
+        return known.duration + max(sinceReceipt, .zero) > instant.duration(to: now)
+    }
 }
 
 /// An invite as the registry hands it to sessions: the decoded signal and when its lifetime ends here.
@@ -171,6 +182,9 @@ enum CallSessionEffect: Sendable, Equatable {
     case prepare(CapturePlan)
     /// Create a local offer.
     case makeOffer(MediaSessionID, IceRestart)
+    /// Hand the session the homeserver's current STUN and TURN servers (fetched first when the cached ones are past half
+    /// their life), before a restart gathers again.
+    case refreshIceServers(MediaSessionID)
     /// Replace every sender's track by none and turn the call send-only, or restore them (hold, resume).
     case setHold(MediaSessionID, HoldChange)
     /// Start the capture of a video track and add it to a stream.

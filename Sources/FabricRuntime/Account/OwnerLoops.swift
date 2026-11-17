@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricE2EE
 package import FabricNotify
 package import FabricStore
@@ -257,6 +257,30 @@ package struct BackupFetchRetriesLoop: SupervisedLoop {
     }
 }
 
+/// The timer that asks again for device lists whose server failed (EI 1.14, C75) as a supervised loop: one per owner,
+/// run for the lease and cancelled when it ends; a new lease asks every failing list at once.
+package struct FailingListRetriesLoop: SupervisedLoop {
+    /// `failingListRetries`.
+    package static let name = LoopName("failingListRetries")
+
+    /// The lease's timer.
+    private let retries: FailingListRetries
+
+    /// A loop over `retries`.
+    package init(retries: FailingListRetries) {
+        self.retries = retries
+    }
+
+    /// Runs until cancelled.
+    package func run(liveness: LivenessReporter) async throws(LoopExit) {
+        do {
+            try await retries.run()
+        } catch {
+            throw LoopExit(error)
+        }
+    }
+}
+
 /// The bootstrap of a new stream as a supervised loop, app only (DC 6.5, backbone 10.3 `appOnly`): drains every
 /// pending room at the lease's start and again after each committed skeleton, which may plan new rooms.
 package struct BootstrapLoop: SupervisedLoop {
@@ -312,5 +336,37 @@ package struct BootstrapLoop: SupervisedLoop {
             return true
         }
         return false
+    }
+}
+
+/// The cleanup pass of the account's staged media as a supervised loop (DC 12.5): a pass after the lease's first import
+/// pass, so what an earlier process left (a send cancelled just before a quit, a file staged by a process killed before
+/// its inbox commit) goes at launch, then after every change to the outgoing work, and once a file nothing claimed is
+/// an hour old; an idle account with no such file leaves no timer.
+package struct StagedMediaSweepLoop: SupervisedLoop {
+    /// `stagedMediaSweep`.
+    package static let name = LoopName("stagedMediaSweep")
+
+    /// The lease's sweep.
+    private let sweep: StagedMediaSweep
+    /// The lease's change feed.
+    private let feed: ChangeFeed
+    /// The importer's pass ends; generation 0 until the lease's first pass ended.
+    private let imports: WakeSignal
+    /// The clocks.
+    private let time: TimeSource
+
+    /// A loop over `sweep`, woken by `feed`, starting after the first of `imports`.
+    package init(sweep: StagedMediaSweep, feed: ChangeFeed, imports: WakeSignal, time: TimeSource) {
+        self.sweep = sweep
+        self.feed = feed
+        self.imports = imports
+        self.time = time
+    }
+
+    /// Sweeps until cancelled.
+    package func run(liveness: LivenessReporter) async throws(LoopExit) {
+        liveness.progressed()
+        await sweep.follow(feed: feed, firstImport: imports, since: 0, time: time)
     }
 }
