@@ -170,11 +170,15 @@ nonisolated package struct AppProcess: Sendable {
     }
 
     /// The process's one request coordinator, over the registry's homeservers, `credentials` and the system's transport.
+    /// Its retries draw their jitter from the system's source, as sync's and the intents' do: random in the app, fixed in
+    /// a test composition, so a retry a test waits through is exactly as long every run.
     private static func coordinator(system: AppSystem, registry: AccountRegistry, credentials: CredentialStore) -> RequestCoordinator {
-        RequestCoordinator(
+        let jitter = system.syncJitter
+        return RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryHomeservers(registry: registry), credentials: credentials, transport: system.transport, time: system.time,
-                spill: .accounts(system.paths), census: system.census))
+                receipts: system.time, jitter: JitterSource { jitter.next() }, backstops: .following(system.time), spill: .accounts(system.paths),
+                census: system.census))
     }
 
     /// The runtime's environment in role `.app` over `coordinator` and the `credentials` it reads: the same

@@ -18,6 +18,12 @@ import Testing
 /// through just before the deadline, at it, and long after it, for each of the three actions. A held request times out
 /// on the app's clock and the operation would read the default back and go on, so once the write reached the server
 /// every account-data request waits too, and the operation ends only when the test lets them through.
+///
+/// While they wait, each held request times out after 30 seconds and is sent again after the retry's pause, so "just
+/// before" means an answer the app still waits for: the case checks that one held request is still awaited when it
+/// lets them through. The pauses are exact (the test composition fixes every retry's jitter); with a random pause the
+/// release could fall between a timed-out attempt and a resend due after the deadline, and the action then rightly
+/// timed out (the order of 2026-11-17's single failure).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RecoveryKeyDeadlineCapabilityTests {
@@ -98,6 +104,8 @@ struct RecoveryKeyDeadlineCapabilityTests {
             }
             try await app.server.timeline.settle()
             let whenReleased = actions.state
+            let pending = try await app.listener.pending()
+            let awaited = pending.parked - pending.abandoned
             try await app.listener.removeRule(rest)
             try await app.listener.removeRule(write)
             _ = try await app.listener.release(name: "default")
@@ -110,12 +118,13 @@ struct RecoveryKeyDeadlineCapabilityTests {
             // Assert
             switch arrival {
             case .justBefore:
+                #expect(awaited >= 1, "no held request was still awaited when the answer was let through: \(pending)")
                 #expect(whenReleased == .running(made.action), "\(whenReleased)")
-                guard case .finished(_, .completed(.recoveryKeyCreated(let shown?))) = ended else {
+                if case .finished(_, .completed(.recoveryKeyCreated(let shown?))) = ended {
+                    #expect(kept == shown.revealForRecovery(), "the key kept is the key the strip showed")
+                } else {
                     Issue.record("\(made) ended \(ended)")
-                    return
                 }
-                #expect(kept == shown.revealForRecovery(), "the key kept is the key the strip showed")
             case .atTheDeadline, .longAfter:
                 #expect(whenReleased == .finished(made.action, .timedOut), "\(whenReleased)")
             }
