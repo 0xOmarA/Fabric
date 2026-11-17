@@ -4,7 +4,6 @@ import FabricAccount
 @testable import FabricAppRole
 import FabricCore
 import FabricStrings
-import FabricSync
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -12,7 +11,9 @@ import Testing
 
 /// Room Settings' Upgrade Conversation…, answered by the server: the window opens the new room only while the person is
 /// still at the old one (the once-and-order audit's T-16: it closed whatever details were open when the answer came,
-/// another room's with an edit in progress included), and the upgrade confirmed in the instant before Quit stays queued.
+/// another room's with an edit in progress included). That the upgrade is recorded as a confirmed act, which the quit
+/// waits for and never cancels, rests on `QuitKeepsConfirmedActsCompositionTests.aRecordStillBeingMadeIsNotCancelledByTheQuit`,
+/// the one test that forces the order: a quit right after the press finds the upgrade queued with or without it.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomUpgradeAnswerCompositionTests {
@@ -82,23 +83,5 @@ struct RoomUpgradeAnswerCompositionTests {
 
         // Assert
         #expect(sheet == nil, "the old room's details stayed open after its upgrade")
-    }
-
-    /// Upgrade Conversation… confirmed and Quit at once, before the server answered: the upgrade stays queued for the
-    /// next owner.
-    @Test func anUpgradeConfirmedBeforeQuitIsQueued() async throws {
-        // Arrange
-        let (open, tab) = try await Self.launch()
-        let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomUpgradeTitle(), in: tab))
-        let button = try #require(ServerACLCardsCompositionTests.button(L10n.roomUpgradeAction(), in: card))
-
-        // Act
-        button.performClick(nil)
-        let end = await open.scene.quit(open.composition, run: open.run)
-        let kinds = try await QuitKeepsConfirmedActsCompositionTests.kinds(afterRelaunching: open, until: RoomAdminKind.id.rawValue)
-
-        // Assert
-        #expect(end == .quit)
-        #expect(kinds.contains(RoomAdminKind.id.rawValue), "the upgrade was lost at quit: \(kinds)")
     }
 }
