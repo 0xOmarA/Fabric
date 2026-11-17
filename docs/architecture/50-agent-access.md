@@ -2113,7 +2113,10 @@ seam vends:
   conversations are hidden would). A grant governs conversations and everything Fabric derives from them: "this person
   shares a conversation with the user" is derived from them, so what Fabric's own store says about people under a
   grant is computed over the conversations it shows (`SharedPeople`), and with a grant that hides nothing nothing
-  changes. AA-T16 fails when an `AgentReadable` type has no probe in the index, so a
+  changes. `HiddenConversationWalkTests` (FabricHostTests) walks the whole catalog at both scopes with
+  arguments read from each tool's schema that point at a person, a conversation, a message and a file of a hidden
+  conversation, and with `OtherServerReachTests`' hostile ones, and fails when any answer differs from the answer in a
+  world without that conversation or any request names another server. AA-T16 fails when an `AgentReadable` type has no probe in the index, so a
   new account-wide read is never vended untested.
 - **Events.** The `EventHub` applies the same `GrantView` to every arrival before any kind derives a payload, and to
   folded counts (`display_name_changed.conversations_affected` counts visible rooms only).
