@@ -136,6 +136,10 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return await reencrypt(under: entry, obtaining: nil, responder: responder)
         case .reencryptUnderDefault(let defaultKey, let otherKey, let secret):
             return await reencrypt(under: defaultKey, obtaining: otherKey.map { ($0, secret) }, responder: responder)
+        case .showKeptRecoveryKey:
+            return await keptRecoveryKey()
+        case .confirmRecoveryKeySaved(let key):
+            return await confirmRecoveryKeySaved(key)
         case .removeOtherCopies(let secret, let keyIds):
             guard consent?.subject == .secretStorageCopies(device.account) else {
                 Log.ui.fault("removing the other copies of a secret reached the gateway without the user's consent")
@@ -194,6 +198,38 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             entered.remember(prepared.madeKey)
         }
         return result
+    }
+
+    /// The recovery key this Mac made and keeps until the person confirms they saved it, when it still opens the current
+    /// default key.
+    private func keptRecoveryKey() async -> SecurityResult {
+        let kept: KeptRecoveryKey
+        do {
+            kept = try await readers.read { snapshot throws(StoreFailure) in try IdentityOperations.keptRecoveryKey(in: snapshot) }.value
+        } catch {
+            return .failed(.storage(StoreUnavailability(error)))
+        }
+        switch kept {
+        case .none: return .refused(.noKeptRecoveryKey)
+        case .awaitingConfirmation(let key): return .completed(.keptRecoveryKey(key))
+        }
+    }
+
+    /// Forgets the kept recovery key `key` once the person confirmed they saved it. A key no longer kept (confirmed
+    /// already, or replaced by a newer one) leaves everything as it is: the newer key stays kept until it is confirmed.
+    private func confirmRecoveryKeySaved(_ key: RecoveryKeyText) async -> SecurityResult {
+        guard let runtime = await owner.runtime() else {
+            return .failed(.storage(.ownershipLost))
+        }
+        let identityOperations = IdentityOperations(kinds: runtime.kinds)
+        do throws(OwnerWriteFailure) {
+            try await owner.write { txn throws(StoreFailure) in
+                _ = try identityOperations.confirmKeptRecoveryKey(key, in: &txn)
+            }
+        } catch {
+            return Self.failure(of: error)
+        }
+        return .completed(.recoveryKeyConfirmed)
     }
 
     /// Waits until this Mac can write secret storage, as Set Up Recovery must (`SecretStorageReadiness`): right after a new

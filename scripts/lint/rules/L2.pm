@@ -22,6 +22,7 @@ our @ISLAND_FILES = (
     'Sources/FabricTextLayout/CoreTextBridge.swift',
     'Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift',
     'Sources/FabricCore/Process/ProcessKernelCalls.swift',
+    'Sources/FabricCore/Names/ConfusableSkeletonIsland.swift',
     'Sources/FabricSync/Send/Media/Prepare/CipherDataIsland.swift',
     'Sources/FabricAccount/CodeIdentity/ProcessCodeCalls.swift',
     'Sources/FabricMCPRelay/Files/RelayFileCalls.swift',

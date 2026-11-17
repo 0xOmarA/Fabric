@@ -267,7 +267,7 @@ struct QueryGrammarTests {
     @Test func quotesUnclosedCurlyAndEmpty() throws {
         // Arrange
         let texts = [
-            #""marketing rep"#, "“marketing report” “a”", #"budget "" -"""#, #""a"b"#, #"from:"Ava Chen" budget"#,
+            #""marketing rep"#, "“marketing report” “a”", "budget \"\" -\"\"", #""a"b"#, #"from:"Ava Chen" budget"#,
             #"from:"Ava Ch"#,
         ]
 
@@ -321,7 +321,7 @@ struct QueryGrammarTests {
         #expect(queries[4].isEmpty)
         #expect(LanguageFixture.kinds(queries[4]) == [.unclosedQuote, .emptyPhrase])
         #expect(queries[5].meaning == [[Clause.word(":")]])
-        #expect(queries[6].meaning == [[Clause.word(#"from:"""#)]])
+        #expect(queries[6].meaning == [[Clause.word("from:\"\"")]])
         #expect(LanguageFixture.kinds(queries[6]) == [.modifierWithoutValue(.from)])
     }
 }

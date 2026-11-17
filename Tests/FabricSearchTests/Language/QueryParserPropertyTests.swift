@@ -91,30 +91,32 @@ struct QueryParserPropertyTests {
         #expect(failures.isEmpty, "\(failures.prefix(5))")
     }
 
-    /// Q6: hostile texts of a mebibyte (quotes only, one long word ending in a colon, one long unclosed value) parse
-    /// within linear work. Fails if the parser's work grows faster than the text (an earlier parser looked ahead
-    /// for a closing quote at every quote) or it fails.
-    @Test func megabyteTextsParseWithinLinearWork() throws {
+    /// The mebibyte texts: quotes only, one long word ending in a colon, one long unclosed value.
+    private static let mebibyteTexts = [
+        String(repeating: "\"", count: 1 << 20),
+        String(repeating: "x", count: 1 << 20) + ":y",
+        "from:\"" + String(repeating: "a", count: 1 << 20),
+    ]
+
+    /// What each mebibyte text reads as.
+    private static let mebibyteMeanings: [[[SearchClauseMeaning]]] = [
+        [], [[Clause.word(String(repeating: "x", count: 1 << 20) + ":y")]],
+        [[Clause.filter(.from(.name(String(repeating: "a", count: 1 << 20))))]],
+    ]
+
+    /// Q6: each hostile text of a mebibyte parses within linear work into what it means. Fails if the parser's
+    /// work grows faster than the text (an earlier parser looked ahead for a closing quote at every quote) or it
+    /// fails.
+    @Test(arguments: 0..<3) func megabyteTextsParseWithinLinearWork(_ number: Int) throws {
         // Arrange
-        let context = try LanguageFixture.context()
-        let mebibyte = 1 << 20
-        let texts = [
-            String(repeating: "\"", count: mebibyte),
-            String(repeating: "x", count: mebibyte) + ":y",
-            "from:\"" + String(repeating: "a", count: mebibyte),
-        ]
+        var parsing = SearchQueryParsing(text: Self.mebibyteTexts[number], dates: try LanguageFixture.context())
 
         // Act
-        let results = texts.map { text in
-            var parsing = SearchQueryParsing(text: text, dates: context)
-            return (parsing.run(), parsing.work)
-        }
+        let query = parsing.run()
 
         // Assert
-        #expect(results.enumerated().allSatisfy { $0.element.1 <= Self.workBound(texts[$0.offset]) })
-        #expect(results[0].0.isEmpty)
-        #expect(results[1].0.meaning == [[Clause.word(texts[1])]])
-        #expect(results[2].0.meaning == [[Clause.filter(.from(.name(String(repeating: "a", count: mebibyte))))]])
+        #expect(parsing.work <= Self.workBound(Self.mebibyteTexts[number]))
+        #expect(query.meaning == Self.mebibyteMeanings[number])
     }
 
     /// Q6: texts of many clauses (a quote in every third scalar, minus signs, stars, thousands of `OR`s and of

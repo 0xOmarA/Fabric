@@ -53,7 +53,7 @@ struct TrackedUserRow: SQLRowDecodable, Sendable {
         }
         record = TrackedUserRecord(
             nid: nid, tracking: tracking, listState: state, generation: generation, applied: applied,
-            validation: validatedAt.map { .at(ServerInstant(milliseconds: $0)) } ?? .never)
+            validation: validatedAt.map { .at(ServerInstant(milliseconds: $0)) } ?? .never, consecutiveFailures: failures)
     }
 }
 

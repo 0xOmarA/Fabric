@@ -33,6 +33,21 @@ enum LanguageFixture {
         SearchQueryParser.parse(text, dates: try context())
     }
 
+    /// The pieces random texts are made of, heavy in the language's and FTS5's syntax.
+    static let pieces = [
+        "a", "b", "é", "検", "👍", " ", "  ", "\n", "\"", "“", "”", "-", "*", ":", "OR", "or", "AND", "NEAR(", "(", ")",
+        "#", "@", "!", "from:", "in:", "before:", "has:", "is:", "type:", "to:", "2026-11-16", "today", "me", "link",
+        "x:y", "^", "{", "}", "noviembre", "deploy", "Ava Chen", ",", "pdf",
+    ]
+
+    /// `count` random texts of up to 60 pieces, the same for the same seed.
+    static func randomTexts(count: Int, seed: UInt64) -> [String] {
+        var generator = SeededGenerator(seed: seed)
+        return (0..<count).map { _ in
+            (0..<Int.random(in: 0...60, using: &generator)).map { _ in pieces.randomElement(using: &generator) ?? "" }.joined()
+        }
+    }
+
     /// The kinds of `query`'s diagnostics, in order.
     static func kinds(_ query: ParsedSearchQuery) -> [SearchDiagnosticKind] {
         query.diagnostics.map(\.kind)
