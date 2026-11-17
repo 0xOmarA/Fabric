@@ -839,22 +839,29 @@ package final class SettingsEditSheet: FormSheetController {
             avatar.translatesAutoresizingMaskIntoConstraints = false
             let photo = NSView()
             photo.translatesAutoresizingMaskIntoConstraints = false
-            let editPhoto = RoomPhotoEditButton.make()
-            editPhoto.target = self
-            editPhoto.action = #selector(editPhotoPressed(_:))
-            editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
-            editPhotoButton = editPhoto
             photo.addSubview(avatar)
-            photo.addSubview(editPhoto)
             NSLayoutConstraint.activate([
                 avatar.widthAnchor.constraint(equalToConstant: 96),
                 avatar.heightAnchor.constraint(equalToConstant: 96),
                 avatar.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
                 avatar.topAnchor.constraint(equalTo: photo.topAnchor),
-                editPhoto.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
-                editPhoto.centerYAnchor.constraint(equalTo: avatar.bottomAnchor),
-                photo.bottomAnchor.constraint(equalTo: editPhoto.bottomAnchor),
             ])
+            // Edit over the avatar only where the account may set the room's photo (second audit S12).
+            if model.photoOffered {
+                let editPhoto = RoomPhotoEditButton.make()
+                editPhoto.target = self
+                editPhoto.action = #selector(editPhotoPressed(_:))
+                editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
+                editPhotoButton = editPhoto
+                photo.addSubview(editPhoto)
+                NSLayoutConstraint.activate([
+                    editPhoto.centerXAnchor.constraint(equalTo: photo.centerXAnchor),
+                    editPhoto.centerYAnchor.constraint(equalTo: avatar.bottomAnchor),
+                    photo.bottomAnchor.constraint(equalTo: editPhoto.bottomAnchor),
+                ])
+            } else {
+                photo.bottomAnchor.constraint(equalTo: avatar.bottomAnchor).isActive = true
+            }
             let field = FormTextBox(text: draft.name, placeholder: FormsCopy.namePlaceholder)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(name: text)) }
             box = field

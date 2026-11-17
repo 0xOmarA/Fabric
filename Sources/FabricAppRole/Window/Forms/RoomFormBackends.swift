@@ -634,6 +634,15 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         }
     }
 
+    /// Whether the room lets the account set its photo: not when its power is known to be below the `m.room.avatar` state
+    /// level (`avatarVerdict`).
+    func photoAllowed(in room: RoomId) async -> Bool {
+        if case .denied = await avatarVerdict(in: room) {
+            return false
+        }
+        return true
+    }
+
     /// What the room's capabilities answer for writing `m.room.avatar` now; unknown when the store cannot be read.
     private func avatarVerdict(in room: RoomId) async -> CapabilityVerdict {
         let facts = RoomFacts(account: user)
