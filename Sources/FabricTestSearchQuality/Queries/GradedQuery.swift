@@ -219,6 +219,26 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
         }
     }
 
+    /// The kind of search a class is about, in plain words, for the report's summary; searches of several words, word
+    /// forms, phrases and filters come first.
+    package var family: QueryFamily {
+        switch self {
+        case .wordsInOrder: .severalWordsInOrder
+        case .wordsOutOfOrder: .severalWordsInAnotherOrder
+        case .exactPhrase: .exactPhrases
+        case .inflection: .wordForms
+        case .misspelling, .typoWithinBounds, .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely: .typingMistakes
+        case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread, .exclusion,
+            .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe:
+            .filters
+        case .wordBeginning, .prefixStar: .wordBeginnings
+        case .oldAnswer, .rarelyOpened, .deepAnswer: .bestAnswerNotNewest
+        case .name, .identifier, .number, .mentionByUserID: .namesCodesNumbers
+        case .german, .french, .spanish, .arabic, .chinese, .japanese: .otherLanguages
+        case .oneWord, .singleLetter, .orderPair, .oldFrequentWord, .commonWord: .oneWord
+        }
+    }
+
     /// The order of the report: declaration order.
     package static func < (lhs: Self, rhs: Self) -> Bool {
         let all = Self.allCases
@@ -234,6 +254,32 @@ package struct OrderedPair: Sendable, Hashable {
     package let second: MessageID
     /// The spec statement: `R4`, `R5`, ..., or `R10.1` for a worked pair of R10.
     package let statement: String
+}
+
+/// The kinds of search the report's summary names, in its order.
+package enum QueryFamily: String, Sendable, Hashable, CaseIterable {
+    /// Several words, typed in the order the answer has them.
+    case severalWordsInOrder = "Several words, in the order the answer has them"
+    /// Several words, typed in another order.
+    case severalWordsInAnotherOrder = "Several words, in another order"
+    /// Quoted phrases.
+    case exactPhrases = "An exact phrase in quotes"
+    /// Other forms of a word.
+    case wordForms = "Another form of a word (\"searching\" for \"search\")"
+    /// Misspelt words.
+    case typingMistakes = "A word with a typing mistake"
+    /// Every modifier.
+    case filters = "Filters: from, in, with, dates, has, is, -word, mentions"
+    /// A word's beginning with `*`.
+    case wordBeginnings = "A word's beginning with *"
+    /// Answers that are not the newest match.
+    case bestAnswerNotNewest = "The best answer is old, rarely opened, or under many newer matches"
+    /// People, identifiers and numbers.
+    case namesCodesNumbers = "Names, codes and numbers"
+    /// German, French, Spanish, Arabic, Chinese, Japanese.
+    case otherLanguages = "Other languages"
+    /// One word.
+    case oneWord = "One word"
 }
 
 /// The modifiers of a question, as the generator wrote them; `admits` is the truth of every filter rule.
