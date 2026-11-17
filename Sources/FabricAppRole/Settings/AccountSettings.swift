@@ -410,6 +410,22 @@ package final class AccountSettings {
         return model
     }
 
+    /// Whether Settings › Privacy & Security shows a recovery key made for the person, which is shown only that once.
+    package var showsRecoveryKey: Bool {
+        guard case .finished(_, let result)? = securityActionsModel?.state else {
+            return false
+        }
+        return result.showsRecoveryKey
+    }
+
+    /// Drops a shown recovery key's text: the person pressed Done, or said they saved it before Settings closed or the
+    /// pane changed.
+    package func dropShownRecoveryKey() {
+        if showsRecoveryKey {
+            securityActionsModel?.dismiss()
+        }
+    }
+
     /// Settings › Security's actions.
     package var securityActions: SecurityActionModel {
         if let securityActionsModel {

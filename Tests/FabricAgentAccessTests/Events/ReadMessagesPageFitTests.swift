@@ -45,6 +45,23 @@ struct ReadMessagesPageFitTests {
         #expect(one.newerTrimmed && one.olderTrimmed)
     }
 
+    /// A message that arrived in clear in an encrypted conversation reads `not_encrypted: true`; any other leaves the field
+    /// out.
+    @Test func aClearMessageInAnEncryptedConversationSaysSo() throws {
+        // Arrange
+        var marked = try Self.message(1)
+        marked.clear = .notEncrypted
+        let plain = try Self.message(2)
+
+        // Act
+        let markedField = ReadMessages.notEncrypted(of: marked)
+        let plainField = ReadMessages.notEncrypted(of: plain)
+
+        // Assert
+        #expect(markedField == true)
+        #expect(plainField == nil)
+    }
+
     /// The `number`th text message of a conversation.
     static func message(_ number: Int) throws -> ConversationMessage {
         ConversationMessage(

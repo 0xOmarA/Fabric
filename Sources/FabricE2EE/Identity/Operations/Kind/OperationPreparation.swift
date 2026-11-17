@@ -176,7 +176,8 @@ package enum SecretStorageReadiness: Sendable, Equatable {
     /// The account has a published identity whose keys this Mac does not hold: only verifying this Mac or entering the
     /// recovery key changes that, waiting does not.
     case identityNotHeld
-    /// No identity is published yet (or the own keys were never read): the silent bootstrap publishes one.
+    /// No identity is published yet (or the own keys were never read), or this Mac's own operation published one it has
+    /// not confirmed yet: the silent bootstrap or that operation makes it this Mac's.
     case waitingForIdentity
 
     /// Where `own` stands in `snapshot`: the keys `OperationPreparation.secretStorage` requires (every cross-signing key
@@ -199,6 +200,11 @@ package enum SecretStorageReadiness: Sendable, Equatable {
             return .ready
         }
         guard case .found(let master) = try CrossSigningKeys.key(.master, of: nid, in: snapshot), master.validity == .valid else {
+            return .waitingForIdentity
+        }
+        // This Mac's own identity operation may have uploaded the keys and not yet confirmed them (EI 1.28 step 3):
+        // until it does, they are held only in its material, and the identity is this Mac's in a moment, not another's.
+        if case .pending = try IdentityJournal.unpublishedIdentity(in: snapshot) {
             return .waitingForIdentity
         }
         return .identityNotHeld

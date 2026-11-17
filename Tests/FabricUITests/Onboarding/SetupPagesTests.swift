@@ -756,7 +756,7 @@ struct SetupPagesTests {
         }
 
         // Act
-        let checkEmail = page(.followingLink(email))
+        let checkEmail = page(.followingLink(email, nil))
         let early = page(.choosingPassword(email, .followTheLinkFirst)).notice
         let expired = page(.askingContact(.sessionExpired)).notice
         let untrusted = page(.askingContact(.untrustedServer), .phone).notice
