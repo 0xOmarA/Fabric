@@ -2,6 +2,7 @@
 // and run the script again.
 
 package import FabricCore
+package import FabricStringsBase
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
 ///
@@ -1266,6 +1267,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// File menu item that opens the public room directory.
     case menuBrowsePublicRooms
 
+    /// File menu item that opens a sheet taking a pasted link to a message, a conversation or a person.
+    case menuOpenLink
+
+    /// Title of the Open Link sheet.
+    case openLinkTitle
+
+    /// The Open Link sheet's sentence before anything is pasted.
+    case openLinkDetail
+
+    /// The Open Link sheet's confirming button.
+    case openLinkConfirm
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a message.
+    case openLinkReadsMessage
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a conversation.
+    case openLinkReadsConversation
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a person.
+    case openLinkReadsPerson
+
+    /// The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable.
+    case openLinkUnreadable
+
     /// File menu item that prints the shown conversation.
     case menuPrint
 
@@ -1325,6 +1350,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
     case mentionsOlderNone
+
+    /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
+    case mentionsOlderEncryptedUnread
 
     /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).
     case mentionsOlderFailed
@@ -1518,6 +1546,63 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report.
     case moderationReasonPlaceholder
 
+    /// Title of the Server Administration page and its menu item, for a server administrator.
+    case serverAdminTitle
+
+    /// The switch that suspends a person's account.
+    case serverAdminSuspend
+
+    /// The line under Suspend Account.
+    case serverAdminSuspendLine
+
+    /// The switch that locks a person's account.
+    case serverAdminLock
+
+    /// The line under Lock Account.
+    case serverAdminLockLine
+
+    /// The caption over a person's sessions in Server Administration.
+    case serverAdminSessions
+
+    /// The caption of sessions the server does not link to a device.
+    case serverAdminNoDevice
+
+    /// A session row's title when the server reports no address.
+    case serverAdminNoAddress
+
+    /// When a session was last seen.
+    case serverAdminLastSeen
+
+    /// The footer of Server Administration.
+    case serverAdminFooter
+
+    /// The button that closes Server Administration.
+    case serverAdminDone
+
+    /// What is said when the server refuses an administration read or change.
+    case serverAdminRefused
+
+    /// What is said when the server does not offer an administration action.
+    case serverAdminNotOffered
+
+    /// The question before suspending a person's account.
+    case serverAdminSuspendQuestion
+
+    /// What the person meets when suspended.
+    case serverAdminSuspendDetail
+
+    /// The button that suspends the account.
+    case serverAdminSuspendConfirm
+
+    /// The question before locking a person's account.
+    case serverAdminLockQuestion
+
+    /// What the person meets when locked.
+    case serverAdminLockDetail
+
+    /// The button that locks the account.
+    case serverAdminLockConfirm
+
     /// The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read.
     case moderationReasonNotEncrypted
 
@@ -1547,6 +1632,126 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Title of Room Settings' card of who may do what.
     case roomAdminPermissionsTitle
+
+    /// Title of Room Settings' card listing the servers blocked from the conversation.
+    case roomAdminBlockedServersTitle
+
+    /// What Blocked Servers says when no server is blocked.
+    case roomAdminNoServersBlocked
+
+    /// The label of one blocked server or pattern in Blocked Servers.
+    case roomAdminBlockedServer
+
+    /// The link that lifts a server's block, and the button of its question.
+    case roomAdminUnblock
+
+    /// The action row that blocks a server.
+    case roomAdminBlockServer
+
+    /// The question asking for the server to block.
+    case roomAdminBlockServerQuestion
+
+    /// What a server name or pattern field takes.
+    case roomAdminServerPatternDetail
+
+    /// Placeholder of the server name or pattern field.
+    case roomAdminServerPlaceholder
+
+    /// What is said when the typed text is not a server name or pattern.
+    case roomAdminNotAPattern
+
+    /// The question before blocking a server.
+    case roomAdminBlockQuestion
+
+    /// What blocking a server does.
+    case roomAdminBlockDetail
+
+    /// The button that blocks a server.
+    case roomAdminBlockConfirm
+
+    /// The title over the servers the conversation's server list allows.
+    case roomAdminAllowedServersTitle
+
+    /// The label of one allowed server or pattern.
+    case roomAdminAllowedServer
+
+    /// An allowed pattern that matches every server.
+    case roomAdminAllServers
+
+    /// The value of Allowed Servers when the list allows none.
+    case roomAdminNoServers
+
+    /// The line under Allowed Servers when the list allows none.
+    case roomAdminAllowsNoServer
+
+    /// The action row that allows a server.
+    case roomAdminAllowServer
+
+    /// The question asking for the server to allow.
+    case roomAdminAllowServerQuestion
+
+    /// The button that allows the typed server.
+    case roomAdminAllowConfirm
+
+    /// The question before removing an allowed server.
+    case roomAdminStopAllowingQuestion
+
+    /// What removing an allowed server does.
+    case roomAdminStopAllowingDetail
+
+    /// The switch that lets servers named by an IP address take part.
+    case roomAdminIPSwitch
+
+    /// The line under the IP address switch.
+    case roomAdminIPSwitchLine
+
+    /// What is said when a server list change would shut out the account's own server.
+    case roomAdminOwnServerShutOut
+
+    /// Title of Room Settings' policy server card.
+    case roomAdminPolicyTitle
+
+    /// The label of the policy server row.
+    case roomAdminPolicyRow
+
+    /// The policy server row's value when the conversation names none.
+    case roomAdminPolicyNone
+
+    /// The line under a policy server no user of which has joined.
+    case roomAdminPolicyNotInUse
+
+    /// The link that names a policy server.
+    case roomAdminPolicySet
+
+    /// The action row that stops using the policy server.
+    case roomAdminPolicyRemove
+
+    /// The question asking for the policy server's name.
+    case roomAdminPolicySetQuestion
+
+    /// Placeholder of the policy server name field.
+    case roomAdminPolicyPlaceholder
+
+    /// What is said when no user of the typed policy server has joined.
+    case roomAdminPolicyNeedsMember
+
+    /// What is said when the typed server publishes no policy server key.
+    case roomAdminPolicyNotOffered
+
+    /// The button that names the policy server.
+    case roomAdminPolicyUse
+
+    /// What naming the typed policy server does, under its key in the Set Policy Server sheet.
+    case roomAdminPolicyWillCheck
+
+    /// The question before clearing the policy server.
+    case roomAdminPolicyRemoveQuestion
+
+    /// What clearing the policy server does.
+    case roomAdminPolicyRemoveDetail
+
+    /// The line under a policy server the conversation names, on an account's server that does not work with policy servers.
+    case roomAdminPolicyNotChecked
 
     /// What choosing who may do an action in Room Settings does.
     case roomAdminPermissionDetail
@@ -1647,6 +1852,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of Room Settings' card of the conversation's addresses.
     case roomAdminAddressesTitle
 
+    /// Title of Room Settings' card holding the room directory switch.
+    case roomAdminDirectoryTitle
+
+    /// The switch that lists the conversation in its server's room directory.
+    case roomAdminDirectorySwitch
+
+    /// The line under the room directory switch, naming the account's server.
+    case roomAdminDirectoryLine
+
+    /// The button that sends a refused or failed Room Settings change again.
+    case roomAdminTryAgain
+
     /// The conversation's main published address.
     case roomAdminPublishedAddress
 
@@ -1676,6 +1893,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Link and button that remove an alternative address.
     case roomAdminRemove
+
+    /// Title of Room Settings' card listing the people banned from the conversation.
+    case roomAdminBannedTitle
+
+    /// What the Banned People card says when no one is banned.
+    case roomAdminNoOneBanned
+
+    /// The line under a banned person in Banned People: who banned them and on which day.
+    case roomAdminBannedBy
+
+    /// What VoiceOver reads for a banned person without a stated reason.
+    case roomAdminBannedSpoken
+
+    /// What VoiceOver reads for a banned person with the ban's reason.
+    case roomAdminBannedSpokenReason
 
     /// The question before removing an alternative address.
     case roomAdminRemoveAddressQuestion
@@ -2496,6 +2728,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
     case bannerShowRecoveryKey
 
+    /// The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make.
+    case signInMayHaveFinished
+
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
     case bannerSessionRenewalStopped
 
@@ -2511,7 +2746,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message that cannot be decrypted.
     case timelineUndecryptable
 
-    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    /// Why? popover of an encrypted message whose key has not reached this Mac once nothing under way could bring it: worded so it blames nobody, since a Mac with no other device to ask reaches it at once.
     case timelineUndecryptableKeyNotReceived
 
     /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
@@ -2550,15 +2785,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know.
     case timelineUndecryptableWithheld
 
-    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
-    case timelineUndecryptableRestoring
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
-    case timelineUndecryptableAsking
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
-    case timelineUndecryptableAskingOrRecovery
-
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     case timelineUndecryptableBackupUnusable
 
@@ -2568,8 +2794,53 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage.
     case timelineUndecryptableLaterKeyOnlyBare
 
-    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
-    case timelineUndecryptableRepairing
+    /// An unreadable message's row whose reason Fabric cannot establish, after the shield (DESIGN 3.8.3).
+    case timelineUnableToDecrypt
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device has not shared the key with this Mac, and the first request to the user's other devices ran out.
+    case timelineUnreadableKeyNotReceived
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before this Mac signed in.
+    case timelineUnreadableBeforeThisMac
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before the user joined, or the conversation does not share earlier messages.
+    case timelineUnreadableBeforeJoin
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device chose not to share the key.
+    case timelineUnreadableNotShared
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device shares only with verified devices and this Mac is not verified.
+    case timelineUnreadableThisMacUnverified
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): this Mac holds the key only from a later message on.
+    case timelineUnreadableLaterOnly
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the key backup's copy cannot be used.
+    case timelineUnreadableBackupUnusable
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the message is damaged or reuses another message's key.
+    case timelineUnreadableDamaged
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): an encryption Fabric does not support.
+    case timelineUnreadableUnsupported
+
+    /// The link after an unreadable message's short reason, which opens a popover with the full sentence and its one fix (DESIGN 3.8.3); also its VoiceOver action.
+    case timelineUndecryptableWhy
+
+    /// Help of Why? on an unreadable message.
+    case timelineUndecryptableWhyHelp
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where the account's recovery key may restore keys from its key backup: opens Settings › Privacy & security (DESIGN 3.8.3).
+    case timelineRestoreFromRecoveryKey
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where verifying this Mac may bring the keys: opens Settings › Privacy & security (DESIGN 3.8.3).
+    case timelineVerifyThisMac
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys.
+    case timelineHistoryKeysInBackup
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
+    case timelineHistoryKeysVerify
 
     /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.
     case timelineUndecryptableReplayed
@@ -2685,11 +2956,77 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A room form's notice when what it asked for waited an hour without a connection and was held: nothing was done, and nothing will be by itself (DESIGN 3.12.3).
     case roomAdminHeldNoConnection
 
+    /// A row at the top of the conversation list for a new conversation held because it waited an hour without a connection; it opens New Message with the text (DESIGN 3.12.3).
+    case heldConversationRow
+
     /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
     case newConversationHeldNoConnection
 
     /// Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3).
     case timelineNotSentNoConnection
+
+    /// Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3).
+    case timelineNotDoneNoConnection
+
+    /// Failure line under a held room act whose request may already have reached the server before the connection went (DESIGN 3.12.3).
+    case timelineMaybeNotDoneNoConnection
+
+    /// Failure line under a held room act that can no longer be done: the account left this conversation or was removed (DESIGN 3.12.3).
+    case timelineActNoLongerPossible
+
+    /// First, disabled item of the fix menu of a held room act (DESIGN 3.12.3).
+    case timelineReasonActNoConnection
+
+    /// First, disabled item of the fix menu of a held room act that can no longer be done (DESIGN 3.12.3).
+    case timelineReasonActNoLongerPossible
+
+    /// The VoiceOver name and menu title of the control that drops a held reaction, edit, deletion or room act (DESIGN 3.12.3).
+    case timelineFixDropHeld
+
+    /// What a held act was: joining the conversation (DESIGN 3.12.3).
+    case heldActJoin
+
+    /// What a held act was: asking to join the conversation.
+    case heldActKnock
+
+    /// What a held act was: leaving the conversation.
+    case heldActLeave
+
+    /// What a held act was: forgetting the conversation.
+    case heldActForget
+
+    /// What a held act was: inviting a person; the argument is the person's Matrix ID.
+    case heldActInvite
+
+    /// What a held act was: removing a person; the argument is the person's Matrix ID.
+    case heldActRemove
+
+    /// What a held act was: banning a person; the argument is the person's Matrix ID.
+    case heldActBan
+
+    /// What a held act was: letting a banned person back; the argument is the person's Matrix ID.
+    case heldActUnban
+
+    /// What a held act was: renaming the conversation.
+    case heldActRename
+
+    /// What a held act was: changing the topic.
+    case heldActTopic
+
+    /// What a held act was: changing the conversation's picture.
+    case heldActPicture
+
+    /// What a held act was: any other change to the conversation's settings, addresses or listing.
+    case heldActSetting
+
+    /// Quiet line under a waiting message whose Delete came too late: a request of it may already have reached the server, so it stays and goes on (DESIGN 3.12.3).
+    case timelineDeleteRefused
+
+    /// Delivery row and VoiceOver state of an own message waiting in the queue behind one Fabric held after an hour without a connection; it goes once that one is sent or deleted (DESIGN 3.12.2).
+    case timelineWaitingBehindHeld
+
+    /// Delivery row and VoiceOver state of an own message waiting in the queue behind a room act Fabric held (an invitation, a setting); it goes once that act is done or deleted (DESIGN 3.12.2).
+    case timelineWaitingBehindHeldAct
 
     /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
     case timelineReactionNotSentNoConnection
@@ -2808,7 +3145,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
     case composerTrustUnreadDevicesMany
 
-    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
+    /// The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     case composerTrustUnsignedOne
 
     /// The composer's trust row while one person has several devices they have not verified.
@@ -2817,8 +3154,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while two people have devices they have not verified.
     case composerTrustUnsignedTwo
 
-    /// The composer's trust row while three or more people have devices they have not verified.
+    /// The composer's one-line trust row while three people have devices they have not verified, in a conversation of up to ten people.
+    case composerTrustUnsignedThree
+
+    /// The composer's one-line trust row while four or more people have devices they have not verified, in a conversation of up to ten people: the first two named, then how many more.
     case composerTrustUnsignedMany
+
+    /// The tooltip and VoiceOver help of the composer's one-line row about devices their owners have not verified: what it means, and who can change it.
+    case composerTrustUnsignedHelp
+
+    /// The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears.
+    case composerTrustClose
 
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
     case actionsMenuUnreadableUnsignedOne
@@ -3870,11 +4216,242 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Suggestion that opens a room by its address.
     case searchOpenAddress
 
+    /// Suggestion, first in the search panel, when the field holds a link to a message: opens that message.
+    case searchGoToMessage
+
+    /// Suggestion, first in the search panel, when the field holds a link to a conversation: opens it.
+    case searchGoToConversation
+
+    /// Suggestion, first in the search panel, when the field holds a link to a person: opens their profile.
+    case searchGoToProfile
+
     /// Suggestion that messages a person by their user ID.
     case searchMessagePerson
 
     /// Accessibility label of the search suggestions.
     case searchSuggestionsLabel
+
+    /// Accessibility label of the group of quick-filter chips at the top of the search suggestions.
+    case searchQuickFiltersLabel
+
+    /// Quick-filter chip of the search suggestions that searches the open conversation (writes in: and the conversation).
+    case searchQuickInConversation
+
+    /// Quick-filter chip of the search suggestions that searches the account's own messages (writes from:me).
+    case searchQuickFromMe
+
+    /// Quick-filter chip of the search suggestions that searches messages mentioning the account (writes mentions:me).
+    case searchQuickMentionsMe
+
+    /// Quick-filter chip of the search suggestions that searches messages holding a link (writes has:link).
+    case searchQuickHasLink
+
+    /// Quick-filter chip of the search suggestions that searches messages in threads (writes is:thread).
+    case searchQuickInThread
+
+    /// Accessibility label of the plus chip of the search suggestions that lists every filter.
+    case searchQuickMore
+
+    /// Section header of the search suggestions: the account's recent searches.
+    case searchRecentSearches
+
+    /// Link trailing the Recent Searches header that removes every recent search.
+    case searchClearRecentSearches
+
+    /// Accessibility label of the cross on a recent search that removes it.
+    case searchRemoveRecentSearch
+
+    /// Section header of the search suggestions: filters a typed word names.
+    case searchFiltersHeader
+
+    /// Section header of the search suggestions: matching people.
+    case searchPeopleHeader
+
+    /// Section header of the search suggestions: matching messages.
+    case searchMessagesHeader
+
+    /// Query row of the search suggestions; the query follows in bold.
+    case searchForQuery
+
+    /// Row of the search suggestions that runs the query in the open conversation.
+    case searchInConversation
+
+    /// Filter row of the search suggestions turning a typed name into a from: filter.
+    case searchFilterFromPerson
+
+    /// Filter row of the search suggestions turning a typed name into an in: filter.
+    case searchFilterInConversation
+
+    /// Meaning of the from: filter in the search suggestions' list of filters.
+    case searchModifierFrom
+
+    /// Meaning of the mentions: filter in the search suggestions' list of filters.
+    case searchModifierMentions
+
+    /// Meaning of the with: filter in the search suggestions' list of filters.
+    case searchModifierWith
+
+    /// Meaning of the in: filter in the search suggestions' list of filters.
+    case searchModifierIn
+
+    /// Meaning of the has: filter in the search suggestions' list of filters.
+    case searchModifierHas
+
+    /// Meaning of the is: filter in the search suggestions' list of filters.
+    case searchModifierIs
+
+    /// Meaning of the before: filter in the search suggestions' list of filters.
+    case searchModifierBefore
+
+    /// Meaning of the after: filter in the search suggestions' list of filters.
+    case searchModifierAfter
+
+    /// Meaning of the on: filter in the search suggestions' list of filters.
+    case searchModifierOn
+
+    /// Meaning of the during: filter in the search suggestions' list of filters.
+    case searchModifierDuring
+
+    /// Meaning of the type: filter in the search suggestions' list of filters.
+    case searchModifierType
+
+    /// Meaning of the hasmy: filter in the search suggestions' list of filters.
+    case searchModifierHasmy
+
+    /// Person value of a from:, with: or mentions: filter in the search suggestions: the account itself.
+    case searchValueMe
+
+    /// Date value of a date filter in the search suggestions.
+    case searchDateToday
+
+    /// Date value of a date filter in the search suggestions.
+    case searchDateYesterday
+
+    /// Date value of a date filter in the search suggestions: the last seven days.
+    case searchDateLastSevenDays
+
+    /// Date value of a date filter in the search suggestions: the last thirty days.
+    case searchDateLastThirtyDays
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasLink
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasFile
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasImage
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasVideo
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasAudio
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasPoll
+
+    /// Value of the has: filter in the search suggestions.
+    case searchHasLocation
+
+    /// Value of the has: filter in the search suggestions: pinned in its conversation.
+    case searchHasPinned
+
+    /// Value of the has: filter in the search suggestions: has any reaction.
+    case searchHasReaction
+
+    /// Value of the is: filter in the search suggestions: in a thread.
+    case searchIsThread
+
+    /// Value of the is: filter in the search suggestions: in a direct conversation.
+    case searchIsDirect
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeImages
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeVideos
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeAudio
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeDocuments
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypePDFs
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeSpreadsheets
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypePresentations
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeArchives
+
+    /// Value of the type: filter in the search suggestions.
+    case searchTypeCode
+
+    /// One-line notice of the search suggestions: the person named in a from:, with: or mentions: filter does not exist.
+    case searchNoPersonNamed
+
+    /// One-line notice of the search suggestions: the conversation named in an in: filter does not exist.
+    case searchNoConversationNamed
+
+    /// One-line notice of the search suggestions: the date of a date filter cannot be read.
+    case searchUnreadableDate
+
+    /// One-line notice of the search suggestions: the name in a person filter names several people.
+    case searchSeveralPeople
+
+    /// One-line notice of the search suggestions while to: is typed, a filter Fabric does not have.
+    case searchMissingTo
+
+    /// One-line notice of the search suggestions while is:saved or has:star is typed: Fabric has no saved messages.
+    case searchMissingSaved
+
+    /// One-line notice of the search suggestions while creator: is typed: Fabric has no canvases.
+    case searchMissingCreator
+
+    /// One-line notice of the search suggestions: a word ending in * needs three letters before it.
+    case searchPrefixTooShort
+
+    /// Key hint of the search suggestions' footer after the up and down arrow keycaps.
+    case searchHintSelect
+
+    /// Key hint of the search suggestions' footer after the Return keycap.
+    case searchHintOpen
+
+    /// Key hint of the search suggestions' footer after the Tab keycap.
+    case searchHintComplete
+
+    /// Accessibility kind of a search suggestion row: a recent search.
+    case searchKindRecentSearch
+
+    /// Accessibility kind of a search suggestion row: a conversation.
+    case searchKindConversation
+
+    /// Accessibility kind of a search suggestion row: a person.
+    case searchKindPerson
+
+    /// Accessibility kind of a search suggestion row: a message.
+    case searchKindMessage
+
+    /// Accessibility kind of a search suggestion row: a filter or a filter's value.
+    case searchKindFilter
+
+    /// Accessibility kind of a search suggestion row: one that runs the search.
+    case searchKindSearch
+
+    /// Accessibility kind of a search suggestion row: a room address or user ID typed in full.
+    case searchKindAddress
+
+    /// Context beside a message's sender on a card of the search suggestions: the conversation it is in.
+    case searchPreviewInConversation
+
+    /// Context beside a message's sender on a card of the search suggestions: a direct conversation with this person.
+    case searchPreviewDirectWith
 
     /// Accessibility label of the results card's scope control.
     case searchScopeLabel
@@ -4059,9 +4636,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The sentence beside the Send Read Receipts checkbox, saying what it does.
     case detailsSendReadReceiptsLine
 
-    /// The switch row for showing joins and leaves in the conversation.
-    case detailsShowJoinsAndLeaves
-
     /// The sentence beside the Show Joins and Leaves checkbox, saying what it does.
     case detailsShowJoinsAndLeavesLine
 
@@ -4238,6 +4812,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// What sending keys only to verified people means.
     case detailsKeysVerifiedPeopleEffect
+
+    /// Under every key sharing choice, in a conversation's details and in Settings: widening the choice also opens the earlier messages of the last week to the devices it lets in (EI 1.18's catch-up).
+    case detailsKeysWidening
 
     /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
     case privacyKeysEveryone
@@ -4824,6 +5401,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does.
     case actionOpenLink
 
+    /// A link preview card's VoiceOver action that opens the page's picture in the media viewer.
+    case actionOpenPicture
+
     /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
     case actionCopyLinkAddress
 
@@ -4887,6 +5467,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message shown when a request to verify a person failed inside Fabric.
     case verifyRequestFailed
 
+    /// The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created.
+    case verifyChatChanged
+
     /// The hint under a poll's question when one answer may be chosen.
     case pollChooseOne
 
@@ -4947,6 +5530,114 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer.
     case actionRemoveVote
 
+    /// Settings › Messages & media: the title of the section whose rows choose which activity lines show in conversations (DESIGN 3.8.8.4).
+    case settingsActivityTitle
+
+    /// Settings › Messages & media: the description under the activity section's title, saying each conversation can differ.
+    case settingsActivityDescription
+
+    /// Settings › Messages & media: the checkbox that shows people joining and leaving in conversations.
+    case settingsActivityJoins
+
+    /// Settings › Messages & media: the help line under the joins and leaves checkbox.
+    case settingsActivityJoinsHelp
+
+    /// Settings › Messages & media: the checkbox that shows people changing their display name or picture.
+    case settingsActivityProfiles
+
+    /// Settings › Messages & media: the checkbox that shows people being removed, banned or unbanned.
+    case settingsActivityRemovals
+
+    /// Settings › Messages & media: the help line under the removals checkbox, naming moderation policy rules.
+    case settingsActivityRemovalsHelp
+
+    /// Settings › Messages & media: the checkbox that shows changes to a conversation's settings.
+    case settingsActivityConversation
+
+    /// Settings › Messages & media: the help line under the conversation changes checkbox, listing what it covers.
+    case settingsActivityConversationHelp
+
+    /// Settings › Messages & media: the checkbox that shows the line saying the pinned messages changed.
+    case settingsActivityPins
+
+    /// Settings › Messages & media: the checkbox that shows the line left where a message was deleted.
+    case settingsActivityDeleted
+
+    /// Settings › Messages & media: the checkbox that shows the line for an event Fabric cannot display.
+    case settingsActivityUnsupported
+
+    /// Under the activity rows, in Settings and in a conversation's Activity sheet, when a newer version of Fabric wrote the choices: the rows are read-only.
+    case settingsActivityNewerVersion
+
+    /// Under an activity checkbox in Settings whose choice the server did not take: the checkbox is back at the stored value.
+    case settingsActivityWriteFailed
+
+    /// Settings › Messages & media: the line in place of the activity section for a guest account.
+    case settingsActivityGuest
+
+    /// A conversation's details: the row that opens the conversation's activity choices.
+    case detailsActivity
+
+    /// A conversation's details: the Activity row's value when the conversation follows Settings for every kind.
+    case detailsActivitySameAsSettings
+
+    /// A conversation's details: the Activity row's value when the conversation overrides Settings for at least one kind.
+    case detailsActivitySetHere
+
+    /// Title of the sheet that chooses which activity lines show in one conversation.
+    case activitySheetTitle
+
+    /// The sentence under the activity sheet's title.
+    case activitySheetLine
+
+    /// The activity sheet's label for people joining and leaving.
+    case activityKindJoins
+
+    /// The activity sheet's label for people's name and picture changes.
+    case activityKindProfiles
+
+    /// The activity sheet's label for removals, bans and moderation rules.
+    case activityKindRemovals
+
+    /// The activity sheet's label for changes to the conversation's settings.
+    case activityKindConversation
+
+    /// The activity sheet's label for the pinned messages line.
+    case activityKindPins
+
+    /// The activity sheet's label for the line left where a message was deleted.
+    case activityKindDeleted
+
+    /// The activity sheet's label for lines of events Fabric cannot display.
+    case activityKindUnsupported
+
+    /// The activity sheet's pop-up item that follows Settings, which shows the kind now.
+    case activityChoiceSameShown
+
+    /// The activity sheet's pop-up item that follows Settings, which hides the kind now.
+    case activityChoiceSameHidden
+
+    /// The activity sheet's pop-up item that shows the kind in this conversation whatever Settings says.
+    case activityChoiceAlwaysShow
+
+    /// The activity sheet's pop-up item that hides the kind in this conversation whatever Settings says.
+    case activityChoiceAlwaysHide
+
+    /// The activity sheet's button that sets every kind back to Same as Settings.
+    case activityResetToSettings
+
+    /// The activity sheet's button that closes it without saving.
+    case activityCancel
+
+    /// The activity sheet's button that saves the conversation's choices.
+    case activitySave
+
+    /// The activity sheet's line when the server did not take the conversation's choices: the sheet stays open with them.
+    case activitySaveFailed
+
+    /// The activity sheet's button that saves the choices again after the server did not take them.
+    case activityTryAgain
+
     /// The composer's Add menu item that turns the message box into the poll editor.
     case composerAddPoll
 
@@ -4979,6 +5670,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Said when a poll could not be saved to be sent; the poll editor keeps what was written.
     case pollNotStarted
+
+    /// Part of a poll's VoiceOver label once it has ended: its winning answer or answers.
+    case a11yPollWinner
+
+    /// What VoiceOver says of a poll answer after its text while the poll shows results: its votes and its share.
+    case a11yPollAnswerResult
+
+    /// Tooltip and VoiceOver help of the End Poll… button in a poll.
+    case timelineEndPollHelp
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -6755,6 +7455,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Browse Public Rooms…"),
             ])
+        case .menuOpenLink:
+            L10nTemplate(segments: [
+                .literal("Open Link…"),
+            ])
+        case .openLinkTitle:
+            L10nTemplate(segments: [
+                .literal("Open a link"),
+            ])
+        case .openLinkDetail:
+            L10nTemplate(segments: [
+                .literal("Paste a link to a message, a conversation or a person."),
+            ])
+        case .openLinkConfirm:
+            L10nTemplate(segments: [
+                .literal("Open"),
+            ])
+        case .openLinkReadsMessage:
+            L10nTemplate(segments: [
+                .literal("This is a link to a message."),
+            ])
+        case .openLinkReadsConversation:
+            L10nTemplate(segments: [
+                .literal("This is a link to a conversation."),
+            ])
+        case .openLinkReadsPerson:
+            L10nTemplate(segments: [
+                .literal("This is a link to a person."),
+            ])
+        case .openLinkUnreadable:
+            L10nTemplate(segments: [
+                .literal("This isn't a link to a message, a conversation or a person."),
+            ])
         case .menuPrint:
             L10nTemplate(segments: [
                 .literal("Print…"),
@@ -6834,6 +7566,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsOlderNone:
             L10nTemplate(segments: [
                 .literal("No older mentions."),
+            ])
+        case .mentionsOlderEncryptedUnread:
+            L10nTemplate(segments: [
+                .literal("Older encrypted messages are checked for mentions once this Mac can read them."),
             ])
         case .mentionsOlderFailed:
             L10nTemplate(segments: [
@@ -7103,6 +7839,91 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Reason (optional)"),
             ])
+        case .serverAdminTitle:
+            L10nTemplate(segments: [
+                .literal("Server Administration"),
+            ])
+        case .serverAdminSuspend:
+            L10nTemplate(segments: [
+                .literal("Suspend Account"),
+            ])
+        case .serverAdminSuspendLine:
+            L10nTemplate(segments: [
+                .literal("A suspended account can read but not send."),
+            ])
+        case .serverAdminLock:
+            L10nTemplate(segments: [
+                .literal("Lock Account"),
+            ])
+        case .serverAdminLockLine:
+            L10nTemplate(segments: [
+                .literal("A locked account can't be used until it's unlocked."),
+            ])
+        case .serverAdminSessions:
+            L10nTemplate(segments: [
+                .literal("Sessions"),
+            ])
+        case .serverAdminNoDevice:
+            L10nTemplate(segments: [
+                .literal("Not linked to a device"),
+            ])
+        case .serverAdminNoAddress:
+            L10nTemplate(segments: [
+                .literal("Unknown address"),
+            ])
+        case .serverAdminLastSeen:
+            L10nTemplate(segments: [
+                .literal("Last seen "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .serverAdminFooter:
+            L10nTemplate(segments: [
+                .literal("Only administrators of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can see this."),
+            ])
+        case .serverAdminDone:
+            L10nTemplate(segments: [
+                .literal("Done"),
+            ])
+        case .serverAdminRefused:
+            L10nTemplate(segments: [
+                .literal("Your server refused this. Only its administrators can do it, and not to another administrator."),
+            ])
+        case .serverAdminNotOffered:
+            L10nTemplate(segments: [
+                .literal("Your server doesn't offer this."),
+            ])
+        case .serverAdminSuspendQuestion:
+            L10nTemplate(segments: [
+                .literal("Suspend "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s account?"),
+            ])
+        case .serverAdminSuspendDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" will be able to read but not send messages until you lift the suspension."),
+            ])
+        case .serverAdminSuspendConfirm:
+            L10nTemplate(segments: [
+                .literal("Suspend"),
+            ])
+        case .serverAdminLockQuestion:
+            L10nTemplate(segments: [
+                .literal("Lock "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s account?"),
+            ])
+        case .serverAdminLockDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" won't be able to use the account until you unlock it."),
+            ])
+        case .serverAdminLockConfirm:
+            L10nTemplate(segments: [
+                .literal("Lock"),
+            ])
         case .moderationReasonNotEncrypted:
             L10nTemplate(segments: [
                 .literal("The reason is not encrypted."),
@@ -7148,6 +7969,181 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminPermissionsTitle:
             L10nTemplate(segments: [
                 .literal("Permissions"),
+            ])
+        case .roomAdminBlockedServersTitle:
+            L10nTemplate(segments: [
+                .literal("Blocked Servers"),
+            ])
+        case .roomAdminNoServersBlocked:
+            L10nTemplate(segments: [
+                .literal("No servers are blocked."),
+            ])
+        case .roomAdminBlockedServer:
+            L10nTemplate(segments: [
+                .literal("Blocked server"),
+            ])
+        case .roomAdminUnblock:
+            L10nTemplate(segments: [
+                .literal("Unblock"),
+            ])
+        case .roomAdminBlockServer:
+            L10nTemplate(segments: [
+                .literal("Block a Server…"),
+            ])
+        case .roomAdminBlockServerQuestion:
+            L10nTemplate(segments: [
+                .literal("Block a Server"),
+            ])
+        case .roomAdminServerPatternDetail:
+            L10nTemplate(segments: [
+                .literal("Type a server name, or a pattern such as *.example.org."),
+            ])
+        case .roomAdminServerPlaceholder:
+            L10nTemplate(segments: [
+                .literal("example.org"),
+            ])
+        case .roomAdminNotAPattern:
+            L10nTemplate(segments: [
+                .literal("That isn't a server name or pattern."),
+            ])
+        case .roomAdminBlockQuestion:
+            L10nTemplate(segments: [
+                .literal("Block "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .roomAdminBlockDetail:
+            L10nTemplate(segments: [
+                .literal("People on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can no longer take part in this conversation."),
+            ])
+        case .roomAdminBlockConfirm:
+            L10nTemplate(segments: [
+                .literal("Block"),
+            ])
+        case .roomAdminAllowedServersTitle:
+            L10nTemplate(segments: [
+                .literal("Allowed Servers"),
+            ])
+        case .roomAdminAllowedServer:
+            L10nTemplate(segments: [
+                .literal("Allowed server"),
+            ])
+        case .roomAdminAllServers:
+            L10nTemplate(segments: [
+                .literal("All servers"),
+            ])
+        case .roomAdminNoServers:
+            L10nTemplate(segments: [
+                .literal("No servers"),
+            ])
+        case .roomAdminAllowsNoServer:
+            L10nTemplate(segments: [
+                .literal("This list lets no server take part, so the conversation can't be used."),
+            ])
+        case .roomAdminAllowServer:
+            L10nTemplate(segments: [
+                .literal("Allow a Server…"),
+            ])
+        case .roomAdminAllowServerQuestion:
+            L10nTemplate(segments: [
+                .literal("Allow a Server"),
+            ])
+        case .roomAdminAllowConfirm:
+            L10nTemplate(segments: [
+                .literal("Allow"),
+            ])
+        case .roomAdminStopAllowingQuestion:
+            L10nTemplate(segments: [
+                .literal("Stop Allowing "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .roomAdminStopAllowingDetail:
+            L10nTemplate(segments: [
+                .literal("People on it can no longer take part in this conversation unless another entry allows them."),
+            ])
+        case .roomAdminIPSwitch:
+            L10nTemplate(segments: [
+                .literal("Allow Servers Named by IP Address"),
+            ])
+        case .roomAdminIPSwitchLine:
+            L10nTemplate(segments: [
+                .literal("Servers reached by an IP address instead of a name can take part."),
+            ])
+        case .roomAdminOwnServerShutOut:
+            L10nTemplate(segments: [
+                .literal("This would remove your own server from the conversation."),
+            ])
+        case .roomAdminPolicyTitle:
+            L10nTemplate(segments: [
+                .literal("Policy Server"),
+            ])
+        case .roomAdminPolicyRow:
+            L10nTemplate(segments: [
+                .literal("Policy server"),
+            ])
+        case .roomAdminPolicyNone:
+            L10nTemplate(segments: [
+                .literal("None"),
+            ])
+        case .roomAdminPolicyNotInUse:
+            L10nTemplate(segments: [
+                .literal("Not in use. No one from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has joined this conversation, so it checks nothing."),
+            ])
+        case .roomAdminPolicySet:
+            L10nTemplate(segments: [
+                .literal("Set…"),
+            ])
+        case .roomAdminPolicyRemove:
+            L10nTemplate(segments: [
+                .literal("Remove Policy Server…"),
+            ])
+        case .roomAdminPolicySetQuestion:
+            L10nTemplate(segments: [
+                .literal("Set Policy Server"),
+            ])
+        case .roomAdminPolicyPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Server name"),
+            ])
+        case .roomAdminPolicyNeedsMember:
+            L10nTemplate(segments: [
+                .literal("Someone from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" needs to join this conversation first."),
+            ])
+        case .roomAdminPolicyNotOffered:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't offer a policy server."),
+            ])
+        case .roomAdminPolicyUse:
+            L10nTemplate(segments: [
+                .literal("Use Server"),
+            ])
+        case .roomAdminPolicyWillCheck:
+            L10nTemplate(segments: [
+                .literal("Every message in this conversation will be checked by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" before others receive it."),
+            ])
+        case .roomAdminPolicyRemoveQuestion:
+            L10nTemplate(segments: [
+                .literal("Stop Using "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .roomAdminPolicyRemoveDetail:
+            L10nTemplate(segments: [
+                .literal("Messages will no longer be checked before others receive them."),
+            ])
+        case .roomAdminPolicyNotChecked:
+            L10nTemplate(segments: [
+                .literal("Your server doesn't work with policy servers, so this one checks nothing for you."),
             ])
         case .roomAdminPermissionDetail:
             L10nTemplate(segments: [
@@ -7289,6 +8285,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Addresses"),
             ])
+        case .roomAdminDirectoryTitle:
+            L10nTemplate(segments: [
+                .literal("Room Directory"),
+            ])
+        case .roomAdminDirectorySwitch:
+            L10nTemplate(segments: [
+                .literal("Visible in the Room Directory"),
+            ])
+        case .roomAdminDirectoryLine:
+            L10nTemplate(segments: [
+                .literal("People on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can find this conversation in the room directory."),
+            ])
+        case .roomAdminTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
         case .roomAdminPublishedAddress:
             L10nTemplate(segments: [
                 .literal("Published address"),
@@ -7328,6 +8342,39 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminRemove:
             L10nTemplate(segments: [
                 .literal("Remove"),
+            ])
+        case .roomAdminBannedTitle:
+            L10nTemplate(segments: [
+                .literal("Banned People"),
+            ])
+        case .roomAdminNoOneBanned:
+            L10nTemplate(segments: [
+                .literal("No one is banned."),
+            ])
+        case .roomAdminBannedBy:
+            L10nTemplate(segments: [
+                .literal("Banned by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .roomAdminBannedSpoken:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", banned by "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+            ])
+        case .roomAdminBannedSpokenReason:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", banned by "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+                .literal(", reason: "),
+                .placeholder(L10nPlaceholder(position: .p4, kind: .text)),
             ])
         case .roomAdminRemoveAddressQuestion:
             L10nTemplate(segments: [
@@ -8493,6 +9540,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Show Recovery Key…"),
             ])
+        case .signInMayHaveFinished:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't tell whether the sign-in finished. Sign in again."),
+            ])
         case .bannerSessionRenewalStopped:
             L10nTemplate(segments: [
                 .literal("The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac."),
@@ -8515,7 +9566,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineUndecryptableKeyNotReceived:
             L10nTemplate(segments: [
-                .literal("The sender's device hasn't shared the key to this message yet."),
+                .literal("This Mac hasn't received this message's key. If the sender's device or one of your devices sends it later, the message appears here."),
             ])
         case .timelineUndecryptableBeforeThisDevice:
             L10nTemplate(segments: [
@@ -8565,18 +9616,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("The sender's device didn't share the key to this message."),
             ])
-        case .timelineUndecryptableRestoring:
-            L10nTemplate(segments: [
-                .literal("Restoring this message from your key backup…"),
-            ])
-        case .timelineUndecryptableAsking:
-            L10nTemplate(segments: [
-                .literal("Asking your other devices for this message's key…"),
-            ])
-        case .timelineUndecryptableAskingOrRecovery:
-            L10nTemplate(segments: [
-                .literal("Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security."),
-            ])
         case .timelineUndecryptableBackupUnusable:
             L10nTemplate(segments: [
                 .literal("Your key backup's copy of this key can't be used. Enter your recovery key to try again."),
@@ -8589,9 +9628,69 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("This Mac has the key only for later messages."),
             ])
-        case .timelineUndecryptableRepairing:
+        case .timelineUnableToDecrypt:
             L10nTemplate(segments: [
-                .literal("Fabric is repairing the secure connection with the sender's device."),
+                .literal("Unable to decrypt"),
+            ])
+        case .timelineUnreadableKeyNotReceived:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Key not received"),
+            ])
+        case .timelineUnreadableBeforeThisMac:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Sent before this Mac"),
+            ])
+        case .timelineUnreadableBeforeJoin:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Sent before you joined"),
+            ])
+        case .timelineUnreadableNotShared:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Sender didn't share it"),
+            ])
+        case .timelineUnreadableThisMacUnverified:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · This Mac isn't verified"),
+            ])
+        case .timelineUnreadableLaterOnly:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Only later messages"),
+            ])
+        case .timelineUnreadableBackupUnusable:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Backup copy can't be used"),
+            ])
+        case .timelineUnreadableDamaged:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Damaged"),
+            ])
+        case .timelineUnreadableUnsupported:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Not supported"),
+            ])
+        case .timelineUndecryptableWhy:
+            L10nTemplate(segments: [
+                .literal("Why?"),
+            ])
+        case .timelineUndecryptableWhyHelp:
+            L10nTemplate(segments: [
+                .literal("Show why this message can't be read."),
+            ])
+        case .timelineRestoreFromRecoveryKey:
+            L10nTemplate(segments: [
+                .literal("Restore from Recovery Key…"),
+            ])
+        case .timelineVerifyThisMac:
+            L10nTemplate(segments: [
+                .literal("Verify This Mac…"),
+            ])
+        case .timelineHistoryKeysInBackup:
+            L10nTemplate(segments: [
+                .literal("Your key backup may have the keys for messages from before you signed in on this Mac."),
+            ])
+        case .timelineHistoryKeysVerify:
+            L10nTemplate(segments: [
+                .literal("Verify this Mac to read messages from before you signed in on it."),
             ])
         case .timelineUndecryptableReplayed:
             L10nTemplate(segments: [
@@ -8762,6 +9861,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not done. There was no connection for over an hour. Try again to do it now."),
             ])
+        case .heldConversationRow:
+            L10nTemplate(segments: [
+                .literal("Not sent: a message to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .newConversationHeldNoConnection:
             L10nTemplate(segments: [
                 .literal("Not sent. There was no connection for over an hour. Press Send to send it now."),
@@ -8769,6 +9873,95 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineNotSentNoConnection:
             L10nTemplate(segments: [
                 .literal("Not sent. There was no connection for over an hour."),
+            ])
+        case .timelineNotDoneNoConnection:
+            L10nTemplate(segments: [
+                .literal("Not done. There was no connection for over an hour."),
+            ])
+        case .timelineMaybeNotDoneNoConnection:
+            L10nTemplate(segments: [
+                .literal("May not be done. There was no connection for over an hour."),
+            ])
+        case .timelineActNoLongerPossible:
+            L10nTemplate(segments: [
+                .literal("Not done, and it can't be done any more."),
+            ])
+        case .timelineReasonActNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this. It's done only if you choose Try Again."),
+            ])
+        case .timelineReasonActNoLongerPossible:
+            L10nTemplate(segments: [
+                .literal("You're no longer in this conversation as you were, so this can't be done. Delete it."),
+            ])
+        case .timelineFixDropHeld:
+            L10nTemplate(segments: [
+                .literal("Delete"),
+            ])
+        case .heldActJoin:
+            L10nTemplate(segments: [
+                .literal("Join this conversation"),
+            ])
+        case .heldActKnock:
+            L10nTemplate(segments: [
+                .literal("Ask to join this conversation"),
+            ])
+        case .heldActLeave:
+            L10nTemplate(segments: [
+                .literal("Leave this conversation"),
+            ])
+        case .heldActForget:
+            L10nTemplate(segments: [
+                .literal("Forget this conversation"),
+            ])
+        case .heldActInvite:
+            L10nTemplate(segments: [
+                .literal("Invite "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .heldActRemove:
+            L10nTemplate(segments: [
+                .literal("Remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .heldActBan:
+            L10nTemplate(segments: [
+                .literal("Ban "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .heldActUnban:
+            L10nTemplate(segments: [
+                .literal("Let "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" back in"),
+            ])
+        case .heldActRename:
+            L10nTemplate(segments: [
+                .literal("Rename this conversation"),
+            ])
+        case .heldActTopic:
+            L10nTemplate(segments: [
+                .literal("Change the topic"),
+            ])
+        case .heldActPicture:
+            L10nTemplate(segments: [
+                .literal("Change this conversation's picture"),
+            ])
+        case .heldActSetting:
+            L10nTemplate(segments: [
+                .literal("Change this conversation's settings"),
+            ])
+        case .timelineDeleteRefused:
+            L10nTemplate(segments: [
+                .literal("Too late to delete: it may already have been sent."),
+            ])
+        case .timelineWaitingBehindHeld:
+            L10nTemplate(segments: [
+                .literal("Waiting for the message before it"),
+            ])
+        case .timelineWaitingBehindHeldAct:
+            L10nTemplate(segments: [
+                .literal("Waiting for the change before it"),
             ])
         case .timelineReactionNotSentNoConnection:
             L10nTemplate(segments: [
@@ -8963,26 +10156,47 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerTrustUnsignedOne:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" has a device they haven't verified, so it can't read what you send here. Ask them to verify it."),
+                .literal(" has a device they haven't verified"),
             ])
         case .composerTrustUnsignedOneMany:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" has "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
-                .literal(" devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+                .literal(" devices they haven't verified"),
             ])
         case .composerTrustUnsignedTwo:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+                .literal(" have devices they haven't verified"),
+            ])
+        case .composerTrustUnsignedThree:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+                .literal(" have devices they haven't verified"),
             ])
         case .composerTrustUnsignedMany:
             L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" people here have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+                .literal(" others have devices they haven't verified"),
+            ])
+        case .composerTrustUnsignedHelp:
+            L10nTemplate(segments: [
+                .literal("Those devices can't read what you send here. Only their owners can verify them."),
+            ])
+        case .composerTrustClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
             ])
         case .actionsMenuUnreadableUnsignedOne:
             L10nTemplate(segments: [
@@ -10583,6 +11797,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Open "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .searchGoToMessage:
+            L10nTemplate(segments: [
+                .literal("Go to message"),
+            ])
+        case .searchGoToConversation:
+            L10nTemplate(segments: [
+                .literal("Go to conversation"),
+            ])
+        case .searchGoToProfile:
+            L10nTemplate(segments: [
+                .literal("Go to profile"),
+            ])
         case .searchMessagePerson:
             L10nTemplate(segments: [
                 .literal("Message "),
@@ -10591,6 +11817,316 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchSuggestionsLabel:
             L10nTemplate(segments: [
                 .literal("Search suggestions"),
+            ])
+        case .searchQuickFiltersLabel:
+            L10nTemplate(segments: [
+                .literal("Quick filters"),
+            ])
+        case .searchQuickInConversation:
+            L10nTemplate(segments: [
+                .literal("In This Conversation"),
+            ])
+        case .searchQuickFromMe:
+            L10nTemplate(segments: [
+                .literal("From Me"),
+            ])
+        case .searchQuickMentionsMe:
+            L10nTemplate(segments: [
+                .literal("Mentions Me"),
+            ])
+        case .searchQuickHasLink:
+            L10nTemplate(segments: [
+                .literal("Has a Link"),
+            ])
+        case .searchQuickInThread:
+            L10nTemplate(segments: [
+                .literal("In a Thread"),
+            ])
+        case .searchQuickMore:
+            L10nTemplate(segments: [
+                .literal("More Filters"),
+            ])
+        case .searchRecentSearches:
+            L10nTemplate(segments: [
+                .literal("Recent Searches"),
+            ])
+        case .searchClearRecentSearches:
+            L10nTemplate(segments: [
+                .literal("Clear"),
+            ])
+        case .searchRemoveRecentSearch:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .searchFiltersHeader:
+            L10nTemplate(segments: [
+                .literal("Filters"),
+            ])
+        case .searchPeopleHeader:
+            L10nTemplate(segments: [
+                .literal("People"),
+            ])
+        case .searchMessagesHeader:
+            L10nTemplate(segments: [
+                .literal("Messages"),
+            ])
+        case .searchForQuery:
+            L10nTemplate(segments: [
+                .literal("Search for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchInConversation:
+            L10nTemplate(segments: [
+                .literal("Search in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchFilterFromPerson:
+            L10nTemplate(segments: [
+                .literal("From "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchFilterInConversation:
+            L10nTemplate(segments: [
+                .literal("In "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchModifierFrom:
+            L10nTemplate(segments: [
+                .literal("From someone"),
+            ])
+        case .searchModifierMentions:
+            L10nTemplate(segments: [
+                .literal("Mentions someone"),
+            ])
+        case .searchModifierWith:
+            L10nTemplate(segments: [
+                .literal("With someone"),
+            ])
+        case .searchModifierIn:
+            L10nTemplate(segments: [
+                .literal("In a conversation"),
+            ])
+        case .searchModifierHas:
+            L10nTemplate(segments: [
+                .literal("Message has"),
+            ])
+        case .searchModifierIs:
+            L10nTemplate(segments: [
+                .literal("Message is"),
+            ])
+        case .searchModifierBefore:
+            L10nTemplate(segments: [
+                .literal("Before a date"),
+            ])
+        case .searchModifierAfter:
+            L10nTemplate(segments: [
+                .literal("After a date"),
+            ])
+        case .searchModifierOn:
+            L10nTemplate(segments: [
+                .literal("On a date"),
+            ])
+        case .searchModifierDuring:
+            L10nTemplate(segments: [
+                .literal("During a month"),
+            ])
+        case .searchModifierType:
+            L10nTemplate(segments: [
+                .literal("File type"),
+            ])
+        case .searchModifierHasmy:
+            L10nTemplate(segments: [
+                .literal("My reaction"),
+            ])
+        case .searchValueMe:
+            L10nTemplate(segments: [
+                .literal("Me"),
+            ])
+        case .searchDateToday:
+            L10nTemplate(segments: [
+                .literal("Today"),
+            ])
+        case .searchDateYesterday:
+            L10nTemplate(segments: [
+                .literal("Yesterday"),
+            ])
+        case .searchDateLastSevenDays:
+            L10nTemplate(segments: [
+                .literal("Last 7 Days"),
+            ])
+        case .searchDateLastThirtyDays:
+            L10nTemplate(segments: [
+                .literal("Last 30 Days"),
+            ])
+        case .searchHasLink:
+            L10nTemplate(segments: [
+                .literal("Link"),
+            ])
+        case .searchHasFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .searchHasImage:
+            L10nTemplate(segments: [
+                .literal("Image"),
+            ])
+        case .searchHasVideo:
+            L10nTemplate(segments: [
+                .literal("Video"),
+            ])
+        case .searchHasAudio:
+            L10nTemplate(segments: [
+                .literal("Audio"),
+            ])
+        case .searchHasPoll:
+            L10nTemplate(segments: [
+                .literal("Poll"),
+            ])
+        case .searchHasLocation:
+            L10nTemplate(segments: [
+                .literal("Location"),
+            ])
+        case .searchHasPinned:
+            L10nTemplate(segments: [
+                .literal("Pinned"),
+            ])
+        case .searchHasReaction:
+            L10nTemplate(segments: [
+                .literal("Reaction"),
+            ])
+        case .searchIsThread:
+            L10nTemplate(segments: [
+                .literal("Thread"),
+            ])
+        case .searchIsDirect:
+            L10nTemplate(segments: [
+                .literal("Direct Message"),
+            ])
+        case .searchTypeImages:
+            L10nTemplate(segments: [
+                .literal("Images"),
+            ])
+        case .searchTypeVideos:
+            L10nTemplate(segments: [
+                .literal("Videos"),
+            ])
+        case .searchTypeAudio:
+            L10nTemplate(segments: [
+                .literal("Audio Files"),
+            ])
+        case .searchTypeDocuments:
+            L10nTemplate(segments: [
+                .literal("Documents"),
+            ])
+        case .searchTypePDFs:
+            L10nTemplate(segments: [
+                .literal("PDFs"),
+            ])
+        case .searchTypeSpreadsheets:
+            L10nTemplate(segments: [
+                .literal("Spreadsheets"),
+            ])
+        case .searchTypePresentations:
+            L10nTemplate(segments: [
+                .literal("Presentations"),
+            ])
+        case .searchTypeArchives:
+            L10nTemplate(segments: [
+                .literal("Archives"),
+            ])
+        case .searchTypeCode:
+            L10nTemplate(segments: [
+                .literal("Code"),
+            ])
+        case .searchNoPersonNamed:
+            L10nTemplate(segments: [
+                .literal("No person named “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchNoConversationNamed:
+            L10nTemplate(segments: [
+                .literal("No conversation named “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchUnreadableDate:
+            L10nTemplate(segments: [
+                .literal("Can't read the date “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchSeveralPeople:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” could be several people"),
+            ])
+        case .searchMissingTo:
+            L10nTemplate(segments: [
+                .literal("Fabric has no to:. Use with: or mentions:"),
+            ])
+        case .searchMissingSaved:
+            L10nTemplate(segments: [
+                .literal("Fabric has no saved messages."),
+            ])
+        case .searchMissingCreator:
+            L10nTemplate(segments: [
+                .literal("Fabric has no canvases."),
+            ])
+        case .searchPrefixTooShort:
+            L10nTemplate(segments: [
+                .literal("Type at least 3 letters before *"),
+            ])
+        case .searchHintSelect:
+            L10nTemplate(segments: [
+                .literal("Select"),
+            ])
+        case .searchHintOpen:
+            L10nTemplate(segments: [
+                .literal("Open"),
+            ])
+        case .searchHintComplete:
+            L10nTemplate(segments: [
+                .literal("Complete"),
+            ])
+        case .searchKindRecentSearch:
+            L10nTemplate(segments: [
+                .literal("recent search"),
+            ])
+        case .searchKindConversation:
+            L10nTemplate(segments: [
+                .literal("conversation"),
+            ])
+        case .searchKindPerson:
+            L10nTemplate(segments: [
+                .literal("person"),
+            ])
+        case .searchKindMessage:
+            L10nTemplate(segments: [
+                .literal("message"),
+            ])
+        case .searchKindFilter:
+            L10nTemplate(segments: [
+                .literal("filter"),
+            ])
+        case .searchKindSearch:
+            L10nTemplate(segments: [
+                .literal("search"),
+            ])
+        case .searchKindAddress:
+            L10nTemplate(segments: [
+                .literal("address"),
+            ])
+        case .searchPreviewInConversation:
+            L10nTemplate(segments: [
+                .literal("in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchPreviewDirectWith:
+            L10nTemplate(segments: [
+                .literal("Direct message with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchScopeLabel:
             L10nTemplate(segments: [
@@ -10855,10 +12391,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Let people here see when you've read their messages and when you're typing."),
             ])
-        case .detailsShowJoinsAndLeaves:
-            L10nTemplate(segments: [
-                .literal("Show joins and leaves"),
-            ])
         case .detailsShowJoinsAndLeavesLine:
             L10nTemplate(segments: [
                 .literal("Show people joining and leaving among this conversation's messages."),
@@ -11120,6 +12652,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsKeysVerifiedPeopleEffect:
             L10nTemplate(segments: [
                 .literal("Only people you've verified can read your new messages here."),
+            ])
+        case .detailsKeysWidening:
+            L10nTemplate(segments: [
+                .literal("If you let more devices in, devices that were left out will also be able to read your messages from the last 7 days."),
             ])
         case .privacyKeysEveryone:
             L10nTemplate(segments: [
@@ -11992,6 +13528,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Open Link"),
             ])
+        case .actionOpenPicture:
+            L10nTemplate(segments: [
+                .literal("Open Picture"),
+            ])
         case .actionCopyLinkAddress:
             L10nTemplate(segments: [
                 .literal("Copy Link Address"),
@@ -12094,6 +13634,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to verify. Try again."),
             ])
+        case .verifyChatChanged:
+            L10nTemplate(segments: [
+                .literal("Your direct chat with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed before the request was sent, so nothing was sent. Choose Verify again."),
+            ])
         case .pollChooseOne:
             L10nTemplate(segments: [
                 .literal("Choose one"),
@@ -12186,6 +13732,150 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Remove Vote for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .settingsActivityTitle:
+            L10nTemplate(segments: [
+                .literal("Activity in conversations"),
+            ])
+        case .settingsActivityDescription:
+            L10nTemplate(segments: [
+                .literal("Each conversation can be set differently in its details."),
+            ])
+        case .settingsActivityJoins:
+            L10nTemplate(segments: [
+                .literal("Show when people join or leave"),
+            ])
+        case .settingsActivityJoinsHelp:
+            L10nTemplate(segments: [
+                .literal("Includes invitations and requests to join."),
+            ])
+        case .settingsActivityProfiles:
+            L10nTemplate(segments: [
+                .literal("Show when people change their name or picture"),
+            ])
+        case .settingsActivityRemovals:
+            L10nTemplate(segments: [
+                .literal("Show when people are removed or banned"),
+            ])
+        case .settingsActivityRemovalsHelp:
+            L10nTemplate(segments: [
+                .literal("Includes moderation rules that ban people, conversations or servers."),
+            ])
+        case .settingsActivityConversation:
+            L10nTemplate(segments: [
+                .literal("Show changes to the conversation"),
+            ])
+        case .settingsActivityConversationHelp:
+            L10nTemplate(segments: [
+                .literal("Its name, topic, picture, address, who can join or read history, permissions and which servers take part."),
+            ])
+        case .settingsActivityPins:
+            L10nTemplate(segments: [
+                .literal("Show when messages are pinned or unpinned"),
+            ])
+        case .settingsActivityDeleted:
+            L10nTemplate(segments: [
+                .literal("Show where messages were deleted"),
+            ])
+        case .settingsActivityUnsupported:
+            L10nTemplate(segments: [
+                .literal("Show messages Fabric can't display"),
+            ])
+        case .settingsActivityNewerVersion:
+            L10nTemplate(segments: [
+                .literal("These choices were made in a newer version of Fabric."),
+            ])
+        case .settingsActivityWriteFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save this choice to your account."),
+            ])
+        case .settingsActivityGuest:
+            L10nTemplate(segments: [
+                .literal("With a full account you can also choose which activity shows in conversations."),
+            ])
+        case .detailsActivity:
+            L10nTemplate(segments: [
+                .literal("Activity"),
+            ])
+        case .detailsActivitySameAsSettings:
+            L10nTemplate(segments: [
+                .literal("Same as Settings"),
+            ])
+        case .detailsActivitySetHere:
+            L10nTemplate(segments: [
+                .literal("Set for this conversation"),
+            ])
+        case .activitySheetTitle:
+            L10nTemplate(segments: [
+                .literal("Activity in this conversation"),
+            ])
+        case .activitySheetLine:
+            L10nTemplate(segments: [
+                .literal("Choose what shows among this conversation's messages."),
+            ])
+        case .activityKindJoins:
+            L10nTemplate(segments: [
+                .literal("People joining and leaving"),
+            ])
+        case .activityKindProfiles:
+            L10nTemplate(segments: [
+                .literal("Name and picture changes"),
+            ])
+        case .activityKindRemovals:
+            L10nTemplate(segments: [
+                .literal("Removals and bans"),
+            ])
+        case .activityKindConversation:
+            L10nTemplate(segments: [
+                .literal("Conversation changes"),
+            ])
+        case .activityKindPins:
+            L10nTemplate(segments: [
+                .literal("Pinned messages"),
+            ])
+        case .activityKindDeleted:
+            L10nTemplate(segments: [
+                .literal("Deleted messages"),
+            ])
+        case .activityKindUnsupported:
+            L10nTemplate(segments: [
+                .literal("Messages Fabric can't display"),
+            ])
+        case .activityChoiceSameShown:
+            L10nTemplate(segments: [
+                .literal("Same as Settings (Shown)"),
+            ])
+        case .activityChoiceSameHidden:
+            L10nTemplate(segments: [
+                .literal("Same as Settings (Hidden)"),
+            ])
+        case .activityChoiceAlwaysShow:
+            L10nTemplate(segments: [
+                .literal("Always Show"),
+            ])
+        case .activityChoiceAlwaysHide:
+            L10nTemplate(segments: [
+                .literal("Always Hide"),
+            ])
+        case .activityResetToSettings:
+            L10nTemplate(segments: [
+                .literal("Reset to Settings"),
+            ])
+        case .activityCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .activitySave:
+            L10nTemplate(segments: [
+                .literal("Save Changes"),
+            ])
+        case .activitySaveFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save these choices to your account."),
+            ])
+        case .activityTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
         case .composerAddPoll:
             L10nTemplate(segments: [
                 .literal("Poll"),
@@ -12230,6 +13920,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pollNotStarted:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save your poll to send. Try again."),
+            ])
+        case .a11yPollWinner:
+            L10nTemplate(segments: [
+                .literal("winner "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yPollAnswerResult:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" votes, "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .timelineEndPollHelp:
+            L10nTemplate(segments: [
+                .literal("Ends the poll for everyone, after you confirm."),
             ])
         }
     }
@@ -12621,6 +14326,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .literal(", "),
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" vote"),
+                    ]))
+        case .a11yPollAnswerResult:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" vote, "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                     ]))
         default:
             nil
@@ -16066,6 +17781,70 @@ package enum L10n {
         resolver.render(.menuBrowsePublicRooms, arguments: [])
     }
 
+    /// File menu item that opens a sheet taking a pasted link to a message, a conversation or a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuOpenLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuOpenLink, arguments: [])
+    }
+
+    /// Title of the Open Link sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkTitle, arguments: [])
+    }
+
+    /// The Open Link sheet's sentence before anything is pasted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkDetail, arguments: [])
+    }
+
+    /// The Open Link sheet's confirming button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkConfirm, arguments: [])
+    }
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkReadsMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkReadsMessage, arguments: [])
+    }
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkReadsConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkReadsConversation, arguments: [])
+    }
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkReadsPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkReadsPerson, arguments: [])
+    }
+
+    /// The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkUnreadable, arguments: [])
+    }
+
     /// File menu item that prints the shown conversation.
     ///
     /// - Parameters:
@@ -16224,6 +18003,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsOlderNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsOlderNone, arguments: [])
+    }
+
+    /// The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderEncryptedUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderEncryptedUnread, arguments: [])
     }
 
     /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).
@@ -16745,6 +18532,164 @@ package enum L10n {
         resolver.render(.moderationReasonPlaceholder, arguments: [])
     }
 
+    /// Title of the Server Administration page and its menu item, for a server administrator.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminTitle, arguments: [])
+    }
+
+    /// The switch that suspends a person's account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspend, arguments: [])
+    }
+
+    /// The line under Suspend Account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspendLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspendLine, arguments: [])
+    }
+
+    /// The switch that locks a person's account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLock, arguments: [])
+    }
+
+    /// The line under Lock Account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLockLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLockLine, arguments: [])
+    }
+
+    /// The caption over a person's sessions in Server Administration.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSessions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSessions, arguments: [])
+    }
+
+    /// The caption of sessions the server does not link to a device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminNoDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminNoDevice, arguments: [])
+    }
+
+    /// A session row's title when the server reports no address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminNoAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminNoAddress, arguments: [])
+    }
+
+    /// When a session was last seen.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLastSeen(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLastSeen, arguments: [.plain(time)])
+    }
+
+    /// The footer of Server Administration.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminFooter(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminFooter, arguments: [.plain(server)])
+    }
+
+    /// The button that closes Server Administration.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminDone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminDone, arguments: [])
+    }
+
+    /// What is said when the server refuses an administration read or change.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminRefused, arguments: [])
+    }
+
+    /// What is said when the server does not offer an administration action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminNotOffered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminNotOffered, arguments: [])
+    }
+
+    /// The question before suspending a person's account.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspendQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspendQuestion, arguments: [.user(name)])
+    }
+
+    /// What the person meets when suspended.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspendDetail(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspendDetail, arguments: [.user(name)])
+    }
+
+    /// The button that suspends the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminSuspendConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminSuspendConfirm, arguments: [])
+    }
+
+    /// The question before locking a person's account.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLockQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLockQuestion, arguments: [.user(name)])
+    }
+
+    /// What the person meets when locked.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLockDetail(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLockDetail, arguments: [.user(name)])
+    }
+
+    /// The button that locks the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func serverAdminLockConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.serverAdminLockConfirm, arguments: [])
+    }
+
     /// The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read.
     ///
     /// - Parameters:
@@ -16826,6 +18771,334 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminPermissionsTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminPermissionsTitle, arguments: [])
+    }
+
+    /// Title of Room Settings' card listing the servers blocked from the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockedServersTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockedServersTitle, arguments: [])
+    }
+
+    /// What Blocked Servers says when no server is blocked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNoServersBlocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNoServersBlocked, arguments: [])
+    }
+
+    /// The label of one blocked server or pattern in Blocked Servers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockedServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockedServer, arguments: [])
+    }
+
+    /// The link that lifts a server's block, and the button of its question.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminUnblock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminUnblock, arguments: [])
+    }
+
+    /// The action row that blocks a server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockServer, arguments: [])
+    }
+
+    /// The question asking for the server to block.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockServerQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockServerQuestion, arguments: [])
+    }
+
+    /// What a server name or pattern field takes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminServerPatternDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminServerPatternDetail, arguments: [])
+    }
+
+    /// Placeholder of the server name or pattern field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminServerPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminServerPlaceholder, arguments: [])
+    }
+
+    /// What is said when the typed text is not a server name or pattern.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNotAPattern(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNotAPattern, arguments: [])
+    }
+
+    /// The question before blocking a server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockQuestion(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockQuestion, arguments: [.plain(server)])
+    }
+
+    /// What blocking a server does.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockDetail(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockDetail, arguments: [.plain(server)])
+    }
+
+    /// The button that blocks a server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockConfirm, arguments: [])
+    }
+
+    /// The title over the servers the conversation's server list allows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowedServersTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowedServersTitle, arguments: [])
+    }
+
+    /// The label of one allowed server or pattern.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowedServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowedServer, arguments: [])
+    }
+
+    /// An allowed pattern that matches every server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllServers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllServers, arguments: [])
+    }
+
+    /// The value of Allowed Servers when the list allows none.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNoServers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNoServers, arguments: [])
+    }
+
+    /// The line under Allowed Servers when the list allows none.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowsNoServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowsNoServer, arguments: [])
+    }
+
+    /// The action row that allows a server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowServer, arguments: [])
+    }
+
+    /// The question asking for the server to allow.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowServerQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowServerQuestion, arguments: [])
+    }
+
+    /// The button that allows the typed server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowConfirm, arguments: [])
+    }
+
+    /// The question before removing an allowed server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminStopAllowingQuestion(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminStopAllowingQuestion, arguments: [.plain(server)])
+    }
+
+    /// What removing an allowed server does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminStopAllowingDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminStopAllowingDetail, arguments: [])
+    }
+
+    /// The switch that lets servers named by an IP address take part.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminIPSwitch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminIPSwitch, arguments: [])
+    }
+
+    /// The line under the IP address switch.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminIPSwitchLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminIPSwitchLine, arguments: [])
+    }
+
+    /// What is said when a server list change would shut out the account's own server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminOwnServerShutOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminOwnServerShutOut, arguments: [])
+    }
+
+    /// Title of Room Settings' policy server card.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyTitle, arguments: [])
+    }
+
+    /// The label of the policy server row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyRow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyRow, arguments: [])
+    }
+
+    /// The policy server row's value when the conversation names none.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNone, arguments: [])
+    }
+
+    /// The line under a policy server no user of which has joined.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNotInUse(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNotInUse, arguments: [.plain(server)])
+    }
+
+    /// The link that names a policy server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicySet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicySet, arguments: [])
+    }
+
+    /// The action row that stops using the policy server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyRemove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyRemove, arguments: [])
+    }
+
+    /// The question asking for the policy server's name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicySetQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicySetQuestion, arguments: [])
+    }
+
+    /// Placeholder of the policy server name field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyPlaceholder, arguments: [])
+    }
+
+    /// What is said when no user of the typed policy server has joined.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNeedsMember(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNeedsMember, arguments: [.plain(server)])
+    }
+
+    /// What is said when the typed server publishes no policy server key.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNotOffered(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNotOffered, arguments: [.plain(server)])
+    }
+
+    /// The button that names the policy server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyUse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyUse, arguments: [])
+    }
+
+    /// What naming the typed policy server does, under its key in the Set Policy Server sheet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyWillCheck(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyWillCheck, arguments: [.plain(server)])
+    }
+
+    /// The question before clearing the policy server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyRemoveQuestion(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyRemoveQuestion, arguments: [.plain(server)])
+    }
+
+    /// What clearing the policy server does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyRemoveDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyRemoveDetail, arguments: [])
+    }
+
+    /// The line under a policy server the conversation names, on an account's server that does not work with policy servers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNotChecked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNotChecked, arguments: [])
     }
 
     /// What choosing who may do an action in Room Settings does.
@@ -17097,6 +19370,39 @@ package enum L10n {
         resolver.render(.roomAdminAddressesTitle, arguments: [])
     }
 
+    /// Title of Room Settings' card holding the room directory switch.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminDirectoryTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminDirectoryTitle, arguments: [])
+    }
+
+    /// The switch that lists the conversation in its server's room directory.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminDirectorySwitch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminDirectorySwitch, arguments: [])
+    }
+
+    /// The line under the room directory switch, naming the account's server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminDirectoryLine(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminDirectoryLine, arguments: [.plain(server)])
+    }
+
+    /// The button that sends a refused or failed Room Settings change again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminTryAgain, arguments: [])
+    }
+
     /// The conversation's main published address.
     ///
     /// - Parameters:
@@ -17175,6 +19481,55 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminRemove(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminRemove, arguments: [])
+    }
+
+    /// Title of Room Settings' card listing the people banned from the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBannedTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBannedTitle, arguments: [])
+    }
+
+    /// What the Banned People card says when no one is banned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNoOneBanned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNoOneBanned, arguments: [])
+    }
+
+    /// The line under a banned person in Banned People: who banned them and on which day.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - date: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBannedBy(name: UserText, date: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBannedBy, arguments: [.user(name), .plain(date)])
+    }
+
+    /// What VoiceOver reads for a banned person without a stated reason.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - by: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - date: Text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBannedSpoken(name: UserText, by: UserText, date: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBannedSpoken, arguments: [.user(name), .user(by), .plain(date)])
+    }
+
+    /// What VoiceOver reads for a banned person with the ban's reason.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - by: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - date: Text for `%3$@`, isolated for bidirectional rendering.
+    ///   - reason: User text for `%4$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBannedSpokenReason(name: UserText, by: UserText, date: String, reason: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBannedSpokenReason, arguments: [.user(name), .user(by), .plain(date), .user(reason)])
     }
 
     /// The question before removing an alternative address.
@@ -19417,6 +21772,14 @@ package enum L10n {
         resolver.render(.bannerShowRecoveryKey, arguments: [])
     }
 
+    /// The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func signInMayHaveFinished(resolver: L10nResolver = .main) -> String {
+        resolver.render(.signInMayHaveFinished, arguments: [])
+    }
+
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
     ///
     /// - Parameters:
@@ -19457,7 +21820,7 @@ package enum L10n {
         resolver.render(.timelineUndecryptable, arguments: [])
     }
 
-    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    /// Why? popover of an encrypted message whose key has not reached this Mac once nothing under way could bring it: worded so it blames nobody, since a Mac with no other device to ask reaches it at once.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -19561,30 +21924,6 @@ package enum L10n {
         resolver.render(.timelineUndecryptableWithheld, arguments: [])
     }
 
-    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableRestoring(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableRestoring, arguments: [])
-    }
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableAsking(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableAsking, arguments: [])
-    }
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableAskingOrRecovery(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableAskingOrRecovery, arguments: [])
-    }
-
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     ///
     /// - Parameters:
@@ -19609,12 +21948,132 @@ package enum L10n {
         resolver.render(.timelineUndecryptableLaterKeyOnlyBare, arguments: [])
     }
 
-    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
+    /// An unreadable message's row whose reason Fabric cannot establish, after the shield (DESIGN 3.8.3).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableRepairing(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableRepairing, arguments: [])
+    package static func timelineUnableToDecrypt(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnableToDecrypt, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device has not shared the key with this Mac, and the first request to the user's other devices ran out.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableKeyNotReceived(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableKeyNotReceived, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before this Mac signed in.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableBeforeThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableBeforeThisMac, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before the user joined, or the conversation does not share earlier messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableBeforeJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableBeforeJoin, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device chose not to share the key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableNotShared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableNotShared, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device shares only with verified devices and this Mac is not verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableThisMacUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableThisMacUnverified, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): this Mac holds the key only from a later message on.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableLaterOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableLaterOnly, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the key backup's copy cannot be used.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableBackupUnusable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableBackupUnusable, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the message is damaged or reuses another message's key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableDamaged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableDamaged, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): an encryption Fabric does not support.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableUnsupported, arguments: [])
+    }
+
+    /// The link after an unreadable message's short reason, which opens a popover with the full sentence and its one fix (DESIGN 3.8.3); also its VoiceOver action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWhy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWhy, arguments: [])
+    }
+
+    /// Help of Why? on an unreadable message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWhyHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWhyHelp, arguments: [])
+    }
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where the account's recovery key may restore keys from its key backup: opens Settings › Privacy & security (DESIGN 3.8.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRestoreFromRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRestoreFromRecoveryKey, arguments: [])
+    }
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where verifying this Mac may bring the keys: opens Settings › Privacy & security (DESIGN 3.8.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineVerifyThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineVerifyThisMac, arguments: [])
+    }
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHistoryKeysInBackup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHistoryKeysInBackup, arguments: [])
+    }
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHistoryKeysVerify(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHistoryKeysVerify, arguments: [])
     }
 
     /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.
@@ -19931,6 +22390,15 @@ package enum L10n {
         resolver.render(.roomAdminHeldNoConnection, arguments: [])
     }
 
+    /// A row at the top of the conversation list for a new conversation held because it waited an hour without a connection; it opens New Message with the text (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldConversationRow(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldConversationRow, arguments: [.plain(names)])
+    }
+
     /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
     ///
     /// - Parameters:
@@ -19945,6 +22413,178 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineNotSentNoConnection(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineNotSentNoConnection, arguments: [])
+    }
+
+    /// Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotDoneNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotDoneNoConnection, arguments: [])
+    }
+
+    /// Failure line under a held room act whose request may already have reached the server before the connection went (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineMaybeNotDoneNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineMaybeNotDoneNoConnection, arguments: [])
+    }
+
+    /// Failure line under a held room act that can no longer be done: the account left this conversation or was removed (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineActNoLongerPossible(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineActNoLongerPossible, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of a held room act (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonActNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonActNoConnection, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of a held room act that can no longer be done (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonActNoLongerPossible(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonActNoLongerPossible, arguments: [])
+    }
+
+    /// The VoiceOver name and menu title of the control that drops a held reaction, edit, deletion or room act (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixDropHeld(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixDropHeld, arguments: [])
+    }
+
+    /// What a held act was: joining the conversation (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActJoin, arguments: [])
+    }
+
+    /// What a held act was: asking to join the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActKnock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActKnock, arguments: [])
+    }
+
+    /// What a held act was: leaving the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActLeave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActLeave, arguments: [])
+    }
+
+    /// What a held act was: forgetting the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActForget(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActForget, arguments: [])
+    }
+
+    /// What a held act was: inviting a person; the argument is the person's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - person: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActInvite(person: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActInvite, arguments: [.plain(person)])
+    }
+
+    /// What a held act was: removing a person; the argument is the person's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - person: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActRemove(person: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActRemove, arguments: [.plain(person)])
+    }
+
+    /// What a held act was: banning a person; the argument is the person's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - person: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActBan(person: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActBan, arguments: [.plain(person)])
+    }
+
+    /// What a held act was: letting a banned person back; the argument is the person's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - person: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActUnban(person: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActUnban, arguments: [.plain(person)])
+    }
+
+    /// What a held act was: renaming the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActRename(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActRename, arguments: [])
+    }
+
+    /// What a held act was: changing the topic.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActTopic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActTopic, arguments: [])
+    }
+
+    /// What a held act was: changing the conversation's picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActPicture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActPicture, arguments: [])
+    }
+
+    /// What a held act was: any other change to the conversation's settings, addresses or listing.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActSetting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActSetting, arguments: [])
+    }
+
+    /// Quiet line under a waiting message whose Delete came too late: a request of it may already have reached the server, so it stays and goes on (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDeleteRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDeleteRefused, arguments: [])
+    }
+
+    /// Delivery row and VoiceOver state of an own message waiting in the queue behind one Fabric held after an hour without a connection; it goes once that one is sent or deleted (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingBehindHeld(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingBehindHeld, arguments: [])
+    }
+
+    /// Delivery row and VoiceOver state of an own message waiting in the queue behind a room act Fabric held (an invitation, a setting); it goes once that act is done or deleted (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingBehindHeldAct(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingBehindHeldAct, arguments: [])
     }
 
     /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
@@ -20279,7 +22919,7 @@ package enum L10n {
         resolver.render(.composerTrustUnreadDevicesMany, arguments: [.integer(count)])
     }
 
-    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
+    /// The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     ///
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
@@ -20308,13 +22948,42 @@ package enum L10n {
         resolver.render(.composerTrustUnsignedTwo, arguments: [.user(first), .user(second)])
     }
 
-    /// The composer's trust row while three or more people have devices they have not verified.
+    /// The composer's one-line trust row while three people have devices they have not verified, in a conversation of up to ten people.
     ///
     /// - Parameters:
-    ///   - count: The integer for `%1$d`.
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - third: User text for `%3$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func composerTrustUnsignedMany(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.composerTrustUnsignedMany, arguments: [.integer(count)])
+    package static func composerTrustUnsignedThree(first: UserText, second: UserText, third: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedThree, arguments: [.user(first), .user(second), .user(third)])
+    }
+
+    /// The composer's one-line trust row while four or more people have devices they have not verified, in a conversation of up to ten people: the first two named, then how many more.
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedMany(first: UserText, second: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedMany, arguments: [.user(first), .user(second), .integer(count)])
+    }
+
+    /// The tooltip and VoiceOver help of the composer's one-line row about devices their owners have not verified: what it means, and who can change it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedHelp, arguments: [])
+    }
+
+    /// The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustClose, arguments: [])
     }
 
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
@@ -23289,6 +25958,30 @@ package enum L10n {
         resolver.render(.searchOpenAddress, arguments: [.plain(address)])
     }
 
+    /// Suggestion, first in the search panel, when the field holds a link to a message: opens that message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchGoToMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchGoToMessage, arguments: [])
+    }
+
+    /// Suggestion, first in the search panel, when the field holds a link to a conversation: opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchGoToConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchGoToConversation, arguments: [])
+    }
+
+    /// Suggestion, first in the search panel, when the field holds a link to a person: opens their profile.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchGoToProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchGoToProfile, arguments: [])
+    }
+
     /// Suggestion that messages a person by their user ID.
     ///
     /// - Parameters:
@@ -23304,6 +25997,608 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchSuggestionsLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchSuggestionsLabel, arguments: [])
+    }
+
+    /// Accessibility label of the group of quick-filter chips at the top of the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickFiltersLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickFiltersLabel, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches the open conversation (writes in: and the conversation).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickInConversation, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches the account's own messages (writes from:me).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickFromMe(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickFromMe, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches messages mentioning the account (writes mentions:me).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickMentionsMe(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickMentionsMe, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches messages holding a link (writes has:link).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickHasLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickHasLink, arguments: [])
+    }
+
+    /// Quick-filter chip of the search suggestions that searches messages in threads (writes is:thread).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickInThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickInThread, arguments: [])
+    }
+
+    /// Accessibility label of the plus chip of the search suggestions that lists every filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchQuickMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchQuickMore, arguments: [])
+    }
+
+    /// Section header of the search suggestions: the account's recent searches.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRecentSearches(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRecentSearches, arguments: [])
+    }
+
+    /// Link trailing the Recent Searches header that removes every recent search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchClearRecentSearches(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchClearRecentSearches, arguments: [])
+    }
+
+    /// Accessibility label of the cross on a recent search that removes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchRemoveRecentSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchRemoveRecentSearch, arguments: [])
+    }
+
+    /// Section header of the search suggestions: filters a typed word names.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFiltersHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFiltersHeader, arguments: [])
+    }
+
+    /// Section header of the search suggestions: matching people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPeopleHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPeopleHeader, arguments: [])
+    }
+
+    /// Section header of the search suggestions: matching messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMessagesHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMessagesHeader, arguments: [])
+    }
+
+    /// Query row of the search suggestions; the query follows in bold.
+    ///
+    /// - Parameters:
+    ///   - query: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchForQuery(query: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchForQuery, arguments: [.user(query)])
+    }
+
+    /// Row of the search suggestions that runs the query in the open conversation.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchInConversation, arguments: [.user(conversation)])
+    }
+
+    /// Filter row of the search suggestions turning a typed name into a from: filter.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFilterFromPerson(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFilterFromPerson, arguments: [.user(person)])
+    }
+
+    /// Filter row of the search suggestions turning a typed name into an in: filter.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFilterInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFilterInConversation, arguments: [.user(conversation)])
+    }
+
+    /// Meaning of the from: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierFrom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierFrom, arguments: [])
+    }
+
+    /// Meaning of the mentions: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierMentions, arguments: [])
+    }
+
+    /// Meaning of the with: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierWith(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierWith, arguments: [])
+    }
+
+    /// Meaning of the in: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierIn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierIn, arguments: [])
+    }
+
+    /// Meaning of the has: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierHas(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierHas, arguments: [])
+    }
+
+    /// Meaning of the is: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierIs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierIs, arguments: [])
+    }
+
+    /// Meaning of the before: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierBefore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierBefore, arguments: [])
+    }
+
+    /// Meaning of the after: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierAfter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierAfter, arguments: [])
+    }
+
+    /// Meaning of the on: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierOn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierOn, arguments: [])
+    }
+
+    /// Meaning of the during: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierDuring(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierDuring, arguments: [])
+    }
+
+    /// Meaning of the type: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierType(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierType, arguments: [])
+    }
+
+    /// Meaning of the hasmy: filter in the search suggestions' list of filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchModifierHasmy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchModifierHasmy, arguments: [])
+    }
+
+    /// Person value of a from:, with: or mentions: filter in the search suggestions: the account itself.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchValueMe(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchValueMe, arguments: [])
+    }
+
+    /// Date value of a date filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchDateToday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchDateToday, arguments: [])
+    }
+
+    /// Date value of a date filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchDateYesterday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchDateYesterday, arguments: [])
+    }
+
+    /// Date value of a date filter in the search suggestions: the last seven days.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchDateLastSevenDays(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchDateLastSevenDays, arguments: [])
+    }
+
+    /// Date value of a date filter in the search suggestions: the last thirty days.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchDateLastThirtyDays(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchDateLastThirtyDays, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasLink, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasFile, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasImage, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasVideo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasVideo, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasAudio, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasPoll, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasLocation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasLocation, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions: pinned in its conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasPinned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasPinned, arguments: [])
+    }
+
+    /// Value of the has: filter in the search suggestions: has any reaction.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHasReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHasReaction, arguments: [])
+    }
+
+    /// Value of the is: filter in the search suggestions: in a thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchIsThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchIsThread, arguments: [])
+    }
+
+    /// Value of the is: filter in the search suggestions: in a direct conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchIsDirect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchIsDirect, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeImages, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeVideos, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeAudio, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeDocuments, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypePDFs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypePDFs, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeSpreadsheets(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeSpreadsheets, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypePresentations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypePresentations, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeArchives(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeArchives, arguments: [])
+    }
+
+    /// Value of the type: filter in the search suggestions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchTypeCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchTypeCode, arguments: [])
+    }
+
+    /// One-line notice of the search suggestions: the person named in a from:, with: or mentions: filter does not exist.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoPersonNamed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoPersonNamed, arguments: [.user(name)])
+    }
+
+    /// One-line notice of the search suggestions: the conversation named in an in: filter does not exist.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchNoConversationNamed(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchNoConversationNamed, arguments: [.user(name)])
+    }
+
+    /// One-line notice of the search suggestions: the date of a date filter cannot be read.
+    ///
+    /// - Parameters:
+    ///   - date: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchUnreadableDate(date: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchUnreadableDate, arguments: [.user(date)])
+    }
+
+    /// One-line notice of the search suggestions: the name in a person filter names several people.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchSeveralPeople(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchSeveralPeople, arguments: [.user(name)])
+    }
+
+    /// One-line notice of the search suggestions while to: is typed, a filter Fabric does not have.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMissingTo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMissingTo, arguments: [])
+    }
+
+    /// One-line notice of the search suggestions while is:saved or has:star is typed: Fabric has no saved messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMissingSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMissingSaved, arguments: [])
+    }
+
+    /// One-line notice of the search suggestions while creator: is typed: Fabric has no canvases.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchMissingCreator(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchMissingCreator, arguments: [])
+    }
+
+    /// One-line notice of the search suggestions: a word ending in * needs three letters before it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPrefixTooShort(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPrefixTooShort, arguments: [])
+    }
+
+    /// Key hint of the search suggestions' footer after the up and down arrow keycaps.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHintSelect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHintSelect, arguments: [])
+    }
+
+    /// Key hint of the search suggestions' footer after the Return keycap.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHintOpen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHintOpen, arguments: [])
+    }
+
+    /// Key hint of the search suggestions' footer after the Tab keycap.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchHintComplete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchHintComplete, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a recent search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindRecentSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindRecentSearch, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindConversation, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindPerson, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindMessage, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a filter or a filter's value.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindFilter, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: one that runs the search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindSearch, arguments: [])
+    }
+
+    /// Accessibility kind of a search suggestion row: a room address or user ID typed in full.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchKindAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchKindAddress, arguments: [])
+    }
+
+    /// Context beside a message's sender on a card of the search suggestions: the conversation it is in.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPreviewInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPreviewInConversation, arguments: [.user(conversation)])
+    }
+
+    /// Context beside a message's sender on a card of the search suggestions: a direct conversation with this person.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPreviewDirectWith(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPreviewDirectWith, arguments: [.user(person)])
     }
 
     /// Accessibility label of the results card's scope control.
@@ -23807,14 +27102,6 @@ package enum L10n {
         resolver.render(.detailsSendReadReceiptsLine, arguments: [])
     }
 
-    /// The switch row for showing joins and leaves in the conversation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func detailsShowJoinsAndLeaves(resolver: L10nResolver = .main) -> String {
-        resolver.render(.detailsShowJoinsAndLeaves, arguments: [])
-    }
-
     /// The sentence beside the Show Joins and Leaves checkbox, saying what it does.
     ///
     /// - Parameters:
@@ -24303,6 +27590,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsKeysVerifiedPeopleEffect(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsKeysVerifiedPeopleEffect, arguments: [])
+    }
+
+    /// Under every key sharing choice, in a conversation's details and in Settings: widening the choice also opens the earlier messages of the last week to the devices it lets in (EI 1.18's catch-up).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysWidening(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysWidening, arguments: [])
     }
 
     /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
@@ -25926,6 +29221,14 @@ package enum L10n {
         resolver.render(.actionOpenLink, arguments: [])
     }
 
+    /// A link preview card's VoiceOver action that opens the page's picture in the media viewer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpenPicture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpenPicture, arguments: [])
+    }
+
     /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
     ///
     /// - Parameters:
@@ -26103,6 +29406,15 @@ package enum L10n {
         resolver.render(.verifyRequestFailed, arguments: [.user(person)])
     }
 
+    /// The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyChatChanged(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyChatChanged, arguments: [.user(person)])
+    }
+
     /// The hint under a poll's question when one answer may be chosen.
     ///
     /// - Parameters:
@@ -26273,6 +29585,294 @@ package enum L10n {
         resolver.render(.actionRemoveVote, arguments: [.user(answer)])
     }
 
+    /// Settings › Messages & media: the title of the section whose rows choose which activity lines show in conversations (DESIGN 3.8.8.4).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityTitle, arguments: [])
+    }
+
+    /// Settings › Messages & media: the description under the activity section's title, saying each conversation can differ.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityDescription(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityDescription, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows people joining and leaving in conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityJoins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityJoins, arguments: [])
+    }
+
+    /// Settings › Messages & media: the help line under the joins and leaves checkbox.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityJoinsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityJoinsHelp, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows people changing their display name or picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityProfiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityProfiles, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows people being removed, banned or unbanned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityRemovals(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityRemovals, arguments: [])
+    }
+
+    /// Settings › Messages & media: the help line under the removals checkbox, naming moderation policy rules.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityRemovalsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityRemovalsHelp, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows changes to a conversation's settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityConversation, arguments: [])
+    }
+
+    /// Settings › Messages & media: the help line under the conversation changes checkbox, listing what it covers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityConversationHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityConversationHelp, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows the line saying the pinned messages changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityPins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityPins, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows the line left where a message was deleted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityDeleted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityDeleted, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows the line for an event Fabric cannot display.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityUnsupported, arguments: [])
+    }
+
+    /// Under the activity rows, in Settings and in a conversation's Activity sheet, when a newer version of Fabric wrote the choices: the rows are read-only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityNewerVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityNewerVersion, arguments: [])
+    }
+
+    /// Under an activity checkbox in Settings whose choice the server did not take: the checkbox is back at the stored value.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityWriteFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityWriteFailed, arguments: [])
+    }
+
+    /// Settings › Messages & media: the line in place of the activity section for a guest account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityGuest, arguments: [])
+    }
+
+    /// A conversation's details: the row that opens the conversation's activity choices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsActivity, arguments: [])
+    }
+
+    /// A conversation's details: the Activity row's value when the conversation follows Settings for every kind.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsActivitySameAsSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsActivitySameAsSettings, arguments: [])
+    }
+
+    /// A conversation's details: the Activity row's value when the conversation overrides Settings for at least one kind.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsActivitySetHere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsActivitySetHere, arguments: [])
+    }
+
+    /// Title of the sheet that chooses which activity lines show in one conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySheetTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySheetTitle, arguments: [])
+    }
+
+    /// The sentence under the activity sheet's title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySheetLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySheetLine, arguments: [])
+    }
+
+    /// The activity sheet's label for people joining and leaving.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindJoins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindJoins, arguments: [])
+    }
+
+    /// The activity sheet's label for people's name and picture changes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindProfiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindProfiles, arguments: [])
+    }
+
+    /// The activity sheet's label for removals, bans and moderation rules.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindRemovals(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindRemovals, arguments: [])
+    }
+
+    /// The activity sheet's label for changes to the conversation's settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindConversation, arguments: [])
+    }
+
+    /// The activity sheet's label for the pinned messages line.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindPins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindPins, arguments: [])
+    }
+
+    /// The activity sheet's label for the line left where a message was deleted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindDeleted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindDeleted, arguments: [])
+    }
+
+    /// The activity sheet's label for lines of events Fabric cannot display.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindUnsupported, arguments: [])
+    }
+
+    /// The activity sheet's pop-up item that follows Settings, which shows the kind now.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityChoiceSameShown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityChoiceSameShown, arguments: [])
+    }
+
+    /// The activity sheet's pop-up item that follows Settings, which hides the kind now.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityChoiceSameHidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityChoiceSameHidden, arguments: [])
+    }
+
+    /// The activity sheet's pop-up item that shows the kind in this conversation whatever Settings says.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityChoiceAlwaysShow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityChoiceAlwaysShow, arguments: [])
+    }
+
+    /// The activity sheet's pop-up item that hides the kind in this conversation whatever Settings says.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityChoiceAlwaysHide(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityChoiceAlwaysHide, arguments: [])
+    }
+
+    /// The activity sheet's button that sets every kind back to Same as Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityResetToSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityResetToSettings, arguments: [])
+    }
+
+    /// The activity sheet's button that closes it without saving.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityCancel, arguments: [])
+    }
+
+    /// The activity sheet's button that saves the conversation's choices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySave, arguments: [])
+    }
+
+    /// The activity sheet's line when the server did not take the conversation's choices: the sheet stays open with them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySaveFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySaveFailed, arguments: [])
+    }
+
+    /// The activity sheet's button that saves the choices again after the server did not take them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityTryAgain, arguments: [])
+    }
+
     /// The composer's Add menu item that turns the message box into the poll editor.
     ///
     /// - Parameters:
@@ -26360,5 +29960,32 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pollNotStarted(resolver: L10nResolver = .main) -> String {
         resolver.render(.pollNotStarted, arguments: [])
+    }
+
+    /// Part of a poll's VoiceOver label once it has ended: its winning answer or answers.
+    ///
+    /// - Parameters:
+    ///   - answers: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollWinner(answers: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollWinner, arguments: [.user(answers)])
+    }
+
+    /// What VoiceOver says of a poll answer after its text while the poll shows results: its votes and its share.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - share: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollAnswerResult(count: Int, share: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollAnswerResult, arguments: [.integer(count), .plain(share)])
+    }
+
+    /// Tooltip and VoiceOver help of the End Poll… button in a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEndPollHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEndPollHelp, arguments: [])
     }
 }

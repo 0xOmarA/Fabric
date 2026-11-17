@@ -284,6 +284,13 @@ private struct OwnRequestOnItsWay: VerificationRoomTransport {
         .unavailable
     }
 
+    /// Queues nothing.
+    func request(_ request: InRoomVerificationRequest, to user: UserId, inChat room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    {
+        .unavailable
+    }
+
     /// A request to `user` is on its way in every room.
     func ownRequest(to user: UserId, in room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnRequestSend {
         .unrecorded

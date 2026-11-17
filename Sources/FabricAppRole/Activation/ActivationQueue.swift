@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricNotify
+internal import Foundation
 package import FabricPresentation
 internal import FabricRichText
 package import FabricRuntime
@@ -62,9 +63,12 @@ package final class ActivationQueue: ActivationHandler {
         await open(QueuedActivation.target(target))
     }
 
-    /// The URLs handed to `application(_:open:)`: `x-fabric-open:` activations, and `matrix:` URIs (spec appendices,
-    /// "Matrix URI scheme"), which open for the account the window shows with the action they ask for; other URLs are
-    /// not the queue's. A URL either codec refuses is logged and counted, never dropped silently.
+    /// The URLs handed to `application(_:open:)`, and the link texts that come in through the window (File › Open
+    /// Link…, the search field's "Go to message"): `x-fabric-open:` activations, and `matrix:` URIs (spec appendices,
+    /// "Matrix URI scheme") and matrix.to links, which open for the account the window shows with the action they ask
+    /// for; other URLs are not the queue's. A URL either codec refuses is logged and counted, never dropped silently: an `x-fabric-open:` URL
+    /// brings the window forward as it was, and a `matrix:` URI Fabric cannot read brings it forward saying so
+    /// (`DestinationNavigating.refuse(_:)`), since the person pressed it in another app and nothing else would answer.
     package func open(urls: [String]) async {
         for text in urls {
             if text.hasPrefix(ActivationURL.scheme + ":") {
@@ -75,10 +79,11 @@ package final class ActivationQueue: ActivationHandler {
                     statistics.refusedURLs += 1
                     await open(.lastState)
                 }
-            } else if text.lowercased().hasPrefix(Self.matrixScheme) {
+            } else if Self.namesMatrixLink(text) {
                 guard let link = MatrixLink.parse(text) else {
-                    Log.launch.error("a matrix: URL names nothing Fabric can open")
+                    Log.launch.error("a matrix: or matrix.to link names nothing Fabric can open")
                     statistics.refusedURLs += 1
+                    await open(QueuedActivation.refused(.unreadable))
                     continue
                 }
                 await open(QueuedActivation.link(link))
@@ -88,6 +93,14 @@ package final class ActivationQueue: ActivationHandler {
 
     /// The prefix of a `matrix:` URI.
     private static let matrixScheme = "matrix:"
+
+    /// Whether `text` is a `matrix:` URI or a matrix.to link: the forms `MatrixLink.parse` reads. Both open the same
+    /// way, whichever way they came in (another app, File › Open Link…, the search field, the Service, a drop); one of
+    /// these forms that names nothing Fabric can open is said on the window.
+    private static func namesMatrixLink(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.hasPrefix(matrixScheme) || trimmed.hasPrefix("https://matrix.to/#/") || MatrixLink.parse(text) != nil
+    }
 
     /// Opens `activation` now, or queues it until the window is ready.
     private func open(_ activation: QueuedActivation) async {
@@ -100,8 +113,8 @@ package final class ActivationQueue: ActivationHandler {
         }
     }
 
-    /// The store and window are ready (after the first frame): the newest queued destination opens, then the request
-    /// rows are read.
+    /// The store and window are ready (after the first frame): the newest queued destination opens, and a link Fabric
+    /// could not read that came after it is said on the window, then the request rows are read.
     package func windowReady(_ services: ActivationServices) async {
         guard case .waiting(let queued) = phase else {
             return
@@ -110,9 +123,13 @@ package final class ActivationQueue: ActivationHandler {
         for case .reply(let reply) in queued {
             await carryOut(reply, with: services)
         }
-        let newest = queued.last(where: \.namesDestination) ?? queued.last
-        if let newest, !newest.isReply {
-            await carryOut(newest, with: services)
+        // The newest destination opens; a link Fabric could not read that came after it is said too.
+        let newest = queued.lastIndex(where: \.namesDestination) ?? queued.indices.last
+        if let newest, !queued[newest].isReply {
+            await carryOut(queued[newest], with: services)
+        }
+        if let last = queued.indices.last, last != newest, queued[last].isRefusal {
+            await carryOut(queued[last], with: services)
         }
         await checkRequests()
     }
@@ -173,7 +190,8 @@ package final class ActivationQueue: ActivationHandler {
     }
 
     /// Opens a queued activation: a target from the store, a `matrix:` link in the account the window shows. A link
-    /// that arrives with no account shown, or names nothing the window opens, is logged and counted. The window a
+    /// that arrives with no account shown, or names nothing the window opens, is logged, counted, and said on the window,
+    /// which comes forward to say it (`DestinationNavigating.refuse(_:)`). The window a
     /// destination shows in is brought forward before the navigation (`DestinationNavigating.bringForward(toShow:)`),
     /// so whatever the navigation asks or says on it begins on a window that is on screen.
     private func carryOut(_ activation: QueuedActivation, with services: ActivationServices) async {
@@ -186,18 +204,28 @@ package final class ActivationQueue: ActivationHandler {
             guard let account = services.navigator.shownAccount else {
                 Log.launch.error("a matrix: URL arrived with no signed-in account shown")
                 statistics.refusedURLs += 1
+                refuse(.noAccount, with: services)
                 return
             }
             guard case .destination(let destination) = DestinationParser.resolve(link, in: account) else {
                 Log.launch.error("a matrix: URL names nothing Fabric can open")
                 statistics.refusedURLs += 1
+                refuse(.unreadable, with: services)
                 return
             }
             services.navigator.bringForward(toShow: destination)
             services.navigator.navigate(to: destination)
             statistics.opened += 1
             services.activator.activateForDestination()
+        case .refused(let refusal):
+            refuse(refusal, with: services)
         }
+    }
+
+    /// Says on the window why a link opened from outside Fabric opened nothing, and brings the app forward to show it.
+    private func refuse(_ refusal: LinkRefusal, with services: ActivationServices) {
+        services.navigator.refuse(refusal)
+        services.activator.activateForDestination()
     }
 
     /// Opens `reply`'s conversation with its text in the message box. A conversation the store cannot name now (the
@@ -277,6 +305,17 @@ package protocol DestinationNavigating: AnyObject {
     func keepUnsentReply(_ text: UserText, at destination: Destination)
     /// Says, with the text, that a notification's Reply was not sent and its conversation cannot be opened now.
     func sayReplyNotKept(_ text: UserText)
+    /// Brings the window forward and says why a link opened from outside Fabric opened nothing (DESIGN 3.0: no press
+    /// ends without a word).
+    func refuse(_ refusal: LinkRefusal)
+}
+
+/// Why a link opened nothing.
+nonisolated package enum LinkRefusal: Sendable, Equatable {
+    /// The link names nothing Fabric opens: a `matrix:` URI it cannot read, or a scheme it does not open.
+    case unreadable
+    /// A `matrix:` URI arrived while no signed-in account is shown, so there is no account to open it in.
+    case noAccount
 }
 
 /// Brings the app forward after a navigation (PN 1.8.7 step 4, W0-3 fallbacks).
@@ -376,12 +415,22 @@ nonisolated private enum QueuedActivation: Sendable {
     case link(MatrixLink)
     /// A notification's Reply that was not recorded.
     case reply(UnsentReply)
+    /// A `matrix:` URI opened from outside Fabric that Fabric could not read, said once the window is ready.
+    case refused(LinkRefusal)
+
+    /// Whether it is a link Fabric could not read.
+    var isRefusal: Bool {
+        if case .refused = self {
+            return true
+        }
+        return false
+    }
 
     /// Whether it names a destination, rather than only bringing the window forward as it was.
     var namesDestination: Bool {
         switch self {
         case .target(.url), .link, .reply: true
-        case .target(.lastState): false
+        case .target(.lastState), .refused: false
         }
     }
 

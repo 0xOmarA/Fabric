@@ -23,7 +23,7 @@ extension OwnershipCoordinator {
             return .unreadable(error)
         }
         guard case .found(let row) = lookup else {
-            return .notOwnable
+            return .gone
         }
         switch (row.stage, row.access) {
         case (.active, .member), (.active, .guest), (.softLoggedOut, .member), (.softLoggedOut, .guest): return .ownable(row)
@@ -36,6 +36,7 @@ extension OwnershipCoordinator {
     func stageCheck(_ account: AccountKey) async -> StageCheck {
         switch await ownableRow(account) {
         case .ownable: .pass
+        case .gone: .gone
         case .notOwnable: .stop(.until(.blocked(.stageNotOwnable)))
         case .unreadable(let failure): .stop(AttemptWait(reason: .blocked(.registryUnreadable(failure)), cause: WaitCause(registry: failure)))
         }
@@ -245,6 +246,8 @@ enum AttemptOutcome: Sendable {
     case wait(AttemptWait)
     /// A lease ran and ended.
     case ended(AccountRunEnd)
+    /// The registry holds no row for the account any more (its sign-out or removal finished): its loop ends.
+    case gone
 }
 
 /// Why an attempt stopped short of owning: the published reason and what ends the wait (CR-W13-163).
@@ -282,8 +285,11 @@ enum LeaseOutcome: Sendable {
 enum RowRead: Sendable {
     /// A row whose stage and access a process may own.
     case ownable(RegisteredAccount)
-    /// No row, or one whose stage or access rules ownership out.
+    /// A row whose stage or access rules ownership out.
     case notOwnable
+    /// The registry holds no row for the account: it was signed out or removed, and its key is never used again (each
+    /// sign-in makes a new one).
+    case gone
     /// The read failed: nothing is known about the stage.
     case unreadable(RegistryFailure)
 }
@@ -294,6 +300,8 @@ enum StageCheck: Sendable {
     case pass
     /// The attempt stops and waits so.
     case stop(AttemptWait)
+    /// The account has no registry row any more.
+    case gone
 }
 
 /// How a blocking acquisition ended.

@@ -6,7 +6,7 @@ internal import FabricNotify
 internal import FabricRichText
 internal import FabricRuntime
 internal import FabricStore
-internal import FabricStrings
+internal import FabricStringsBase
 internal import FabricSync
 internal import FabricTestDoubles
 internal import Foundation

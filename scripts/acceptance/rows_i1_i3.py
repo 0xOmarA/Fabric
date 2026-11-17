@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -276,7 +277,6 @@ class SignpostWatch(kit.LogWatch):
 
 def log_us(stamp: str) -> int:
     """Microseconds since the epoch of a `log` ndjson timestamp ("2026-11-13 10:51:13.385929-0800")."""
-    from datetime import datetime
     return int(datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S.%f%z").timestamp() * 1_000_000)
 
 
@@ -630,6 +630,13 @@ def i2(t: Row) -> None:
 
         try:
             t.wait(f"the window to page back to message {goal:05d}", paged_back, 240, interval=0.1)
+        except subprocess.TimeoutExpired:
+            # The app answered no read of its window for the driver's 60 s while it paged back (row I2, 2026-11-17):
+            # what its own frame watch saw meanwhile tells a main thread that stalled from a slow walk of a long table.
+            report_frames(t, app, paging_from)
+            raise Fail(f"the app answered no read of its window through Accessibility for 60 s while paging back "
+                       f"({progress()}; the app is {'running' if app.alive() else 'gone'}); the frame watch's longest "
+                       f"interval is in the note above: seconds there are a main thread that stalled") from None
         except Fail as failure:
             raise Fail(f"{failure}; {progress()}") from None
         t.note(f"paging: {progress()}")

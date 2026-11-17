@@ -22,6 +22,8 @@ struct KeyRequestAnswerCapabilityTests {
     /// Olm, starting at index 0; the unverified device receives no key and one `m.room_key.withheld` with
     /// `m.unauthorised` for the session; Bob's device receives neither a key nor a notice from Alice. The notices are
     /// those the requests brought: the send itself told every device it kept the key from `m.unverified`, which is true.
+    /// Verifying the device also catches it up on the session it was refused (EI 1.18): it is sent the `m.room_key`
+    /// itself from index 0, at most after an `m.no_olm` that says the key follows, whether before or after it asks.
     @Test(arguments: HomeserverKind.allCases) func onlyAVerifiedOwnDeviceIsSentTheKeyItAsksFor(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
@@ -46,7 +48,7 @@ struct KeyRequestAnswerCapabilityTests {
             let sent = try #require(try app.shownMessages().first { $0.text == "The ledger balances" }?.event)
             let session = try await KeyRequests.session(of: sent, in: room, as: alice, on: scenario.server)
             try await KeyRequests.verify(verified, by: app, of: alice, mac: mac)
-            let sharedBefore = try await KeyRequests.keys(sentTo: [verified, unverified, bob], session: session, from: alice.userID)
+            let sharedBefore = try await KeyRequests.keys(sentTo: [unverified, bob], session: session, from: alice.userID)
             let noticesBefore = [verified, unverified, bob].map { $0.withheldNotices().filter { $0.sender == alice.userID }.count }
 
             // Act
@@ -63,13 +65,13 @@ struct KeyRequestAnswerCapabilityTests {
 
             // Assert
             #expect(sharedBefore.isEmpty, "a device had the key before it asked: \(sharedBefore)")
-            #expect(toVerified.map(\.type) == ["m.forwarded_room_key"])
-            #expect(toVerified.first?.firstIndex == 0)
-            #expect(toVerified.first?.room == room.rawValue)
+            #expect(toVerified.map(\.type).sorted() == ["m.forwarded_room_key", "m.room_key"])
+            #expect(toVerified.map(\.firstIndex) == [0, 0])
+            #expect(toVerified.allSatisfy { $0.room == room.rawValue })
             #expect(toUnverified.isEmpty, "\(toUnverified)")
             #expect(noticesToUnverified.map(\.code) == ["m.unauthorised"])
             #expect(noticesToUnverified.map(\.room) == [room])
-            #expect(noticesToVerified.isEmpty)
+            #expect(noticesToVerified.allSatisfy { $0.code == "m.no_olm" }, "\(noticesToVerified)")
             #expect(toBob.isEmpty, "\(toBob)")
             #expect(noticesToBob.isEmpty, "\(noticesToBob)")
         }

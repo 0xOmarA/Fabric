@@ -36,9 +36,22 @@ package struct SearchEvictionParticipant: EvictionParticipant {
     /// The participant.
     package init() {}
 
-    /// Deletes the events' documents and pending rows and updates coverage.
+    /// Deletes the events' documents and pending rows and updates coverage; an evicted searchable event keeps its
+    /// `search_kept` row, a forgotten room's events keep none (DC 3.6 "search_kept").
     package func eventsDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try SearchEviction.eventsDeleted(deletion.events, room: deletion.room, roomNid: deletion.roomNid, in: &txn)
+        let cause: SearchDeletionCause =
+            switch deletion.cause {
+            case .eviction: .evicted
+            case .forgottenRoom: .roomForgotten
+            }
+        try SearchEviction.eventsDeleted(deletion.events, room: deletion.room, roomNid: deletion.roomNid, cause: cause, in: &txn)
+    }
+
+    /// Deletes a forgotten room's `search_kept` rows, those of messages evicted before it was forgotten, a chunk at a
+    /// time (DC 3.6 "search_kept"). Its results are hidden from the moment it is forgotten: the reader's check refuses
+    /// a forgotten conversation.
+    package func forgottenRoomRowsDeleted(_ chunk: ForgottenRoomChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
+        try SearchKeptRows.deleteRows(of: chunk.roomNid, limit: chunk.limit, in: &txn)
     }
 
     /// One FTS5 `merge` step.

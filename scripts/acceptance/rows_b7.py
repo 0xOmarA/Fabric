@@ -72,9 +72,11 @@ def permalink(room: str, event: str) -> str:
 
 
 def send_link(sender: matrix.User, room: str, href: str, words: str) -> str:
-    """Sends a message whose only link is `href`, shown as `words`."""
+    """Sends a message whose only link is `href`, its text `words` both before the link and as the link's own words.
+    Since join-link-confirms (555ac6d6f) a link to a conversation reads the name this Mac knows for it (or its bare ID),
+    never the sender's words, so the words outside the link are what the transcript shows of the sender's text."""
     content = {"msgtype": "m.text", "body": f"{words}: {href}", "format": "org.matrix.custom.html",
-               "formatted_body": f'<a href="{href}">{words}</a>'}
+               "formatted_body": f'{words}: <a href="{href}">{words}</a>'}
     return sender.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}",
                        content)["event_id"]
 
@@ -272,7 +274,8 @@ def scroll_back(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict[st
 def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict[str, str],
                    vault: Dict[str, object], links: str) -> None:
     """Presses a permalink posted in a message, to message 40 of another 300-message room the window never opened
-    (260 newer messages lie between it and what the app's first sync of that room held)."""
+    (260 newer messages lie between it and what the app's first sync of that room held). The link reads the vault
+    room's name, which this Mac knows (alice is a member), not the sender's words."""
     target = 40
     vault_body = vault["bodies"][target - 1]
     words = f"old vault message {tag}"
@@ -300,6 +303,11 @@ def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict
     except kit.Fail as failure:
         raise kit.Fail(f"{failure}: the message's row exposes no child for its link to the vault message, so the "
                        f"link cannot be pressed through Accessibility") from None
+    read = steps.plain_name(link.get("description") or link.get("title") or "")
+    t.check(read == names["vault"], f"the link in the message reads “{read}”, the name this Mac knows for the vault "
+                                    f"room (“{names['vault']}”), not the sender's words “{words}”")
+    # The transcript may lay out again between the read and the press: the link is found again for the press.
+    link = t.wait(f"the link inside the message “{words}”", link_element, 30)
     app.press(f"path={link['path']}")
     started = time.monotonic()
     prefix = f"vault {tag}"

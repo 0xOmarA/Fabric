@@ -18,6 +18,11 @@ nonisolated package enum AppCopy {
     package static let quitWithSheetTitle = "Quit Fabric?"
     /// The button of that question that quits.
     package static let quitWithSheetQuit = "Quit"
+    /// What quitting while an act the person confirmed is still being saved risks (`QuitPreparing.confirmedActsBeingSaved`).
+    package static let quitLosesConfirmedAct =
+        "Something you just confirmed is still being saved on this Mac. If you quit now, it may be lost and not sent. To keep it, cancel and quit again in a moment."
+    /// The button of that question that quits all the same.
+    package static let quitAnyway = "Quit Anyway"
 
     /// What that question says about New Room's sheet.
     package static let quitLosesNewRoom = "The room you were setting up has not been created. If you quit, it is lost."
@@ -157,6 +162,13 @@ nonisolated package enum AppCopy {
         let detail =
             reads.map { "Its address begins with \($0), which is not where it goes." } ?? "Its address is written to look like another site's."
         return Confirmation(message: "This link goes to \(real).", detail: detail, confirmTitle: "Open Link", defaultButton: .cancel)
+    }
+    /// What a pressed link that opened nothing says (DESIGN 3.0: no press ends without a word).
+    package static func linkRefused(_ refusal: LinkRefusal) -> String {
+        switch refusal {
+        case .unreadable: "Fabric can't open this link. It doesn't name a person, conversation or message that Fabric can show."
+        case .noAccount: "Sign in to Fabric to open this link."
+        }
     }
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
