@@ -68,6 +68,17 @@ package struct SearchAnalyzer: SearchAnalyzing {
         term(typed.searchCharacters, beginning: beginning)
     }
 
+    /// The UTF-16 range in `text` of each position of `document(_:)`, element i for dense position i: the word, or the
+    /// Chinese or Japanese character, the position's tokens were made from. Made in the same pass as the tokens, so the
+    /// two agree position for position (the reader marks matches with it, S17).
+    package func wordRanges(of text: UserText) -> [Range<Int>] {
+        var work = AnalysisWork()
+        var ranges: [Int32: Range<String.Index>]? = [:]
+        let characters = text.searchCharacters
+        let document = analyzed(characters, work: &work, ranges: &ranges)
+        return Self.utf16Ranges(document, ranges: ranges ?? [:], in: characters)
+    }
+
     /// The index tokens of `text`, in position order.
     func document(_ text: String) -> [IndexToken] {
         var work = AnalysisWork()
@@ -79,6 +90,13 @@ package struct SearchAnalyzer: SearchAnalyzing {
     /// than `tokenBytes` keeps its beginning; so work and memory are linear in the text's length and bounded whatever
     /// the text holds.
     func analyzed(_ whole: String, work: inout AnalysisWork) -> AnalyzedDocument {
+        var noRanges: [Int32: Range<String.Index>]?
+        return analyzed(whole, work: &work, ranges: &noRanges)
+    }
+
+    /// The one pass behind `analyzed(_:work:)` and `wordRanges(of:)`: when `ranges` is given, it ends holding the range
+    /// of `whole` each dense position was made from.
+    private func analyzed(_ whole: String, work: inout AnalysisWork, ranges: inout [Int32: Range<String.Index>]?) -> AnalyzedDocument {
         var cut: Set<DocumentCut> = []
         let text = AnalysisLimits.prefix(of: whole, utf8Bytes: AnalysisLimits.textBytes)
         if text.utf8.count < whole.utf8.count {
@@ -97,6 +115,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
                 // A compound is the phrase of its words (each a word with a part mark beside it), not a token.
                 continue
             case .word(let position, let range, let inCompound):
+                ranges?[position] = range
                 let word = text[range]
                 let folded = cache.folded(word)
                 emitter.emit(position, .word, folded)
@@ -116,10 +135,11 @@ package struct SearchAnalyzer: SearchAnalyzing {
                 for beginning in Self.hangulBeginnings(of: folded) {
                     emitter.emit(position, .part, String(beginning))
                 }
-            case .hanOrKana(let position, let characters):
+            case .hanOrKana(let position, let characters, let characterRanges):
                 for (offset, character) in characters.enumerated() {
                     let at = position.addingReportingOverflow(Int32(clamping: offset))
                     let place = at.overflow ? Int32.max : at.partialValue
+                    ranges?[place] = characterRanges[offset]
                     emitter.emit(place, .cjkCharacter, character)
                     if offset + 1 < characters.count {
                         emitter.emit(place, .cjkPair, character + characters[offset + 1])
@@ -134,7 +154,38 @@ package struct SearchAnalyzer: SearchAnalyzing {
         if emitter.shortened {
             cut.insert(.tokensShortened)
         }
+        if let original = ranges {
+            ranges = Self.densePositions(of: emitter.tokens, ranges: original)
+        }
         return AnalyzedDocument(tokens: Self.dense(emitter.tokens), cut: cut)
+    }
+
+    /// `ranges`, keyed by the positions of `tokens` before renumbering, keyed instead by the dense positions
+    /// `dense(_:)` gives them: a position that made no token is left out exactly as `dense(_:)` leaves it out.
+    private static func densePositions(of tokens: [IndexToken], ranges: [Int32: Range<String.Index>]) -> [Int32: Range<String.Index>] {
+        var byDense: [Int32: Range<String.Index>] = [:]
+        var next: Int32 = 0
+        var previous: Int32?
+        for token in tokens where token.position != previous {
+            previous = token.position
+            byDense[next] = ranges[token.position]
+            next += 1
+        }
+        return byDense
+    }
+
+    /// The UTF-16 ranges in `text` of `document`'s dense positions, from `ranges` keyed by dense position; a position
+    /// with no range (none is expected) gets an empty range at the start, so element i stays position i.
+    private static func utf16Ranges(
+        _ document: AnalyzedDocument, ranges: [Int32: Range<String.Index>], in text: String
+    ) -> [Range<Int>] {
+        let count = Int(document.tokens.last.map { $0.position + 1 } ?? 0)
+        let utf16 = text.utf16
+        return (0..<count).map { position in
+            ranges[Int32(position)].map {
+                utf16.distance(from: utf16.startIndex, to: $0.lowerBound)..<utf16.distance(from: utf16.startIndex, to: $0.upperBound)
+            } ?? 0..<0
+        }
     }
 
     /// `tokens` with their positions renumbered 0, 1, 2… in order, so a position whose word folded to nothing (a lone
@@ -168,7 +219,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
                 continue
             case .word(_, let range, _):
                 elements.append(Self.wordAlternatives(typed[range], form: formsByRange[range], beginning: beginning))
-            case .hanOrKana(_, let characters):
+            case .hanOrKana(_, let characters, _):
                 elements.append(contentsOf: Self.hanOrKanaElements(characters))
             }
         }

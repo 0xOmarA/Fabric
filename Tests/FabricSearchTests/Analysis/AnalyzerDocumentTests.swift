@@ -1,3 +1,4 @@
+import FabricCore
 import Testing
 
 @testable import FabricSearch
@@ -266,6 +267,29 @@ struct AnalyzerDocumentTests {
         #expect(wordTokens.allSatisfy { $0.mark == .word && $0.text == "word" })
         #expect(runTokens.filter { $0.mark == .cjkPair }.count == 1_499)
         #expect(runTokens.last?.position == 1_499)
+    }
+
+    /// S17, for the reader's marks: `wordRanges(of:)` gives one UTF-16 range per dense position, and the text at each
+    /// range folds to that position's word or character token, through compounds, numbers, accents, a word that folds
+    /// to nothing (a lone combining mark) and a Japanese run. Fails if a range belongs to another position, if the
+    /// positions a dropped word left are not dropped from the ranges too, or if a range is counted in other units.
+    @Test func wordRangesMatchEveryPositionsToken() {
+        // Arrange
+        let text = "Search PR-1234, 1,000 caf\u{E9} \u{301} 全文検索のテスト ok"
+        let utf16 = Array(text.utf16)
+
+        // Act
+        let tokens = analyzer.document(text)
+        let ranges = analyzer.wordRanges(of: UserText(text))
+
+        // Assert
+        let positions = Int((tokens.last?.position ?? -1) + 1)
+        let expected = (0..<positions).map { position in
+            tokens.first { $0.position == position && ($0.mark == .word || $0.mark == .cjkCharacter) }?.text ?? ""
+        }
+        let shown = ranges.map { AnalysisFolding.folded(String(decoding: utf16[$0], as: UTF16.self)[...]) }
+        #expect(ranges.count == positions)
+        #expect(shown == expected)
     }
 
     /// The revision carries Fabric's rules and the forms' system build, so stored tokens can be recomputed after a

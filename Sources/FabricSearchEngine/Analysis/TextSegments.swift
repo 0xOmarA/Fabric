@@ -17,9 +17,10 @@ struct TextSegments {
         case compound(position: Int32, range: Range<String.Index>)
         /// A word of the system's word splitter.
         case word(position: Int32, range: Range<String.Index>, inCompound: Bool)
-        /// A run of Chinese or Japanese characters, folded, the first at `position` and each next one position later;
-        /// a run continues across the system's word cuts, since these scripts have no word boundaries to respect (M20).
-        case hanOrKana(position: Int32, characters: [String])
+        /// A run of Chinese or Japanese characters, folded, the first at `position` and each next one position later,
+        /// each with the range of the character it was folded from; a run continues across the system's word cuts,
+        /// since these scripts have no word boundaries to respect (M20).
+        case hanOrKana(position: Int32, characters: [String], ranges: [Range<String.Index>])
     }
 
     /// The characters that join words into a compound (M2).
@@ -57,12 +58,12 @@ struct TextSegments {
             }
             switch pieces[index] {
             case .hanOrKana(let run):
-                let all = AnalysisFolding.folded(text[run]).map(String.init)
+                let all = Self.foldedCharacters(of: run, in: text)
                 let characters = Array(all.prefix(Int(limit - position)))
                 stopped = stopped || characters.count < all.count
                 work.count(characters.count)
                 if !characters.isEmpty {
-                    units.append(.hanOrKana(position: position, characters: characters))
+                    units.append(.hanOrKana(position: position, characters: characters.map(\.text), ranges: characters.map(\.range)))
                     position = Self.advance(position, by: characters.count)
                 }
                 index += 1
@@ -216,6 +217,21 @@ struct TextSegments {
             return nil
         }
         return lower..<upper
+    }
+
+    /// The folded characters of a Chinese or Japanese run, each with the range of the character it comes from: the run
+    /// folded at once when that keeps one folded character per character, otherwise each character folded alone (a
+    /// half-width kana and its voiced mark fold into one character together).
+    private static func foldedCharacters(of run: Range<String.Index>, in text: String) -> [(text: String, range: Range<String.Index>)] {
+        let slice = text[run]
+        let originals = slice.indices.map { $0..<slice.index(after: $0) }
+        let folded = AnalysisFolding.folded(slice)
+        if folded.count == originals.count {
+            return zip(folded, originals).map { (String($0), $1) }
+        }
+        return originals.flatMap { range in
+            AnalysisFolding.folded(text[range]).map { (String($0), range) }
+        }
     }
 
     /// Adds a run, joining a Chinese or Japanese run to the one just before it when nothing lies between them.
