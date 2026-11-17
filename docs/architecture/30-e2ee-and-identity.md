@@ -717,7 +717,9 @@ CREATE TABLE key_request (               -- outgoing m.room_key_request
   request_id     TEXT    NOT NULL UNIQUE,
   room_nid       INTEGER NOT NULL,
   state          INTEGER NOT NULL,       -- RequestState: 1 pending, 2 sent, 3 fulfilled, 4 cancelled
-  intent_id      BLOB
+  intent_id      BLOB,
+  asks           INTEGER NOT NULL DEFAULT 0, -- times the ask-again timer asked again (1.22), at most 3; version 13
+  asked_at       INTEGER                 -- homeserver ms: first seen settled or last asked again; NULL until the timer saw it
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE incoming_request (          -- m.room_key_request and m.secret.request from own devices
@@ -2819,6 +2821,22 @@ Merge rules, applied by the single upsert used by every path:
   (`OwnTrustedDevices`, 1.23; spec note, lines 1345 to 1350). The arrival
   of the key from any source cancels with `request_cancellation`. Requests
   are never sent to other users (matrix-js-sdk#2982).
+- Asking again (`KeyRequestRetries`, the owner's timer of every member account,
+  pace `KeyRequestPace`): a request that went unanswered (`sent`), could not be
+  sent (`cancelled`), or whose intent ended before it went out (`pending` with no
+  live intent), for a session still unreadable as `keyNotYetReceived` or
+  `ratchetedPastIndex`, is opened again with a new request ID 1 hour after the
+  timer first saw it settled, then 6 and 24 hours after each ask, and never again
+  by the timer: another own device may get the key later from its own restore or
+  a forward. `asks` and `asked_at` (homeserver time) are stored, so a relaunch
+  neither repeats an ask nor restarts the steps; rows of an upgraded store are
+  stamped at the first pass and count as asked then. At most 20 sessions are
+  asked in one tick, ticks at least a minute apart, most urgent message first; a
+  request asked again keeps a wake at its next step even before it settles. While
+  nothing is due, after the last step, and while this Mac cannot ask (unverified,
+  or no other trusted own device), no timer exists. `sentBeforeThisDevice` is not
+  on this pace: it is asked when first seen and again when this Mac or another own
+  device becomes verified (`KeyReRequests`).
 - Incoming: answered by the coalescing job `e2ee.answerRequests` from open
   `incoming_request` rows: a requester device of our own user that this Mac
   trusts (`OwnTrustedDevices`, 1.23) gets `m.forwarded_room_key` exported at our

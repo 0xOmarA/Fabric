@@ -1598,7 +1598,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `tabDot` | 6 | the Threads tab's unread dot; the replies bar's unread dot | [C29], [C53] |
 | `messageAvatar` | 36 | the avatar column of every message row at every text size | [C40]; [SM26] |
 | `readableMeasure` | 820 | the text column ends at the smaller of this limit and 20 before the card's trailing edge (C40) | [C40]; [Dir 8] |
-| `mediaBox` | 360 × 360; at least 60 on the short side | media fit inside at the aspect the event reserves (ES 1.5.5), never upscaled | [C42] |
+| `mediaBox` | 360 × 360; the box at least 48 × 48, the picture at its own size inside it, never enlarged | media fit inside at the aspect the event reserves (ES 1.5.5), never upscaled | [C42] |
 | `fileCard` | at most 360 wide, 60 tall; thumbnail 40 | | [C42] |
 | `linkPreview` | at most 420 wide; a large image at most 220 tall, or an 80 pt thumbnail | unencrypted rooms only (1.3) | [C42] |
 | `pollCard` | at most 420 wide; options 32, 4 apart | | [C44] |
@@ -4641,7 +4641,15 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   video) or Open in Quick Look (files), Save…, Copy and Share, each as [S26]
   offers it.
 - Images and video: fitted inside a 360 x 360 pt box (never wider than the
-  text column), at least 60 pt on the short side, radius 8, a 1 pt
+  text column). A picture is drawn at its own size, never enlarged or
+  stretched, at the leading top of its box, as Slack draws a small picture
+  (`docs/research/slack-images.md` §1). The box is at least 48 × 48 pt in
+  every state (`MediaReservation.smallestSide`), so a row keeps its height
+  when its tile goes from Load or Try Again to the picture, and a 22 pt
+  control or the 24 pt play circle always fits, the control centred in the
+  box; around a smaller picture the box is clear (revised 2026-11-17, was:
+  at least 60 pt on the short side). Radius 8 (at most half the picture's
+  shorter side), a 1 pt
   `hairline` edge, aspect kept. The size is reserved from `info.w` and
   `info.h` before the image arrives (ES-B8); without them, the 320 x 240 pt
   box of `MediaReservation`, the picture fitted inside it when it arrives, so
@@ -4953,9 +4961,31 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   leaves the editor as written and says so. While it is sent the row's echo
   shows the start's text fallback (the question and the numbered answers).
   Escape cancels like the `xmark`.
-- VoiceOver: one element for the poll ("Poll, Which day works for the
-  crit?, 3 options, you voted Wednesday") with a vote action per option
-  while voting is offered, and none otherwise.
+- Controls inside the message (the lead's decision of 2026-11-16, after
+  Slack's message buttons): each answer, then End Poll… at the footer's
+  trailing end in the link colour where the message menu offers it (the
+  poll's sender, or a member who may remove other people's messages, in a
+  room that takes the end; never otherwise). End Poll… asks "End this
+  poll?" as the menu item does.
+- Keyboard: with the message chosen by the arrow keys, Tab enters its
+  controls in reading order (each answer, then End Poll…) and Shift-Tab
+  enters at the last; Tab and Shift-Tab move among them and past either end
+  back to the message, and Escape returns to the message, which stays
+  chosen. Space or Return on an answer votes for it, and on the person's own
+  choice takes the vote back; on End Poll… it asks. Moving the focus onto an
+  answer never votes. The controls take the focus only from the keyboard: a
+  click presses one and leaves the focus where it was. The focus ring is the
+  system's, drawn round the answer's 32 pt row (radius 6) or End Poll…'s
+  words. They are never stops of the window's key-view loop.
+- VoiceOver: the message's element reads "Poll, Which day works for the
+  crit?, 3 options", each answer with its count when results show, "you
+  voted Wednesday", the footer, and for an ended poll "ended, winner
+  Wednesday"; it keeps a vote action per answer while voting is offered.
+  The answers are its children: radio buttons for a one-choice poll and
+  checkboxes for a several-choice poll, each named by its text, its value
+  whether it is the person's choice, and its votes and share ("2 votes,
+  67%") said only while the card shows results. An ended poll's answers,
+  and answers where voting is denied, are not controls.
 - Checks: render of open, voted, ended and undisclosed polls, and of an open
   poll where voting is denied; `pollHasNoAddChoice`; editor states;
   `pollDetailsListsVotersAndNoVotes`;
@@ -10481,8 +10511,10 @@ This is the window's summary of the spec; the statements are the requirement.
   a part, another form, a beginning, a corrected word), then words close together and in order (R5), then newer (R6),
   then conversations this person uses (R7) and people they talk to (R8); R10's weights and worked pairs are the
   starting point the yardstick tunes. The target is to rank every match (O9).
-- **Typing mistakes (T1 to T7):** nothing found as typed and a correction finds something: the correction's results
+- **Typing mistakes (T1 to T9):** nothing found as typed and a correction finds something: the correction's results
   under "Showing results for …"; fewer than three found and a correction finds three times as many: "Did you mean …?".
+  Never for a query with a quoted phrase or a filter (T8). The link "Search for “…” instead" runs the query as typed,
+  and that search is not corrected again (T9).
 - **Freshness (P5):** a message is findable when it is shown, an edit by its new text when it is shown, and a deleted
   message is gone when it is deleted.
 
@@ -17274,7 +17306,10 @@ Guests (`guest_access.md`, owner decision 13, ES 1.4.7).
   Slack's red Remove, which Return never presses. For a guest whose upgrade is unresolved (interrupted, or ended with its result unknown) the
   sentence is "If example.org already created your account, you can still sign in as @p77w6be7nt:example.org with the
   password you chose. Otherwise this guest account can't be signed into again." and there is no checkbox. While Create
-  an Account is still working, Remove Guest Account… is disabled with the help text "Creating your account…".
+  an Account is still working, Remove Guest Account… is disabled with the help text "Creating your account…". With
+  "Leave conversations" ticked, the guest's rooms are read first; when they cannot be read at that moment nothing is
+  removed or left (a guest removed without leaving would stay a member of every room, and nothing can sign it in again),
+  and the alert "Fabric couldn't remove this guest account. Try again." says so.
 - Old guest session (a guest a full account on this Mac replaced, ES 1.4.7): listed under that account's "Old session
   data" in Settings > Accounts as "Old guest session", with Remove… only; its alert reads "This removes the old guest
   session's data from this Mac. Your account @p77w6be7nt:example.org is not affected.", lists the keys at risk like

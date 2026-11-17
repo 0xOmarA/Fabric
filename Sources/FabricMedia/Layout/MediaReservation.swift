@@ -5,7 +5,9 @@ package import FabricProtocol
 /// C93), and the one correction a decode may cause.
 ///
 /// The declared size is fitted into 400 × 320 pt without enlarging, with its aspect ratio clamped to
-/// 1:4 ... 4:1 (extreme panoramas letterbox) and each side at least 48 pt; an `invalid` or `absent`
+/// 1:4 ... 4:1 (extreme panoramas letterbox), and the box is at least 48 pt on each side while the picture keeps its own
+/// size inside it (`DisplayBox.pictureWidth` and `pictureHeight`: a 20 × 16 picture is drawn at 20 × 16 in a 48 × 48
+/// box, never enlarged, DESIGN C42); an `invalid` or `absent`
 /// declaration reserves 320 × 240 pt. When the decoded image's box differs in aspect from the reservation by
 /// more than 2%, the item resizes once to the decoded box through the timeline's anchored update; resizing to
 /// that box never asks for another correction, so loading images cannot loop. FabricPresentation's item
@@ -42,9 +44,11 @@ package enum MediaReservation {
         let clampedWidth = max(width, height / extremeAspect)
         let clampedHeight = max(height, width / extremeAspect)
         let scale = min(Double(largest.width) / clampedWidth, Double(largest.height) / clampedHeight, 1)
+        let pictureWidth = max(Int((clampedWidth * scale).rounded()), 1)
+        let pictureHeight = max(Int((clampedHeight * scale).rounded()), 1)
         return DisplayBox(
-            width: max(Int((clampedWidth * scale).rounded()), smallestSide),
-            height: max(Int((clampedHeight * scale).rounded()), smallestSide))
+            width: max(pictureWidth, smallestSide), height: max(pictureHeight, smallestSide), pictureWidth: pictureWidth,
+            pictureHeight: pictureHeight)
     }
 
     /// Whether a decode of `decoded` pixels changes the reservation `box`: only when its own box differs in
@@ -56,12 +60,29 @@ package enum MediaReservation {
     }
 }
 
-/// A reserved size in points.
+/// A reserved size in points, and the size of the picture inside it.
 package struct DisplayBox: Sendable, Hashable {
     /// The width in points.
     package let width: Int
     /// The height in points.
     package let height: Int
+    /// The picture's own width in points: the box's, or less where the box holds a small picture at its smallest side.
+    package let pictureWidth: Int
+    /// The picture's own height in points.
+    package let pictureHeight: Int
+
+    /// A box of `width` × `height` whose picture fills it.
+    package init(width: Int, height: Int) {
+        self.init(width: width, height: height, pictureWidth: width, pictureHeight: height)
+    }
+
+    /// A box of `width` × `height` holding a picture of `pictureWidth` × `pictureHeight`.
+    package init(width: Int, height: Int, pictureWidth: Int, pictureHeight: Int) {
+        self.width = width
+        self.height = height
+        self.pictureWidth = pictureWidth
+        self.pictureHeight = pictureHeight
+    }
 
     /// Width over height.
     var aspect: Double {

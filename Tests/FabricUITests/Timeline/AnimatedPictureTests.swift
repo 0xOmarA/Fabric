@@ -199,7 +199,7 @@ struct AnimatedPictureTests {
         #expect(playing == 2)
         #expect(stage.frame == 0)
         #expect(stage.box.offersPlay)
-        #expect(stage.box.layer?.contents.map { $0 as AnyObject } === animation.first.image as AnyObject)
+        #expect(stage.box.drawnImage === animation.first.image)
         stage.end()
     }
 
