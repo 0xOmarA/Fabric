@@ -227,8 +227,9 @@ package final class AccountSession {
             scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
-        avatars = RepositoryRoomAvatars(repository: surface.media.repository)
-        profilePhotos = ProfilePhotoImages(repository: surface.media.repository)
+        let kept = KeptPictures()
+        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept)
+        profilePhotos = ProfilePhotoImages(repository: surface.media.repository, kept: kept)
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,

@@ -22,6 +22,8 @@ internal import FabricPresentation
 package final class ProfilePhotoImages: RoomAvatarImages {
     /// The repository.
     private let repository: MediaRepository
+    /// The pictures the account's window has shown, drawn at once and kept again when this source decodes one.
+    private let kept: KeptPictures
     /// The consumer subscriptions are counted for.
     private let consumer = MediaConsumer()
     /// The reading tasks.
@@ -31,9 +33,10 @@ package final class ProfilePhotoImages: RoomAvatarImages {
     /// The number of the last token.
     private var lastToken: UInt64 = 0
 
-    /// A source over `repository`.
-    package init(repository: MediaRepository) {
+    /// A source over `repository`, drawing first what `kept` holds.
+    package init(repository: MediaRepository, kept: KeptPictures = KeptPictures()) {
         self.repository = repository
+        self.kept = kept
     }
 
     /// The subscriptions held and not released (tests and diagnostics).
@@ -41,10 +44,14 @@ package final class ProfilePhotoImages: RoomAvatarImages {
         subscriptions.count
     }
 
-    /// Subscribes to the original image of `uri`, decoded for `pixels` pixels.
+    /// Subscribes to the original image of `uri`, decoded for `pixels` pixels. A picture of `uri` the window has shown at
+    /// any size is handed to `deliver` before this returns, so the view's first frame holds it; the original follows.
     package func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
+        if let shown = kept.picture(of: uri) {
+            deliver(shown)
+        }
         guard let target = try? TargetPixels(max(pixels, 1)), let key = try? MediaResourceKey(source: .plain(uri), variant: .original) else {
             return token
         }
@@ -57,6 +64,7 @@ package final class ProfilePhotoImages: RoomAvatarImages {
             if self?.activate(subscription, for: token) == true {
                 for await state in subscription.states {
                     if case .ready(.still(let decoded)) = state {
+                        self?.kept.keep(decoded.image, for: uri)
                         deliver(decoded.image)
                     }
                 }
