@@ -189,7 +189,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
             throw SearchReaderFailure(error)
         }
         var counts: [SearchFacet: Int] = [:]
-        for row in rows {
+        for row in rows where query.visible?.contains(row.room) != false {
             counts[.conversation(row.room), default: 0] += row.count
             counts[.sender(row.sender), default: 0] += row.count
         }
@@ -212,7 +212,13 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         }
         let counted: Int
         do {
-            counted = try store.count(KeySpan(lowest: lowest, highest: highest).probe(plan, newestFirst: true, limit: cap + 1))
+            let span = KeySpan(lowest: lowest, highest: highest)
+            if let visible = query.visible {
+                // A grant too large for the index query: count the visible conversations' matches from the facets.
+                counted = try store.facets(span.probe(plan, newestFirst: true, limit: .max)).filter { visible.contains($0.room) }.reduce(0) { $0 + $1.count }
+            } else {
+                counted = try store.count(span.probe(plan, newestFirst: true, limit: cap + 1))
+            }
         } catch {
             throw SearchReaderFailure(error)
         }
@@ -283,7 +289,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
                 listed += Self.tieOrdered(rows)
             }
         }
-        let kept = listed.filter { !refused.contains($0.key) }
+        let kept = listed.filter { !refused.contains($0.key) && request.query.visible?.contains($0.room) != false }
         let page = kept.prefix(request.pageSize).map { TopRanked.Entry(score: 0, row: $0) }
         let more = kept.count > request.pageSize || !exhausted
         let last = kept.count > request.pageSize ? page.last?.row.key : listed.last?.key
@@ -346,7 +352,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
                     break walk
                 }
                 rowsRead += 1
-                if !shown.contains(row.key) && !refused.contains(row.key) {
+                if !shown.contains(row.key) && !refused.contains(row.key) && request.query.visible?.contains(row.room) != false {
                     top.offer(row, score: ranking.score(row))
                 }
             }

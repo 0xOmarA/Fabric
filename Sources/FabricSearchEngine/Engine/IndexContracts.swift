@@ -108,12 +108,16 @@ package struct EngineQuery: Sendable, Hashable {
     package let keys: SearchKeyRange?
     /// The page order.
     package let order: RankOrder
+    /// The only conversations a hit, a count or a total may come from (a program's grant), when the grant is too large
+    /// to write into the index query; nil when every conversation may (a small grant is a requirement instead).
+    package let visible: Set<RoomId>?
 
     /// A query from its parts.
-    package init(requirements: [EngineRequirement], keys: SearchKeyRange?, order: RankOrder) {
+    package init(requirements: [EngineRequirement], keys: SearchKeyRange?, order: RankOrder, visible: Set<RoomId>? = nil) {
         self.requirements = requirements
         self.keys = keys
         self.order = order
+        self.visible = visible
     }
 }
 
