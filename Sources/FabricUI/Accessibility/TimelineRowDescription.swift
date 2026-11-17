@@ -10,12 +10,14 @@ package import Foundation
 
 /// What VoiceOver reads for one timeline row and which actions it offers (ES 1.8.9, C102).
 ///
-/// One element per row: the label is "sender, time, reply context, text, edited, reactions, thread", where a rich reply's
+/// One element per row: the label is "sender, time, reply context, text, shield, edited, reactions, thread", where a rich reply's
 /// context is the words its row shows ("replied to Ava Chen" and the quote's line, DESIGN.md C52), and the text is the
 /// accessibility projection of the message (structure words, spoilers announced as hidden) or the row's one-line
 /// summary; the actions are the ones the context menu and the hover bar offer for the same row, so no action is
-/// hover-only. Labels are built only when an assistive application asks, so a timeline nobody listens to never
-/// projects text.
+/// hover-only. The shield is one short word or phrase in the label ("unverified device"), so a run of messages from one
+/// sender does not repeat a sentence on every row; its full sentence is the row's help, which VoiceOver reads after a
+/// pause or on request (DESIGN 3.8.3). Labels are built only when an assistive application asks, so a timeline nobody
+/// listens to never projects text.
 ///
 /// ```swift
 /// let description = TimelineRowDescription(item: item, context: context)
@@ -26,12 +28,23 @@ package struct TimelineRowDescription {
     package let label: String
     /// The actions, in menu order.
     package let actions: [TimelineRowAction]
+    /// The shield's full sentence (DESIGN 3.8.3's table), or nil for a row without a shield.
+    package let help: String?
 
     /// The description of `item` in `context`, its spoilers read as `spoilers` says (revealed only once the person
     /// revealed every spoiler of the message).
     package init(item: TimelineItem, context: TimelineRowContext, spoilers: SpoilerSpeech = .hidden) {
         label = Self.label(of: item, context: context, spoilers: spoilers)
         actions = TimelineRowAction.available(for: item, in: context)
+        help = Self.help(of: item)
+    }
+
+    /// The help of `item`'s row: its shield's full sentence, nil for a row without a shield.
+    package static func help(of item: TimelineItem) -> String? {
+        if case .outgoing = item.content {
+            return nil
+        }
+        return TimelineRowHeader.header(of: item.content).flatMap(shieldSentence(of:))
     }
 
     /// The failure line of an unsent message as VoiceOver hears it, one element (DESIGN 3.12.5): "Not delivered" or "Not
@@ -98,12 +111,15 @@ package struct TimelineRowDescription {
             parts.append(words.context)
             parts.append(words.line)
         }
-        parts.append(text(of: item.content, context: context, spoilers: spoilers))
-        // The name row's shield in words: VoiceOver hears the warning a sighted user sees (DESIGN 3.8.3). A collapsed
-        // row's own text already says it.
+        // The name row's shield in a word or two, where the row's text would be for a collapsed row: VoiceOver hears the
+        // warning a sighted user sees (DESIGN 3.8.3) without its sentence on every row; the sentence is the row's help.
         if case .fromUnverifiedDevice = item.content {
-        } else if let warning = authenticityWarning(of: header) {
-            parts.append(warning)
+            parts.append(L10n.a11yShieldHiddenUnverifiedDevice())
+        } else {
+            parts.append(text(of: item.content, context: context, spoilers: spoilers))
+            if let word = shieldWord(of: header) {
+                parts.append(word)
+            }
         }
         switch header.edit {
         case .edited, .editNotDecrypted: parts.append(L10n.a11yEdited())
@@ -175,9 +191,25 @@ package struct TimelineRowDescription {
         }
     }
 
-    /// The words of the shield the name row draws for `header`'s authenticity (`TimelineRowLines.shield`), or nil where
-    /// it draws none.
-    package static func authenticityWarning(of header: EventHeader) -> String? {
+    /// The short word or phrase of the shield the name row draws for `header`'s authenticity (`TimelineRowLines.shield`),
+    /// which tells the cases apart by ear, or nil where it draws none (DESIGN 3.8.3's table, its "Label" column).
+    package static func shieldWord(of header: EventHeader) -> String? {
+        switch header.authenticity {
+        case .sentInClear(.message): return L10n.a11yShieldNotEncrypted()
+        case .sentInClear(.ignoredEdit): return L10n.a11yShieldEditNotEncrypted()
+        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
+        case .decrypted(.identitylessDevice): return L10n.a11yShieldNoVerification()
+        case .decrypted(.notCrossSigned): return L10n.a11yShieldUnverifiedDevice()
+        case .decrypted(.unauthenticatedSource): return L10n.a11yShieldUnconfirmedKey()
+        case .decrypted(.deletedDevice): return L10n.a11yShieldSignedOutDevice()
+        case .decrypted(.otherUsersDevice): return L10n.a11yShieldOtherPersonsDevice()
+        case .decrypted(.senderIdentityChanged): return L10n.a11yShieldIdentityChanged()
+        }
+    }
+
+    /// The full sentence of the shield the name row draws for `header`'s authenticity, the row's help, or nil where it
+    /// draws none (DESIGN 3.8.3's table, its "Sentence" column).
+    package static func shieldSentence(of header: EventHeader) -> String? {
         let name = SenderText.text(of: header.senderLabel)
         switch header.authenticity {
         case .sentInClear(.message): return L10n.timelineNotEncryptedMessage()
@@ -187,7 +219,8 @@ package struct TimelineRowDescription {
         case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
         case .decrypted(.unauthenticatedSource): return L10n.a11yAuthenticityUnconfirmedKey()
         case .decrypted(.deletedDevice): return L10n.a11yAuthenticityDeletedDevice()
-        case .decrypted(.otherUsersDevice(let owner)): return L10n.a11yAuthenticityOtherUsersDevice(owner: UserText(owner.rawValue))
+        case .decrypted(.otherUsersDevice(let owner)):
+            return L10n.a11yAuthenticityOtherUsersDevice(owner: UserText(owner.rawValue), name: name)
         case .decrypted(.senderIdentityChanged): return L10n.a11yAuthenticityIdentityChanged(name: name)
         }
     }

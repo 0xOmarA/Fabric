@@ -144,7 +144,7 @@ def message_rows(app: kit.App, text: str) -> List[str]:
 def warned_cells(app: kit.App) -> List[str]:
     """The transcript's message elements whose label carries a warning, as "role: label". A message is an AXCell inside
     AppKit's empty AXRow (TimelineRowCell), so both roles are read; a collapsed message from an unverified device reads
-    "Hidden: sent from a device bob hasn't verified." and never its text."""
+    "hidden, unverified device" in its label (DESIGN 3.8.3) and never its text."""
     return [f"{n['role']}: {label(n).strip()}" for n in transcript_nodes(app)
             if n["role"] in ("AXRow", "AXCell") and WARNING.search(label(n))]
 

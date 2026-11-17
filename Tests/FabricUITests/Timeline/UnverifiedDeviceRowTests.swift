@@ -61,7 +61,8 @@ struct UnverifiedDeviceRowTests {
     }
 
     /// The collapsed row draws the sentence naming Alice and Show Message after it, never the message's words; VoiceOver
-    /// hears the sentence and is offered Show Message first, and nothing that reads, answers or copies the message.
+    /// hears its short words in the label and the sentence as the help, and is offered Show Message first, and nothing
+    /// that reads, answers or copies the message.
     @Test func theCollapsedRowSaysWhyAndOffersShowMessageAlone() throws {
         // Arrange
         let item = try #require(UnverifiedDeviceHold.collapsed([try Self.row(Self.held, .notCrossSigned)], shown: []).first)
@@ -80,7 +81,8 @@ struct UnverifiedDeviceRowTests {
         let sentence = try #require(drawing.lines.first { $0.text.contains("Hidden") })
         #expect(control.frame.minX > sentence.frame.maxX)
         #expect(!description.label.contains("secret plan"))
-        #expect(description.label.contains("sent from a device"))
+        #expect(description.label.hasSuffix("hidden, unverified device"))
+        #expect(description.help?.contains("hasn't verified the device that sent this message") == true)
         #expect(description.actions == [.showMessage, .copyLink])
     }
 
@@ -102,14 +104,14 @@ struct UnverifiedDeviceRowTests {
         }
     }
 
-    /// VoiceOver hears the name row's shield as words after the message: every warning authenticity has its sentence,
+    /// VoiceOver hears the name row's shield as a word after the message: every warning authenticity has its word,
     /// trusted ones add nothing.
     @Test func voiceOverSaysTheShieldsWarning() throws {
         // Arrange
         let cases: [(MessageAuthenticity, String?)] = [
             (.verified, nil), (.crossSignedUnverifiedUser, nil),
-            (.senderIdentityChanged, "Alice's identity has changed since this message was sent."),
-            (.identitylessDevice, "Alice doesn't use verification, so Fabric can't confirm this message came from them."),
+            (.senderIdentityChanged, "identity changed"),
+            (.identitylessDevice, "no verification"),
         ]
 
         for (authenticity, warning) in cases {

@@ -11154,19 +11154,26 @@ edit history; [C46] draws the removal row.
 
 Sentences, one per case that draws a mark in the name row's badge slot: the popover's for each `MessageAuthenticity`
 case that draws the shield (`verified` and `crossSignedUnverifiedUser` draw nothing; `sharedByInviter` is [C46]'s
-shared-history row), and the tooltip's and VoiceOver's for each case of the "Not encrypted" mark, which opens no
-popover:
+shared-history row), and the tooltip's for each case of the "Not encrypted" mark, which opens no popover. VoiceOver
+hears the case's label word in the row's label, after its text ("bob, 7:23 AM, Photo, no verification"), and the
+sentence as the row's help, after a pause or on request (the lead's decision of 2026-11-17): a status belongs to each
+message, so every row says it, but only in a word, never the sentence fifty times over a run from one sender. The
+words tell the cases apart by ear; a collapsed row says its word where its text would be.
 
-| Case | Sentence | Fix |
-|------|----------|-----|
-| `notCrossSigned` | "Alice hasn't verified the device that sent this message, so Fabric can't be sure Alice sent it." | none; Show message |
-| `identitylessDevice` | "This message came from an app that doesn't support verification, so Fabric can't confirm who sent it." | none |
-| `unauthenticatedSource` | "The key to this message came from a backup or another device, so Fabric can't confirm who sent it." | none |
-| `deletedDevice` | "The device that sent this message has been signed out, so Fabric can't check it anymore." | none |
-| `otherUsersDevice(U)` | "This message was encrypted by U's device, not Alice's. A bridge may have sent it." | none |
-| `senderIdentityChanged` | "Alice's identity changed after this message arrived." | Verify Alice… |
-| `sentInClear(.message)` | "This message was sent without encryption." | none |
-| `sentInClear(.ignoredEdit)` | "This edit was sent without encryption and was ignored." | none |
+| Case | Label | Sentence | Fix |
+|------|-------|----------|-----|
+| `notCrossSigned` | "unverified device" | "Alice hasn't verified the device that sent this message, so Fabric can't be sure Alice sent it." | none; Show message |
+| `notCrossSigned`, collapsed | "hidden, unverified device" (in place of the text) | as above | Show message |
+| `identitylessDevice` | "no verification" | "Alice doesn't use verification, so Fabric can't confirm this message came from them." | none |
+| `unauthenticatedSource` | "unconfirmed key" | "The key to this message came from a backup or another device, so Fabric can't confirm who sent it." | none |
+| `deletedDevice` | "signed-out device" | "The device that sent this message has been signed out, so Fabric can't check it anymore." | none |
+| `otherUsersDevice(U)` | "another person's device" | "This message was encrypted by U's device, not Alice's. A bridge may have sent it." | none |
+| `senderIdentityChanged` | "identity changed" | "Alice's identity changed after this message arrived." | Verify Alice… |
+| `sentInClear(.message)` | "not encrypted" | "This message was sent without encryption." | none |
+| `sentInClear(.ignoredEdit)` | "unencrypted edit ignored" | "This edit was sent without encryption and was ignored." | none |
+
+`identitylessDevice` names the person: the case is that the sender's account publishes no cross-signing identity at
+all (EI 1.23), which is true of the person whatever app they use, not of one app that lacks verification.
 
 The row redraws when trust changes (a verification, an identity change, a better copy of the key), so a shield appears
 or goes without reopening the conversation. Received messages always show; only the shield and the collapse depend on
