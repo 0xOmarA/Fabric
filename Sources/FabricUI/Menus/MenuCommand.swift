@@ -15,6 +15,9 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case createSpace
     /// File › Browse Public Rooms….
     case joinRoom
+    /// File › Open Link…: a sheet takes a pasted link to a message, a conversation or a person and opens it as a
+    /// `matrix:` URI opened from another app opens.
+    case openLink
     /// Edit › Find › Search: the toolbar's search field takes focus, searching the account.
     case search
     /// Edit › Find › Find in Conversation, and the header's Find: the toolbar's search field takes focus, scoped to the

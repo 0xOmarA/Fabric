@@ -302,14 +302,10 @@ package final class ProfileBodyView: NSView {
 
     /// The photo at `side`: the person's picture, or Slack's default avatar at that size (C28).
     private static func photoImage(of content: AvatarContent, side: CGFloat) -> Any? {
-        switch content {
-        case .photo(let image):
+        if case .photo(let image) = content {
             return image
-        case .defaultAvatar(let userID):
-            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: userID), side: side)
-        case .roomMonogram(let roomID, let name):
-            return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: roomID, locale: .current), hue: MonogramPalette.hue(for: roomID), side: side)
         }
+        return content.image(side: side)
     }
 
     /// Colours follow the appearance.
