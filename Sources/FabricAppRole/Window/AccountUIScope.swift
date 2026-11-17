@@ -81,6 +81,12 @@ package final class AccountUIScope {
         entries.sorted { $0.key < $1.key }.map(\.value.kind)
     }
 
+    /// The windows the account's sheets that show now were attached to (`attach`), oldest first (tests and diagnostics):
+    /// where a sheet goes even where none is put on screen.
+    package var sheetParents: [NSWindow] {
+        entries.sorted { $0.key < $1.key }.compactMap(\.value.parent)
+    }
+
     /// The work in flight (tests and diagnostics).
     package var inFlight: Int {
         flights.count
@@ -257,6 +263,7 @@ package final class AccountUIScope {
             }
             ended()
         }
+        entry.parent = parent
         guard case .onScreen = presentation, let parent else {
             sheet.layoutIfNeeded()
             return entry
@@ -589,6 +596,8 @@ package final class AccountPresentation {
     private weak var scope: AccountUIScope?
     /// Takes it down at the departure, while it is registered.
     private var down: (@MainActor () -> Void)?
+    /// The window a sheet was attached to (`AccountUIScope.attach`); nil for anything else.
+    fileprivate(set) weak var parent: NSWindow?
 
     /// An entry of `scope` of `kind`, which `takeDown` takes down.
     fileprivate init(kind: AccountPresentationKind, number: UInt64, scope: AccountUIScope, takeDown: @escaping @MainActor () -> Void) {
