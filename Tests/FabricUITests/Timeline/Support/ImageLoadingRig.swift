@@ -371,6 +371,18 @@ final class GatedMediaFiles: FabricUI.MediaFiles, Sendable {
         return await repository.subscribe(request, for: consumer)
     }
 
+    /// Holds the subscription until the test lets it through, then subscribes with the repository under `standing`.
+    func subscribe(_ request: MediaRequest, for consumer: MediaConsumer, while standing: SubscriptionStanding) async -> MediaSubscription {
+        let number = state.withLock { calls -> Int in
+            calls.count += 1
+            return calls.count
+        }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            state.withLock { $0.held[number] = resumer }
+        }
+        return await repository.subscribe(request, for: consumer, while: standing)
+    }
+
     /// Releases with the repository, once let go when releases are held.
     func release(_ subscription: MediaSubscription) async {
         if holdsReleases {
