@@ -88,7 +88,9 @@ extension MainWindowController {
             return
         }
         let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
-        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] root in
+        let services = ThreadsTabRowServices(
+            account: session.surface.key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos), room: { _ in room })
+        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale, rows: services) { [weak self] root in
             self?.openThread(root, in: conversation)
         }
         threads.show(
@@ -97,7 +99,7 @@ extension MainWindowController {
                 own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.key),
                 reader: session.surface.readers, feed: session.surface.feed,
                 scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
-                events: session.surface.events, clock: parts.time.continuous))
+                events: session.surface.events, clock: parts.time.continuous, cardReplies: ThreadListViewController.cardReplies))
         pane.showTabContent(threads)
     }
 

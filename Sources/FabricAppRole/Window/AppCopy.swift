@@ -392,6 +392,11 @@ nonisolated package enum AppCopy {
         count == 1 ? "1 reply" : "\(count) replies"
     }
 
+    /// The Threads tab's line for the replies a card does not show (Slack's "Show 14 more replies", `threads/032`).
+    package static func threadShowMoreReplies(_ count: Int64) -> String {
+        count == 1 ? "Show 1 more reply" : "Show \(count) more replies"
+    }
+
     /// A thread's reply count when the server reported more replies than are known.
     package static func threadRepliesAtLeast(_ count: Int64) -> String {
         "\(count)+ replies"
