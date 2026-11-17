@@ -12,8 +12,9 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
     /// The rooms that mention the user.
     case mentions
 
-    /// The tile's glyph, outline at rest and filled while selected (C31): Slack's own 17 x 17 pt house and bubbles
-    /// (shell/002), which SF Symbols has no match for, and `at` at 16.5 pt, as large.
+    /// The tile's glyph, outline at rest and filled while selected (C31), as Slack's chosen tab fills its glyph
+    /// (shell/016): Slack's own 17 x 17 pt house and bubbles (shell/002), which SF Symbols has no match for, and
+    /// `at.circle` and `at.circle.fill` at 17 pt for Mentions.
     @MainActor
     func glyph(selected: Bool) -> NSImage? {
         switch (self, selected) {
@@ -21,8 +22,8 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
         case (.home, true): SlackGlyph.homeFilled.image(label: label)
         case (.directMessages, false): SlackGlyph.directMessages.image(label: label)
         case (.directMessages, true): SlackGlyph.directMessagesFilled.image(label: label)
-        case (.mentions, false): FabricSymbol.image(SymbolUse(.at, 16.5))
-        case (.mentions, true): FabricSymbol.image(SymbolUse(.at, 16.5, .semibold))
+        case (.mentions, false): FabricSymbol.image(SymbolUse(.atCircle, 17))
+        case (.mentions, true): FabricSymbol.image(SymbolUse(.atCircleFill, 17))
         }
     }
 
@@ -103,7 +104,25 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             guard isChosen != oldValue else {
                 return
             }
+            // VoiceOver says which tile is selected: a space tile as a tab tile does (`RailView.choose(_:)`).
+            if case .space = kind {
+                setVoiceOverValue(isChosen)
+            }
             refresh()
+        }
+    }
+    /// Whether the tile draws the chosen look now, read from what its layers paint (tests and diagnostics): a tab tile's
+    /// `railTileSelected` square, a space tile's `railTileSelected` plate. A tab tile pressed draws the same square and
+    /// reads as drawing it, as a person and the real-app row see it: a press left on after its click counts.
+    package var drawsChosen: Bool {
+        var selected: CGColor?
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            selected = roleColour(.railTileSelected).cgColor
+        }
+        switch kind {
+        case .tab: return layer?.backgroundColor == selected
+        case .space: return ring.fillColor == selected
+        case .account, .create, .profile: return false
         }
     }
     /// The own avatar.
@@ -270,6 +289,13 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
         isHovered = shown
         refresh()
+    }
+
+    /// A click: AppKit tracks it until the tile is released, then the press is whatever the cell's highlight is now, so
+    /// no route AppKit ends the press by leaves the tile drawing the pressed (chosen) fill (row K13, 2026-11-17).
+    override package func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        pressChanged(cell?.isHighlighted ?? false)
     }
 
     /// AppKit's highlight changed: it tracks a click with the pointer inside the tile, or stopped.

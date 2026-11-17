@@ -74,9 +74,11 @@ def k6s(t: Row) -> None:
     name = kit.plist_value(app.row.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
     try:
-        # The account row shows first, the rest once the panes are built: wait for every row the list will hold.
-        seen = t.wait("the Settings window's list “Settings sections” with its 11 rows",
-                      lambda: (lambda now: now if now and len(now["rows"]) >= len(PANES) + 3 else None)(sidebar(app)), 30)
+        # The account row shows first, the rest once the panes are built: wait for every row the list will hold, the
+        # account, Add Account… and the eight panes. The hairline under Add Account… is drawn in its row and is no row
+        # of its own since 5b5a2779f (an empty row and cell to VoiceOver before).
+        seen = t.wait(f"the Settings window's list “Settings sections” with its {len(PANES) + 2} rows",
+                      lambda: (lambda now: now if now and len(now["rows"]) >= len(PANES) + 2 else None)(sidebar(app)), 30)
     except Fail as failure:
         tree = app.tree()
         raise Fail(f"{failure}; the last read: {LAST[0]}; the app is {'running' if app.alive() else 'gone'}; a tree read "
@@ -92,10 +94,11 @@ def k6s(t: Row) -> None:
     spoken = [n for n in names if n]
     t.check(len(spoken) == len(expected) and alice.user_id in spoken[0] and spoken[1] == "Add Account…"
             and all(s.startswith(p) for s, p in zip(spoken[2:], PANES)),
-            f"each row but the hairline reads its name: the account, Add Account…, then the eight panes in order "
+            f"each row reads its name: the account, Add Account…, then the eight panes in order "
             f"(read: {spoken})")
-    t.check(sum(1 for n in names if not n) <= 1,
-            f"only the hairline reads nothing ({sum(1 for n in names if not n)} rows read nothing)")
+    t.check(len(names) == len(expected) and all(names),
+            f"the list holds exactly those {len(expected)} rows and none reads nothing (no hairline row; "
+            f"{len(names)} rows, {sum(1 for n in names if not n)} read nothing)")
     chosen = [name_of(r["element"]) for r in rows if r["element"] and r["element"].get("selected")]
     t.note(f"chosen when Settings opened: {chosen}; window title “{name_of(seen['window'] or {})}”")
     t.check(len(chosen) == 1, f"exactly one row says it is the chosen one (read: {chosen})")

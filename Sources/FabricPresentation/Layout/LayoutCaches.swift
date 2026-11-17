@@ -29,11 +29,16 @@ package final class HeightCache {
         store.touch(timeline)?[key]
     }
 
-    /// Stores a measurement; a room over its entry limit starts afresh with this one.
+    /// Stores a measurement. A room at its entry limit first lets go of its measurements at other widths than this
+    /// one's (a window resized, or a card opened beside, leaves a set at each width it passed through), and starts
+    /// afresh only when this width's alone fill it: the rows shown keep their heights through a resize.
     package func store(_ measurement: TextMeasurement, for key: LayoutKey, in timeline: TimelineKey) {
         var entries = store.touch(timeline) ?? [:]
         if entries.count >= Self.entriesPerRoom {
-            entries.removeAll(keepingCapacity: true)
+            entries = entries.filter { $0.key.width == key.width }
+            if entries.count >= Self.entriesPerRoom {
+                entries.removeAll(keepingCapacity: true)
+            }
         }
         entries[key] = measurement
         store.set(entries, for: timeline)

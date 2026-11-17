@@ -72,11 +72,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
         }
         let security = session.settings.security
         let actions = session.settings.securityActions
-        let (identity, recovery, state) = withObservationTracking {
-            () -> (OwnIdentityState, SecretStorageState, SecurityActionState) in
+        let (identity, recovery, readiness, state) = withObservationTracking {
+            () -> (OwnIdentityState, SecretStorageState, SecretStorageReadiness, SecurityActionState) in
             switch security.content {
-            case .loaded(let overview), .failedKeeping(let overview, _): (overview.identity, overview.recovery, actions.state)
-            case .loading, .failed: (.loading, .notLoaded, actions.state)
+            case .loaded(let overview), .failedKeeping(let overview, _): (overview.identity, overview.recovery, overview.recoveryReadiness, actions.state)
+            case .loading, .failed: (.loading, .notLoaded, .waitingForIdentity, actions.state)
             }
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
@@ -86,7 +86,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
             }
         }
         if controller == nil {
-            present(identity: identity, recovery: recovery)
+            present(identity: identity, recovery: recovery, readiness: readiness)
         }
         guard let controller else {
             return
@@ -105,7 +105,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
     }
 
     /// Shows the pages once the overview says whether this Mac is verified and whether recovery exists.
-    private func present(identity: OwnIdentityState, recovery: SecretStorageState) {
+    private func present(identity: OwnIdentityState, recovery: SecretStorageState, readiness: SecretStorageReadiness) {
         guard case .loaded(let setup) = recovery, let window else {
             return
         }
@@ -127,9 +127,12 @@ package final class FirstRunCoordinator: FirstRunHandling {
             unverified = false
             canAsk = false
         }
+        // Set Up Recovery writes with the identity's keys. Where another device published the identity and this Mac does
+        // not hold it, it can only fail until this Mac is verified: Keep Your Messages Safe then comes only after Verify
+        // This Mac, which the plan already skips with it.
         let plan = FirstRunPlan(
             user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest,
-            canAskAnotherDevice: canAsk)
+            canAskAnotherDevice: canAsk, canSetUpRecovery: unverified || readiness != .identityNotHeld)
         let made = FirstRunController(plan: plan, appIcon: NSApplication.shared.applicationIconImage, options: window.parts.displayOptions)
         made.handler = self
         let holder = SheetWindow(contentViewController: made)
@@ -273,6 +276,12 @@ package final class FirstRunCoordinator: FirstRunHandling {
             parent.endSheet(sheet, returnCode: .cancel)
         }
         sheet = nil
+        // The pages and whatever secret they held go with the sheet, and the window lets first run go.
+        controller?.forgetSecrets()
+        controller = nil
+        if let window, window.firstRun === self {
+            window.firstRun = nil
+        }
     }
 
     /// What was typed, read as Settings reads it: a recovery key when it looks like one, otherwise a passphrase.

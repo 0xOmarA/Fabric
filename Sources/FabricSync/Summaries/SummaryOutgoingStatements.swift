@@ -10,6 +10,9 @@ internal import FabricStore
 /// sees of them, and their failures go to EI instead of waiting in the room (CR-W7-9). Nor does a refused redaction
 /// (kind 5, failed): it left the room's lane as it was refused, and the window's alert is what says it (CR-W14-20). Nor
 /// does an item the user cancelled after its file reached the server (phase 8, `withdrawn`): nothing of it is pending.
+/// An item held for want of a connection (its intent parked `noConnection`, DESIGN 3.12.3) counts as `failed` whatever its
+/// kind, its phase still the queued one it had: a held message, reaction, edit or deletion was not delivered, and goes
+/// only through the person's Send Now, so the room is never shown as sending it.
 ///
 /// Two `EXISTS` probes on the room's index, so the read stops at the first matching row and needs no
 /// temporary b-tree; a `DISTINCT` over the phases opened and freed one for every summarised room, which made
@@ -26,7 +29,9 @@ enum SendQueueQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND phase IN (?2, ?3) AND NOT (kind = 5 AND phase = ?3)),
+        SELECT EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND phase IN (?2, ?3) AND NOT (kind = 5 AND phase = ?3))
+               OR EXISTS (SELECT 1 FROM outgoing AS o JOIN intent AS i ON i.intent_id = o.intent_id
+                          WHERE o.room_nid = ?1 AND o.kind <> 11 AND i.state = 3 AND i.park_reason = '["noConnection"]'),
                EXISTS (SELECT 1 FROM outgoing WHERE room_nid = ?1 AND kind <> 11 AND phase <> 8 AND NOT (kind = 5 AND phase = ?3))
         """
     }

@@ -47,6 +47,10 @@ nonisolated package enum SecurityCopy {
     package static let working = "Working…"
     /// Label of the passphrase field.
     package static let passphraseField = "Passphrase"
+    /// The second field of a passphrase being made (recovery, a key export), which must hold the same text.
+    package static let repeatPassphraseField = "Repeat passphrase"
+    /// Under the second field while it holds other text than the first.
+    package static let passphrasesDiffer = "The passphrases don't match."
     /// Label of the recovery key field.
     package static let recoveryKeyField = "Recovery key"
     /// Label of the field for the older recovery key a repair may need.

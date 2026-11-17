@@ -43,7 +43,9 @@ package enum OutgoingWithdrawal: Sendable, Equatable {
 /// ```
 package enum OutgoingHeld {
     /// The held reaction, edit or deletion of each stored event of `room` that one targets, the earliest in queue order
-    /// when several do.
+    /// when several do. One made on a message that was itself not sent yet is held only once that message was sent (the
+    /// message is ahead of it in the room's lane), and its `prepare`, a local step before any the hour gates, has by then
+    /// rewritten its target to the event the message became, so it shows on that event's row.
     package static func relations(in room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [EventId: HeldRelation] {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return [:]
@@ -51,9 +53,10 @@ package enum OutgoingHeld {
         var held: [EventId: HeldRelation] = [:]
         for row in try snapshot.query(OutgoingHeldQuery.ofRoom, nid) {
             let record = try row.record(in: snapshot)
-            guard case .event(let target) = record.target, held[target] == nil,
-                case .found(let header) = try IntentRecords.header(of: record.intent, in: snapshot), isHeld(header)
-            else {
+            guard case .event(let target) = record.target else {
+                continue
+            }
+            guard held[target] == nil, case .found(let header) = try IntentRecords.header(of: record.intent, in: snapshot), isHeld(header) else {
                 continue
             }
             let kind: HeldRelationKind
