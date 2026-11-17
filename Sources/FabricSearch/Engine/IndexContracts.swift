@@ -293,7 +293,7 @@ package enum SearchFacet: Sendable, Hashable {
 /// What reads the search file (`search-reader`), in one snapshot.
 package protocol SearchIndexReading {
     /// One page of `request`, ranked by `use` under Most Relevant.
-    func page(_ request: EngineRequest, use: UseFacts) throws(StoreFailure) -> RankedPage
+    func page(_ request: EngineRequest, use: UseFacts) throws(SearchReaderFailure) -> RankedPage
     /// Matches of `query` per conversation and per sender, for the tabs and filters (after the first page, P3).
     func counts(_ query: EngineQuery) throws(SearchReaderFailure) -> SearchCounts
     /// How many messages match `query`, counted up to `cap` (the tool's `total`, the results page's count line).
@@ -321,10 +321,28 @@ package struct SearchTotal: Sendable, Equatable {
 
 /// Why the reader gave no answer.
 package enum SearchReaderFailure: Error, Sendable, Equatable {
-    /// The search file failed.
+    /// The search file failed, and asking again may answer.
     case store(StoreFailure)
+    /// A page of the search file failed its seal (`StoreFailure.io(code: 8202)`, `SQLITE_IOERR_DATA` from the sealed
+    /// page layer): the file is damaged and is being rebuilt. The caller says so ("search is being rebuilt"), marks
+    /// the rebuild and does not ask again; no partial list ever leaves the reader as if it were whole.
+    case searchFileDamaged
     /// That part of the reader is not built yet; an empty answer would read as "nothing".
     case notBuilt(SearchReaderPart)
+}
+
+extension SearchReaderFailure {
+    /// The extended result code the sealed page layer reports for a page that fails its seal.
+    package static var damagedPageCode: Int32 { 8202 }
+
+    /// What a failure of the search file means to the reader: a damaged page, or a failure worth another try.
+    package init(_ failure: StoreFailure) {
+        if case .io(let code) = failure, code == Self.damagedPageCode {
+            self = .searchFileDamaged
+        } else {
+            self = .store(failure)
+        }
+    }
 }
 
 /// A part of the reader that may not be built yet.

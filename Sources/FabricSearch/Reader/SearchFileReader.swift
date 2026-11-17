@@ -58,8 +58,18 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         self.rankingLimit = rankingLimit
     }
 
-    /// One page of `request`, ranked by `use` under Most Relevant.
-    package func page(_ request: EngineRequest, use: UseFacts) throws(StoreFailure) -> RankedPage {
+    /// One page of `request`, ranked by `use` under Most Relevant. Any failure of the search file ends the page:
+    /// nothing read before it is returned.
+    package func page(_ request: EngineRequest, use: UseFacts) throws(SearchReaderFailure) -> RankedPage {
+        do {
+            return try read(request, use: use)
+        } catch {
+            throw SearchReaderFailure(error)
+        }
+    }
+
+    /// The page, failing as the search file fails.
+    private func read(_ request: EngineRequest, use: UseFacts) throws(StoreFailure) -> RankedPage {
         let before = store.work
         let lowest = request.query.keys?.lower?.rawValue ?? 0
         let highest = request.query.keys?.upper?.rawValue ?? .max
@@ -161,7 +171,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         do {
             rows = try store.facets(KeySpan(lowest: lowest, highest: highest).probe(plan, newestFirst: true, limit: .max))
         } catch {
-            throw .store(error)
+            throw SearchReaderFailure(error)
         }
         var counts: [SearchFacet: Int] = [:]
         for row in rows {
@@ -189,7 +199,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         do {
             counted = try store.count(KeySpan(lowest: lowest, highest: highest).probe(plan, newestFirst: true, limit: cap + 1))
         } catch {
-            throw .store(error)
+            throw SearchReaderFailure(error)
         }
         let after = store.work
         return SearchTotal(
