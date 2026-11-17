@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 @testable import FabricPlatform
 import FabricUI
 import Foundation
@@ -101,11 +102,8 @@ struct SuitePicturesTests {
     /// A photo reads as a photo and names nobody.
     @Test func aPhotoNamesNoOwner() throws {
         // Arrange
-        let image = try #require(NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
-            NSColor.systemPink.setFill()
-            rect.fill()
-            return true
-        }.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let pink = CIImage(color: CIColor(red: 1, green: 0.2, blue: 0.6)).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
+        let image = try #require(CIContext().createCGImage(pink, from: pink.extent))
         let photo = AvatarView(side: 36, surface: .card)
         photo.show(.photo(image))
         let window = Self.window([photo])
