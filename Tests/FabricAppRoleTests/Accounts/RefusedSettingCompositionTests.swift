@@ -128,7 +128,7 @@ struct RefusedSettingCompositionTests {
         let leftLane = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: open.session.surface.feed) {
             $0.isEmpty
         }
-        let lines = open.window.windowHealth.footer.lines.map(\.text)
+        let refusals = open.session.health.tiers.lines.filter { if case .changeNotSaved = $0 { true } else { false } }
         await open.close()
 
         // Assert
@@ -137,6 +137,6 @@ struct RefusedSettingCompositionTests {
             return
         }
         #expect(leftLane.isEmpty)
-        #expect(!lines.contains { $0.hasPrefix("Your change to") })
+        #expect(refusals.isEmpty)
     }
 }
