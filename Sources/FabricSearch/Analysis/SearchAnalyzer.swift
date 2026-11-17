@@ -105,7 +105,6 @@ package struct SearchAnalyzer: SearchAnalyzing {
                 if inCompound {
                     emitter.emit(position, .part, folded)
                 }
-                for start in folded.indices.dropFirst() where folded.distance(from: start, to: folded.endIndex) >= 3 { emitter.emit(position, .part, String(folded[start...])) }
                 for part in CamelCase.parts(of: word) {
                     emitter.emit(position, .part, cache.folded(part), unless: folded)
                 }
