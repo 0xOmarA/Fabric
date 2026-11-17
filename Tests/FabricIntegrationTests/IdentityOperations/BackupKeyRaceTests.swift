@@ -86,4 +86,43 @@ extension IdentityOperationTests {
             #expect(device.sender.hookFailures == [])
         }
     }
+
+    /// The same change, with the other client's key written under the old key later, just before Fabric switches the
+    /// default: Fabric's copy under the new key has landed by then, and the removal of the old key's copy finds the other
+    /// client's key. Fabric decides again, no longer carries its key, removes its own copy under the new key (it opens no
+    /// current version) and leaves the other client's key under the old key, as the other test ends.
+    @Test
+    func aRecoveryKeyChangeThatFindsANewBackupKeyLateRemovesItsOwnCopy() async throws {
+        try await IdentityScenario.with { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            _ = try await scenario.enableBackup(identity)
+            let oldKeyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
+            let change = try PreparedIdentityOperation.changeRecoveryKey(to: .random)
+            let newKey = try IdentityScenario.base64(of: try #require(change.recoveryKey))
+            let device = scenario.device
+            let other = Recorded<WinnerBackup>()
+            device.sender.before(RequestMatch(.setAccountData, targetContains: "m.secret_storage.default_key")) {
+                let created = try WinnerBackup(try await scenario.driver.send("create_backup"))
+                other.record(created)
+                try await scenario.driver.send(
+                    "store_secret",
+                    ["name": "m.megolm_backup.v1", "key_id": .string(oldKeyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
+            }
+
+            // Act
+            let changed = try await scenario.journal(change, on: device)
+            let report = try await scenario.checker.check(keys: [newKey])
+            let underOld = try await scenario.checker.opened(by: identity.keyBase64)
+
+            // Assert
+            let created = try #require(other.first)
+            #expect(changed.status == .ended(.succeeded))
+            #expect(report.keyIds["m.megolm_backup.v1"] == [oldKeyId])
+            #expect(
+                underOld.filter { $0.name == "m.megolm_backup.v1" }
+                    == [OpenedEntry(name: "m.megolm_backup.v1", keyId: oldKeyId, publicKey: created.publicKey)])
+            #expect(device.sender.hookFailures == [])
+        }
+    }
 }
