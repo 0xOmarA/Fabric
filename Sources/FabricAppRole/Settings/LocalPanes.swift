@@ -711,7 +711,8 @@ package final class SettingsAccountModels {
     /// Opens the departure consent of `action` (DESIGN 3.30.5) once Account Information's button reached the slot: only
     /// for an action the server takes natively now, read again from its facts, so no native consent opens on an OAuth
     /// server; on OAuth, Deactivate Account… opens the account page instead. Sign Out of All Devices? reads first which
-    /// message keys this Mac would lose, as Sign Out… does, and warns as well when that could not be read.
+    /// message keys this Mac would lose, as Sign Out… does, and warns as well when that could not be read; a consent
+    /// opened while it reads is kept.
     package func presentDeparture(_ action: AccountDepartureAction) {
         let security = session.settings.accountSecurity
         let offer = action == .signOutOfAllDevices ? security.actions.signOutEverywhere : security.actions.deactivation
@@ -737,7 +738,12 @@ package final class SettingsAccountModels {
             if action == .signOutOfAllDevices {
                 keys = AppCopy.signOutEverywhereKeys(await readRisk(readers))
             }
-            self?.form.showDepartureSheet(.asking(DepartureConsentFacts(action: action, user: user, offersErasure: erasure, keysAtRisk: keys)))
+            // Another consent opened while the keys were read (Deactivate Account… pressed meanwhile) stays: the one the
+            // person asked for last is never swapped under the cursor.
+            guard let self, form.departureSheet == nil else {
+                return
+            }
+            form.showDepartureSheet(.asking(DepartureConsentFacts(action: action, user: user, offersErasure: erasure, keysAtRisk: keys)))
         }
     }
 
