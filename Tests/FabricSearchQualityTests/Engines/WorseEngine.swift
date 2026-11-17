@@ -30,6 +30,10 @@ final class WorseEngine: SearchEngineUnderTest {
         case sortsIgnored
         /// A typing mistake is never corrected.
         case neverCorrects
+        /// `OR` is a word: every clause, `OR` among them, must hold.
+        case orAsWord
+        /// A repeated modifier keeps its first value only.
+        case firstValueOnly
         /// Mentions are read from the text: a pill is its shown name, `mentions:` is the name written anywhere.
         case mentionsAsText
         /// Every typing mistake is corrected, beyond T1's bounds, to words no message holds any more, and mixed in when
@@ -146,6 +150,16 @@ final class WorseEngine: SearchEngineUnderTest {
             // An excluded mistake corrected: "-paddel" read as "-paddle" drops the messages holding "paddle".
             let excluded = query.excluded.isEmpty ? right : right.filter { id in !(corpus.message(id)?.text.contains("paddle") ?? false) }
             return excluded + corrected.filter { !excluded.contains($0) }
+        case .orAsWord:
+            guard let query, query.queryClass == .orQuery else { return right }
+            let words = query.text.split(separator: " ").map { ReferenceText.fold(String($0)) }.filter { !$0.contains(":") && !$0.hasPrefix("\"") }
+            return right.filter { id in
+                let held = Set(ReferenceText.foldedWords(of: corpus.message(id)?.text ?? ""))
+                return words.allSatisfy(held.contains)
+            }
+        case .firstValueOnly:
+            guard let query, query.queryClass == .orQuery, query.text.contains(":") else { return right }
+            return Array(right.dropLast())
         case .mentionsAsText:
             guard let query else { return right }
             switch query.queryClass {

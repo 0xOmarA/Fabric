@@ -63,6 +63,24 @@ package struct Scores: Sendable {
 }
 
 extension YardstickRun {
+    /// The graded questions the engine lost only because one word of the query is missing from the right message (the
+    /// lead's and the spec author's measure of R3, "every word of the query must hold", 2026-11-17): the answer is not
+    /// listed, and it holds every searched word as a whole word or another form of it but exactly one. Filter questions
+    /// count by their searched word alone; `OR` and typing-mistake questions, whose answers lack a typed word by design,
+    /// are left out. A rise here is the one figure that would reopen R3.
+    package func lostToOneMissingWord() -> [GradedQuery] {
+        let skipped: Set<QueryClass> = [.orQuery, .misspelling, .typoWithinBounds, .typoFoundRarely]
+        return corpus.queries.filter { $0.queryClass.isGraded && !skipped.contains($0.queryClass) }.filter { query in
+            guard let answer = query.grades.first(where: { $0.value == .answer })?.key,
+                !answers(to: query).relevant.contains(where: { $0.message == answer })
+            else { return false }
+            let words = ReferenceText.words(of: corpus.message(answer)?.text ?? "")
+            let terms = Array(Set(query.words.flatMap(ReferenceText.foldedWords)))
+            let missing = terms.filter { ReferenceText.bestMatch(of: $0, in: words) != .whole }
+            return terms.count > 1 && missing.count == 1
+        }
+    }
+
     /// The scores of every graded question.
     package func scores() -> Scores {
         Scores(corpus.queries, in: self)

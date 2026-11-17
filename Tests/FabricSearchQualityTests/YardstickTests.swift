@@ -152,6 +152,10 @@ struct YardstickSensitivityTests {
             #expect(!run.violations(of: .oldestIsOldestFirst).isEmpty)
         case .neverCorrects:
             #expect(!run.violations(of: .correctsWhenNothingIsFound).isEmpty)
+        case .orAsWord:
+            #expect(!run.violations(of: .orListsEitherSide).isEmpty)
+        case .firstValueOnly:
+            #expect(!run.violations(of: .repeatedModifiersCombine).isEmpty)
         case .mentionsAsText:
             #expect(!run.violations(of: .mentionPillsMatchTheirPerson).isEmpty)
             #expect(!run.violations(of: .filterNeverLeaks).isEmpty)
@@ -186,6 +190,8 @@ struct TodaysSearchTests {
             "a compound typed short is matched as the beginning of a word: \"pool_drain_timeou\" finds \"pool_drain_timeout\" (M2, M9)",
         "mentionPillsMatchTheirPerson": "a pill is only the name it shows: \"jberg\", \"dkim2\", \"@weili\" and a full user ID find nothing",
         "mentionsFindEveryMention": "\"mentions:\" is searched as text, so a question with it finds nothing",
+        "orListsEitherSide": "an uppercase OR is a word that must be in the message: \"albatross OR bluejay\" finds nothing",
+        "repeatedModifiersCombine": "modifiers are text, so \"from:@praman from:@tortega\" and \"in:#engineering in:#design\" find nothing",
         "termsBeyondBoundsMatchAsTyped": "an excluded word is searched as text: \"kayak -paddel\" finds nothing, not both kayak messages",
         "R4": "match quality below a whole word does not count: \"cafe\" before \"café\" for café, \"kiwi_rollout\" before \"kiwi rollout\"; \"deploy*\" finds nothing",
         "R5": "closeness does not count: the words far apart come before the words side by side when newer",

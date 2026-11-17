@@ -69,13 +69,19 @@ question's words is graded by the yardstick's reading (`ReferenceText`).
 
 - Per class and overall: success at 1, precision at 5, nDCG at 10 (gains 7, 3, 1), mean reciprocal rank of the answer
   within ten; for filter questions, whether the returned set is exactly the right set.
-- 21 hard rules (each names its statements): `wholeWordsOnly` (M9, M12, M17, R3), `wholeWordAboveInsideWord`,
+- 24 hard rules (each names its statements): `wholeWordsOnly` (M9, M12, M17, R3), `wholeWordAboveInsideWord`,
   `singleLetterIsNotEverything` (M17, M24), `phraseOnlyPhrase` (Q3), `excludedNeverAppears` (Q2), `filterNeverLeaks`,
   `forbiddenNeverReturned`, `removedNeverFound` (P5), `marksAreWhatMatched` (S17), `pagingExactlyOnce`,
   `sortsListTheSameMessages`, `newestIsNewestFirst` and `oldestIsOldestFirst` (R2, one cause each),
   `sameQuerySameAnswer` (R9), `bestOfAllMatches` (R11), and for typing mistakes `correctsWhenNothingIsFound` (T4),
   `typedFormIsNotMixedWithCorrections` (T3, T5), `correctionsStayInBounds` (T1, T2) and `termsBeyondBoundsMatchAsTyped`
-  (T1), and for mentions `mentionPillsMatchTheirPerson` (M5) and `mentionsFindEveryMention` (`mentions:`).
+  (T1), for mentions `mentionPillsMatchTheirPerson` (M5) and `mentionsFindEveryMention` (`mentions:`), and for combining
+  clauses `orListsEitherSide` (Q1), `repeatedModifiersCombine` (Q5) and `repeatedClausesCountOnce` (Q8).
+- Every run also records the graded questions lost only because one word of the query is missing from the right
+  message (R3 stands; this is the figure that would reopen it, decided 2026-11-17 with the spec's author). By
+  construction every answer holds every query word, except where `OR` or a typing mistake is the point (those classes
+  are left out), so it reads 0 on this corpus whatever the engine; it will count only when questions are written whose
+  answer lacks one of the typed words.
 - Order (R4 to R9, R10's four worked pairs): pair questions whose two messages differ in the named signal only; the
   second is 15 to 30 minutes newer where the statement is not about time, so an engine ordering by time breaks it.
   `StartingWeightsTests` proves every pair follows from R10's own weights, not only from the book.
@@ -106,7 +112,7 @@ are high; processor times are `/usr/bin/time` around `scripts/test-target.sh`).
 - Emoji with skin tones and shortcodes (M6), formatting (M7), camelCase
   parts (M2, O7), letters and digits joined (M10) beyond one question, Korean (M22), Thai (M23), the language of a
   message (M13).
-- `OR` (Q1), repeated modifiers (Q5), display names as modifier values (Q10), `type:`, `has:video`,
+- Display names as modifier values (Q10), `type:`, `has:video`,
   `has:audio`, `has:poll`, `has:location`, `hasmy:`; dates in the Mac's time zone (the corpus is UTC; Q12 says local).
 - Coverage and its words (C1 to C9), suggestions and the window (S), programs (rule 7), privacy (V), conversations and
   people (R12).
@@ -150,6 +156,15 @@ fails all 4 questions (a pill is only the name it shows); `mentionsFindEveryMent
 (`mentions:` is text, so it finds nothing). Not judged: the shown name at the time of indexing after a rename (M5), and
 `mentions:` with a display name (Q10).
 
+## `OR` and how clauses combine (Q1, Q5, Q8)
+
+Added 2026-11-17 after mentions, ten questions (`orQuery`), grades written by hand, judged as exact sets: `a OR b`,
+`a OR b c` (`OR` binds tighter than spaces), `c a OR b`, a chain of three, a phrase `OR` a word, a lowercase `or` as a
+word, `from:` twice (either), `in:` twice (either), `has:link has:file` (both), a word twice. Today's search:
+`orListsEitherSide` 12 messages missed (an uppercase OR is a word that must be in the message), `repeatedModifiersCombine`
+5 (modifiers are text), `repeatedClausesCountOnce` kept. Worse engines `orAsWord` and `firstValueOnly` break the first
+two.
+
  (the lead's question of 2026-11-17)
 
 `sortsListTheSameMessagesInTimeOrder` held two causes. On today's search with the fix its 223 violations were 163 "Oldest
@@ -163,7 +178,7 @@ interim order) and `oldestIsOldestFirst` (164 with the typing questions, no Olde
 With the matching fix, bound in `TodaysSearchTests.knownFailures` to these names, one cause each, with what a person
 sees: `wholeWordsOnly`, `forbiddenNeverReturned`, `marksAreWhatMatched`, `newestIsNewestFirst`, `oldestIsOldestFirst`,
 `correctsWhenNothingIsFound`, `correctionsStayInBounds`, `termsBeyondBoundsMatchAsTyped`, `mentionPillsMatchTheirPerson`,
-`mentionsFindEveryMention`, and the order statements `R4`,
+`mentionsFindEveryMention`, `orListsEitherSide`, `repeatedModifiersCombine`, and the order statements `R4`,
 `R5`, `R7`, `R8`, `R9`, `R10.1`, `R10.3`, `R10.4`. The fix removed the marks of `wholeWordAboveInsideWord`,
 `phraseOnlyPhrase`, `bestOfAllMatches` and `R10.2` and added `R10.1`.
 

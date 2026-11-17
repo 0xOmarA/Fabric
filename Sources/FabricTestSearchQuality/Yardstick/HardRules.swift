@@ -45,6 +45,13 @@ package enum HardRule: String, Sendable, CaseIterable, CustomStringConvertible {
     /// `mentions:`: every message the modifier admits is listed (a filter that lets nothing out but finds nothing is
     /// not a filter).
     case mentionsFindEveryMention
+    /// Q1: a query with an uppercase `OR` lists exactly either side's messages (`OR` binding tighter than spaces), and
+    /// a lowercase `or` is a word.
+    case orListsEitherSide
+    /// Q5: a repeated `from:` or `in:` lists either value's messages; a repeated `has:` both.
+    case repeatedModifiersCombine
+    /// Q8: a clause given twice counts once; the order of clauses does not matter.
+    case repeatedClausesCountOnce
     /// T1: such a term still matches as typed: every message that holds it as typed is listed (an excluded term that
     /// is not corrected excludes nothing).
     case termsBeyondBoundsMatchAsTyped
@@ -185,6 +192,11 @@ extension YardstickRun {
         case .mentionsFindEveryMention:
             guard query.queryClass == .mentionsFilter || query.queryClass == .mentionsMe else { return [] }
             return query.relevant.subtracting(hits.map(\.message)).sorted().map { "\($0) is a mention the modifier admits and is not listed" }
+        case .orListsEitherSide, .repeatedModifiersCombine, .repeatedClausesCountOnce:
+            guard query.queryClass == .orQuery, Self.booleanRule(of: query) == rule else { return [] }
+            let listed = Set(hits.map(\.message))
+            return query.relevant.subtracting(listed).sorted().map { "\($0) is in the set and is not listed" }
+                + listed.subtracting(query.relevant).sorted().map { "\($0) is listed but outside the set" }
         case .termsBeyondBoundsMatchAsTyped:
             guard query.queryClass == .typoBeyondBounds || query.queryClass == .typoInventedCorrection else { return [] }
             return query.relevant.subtracting(hits.map(\.message)).sorted().map { "\($0) holds the words as typed and is not listed" }
@@ -194,6 +206,13 @@ extension YardstickRun {
             guard query.queryClass == .deepAnswer, let answer = query.grades.first(where: { $0.value == .answer })?.key else { return [] }
             return answers.firstPage.contains { $0.message == answer } ? [] : ["\(answer) is not on the first page"]
         }
+    }
+
+    /// The rule an `OR` question is judged by: a modifier in it is Q5's, an `OR` or `or` Q1's, a repeated clause Q8's.
+    private static func booleanRule(of query: GradedQuery) -> HardRule {
+        if query.text.contains(":") { return .repeatedModifiersCombine }
+        if query.text.split(separator: " ").contains(where: { $0.lowercased() == "or" }) { return .orListsEitherSide }
+        return .repeatedClausesCountOnce
     }
 
     /// Whether `query` is a typing-mistake question that a correction may answer (rule 8).

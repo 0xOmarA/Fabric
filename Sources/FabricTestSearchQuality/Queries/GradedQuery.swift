@@ -143,6 +143,9 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     case mentionsFilter
     /// `mentions:me`.
     case mentionsMe
+    /// `OR` and how clauses combine (Q1, Q5, Q8): `a OR b`, `OR` binding tighter than spaces, a lowercase `or` as a
+    /// word, repeated `from:` and `in:` values (either), repeated `has:` (both), clause order, a repeated clause.
+    case orQuery
     /// German.
     case german
     /// French.
@@ -191,7 +194,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     package var isFiltered: Bool {
         switch self {
         case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread,
-            .exclusion, .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe:
+            .exclusion, .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .orQuery:
             true
         default:
             false
@@ -231,6 +234,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
         case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread, .exclusion,
             .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe:
             .filters
+        case .orQuery: .boolean
         case .wordBeginning, .prefixStar: .wordBeginnings
         case .oldAnswer, .rarelyOpened, .deepAnswer: .bestAnswerNotNewest
         case .name, .identifier, .number, .mentionByUserID: .namesCodesNumbers
@@ -270,6 +274,8 @@ package enum QueryFamily: String, Sendable, Hashable, CaseIterable {
     case typingMistakes = "A word with a typing mistake"
     /// Every modifier.
     case filters = "Filters: from, in, with, dates, has, is, -word, mentions"
+    /// `OR` and repeated modifiers.
+    case boolean = "Either word (OR), and modifiers given twice"
     /// A word's beginning with `*`.
     case wordBeginnings = "A word's beginning with *"
     /// Answers that are not the newest match.

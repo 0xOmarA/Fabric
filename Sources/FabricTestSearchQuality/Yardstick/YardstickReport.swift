@@ -17,6 +17,11 @@ package enum YardstickReport {
             let exact = scores.exactSets.of == 0 ? "" : "\(scores.exactSets.right) of \(scores.exactSets.of)"
             lines.append("| \(family.rawValue) | \(scores.questions) | \(percent(scores.successAtOne)) | \(format(scores.ndcgAtTen)) | \(exact) |")
         }
+        let lost = run.lostToOneMissingWord()
+        lines += [
+            "", "Lost only because one word of the query is missing from the right message (R3): \(lost.count) of \(run.scores().questions) graded questions"
+                + (lost.isEmpty ? "." : ": " + lost.prefix(8).map { "`\($0.text)`" }.joined(separator: ", ") + (lost.count > 8 ? ", ..." : "") + "."),
+        ]
         lines += ["", "### By class", ""]
         lines += ["| Class | Questions | Success at 1 | Precision at 5 | nDCG at 10 | MRR | Exact sets |", "|---|---|---|---|---|---|---|"]
         let byClass = run.scoresByClass()
