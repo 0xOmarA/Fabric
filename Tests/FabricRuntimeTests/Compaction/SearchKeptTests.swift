@@ -132,6 +132,32 @@ struct SearchKeptTests {
         await store.release()
     }
 
+    /// Once the writer indexed the edit's text under the edit's version, it confirms the row, which the store then
+    /// vouches for at that version; confirming at another version changes nothing. Fails if a confirmation at a stale
+    /// version made the row current (an older text would be vouched for after a newer edit).
+    @Test func confirmingTheEditsVersionMakesTheRowCurrent() async throws {
+        // Arrange
+        let (store, _) = try await Self.evicted()
+        try await store.syncBatches(
+            [TestEvent.edit("$e1", of: "$k5", body: "changed", at: 1_700_000_200_000)], prefix: "e", in: Self.room)
+        let original = try EventId("$k5")
+        let edited = SearchKeptRows.editVersion(of: try EventId("$e1"))
+        let stale = SearchKeptRows.editVersion(of: try EventId("$e0"))
+
+        // Act
+        try await store.write { txn throws(StoreFailure) in try SearchKeptRows.confirm(original, version: stale, in: &txn) }
+        let afterStale = try await Self.fact(store, "$k5")
+        try await store.write { txn throws(StoreFailure) in try SearchKeptRows.confirm(original, version: edited, in: &txn) }
+        let afterConfirm = try await Self.fact(store, "$k5")
+        let verdict = try await Self.verdict(store, "$k5", edited)
+
+        // Assert
+        #expect(afterStale?.state == .replaced)
+        #expect(afterConfirm?.state == .current)
+        #expect(verdict == .shown)
+        await store.release()
+    }
+
     /// A page that brings the evicted messages back drops their rows: the event rows vouch again. Fails if a stored
     /// event kept its row (two authorities that could disagree).
     @Test func eventStoredAgainDropsItsRow() async throws {

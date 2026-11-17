@@ -37,6 +37,16 @@ package enum SearchKeptRows {
             effect: .bookkeeping)
     }
 
+    /// Marks `event`'s row current at `version` once the writer indexed the text the row's version stands for (an
+    /// edit's new content under `editVersion(of:)`); a row at another version is left as it is, so a newer edit that
+    /// arrived meanwhile stays `replaced`.
+    package static func confirm(_ event: EventId, version: [UInt8], in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(
+            SearchKeptConfirm.confirm,
+            Parameters(SearchKeptState.current.rawValue, SearchModule.keptKey(of: event), SearchModule.keptVersion(version)),
+            effect: .bookkeeping)
+    }
+
     /// Deletes at most `limit` rows of `room` (a forgotten room, or one the person may no longer read), returning how
     /// many went; the caller asks again while it returns `limit`.
     package static func deleteRows(of room: RoomNid, limit: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
@@ -145,6 +155,20 @@ private enum SearchKeptReplace: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE search_kept SET content_version = ?1, state = ?2 WHERE event_key = ?3" }
+    /// `search`.
+    var module: SchemaModuleID { .search }
+}
+
+/// Marks a row current when its version is the one indexed.
+private enum SearchKeptConfirm: StoreStatement {
+    /// The statement.
+    case confirm
+
+    /// State, key, version.
+    typealias Bindings = Parameters<Int64, [UInt8], [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE search_kept SET state = ?1 WHERE event_key = ?2 AND content_version = ?3" }
     /// `search`.
     var module: SchemaModuleID { .search }
 }
