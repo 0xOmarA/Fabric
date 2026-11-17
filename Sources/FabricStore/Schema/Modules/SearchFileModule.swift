@@ -163,3 +163,24 @@ extension SchemaModuleSet {
         }
     }
 }
+
+/// The keys of `search_meta` (search engine options 4.3).
+package enum SearchMetaKey: String, Sendable, CaseIterable {
+    /// The system build whose word forms the stored tokens hold; a different running build recomputes them (4.6).
+    case formsBuild
+    /// The `AnalyzerRevision.fabric` that cut the stored tokens; a newer revision re-analyses in the background.
+    case analyzer
+    /// The last account-store commit whose search-file changes this file holds (the outbox's check, 4.4); the account
+    /// store keeps the value it last saw (`SearchStateKey.appliedCommit`) and a mismatch at open rebuilds.
+    case appliedCommit
+    /// Whether the move from the blind index has filled this file (4.6).
+    case built
+    /// The commit the search file's database file holds every change up to: `appliedCommit` as read just before a
+    /// pass of the file's log that copied every frame, so durable even under `synchronous = NORMAL` (the checkpointer
+    /// records it; the writer deletes outbox rows only up to it).
+    case checkpointedCommit
+    /// Sealed page writes under this file's key, an integer the background checkpointer adds the file layer's count
+    /// to after each pass of the file's log (DC 2.8.4), so a kill loses at most one pass's writes; the layer is
+    /// registered with it (`sealedBefore`) and changes the key at 2^31.
+    case sealedWrites
+}
