@@ -27,12 +27,16 @@ package enum SearchMessageKind: Int64, Sendable, Hashable, CaseIterable {
     /// It has an edit, decrypted or not: the conversation marks it edited, and search holds what the conversation
     /// shows (the original's text until the edit decrypts).
     case edited = 10
+    /// The analyser stopped before the end of its text or shortened a token (too long, too many words, too many
+    /// tokens): the coverage note counts these ("1 message is too long to search to its end.") through the field
+    /// token, inside the index; which limit cut it is not kept. A rebuild writes it again from the text.
+    case cut = 11
 
     /// Whether the kind can change after the message is indexed, which rewrites its field tokens (`setKinds`).
     package var changesAfterIndexing: Bool {
         switch self {
         case .reaction, .pin, .saved: true
-        case .link, .file, .image, .thread, .direct, .own, .serverNotice, .edited: false
+        case .link, .file, .image, .thread, .direct, .own, .serverNotice, .edited, .cut: false
         }
     }
 }
