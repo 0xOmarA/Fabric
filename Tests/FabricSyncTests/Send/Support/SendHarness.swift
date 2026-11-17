@@ -66,6 +66,8 @@ struct SendHarness {
     let context: SendContext
     /// The test-VFS world the harness's files belong to, when the test asked to observe their I/O.
     let storage: HarnessWorld
+    /// The clock the connectivity bounds of its importer and its engines are judged on (`TestBoundClock`).
+    let bound: TestBoundClock
 
     /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
     /// the homeserver's time from `homeserverClock`, the server's upload limit from `uploadLimit` and its advertised
@@ -111,7 +113,7 @@ struct SendHarness {
         let readers = try schema.readers()
         let server = ScriptedSendServer()
         let own = OwnDevice(user: me, device: try DeviceId("SENDDEVICE"), account: schema.store.account)
-        let facts = SyncRoomFacts(account: me)
+        let facts = DataCoreRoomFacts(account: me)
         let staging = schema.store.paths.staging
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         var kinds = IntentKindRegistry()
@@ -154,10 +156,11 @@ struct SendHarness {
         try HistoryFills.register(into: &handlers, kinds: kinds)
         let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
+        let bound = TestBoundClock(time: time.timeSource)
         let harness = SendHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), inbox: inbox, submissions: OutgoingSubmissions(),
-            staging: staging, time: time, history: history, context: context, storage: world)
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource, wallClock: bound.clock), inbox: inbox,
+            submissions: OutgoingSubmissions(), staging: staging, time: time, history: history, context: context, storage: world, bound: bound)
         switch binding {
         case .unbound:
             break
@@ -244,7 +247,7 @@ struct SendHarness {
     /// stimulus (a commit, a released `PUT`, a clock advance) followed by `SendRun.settle()`, and stops the engine with
     /// `SendRun.stop()`. The loop is started by `runUntilQuiescent()` alone, so `stop()` ends the only loop there is.
     func launch(watching intents: [IntentID] = []) async throws -> SendRun {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none, wallClock: bound.clock)
         var watches: [IntentWatch] = []
         for intent in intents {
             watches.append(await engine.watch(intent))
@@ -309,7 +312,7 @@ struct SendHarness {
         until read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
     ) async throws -> Value {
         let subscription = feed.subscribeToEveryCommit()
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, jitter: .none, wallClock: bound.clock)
         let task = Task { try await engine.run() }
         var wakeups = subscription.wakeups.makeAsyncIterator()
         var found = try await self.read(read)
@@ -335,7 +338,7 @@ struct SendHarness {
     /// lost, as an injected crash point does), and returns how its run ended; no condition, timer or deadline is
     /// involved, so a test calls it only where the engine is certain to stop.
     func runEngineUntilItStops(on time: TimeSource) async -> Result<Void, any Error> {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time, jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time, jitter: .none, wallClock: bound.clock)
         let ended = await Task { try await engine.run() }.result
         server.release()
         return ended.map { _ in () }

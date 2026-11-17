@@ -16,12 +16,17 @@ internal import os
 /// bytes, retried with the same ID by either process after a handover. Its recording transaction marks the
 /// key shares the request carried (`key_share.batch_id` naming this intent) as sent.
 ///
+/// A secret or a forwarded room key (`OwnTrustedDevices.ownTrustedOnly`) leaves only for the own devices trusted at
+/// the moment of each attempt, whatever was true when the answer was queued or frozen: before every `PUT` the send
+/// step reads their trust on a fresh snapshot, carries only the devices still trusted, and sends nothing when none is
+/// (`runRemote`).
+///
 /// A recipient with no Olm session is left out of the body and logged: the caller claims keys first
 /// (`e2ee.claimKeys`) and depends on that intent. `ToDeviceOutbox` creates intents of at most 100 devices or
 /// about 60 KiB each.
 ///
 /// ```swift
-/// try kinds.register(SendToDeviceKind(device: own, sender: coordinator, custody: mirror))
+/// try kinds.register(SendToDeviceKind(device: own, sender: coordinator, custody: mirror, readers: readers))
 /// let ids = try outbox.sendEncrypted(type: roomKey, content: content, to: recipients, in: &txn)
 /// ```
 package struct SendToDeviceKind: IntentKind {
@@ -44,12 +49,15 @@ package struct SendToDeviceKind: IntentKind {
     private let sender: any RequestSender
     /// The custody mirror and identity gate.
     private let custody: any OutboundCustody
+    /// The owner's readers, on which each attempt of a secret or forwarded key reads its recipients' trust.
+    private let readers: ReaderPool
 
-    /// A kind sending from `device` through `sender`, gated by `custody`.
-    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody) {
+    /// A kind sending from `device` through `sender`, gated by `custody`, reading trust through `readers`.
+    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody, readers: ReaderPool) {
         self.device = device
         self.sender = sender
         self.custody = custody
+        self.readers = readers
     }
 
     /// `freeze` commits the request; `send` is the idempotent `PUT`.
@@ -111,15 +119,42 @@ package struct SendToDeviceKind: IntentKind {
         }
     }
 
-    /// Issues the frozen `PUT` once the mirror holds its watermark.
+    /// Issues the frozen `PUT` once the mirror holds its watermark. A secret or a forwarded room key
+    /// (`OwnTrustedDevices.ownTrustedOnly`) first reads, on a fresh snapshot, which of its recipients this Mac still
+    /// trusts, and the attempt carries only their messages, under the same transaction ID; with none left nothing is
+    /// sent and the intent ends. Every retry passes here, so an answer held by an outage never leaves on the trust it
+    /// was queued or frozen with (an identity reset, a master key the server changed, a device signed out), and the
+    /// engine's growing pause between attempts is kept.
     package func runRemote(_ step: SendToDeviceStep, _ payload: SendToDevicePayload, trace: TraceID) async throws(RemoteFailure)
         -> ToDeviceDelivery
     {
         guard case .send = step, case .frozen(let frozen) = payload.stage else {
             throw .classified(.localFault)
         }
-        try await ToDeviceDelivery.send(frozen, from: device, sender: sender, custody: custody, trace: trace)
+        guard let leaving = try await trusted(frozen, of: payload.message) else {
+            return ToDeviceDelivery()
+        }
+        try await ToDeviceDelivery.send(leaving, from: device, sender: sender, custody: custody, trace: trace)
         return ToDeviceDelivery()
+    }
+
+    /// `frozen` as it may leave now: unchanged for anything but a secret or a forwarded key, else carrying only the
+    /// recipients trusted on a fresh snapshot; nil when none is.
+    private func trusted(_ frozen: FrozenToDevice, of message: ToDeviceMessage) async throws(RemoteFailure) -> FrozenToDevice? {
+        guard case .encrypted(let type, _, let recipients) = message, OwnTrustedDevices.ownTrustedOnly.contains(type.rawValue) else {
+            return frozen
+        }
+        let device = self.device
+        let admitted: [ToDeviceRecipient]
+        do {
+            admitted = try await readers.read { snapshot throws(StoreFailure) in
+                try OwnTrustedDevices.admitted(recipients, of: type, owner: device, in: snapshot)
+            }.value
+        } catch {
+            Log.crypto.error("the trust of a held answer's recipients could not be read: \(cases: error)")
+            throw .notSent(.storageTransient)
+        }
+        return frozen.keeping(admitted)
     }
 
     /// Marks the shares the request carried as sent.
@@ -150,7 +185,8 @@ package struct SendToDeviceKind: IntentKind {
         .notYet
     }
 
-    /// The frozen bytes are resent as they are.
+    /// The frozen bytes are resent as they are; a secret or forwarded key leaves out, at each attempt, the devices no
+    /// longer trusted (`runRemote`).
     package func resumption(of step: SendToDeviceStep) -> Resumption<SendToDeviceStep> {
         .resendCommittedBytes
     }
@@ -216,4 +252,30 @@ private enum ShareSent: StoreStatement {
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
+}
+
+extension FrozenToDevice {
+    /// The same request carrying only the messages for `recipients`' devices, with the same transaction ID and
+    /// watermark; nil when it would carry none.
+    func keeping(_ recipients: [ToDeviceRecipient]) -> FrozenToDevice? {
+        guard case .object(let root) = body, case .object(let messages)? = root["messages"] else {
+            return nil
+        }
+        var users = JSONObject()
+        for user in messages.members {
+            guard case .object(let byDevice) = user.value else {
+                continue
+            }
+            let devices = byDevice.members.filter { device in
+                recipients.contains { $0.user.rawValue == user.key.rawValue && $0.device.rawValue == device.key.rawValue }
+            }
+            if !devices.isEmpty {
+                users[user.key] = .object(JSONObject(members: devices))
+            }
+        }
+        guard !users.members.isEmpty else {
+            return nil
+        }
+        return FrozenToDevice(eventType: eventType, transaction: transaction, body: ["messages": .object(users)], output: output)
+    }
 }

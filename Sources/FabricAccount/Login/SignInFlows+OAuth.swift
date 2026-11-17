@@ -25,14 +25,14 @@ extension SignInFlows {
     /// re-presenting the same attempt after a stale callback stays inside the flow and does not register again.
     func authorize(
         metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent, device: DeviceId,
-        observer: any SignInFinishObserver = SilentFinish()
+        checked: CheckedDevice = .new, observer: any SignInFinishObserver = SilentFinish()
     ) async throws(OAuthFailure) -> SignedInSession {
         let clientId = try await registerClient(at: metadata, on: homeserver)
         let attempt: AuthorizationAttempt
         do throws(AuthorizationAttemptError) {
             attempt = try AuthorizationAttempt.begin(
                 metadata: metadata, clientId: clientId, redirectURI: OAuthRedirect.oauthCallback(channel: channel),
-                deviceId: device, intent: intent)
+                deviceId: device, intent: intent, scopeNames: scopeNames(on: homeserver))
         } catch {
             throw .attempt(error)
         }
@@ -53,7 +53,7 @@ extension SignInFlows {
         let tokens = IssuedTokens(oauth: received.value, issuedAt: issueInstant(of: received))
         return try await confirmed(
             tokens, device: device, api: .oauth(OAuthSession(metadata: metadata, clientId: clientId)), on: homeserver,
-            until: deadline, observer: observer)
+            until: deadline, checked: checked, observer: observer)
     }
 
     /// A new client registration at the authorisation server of `metadata`, made at the start of every
@@ -76,18 +76,24 @@ extension SignInFlows {
     }
 
     /// `GET /account/whoami` with the new access token: the session's user, and a check that the server granted
-    /// the device the scope asked for. It is a finishing request: a failure that can pass sends it again until
-    /// `deadline` (the session the server just made is not given up for a passing failure). Tokens that end in neither
-    /// a session nor a known owner (whoami failed for good, the person cancelled, or the server granted another device)
-    /// are revoked before the failure is thrown, so no unwanted device and token pair stays live on the server; a
-    /// cancelled sign-in revokes them in a task of its own, which the cancellation does not stop.
+    /// the device the scope asked for. It is a finishing request: a failure that can pass sends it again, for a new
+    /// device until `deadline`, for the account's own device as `checked` says.
+    ///
+    /// A server that granted another device proves the session is not the one asked for, and its tokens are revoked.
+    /// Otherwise what happens to tokens nobody could confirm depends on whose device they are (`CheckedDevice`): a new
+    /// device's are revoked (whoami failed for good, or the person cancelled), so no unused device and token pair stays
+    /// live on the server, and a cancelled sign-in revokes them in a task of its own, which the cancellation does not
+    /// stop; the account's own device's are never ended for that, since ending them would delete this Mac's device and
+    /// its keys at the server (audit once-and-order-4, A-4): they are dropped unused.
     func confirmed(
         _ tokens: IssuedTokens, device: DeviceId, api: CredentialAPI, on homeserver: HomeserverURL, until deadline: ClockReading? = nil,
-        observer: any SignInFinishObserver = SilentFinish()
+        checked: CheckedDevice = .new, observer: any SignInFinishObserver = SilentFinish()
     ) async throws(OAuthFailure) -> SignedInSession {
         let owner: GetTokenOwnerResponse
         do throws(NetworkFailure) {
-            let received = try await finishing(until: deadline ?? finishingDeadline(), observer: observer) { () async throws(NetworkFailure) in
+            let received = try await finishing(
+                until: Self.deadline(for: checked, from: deadline ?? finishingDeadline()), tries: Self.tries(for: checked), observer: observer
+            ) { () async throws(NetworkFailure) in
                 try await sender.read(
                     GetTokenOwner(), scope: .provisional(ProvisionalCredential(homeserver: homeserver, token: tokens.access)),
                     options: readOptions())
@@ -95,13 +101,21 @@ extension SignInFlows {
             estimate.observe(received.serverDate)
             owner = received.value
         } catch {
-            guard error != .cancelled else {
-                await activity.root("signIn.discardCancelled") { [self] in
-                    await discard(tokens, issuedBy: api, on: homeserver)
-                }.value
-                throw .cancelled
+            switch checked {
+            case .new:
+                guard error != .cancelled else {
+                    await activity.root("signIn.discardCancelled") { [self] in
+                        await discard(tokens, issuedBy: api, on: homeserver)
+                    }.value
+                    throw .cancelled
+                }
+                await discard(tokens, issuedBy: api, on: homeserver)
+            case .own:
+                Log.identity.notice("the own device's new session could not be confirmed; its tokens are dropped unused and the device is kept")
+                if error == .cancelled {
+                    throw .cancelled
+                }
             }
-            await discard(tokens, issuedBy: api, on: homeserver)
             throw .identity(error)
         }
         guard owner.deviceId == device else {
@@ -111,13 +125,24 @@ extension SignInFlows {
         return SignedInSession(homeserver: homeserver, userId: owner.userId, deviceId: device, api: api, tokens: tokens, signIn: .withoutPassword)
     }
 
+    /// The deadline a check of `checked` is tried until: `deadline` for a new device or a bounded check, none for a check
+    /// tried until it is answered.
+    static func deadline(for checked: CheckedDevice, from deadline: ClockReading) -> ClockReading? {
+        checked == .own(.untilAnswered) ? nil : deadline
+    }
+
+    /// How many times a check of `checked` is sent: a few, or with no limit for a check tried until it is answered.
+    static func tries(for checked: CheckedDevice) -> Int? {
+        checked == .own(.untilAnswered) ? nil : finishingTries
+    }
+
     /// Opens the attempt's URL until a callback for it arrives. A callback with another attempt's `state` (a
     /// stale or duplicated redirect) is ignored and the sheet opens again, at most `presentationsLeft` times.
     private func code(
         for attempt: borrowing AuthorizationAttempt, presentationsLeft: Int
     ) async throws(OAuthFailure) -> AuthorizationCode {
         guard presentationsLeft > 0 else {
-            throw .malformedCallback
+            throw .callbackOfAnotherAttempt
         }
         let result: WebAuthResult
         do throws(WebAuthFailure) {

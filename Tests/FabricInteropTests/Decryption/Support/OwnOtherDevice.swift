@@ -84,6 +84,18 @@ struct CrossSigningIdentity: Sendable {
         }
     }
 
+    /// Records the identity's master key as verified by `device` (as a verification with another device of the account
+    /// leaves it); call it after `install`. Without it the identity is one the server published and this Mac never
+    /// checked, and no own device it signs is trusted (C64).
+    func markVerifiedHere(in device: DecryptionDevice) async throws {
+        let user = self.user
+        let master = self.master.publicKey
+        let written = try await device.core.write { txn throws(StoreFailure) in try IdentityPins.markVerified(user, master: master, in: &txn) }
+        guard written == .written else {
+            throw CrossSigningSetupError.masterNotStored
+        }
+    }
+
     /// The master key object.
     private func masterObject() throws -> CrossSigningKeyObject {
         let key = master.publicKey.base64
@@ -114,4 +126,6 @@ struct CrossSigningIdentity: Sendable {
 enum CrossSigningSetupError: Error {
     /// Fabric's validation refused a device object the setup built.
     case deviceRefused
+    /// The store held no master key equal to the identity's to mark verified.
+    case masterNotStored
 }

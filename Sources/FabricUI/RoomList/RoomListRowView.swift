@@ -185,6 +185,11 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         [preview, previewTail].filter { !$0.isHidden && !$0.stringValue.isEmpty }.count
     }
 
+    /// The grey text after the name, empty for none (tests read it back).
+    package var suffixText: String {
+        suffix.isHidden ? "" : suffix.stringValue
+    }
+
     /// The preview's lines as laid out, each with its frame (tests read them back).
     package var previewLineFrames: [(text: String, frame: NSRect)] {
         [preview, previewTail].filter { !$0.isHidden && !$0.stringValue.isEmpty }.map { ($0.stringValue, $0.frame) }
@@ -456,7 +461,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         name.stringValue = title
         name.textColor = FabricColor.resolved(Self.nameRole(weight: weight, row: row), in: appearance).color
         let meta = FabricColor.resolved(row == .unselected ? .listMeta : Self.selectedTextRole(row), in: appearance).color
-        suffix.stringValue = RoomListText.suffix(of: item) ?? ""
+        // A compact row has no preview line, so an invitation's names its inviter by ID after the name.
+        suffix.stringValue = RoomListText.suffix(of: item) ?? (density == .compact ? RoomListText.inviterSuffix(of: item) : nil) ?? ""
         suffix.isHidden = suffix.stringValue.isEmpty
         suffix.font = FabricFont.font(.listRowSuffix, list: listSize)
         suffix.textColor = meta
@@ -803,9 +809,15 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         return x
     }
 
-    /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"), through its target.
+    /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"; "Ava Chen, Away, …" where the avatar
+    /// draws the person's presence), through its target: what the mark shows a sighted person is read too.
     package var spokenLabel: String? {
-        item.map { RoomListText.accessibilityLabel(of: $0, locale: locale) }
+        let presence: PresenceMark? =
+            switch avatar.mark {
+            case .presence(let mark): mark
+            case .none, .badge: nil
+            }
+        return item.map { RoomListText.accessibilityLabel(of: $0, presence: presence, locale: locale) }
     }
 
     /// Forgets the item and its avatar before reuse.

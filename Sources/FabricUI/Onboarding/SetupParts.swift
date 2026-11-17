@@ -212,6 +212,8 @@ enum SetupNoticeRow {
             return glyphLineRow(text, colour: .metaText, links: links, host: host)
         case .callout(let text, let links):
             return calloutRow(text, links: links, host: host)
+        case .done(let text):
+            return statusRow(text, centred: centred, spins: false, host: host)
         }
     }
 

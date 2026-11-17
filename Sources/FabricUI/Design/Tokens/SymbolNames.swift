@@ -20,8 +20,12 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case questionmarkCircle = "questionmark.circle"
     /// 2.8: Rail DMs.
     case bubbleLeftAndBubbleRight = "bubble.left.and.bubble.right"
-    /// 2.8: Rail Mentions.
+    /// 2.8: the "@" of count pills, marks and the Mention tool.
     case at = "at"
+    /// 2.8: Rail Mentions, at rest.
+    case atCircle = "at.circle"
+    /// 2.8: Rail Mentions, selected.
+    case atCircleFill = "at.circle.fill"
     /// 2.8: Create.
     case plus = "plus"
     /// 2.8: Filter, New Message.
@@ -286,7 +290,7 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     /// 2.8: Settings panes.
     case internaldrive = "internaldrive"
     /// 2.8: Settings panes.
-    case appConnectedToAppBelowFill = "app.connected.to.app.below.fill"
+    case point3ConnectedTrianglepathDotted = "point.3.connected.trianglepath.dotted"
     /// 2.8: Settings panes.
     case paintbrush = "paintbrush"
     /// 2.8: Settings panes.
@@ -321,6 +325,14 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case square = "square"
     /// 2.8: Monogram fallback, a person whose name yields no character (C28).
     case personFill = "person.fill"
+    /// 2.8: Media viewer (C71): Zoom Out.
+    case minusMagnifyingglass = "minus.magnifyingglass"
+    /// 2.8: Media viewer (C71): Zoom In.
+    case plusMagnifyingglass = "plus.magnifyingglass"
+    /// 2.8: Media viewer (C71): Actual Size.
+    case arrowUpLeftAndArrowDownRight = "arrow.up.left.and.arrow.down.right"
+    /// 2.8: Media viewer (C71): Zoom to Fit.
+    case arrowDownRightAndArrowUpLeft = "arrow.down.right.and.arrow.up.left"
 
     /// Whether the symbol is one of the four custom symbols, loaded from Fabric's asset catalogue.
     package var isCustom: Bool {

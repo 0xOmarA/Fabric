@@ -96,7 +96,7 @@ extension CommandGateway {
         if current.state == .pending {
             let answer: StepAnswer?
             do {
-                answer = try await steps.answers.answer(to: current.id, on: current.account)
+                answer = try await steps.answers.answer(to: StepAnswerTerms(row: current))
             } catch {
                 throw ToolError(store: error)
             }

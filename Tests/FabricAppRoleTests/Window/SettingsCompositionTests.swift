@@ -52,7 +52,7 @@ struct SettingsCompositionTests {
         // Assert
         #expect(models.notifications != nil)
         #expect(controller.model.accounts.map(\.key) == [open.account.key])
-        #expect(rows == [.account(open.account.key), .addAccount, .separator] + SettingsPaneKind.allCases.map { .pane($0) })
+        #expect(rows == [.account(open.account.key), .addAccount] + SettingsPaneKind.allCases.map { .pane($0) })
         #expect(width == 780)
     }
 
@@ -153,14 +153,14 @@ struct SettingsCompositionTests {
         let local = try #require(open.window.settings?.panes.local)
 
         // Act
-        local.change { $0.downloadLimit = 5_242_880 }
+        local.change { $0.downloadLimit = 20_971_520 }
         let applied = open.window.downloadLimit.bytes
         let kept = open.scene.preferences.automaticDownloadLimit
         await open.close()
 
         // Assert
-        #expect(applied == 5_242_880)
-        #expect(kept == 5_242_880)
+        #expect(applied == 20_971_520)
+        #expect(kept == 20_971_520)
     }
 
     /// Settings › Messages & Media › Link previews starts at its defaults (shown, not in encrypted conversations); a

@@ -17,6 +17,10 @@ package struct CallStatistics: Sendable, Equatable {
     package let audioPacketsSent: UInt64
     /// Sent video.
     package let videoOut: OutboundVideo
+    /// The `candidateType` of the remote candidate of each transport's selected candidate pair (`host`, `srflx`,
+    /// `relay`, or `prflx` for an address WebRTC learnt only from the peer's connectivity checks, never from a candidate
+    /// the peer signalled), in transport order; empty before a pair is selected.
+    package let selectedRemoteCandidateTypes: [String]
 
     /// The counters of a WebRTC statistics report.
     init(_ report: RTCStatisticsReport) {
@@ -34,6 +38,15 @@ package struct CallStatistics: Sendable, Equatable {
         audioPacketsSent = outbound.filter { $0.kind == "audio" }.sum("packetsSent")
         let videoOut = outbound.filter { $0.kind == "video" }
         self.videoOut = OutboundVideo(packetsSent: videoOut.sum("packetsSent"), framesEncoded: videoOut.sum("framesEncoded"))
+        let byId = report.statistics
+        selectedRemoteCandidateTypes = entries.filter { $0.type == "transport" }.sorted { $0.id < $1.id }.compactMap { transport in
+            guard let pairId = transport.values["selectedCandidatePairId"] as? String, let pair = byId[pairId],
+                let remoteId = pair.values["remoteCandidateId"] as? String, let remote = byId[remoteId]
+            else {
+                return nil
+            }
+            return remote.values["candidateType"] as? String
+        }
     }
 }
 

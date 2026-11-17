@@ -17,13 +17,51 @@ internal import os
 /// a local file only, C92), whose windows belong to the account and close when it leaves; in-process tests keep those
 /// windows off screen, made and counted but never ordered front.
 extension MainWindowController {
-    /// Opens `item` of `timeline`'s account in its viewer; a failure tells the user why nothing opened. A file whose
-    /// account left while it was fetched opens nothing and says nothing.
+    /// Opens `item` of `timeline`'s account: an image or a video in Fabric's media viewer inside the window (DESIGN.md
+    /// C71), a sticker nowhere (a click on it only selects nothing, as on any message), and audio and other files in their
+    /// viewer as before; a failure tells the user why nothing opened. A file whose account left while it was fetched opens
+    /// nothing and says nothing.
     func openMedia(_ item: MediaItem, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }
+        switch item.kind {
+        case .sticker:
+            return
+        case .image, .video:
+            openViewer(item, in: timeline)
+            return
+        case .audio, .file:
+            break
+        }
         let entry = GalleryEntry(item)
+        askBeforeOpening([entry]) { [weak self] in self?.showMedia(entry, in: timeline) }
+    }
+
+    /// Asks first when one of `entries` is a file macOS would run, install or mount, or one whose declared type differs
+    /// from its name's (`GalleryEntry.warning`, hostile-input audit A5), and calls `open` only once the person confirmed;
+    /// opens at once otherwise. Quick Look's Open With would hand such a file to the app that runs it.
+    func askBeforeOpening(_ entries: [GalleryEntry], then open: @escaping @MainActor () -> Void) {
+        guard let warned = entries.first(where: { $0.warning != nil }), let warning = warned.warning else {
+            open()
+            return
+        }
+        guard let ui = session?.ui else {
+            return
+        }
+        statistics.openQuestions += 1
+        ui.confirm(AppCopy.openReceivedFileQuestion(warned.saveName, warning), on: window) { answer in
+            if answer == .confirmed {
+                open()
+            }
+        }
+    }
+
+    /// Shows `entry` of `timeline`'s account in its viewer, as `openMedia` decided.
+    private func showMedia(_ entry: GalleryEntry, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
         statistics.mediaOpens += 1
         let viewing = session.viewing
         session.ui.spawn { [weak self] ui in
@@ -79,6 +117,14 @@ extension MainWindowController {
     /// Quick Look over `entries` from the one at `index`: the Files tab's items in their shown order (DESIGN.md 3.26.1),
     /// opened as a photo group's are.
     func openQuickLook(_ entries: [GalleryEntry], at index: Int, account: AccountKey) {
+        guard entries.indices.contains(index) else {
+            return
+        }
+        askBeforeOpening(entries) { [weak self] in self?.showQuickLook(entries, at: index, account: account) }
+    }
+
+    /// Shows Quick Look over `entries` from the one at `index`, as `openQuickLook` decided.
+    private func showQuickLook(_ entries: [GalleryEntry], at index: Int, account: AccountKey) {
         guard let session, session.surface.key == account, let series = QuickLookSeries(entries: entries, index: index) else {
             return
         }
@@ -90,7 +136,7 @@ extension MainWindowController {
             let shown = PresentationSlot()
             let controller = QuickLookSeriesWindowController(series: series) { [weak self, weak ui] entry in
                 do throws(MediaOpenFailure) {
-                    return try await opener.open(entry)
+                    return try await opener.openToView(entry)
                 } catch {
                     if let ui {
                         self?.mediaOpenFailed(error, in: ui)
@@ -112,7 +158,7 @@ extension MainWindowController {
         case .offscreen:
             ui.spawn { [weak self] ui in
                 do throws(MediaOpenFailure) {
-                    let file = try await opener.open(series.current)
+                    let file = try await opener.openToView(series.current)
                     file.close()
                     self?.statistics.mediaFilesOpened += 1
                 } catch {

@@ -97,7 +97,17 @@ package actor Timeline {
 
     /// Adds a running `host` whose requests go through `listener`; the next `settle()` includes it.
     package func join(_ host: any TimelineHost, through listener: any TimelineListener) -> TimelineMember {
-        members.append(Member(host: host, listener: listener))
+        members.append(Member(host: host, listener: listener, listenerOwner: nil))
+        return TimelineMember(index: members.count - 1)
+    }
+
+    /// Adds a running `host` whose requests go through the listener `earlier` joined through (the agent alone after the
+    /// app quit, through the app's listener): the listener stays one clock, moved once per step for both members, never
+    /// once per member that ever used it, so it keeps the time of every other clock.
+    package func join(_ host: any TimelineHost, sharingListenerOf earlier: TimelineMember) throws(TimelineFailure) -> TimelineMember {
+        try requireMember(earlier)
+        let owner = members[earlier.index].listenerOwner ?? earlier.index
+        members.append(Member(host: host, listener: members[owner].listener, listenerOwner: owner))
         return TimelineMember(index: members.count - 1)
     }
 
@@ -272,7 +282,7 @@ package actor Timeline {
                 try await advanceHosts(by: step - Self.tick, asleep: asleep)
                 try await settleRounds()
             }
-            for index in members.indices {
+            for index in members.indices where members[index].listenerOwner == nil {
                 try await advanceListener(of: index, by: step)
             }
             try await settleRounds()
@@ -344,7 +354,7 @@ package actor Timeline {
                     try await members[index].host.advanceClock(by: advanced, asleep: asleep)
                 }
             }
-            for index in members.indices {
+            for index in members.indices where members[index].listenerOwner == nil {
                 try await advanceListener(of: index, by: advanced)
             }
         }
@@ -484,6 +494,8 @@ private struct Member {
     let host: any TimelineHost
     /// The listener its requests go through.
     let listener: any TimelineListener
+    /// The earlier member whose listener this one shares, which moves it; nil when the member moves its own.
+    let listenerOwner: Int?
     /// Whether it is settled and advanced.
     var phase = MemberPhase.running
     /// How many of its posted signals were already relayed.

@@ -67,7 +67,8 @@ struct SyncEngineKeyDeliveryTests {
 
     /// Attack R2-PERFORMANCE-11 through a real sync response (DC 18.3; W5.1's transaction-level variant runs on
     /// vodozemac alone), on a lowered inline budget: Bob sends 16 messages in 4 Megolm sessions of 4, whose keys nio
-    /// shares with Alice's second device (a nio peer cross-signed by Alice's identity, which also signs her Fabric device)
+    /// shares with Alice's second device (a nio peer cross-signed by Alice's identity, which also signs her Fabric device,
+    /// whose master key the Fabric device records as verified, as a verification leaves it)
     /// but not with her Fabric device.
     /// Fabric stores the 16 events undecryptable and asks its cross-signed own device for each session; nio answers
     /// with 4 `m.forwarded_room_key` events, which arrive in one response and are imported in one head unit: exactly
@@ -100,6 +101,7 @@ struct SyncEngineKeyDeliveryTests {
             try await owner.settleIntents(prefix: "e2ee.queryKeys")
             try await ForwardedKeyScenario.learnCrossSigned(secondDevice, of: alice, owner: owner)
             try await ForwardedKeyScenario.learnCrossSigned(device, of: alice, owner: owner)
+            try await ForwardedKeyScenario.verifyMasterHere(of: alice, owner: owner)
             let sent = try await ForwardedKeyScenario.sendWithheld(
                 16, perSession: 4, from: bob, to: room, owner: owner, relevance: relevance, withholdingFrom: device, of: alice)
             let events = sent.map(\.event)

@@ -90,6 +90,8 @@ enum ErasedResumption: Sendable, Hashable {
 enum StepTransition: Sendable {
     /// Continue at `step` with `payload`.
     case next(step: String, payload: JSONValue)
+    /// Continue at `step` with `payload` once `pause` has passed.
+    case nextAfter(step: String, payload: JSONValue, pause: Duration)
     /// Wait at `step` for the store to show the effect, re-checked after the watched changes.
     case awaitObservation(step: String, payload: JSONValue, watch: ObservationWatch)
     /// Done.
@@ -247,6 +249,8 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
         switch result {
         case .next(let step, let payload):
             .next(step: step.rawValue, payload: payload.jsonValue())
+        case .nextAfter(let step, let payload, let pause):
+            .nextAfter(step: step.rawValue, payload: payload.jsonValue(), pause: pause)
         case .awaitObservation(let step, let payload):
             .awaitObservation(
                 step: step.rawValue, payload: payload.jsonValue(), watch: kind.watchedChanges(for: step, payload))

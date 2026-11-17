@@ -106,7 +106,7 @@ package final class WebRTCCallEngine {
         let bridge = DelegateBridge(deliver: deliver)
         guard
             let peerConnection = factory.peerConnection(
-                with: EngineSignalling.configuration(iceServers: request.iceServers),
+                with: EngineSignalling.configuration(iceServers: request.iceServers, timing: configuration.iceTiming),
                 constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: bridge)
         else {
             throw .iceConfigurationRejected
@@ -288,6 +288,20 @@ package final class WebRTCCallEngine {
             }
         } catch {
             Log.voip.notice("an unanswered offer was not rolled back: \(session, privacy: .public)")
+        }
+    }
+
+    /// Replaces the peer connection's STUN and TURN servers, keeping the rest of its configuration: WebRTC asks the relay
+    /// with them at the next gathering, the ICE restart that follows. A configuration WebRTC refuses leaves the old
+    /// servers in place and is logged.
+    package func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async {
+        guard let media = sessions[session] else {
+            return
+        }
+        let configuration = media.peerConnection.configuration
+        configuration.iceServers = EngineSignalling.webRTCServers(servers)
+        if !media.peerConnection.setConfiguration(configuration) {
+            Log.voip.notice("a call's new relay servers were refused: \(session, privacy: .public)")
         }
     }
 

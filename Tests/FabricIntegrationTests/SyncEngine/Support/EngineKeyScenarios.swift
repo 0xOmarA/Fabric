@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricStore
@@ -46,6 +47,23 @@ enum ForwardedKeyScenario {
                 return known || queued
             }
             try await owner.settleIntents(prefix: "e2ee.queryKeys")
+        }
+    }
+
+    /// Records `user`'s published master key as verified on this Mac, as a verification of this Mac with the device that
+    /// holds the identity leaves it (EI 1.24): a signature on this Mac's device by a self-signing key the server lists
+    /// counts only under a master key this Mac verified itself (C64).
+    static func verifyMasterHere(of user: UserId, owner: EngineOwner) async throws {
+        let written = try await owner.write { txn throws(StoreFailure) -> PinUpdate in
+            guard case .interned(let nid) = try txn.lookup(user), case .found(let stored) = try CrossSigningKeys.key(.master, of: nid, in: txn),
+                let master = try? Ed25519PublicKey(validating: stored.publicKey)
+            else {
+                return .refused
+            }
+            return try IdentityPins.markVerified(user, master: master, in: &txn)
+        }
+        guard written == .written else {
+            throw ForwardedKeyScenarioError.masterNotStored
         }
     }
 
@@ -110,4 +128,10 @@ struct HeadFirstBody: Sendable {
         carriesPushRules = try accountData.contains { try $0.decode(String.self, at: "type") == "m.push_rules" }
         toDeviceEvents = try root.member("to_device").member("events").elements().count
     }
+}
+
+/// Why a forwarded-key scenario could not go on.
+enum ForwardedKeyScenarioError: Error {
+    /// This Mac stores no master key of its user to verify.
+    case masterNotStored
 }

@@ -125,6 +125,8 @@ nonisolated package enum SetupCopy {
     }
     /// The browser sheet is open.
     package static let continueInTheBrowser = "Continue in the browser."
+    /// Sign In Again: the server accepted, and Fabric checks that the session is still this Mac's device.
+    package static let checkingDevice = "Checking that this is still your Mac's session…"
     /// The browser handed back and the sign-in's last requests run.
     package static let finishingSignIn = "Finishing sign-in…"
     /// One of those requests failed for a reason that can pass and goes again.
@@ -195,7 +197,14 @@ nonisolated package enum SetupCopy {
     /// The device grant's status line.
     package static let waiting = "Waiting…"
     /// The QR code's VoiceOver label.
-    package static let qrLabel = "Sign-in QR code"
+    /// What VoiceOver says about the device grant's picture: what it is and the address where the code is typed.
+    package static func qrLabel(_ address: String) -> String {
+        "Sign-in QR code. Or enter the code at \(address)"
+    }
+    /// The line under the device grant's code: where to type it on a device without a camera (RFC 8628 3.3).
+    package static func deviceGrantAddress(_ address: String) -> String {
+        "Or enter the code at \(address)"
+    }
     /// The account exists and its store is being written.
     package static let settingUp = "Setting up your account…"
 
@@ -316,6 +325,20 @@ nonisolated package enum SetupCopy {
     package static let resetSessionExpired = "This reset expired. Go back and start again."
     /// The reset's session ended, back on its first page.
     package static let resetExpired = "That reset expired. Click Continue to send a new one."
+    /// A new reset session replaced one whose code was sent: that code no longer works.
+    package static let earlierCodeNoLongerWorks = "A code sent earlier no longer works. Use the one just sent."
+    /// A new reset session replaced one whose link was sent: that email's (or text's) link no longer works.
+    package static func earlierLinkNoLongerWorks(_ contact: ResetContact) -> String {
+        switch contact {
+        case .email: "An email sent earlier no longer works. Use the newest one."
+        case .phone: "A text sent earlier no longer works. Use the newest one."
+        }
+    }
+    /// The password change's answer was lost after the request left: the password may already be changed.
+    package static let resetAnswerLost =
+        "Fabric didn't hear back from the server, so your password may already be changed. Try signing in with the new one, or click Continue to change it again."
+    /// The link that checks the new password by signing in.
+    package static let signInWithNewPassword = "Sign In with the New Password"
     /// The server asked for the code to go to a host it does not run, so nothing was sent.
     package static func resetUntrustedServer(_ server: String) -> String {
         "\(server) asked Fabric to send the code to another server, so nothing was sent."
@@ -334,6 +357,8 @@ nonisolated package enum SetupCopy {
     package static let newPasswordPlaceholder = "New Password"
     /// The checkbox under the new password (3.24.2's wording).
     package static let signOutOthers = "Sign out of your other devices"
+    /// Under "Sign out of your other devices" while it is checked: what signing them out loses.
+    package static let signOutOthersLosesKeys = "Encryption keys that only those devices hold go with them: messages only they could read stay unreadable here."
     /// The status line while the password is changed.
     package static let changingPassword = "Changing your password…"
     /// Step 4's title.
@@ -361,6 +386,16 @@ nonisolated package enum SetupCopy {
     package static let keepSafeBody = "Save your recovery key. It lets you read your messages on a new device if you lose this Mac."
     /// The field asking for the recovery key's last group.
     package static let lastGroupPlaceholder = "Last Group of the Key"
+
+    /// Under the recovery key once Save to File… wrote it, flushed it to disk and read it back equal.
+    package static func recoveryKeySaved(to name: String) -> String {
+        "Saved to \u{201C}\(name)\u{201D}. Keep the file somewhere other than this Mac."
+    }
+
+    /// Under the recovery key when Save to File… failed: the key stays on the page.
+    package static func recoveryKeyNotSaved(to name: String) -> String {
+        "Fabric couldn't save your recovery key to \u{201C}\(name)\u{201D}. Choose another place, or copy the key."
+    }
     /// The recovery key's Copy.
     package static let copyKey = "Copy"
     /// The recovery key's Save to File….

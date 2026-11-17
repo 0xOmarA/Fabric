@@ -38,21 +38,21 @@ actor SignedInTemplates {
     private init() {}
 
     /// The template for `access` and `api`, signed in on the first request; later requests wait for that build.
-    func template(access: TokenAccess, api: CredentialAPI) async throws -> SignedInTemplate {
-        let key = "\(access)-\(api)"
+    func template(access: TokenAccess, api: CredentialAPI, refresh: RefreshTokenGrant = .notIssued) async throws -> SignedInTemplate {
+        let key = "\(access)-\(api)-\(refresh)"
         if let build = builds[key] {
             return try await build.value
         }
-        let build = Task.detached { try await Self.signIn(access: access, api: api) }
+        let build = Task.detached { try await Self.signIn(access: access, api: api, refresh: refresh) }
         builds[key] = build
         return try await build.value
     }
 
     /// Signs in one account under a root of its own in the process's scratch folder, as `AppScene.signIn` documents.
-    private static func signIn(access: TokenAccess, api: CredentialAPI) async throws -> SignedInTemplate {
+    private static func signIn(access: TokenAccess, api: CredentialAPI, refresh: RefreshTokenGrant) async throws -> SignedInTemplate {
         let root = try TestScratch.processFolder()
             .appending(path: "app-scene-templates", directoryHint: .isDirectory)
-            .appending(path: "\(access)-\(api)-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+            .appending(path: "\(access)-\(api)-\(refresh == .notIssued ? "" : "refresh-")\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         let keychain = MemoryKeychain()
@@ -75,7 +75,7 @@ actor SignedInTemplates {
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: UnreachableServer(), custody: OpenCustody()))
         let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
-        let tokens = IssuedTokens(access: AppScene.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        let tokens = IssuedTokens(access: AppScene.accessToken, refresh: refresh, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
         let sealing = custodian.sealingKey(for: account)
         try await AppScene.write(asOwnerOf: store, sealing: sealing, projections: false, context: AppScene.context) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)

@@ -164,9 +164,10 @@ import Testing
         #expect(harness.engine.live.isEmpty)
     }
 
-    /// A disconnection of 5 s restarts ICE once through `m.call.negotiate`; when the restart does not recover
-    /// within 15 s the call hangs up with `ice_timeout`, since media had been exchanged (spec `m.call.hangup`).
-    @Test func disconnectionRestartsIceOnceAndThenFails() async throws {
+    /// A disconnection of 5 s restarts ICE through `m.call.negotiate`; the call is still restarting 25 s after the loss,
+    /// and when no connection returned within 30 s of it the call hangs up with `ice_timeout`, since media had been
+    /// exchanged (spec `m.call.hangup`).
+    @Test func disconnectionRestartsIceAndFailsThirtySecondsAfterTheLoss() async throws {
         // Arrange
         let harness = SessionHarness()
         let media = MediaSessionID(1)
@@ -179,16 +180,18 @@ import Testing
         // Act
         await harness.advance(.seconds(5))
         let restarted = await harness.phase(in: room)
-        await harness.advance(.seconds(15))
+        await harness.advance(.seconds(20))
+        let stillRestarting = await harness.phase(in: room)
+        await harness.advance(.seconds(5))
         let outcome = await harness.registry.outcome(of: CallKey(room: room, call: TestIDs.call("c1")))
 
         // Assert
-        guard case .renegotiating(let party, let negotiation) = restarted else {
+        guard case .renegotiating(_, let negotiation) = restarted else {
             Issue.record("expected renegotiating, got \(String(describing: restarted))")
             return
         }
-        #expect(party.restart == .spent)
         #expect(negotiation.progress == .awaitingAnswer)
+        #expect(stillRestarting == restarted)
         #expect(harness.engine.operations.contains(.makeOffer(media, .restart)))
         #expect(harness.sender.types.filter { $0 == "m.call.negotiate" }.count == 1)
         #expect(outcome == .iceTimeout)
