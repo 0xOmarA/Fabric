@@ -3,8 +3,10 @@ internal import FabricCore
 internal import FabricMCP
 internal import FabricSearch
 internal import FabricStore
+internal import FabricSync
 
-/// `search_people` (agent access 15.7): people matching a name or a Matrix ID, the account's own contacts first, then
+/// `search_people` (agent access 15.7): people matching a name or a Matrix ID, the account's own contacts first (only
+/// people sharing a conversation the grant shows, `SharedPeople`, 4.10), then
 /// the server's user directory, and a typed full ID through its profile even when the directory omits it, as the
 /// interface's people search merges them; each with the direct chat the account already has with them, left out when
 /// the grant hides that chat (4.10). `limited` says more people matched than `limit` returned, or the server's
@@ -60,7 +62,9 @@ enum SearchPeople: QueryTool {
     /// The merged search, cut to `limit`, each person with the visible direct chat.
     static func run(_ input: Input, _ context: QueryContext) async throws(ToolError) -> Output {
         let account = try context.account()
-        let result = try await account.directory().people(matching: input.query.userText)
+        let shared = try await account.read(SharedPeople.self)
+        let contacts = PeopleContacts { people throws(StoreFailure) in try await shared.sharing(people) }
+        let result = try await account.directory().people(matching: input.query.userText, contacts: contacts)
         let chats = try await account.read(DirectChatReads.self)
         var people: [FoundPerson] = []
         for person in result.people.prefix(Int(input.limit)) {

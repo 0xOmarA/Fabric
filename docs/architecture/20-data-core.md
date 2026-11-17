@@ -4105,7 +4105,11 @@ labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
 (CR-W6-9): both reads go through the coordinator, fail at once while offline so
 the local people stay on screen, and the profile lookup carries the negative
 cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
-The invite form's suggestions are the first surface of this search. The window
+`PeopleSearch` lists as the account's own only the local people its
+`PeopleContacts` keeps: every one for the window, and for a program only those
+sharing a conversation its grant shows (`SharedPeople`, agent access 4.10); the
+server's answers are listed whatever the grant. The invite form's suggestions are
+the first surface of this search. The window
 builds every message, room and people search of an account from one
 FabricRuntime `AccountSearches` (CR-W9-12), so the quick switcher, the search
 pane, the invite form and a profile view share the server side and the damage
