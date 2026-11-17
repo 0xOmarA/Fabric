@@ -130,6 +130,31 @@ struct SealedPageConnectionsTests {
         #expect(world.ledger.events.filter { $0.file.hasPrefix("search.sqlite") && $0.role == .journal }.isEmpty)
     }
 
+    /// The search file is attached only to a connection whose temporary data stays in memory (DC 2.8.6), so no sort
+    /// or temporary table of its plaintext can reach the disk beside the sealed file, whichever connection creates or
+    /// opens it. Fails if the attachment took a connection with temporary files on disk.
+    @Test func anAttachmentRefusesAConnectionWhoseTemporaryDataWouldReachTheDisk() throws {
+        // Arrange
+        let files = try SealedSearchFolder.make("temp-store")
+        let attachment = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
+        try attachment.register(store: files.store)
+        let connection = try SQLiteConnection(path: SealedPageVFS.resolvedPath(files.store), mode: .createIfMissing, fileSystem: .sealedPages)
+        try connection.execute("PRAGMA temp_store = FILE")
+
+        // Act
+        let refusal = #expect(throws: StoreFailure.self) {
+            try attachment.attach(to: connection, access: .write(.createIfMissing))
+        }
+        connection.close()
+
+        // Assert
+        guard case .constraint? = refusal else {
+            Issue.record("the attachment was not refused: \(String(describing: refusal))")
+            return
+        }
+        #expect(!FileManager.default.fileExists(atPath: files.search.path(percentEncoded: false) + "-wal"))
+    }
+
     /// The rowids `search_text` matches for `token`.
     static func matches(_ token: String, on connection: SQLiteConnection) throws -> [Int64] {
         let statement = try connection.prepareUncached("SELECT rowid FROM search.search_text WHERE search_text MATCH ?")

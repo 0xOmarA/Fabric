@@ -88,9 +88,13 @@ package enum SearchFileModule: SchemaModule {
         "CREATE INDEX recent_search_newest ON recent_search (last_run)",
         """
         CREATE TABLE move_conversation (
-          room_id     TEXT    PRIMARY KEY,       -- a conversation the move has started or finished
-          below_event INTEGER,                   -- the store's event number the walk continues below; NULL before it started
-          done        INTEGER NOT NULL           -- 1 once the walk found nothing below its position
+          room_id     TEXT    PRIMARY KEY,       -- a conversation of the store when the move started (its starting set):
+                                                 -- one row each, all written in the move's first transaction on a new
+                                                 -- file; a conversation with no row was first seen later, so is moved
+          below_event INTEGER,                   -- the store's event number the walk continues below; NULL until its walk starts
+          to_move     INTEGER NOT NULL,          -- its documents to move, counted in that first transaction
+          moved       INTEGER NOT NULL DEFAULT 0,-- its documents the move has written, raised with each batch
+          done        INTEGER NOT NULL CHECK (done IN (0, 1)) -- 1 once the walk found nothing below its position
         ) STRICT, WITHOUT ROWID
         """,
     ]
@@ -113,7 +117,9 @@ package enum SearchFileModule: SchemaModule {
 
     /// What creating the search file runs, in this order, before `attachedCreation`, on a connection that has the new,
     /// empty file attached as `schemaName` (DC 2.8.1): a store connection, as the file layer's attachment creates it,
-    /// or a scratch main database for a file made on its own. Every pragma names the schema: unqualified,
+    /// or a scratch main database for a file made on its own; either way with `temp_store = MEMORY`, which
+    /// `SearchFileAttachment.attach` requires of every connection, so no sort or temporary table of the file's plaintext
+    /// reaches the disk. Every pragma names the schema: unqualified,
     /// `journal_mode` would switch every database of the connection, the account store's own log included (a crash
     /// would then lose the owner's data), and `page_size` and `auto_vacuum` would go to the store, not the file;
     /// `SearchFileAttachedTests` fails on a setting that does not name it. Between the page size and the journal, the
