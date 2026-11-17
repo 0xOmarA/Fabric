@@ -134,7 +134,7 @@ struct TestWindowPlacementTests {
 
     /// An alert begun as a sheet on a host that never showed, which AppKit shows as a window of its own at the frame it
     /// computed on the main display, opens on the built-in display.
-    @Test(.enabled("needs the built-in display beside another one") { await besideAnother() })
+    @Test(.enabled("needs the built-in display beside another one") { await TestWindowPlacementTests.besideAnother() })
     func anAlertAsASheetOfAHostThatNeverShowedOpensOnTheBuiltinDisplay() throws {
         // Arrange
         _ = NSApplication.shared
@@ -160,7 +160,7 @@ struct TestWindowPlacementTests {
 
     /// An alert run as a panel, which AppKit centres on the main display before it orders it in, shows on the built-in
     /// display. (Its modal loop is not run here: the panel is centred and ordered in as `runModal` does.)
-    @Test(.enabled("needs the built-in display beside another one") { await besideAnother() })
+    @Test(.enabled("needs the built-in display beside another one") { await TestWindowPlacementTests.besideAnother() })
     func anAlertAsAPanelShowsOnTheBuiltinDisplay() throws {
         // Arrange
         _ = NSApplication.shared
@@ -185,7 +185,7 @@ struct TestWindowPlacementTests {
     /// A SwiftUI sheet opens on the built-in display: its host, made at AppKit's default place on the main display, is
     /// placed as it is ordered in, and the sheet SwiftUI presents from it attaches there. (SwiftUI presents no sheet
     /// from a host that never showed: it makes the sheet's window and keeps it hidden, 2026-11-17.)
-    @Test(.enabled("needs the built-in display beside another one") { await besideAnother() })
+    @Test(.enabled("needs the built-in display beside another one") { await TestWindowPlacementTests.besideAnother() })
     func aSwiftUISheetOpensOnTheBuiltinDisplay() throws {
         // Arrange
         _ = NSApplication.shared
