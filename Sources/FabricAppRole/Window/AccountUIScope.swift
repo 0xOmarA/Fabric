@@ -461,6 +461,7 @@ package final class AccountUIScope {
     /// Shows the prompt `show` makes and registers it until it is answered or gone; `show` hands its answer to the
     /// closure it receives, which drops it once the account left. Returns the prompt while it shows, so a caller can take
     /// it down (one that belongs to a conversation the window no longer shows); nil when nothing showed.
+    @discardableResult
     private func ask(_ kind: AccountPresentationKind, _ show: (_ deliver: @escaping @MainActor (() -> Void) -> Void) -> ShownPrompt) -> ShownPrompt? {
         guard isLive else {
             refuse(kind)
