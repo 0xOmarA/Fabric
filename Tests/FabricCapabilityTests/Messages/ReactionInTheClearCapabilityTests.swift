@@ -18,20 +18,23 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ReactionInTheClearCapabilityTests {
-    /// Alice reacts to Bob's message in an encrypted room and takes the reaction back. The server and Bob's nio hold one
-    /// `m.reaction`, redacted, and nothing else of hers: no event another client would draw as a message or as a deleted
-    /// one. Bob's notification count never rose.
-    @Test func aReactionAddedAndTakenBackLeavesNoMessageAndNotifiesNobody() async throws {
-        try await CapabilityScenario.run { scenario in
+    /// Alice reacts to her own message in an encrypted room and takes the reaction back. The server and Bob's nio hold,
+    /// beside her message, one `m.reaction` of hers, redacted, and nothing else: no event another client would draw as a
+    /// message or as a deleted one. Bob's notification count, read once her message reached him, never rose.
+    @Test(arguments: HomeserverKind.allCases) func aReactionAddedAndTakenBackLeavesNoMessageAndNotifiesNobody(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
-            let message = try await bob.sendText("Offsite on Friday", to: room)
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
-            try await app.settle("Bob's message in Alice's timeline") { (try? app.shownItem(message)) != nil }
+            try await app.send("Offsite on Friday")
+            try await app.settle("the sent message placed in Alice's timeline") {
+                (try? app.shownMessages().contains { $0.sender == alice.userID }) == true
+            }
+            let message = try #require(try app.shownMessages().first { $0.sender == alice.userID }).event
             let key = try #require(RecentReactions.list(of: []).first)
             app.prompts.reaction = key
             let before = try await scenario.server.served(room, as: bob.account).notifications
@@ -41,12 +44,12 @@ struct ReactionInTheClearCapabilityTests {
             try await app.settle("Alice's reaction placed on Bob's message") {
                 ReactCapabilityTests.reactions(on: message, in: app).contains { $0.key == key && ReactCapabilityTests.isPlaced($0.own) }
             }
-            let added = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID }
+            let added = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.event != message }
             let afterAdding = try await scenario.server.served(room, as: bob.account).notifications
             try await app.perform(.react, on: message)
             try await app.settle("Alice's reaction taken back") { ReactCapabilityTests.reactions(on: message, in: app).isEmpty }
-            let atServer = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID }
-            let atNio = try await bob.messageEvents(in: room).filter { $0.sender == alice.userID }
+            let atServer = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.sender == alice.userID && $0.event != message }
+            let atNio = try await bob.messageEvents(in: room).filter { $0.sender == alice.userID && $0.event != message }
             let afterRemoving = try await scenario.server.served(room, as: bob.account).notifications
 
             // Assert
@@ -61,10 +64,11 @@ struct ReactionInTheClearCapabilityTests {
         }
     }
 
-    /// An encrypted reaction someone else's client sent (nio encrypts every event in an encrypted room) is still read:
-    /// Alice's open room shows its pill on her message, counting one, not hers.
-    @Test func anEncryptedReactionFromAnotherClientIsStillShown() async throws {
-        try await CapabilityScenario.run { scenario in
+    /// Another client's reaction in an encrypted room arrives as a clear `m.reaction` (nio, like the widely used clients,
+    /// never encrypts a reaction), and Alice's open room shows its pill on her message, counting one, not hers. (An
+    /// encrypted reaction is read from its clear relation, which the specification keeps outside the ciphertext.)
+    @Test(arguments: HomeserverKind.allCases) func anotherClientsClearReactionInAnEncryptedRoomIsShown(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -84,7 +88,7 @@ struct ReactionInTheClearCapabilityTests {
             let atServer = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.event == reaction }
 
             // Assert
-            #expect(atServer.map(\.type) == ["m.room.encrypted"], "nio sent it as \(atServer.map(\.type))")
+            #expect(atServer.map(\.type) == ["m.reaction"], "nio sent it as \(atServer.map(\.type))")
             #expect(ReactCapabilityTests.reactions(on: message, in: app) == [ShownReaction(key: "🎉", count: 1, own: .none)])
         }
     }

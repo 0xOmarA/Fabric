@@ -22,7 +22,8 @@ struct EncryptionTurnedOnCapabilityTests {
     /// The name of the held syncs.
     static let echo = "the echo of turning encryption on"
 
-    /// A reaction, a call and a message right after Turn On, the echo held a minute.
+    /// A reaction, a call and a message right after Turn On, the echo held a minute: the call and the message encrypted,
+    /// the reaction a clear `m.reaction` (DC 9.4's first named exception; the owner's report R19).
     @Test(arguments: HomeserverKind.allCases) func whatIsSentRightAfterTurnOnIsNeverInClear(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -61,7 +62,6 @@ struct EncryptionTurnedOnCapabilityTests {
             // Assert
             #expect(syncsHeld >= 1, "the echo was held")
             #expect(whileHeld.count >= 3, "her sends reached the server while the echo was held")
-            // The reaction is the one kind sent in clear in every room (DC 9.4's first named exception; the owner's R19).
             let sealed = whileHeld.filter { $0.type != "m.reaction" }
             #expect(sealed.allSatisfy { $0.type == "m.room.encrypted" }, "in clear while the echo was held: \(whileHeld.map(\.type))")
             #expect(all.filter { $0.type == "m.reaction" }.count == 1)

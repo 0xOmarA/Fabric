@@ -18,7 +18,8 @@ import Testing
 /// server in clear, before or after the echo, and nio opens what she sent.
 @Suite(.scratchDirectory)
 struct EncryptionTurnedOnRigTests {
-    /// Every kind sent between Turn On and its echo, held a minute.
+    /// Every kind sent between Turn On and its echo, held a minute; every kind but the reaction, which goes in clear where
+    /// a message would be encrypted (DC 9.4's first named exception; the owner's report R19).
     @Test func everyKindSentBetweenTurnOnAndItsHeldEchoIsEncrypted() async throws {
         try await SendRig.with(named: "turned-on") { rig in
             // Arrange
@@ -42,7 +43,6 @@ struct EncryptionTurnedOnRigTests {
                     room: room, eventType: try EventType("m.room.encryption"), stateKey: StateKey(""),
                     content: JSONObject(members: [JSONObject.Member(key: "algorithm", value: "m.megolm.v1.aes-sha2")])),
                 room: room)
-            // Every kind but the reaction, which is sent in clear in every room (DC 9.4's first named exception, R19).
             for kind in RigTurnedOnKind.allCases where kind != .reaction {
                 let send = try kind.command(in: room, target: anchor, own: rig.alice.user.userId)
                 try await rig.submit(raw: send, room: kind == .callInvite ? nil : room)
