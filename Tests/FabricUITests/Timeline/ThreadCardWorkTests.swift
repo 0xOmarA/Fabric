@@ -170,17 +170,14 @@ struct ThreadCardWorkTests {
     static let refreshLimit = 100
 
     /// Runs `window`'s refreshes, each followed by a layout pass as the display's would follow it (so the card sizes its
-    /// list to the rows it shows), until `done` holds after one. It stops early once nothing can make `done` hold: the
-    /// rows query of `model` holds no read (unless `reads` says they are held at the gate, when it waits for none), the
-    /// timeline runs no task and the scheduler asks for no refresh, or after `refreshLimit` refreshes; so an open that
-    /// never shows its replies fails at once instead of hanging.
+    /// list to the rows it shows), until `done` holds after one. It stops early once nothing can make `done` hold: none of
+    /// the window's work is busy (`TimelineWindow.untilQuiet()`: reads held at the gate are the test's to end, so `reads`
+    /// changes nothing it waits for) and the scheduler asks for no refresh, or after `refreshLimit` refreshes; so an open
+    /// that never shows its replies fails at once instead of hanging.
     static func refresh(_ window: TimelineWindow, model: TimelineModel, reads: HeldReads = .flowing, until done: () -> Bool) async {
         var refreshes = 0
         while !done(), refreshes < refreshLimit {
-            if case .flowing = reads {
-                await model.untilQueryRunning(atMost: 1)
-            }
-            await window.timeline.tasks.untilRunning(atMost: 0)
+            await window.untilQuiet()
             guard window.scheduler.state != .paused else {
                 return
             }
