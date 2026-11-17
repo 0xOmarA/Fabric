@@ -69,13 +69,13 @@ question's words is graded by the yardstick's reading (`ReferenceText`).
 
 - Per class and overall: success at 1, precision at 5, nDCG at 10 (gains 7, 3, 1), mean reciprocal rank of the answer
   within ten; for filter questions, whether the returned set is exactly the right set.
-- 19 hard rules (each names its statements): `wholeWordsOnly` (M9, M12, M17, R3), `wholeWordAboveInsideWord`,
+- 21 hard rules (each names its statements): `wholeWordsOnly` (M9, M12, M17, R3), `wholeWordAboveInsideWord`,
   `singleLetterIsNotEverything` (M17, M24), `phraseOnlyPhrase` (Q3), `excludedNeverAppears` (Q2), `filterNeverLeaks`,
   `forbiddenNeverReturned`, `removedNeverFound` (P5), `marksAreWhatMatched` (S17), `pagingExactlyOnce`,
   `sortsListTheSameMessages`, `newestIsNewestFirst` and `oldestIsOldestFirst` (R2, one cause each),
   `sameQuerySameAnswer` (R9), `bestOfAllMatches` (R11), and for typing mistakes `correctsWhenNothingIsFound` (T4),
   `typedFormIsNotMixedWithCorrections` (T3, T5), `correctionsStayInBounds` (T1, T2) and `termsBeyondBoundsMatchAsTyped`
-  (T1).
+  (T1), and for mentions `mentionPillsMatchTheirPerson` (M5) and `mentionsFindEveryMention` (`mentions:`).
 - Order (R4 to R9, R10's four worked pairs): pair questions whose two messages differ in the named signal only; the
   second is 15 to 30 minutes newer where the statement is not about time, so an engine ordering by time breaks it.
   `StartingWeightsTests` proves every pair follows from R10's own weights, not only from the book.
@@ -103,10 +103,10 @@ are high; processor times are `/usr/bin/time` around `scripts/test-target.sh`).
 
 - Typing mistakes: T6, T7 and the window's "Showing results for" and "Did you mean" lines (T1 to T5 are judged since
   2026-11-17, below).
-- Emoji with skin tones and shortcodes (M6), a mention pill matched by its user ID (M5), formatting (M7), camelCase
+- Emoji with skin tones and shortcodes (M6), formatting (M7), camelCase
   parts (M2, O7), letters and digits joined (M10) beyond one question, Korean (M22), Thai (M23), the language of a
   message (M13).
-- `OR` (Q1), repeated modifiers (Q5), display names as modifier values (Q10), `mentions:`, `type:`, `has:video`,
+- `OR` (Q1), repeated modifiers (Q5), display names as modifier values (Q10), `type:`, `has:video`,
   `has:audio`, `has:poll`, `has:location`, `hasmy:`; dates in the Mac's time zone (the corpus is UTC; Q12 says local).
 - Coverage and its words (C1 to C9), suggestions and the window (S), programs (rule 7), privacy (V), conversations and
   people (R12).
@@ -132,6 +132,23 @@ beginning), `termsBeyondBoundsMatchAsTyped` 2 (`kayak -paddel` finds nothing, be
 `typedFormIsNotMixedWithCorrections` 0. Success at 1 on `typoWithinBounds` is 0.10, on `typoFoundRarely` 1.00. Not
 judged: T6 (the rank of corrected matches when mixed, which T3 forbids anyway), T7 (names of conversations and people;
 the protocol searches messages), and the window's "Showing results for" and "Did you mean" lines.
+
+## Mentions (M5, `mentions:`)
+
+Added 2026-11-17 after the typing mistakes. A person has a user ID (`Person.userID`, `@handle:fabric.example`); a
+message carries its pills (`Message.mentions`) and `@room` (`Message.mentionsEveryone`) as data. Ten questions:
+
+| Class | Questions | What it holds | Judged by |
+|---|---|---|---|
+| `mentionByUserID` | 4 | a pill searched by its person's local part (`jberg`, `dkim2`), `@weili`, or the full ID `@slopez:fabric.example`; the same text pilling the look-alike is outside | scores; `mentionPillsMatchTheirPerson` (M5) |
+| `mentionsFilter` | 4 | `codename mentions:@handle`: the person's pill alone or with another is in; the look-alike's pill with the same shown name, the name written without a pill, no mention are out | exact sets, `filterNeverLeaks`, `mentionsFindEveryMention` |
+| `mentionsMe` | 2 | `codename mentions:me`: the viewer's pill, `@room`, the viewer's name as a word are in (the highlight Fabric already decides, owner decision 17); "Robinson" and another person's pill are out | the same |
+
+The mention questions' grades are written by hand; `theMentionModifiersAdmitWhatTheirQuestionsWereWrittenFor` checks the
+modifiers' rule against them (dropping `@room` from `mentions:me` fails it). Today's search: `mentionPillsMatchTheirPerson`
+fails all 4 questions (a pill is only the name it shows); `mentionsFindEveryMention` misses 14 messages in 6 questions
+(`mentions:` is text, so it finds nothing). Not judged: the shown name at the time of indexing after a rename (M5), and
+`mentions:` with a display name (Q10).
 
  (the lead's question of 2026-11-17)
 
