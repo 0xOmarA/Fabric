@@ -101,7 +101,20 @@ package enum SuitePictures {
     /// of an unchanged view give one digest) and the mean sRGB colour of its pixels, so a row can tell that a hover
     /// changed a control's look; nil when the view has no size or cannot be drawn.
     static func look(of view: NSView) -> [String: Any]? {
-        guard let rep = render(view), let png = rep.representation(using: .png, properties: [:]) else {
+        // No closure in this body: emit-module names nothing bound here (the crash of 2026-11-17 on `look(of:)`).
+        guard let rep = render(view) else {
+            return nil
+        }
+        return look(ofRender: rep, size: view.bounds.size)
+    }
+
+    /// The look of `rep`, a render of a view `size` points large. Its own method, so no local bound by a pattern is named
+    /// from inside a body the module's interface skips (Swift 6.4's emit-module crashed on `look(of:)` written that
+    /// way, "Querying VarDecl's type before type-checking parent stmt").
+    private static func look(ofRender rep: NSBitmapImageRep, size: CGSize) -> [String: Any]? {
+        /// The render as PNG bytes, which the digest is taken of.
+        let png: Data = rep.representation(using: .png, properties: [:]) ?? Data()
+        if png.isEmpty {
             return nil
         }
         /// The FNV-1a digest of the render's PNG bytes.
@@ -109,29 +122,38 @@ package enum SuitePictures {
         for byte in png {
             digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3
         }
-        /// The step between read pixels, so at most `lookSamples` are read.
-        let step = max(1, Int((Double(rep.pixelsWide * rep.pixelsHigh) / Double(lookSamples)).squareRoot().rounded(.up)))
+        /// The mean colour of the render's pixels.
+        let mean: [Double] = meanColour(of: rep)
+        return ["size": [Double(size.width), Double(size.height)], "digest": String(digest, radix: 16), "mean": mean]
+    }
+
+    /// The mean sRGB colour (red, green, blue, alpha, to three places) of `rep`'s pixels, read on an even grid of at most
+    /// `lookSamples` pixels.
+    private static func meanColour(of rep: NSBitmapImageRep) -> [Double] {
+        /// The step between read pixels.
+        let step: Int = max(1, Int((Double(rep.pixelsWide * rep.pixelsHigh) / Double(lookSamples)).squareRoot().rounded(.up)))
         /// The sums of each component.
         var sums: [Double] = [0, 0, 0, 0]
         /// How many pixels were read.
         var count = 0
         for y in stride(from: 0, to: rep.pixelsHigh, by: step) {
             for x in stride(from: 0, to: rep.pixelsWide, by: step) {
-                guard let colour = components(rep.colorAt(x: x, y: y)) else {
-                    continue
+                /// The pixel's components, when it has a colour.
+                let colour: [Double] = components(rep.colorAt(x: x, y: y)) ?? []
+                if colour.count == 4 {
+                    for index in 0..<4 {
+                        sums[index] += colour[index]
+                    }
+                    count += 1
                 }
-                for index in 0..<4 {
-                    sums[index] += colour[index]
-                }
-                count += 1
             }
         }
-        /// The number of pixels the sums are divided by.
-        let pixels = Double(max(1, count))
-        return [
-            "size": [Double(view.bounds.width), Double(view.bounds.height)], "digest": String(digest, radix: 16),
-            "mean": sums.map { (($0 / pixels) * 1000).rounded() / 1000 },
-        ]
+        /// The mean, to three places.
+        var mean: [Double] = []
+        for sum in sums {
+            mean.append(((sum / Double(max(1, count))) * 1000).rounded() / 1000)
+        }
+        return mean
     }
 
     /// `view` drawn into a bitmap at two pixels a point in sRGB (`cacheDisplay(in:to:)`, its layers included, as the
@@ -155,14 +177,30 @@ package enum SuitePictures {
     /// The sRGB colour (red, green, blue, alpha, to three places) at `sample` of a render of `view`, nil when the view
     /// has no size or cannot be drawn.
     static func colour(of view: NSView) -> [Double]? {
+        // No closure in this body: emit-module names nothing bound here (the crash of 2026-11-17 on `look(of:)`).
         guard let rep = render(view) else {
             return nil
         }
+        return colour(ofRender: rep)
+    }
+
+    /// The colour at `sample` of `rep`, to three places; nil when that pixel has none.
+    private static func colour(ofRender rep: NSBitmapImageRep) -> [Double]? {
         /// The sampled pixel's column.
         let column = min(rep.pixelsWide - 1, Int(CGFloat(rep.pixelsWide) * sample.x))
         /// The sampled pixel's row, counted from the top.
         let row = min(rep.pixelsHigh - 1, Int(CGFloat(rep.pixelsHigh) * sample.y))
-        return components(rep.colorAt(x: column, y: row)).map { colour in colour.map { ($0 * 1000).rounded() / 1000 } }
+        /// The pixel's components.
+        let colour: [Double] = components(rep.colorAt(x: column, y: row)) ?? []
+        if colour.count != 4 {
+            return nil
+        }
+        /// The components to three places.
+        var rounded: [Double] = []
+        for component in colour {
+            rounded.append((component * 1000).rounded() / 1000)
+        }
+        return rounded
     }
 
     /// The sRGB components (red, green, blue, alpha) of `colour`, nil without one.
