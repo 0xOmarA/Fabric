@@ -51,6 +51,11 @@ struct SearchKeptTests {
         }
     }
 
+    /// Whether the store lets the room's hits be shown.
+    private static func conversationShown(_ store: CompactionStore) async throws -> Bool {
+        try await store.read { snapshot throws(StoreFailure) in try SearchVouch.conversationShown(Self.room, in: snapshot) }
+    }
+
     /// Every evicted message that was searchable keeps a row at its indexed version, in its room; a kept message has
     /// none. Fails if eviction wrote no row (an evicted message could then never be vouched for, or be shown unchecked).
     @Test func evictionKeepsTheStoresWordOnEveryEvictedMessage() async throws {
@@ -90,6 +95,33 @@ struct SearchKeptTests {
 
         // Assert
         #expect(try await store.count(.keptRows) == 0)
+        await store.release()
+    }
+
+    /// The conversation half of the vouch: a forgotten conversation shows nothing from the transaction that records the
+    /// forget, while its kept rows still vouch for the messages, and once the compaction job has finished, its kept rows
+    /// are gone, so the message half refuses its evicted hit too. Fails if `SearchVouch.conversationShown` reads a mark
+    /// the forget does not write (a job name parted from `CompactionJob.name`), or the job removes the mark before the
+    /// rows.
+    @Test func forgottenConversationShowsNothingFromTheForgetOn() async throws {
+        // Arrange
+        let (store, versions) = try await Self.evicted()
+        let shownBefore = try await Self.conversationShown(store)
+
+        // Act
+        try await store.forget(Self.room)
+        let shownWhileForgetting = try await Self.conversationShown(store)
+        let messageWhileForgetting = try await Self.verdict(store, "$k3", versions["$k3"])
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 25)))
+        let shownAfter = try await Self.conversationShown(store)
+        let messageAfter = try await Self.verdict(store, "$k3", versions["$k3"])
+
+        // Assert
+        #expect(shownBefore)
+        #expect(!shownWhileForgetting)
+        #expect(messageWhileForgetting == .shown)
+        #expect(shownAfter)
+        #expect(messageAfter == .notShown(.unknown))
         await store.release()
     }
 

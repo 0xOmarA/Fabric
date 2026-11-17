@@ -1128,7 +1128,8 @@ reads a page); `SearchVouch.check` is the message half of the check:
 | no event row; a `search_kept` row, `current`, version equal to the record's | shown |
 | no event row; a `search_kept` row at another version or `replaced` | not shown; reported to the damage sink |
 | neither | not shown; reported to the damage sink, the writer removes the record |
-| any of the above, in a conversation the person forgot or may no longer read (room state) | not shown |
+| any of the above, in a conversation whose forget the compaction job is carrying out (its `job_mark`, `SearchVouch.conversationShown`) | not shown; once the job removes the mark the conversation's kept rows are gone, so its evicted hits fall under "neither" |
+| any of the above, in a conversation the person left or was banned from | shown up to the leave, as its history is |
 
 Size: about 45 bytes a row, about 45 MB per million messages whose events are gone; nothing for messages the store holds.
 These rows are the one growth of the store that eviction does not take back (DC 16's daily growth test counts one per
