@@ -33,7 +33,11 @@ binary frameworks' headers. A later run whose digest of a target is the same ski
 read exactly the same bytes and give the same verdict. A body-only change of a library leaves that library's module
 byte for byte as it was (measured 2026-11-16), so a target above it is not checked again; a change to anything a target
 can see is. `--recheck` checks every selected target whatever the records say; targets given with `--sources` are never
-skipped.
+skipped for a record.
+
+`--except T1,T2` (repeatable) leaves out targets the caller compiled in full in the same round, on the same tree: a full
+compile type-checks every body the pass would, so checking them again would only repeat it (measured 2026-11-17: 50 to
+61% of the pass's processor time in three hand-in rounds). Each one left out is named with that reason.
 """
 import argparse
 import concurrent.futures
@@ -455,6 +459,7 @@ def main():
     parser.add_argument("--working-directory", default=os.getcwd())
     parser.add_argument("--flags-from-library", action="store_true")
     parser.add_argument("--recheck", action="store_true")
+    parser.add_argument("--except", dest="except_", action="append", default=[])
     options = parser.parse_args()
     scratch = os.path.abspath(options.scratch_path)
     overrides = dict(item.split("=", 1) for item in options.sources)
@@ -478,9 +483,19 @@ def main():
         targets = [t for t in targets if t in selected or t in overrides]
     for only in options.only:
         targets = [t for t in targets if t in only.split(",")]
+    excepted = []
+    if not options.select_to:
+        names = {name for listed in options.except_ for name in listed.split(",") if name}
+        excepted = [t for t in targets if t in names]
+        targets = [t for t in targets if t not in names]
+        for target in excepted:
+            print(f"typecheck-tests: {target}: not checked here: the caller compiled it in full in this round (--except)", flush=True)
     if options.select_to:
         with open(options.select_to, "w") as handle:
             handle.write(",".join(targets))
+        sys.exit(0)
+    if not targets and excepted:
+        print(f"typecheck-tests: 0 test targets checked; {len(excepted)} compiled in full by the caller (--except): {', '.join(excepted)}", flush=True)
         sys.exit(0)
     if not targets:
         raise SystemExit("typecheck-tests: no test target to check")
@@ -570,7 +585,8 @@ def main():
                     handle.write(digests[target] + "\n")
     print(f"typecheck-tests: {len(plans)} test targets checked in {time.time() - start:.0f} s, {total:.0f} processor-s, "
           f"{len(failed)} failed{': ' + ', '.join(failed) if failed else ''}"
-          + (f"; {len(reused)} not checked again, their inputs unchanged since they passed: {', '.join(reused)}" if reused else ""),
+          + (f"; {len(reused)} not checked again, their inputs unchanged since they passed: {', '.join(reused)}" if reused else "")
+          + (f"; {len(excepted)} compiled in full by the caller (--except): {', '.join(excepted)}" if excepted else ""),
           flush=True)
     sys.exit(1 if failed else 0)
 

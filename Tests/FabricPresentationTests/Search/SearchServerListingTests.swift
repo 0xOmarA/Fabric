@@ -1,6 +1,7 @@
 import FabricCore
 import FabricPresentation
 import FabricProtocol
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricSync

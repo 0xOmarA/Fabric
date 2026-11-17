@@ -641,7 +641,8 @@ CREATE TABLE withheld_share (            -- every device a session's key was wit
   withheld_code  TEXT    NOT NULL,       -- WithheldCode raw value; device_id '' is every device of a deferred recipient (1.17)
   from_index     INTEGER NOT NULL DEFAULT 0, -- first message index the device was entitled to (version 8)
   reason         INTEGER NOT NULL DEFAULT 0, -- KeyRefusalReason, decided when withheld; 0 marks a version 7 row (version 8)
-  readable_from  INTEGER,                -- index from which the device got the key later (a late share); NULL while none (version 8)
+  readable_from  INTEGER,                -- index from which the device got the key later (a late share); NULL while none (version 8);
+                                         -- a device refused as unverified that qualifies later is shared from its from_index (1.18's rule), so its row goes
   PRIMARY KEY (session_id, user_nid, device_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -716,7 +717,9 @@ CREATE TABLE key_request (               -- outgoing m.room_key_request
   request_id     TEXT    NOT NULL UNIQUE,
   room_nid       INTEGER NOT NULL,
   state          INTEGER NOT NULL,       -- RequestState: 1 pending, 2 sent, 3 fulfilled, 4 cancelled
-  intent_id      BLOB
+  intent_id      BLOB,
+  asks           INTEGER NOT NULL DEFAULT 0, -- times the ask-again timer asked again (1.22), at most 3; version 13
+  asked_at       INTEGER                 -- homeserver ms: first seen settled or last asked again; NULL until the timer saw it
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE incoming_request (          -- m.room_key_request and m.secret.request from own devices
@@ -1810,12 +1813,31 @@ already blocked on the lock when `stoppingOwners` committed cannot become an
 owner of that account, and the only holder of a `loggingOut` account's lock is
 the journal's wipe lease.
 
+Gone is gone: once the journal removed the row, each process's ownership loop
+of the account reads no row and ends (`RowRead.gone`), and a process that
+forgot the account (`ProcessAccess.forget`) ends its change source and agent
+access's relay over it, so nothing the account started runs on after its
+sign-out, in the app or the background part (PN 1.3.2).
+
+What the app keeps of an account outside its folders goes when it hears the
+account leave, and at the next launch for an account whose sign-out finished
+while the app was closed: its drafts and the last selection in `ui.sqlite`
+(each names its room), its conversations' switches and Settings' tab and row in
+user defaults (`AppComposition.forgetDeparted`). `agent.sqlite`'s
+`agent_account` row (the key and a position digest, no room) is not removed
+yet.
+
 Before Sign Out… or Remove Guest Account… starts the journal, the app ends
 every call of the account and waits for the hang-ups to be sent, at most 3 s
 (`AccountCalls.departureHangUpBound`): from `stoppingOwners` on nothing sends
 for the account again, so a hang-up queued after it would never reach the other
 side. An invite ringing here is not declined: it stops ringing here and rings
 on on the person's other devices.
+Sign Out of All Devices… and Deactivate… end the account's calls where they
+really proceed, with the same bound: Sign Out of All Devices… once the person
+confirmed, since `POST /logout/all` asks for no authentication; Deactivate…
+once the person answered the server's authentication step, before the request
+that acts, so a deactivation cancelled at the password leaves the call going.
 
 One order, in every process (attack R3-NOTIFICATIONS-10): owners stop at
 `stoppingOwners`; notifications are removed and files deleted only under the
@@ -2482,6 +2504,38 @@ session of its user was queued. One share per (session, device) holds: the
 that refused a device is kept in `retired_outbound` for the seven days 1.19
 keeps any owed session, then goes with the refusal unhealed.
 
+The rule of what a refused device gets later (confirmed by the lead, 2026-11-17;
+the withheld record, `withheld_share`, follows it: a device's row goes once a
+late share covers every message it was refused). When a device that was
+refused as unverified (`m.unverified`) later qualifies, it gets, for every
+session this Mac still holds that refused it (the room's current session, and
+any replaced session, kept for at most seven days), the key from the first
+message it was refused onward: every message sent while it was a recipient and
+refused, never anything earlier, and never a message older than seven days (a
+session reaches back only while it was created within `ShareContext.reach`, a
+week, on the homeserver's clock; past that, or while the server's time is
+unknown, a late share starts at the next message, as before version 12). The
+rule is the same for all three ways in: the person widens the choice (for the
+account or for this conversation), the device's owner verifies it, or the
+person is verified. It gets the keys only if, when the late share runs, it
+qualifies under the choice in force then, is in the room by its current
+members, and no changed identity is blocking sends. It must not get them: a
+device that became a recipient after a message was sent (its first message is
+the one it was first planned for); a member who left (the late share plans
+for the room's current members); a device refused for any reason other than
+being unverified (the catch-up only looks at `m.unverified`; a device told "the
+key follows" with `m.no_olm` and a person whose devices had not arrived keep
+their rule, the key from their own first message); a device its server listed
+wrongly, never, under any choice. A member who left and rejoined is caught up,
+from a session kept from before they left, on the messages sent while they
+were in the room and refused, and on nothing sent while they were out: the
+session was replaced at their leave, and the sessions of the time they were out
+never had them as recipients (`aMemberWhoLeftAndRejoinedIsCaughtUpOnWhatTheyWereRefusedWhileInAndNothingSentWhileOut`).
+Widening the choice says so where it is made: "If you let more devices in,
+devices that were left out will also be able to read your messages from the
+last 7 days." (DESIGN 3.13, 3.24.6); verifying a device or a person needs no
+such line, since the catch-up is what the person asked for.
+
 A blocked send parks with `ParkReason.blockedByPolicy`, keeps its
 place in the ordered room lane with the users named, and later sends wait
 behind it (C69, element-x-ios#3473); acknowledging the change or verifying
@@ -2767,6 +2821,22 @@ Merge rules, applied by the single upsert used by every path:
   (`OwnTrustedDevices`, 1.23; spec note, lines 1345 to 1350). The arrival
   of the key from any source cancels with `request_cancellation`. Requests
   are never sent to other users (matrix-js-sdk#2982).
+- Asking again (`KeyRequestRetries`, the owner's timer of every member account,
+  pace `KeyRequestPace`): a request that went unanswered (`sent`), could not be
+  sent (`cancelled`), or whose intent ended before it went out (`pending` with no
+  live intent), for a session still unreadable as `keyNotYetReceived` or
+  `ratchetedPastIndex`, is opened again with a new request ID 1 hour after the
+  timer first saw it settled, then 6 and 24 hours after each ask, and never again
+  by the timer: another own device may get the key later from its own restore or
+  a forward. `asks` and `asked_at` (homeserver time) are stored, so a relaunch
+  neither repeats an ask nor restarts the steps; rows of an upgraded store are
+  stamped at the first pass and count as asked then. At most 20 sessions are
+  asked in one tick, ticks at least a minute apart, most urgent message first; a
+  request asked again keeps a wake at its next step even before it settles. While
+  nothing is due, after the last step, and while this Mac cannot ask (unverified,
+  or no other trusted own device), no timer exists. `sentBeforeThisDevice` is not
+  on this pace: it is asked when first seen and again when this Mac or another own
+  device becomes verified (`KeyReRequests`).
 - Incoming: answered by the coalescing job `e2ee.answerRequests` from open
   `incoming_request` rows: a requester device of our own user that this Mac
   trusts (`OwnTrustedDevices`, 1.23) gets `m.forwarded_room_key` exported at our

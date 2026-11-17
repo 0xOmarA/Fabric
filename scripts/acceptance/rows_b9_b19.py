@@ -151,31 +151,33 @@ def b9(t: Row) -> None:
         b9_outgoing(t, app, alice, room, feed)
     finally:
         feed.stop()
-    b9_draft_kept(t, app, alice, bob, room)
+    b9_draft_kept(t, app, alice, bob, name)
 
 
-def b9_draft_kept(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: str) -> None:
+def b9_draft_kept(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, name: str) -> None:
     """Text set in the message box and another conversation chosen within a second, long before the 2 s draft save:
-    back in the first conversation the box holds the text, so the switch itself kept it."""
+    back in the first conversation (`name`) the box holds the text, so the switch itself kept it. A list cell is named
+    by its description ("<name>, <last activity>"), which changes with the draft, so the cell is found by the name."""
     composer = "role=AXTextArea;label=Message"
     other = f"Second room {secrets.token_hex(2)}"
     words = f"kept across a switch {secrets.token_hex(3)}"
     second = bob.create_room(other, invite=[alice.user_id])
     alice.join(second)
     t.wait(f"“{other}” in the conversation list", lambda: app.find(role="AXCell", label=other), 20)
-    names = [n.get("label") for n in app.tree() if n.get("role") == "AXCell" and n.get("label", "").startswith("Notice room")]
-    t.check(bool(names), f"the list shows the first conversation ({names})")
+    names = [label for n in app.tree() if n.get("role") == "AXCell"
+             for label in (n.get("title") or n.get("description") or "",) if label.startswith(name)]
+    t.check(bool(names), f"the list shows the first conversation “{name}” ({names})")
     app.set(composer, words)
     typed = time.monotonic()
     app.select(f"role=AXCell;label={other}")
     switched = time.monotonic() - typed
     t.check(switched < 1.0, f"the other conversation was chosen {switched:.2f} s after the text was set, inside the 2 s save")
     app.wait_for(f"the composer of “{other}”", 15, role="AXTextArea", label="Message")
-    app.select(f"role=AXCell;label={names[0]}")
+    app.select(f"role=AXCell;label={name}")
     # The draft is read from the message box itself: the list's preview of the draft would show the same words.
     back = t.wait("the first conversation's message box to hold the text again",
                   lambda: (box := app.find(role="AXTextArea", label="Message")) is not None and box.get("value") == words, 15)
-    t.check(bool(back), f"back in “{names[0]}”, the message box holds “{words}”, typed {switched:.2f} s before the switch")
+    t.check(bool(back), f"back in “{name}”, the message box holds “{words}”, typed {switched:.2f} s before the switch")
     app.set(composer, "")
 
 
@@ -329,7 +331,7 @@ def close_details(t: Row, app: kit.App) -> None:
     tree = app.tree()
     sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), None)
     close = next((n["path"] for n in tree if sheet and n["path"].startswith(sheet + "/") and n["role"] == "AXButton"
-                  and n.get("description", n.get("title")) == "Close"), None)
+                  and kit.named(n, "Close")), None)
     if close is None:
         raise kit.Fail(f"the Conversation Details sheet has no Close button (sheet {sheet})")
     app.press(f"path={close}")

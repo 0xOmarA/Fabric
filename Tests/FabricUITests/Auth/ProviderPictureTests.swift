@@ -150,6 +150,42 @@ struct ProviderPictureTests {
         #expect(Self.options(of: first)?.picture(of: Self.forge).image != nil)
         #expect(harness.backend.iconFetches.count == 2)
     }
+
+    /// A fetch that gave no picture is not kept (audit once-and-order-2, G1-2): going back and continuing with the same
+    /// server fetches that icon again, and a picture it now answers leads the button; a fetched picture is not
+    /// fetched again.
+    @Test func aPictureThatFailedIsFetchedAgainAtTheNextLookUp() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let image = Self.picture()
+        let gitlabTries = Mutex(0)
+        let harness = Self.sheet(time: time) { icon in
+            guard icon == Self.gitlabIcon else {
+                return .fetched(image)
+            }
+            let tries = gitlabTries.withLock { tries in
+                tries += 1
+                return tries
+            }
+            return tries == 1 ? .unavailable : .fetched(image)
+        }
+        harness.model.submitServer("example.org")
+        await harness.model.settled()
+        let failed = try #require(Self.options(of: harness.model.state))
+
+        // Act
+        harness.model.chooseAnotherServer()
+        harness.model.submitServer("example.org")
+        await harness.model.settled()
+
+        // Assert
+        let page = try #require(Self.options(of: harness.model.state))
+        #expect(failed.picture(of: Self.gitlab) == .nameAlone)
+        #expect(failed.picture(of: Self.forge).image != nil)
+        #expect(page.picture(of: Self.gitlab).image != nil)
+        #expect(page.picture(of: Self.forge).image != nil)
+        #expect(harness.backend.iconFetches.sorted() == [Self.forgeIcon, Self.gitlabIcon, Self.gitlabIcon])
+    }
 }
 
 /// A sign-in sheet and its scripted backend.

@@ -11,8 +11,10 @@ internal import Foundation
 ///   still draws as one picture.
 /// - `key` is UTS #39's confusable skeleton, from the system's ICU (`ConfusableSkeletonIsland`), of the visible name in
 ///   NFKC with its surrounding white space trimmed and every run of white space one space: "Alice", "Аlice" (Cyrillic
-///   А), "Alice\u{200B}", "A\u{301}lice" written apart and "Ａｌｉｃｅ" give the same key. Without ICU the key is the
-///   normalised visible name, which still tells the invisible tricks apart.
+///   А), "Alice\u{200B}", "A\u{301}lice" written apart and "Ａｌｉｃｅ" give the same key. On a Mac whose ICU offers no
+///   skeleton (its function is in no SDK header, so a later macOS may drop it; said once in the log) the key is the
+///   visible name in NFKC with case folded: the invisible and directional tricks, other widths and case still collide,
+///   letters of other scripts no longer do.
 ///
 /// The Matrix specification shows a member's user ID beside their name when another member of the room has the same
 /// display name ("Calculating the display name for a user"); comparing keys is stricter than that, which the
@@ -33,14 +35,20 @@ package enum DisplayNames {
         return String(kept)
     }
 
-    /// The key two names compare by: equal keys look alike.
-    package static func key(_ name: String) -> String {
+    /// The key two names compare by: equal keys look alike. `confusables` says where the skeleton comes from: this
+    /// Mac's ICU, or (for a test of the fallback) an ICU function of another name, which the library lacks.
+    package static func key(_ name: String, confusables: ConfusableSource = .system) -> String {
         let normalised = visible(name).precomposedStringWithCompatibilityMapping
         let words = normalised.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         guard !words.isEmpty else {
             return ""
         }
-        return ConfusableSkeletonIsland.skeleton(of: words) ?? words
+        let skeleton: String? =
+            switch confusables {
+            case .system: ConfusableSkeletonIsland.systemHasSkeleton ? ConfusableSkeletonIsland.skeleton(of: words) : nil
+            case .symbol(let name): ConfusableSkeletonIsland.skeleton(of: words, symbol: name)
+            }
+        return skeleton ?? words.folding(options: [.caseInsensitive], locale: nil)
     }
 
     /// Whether `a` and `b` look alike.
@@ -80,4 +88,12 @@ package enum DisplayNames {
     private static func isEmoji(_ scalar: Unicode.Scalar) -> Bool {
         scalar.properties.isEmojiPresentation || scalar.properties.isEmojiModifier || (scalar.properties.isEmoji && scalar.value > 0xFF)
     }
+}
+
+/// Where `DisplayNames.key` takes the confusable skeleton from.
+package enum ConfusableSource: Sendable, Hashable {
+    /// This Mac's ICU (`uspoof_getSkeletonUTF8`), when it has it.
+    case system
+    /// The ICU function of this name: a test names one the library lacks to take the fallback.
+    case symbol(String)
 }

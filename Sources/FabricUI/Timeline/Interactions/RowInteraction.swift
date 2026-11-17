@@ -21,6 +21,8 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     /// MSC3381): a click on an answer or a VoiceOver vote action, never hover, selection or a click that only brings
     /// Fabric forward (DESIGN C44).
     case vote([String])
+    /// Open a link preview's picture in the media viewer (DESIGN.md C71): a click on the card's image.
+    case openLinkPicture(MediaItem)
 }
 
 extension TimelineActionHandling {
@@ -67,8 +69,8 @@ nonisolated package enum HoverBarCells {
         var cells: [TimelineHoverBar.Cell] = []
         var disabled: Set<TimelineHoverBar.Cell> = []
         let gating = ReactionGating.of(context)
-        let sent: Bool =
-            if case .item(.event) = item.id { true } else { false }
+        // A stored event, whatever its row is named (an own message is named by its transaction, DC 12.6).
+        let sent = item.shownEvent != nil
         let reactions = TimelineRowHeader.header(of: item.content)?.reactions ?? []
         let actions = TimelineRowAction.available(for: item, in: context)
         if actions.contains(.react), gating.adding != .denied, sent {

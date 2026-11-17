@@ -134,6 +134,9 @@ package struct TimelineRowDescription {
         if let state = echoState(of: item, echo: echo) {
             parts.append(state)
         }
+        if case .tooLate = echo.deleteRefused {
+            parts.append(L10n.timelineDeleteRefused())
+        }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -154,6 +157,9 @@ package struct TimelineRowDescription {
         case .status(let words):
             if case .parked(.accountRestricted) = echo.queue, let reason = fixes?.reasons.first {
                 return reason
+            }
+            if case .behindHeld = echo.queue {
+                return words
             }
             if case .slowedByServer = echo.queue {
                 switch echo.phase {
@@ -456,7 +462,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// What Reply in Thread does on `item` in the timeline `thread` (`ThreadReplyRule`); withheld on a row that shows no
     /// stored event.
     package static func threadReply(on item: TimelineItem, in thread: ThreadSelection) -> ThreadReplyTarget {
-        guard case .item(.event(let event)) = item.id, let header = TimelineRowHeader.header(of: item.content) else {
+        guard let event = item.shownEvent, let header = TimelineRowHeader.header(of: item.content) else {
             return .withheld
         }
         return ThreadReplyRule.target(of: event, rooting: header.rooting, in: thread)
@@ -522,7 +528,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .gap:
             return [.loadMissing]
         case .outgoing(let echo):
-            if let fixes = SendingFixes.of(item) {
+            // The echo's own fixes; a held reaction, edit or deletion of it offers its fixes on its line, not here.
+            if let fixes = SendingFixes(echo, server: item.placement.ownSender?.user.server.rawValue ?? "") {
                 return fixes.actions
             }
             let upload = uploadCancellable(echo)

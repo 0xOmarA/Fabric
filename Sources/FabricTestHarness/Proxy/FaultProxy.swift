@@ -206,6 +206,25 @@ package struct FaultProxy: Sendable {
         try Self.pending(of: try await host.send("pending", to: listener), what: "pending")
     }
 
+    /// What the proxy holds back right now, with the mark of the listener's changes at that reading.
+    package func pendingMarked() async throws(HarnessFailure) -> (pending: ProxyPending, mark: ProxyChangeMark) {
+        let result = try await host.send("pending", to: listener)
+        return (try Self.pending(of: result, what: "pending"), try Self.mark(of: result, what: "pending"))
+    }
+
+    /// Waits until anything happened at the listener after the reading `mark` came with (a request arrived, parked,
+    /// ended or was abandoned, a hold or its clock moved), at once when something already did; returns the new mark.
+    /// A settle that sees its client and the listener disagree waits here instead of reading both again in a loop.
+    package func awaitChange(since mark: ProxyChangeMark) async throws(HarnessFailure) -> ProxyChangeMark {
+        let result = try await host.send("await_change", to: listener, ["since": .number(JSONNumber(mark.version))])
+        return try Self.mark(of: result, what: "await_change")
+    }
+
+    /// Decodes the change mark of a pending reading.
+    private static func mark(of result: JSONView, what: String) throws(HarnessFailure) -> ProxyChangeMark {
+        try ProxyHost.decoded(what) { () throws(JSONDecodingError) in ProxyChangeMark(version: try result.decode(Int.self, at: "version")) }
+    }
+
     /// Waits until `measure` reaches `count`, and returns what the proxy holds back then.
     ///
     /// The proxy answers when the condition holds, checking it at every change of its state, so there is no polling

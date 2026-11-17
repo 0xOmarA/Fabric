@@ -423,9 +423,39 @@ struct LifecycleSystemTests {
         }
     }
 
-    /// An app and an agent standing by on one rig, alice signed in through the app, and alice's call `call` to bob placed
-    /// from the app's device: its invite sent and synced back, so the store holds the call with its transaction.
-    private static func placedCall(_ call: String, on rig: HostRig) async throws -> (RigHost, RigHost, AccountKey, RoomId, ModelAccount) {
+    /// The background part hangs up a call answered on this Mac that no window owns: bob calls alice, the app answers
+    /// (its `m.call.answer` sent from this device and synced back, so the store holds the call answered by the own user),
+    /// and the app ends without hanging up; the agent that takes the account over sends the call's `m.call.hangup` once,
+    /// with the party of this Mac's answer.
+    @Test func theAgentHangsUpACallThisMacAnsweredThatNoWindowOwns() async throws {
+        try await HostRig.with(named: "orphan-answer") { rig in
+            // Arrange
+            let (app, agent, account, room, alice, bob) = try await Self.appAndAgent(on: rig)
+            _ = try await RigClient(server: rig.server, account: bob).call(
+                .put, "rooms/\(RigPath.segment(room.rawValue))/send/m.call.invite/bob-invite",
+                body: CallEvents.invite(callID: "answered-call", lifetime: 90_000, partyID: "bob-party"))
+            try await rig.time.settle()
+            let answer = Self.callEvent("m.call.answer", in: room, call: "answered-call", content: CallEvents.answer(callID: "answered-call", partyID: "alice-party"))
+            _ = try await app.command("submit", ["account": .string(account.rawValue), "event": answer])
+            try await rig.time.settle()
+            let answered = rig.model.timeline(of: room).filter { $0.type == "m.call.answer" }.map(\.sender)
+
+            // Act
+            _ = try await app.quit()
+            _ = try await agent.waitForOwning(account)
+            try await rig.time.settle()
+            let hangUps = rig.model.timeline(of: room).filter { $0.type == "m.call.hangup" }
+
+            // Assert
+            #expect(answered == [alice.userId.rawValue])
+            #expect(hangUps.map(\.callID) == ["answered-call"])
+            #expect(hangUps.map(\.sender) == [alice.userId.rawValue])
+            #expect(hangUps.map { $0.content.field("party_id")?.textValue } == ["alice-party"])
+        }
+    }
+
+    /// An app and an agent standing by on one rig with alice signed in through the app, and the room bob created with her.
+    private static func appAndAgent(on rig: HostRig) async throws -> (RigHost, RigHost, AccountKey, RoomId, ModelAccount, ModelAccount) {
         IdleServer.answer(rig.server)
         let twin = InProcessTwin(rig: rig)
         let bob = try rig.model.registerUser("bob")
@@ -437,11 +467,18 @@ struct LifecycleSystemTests {
         let account = try await rig.signIn(alice, through: app)
         _ = try await app.waitForOwning(account.key)
         try await rig.time.settle()
+        return (app, agent, account.key, room, alice, bob)
+    }
+
+    /// An app and an agent standing by on one rig, alice signed in through the app, and alice's call `call` to bob placed
+    /// from the app's device: its invite sent and synced back, so the store holds the call with its transaction.
+    private static func placedCall(_ call: String, on rig: HostRig) async throws -> (RigHost, RigHost, AccountKey, RoomId, ModelAccount) {
+        let (app, agent, account, room, alice, _) = try await appAndAgent(on: rig)
         let invite = callEvent("m.call.invite", in: room, call: call, content: CallEvents.invite(callID: call, lifetime: 90_000, partyID: "alice-party"))
-        _ = try await app.command("submit", ["account": .string(account.key.rawValue), "event": invite])
+        _ = try await app.command("submit", ["account": .string(account.rawValue), "event": invite])
         try await rig.time.settle()
         #expect(rig.model.timeline(of: room).filter { $0.type == "m.call.invite" }.map(\.callID) == [call])
-        return (app, agent, account.key, room, alice)
+        return (app, agent, account, room, alice)
     }
 
     /// The `submit` form of a call event of `call` in `room`, on the call's own lane, as the app's calls send it.

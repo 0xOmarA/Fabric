@@ -53,7 +53,7 @@ extension CapabilityApp {
         }
         await act { search.results.choose(event) }
         try await settle("the conversation of \(event.rawValue) beside the results, jumping to it") {
-            window.timeline.searchJump?.event == event && window.timeline.displayed.contains { $0.id == .item(.event(event)) }
+            window.timeline.searchJump?.event == event && window.timeline.displayed.contains(row: .item(.event(event)))
         }
         return try rowView(of: event, in: .conversation)
     }

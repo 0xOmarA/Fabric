@@ -27,14 +27,42 @@ enum ConfusableSkeletonIsland {
     /// ICU's `U_BUFFER_OVERFLOW_ERROR`.
     private static let bufferOverflow: Int32 = 15
 
-    /// The skeleton of `text`, nil when the system's ICU is not there or refuses the text.
-    static func skeleton(of text: String) -> String? {
+    /// The name the skeleton function has in ICU.
+    static let skeletonSymbol = "uspoof_getSkeletonUTF8"
+
+    /// Whether this Mac's ICU exports the three functions, looked up once; a Mac whose ICU does not (the SDK declares
+    /// them in no header, so a later macOS may drop them) is said once in the log, and names compare by the fallback
+    /// key of `DisplayNames`.
+    static let systemHasSkeleton = announced(resolves(skeletonSymbol))
+
+    /// `found`, said in the log when it is false.
+    private static func announced(_ found: Bool) -> Bool {
+        if !found {
+            Log.ui.notice("this Mac's ICU offers no confusable skeleton: display names are compared without it")
+        }
+        return found
+    }
+
+    /// Whether the system's ICU exports `uspoof_open`, `uspoof_close` and `symbol`.
+    static func resolves(_ symbol: String) -> Bool {
+        guard let library = unsafe dlopen("/usr/lib/libicucore.A.dylib", RTLD_LAZY | RTLD_LOCAL) else {
+            return false
+        }
+        let open = unsafe dlsym(library, "uspoof_open")
+        let close = unsafe dlsym(library, "uspoof_close")
+        let skeleton = unsafe dlsym(library, symbol)
+        return unsafe open != nil && close != nil && skeleton != nil
+    }
+
+    /// The skeleton of `text` computed by the ICU function named `symbol` (`skeletonSymbol` unless a test names one the
+    /// library lacks), nil when the system's ICU has no such function or refuses the text.
+    static func skeleton(of text: String, symbol: String = skeletonSymbol) -> String? {
         guard !text.isEmpty else {
             return ""
         }
         guard let library = unsafe dlopen("/usr/lib/libicucore.A.dylib", RTLD_LAZY | RTLD_LOCAL),
             let openSymbol = unsafe dlsym(library, "uspoof_open"), let closeSymbol = unsafe dlsym(library, "uspoof_close"),
-            let skeletonSymbol = unsafe dlsym(library, "uspoof_getSkeletonUTF8")
+            let skeletonSymbol = unsafe dlsym(library, symbol)
         else {
             return nil
         }

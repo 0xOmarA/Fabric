@@ -6,6 +6,7 @@ import FabricCore
 import FabricNotify
 import FabricPlatform
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
@@ -57,6 +58,36 @@ struct AgentRuntimesTests {
         // Assert
         #expect(grantedJournal == .recording)
         #expect(otherJournal == .off)
+    }
+
+    /// The episode environment's message search is the engine the launch options read, once, so the agent's tool for
+    /// programs asks the engine the app's window asks; with nothing chosen it is the engine production ships.
+    @Test func episodeEnvironmentSearchesWithTheEngineTheLaunchRead() async throws {
+        // Arrange
+        let chosen = try await AgentEpisodeFixture.parts(named: "search-chosen", time: ManualTimeSource().timeSource, searchEngine: .searchFile)
+        let unchosen = try await AgentEpisodeFixture.parts(named: "search-unchosen", time: ManualTimeSource().timeSource)
+
+        // Act
+        let chosenEnvironment = try AgentRuntimes.environment(of: chosen, safetyPasses: AgentEventFeed())
+        let unchosenEnvironment = try AgentRuntimes.environment(of: unchosen, safetyPasses: AgentEventFeed())
+
+        // Assert
+        #expect(chosenEnvironment.search.choice == .searchFile)
+        #expect(unchosenEnvironment.search.choice == SearchEngineChoice.shipped)
+    }
+
+    /// The agent's launchd job is given the app's search switch, so a test copy's agent answers with the engine its app
+    /// answers with.
+    @Test func agentJobIsGivenTheSearchSwitch() {
+        // Arrange
+        let switchVariable = SearchEngineChoice.variable
+
+        // Act
+        let forwarded = LaunchdJobRegistration.forwardedVariables
+
+        // Assert
+        #expect(LaunchdJobRegistration.searchEngineVariable == switchVariable)
+        #expect(forwarded.contains(switchVariable))
     }
 
     /// A runtime `AgentRuntimes` starts runs its safety pass on the role's clocks (`AgentLaunchOptions.time`) once 5
@@ -191,9 +222,12 @@ struct AgentRuntimesTests {
 /// the system events and the presenter (a test process has no application bundle for UserNotifications).
 enum AgentEpisodeFixture {
     /// Parts over a fresh root named `name` (its own data root and Keychain namespace), with every clock on `time`.
-    static func parts(named name: String, time: TimeSource, systemEvents: any SystemEvents = QuietSystemEvents()) async throws -> AgentEpisodeParts {
+    static func parts(
+        named name: String, time: TimeSource, systemEvents: any SystemEvents = QuietSystemEvents(), searchEngine: SearchEngineChoice = .shipped
+    ) async throws -> AgentEpisodeParts {
         let root = try TestScratch.newFolder(named: name)
-        let options = AgentLaunchOptions(time: time, root: .folder(root), keychain: .testRun("agent-runtimes-\(name)"), dataJob: .released)
+        let options = AgentLaunchOptions(
+            time: time, root: .folder(root), keychain: .testRun("agent-runtimes-\(name)"), dataJob: .released, searchEngine: searchEngine)
         let paths = try options.paths()
         let signals = SilentSignals()
         let registry = try await AccountRegistry.open(
