@@ -1,22 +1,24 @@
 internal import FabricCore
 internal import FabricStore
 
-/// The connectivity bound (`IntentKind.connectivityBound`, `IntentBound`, DESIGN 3.12.3): a bounded intent that is still
-/// unsent when its `IntentWallClock` reads its bound's deadline (`since + bound`), after waiting for a connection, is held
-/// for the person (`ParkReason.noConnection`) instead of going out by itself.
+/// The connectivity bound (`IntentKind.connectivityBound`, `IntentBoundMark`, DESIGN 3.12.3): a bounded intent that is
+/// still unsent once it has waited its bound, after waiting for a connection, is held for the person
+/// (`ParkReason.noConnection`) instead of going out by itself. The wait is judged on the machine's continuous clock
+/// (`IntentBoundMark.waited(at:bound:)`), never on the homeserver's clock or a wall clock that can be set.
 ///
 /// The engine gates every remote step of a bounded intent that comes out of a wait: its first look in this process
 /// (a launch, the lane head ahead of it ending, a Send Now), the path returning, a retry's backoff ending. A step that
 /// follows its own intent's progress (`advanced`) passes, so a long upload never holds the message it carries. At the gate
-/// the engine reads the deadline from the store once (writing the bound's start when no row has one yet), holds the
-/// intent once the deadline passed, and otherwise lets the step start. While the intent waits for the path, a timer on
-/// the engine's clock holds it at the deadline, so a Mac that stays offline shows the held row an hour after the act.
+/// the engine reads the mark from the store once (writing one when no row has one yet, and writing it again on this boot's
+/// clock when it is of another boot or of version 4), holds the intent once it has waited its bound, and otherwise lets
+/// the step start. While the intent waits for the path, a timer on the engine's continuous clock holds it when the rest
+/// of its bound has run, so a Mac that stays offline shows the held row an hour after the act.
 /// The hold is a write that parks the row only while it is still pending, and no step of the intent starts while a read
 /// or a hold of its bound is on its way.
 extension IntentEngine {
-    /// Whether a remote step of `id`, whose kind's bound is `bound`, may start now. A closed gate with an unknown deadline
-    /// starts its read and answers no; a passed deadline starts the hold and answers no; otherwise the gate opens until
-    /// the step ends in another wait.
+    /// Whether a remote step of `id`, whose kind's bound is `bound`, may start now. A closed gate with no mark read starts
+    /// its read and answers no; a bound waited out starts the hold and answers no; otherwise the gate opens until the step
+    /// ends in another wait.
     func boundAdmits(_ id: IntentID, bound: Duration, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) -> Bool {
         guard var entry = tracking[id]?.bound else {
             return true
@@ -35,20 +37,21 @@ extension IntentEngine {
         if case .open = entry.gate {
             return true
         }
-        guard let deadline = entry.deadline else {
+        guard let mark = entry.mark else {
             readBound(id, bound: bound, mailbox: mailbox, group: &group)
             return false
         }
-        guard wallClock.now() < deadline else {
-            holdIntent(id, mailbox: mailbox, group: &group)
+        let wait = mark.waited(at: wallClock.reading(), bound: bound)
+        guard wait.waited < bound else {
+            holdIntent(id, wait: wait, mailbox: mailbox, group: &group)
             return false
         }
         tracking[id]?.bound.gate = .open
         return true
     }
 
-    /// Notes that `id`, whose kind's bound is `bound`, waits for the path: its gate closes, and a timer holds it at its
-    /// deadline unless the path returns first (its deadline is read first when not known yet).
+    /// Notes that `id`, whose kind's bound is `bound`, waits for the path: its gate closes, and a timer holds it after the
+    /// rest of its bound unless the path returns first (its mark is read first when not known yet).
     func boundWaitsForPath(_ id: IntentID, bound: Duration?, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) {
         guard let bound, let entry = tracking[id]?.bound else {
             return
@@ -58,11 +61,11 @@ extension IntentEngine {
         guard entry.work == nil else {
             return
         }
-        guard let deadline = entry.deadline else {
+        guard let mark = entry.mark else {
             readBound(id, bound: bound, mailbox: mailbox, group: &group)
             return
         }
-        armBoundTimer(id, deadline: deadline, mailbox: mailbox, group: &group)
+        armBoundTimer(id, mark: mark, bound: bound, mailbox: mailbox, group: &group)
     }
 
     /// Closes the gate of `id` after a step that did not move it on (a retry, a wait, a failed check): the next remote
@@ -87,13 +90,17 @@ extension IntentEngine {
         }
         tracking[id]?.bound.work = nil
         switch answer {
-        case .deadline(let deadline):
-            tracking[id]?.bound.deadline = deadline
-            if case .waitingForPath = tracking[id]?.activity {
-                armBoundTimer(id, deadline: deadline, mailbox: mailbox, group: &group)
+        case .mark(let mark):
+            tracking[id]?.bound.mark = mark
+            if case .waitingForPath = tracking[id]?.activity, let bound = tracking[id]?.bound.length {
+                armBoundTimer(id, mark: mark, bound: bound, mailbox: mailbox, group: &group)
             }
-        case .held:
-            Log.intents.notice("intent \(id, privacy: .public) held: it waited for a connection past its bound")
+        case .held(let wait):
+            // No content: the intent, how long it waited and which clock judged it, so a person's log tells whether a
+            // hold ever came from a clock rather than from an hour without a connection.
+            Log.intents.notice(
+                "intent \(id, privacy: .public) held: it waited for a connection past its bound (waited \(wait.waited.components.seconds, privacy: .public) s, judged on \(wait.judge, privacy: .public))"
+            )
             settle(id, .parked(.noConnection))
         case .notPending, .failed:
             // Gone, settled or moved on; or storage trouble, which the next pass at the gate reads again.
@@ -101,36 +108,72 @@ extension IntentEngine {
         }
     }
 
-    /// The bound timer of `id` with `token` fired: an intent still waiting for the path is held, one whose deadline is
-    /// still ahead (the wall clock moved back) waits again.
+    /// The bound timer of `id` with `token` fired: an intent still waiting for the path is held once it has waited its
+    /// bound, and one that has not yet waits for the rest.
     func boundDue(_ id: IntentID, token: UInt64, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) {
         guard case .timer(let timer) = tracking[id]?.bound.work, timer.token == token else {
             return
         }
         tracking[id]?.bound.work = nil
-        guard case .waitingForPath = tracking[id]?.activity, let deadline = tracking[id]?.bound.deadline else {
+        guard case .waitingForPath = tracking[id]?.activity, let mark = tracking[id]?.bound.mark, let bound = tracking[id]?.bound.length else {
             return
         }
-        armBoundTimer(id, deadline: deadline, mailbox: mailbox, group: &group)
+        let now = wallClock.reading()
+        let wait = mark.waited(at: now, bound: bound)
+        guard wait.waited < bound else {
+            holdIntent(id, wait: wait, mailbox: mailbox, group: &group)
+            return
+        }
+        remark(id, mark.anchored(at: now, waited: wait.waited), mailbox: mailbox, group: &group)
     }
 
-    /// Starts the timer that ends at `deadline` on the wall clock, measured on the engine's clock; a deadline already
-    /// passed holds the intent at once.
-    private func armBoundTimer(_ id: IntentID, deadline: ServerInstant, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) {
-        let now = wallClock.now()
-        guard now < deadline else {
-            holdIntent(id, mailbox: mailbox, group: &group)
+    /// How often the mark of an intent waiting for the path is written again: the most of its wait a restart whose time
+    /// off the wall clock cannot vouch for (a week or more, or backwards) loses, a crash included.
+    static let markRefresh: Duration = .seconds(300)
+
+    /// Writes `mark` as `id`'s, while it is still pending, and answers it, so the bound's timer runs on from it.
+    private func remark(_ id: IntentID, _ mark: IntentBoundMark, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) {
+        tracking[id]?.bound.work = .checking
+        let writer = writer
+        let context = context.context(on: time)
+        group.addTask("work.intent.boundMark") {
+            let answer: BoundAnswer
+            do {
+                answer = try await writer.write(.intent(id, TraceID.random()), context: context) { txn throws(StoreFailure) -> BoundAnswer in
+                    guard case .found(let header) = try IntentRecords.header(of: id, in: txn), case .pending = header.state,
+                        try IntentBound.mark(of: id, in: txn) != nil
+                    else {
+                        return .notPending
+                    }
+                    try IntentBound.set(mark, for: id, in: &txn)
+                    return .mark(mark)
+                }.value
+            } catch {
+                Log.intents.error("intent \(id, privacy: .public): its connectivity bound could not be marked: \(cases: error)")
+                answer = .failed
+            }
+            mailbox.post(.boundAnswered(id, answer))
+        }
+    }
+
+    /// Starts the timer that ends when `mark`'s intent has waited `bound`, on the engine's continuous clock; a bound
+    /// already waited out holds the intent at once.
+    private func armBoundTimer(_ id: IntentID, mark: IntentBoundMark, bound: Duration, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) {
+        let wait = mark.waited(at: wallClock.reading(), bound: bound)
+        guard wait.waited < bound else {
+            holdIntent(id, wait: wait, mailbox: mailbox, group: &group)
             return
         }
         lastToken += 1
         let timer = EngineTimer(token: lastToken, cancellation: WakeSignal())
         tracking[id]?.bound.work = .timer(timer)
         startCancellableTimer(
-            "work.intent.boundTimer", after: now.duration(to: deadline), timer, posting: .boundDue(id, token: timer.token), mailbox: mailbox,
+            "work.intent.boundTimer", after: min(bound - wait.waited, Self.markRefresh), timer, posting: .boundDue(id, token: timer.token), mailbox: mailbox,
             group: &group)
     }
 
-    /// Reads the deadline of `id` in a child task, starting its bound now when no row has one.
+    /// Reads the mark of `id` in a child task: a mark of this boot as it is; a mark of another boot or of version 4
+    /// written again with the wait it has now; none started now.
     private func readBound(_ id: IntentID, bound: Duration, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) {
         tracking[id]?.bound.work = .checking
         let readers = readers
@@ -140,22 +183,30 @@ extension IntentEngine {
         group.addTask("work.intent.boundRead") {
             let answer: BoundAnswer
             do {
-                let stored = try await readers.read { snapshot throws(StoreFailure) -> ServerInstant? in
-                    try IntentBound.since(of: id, in: snapshot)
+                let stored = try await readers.read { snapshot throws(StoreFailure) -> IntentBoundMark? in
+                    try IntentBound.mark(of: id, in: snapshot)
                 }.value
-                if let stored {
-                    answer = .deadline(stored.advanced(by: bound))
+                let now = wallClock.reading()
+                if let stored, !stored.needsAnchor(at: now) {
+                    answer = .mark(stored)
                 } else {
-                    let now = wallClock.now()
+                    // No mark yet, or one of another boot or of version 4: written again on this boot's clock with the wait
+                    // it has now, so every later judgement is on the continuous clock alone.
                     answer = try await writer.write(.intent(id, TraceID.random()), context: context) { txn throws(StoreFailure) -> BoundAnswer in
                         guard case .found(let header) = try IntentRecords.header(of: id, in: txn), case .pending = header.state else {
                             return .notPending
                         }
-                        if let since = try IntentBound.since(of: id, in: txn) {
-                            return .deadline(since.advanced(by: bound))
+                        let mark: IntentBoundMark
+                        if let current = try IntentBound.mark(of: id, in: txn) {
+                            guard current.needsAnchor(at: now) else {
+                                return .mark(current)
+                            }
+                            mark = current.anchored(at: now, waited: current.waited(at: now, bound: bound).waited)
+                        } else {
+                            mark = .act(at: now)
                         }
-                        try IntentBound.set(now, for: id, in: &txn)
-                        return .deadline(now.advanced(by: bound))
+                        try IntentBound.set(mark, for: id, in: &txn)
+                        return .mark(mark)
                     }.value
                 }
             } catch {
@@ -167,7 +218,7 @@ extension IntentEngine {
     }
 
     /// Holds `id` in a child task: parks it `noConnection` while it is still pending.
-    private func holdIntent(_ id: IntentID, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) {
+    private func holdIntent(_ id: IntentID, wait: BoundWait, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) {
         tracking[id]?.bound.work = .holding
         let writer = writer
         let control = IntentControl(kinds: kinds)
@@ -176,7 +227,7 @@ extension IntentEngine {
             let answer: BoundAnswer
             do {
                 answer = try await writer.write(.intent(id, TraceID.random()), context: context) { txn throws(StoreFailure) -> BoundAnswer in
-                    try control.hold(id, in: &txn) ? .held : .notPending
+                    try control.hold(id, in: &txn) ? .held(wait) : .notPending
                 }.value
             } catch {
                 Log.intents.error("intent \(id, privacy: .public) could not be held: \(cases: error)")
@@ -191,8 +242,8 @@ extension IntentEngine {
 struct BoundTracking: Sendable {
     /// The bound of the intent's kind on its lane, once a remote step of it was due; nil for a kind without one.
     var length: Duration?
-    /// When the bound passes, on the `IntentWallClock`, once read from the store.
-    var deadline: ServerInstant?
+    /// The bound's mark, once read from the store (or written on this boot's clock).
+    var mark: IntentBoundMark?
     /// Whether the intent's next remote step meets the bound.
     var gate = BoundGate.closed
     /// The read, hold or timer of the bound on its way.
@@ -209,11 +260,11 @@ enum BoundGate: Sendable, Equatable {
 
 /// The bound's work on its way for one intent.
 enum BoundWork: Sendable {
-    /// Its deadline is being read.
+    /// Its mark is being read.
     case checking
     /// It is being held.
     case holding
-    /// The timer that holds it at the deadline while it waits for the path.
+    /// The timer that holds it when it has waited its bound while it waits for the path.
     case timer(EngineTimer)
 }
 
@@ -230,10 +281,10 @@ extension BoundWork: Equatable {
 
 /// What a bound read or hold found.
 enum BoundAnswer: Sendable, Equatable {
-    /// The bound passes at this instant.
-    case deadline(ServerInstant)
-    /// The intent was held.
-    case held
+    /// The bound's mark on this boot's clock.
+    case mark(IntentBoundMark)
+    /// The intent was held, having waited this long.
+    case held(BoundWait)
     /// The intent is no longer pending.
     case notPending
     /// The transaction failed.

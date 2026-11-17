@@ -141,9 +141,21 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         }
     }
 
-    /// Yields `account` for `reason` if this process owns it (a `yieldRequested` in the agent, a `loggingOut` stage).
+    /// Yields `account` for `reason` if this process owns it (a `yieldRequested` in the agent, a `loggingOut` stage). A
+    /// yield that finds the account's runtime still starting (the slot acquiring, no runtime yet) is kept and applied
+    /// once the runtime exists, so it is never lost and a wipe waiting for the lock gets it (B-7).
     package func yield(_ account: AccountKey, reason: YieldReason) {
-        slots[account]?.runtime?.requestTeardown(TeardownRequest(reason: reason, lock: .release))
+        guard let slot = slots[account] else {
+            return
+        }
+        let request = TeardownRequest(reason: reason, lock: .release)
+        guard let runtime = slot.runtime else {
+            if case .acquiring = slot.state, slot.pendingYield == nil {
+                slot.pendingYield = request
+            }
+            return
+        }
+        runtime.requestTeardown(request)
     }
 
     /// Agent access changed (`agentAccessChanged`, agent access 8.2): each account's arrival journal is switched on or
@@ -185,7 +197,12 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         let clocks = LoopClocks(time: environment.time)
         while !Task.isCancelled, !slot.quitting {
             let generation = slot.changed.generation
-            switch await attempt(context: context, slot: slot) {
+            let outcome = await attempt(context: context, slot: slot)
+            switch outcome {
+            case .ended: break
+            case .retry, .wait: endWipeWaits(of: slot)
+            }
+            switch outcome {
             case .retry:
                 continue
             case .wait(let wait):
@@ -249,6 +266,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         case .usable(let bound): identity = bound
         case .refused(let cause): return .wait(AttemptWait(reason: .blocked(.custody), cause: cause))
         }
+        slot.pendingYield = nil
         set(.acquiring, for: key)
         let holder: LeaseHolder
         switch await lease(context: context, slot: slot) {
@@ -300,6 +318,12 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         set(.owning(runtime.generation), for: key)
         if slot.quitting {
             runtime.requestTeardown(TeardownRequest(reason: .terminating, lock: .release))
+        } else if let pending = slot.pendingYield {
+            slot.pendingYield = nil
+            Log.ownership.notice("a yield asked for while the account's runtime started is applied now")
+            runtime.requestTeardown(pending)
+        } else if !plan.scope.admits(key) || runtime.composedPosting != plan.posting {
+            runtime.requestTeardown(TeardownRequest(reason: .planChanged, lock: .release))
         }
         let end = await runtime.run { [self] state in await self.set(state, for: key) }
         slot.runtime = nil

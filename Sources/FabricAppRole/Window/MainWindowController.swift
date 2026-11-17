@@ -559,6 +559,12 @@ package final class MainWindowController: NSWindowController {
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
         }
+        pane.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
+        }
+        threadCard.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
+        }
         pane.threadCardTimeline = { [weak self] composer in
             guard let self, composer === self.threadCard.composer else {
                 return nil
